@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 45 (0.47.2):** the prompt's first lines named packet schema 16 after the packet went to 17; the unit tests had pinned the old number, so they now check the prompt against `PACKET_SCHEMA` itself.
 - **Loose JSON (0.47.1, F12):** on the API route about 3 in 12 long answers failed "The plan isn't valid JSON" (wrapped in a fence or with words around it). `parseLoose` tries plain JSON, then a ```json fence, then the text from the first `{` to the last `}`; truncated answers still fail (whether the bridge cuts them is an open item).
 - **Prompt 43 (0.47.0, P-2 and P-1):** the spells bullet explains `vital` (what Heal, Harm and Lay on Hands do at each count of actions), `being` and a buff's `effect`; a new weighing bullet, "Healing or harming", asks the thinker to treat every such cast as a real choice (its slots left, its own HP and its allies' health words, who else heals, the foes) and to say what it weighed in its reason, because a slot spent on damage can't heal later (Rhea: "that needs to be a real thought call"). The rules themselves are in spells.md.
 - **Prompt version 42 (0.46.1):** the Stride line points at `ground.walls` (thin walls between squares, packet schema 15), and no longer suggests Raise a Shield, which has no step.
