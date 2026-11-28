@@ -9,7 +9,7 @@ The module's glue: settings, the Encounters left-bar group, hooks and the `api` 
 
 ## Decisions
 - **The Build window's brief hooks (0.39.11, P-1):** an `updateScene` carrying `mindsWrite` (a Monster Minds write) goes to `takeMinds`, built or not; a brief change without it, before a build, reloads the window (`loadBrief`).
-(none recorded yet)
+- **Cards stamped for the Conditions Manager (0.47.3, Rhea's cm-1, 2026-11-28: the Runner's cards are the Runner's):** every card a monster's step makes on the runner's page (while `pending` names its token: Strikes, casts, abilities, the recharge note; not a Sustain or a turn-end card, which no cast is) carries the Conditions Manager's `handled` flag (under its id, angel-conditions-manager), so Angel's Conditions Manager leaves it alone and never puts on a second copy of an effect the Runner already put on. Set in `onPreCreateMessage`, beside Workbench's opt-out; nothing else in the card changes.
 
 ## How it works
 - **The party record and the Party section (0.45.0, `docs/features/party-minds.md`):** `createChatMessage` also goes to `onPartyCard` (inside its own try); `combatTurnChange`, and `updateCombat` with a turn or round in it, go to `onPartyTurn` on the runner; `api.minds.party` (`lines`, `list`, `get`, `ensure`, `set`, `suggest`, `answer`, `relink`, `lost`, `records`, `recordOf`, `open`). No new setting.
@@ -48,6 +48,7 @@ Checked against `angel-mod-private/docs/foundry-section-8-modules.md` and a live
 | Saves and per-target damage | Toolbelt Target Helper | Used for area effects at step 4 |
 | NPC action secrecy | Toolbelt Anonymous (on in PF2 Test [LIVE]) | Monster cards go through it unchanged |
 | Auto-damage, Frightened, Stunned, persistent damage, dying | Workbench | Doesn't do these too; D1 covers damage |
+| Spell effects from casts (players' buffs) | Angel's Conditions Manager | Its own cards are stamped `handled`; the Conditions Manager does the players' and the GM's casts |
 | Summons | Foundry Summons + Assistant | Summon abilities use them, not a copy |
 | 3D dice delay | Dice So Nice | About 5 s per card is part of a turn's time |
 | Maps, Fight Here, party placement | Lythara Survey Sheet | Read through the new call; never writes to its documents |
@@ -62,6 +63,7 @@ The "Encounters" control group uses no Ctrl or Shift click variants; both are ta
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 - (mod-1) {live} The module's main flows that use this feature still work (no checklist was written for it before 0.10.0; add real items as it changes)
+- (mod-2) {live} A monster turn's cards (a buff spell's cast card, a Strike) carry the Conditions Manager's `handled` flag; the Conditions Manager writes no line on them and puts on no second copy; a player's own cast card carries no stamp
 
 ## Traps
 - **No hook handler here may return a value.** Core fires `canvasReady` with `Hooks.call`, and 0.1.0 to 0.2.4 cut off 20 other handlers with a `Set#delete` that returned false. `unit.mjs` fails on an expression-bodied handler. (The one exception is `preDeleteCombat`, which returns false only to cancel that one delete for End Encounter's question.)

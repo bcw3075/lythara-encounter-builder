@@ -1577,7 +1577,15 @@ export function fightState(combat = game.combat) {
 /* Workbench's own auto-damage would open the damage dialog and roll in its own time, so a card this module makes opts out, with Workbench's own
    flag. It only ever fires on the card's author's browser, and this module always rolls the damage itself: one roller, one card. */
 let pending = null;
-export function onPreCreateMessage(message) { if (pending && message.speaker?.token === pending.tokenId && (pending.all || message.flags?.pf2e?.context?.type === "attack-roll")) message.updateSource({ [`flags.${WORKBENCH}.noAutoDamageRoll`]: true }); }   /* a spell's cards all opt out: its cast card too, which Workbench reads for save spells */
+/* every card a monster turn makes is the Runner's: stamped for Angel's Conditions Manager, which then leaves it alone (its card-ownership
+   contract, 0.47.3), so a buff the Runner puts on isn't put on a second time */
+const CONDITIONS_MANAGER = "angel-conditions-manager";
+export function onPreCreateMessage(message) {
+  if (!pending || message.speaker?.token !== pending.tokenId) return;
+  const stamp = { [`flags.${CONDITIONS_MANAGER}.handled`]: true };
+  if (pending.all || message.flags?.pf2e?.context?.type === "attack-roll") stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
+  message.updateSource(stamp);
+}   /* a spell's cards all opt out: its cast card too, which Workbench reads for save spells */
 /* PF2e gives a spell's cast card the context type "spell-cast" only when the spell has a check, damage or save; one without (Mist, found live 2026-11-07)
    has PF2e's casting flag and no context, so that counts as the cast card too */
 export function onCreateMessage(message) { if (!pending || message.author?.id !== game.user.id || message.speaker?.token !== pending.tokenId) return; const type = message.flags?.pf2e?.context?.type ?? (message.flags?.pf2e?.casting ? "spell-cast" : undefined); (pending.waiters.get(type) ?? pending.waiters.get("*"))?.(message, type); }
