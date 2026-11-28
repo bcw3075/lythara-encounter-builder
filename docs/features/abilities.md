@@ -1,13 +1,14 @@
 ---
 feature: abilities
 files: []
-functions: [fight.mjs:putEffect, fight.mjs:abilityList, fight.mjs:abilitiesOf, fight.mjs:runAbility, turn.mjs:abilityCost, turn.mjs:checkAbility, turn.mjs:lastAction, turn.mjs:nextAbility, turn.mjs:followUpOutcome, fight.mjs:effectsOfAbility, fight.mjs:hasEffect, fight.mjs:blastDo, turn.mjs:checkBlast]
+functions: [fight.mjs:putEffect, fight.mjs:abilityList, fight.mjs:abilitiesOf, fight.mjs:runAbility, turn.mjs:abilityCost, turn.mjs:checkAbility, turn.mjs:lastAction, turn.mjs:nextAbility, turn.mjs:followUpOutcome, fight.mjs:effectsOfAbility, fight.mjs:hasEffect, fight.mjs:blastDo, turn.mjs:checkBlast, fight.mjs:rechargeOf, fight.mjs:startRecharge, turn.mjs:rechargeDice]
 dependsOn: [strike-damage, turn-loop]
 since: 0.10.0
 ---
 Abilities: Strike follow-ups (Grab, Knockdown, Push, Pull) run for real; every other ability posts PF2e's own card for the GM.
 
 ## Decisions
+- **Recharge is tracked (0.47.1, F10):** a Fireball Breath was used again in round 2 with no wait. An ability whose text says it "can't be used again for 1d4 rounds" (or a number; `rechargeDice`) now rolls that when it is used (`startRecharge`: a roll message from the creature and the actor flag `recharge[id] = {combat, round}`), and while that fight's round is below the stored round the packet marks it `recharging: "can't be used again until round N"` and the check refuses it. The flag names its fight, so a new fight starts it fresh.
 - **Abilities (2026-11-07), "Strike follow-ups for real":** Grab, Knockdown, Push, Pull and the Improved ones need its last action to be a Strike that lists them (by the ability's own slug) and hits, at the same target; PF2e's own Grapple, Trip, Shove or Reposition rolls with no `multipleAttackPenalty` (none applies, none counts); the module applies Grabbed, Restrained or Prone and a critical Trip's 1d6; the GM moves a pushed or pulled creature and applies a target's choice on a critical failure (the turn pauses). Grab's hold only on a grip its own Grab made (`turns.grips`), always 1 action. **Every other ability:** PF2e's own Use (`game.pf2e.rollItemMacro(item.uuid)`) posts its card and the turn stops at Next step, Auto or not, for the GM to apply it. Passive and reaction items refused.
 
 - **A dropped weapon's Strike lends no follow-up (u-141, 0.39.9; Rhea, 2026-11-18: drop the Grab/Knockdown follow-up too).** A Grab, Knockdown, Push or Pull that comes only from a Strike's attack effects (no item of its own) is left out of the abilities while that Strike's weapon lies on the ground (`abilityList`), as the Strike itself is since 0.39.1. One the creature has as its own item stays, and so does one another Strike it still holds lists.

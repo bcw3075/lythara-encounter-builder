@@ -120,6 +120,25 @@ export function plainSquares(text) {
 /** A plan that does nothing at all: every step "none" (0.39.11). Do it ends such a turn, Auto or not (Rhea, live test 2026-11-23: "technically it
     should have ended the turn for me"), and the card says so: there is nothing for her to see or apply. */
 export const idlePlan = steps => Array.isArray(steps) && steps.length > 0 && steps.every(s => s?.do === "none");
+/** 0.47.1 (F10): an ability whose text says it can't be used again for some rounds (a breath weapon: "can't use Fireball Breath again for 1d6 rounds").
+    The dice, from the text, or null. */
+export const rechargeDice = html => {
+  /* review 2: PF2e writes the dice as an inline roll ("again for [[/gmr 1d4 #Recharge Breath Weapon]]{1d4 rounds}") and names as links: read their labels */
+  const text = String(html ?? "").replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/\w+\s+([^\]#\s]+)[^\]]*\]\]/g, "$1").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ");
+  const m = /can(?:'|’)?t use [^.]{0,80}? again for (\d+d\d+|\d+) rounds?/i.exec(text); return m ? m[1] : null; };
+/** The closed door a plan names (0.47.1, F1): the known door whose segment is nearest the one given (the packet clips walls to its box), within a square. */
+export function doorNamed(doors, seg) {
+  const mid = c => [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2], m = mid(seg); let best = null, bd = Infinity;
+  for (const d of doors) { const on = nearestOn(d.c, m), dist = Math.hypot(on[0] - m[0], on[1] - m[1]); if (dist < bd) { bd = dist; best = d; } }
+  return bd <= 1 ? best : null;
+}
+const nearestOn = ([ax, ay, bx, by], [px, py]) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0; return [ax + t * dx, ay + t * dy]; };
+/** Is a door's segment within reach of a creature on square [x, y] of `size` squares? Reach in feet; 5 ft means the door lies on its edge. */
+export function doorInReach(c, [x, y], size = 1, reach = 5) {
+  const pad = Math.max(0, reach / 5 - 1) + .01, x0 = x - pad, y0 = y - pad, x1 = x + size + pad, y1 = y + size + pad;
+  for (let k = 0; k <= 20; k++) { const px = c[0] + (c[2] - c[0]) * k / 20, py = c[1] + (c[3] - c[1]) * k / 20; if (px >= x0 && px <= x1 && py >= y0 && py <= y1) return true; }
+  return false;
+}
 export function checkPlan(plan, ctx) {
   /* every reason is written about the monster with markers (pronoun.mjs) and comes out in its own pronoun: ctx.pro, "it" when none is given */
   const r = checkPlanIt(plan, ctx); return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
@@ -127,7 +146,7 @@ export function checkPlan(plan, ctx) {
 function checkPlanIt(plan, ctx) {
   if (!plan || !Array.isArray(plan.steps)) return { ok: false, reason: "The plan has no steps." };
   if (ctx.yielded) return { ok: false, reason: "{They} {has|have} yielded and {stands|stand} down: {they} {takes|take} no actions until the GM answers {their} yield." };   /* 0.29.0, design review 3 */
-  let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
+  let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
   const gives = new Set(), sustainedNow = new Set();   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
   /* up a tree it climbed (it holds on there: no Stride, Step and the like until it climbs down), and what it holds in its hands */
@@ -140,6 +159,7 @@ function checkPlanIt(plan, ctx) {
     const at = `Step ${n + 1}`;
     if (!(step.do in COSTS)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
     if (sought) return { ok: false, reason: `${at}: a Seek has to be the plan's last step. You are asked again after it, with what {they} found.` };
+    if (opening) return { ok: false, reason: `${at}: opening a door has to be the plan's last step. You are asked again after it, with the door open.` };
     if (surfaced) return { ok: false, reason: `${at}: coming up out of the ground has to be the plan's last step: below ground {they} {perceives|perceive} little, so you are asked again at the surface with what {they} {perceives|perceive} there.` };
     if (fled) return { ok: false, reason: `${at}: a flee has to be the plan's last step: at the edge the GM decides, and you are asked again if the map is extended.` };
     if (gaveUp) return { ok: false, reason: `${at}: a yield has to be the plan's last step: {they} {stands|stand} down, and nothing after it would happen.` };
@@ -272,7 +292,14 @@ function checkPlanIt(plan, ctx) {
       if (ctx.cantAttack) return { ok: false, reason: `${at}: {they} {is|are} restrained, so {they} can't Interact (a manipulate action).` };
       const what = typeof step.what === "string" ? step.what.trim() : "";
       if (!what) return { ok: false, reason: `${at}: an interact needs "what": a few words saying what {they} {does|do} with {their} hands (draw a weapon, open a door, pick something up), for the GM to apply.` };
-      steps.push({ do: "interact", what: what.slice(0, INTERACT_MAX), ...(ctx.grabbed ? { flat: GRABBED_FLAT } : {}) }); last = { do: "interact" }; continue;
+      /* opening a closed door (0.47.1, F1): the module opens it itself, so the door must be one it knows (ctx.doors), within reach, and the step the plan's last:
+         the route past it is only known once it is open, so the thinker is asked again then */
+      let door = null;
+      if (step.door) { door = doorNamed(ctx.doors ?? [], step.door); if (!door) return { ok: false, reason: `${at}: there is no closed door at [${step.door.join(", ")}] in what {they} {knows|know}: give the segment of a wall "ground.walls" marks "door".` };
+        if (!here) return { ok: false, reason: `${at}: where {they} {stands|stand} isn't known, so the door can't be reached: leave it to the GM (an interact without "door").` };
+        if (!doorInReach(door.c, here, ctx.me?.size ?? 1, ctx.interactReach ?? ctx.reach ?? 5)) return { ok: false, reason: `${at}: the door at [${door.c.join(", ")}] isn't within {their} reach${steps.some(x => MOVES.includes(x.do)) ? ` from [${here[0]}, ${here[1]}]` : ""}: move next to it first.` };
+        opening = true; }
+      steps.push({ do: "interact", what: what.slice(0, INTERACT_MAX), ...(door ? { door: door.c, wallId: door.id } : {}), ...(ctx.grabbed ? { flat: GRABBED_FLAT } : {}) }); last = { do: "interact" }; continue;
     }
     if (step.do in POSTURES) {
       if (ctx.cantMove) return { ok: false, reason: `${at}: ${ctx.cantMove}` };
@@ -503,7 +530,11 @@ function checkPlanIt(plan, ctx) {
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
      when the plan says so itself (a "none" or a Delay) or when it is asked again after its last step (a Seek, coming up, fleeing, a yield). */
-  const spare = Number.isFinite(left) && left > 0 && !sought && !surfaced && !fled && !gaveUp && !steps.some(x => x.do === "none" || x.do === "delay") ? left : 0;
+  const spare = Number.isFinite(left) && left > 0 && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "none" || x.do === "delay") ? left : 0;
+  /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
+     (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
+  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.fromStride).length;
+    if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
 /** One spell step, checked. Rhea, 2026-11-07: a spell attack at one creature and a save spell at one creature run for real (the module casts, rolls the
@@ -549,12 +580,12 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
       return d > reach ? no(`${who} is ${d} ft away, out of ${x.touch ? "reach for" : "range of"} ${sp.name} with ${actions} action${actions === 1 ? "" : "s"} (${x.touch ? "touch" : `${reach} ft`}).`) : null; };
     if (t.ally && (mend || hurt)) {
       if (t.dead) return no(`${who} is dead, and ${sp.name} raises no one.`);
-      if (k !== vital.mends) return no(k === vital.hurts ? `${sp.name} would hurt ${who} (${k}), not heal them.` : `${sp.name} does nothing to ${who} (${k === "construct" ? "a construct, neither living nor undead" : k}).`);
+      if (vital.mends !== "any" && k !== vital.mends) return no(k === vital.hurts ? `${sp.name} would hurt ${who} (${k}), not heal them.` : `${sp.name} does nothing to ${who} (${k === "construct" ? "a construct, neither living nor undead" : k}).`);
       if (!mend) return no(`${sp.name} heals only with ${Object.keys(vital.heal).join(" or ")} action${Object.keys(vital.heal).join("") === "1" ? "" : "s"}.`);
       const far = inReach(mend); if (far) return far; vPick = mend; vMode = "heal";
     } else if (!t.ally && (mend || hurt)) {
       if (t.dead) return no(`${who} is already destroyed: ${sp.name} would do nothing.`);   /* review 5 */
-      if (k !== vital.hurts) return no(k === vital.mends ? `${sp.name} would only heal ${who}, and a foe is unwilling, so it does nothing to them.` : `${sp.name} does nothing to ${who} (${k === "construct" ? "a construct, neither living nor undead" : k}).`);
+      if (k !== vital.hurts) return no(k === vital.mends || vital.mends === "any" ? `${sp.name} would only heal ${who}, and a foe is unwilling, so it does nothing to them.` : `${sp.name} does nothing to ${who} (${k === "construct" ? "a construct, neither living nor undead" : k}).`);
       if (!hurt) return no(`${sp.name} deals its damage only with ${Object.keys(vital.hurt).join(" or ")} actions.`);
       const far = inReach(hurt); if (far) return far;
       if (ctx.saveRows) { vPick = hurt; vMode = "save"; }   /* without the GM's save tools it stays the GM's, as any save spell does */
@@ -583,8 +614,8 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     if (vArea) { const bad = r.allies.filter(l => l !== r.self && kindOf(ctx.allies?.[l]) === vital.hurts);
       if (bad.length && !step.deliberate) return no(`${sp.name} with 3 actions would also hurt ${listWords(bad)} (${vital.hurts}). Cast it another way, move first, or add "deliberate": true if {they} {means|mean} to.`);
       /* review 3: the 3-action version heals every creature of its kind in it, foes too (no willing clause) */
-      const healsFoes = (r.known ?? []).filter(l => !ctx.targets?.[l]?.dead && kindOf(ctx.targets?.[l]) === vital.mends);
-      if (healsFoes.length && !step.deliberate) return no(`${sp.name} with 3 actions would also heal ${listWords(healsFoes)}, ${healsFoes.length === 1 ? "a foe" : "foes"} (it heals every ${vital.mends} creature in it). Cast it another way, move first, or add "deliberate": true if {they} {means|mean} to.`); }
+      const healsFoes = (r.known ?? []).filter(l => !ctx.targets?.[l]?.dead && (vital.mends === "any" || kindOf(ctx.targets?.[l]) === vital.mends));
+      if (healsFoes.length && !step.deliberate) return no(`${sp.name} with 3 actions would also heal ${listWords(healsFoes)}, ${healsFoes.length === 1 ? "a foe" : "foes"} (it heals every ${vital.mends === "any" ? "" : `${vital.mends} `}creature in it). Cast it another way, move first, or add "deliberate": true if {they} {means|mean} to.`); }
     else if (r.allies.length && !step.deliberate && !forFriends) return no(`${sp.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
     area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
   } else if (t && sp.area && sp.range != null) { const d = distanceTo(t, null); if (d > sp.range) return no(`${t.name ?? tLabel} is ${d} ft away, beyond ${sp.name}'s range (${sp.range} ft).`); }
@@ -740,6 +771,7 @@ function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled }) {
 function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
+  if (ab.rechargeRound) return no(`${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
   const traits = ab.traits ?? [];
   if (!ab.followUp) {
     if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);
@@ -893,7 +925,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "say") return { do: "say", intent: step.intent, result: rec.said ? (step.intent === "yield" ? "yielded: {they} {stands|stand} down" : "said") : rec.skipped ? `not said (${rec.skipped})` : "unknown" };
   if (step.do === "command-animal") { const c = rec.check; return { do: "command-animal", target: step.target, command: step.words, result: rec.skipped ? `not given (${rec.skipped})` : rec.flat && !rec.flat.ok ? "flat check failed (deafened): the command is lost" : c ? `${CHECK_OUTCOMES[c.degree] ?? "unknown"}: ${c.degree >= 2 ? "it will do as told on its next turn" : c.degree === 1 ? "it does nothing on its next turn" : "it does something else on its next turn"}` : "unknown" }; }
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
-  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.posted ? "card posted for the GM to apply" : "unknown" };
+  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
@@ -958,6 +990,8 @@ export function describeChange(c, nameOf = l => l, self = "It", forms = IT) {
     case "extended": return say(`The map was extended to the ${c.side ?? "edge"}: there is more ground that way now, and ${it ? "{they} {keeps|keep} {their} turn" : `${who} keeps {their} turn`}.${c.side === "north" || c.side === "west" ? " Every square's number shifted by the new strip, so read positions afresh from this packet." : ""}`);
     case "noClimb": return say(`${who} failed {their} Athletics check to Climb and made no progress${c.height ? ` (still ${c.height} ft up)` : " (still on the ground)"}.`);
     case "sought": return say(`${who} finished Seeking: what {they} {perceives|perceive} now shows what {they} found.`);
+    case "opened": return say(`${who} opened the door: "ground.walls" shows it gone now.`);
+    case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
     case "noShot": return say(`${who} couldn't shoot {their} ${c.item ?? "weapon"}${c.why ? ` (${c.why})` : ""}; ${c.spent ? "the action is spent ({their} flat check was rolled)" : "the action isn't spent"}.`);
     case "barrier": return "An earth barrier rose or fell on the map: \"barriers\" in the packet shows the slabs standing now.";   /* 0.35.0 */
@@ -1140,7 +1174,7 @@ function describeStepIt(s) {
   if (s.do === "say") return s.intent === "yield" ? `Yields: {they} {stops|stop} fighting and {gives|give} {themself} up${s.say ? `, saying: “${s.say}”` : " (no words)"}. {Their} turn ends, and Accepted or Fight on is yours to press (free: speaking costs no action).` : `Says to the party (${s.intent === "bargain" ? "a bargain" : "a threat"}): “${s.say}” (free: speaking costs no action).`;
   if (s.do === "command-animal") return `Commands an animal: ${s.target}, ${s.words}${s.flat ? ` (deafened: a DC ${s.flat} flat check first)` : ""}. A Nature check against the animal's Will DC: on a success the animal must do that on its next turn; on a failure it does nothing; on a critical failure what it does is yours to choose.`;
   if (s.do === "point-out") return `Points out ${s.target} to {their} allies${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}: those who see {them} point and understand {them} have ${s.target} hidden at its square; one that only sees the gesture rolls Perception against ${s.target}'s Stealth DC.`;
-  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. Its card goes to chat for you to apply.`;
+  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. ${s.door ? "The module opens the door, and Angel is asked again." : "Its card goes to chat for you to apply."}`;
   if (s.do === "delay") return `Delays until after ${s.after}'s turn: {their} turn ends now, and {they} {comes|come} back into the order right after ${s.after} (free action).`;
   return `${s.itemName} at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${s.flat ? `, after a DC ${s.flat} flat check` : ""}.`;
 }

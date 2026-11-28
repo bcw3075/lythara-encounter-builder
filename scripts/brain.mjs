@@ -17,9 +17,17 @@ export const text = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u001
 const bad = reason => ({ ok: false, reason });
 /** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
     reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
+/** A plan handed in as text (0.47.1, F12): plain JSON, or JSON in a code fence or with a few words around it (the API route's answers sometimes come so);
+    undefined when no object can be read from it. */
+export function parseLoose(t) {
+  try { return JSON.parse(t); } catch { /* look for the object inside */ }
+  const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t); if (fence) { try { return JSON.parse(fence[1]); } catch { /* go on */ } }
+  const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* none */ } }
+  return undefined;
+}
 export function cleanPlan(raw) {
   let p = raw;
-  if (typeof p === "string") { try { p = JSON.parse(p); } catch { return bad("The plan isn't valid JSON."); } }
+  if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad("The plan isn't valid JSON."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
   if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(String(p.schema), 10)}.`);
   if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
@@ -48,6 +56,8 @@ export function cleanPlan(raw) {
     if (s.deliberate != null) { if (typeof s.deliberate !== "boolean") return bad(`${at}: "deliberate" is true or false.`); if (s.deliberate) out.deliberate = true; }
     /* an Interact's words for the GM's card, and the creature a Delay waits for (0.12.0) */
     if (s.what != null) { if (typeof s.what !== "string") return bad(`${at}: "what" is a few words of text.`); const w = text(s.what, 120); if (w) out.what = w; }
+    /* a closed door an Interact opens (0.47.1, F1): the door's segment as the packet's ground.walls lists it, [ax, ay, bx, by] in square corners */
+    if (s.door != null) { if (s.do !== "interact" || !Array.isArray(s.door) || s.door.length !== 4 || !s.door.every(v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1000)) return bad(`${at}: "door" goes on an interact step, as the door's segment [ax, ay, bx, by] from "ground.walls".`); out.door = [...s.door]; }
     if (s.after != null) { if (typeof s.after !== "string" || !LABEL.test(s.after)) return bad(`${at}: "after" isn't a label like E1.`); out.after = s.after; }
     /* a Burrow that comes up to the surface at its end (0.16.0) */
     if (s.up != null) { if (typeof s.up !== "boolean") return bad(`${at}: "up" is true or false.`); if (s.up) out.up = true; }

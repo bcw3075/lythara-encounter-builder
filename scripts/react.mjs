@@ -225,7 +225,8 @@ export const AC_ROWS = Object.keys(KNOWN).filter(k => KNOWN[k].ac);
 /** The trigger line of a reaction's description (HTML), in plain words, or null. */
 export function triggerOf(html = "") {
   const m = String(html).match(/<strong>\s*Trigger\s*<\/strong>\s*([\s\S]*?)(?:<\/p>|<hr|<strong>|$)/i);
-  return m ? m[1].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || null : null;
+  /* 0.47.1 (F9): inline links ("@UUID[...]{Grabbed}") read as their label, not their raw code; a check with no label as "DC 20 Reflex" (review 13) */
+  return m ? m[1].replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]\{([^}]*)\}/g, "$1").replace(/@Check\[([a-z-]+)[^\]]*?\bdc:(\d+)[^\]]*\]/gi, (m, t, dc) => `DC ${dc} ${t[0].toUpperCase()}${t.slice(1)}`).replace(/@Check\[([a-z-]+)[^\]]*\]/gi, (m, t) => `${t[0].toUpperCase()}${t.slice(1)}`).replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]/g, "").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim() || null : null;
 }
 /** A creature's reactions from its items ({ slug, name, actionType, description }): the known ones with their row, the others with their trigger. */
 export function reactionsOf(items = []) {

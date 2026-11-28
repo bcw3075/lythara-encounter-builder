@@ -9,7 +9,7 @@ const facing = (w, px, py) => w.dir === 0 || (w.dir === 1 ? orient(w.ax, w.ay, w
 const segBox = (w, x0, y0, x1, y1) => { const inside = (x, y) => x >= x0 && x <= x1 && y >= y0 && y <= y1; if (inside(w.ax, w.ay) || inside(w.bx, w.by)) return true;
   return [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].some(([a, b, c, d]) => crosses(a, b, c, d, w)); };
 
-/** walls: [{ ax, ay, bx, by, move: bool, sight: 0 none | 1 limited | 2 blocks, dir: 0 | 1 | 2, door: bool (a door of any state bounds a room) }]; costs: per square 0/1/2; occupied: per
+/** walls: [{ ax, ay, bx, by, move: bool, sight: 0 none | 1 limited | 2 blocks, dir: 0 | 1 | 2, door: bool (a door of any state bounds a room), closed: bool (a plain closed door, 0.47.1) }]; costs: per square 0/1/2; occupied: per
     square bool; entrySquares: [[i, j]] where the party is or comes in; read: the Survey Sheet read, or null for a partial model. */
 export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquares, entrySource = "default", entryEdge = "south", read = null }) {
   const n = cols * rows, idx = (i, j) => j * cols + i, inMap = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows;
@@ -66,7 +66,9 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
   const clip = (w, X0, Y0, X1, Y1) => { let t0 = 0, t1 = 1; const dx = w.bx - w.ax, dy = w.by - w.ay;
     for (const [p, q] of [[-dx, w.ax - X0], [dx, X1 - w.ax], [-dy, w.ay - Y0], [dy, Y1 - w.ay]]) { if (p === 0) { if (q < 0) return null; continue; } const r = q / p; if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; } }
     return [w.ax + t0 * dx, w.ay + t0 * dy, w.ax + t1 * dx, w.ay + t1 * dy]; };
-  const wallsIn = (x0, y0, x1, y1) => walls.filter(w => w.move).map(w => ({ w, c: clip(w, x0, y0, x1 + 1, y1 + 1) })).filter(({ c }) => c && Math.hypot(c[2] - c[0], c[3] - c[1]) > .01).map(({ w, c }) => [...c.map(v => Math.round(v * 100) / 100), ...(w.dir ? ["oneway"] : [])]);
+  /* 0.47.1 (F1): a plain closed door (w.closed, not locked or secret) stops a Stride or Step just as a wall does (Foundry's move collision), though the
+     builder lets the party walk through it: listed too, marked "door", so the thinker knows an Interact opens it. Locked and secret doors stay plain walls. */
+  const wallsIn = (x0, y0, x1, y1) => walls.filter(w => w.move || w.closed).map(w => ({ w, c: clip(w, x0, y0, x1 + 1, y1 + 1) })).filter(({ c }) => c && Math.hypot(c[2] - c[0], c[3] - c[1]) > .01).map(({ w, c }) => [...c.map(v => Math.round(v * 100) / 100), ...(w.dir ? ["oneway"] : []), ...(w.closed ? ["door"] : [])]);
   return { cols, rows, idx, inMap, centre, sees, walkBlocked, costs, occupied, blocked, cover, exposure, approach, fits, roomOf, rooms, anchors: anchorsOf(read), partial: !read, entry: { squares: entrySquares, source: entrySource, edge: entryEdge }, wallCount: walls.length, wallsIn };
 }
 /* a few squares around where the party starts, so "in view" isn't judged from one point */
