@@ -16,6 +16,7 @@ import { answerCommand, checkSides, commandList, dropBeliefs, onSideChange, poin
 import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
 import { acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow } from "./fight.mjs";
 import { startOf, wakeOnHarm } from "./fight.mjs";
+import { applyDamageWrap } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
@@ -148,6 +149,8 @@ Hooks.on(`${ID}.openHistory`, () => { openHistory(); });
 Hooks.on(`${ID}.reactionPrompt`, data => { onReactionPrompt(data); });
 Hooks.on("preDeleteCombat", (combat, options, userId) => { if (onPreDeleteCombat(combat, options, userId) === false) return false; });
 Hooks.once("ready", () => {
+  /* a monster's own Shield Block on a player's blow (0.48.0): PF2e's applyDamage, wrapped where it runs (the page that applies the damage) */
+  if (globalThis.libWrapper) { try { libWrapper.register(ID, "CONFIG.Actor.documentClass.prototype.applyDamage", applyDamageWrap, "WRAPPER"); } catch (e) { console.warn(`${ID} | shield block`, e); } }
   onRunnerReady().catch(e => console.error(`${ID} | runner`, e));
   dropMyRoomAsks().catch(e => console.warn(`${ID} | room asks`, e));   /* a Preview this user left behind (0.42.0, review 6) */
   watchStalls();

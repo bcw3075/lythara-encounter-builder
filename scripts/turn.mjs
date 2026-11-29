@@ -202,7 +202,7 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft }, { ctx, last, at, attacks, distanceTo, channeled: gives });
+      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
@@ -768,7 +768,25 @@ function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled }) {
   if (!melee && cfg.range && distanceTo(t, null) > cfg.range) return no(`${t.name ?? step.target} is ${distanceTo(t, null)} ft away, beyond {their} ${cfg.element} blast's ${cfg.range} feet.`);
   return { ok: true, cost: actions, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "blast", element: cfg.element, damageType: type, melee: !!melee, blastActions: actions, target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
 }
-function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null }) {
+/** An ability with an area of its own (0.48.0): aimed as an area spell is ("at" a burst's corner within its range, "toward" for a cone or line, an
+    emanation from itself), refused when it would catch an ally or itself unless "deliberate". A damaging basic save runs for real as a spell's does
+    (mode "area"); any other is placed and its card is the GM's (mode "card"). */
+function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, elev }) {
+  const no = reason => ({ ok: false, reason: `${at}: ${reason}` }), A = ab.areaAb, isAttack = (ab.traits ?? []).includes("attack");
+  const r = ctx.areaOf({ area: A.area }, { at: step.at, toward: step.toward }, { square: here, size: ctx.me?.size ?? 1, elev }, t ? { square: t.square, size: t.size ?? 1 } : null);
+  if (!r.ok) return no(`${ab.name}: ${r.reason}`);
+  if (r.aim.type === "burst") {
+    const c = r.aim.corner, n = ctx.me?.size ?? 1;
+    if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
+    else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
+  }
+  if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
+  const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
+  const mode = A.save?.basic && A.damaging && ctx.saveRows ? "area" : "card";
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: A.damageAt ?? 0,
+    ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+}
+function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0 }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
   if (ab.rechargeRound) return no(`${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
@@ -787,6 +805,13 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
        an action with a self-effect (a stance, Channel Elements) puts its effect on, and one already on is refused (the kineticist re-entered Channeler's Stance);
        an action whose text gives one effect to a friend (Inspiring Display) puts that effect on the friend */
     if (ab.blast) return checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled });
+    /* 0.48.0: Raise a Shield (F9 of the 2026-11-25 playtest), and an ability with an area of its own (a breath weapon, an impulse's cone) */
+    if (ab.raiseShield) {
+      if (step.target) return no(`${ab.name} doesn't target a creature, so leave "target" out.`);
+      if (ab.raiseShield.raised || channeled?.has?.("raise-a-shield")) return no(`{their} shield is raised already, so raising it again would waste the action.`);
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "shield" }, gives: "raise-a-shield" };
+    }
+    if (ab.areaAb && placeable(ab.areaAb.area) && ctx.areaOf && here) return checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, elev });
     if (ab.selfEffect) {
       if (ab.selfOn || channeled?.has?.(ab.selfEffect)) return no(`${ab.name}'s effect (${ab.selfEffectName ?? ab.name}) is already on {them}${traits.includes("stance") ? ": {they} {is|are} in that stance" : ""}, so using it again would waste the action.`);
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "self", effect: ab.selfEffect, effectName: ab.selfEffectName ?? ab.name, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) }, gives: ab.selfEffect };
@@ -927,6 +952,8 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
   if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
+  if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
+  if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
   if (step.do === "spell") return { do: "spell", item: step.item, rank: step.rank, ...(step.sustain ? { sustain: true } : {}), ...(step.target ? { target: step.target } : {}), result: spellResult(step, rec) };
@@ -1147,6 +1174,9 @@ function describeStepIt(s) {
     if (s.mode === "self") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself}.`;
     if (s.mode === "effect") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.targetName}.`;
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
+    if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
+    if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
+      return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
     return `${s.itemName}${s.targetName ? ` at ${s.targetName}` : ""}${s.variant ? `, attack ${s.variant + 1}` : ""}: its card goes to chat for you to apply${s.flat ? ` (a DC ${s.flat} flat check if it targets)` : ""}.`;
   }
   if (s.do === "spell") {
@@ -1258,6 +1288,7 @@ export function nextPoint(rec = {}, { flat = 0 } = {}) {
 export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false } = {}) {
   /* 0.46.0: "self" and "effect" post the card, then put the effect on (itself, or the friend); "blast" rolls like a Strike: flat check, attack, damage */
   if (mode === "self" || mode === "effect" || mode === "group") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.effectStarted) return "effect"; return rec.effected ? "next" : "ask"; }
+  if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
   if (mode === "blast") {
     if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }
     if (!rec.started) return "attack"; if (!rec.attack) return "ask"; if (rec.attack.degree < 2) return "next";

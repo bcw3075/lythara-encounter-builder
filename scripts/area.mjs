@@ -17,6 +17,25 @@ export const AIM_WORDS = {
   line: `"toward": [x, y], a square it points at; it starts from the monster's own space`,
   emanation: "nothing: it spreads from every side of the monster's own space, and the monster itself isn't affected"
 };
+/** An ability's own area, read from its text (0.48.0: breath weapons and kineticist impulses were single-target cards). PF2e writes it as links:
+    `@Template[burst|distance:20]` (or `type:burst`), the save as `@Check[reflex|dc:22|basic]` (an impulse: `against:kineticist`), the damage as
+    `@Damage[...]`, and a burst's range in words ("to a range of 180 feet"). One placeable template and one save, or null: two templates (Tidal Hands'
+    two cones, Shard Strike's shards or spines) are a choice for the GM, and a path (Flying Flame) is no template. damageAt: which `@Damage` link is the
+    area's (the one marked `area-damage` when there are several, else the first); damages: how many there are. */
+export function abilityArea(html) {
+  const s = String(html ?? "");
+  const temps = [...s.matchAll(/@Template\[([^\]]*)\]/g)].map(m => { const kv = {}; for (const p of m[1].split("|")) { const [k, v] = p.includes(":") ? p.split(":") : ["type", p]; kv[k.trim()] = String(v ?? "").trim(); } return { type: kv.type, size: Number(kv.distance) }; });
+  if (temps.length !== 1 || !placeable(temps[0])) return null;
+  const checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim())).map(p => [p[0].replace(/^type:/, ""), ...p.slice(1)]).filter(p => ["reflex", "fortitude", "will"].includes(p[0]));
+  if (checks.length !== 1) return null;
+  const c = checks[0], dc = c.find(x => /^dc:\d+$/.test(x));
+  const LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`, dmg = [...s.matchAll(new RegExp(`@Damage${LINK}`, "g"))].map(m => m[1]);
+  const marked = dmg.map((d, k) => /area-damage/.test(d) ? k : -1).filter(k => k >= 0);
+  const plain = s.replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ");
+  const range = Number(/\brange of (\d+) (?:feet|ft)/i.exec(plain)?.[1] ?? /\b(?:up to (\d+) (?:feet|ft) away|within (\d+) (?:feet|ft) of you)\b/i.exec(plain)?.slice(1).find(Boolean)) || null;
+  return { area: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[0].size }, save: { stat: c[0], basic: c.includes("basic") || c.includes("basic:true") }, ...(dc ? { dc: Number(dc.slice(3)) } : {}),
+    damaging: dmg.length > 0, damages: dmg.length, damageAt: marked.length ? marked[0] : 0, ...(range ? { range } : {}) };
+}
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;
 const snap = (deg, step) => { const v = Math.round(deg / step) * step; return ((v + 540) % 360) - 180; };
