@@ -251,8 +251,12 @@ function abilityList(actor) {
   /* 0.48.0 (the 2026-11-25 playtest's F9: a monster's Shield Block could never happen): Raise a Shield, the basic action, for a creature holding a shield
      that isn't broken (Player Core: 1 action, the shield's circumstance bonus to AC until the start of its next turn) */
   const sh = actor.attributes?.shield;
-  if (sh?.itemId && !sh.broken && !sh.destroyed && (sh.ac ?? 0) > 0 && !list.some(a => a.id === "raise-a-shield"))
+  if (sh?.itemId && !sh.broken && !sh.destroyed && (sh.ac ?? 0) > 0) {
+    /* the live test (Hobgoblin Soldier): a stat block's own "Raise a Shield" action (id raise-a-shield, run as a self-effect) gives way to the real one,
+       which carries the shield's numbers and goes through PF2e's own action */
+    for (let k = list.length - 1; k >= 0; k--) if (list[k].id === "raise-a-shield" || list[k].item?.slug === "raise-a-shield") list.splice(k, 1);
     list.push({ item: null, id: "raise-a-shield", name: "Raise a Shield", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, raiseShield: { raised: !!sh.raised, ac: sh.ac ?? 0, hardness: sh.hardness ?? 0, block: reactionsFor(actor).some(x => x.slug === "shield-block") } });
+  }
   return list;
 }
 /** What the module can do itself with an ability (0.46.0, the live test): a self-effect PF2e names on the action (a stance, Channel Elements), whether
@@ -4100,9 +4104,9 @@ async function saveAfter(combat, id, i, step, tok, saves) {
   const had = request(combat, id).gates?.[i]?.fsa; if (had?.result) return { saves: { ...saves, ...(had.saves ?? {}) }, stop: had.result === "stopped" };
   if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to the saves against ${tok.name}'s ${step.itemName ?? "spell"} were carried out: check the chat for anything already rolled or given, then press Do it to go on as the saves stand.`);   /* review 4: never rolled or given twice */
     await save(combat, id, { gates: { [i]: { fsa: whole({ started: true, result: "stopped", saves }) } } }); return { saves, stop: true }; }
-  const scene = sceneOf(combat), sp = spellFor(tok.actor, step)?.spell, traits = [...(sp?.system?.traits?.value ?? [])], ids = Object.keys(saves), list = [];
+  const isAb = step.do === "ability", scene = sceneOf(combat), sp = isAb ? abilityList(tok.actor).find(a => a.id === step.item)?.item ?? null : spellFor(tok.actor, step)?.spell, traits = [...(sp?.system?.traits?.value ?? [])], ids = Object.keys(saves), list = [];   /* 0.48.0 live test: an ability's area has no spell to find */
   for (const t of ids) { const sv = scene.tokens.get(t); if (!sv || saves[t] == null) continue;
-    for (const x of reactorsFor(combat, tok, "saved", { target: sv, savers: ids, isSpell: true, traits, degree: saves[t], kind: `${sv.name}'s save`, gmKind: step.itemName ?? sp?.name ?? "" }))
+    for (const x of reactorsFor(combat, tok, "saved", { target: sv, savers: ids, isSpell: !isAb, traits, degree: saves[t], kind: `${sv.name}'s save`, gmKind: step.itemName ?? sp?.name ?? "" }))
       if (!list.some(y => y.id === `${x.id}:${t}`)) list.push({ ...x, id: `${x.id}:${t}`, ally: t }); }
   let res = { list: [] };
   if (list.length || request(combat, id).gates?.[i]?.saved) { res = await askReactions(combat, id, i, "saved", "saved", tok, list); if (typeof res === "string") return res; }

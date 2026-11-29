@@ -52,6 +52,7 @@ Record every id below in the release's change record when this feature, or a fea
 - **Test trap: Claude Test Scene has an older leftover cone Region named "Region"** that isn't the module's; leave it.
 
 - **An ability's inline damage link is the damage roll (0.48.0):** PF2e's Use card for an action carries the text's `@Damage` links as `a.inline-roll[data-damage-roll]`; clicking one on the runner's page posts the damage message the area's apply step needs. An action has no `rollDamage` of its own.
+- **An ability on the area path has no spell (0.48.0 live test):** every helper the path calls that looks the step up with `spellFor` (the saves-after reactions did, and threw inside PF2e's spellcasting getter) must take the ability's item from `abilityList` for a step with `do: "ability"`.
 
 ## Open items
 - Not yet live: an emanation, a Large creature at an edge, automatic damage off for an area, areas on a real map with trunks.
