@@ -120,3 +120,4 @@ Record every id below in the release's change record when this feature, or a fea
 - Attacking undetected by picking a square.
 - **Allies:** by default a monster knows where its allies are. A brief marking a group "no shared knowledge" for mindless things [ASSUMPTION] isn't built.
 - From the 0.33.1 review, not changed: a perceived creature's visible gear goes by the item's own name, which for a character is whatever the player typed (a weapon named after a person would reach the thinker).
+- Seen live in 0.48.0, minor: a turn's first packet can miss a condition put on just before the turn (the replan catches it); the allies list includes monsters on the scene that aren't in the fight; the notebook wrote "scratched him" for a creature with no pronoun set.
