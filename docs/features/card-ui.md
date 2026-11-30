@@ -67,6 +67,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (cu-9) {live} The thinking box shows while a plan is awaited (and "again" on a re-plan); after a slot spell and a limited ability the step's line says what's left, matching the sheet.
 
 ## Traps
+- Workbench's `noAutoDamageRoll` stamp is written only while Workbench is active (0.48.1, `onPreCreateMessage`); a world without it gets only Conditions Manager's `handled` stamp.
 - **An unlinked token's own actor carries the token's name, and PF2e's Elite or Weak adjustment renames nothing** (PF2e 8.7.0, seen live 2026-11-10: a token renamed "Ally Goblin" had its own actor named "Ally Goblin" and `baseActor.name` "Goblin Warrior"; an Elite one kept both names and had `actor.isElite`). To tell what kind of creature a token is, read `baseActor.name` and `actor.isElite` / `isWeak`, never the token actor's own name.
 - **The Monster Turns window object is reused when reopened** (`main.mjs` keeps one `TurnsApp`): anything kept on it (the Change draft) survives a close unless `_onClose` clears it (seen in 0.19.0's first test build: the panel came back open).
 - Anything shown on the Monster Turns card must belong to the current turn or the latest finished one. Old requests and old notes stay on the Combat flag.

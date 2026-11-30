@@ -29,7 +29,7 @@ async function canvasSettled(scene) {
 async function surveyRead(scene) {
   const mod = game.modules.get(SURVEY);
   if (!mod?.active || !mod.api?.readEncounterMap) return { read: null, why: "Lythara Survey Sheet isn't active or is too old, so this read comes from walls and regions alone." };
-  const st = scene.getFlag(SURVEY, "encounter"); if (!st) return { read: null, why: "This scene isn't a Survey Sheet encounter map, so the read comes from walls and regions alone." };
+  const st = scene.flags?.[SURVEY]?.encounter;   /* 0.48.1: getFlag throws while the Survey Sheet is off */ if (!st) return { read: null, why: "This scene isn't a Survey Sheet encounter map, so the read comes from walls and regions alone." };
   const key = `${st.rev}|${JSON.stringify(game.settings.get(SURVEY, "heading"))}`, hit = reads.get(scene.id);
   if (hit?.key === key) return { read: hit.read, why: "" };
   const read = await mod.api.readEncounterMap(scene);

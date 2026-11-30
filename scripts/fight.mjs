@@ -165,8 +165,17 @@ function hasteOnly(actor, req, prior = []) {
   /* review: a recheck in the middle of a plan also counts the plan's own steps carried out so far (prior) */
   return ![...(req?.done ?? []), ...prior].some(s => s?.do === "strike" || s?.do === "stride" || s?.fromStride);
 }
+/* The actions stunned took at this turn's start: Angel's Conditions Manager does stunned since its 0.7.0 (cm-6) and answers through its API; else
+   PF2e Workbench's flag, read from the data, because getFlag throws for a module that is off (0.48.1: with Workbench off, as in a world without it,
+   every fight-start look and Angel turn failed with "Flag scope is not valid or not currently active"). */
+function stunTaken(actor, combat) {
+  const cm = game.modules.get(CONDITIONS_MANAGER), api = cm?.active ? cm.api : null;
+  if (typeof api?.stunReductionOf === "function") return Number(api.stunReductionOf(actor, combat)) || 0;
+  const r = actor.flags?.[WORKBENCH]?.stunReduction;
+  return r && r.combat === combat.id && r.round === combat.round ? Number(r.reducedBy) || 0 : 0;
+}
 function actionsOf(actor, combat) {
-  const n = s => actor.getCondition?.(s)?.value ?? 0, r = actor.getFlag(WORKBENCH, "stunReduction"), reduced = r && r.combat === combat.id && r.round === combat.round ? r.reducedBy : 0;
+  const n = s => actor.getCondition?.(s)?.value ?? 0, reduced = stunTaken(actor, combat);
   return actionsFor({ quickened: actor.hasCondition?.("quickened"), slowed: n("slowed"), stunned: n("stunned"), reduced });
 }
 /* Ammunition (Rhea, 2026-11-08: "Module takes 1 Arrow itself"). PF2e Ranged Combat 8.0.7 reads a monster's ammunition one short (it sees 1 Arrow as none)
@@ -736,7 +745,7 @@ async function onTurnChange(combat) {
   const afterDelay = mine.some(r => r.delayed);
   starting.add(key);   /* before the first await (0.39.10): a second call during the flag's round trip found no key and made a second request */
   try {
-    if (afterDelay && combatant.getFlag(HUD, "delayed")) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
+    if (afterDelay && combatant.flags?.[HUD]?.delayed && game.modules.get(HUD)?.active) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     const opened = await ensureScene(combat);
@@ -1598,7 +1607,8 @@ const CONDITIONS_MANAGER = "angel-conditions-manager";
 export function onPreCreateMessage(message) {
   if (!pending || message.speaker?.token !== pending.tokenId) return;
   const stamp = { [`flags.${CONDITIONS_MANAGER}.handled`]: true };
-  if (pending.all || message.flags?.pf2e?.context?.type === "attack-roll") stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
+  /* 0.48.1: Workbench's flag only while Workbench is on (a world without it has no use for it) */
+  if (game.modules.get(WORKBENCH)?.active && (pending.all || message.flags?.pf2e?.context?.type === "attack-roll")) stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
   message.updateSource(stamp);
 }   /* a spell's cards all opt out: its cast card too, which Workbench reads for save spells */
 /* PF2e gives a spell's cast card the context type "spell-cast" only when the spell has a check, damage or save; one without (Mist, found live 2026-11-07)
@@ -3280,7 +3290,7 @@ const surveyApi = () => game.modules.get(SURVEY)?.active ? game.modules.get(SURV
 export function extendProblem(scene, side) {
   if (!SIDES.includes(side)) return "Pick an edge: north, east, south or west.";
   if (!surveyApi()?.extendEncounter) return "Lythara Survey Sheet isn't on, so the map can't be extended.";
-  if (!scene?.getFlag(SURVEY, "encounter")) return "This scene isn't an encounter map, so it can't be extended.";
+  if (!scene?.flags?.[SURVEY]?.encounter) return "This scene isn't an encounter map, so it can't be extended.";
   const [cols, rows] = mapSquares(scene), horiz = side === "east" || side === "west";
   if ((horiz ? cols : rows) + EXTEND_SQUARES > EXTEND_MAX) return `The map is at its limit (${EXTEND_MAX} squares a side) that way.`;
   return null;
@@ -3610,7 +3620,7 @@ function reactorsFor(combat, tok, gate, o = {}) {
     if (!t || t.id === tok.id || !reactsLikeParty(a) || !a.isEnemyOf?.(tok.actor) || t.hidden || t.getFlag(ID, "escaped") || isBelow(t)) continue;
     if (cantAct(a) || ["stunned", "confused"].some(k => a.hasCondition?.(k)) || (a.hitPoints?.value ?? 1) <= 0) continue;
     /* no reaction to use (0.27.0; Rhea, PR-6 and PR-11): its box is ticked, or it is Delaying (PF2e HUD's hourglass; Player Core pg. 416) */
-    const spent = reactionUsed(combat, t.id) || turns(combat).reacted?.[t.id] ? "used" : c.getFlag(HUD, "delayed") ? "delaying" : null;   /* `reacted`: its own Reactive Strike, when the module runs it too (review 12) */
+    const spent = reactionUsed(combat, t.id) || turns(combat).reacted?.[t.id] ? "used" : game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed ? "delaying" : null;   /* `reacted`: its own Reactive Strike, when the module runs it too (review 12) */
     const reach = a.getReach?.({ action: "attack" }) ?? 5, p = placeOf(t, scene), sees = perceivesNow(t, tok);
     const dist = distanceBetween({ x: me.pos[0], y: me.pos[1], size: me.span, elev: myElev }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(t) }, { reach });
     const sh = a.attributes?.shield, ally = !!o.target?.actor && o.target.id !== t.id && !!a.isAllyOf?.(o.target.actor);
@@ -3813,7 +3823,7 @@ export function partyReactors(combat) {
   const out = []; if (!combat?.started) return out;
   for (const c of combat.combatants) { const t = c.token, a = t?.actor; if (!t || !a || c.defeated || a.alliance !== "party" || !reactsLikeParty(a)) continue;
     const ready = turns(combat).ready?.[t.id] ?? null, waiting = Object.entries(turns(combat).requests ?? {}).find(([, r]) => r?.readied?.tokens?.includes(t.id) && r.round === combat.round)?.[0] ?? null;
-    out.push({ id: t.id, name: t.name, used: reactionUsed(combat, t.id), delaying: !!c.getFlag(HUD, "delayed"), mine: !game.user.isGM && !!a.testUserPermission?.(game.user, "OWNER"), ready, waiting }); }
+    out.push({ id: t.id, name: t.name, used: reactionUsed(combat, t.id), delaying: !!(game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed), mine: !game.user.isGM && !!a.testUserPermission?.(game.user, "OWNER"), ready, waiting }); }
   return out;
 }
 const writeUsed = (combat, tokenId, v) => saveTurns(combat, { [`rx.${tokenId}`]: v ? whole({ round: combat.round, at: Date.now(), ...v }) : null });

@@ -1,7 +1,7 @@
 ---
 feature: packet
 files: [scripts/perceive.mjs]
-functions: [fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
+functions: [fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
 dependsOn: [distances]
 since: 0.10.0
 ---
@@ -46,7 +46,7 @@ Worked out by the module, on the runner, with the fight open. Visioner can't ans
 - **Gear** uses the item's source name, because PF2e builds "+1 Striking Longsword" from the runes.
 - **Water (0.14.0):** `you.swimming` ("calm" or "flowing") while its whole footprint is in deep water, and the ground map marks deep water W (calm: a pond or lake) and R (flowing: a river or creek channel), keeping D for other greater difficult terrain (`groundAround`'s `waterAt`, from `waterKinds` in `move.mjs`; how a Swim works is `docs/features/moves.md`).
 - **Ground (`groundAround`):** a text map 10 squares around it, from the same `readMap` model the builder uses. Tokens aren't marked, or an unseen one would show as a gap. Allies and what it perceives have squares of their own.
-- **Actions (`actionsFor`):** Workbench's sum: 3, plus quickened, less the largest of slowed, stunned and Workbench's `stunReduction` for this round. Workbench lowers stunned at the start of the turn, so reading stunned alone would miss it (tested).
+- **Actions (`actionsFor`):** Workbench's sum: 3, plus quickened, less the largest of slowed, stunned and the actions stunned took at this turn's start (`stunTaken`). Whoever lowers stunned at the start of the turn (Angel's Conditions Manager since its 0.7.0, cm-6, read through its `api.stunReductionOf`; else PF2e Workbench's `stunReduction` flag, read from the actor's data, since 0.48.1), reading stunned alone would miss it (tested).
 - **Labels and memory:** E and M labels last the whole fight and are given out when first needed. Memory updates at every turn change for every ticked monster, not only on its own turn.
 - **A plan can name only labels in its request that it still perceives** (`gather`). `flatDC` adds the check to the step: DC 5 concealed, DC 11 hidden. It's rolled first and logged, and a failure spends the action with no attack (`nextAction`). PF2e and Visioner don't roll it. Undetected can't be targeted yet: picking a square isn't built.
 - **Strike ids** come from `strikeIds`: a thrown dagger shares its slug with the melee one, so the second gets `-ranged`.
@@ -111,7 +111,8 @@ Record every id below in the release's change record when this feature, or a fea
 - **Visioner answers "observed" when it has no record,** walls or no walls, so a stored Observed means nothing and counts for nothing. Its automatic system is off, and a monster token isn't a vision source: the module works it out from core's sight and sound tests, the light and the senses, with Visioner's other stored states on top.
 - **Memory can land on the Combat flag before any request,** so `turns` always gives `requests` a default. 0.3.5 lost every first request to this, seen only on the Bridge's console.
 - **Compendium ability text is mostly `@Localize` keys,** and a Strike's slug isn't unique: a melee and a thrown dagger share one (`strikeIds`). PF2e builds a weapon's name from its runes, so gear uses the source name.
-- **Workbench lowers stunned at the start of the turn:** read its `stunReduction` flag too (`actionsFor`), or the lost actions vanish.
+- **Something lowers stunned at the start of the turn** (Conditions Manager, or Workbench): read what it took (`stunTaken`), or the lost actions vanish.
+- **`getFlag` throws for a module that is off** ("Flag scope is not valid or not currently active", 14.37x, seen 2026-11-30 in a world with Workbench off: every fight-start look and Angel turn fell back to "Play this turn yourself"). Read another module's flag from the data (`actor.flags?.[id]?.key`), never with `getFlag`, and write one only while that module is active (0.48.1: Workbench, PF2e HUD, the Survey Sheet).
 - **Anything that shapes words sent to the thinker must use only what the monster knows.** Routes once counted every creature, so a refusal could reveal an invisible PC or a GM-hidden token (found by an independent review, 2026-11-07). Same for distances: PF2e counts height, so a flat copy let a ground monster bite a flyer.
 - **The thinker can't see the token's movement history,** so anything that depends on it (the next diagonal's cost) must be in the packet (`you.nextDiagonal`).
 - **Do not use Visioner's `explainVisibility`:** it returns an error (`foundry.utils.Ray is not a constructor`) [LIVE].
