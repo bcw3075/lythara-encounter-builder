@@ -2572,8 +2572,10 @@ export async function setStart(scene, tokenIds, state) {
 }
 /** Why a passed turn still passes: a yield, a failed command, or a monster still asleep. */
 function passesStill(combat, tok, why) { return why === "command" ? commandPasses(combat, tok) : why === "asleep" ? asleepNow(tok.actor) : why === "down" ? monsterDown(tok.actor) : !!yieldOf(tok); }
-/** A monster that is down and not merely asleep (0.49.0): dying, or unconscious at 0 HP. A dead one isn't asked either (it has no turn to take). */
-function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (actor.hasCondition?.("dying") || (actor.hasCondition?.("unconscious") && (actor.hitPoints?.value ?? 1) <= 0)); }
+/** A monster that is down and not merely asleep (0.49.0): dying, or at 0 HP. Not "unconscious at 0 HP": a recovery check that ends dying takes PF2e's
+    unconscious off with it for a moment before the Conditions Manager puts it back, and a turn read in that gap was asked for a plan (live test). A dead
+    one isn't asked either (it has no turn to take). */
+function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (!!actor.hasCondition?.("dying") || (actor.hitPoints?.value ?? 1) <= 0); }
 const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` : "no Perception check";
 /** A fight has made noise once an attack, damage or a spell has been rolled since it was made. */
 function fightNoisy(combat) {
@@ -5760,7 +5762,7 @@ async function passTurn(combat, combatant, tok, why = "yielded") {
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!still()) { again = true; return; }   /* its yield ended while this waited (review 4): the turn is asked for after all */
     const id = foundry.utils.randomID(8), c = why === "command" ? turns(combat).commands?.[tok.id] : null, by = c ? sceneOf(combat).tokens.get(c.by)?.name ?? "its handler" : "";
-    await save(combat, id, { state: "done", passed: why, combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), settled, log: {}, labels: {}, steps: [], pos: 0, note: why === "down" ? `${tok.name} is ${tok.actor?.hasCondition?.("dying") ? `dying ${tok.actor.getCondition?.("dying")?.value ?? ""}`.trim() : "unconscious at 0 HP"} and can't act: {their} turn passes${tok.actor?.hasCondition?.("dying") ? " after {their} recovery check" : ""}.` : why === "asleep" ? `${tok.name} is asleep and didn't wake (${wakeLine(turns(combat).wakes?.[`${round}-${combatant.id}`])}): {their} turn passes.` : why === "command" ? `${tok.name}: {their} handler's command failed (${by}, Nature ${c?.total} vs Will DC ${c?.dc}); {they} {does|do} nothing this turn (turn passed).` : `${tok.name} has yielded and stands down: {their} turn passes. Accepted or Fight on is yours to press on {their} row.` });
+    await save(combat, id, { state: "done", passed: why, combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), settled, log: {}, labels: {}, steps: [], pos: 0, note: why === "down" ? `${tok.name} is ${tok.actor?.hasCondition?.("dying") ? `dying ${tok.actor.getCondition?.("dying")?.value ?? ""}`.trim() : "at 0 HP"} and can't act: {their} turn passes${tok.actor?.hasCondition?.("dying") ? " after {their} recovery check" : ""}.` : why === "asleep" ? `${tok.name} is asleep and didn't wake (${wakeLine(turns(combat).wakes?.[`${round}-${combatant.id}`])}): {their} turn passes.` : why === "command" ? `${tok.name}: {their} handler's command failed (${by}, Nature ${c?.total} vs Will DC ${c?.dc}); {they} {does|do} nothing this turn (turn passed).` : `${tok.name} has yielded and stands down: {their} turn passes. Accepted or Fight on is yours to press on {their} row.` });
     passAfter(combat, id);
   } finally { starting.delete(key); if (again) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }
 }
