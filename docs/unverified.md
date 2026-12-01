@@ -201,3 +201,4 @@ The gate counts the open ones; above 8 open at a release's start, that release m
 - (u-193) [0.48.0] verified 2026-11-28 in 0.48.0: the wrapper blocked for an Auto Hobgoblin Soldier, once a round (r-70); the GM-button part moved to u-195
 - (u-194) [0.48.0] open: Area abilities (0.48.0, left from u-192): whether Visioner gives an ability's area its trunk cover (its hook looks only at Regions whose origin type is spell); a burst ability and a line's width not yet seen live
 - (u-195) [0.48.0] open: Monster Shield Block (0.48.0, left from u-193): the GM's own PF2e shield button on a non-Auto monster counted as its reaction, not yet seen live
+- (u-196) [0.49.0] open: A Runner Retch whose save card comes only after the step's wait ran out (the step went to the GM) is stamped without its hand-over, so the Conditions Manager doesn't lower sickened from it (review finding 7, 0.49.0)

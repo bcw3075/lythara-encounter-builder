@@ -266,6 +266,14 @@ function abilityList(actor) {
     for (let k = list.length - 1; k >= 0; k--) if (list[k].id === "raise-a-shield" || list[k].item?.slug === "raise-a-shield") list.splice(k, 1);
     list.push({ item: null, id: "raise-a-shield", name: "Raise a Shield", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, raiseShield: { raised: !!sh.raised, ac: sh.ac ?? 0, hardness: sh.hardness ?? 0, block: reactionsFor(actor).some(x => x.slug === "shield-block") } });
   }
+  /* 0.49.0 (cm-7, Rhea 2026-11-30: "if the encounter runner is running a monster, then the conditions mod supersedes control of the condition over to
+     it where appropriate"): Retch and Escape are choices, so its own plan steps; Angel's Conditions Manager reads their cards (hand-overs) */
+  const cm = cmApi();
+  if (cm) {
+    const sick = actor.getCondition?.("sickened"), rec = sick ? (cm.dcsOf?.(actor) ?? []).find(d => d.slug === "sickened" && d.dc) : null;
+    if (sick && rec && cmDoes("retch")) list.push({ item: null, id: "retch", name: "Retch", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, retch: { dc: rec.dc, value: sick.value ?? 1 } });
+    if (cmDoes("escape") && ["grabbed", "restrained", "immobilized"].some(c => actor.hasCondition?.(c))) list.push({ item: null, id: "escape", name: "Escape", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, escape: true });
+  }
   return list;
 }
 /** What the module can do itself with an ability (0.46.0, the live test): a self-effect PF2e names on the action (a stance, Channel Elements), whether
@@ -351,8 +359,10 @@ function abilitiesOf(actor) {
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
     ...(a.areaAb ? { area: { shape: `a ${a.areaAb.area.size}-foot ${a.areaAb.area.type}`, ...(a.areaAb.range ? { range: a.areaAb.range } : {}), aim: aimWords(a.areaAb.area.type), save: `${a.areaAb.save.basic ? "basic " : ""}${a.areaAb.save.stat[0].toUpperCase()}${a.areaAb.save.stat.slice(1)}`,
       how: a.areaAb.save.basic && a.areaAb.damaging ? "the module places it; everyone caught rolls the save and takes damage by degree" : "the module places it and the GM applies it from its card" } } : {}),
+    ...(a.retch ? { retch: `a Fortitude save against DC ${a.retch.dc}: a success lowers {their} sickened ${a.retch.value} by 1, a critical success by 2` } : {}),
+    ...(a.escape ? { escape: `an Athletics, Acrobatics or unarmed check against the DC of the creature holding {them} ("target": that creature); a success ends its hold. It has the attack trait: it counts toward the multiple attack penalty and takes it` } : {}),
     ...(a.raiseShield ? { shield: `the shield goes up: +${a.raiseShield.ac} AC until the start of the next turn${a.raiseShield.block ? `, and Shield Block (a reaction) can then take Hardness ${a.raiseShield.hardness} off a physical blow` : ""}${a.raiseShield.raised ? "; it is up already, so raising it again wastes the action" : ""}` } : {}),
-    text: a.item ? plainText(a.item.system.description?.value, localize, { level: actor.level }) : a.raiseShield ? "Raise a Shield (1 action): you lift your shield, gaining its circumstance bonus to AC until the start of your next turn." : "" }));
+    text: a.item ? plainText(a.item.system.description?.value, localize, { level: actor.level }) : a.raiseShield ? "Raise a Shield (1 action): you lift your shield, gaining its circumstance bonus to AC until the start of your next turn." : a.retch ? "Retch (1 action): you try to recover from being sickened." : a.escape ? "Escape (1 action, attack): you try to get free of being grabbed, immobilized or restrained." : "" }));
 }
 /* ---------- spells ---------- */
 /* What it can cast now, from PF2e's own spellcasting sheet data (the list a sheet shows: prepared slots not yet expended, a spontaneous caster's known and
@@ -732,6 +742,9 @@ async function onTurnChange(combat) {
   if (cmd && outcomeOf(cmd.degree) === "gm" && !cmd.angel) return;
   if (!tok?.getFlag(ID, "run") || !runnable(tok)) return;
   if ((partyMember(tok.actor) || playerChar(tok.actor)) && isDown(tok.actor)) return;   /* dying or unconscious: its turn (the recovery check) is the GM's, and every plan would be refused (0.18.0 review) */
+  /* 0.49.0 (cm-7): a monster that is down (dying, or knocked out at 0 HP: the Conditions Manager's dying rules and its recovery check) can't act:
+     after its turn's start (the recovery check) the module passes the turn */
+  if (monsterDown(tok.actor)) return passTurn(combat, combatant, tok, "down");
   /* a sleeping monster (0.41.0, F-3): its Perception check against the noise at the start of its turn; awake, its turn goes on; still asleep, it passes */
   await startsDone.get(combat.id);   /* the gear at the fight's start is on before the first packet (review 10) */
   if (!partyMember(tok.actor) && !playerChar(tok.actor) && asleepNow(tok.actor)) { const woke = await wakeAtTurn(combat, combatant, tok);
@@ -959,10 +972,11 @@ export async function onRunnerReady() {
 async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = true, before = null, spells = false, prior = [] } = {}) {
   const scene = sceneOf(combat), tok = scene.tokens.get(req.tokenId), actor = tok.actor;
   const holding = heldItems(actor);
+  const holders = new Set(cmApi()?.holdersOf?.(actor) ?? []);   /* 0.49.0: who holds it by a Conditions Manager grip (its Escape aims at one of them) */
   const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : placeOf(o.token, scene)), size: sizeOf(o.token), ...heightOf(o.token), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : placeOf(o.token, scene)), size: sizeOf(o.token), ...heightOf(o.token), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
   const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersOf(combat, scene.id)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
@@ -1604,9 +1618,22 @@ let pending = null;
 /* every card a monster turn makes is the Runner's: stamped for Angel's Conditions Manager, which then leaves it alone (its card-ownership
    contract, 0.47.3), so a buff the Runner puts on isn't put on a second time */
 const CONDITIONS_MANAGER = "angel-conditions-manager";
+/** Angel's Conditions Manager's API when it is on, with the hand-overs (0.11.0): null otherwise. */
+function cmApi() { const m = game.modules.get(CONDITIONS_MANAGER); return m?.active && typeof m.api?.handOvers === "function" ? m.api : null; }
+/** Does the Conditions Manager take this job from a card now ("retch", "escape", "poison": its settings decide; 0.49.0 review)? */
+function cmDoes(job) { try { return !!cmApi()?.handOvers().includes(job); } catch { return false; } }
+/** A grip through the Conditions Manager, or the plain condition when it can't make one (0.49.0 review: never a grab recorded with nothing on). */
+async function gripVia(tok, target, what) {
+  const r = await cmApi()?.grip(tok, target, what).catch(e => { console.warn(`${ID} | grip`, e); return null; });
+  if (r && ["grip", "regrip", "immune"].includes(r.state)) return;
+  if (!target.actor.hasCondition(what)) await target.actor.increaseCondition(what);
+}
 export function onPreCreateMessage(message) {
   if (!pending || message.speaker?.token !== pending.tokenId) return;
   const stamp = { [`flags.${CONDITIONS_MANAGER}.handled`]: true };
+  /* 0.49.0 (cm-7): one job on the card handed to the Conditions Manager: its Retch or Escape (the step says), a Strike's poison (any attack card) */
+  if (pending.handOver) stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = pending.handOver;
+  else if (message.flags?.pf2e?.context?.type === "attack-roll") stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = "poison";
   /* 0.48.1: Workbench's flag only while Workbench is on (a world without it has no use for it) */
   if (game.modules.get(WORKBENCH)?.active && (pending.all || message.flags?.pf2e?.context?.type === "attack-roll")) stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
   message.updateSource(stamp);
@@ -2201,7 +2228,21 @@ async function runAbility(combat, id, i, step, tok, target) {
     if (!["effects", "apply"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
     pending = { tokenId: tok.id, waiters: new Map() };
     try {
-      if (now === "raise") {
+      if (now === "roll") {
+        /* 0.49.0: Retch (the Conditions Manager rolls Fortitude against its remembered DC and lowers sickened) or Escape (PF2e's own action at the holder) */
+        const cm = cmApi(); if (!cm) { await addNote(combat, id, `${step.itemName} needs Angel's Conditions Manager, which is off.`); return "gm"; }
+        if (target) aimAt(target); else stopAiming();
+        await record({ started: true });
+        pending.handOver = step.mode;
+        if (step.mode === "retch") {
+          const card = waitFor("saving-throw"); await watched(() => cm.retch(actor, "sickened", { skipDialog: true })); const m = await card;
+          await record({ rolled: { message: m?.id ?? null, degree: DEGREE[m?.flags?.pf2e?.context?.outcome] ?? null } });
+        } else {
+          const res = await watched(() => game.pf2e.actions.get("escape").use({ actors: [actor], target: target?.object, multipleAttackPenalty: step.variant ?? 0, event: clickWith("showCheckDialogs") }));
+          const got = (Array.isArray(res) ? res : []).find(x => x?.outcome in DEGREE); if (!got) return "ask";
+          await record({ rolled: { message: got.message?.id ?? null, degree: DEGREE[got.outcome] } });
+        }
+      } else if (now === "raise") {
         /* 0.48.0: PF2e's own Raise a Shield (its card and its effect); `actions.get("raise-a-shield")` is undefined in 8.7.0 (traps) */
         await record({ started: true });
         await watched(async () => game.pf2e.actions.get?.("raise-a-shield")?.use?.({ actors: [actor] }) ?? game.pf2e.actions.raiseAShield({ actors: [actor] }));
@@ -2215,6 +2256,8 @@ async function runAbility(combat, id, i, step, tok, target) {
         /* PF2e's own use: its card, a frequency use, a self-effect button. A Grab with no item of its own (a Strike's attack effect) gets a plain card. */
         const message = await watched(() => ab.item ? game.pf2e.rollItemMacro(ab.item.uuid, null) : ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(ab.name)}</strong>: keeps hold of ${esc(target?.name ?? "the creature held")}.</p>` }));   /* names escaped (0.33.1, review) */
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
+        /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
+        if (step.mode === "hold" && target?.actor && cmApi()) await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
         await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, `Apply ${step.itemName}${step.target ? ` to ${step.targetName ?? step.target}` : ""} from its card${step.target ? selectFirst(step.targetName ?? step.target) : ""}.`) } : {}) });
       } else if (now === "effect") {
         /* 0.46.0: the effect goes on (itself for a self-effect, the friend for one its text gives), once: PF2e's own card may already have put it on */
@@ -2273,7 +2316,9 @@ async function runAbility(combat, id, i, step, tok, target) {
         await record({ check: { message: got.message?.id ?? null, degree: DEGREE[got.outcome] } });
       } else if (now === "effects") {
         const rec = get(), o = followUpOutcome(step.check, rec.check.degree, { held: !!rec.held, who: step.target, me: tok.name, forms: P(tok, combat) });
-        for (const c of o.target) if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c);
+        /* 0.49.0 (cm-7): with Angel's Conditions Manager on, a grab is its grip (it ends at the end of this monster's next turn, when it moves, or on an Escape) */
+        const cm = cmApi();
+        for (const c of o.target) { if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
         for (const c of o.self) if (!actor.hasCondition(c)) await actor.increaseCondition(c);
         /* one save: the record, the GM's instruction, and the grip its own Grab made (only those can be kept hold of later) */
         await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? { [`requests.${id}.note`]: joinNote(combat, id, o.gm) } : {}),
@@ -2526,7 +2571,9 @@ export async function setStart(scene, tokenIds, state) {
     await t.update({ [`flags.${ID}.start`]: state, [`flags.${ID}.readied`]: true, [`flags.${ID}.startHidden`]: state === "hidden" }); }
 }
 /** Why a passed turn still passes: a yield, a failed command, or a monster still asleep. */
-function passesStill(combat, tok, why) { return why === "command" ? commandPasses(combat, tok) : why === "asleep" ? asleepNow(tok.actor) : !!yieldOf(tok); }
+function passesStill(combat, tok, why) { return why === "command" ? commandPasses(combat, tok) : why === "asleep" ? asleepNow(tok.actor) : why === "down" ? monsterDown(tok.actor) : !!yieldOf(tok); }
+/** A monster that is down and not merely asleep (0.49.0): dying, or unconscious at 0 HP. A dead one isn't asked either (it has no turn to take). */
+function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (actor.hasCondition?.("dying") || (actor.hasCondition?.("unconscious") && (actor.hitPoints?.value ?? 1) <= 0)); }
 const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` : "no Perception check";
 /** A fight has made noise once an attack, damage or a spell has been rolled since it was made. */
 function fightNoisy(combat) {
@@ -5713,7 +5760,7 @@ async function passTurn(combat, combatant, tok, why = "yielded") {
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!still()) { again = true; return; }   /* its yield ended while this waited (review 4): the turn is asked for after all */
     const id = foundry.utils.randomID(8), c = why === "command" ? turns(combat).commands?.[tok.id] : null, by = c ? sceneOf(combat).tokens.get(c.by)?.name ?? "its handler" : "";
-    await save(combat, id, { state: "done", passed: why, combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), settled, log: {}, labels: {}, steps: [], pos: 0, note: why === "asleep" ? `${tok.name} is asleep and didn't wake (${wakeLine(turns(combat).wakes?.[`${round}-${combatant.id}`])}): {their} turn passes.` : why === "command" ? `${tok.name}: {their} handler's command failed (${by}, Nature ${c?.total} vs Will DC ${c?.dc}); {they} {does|do} nothing this turn (turn passed).` : `${tok.name} has yielded and stands down: {their} turn passes. Accepted or Fight on is yours to press on {their} row.` });
+    await save(combat, id, { state: "done", passed: why, combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), settled, log: {}, labels: {}, steps: [], pos: 0, note: why === "down" ? `${tok.name} is ${tok.actor?.hasCondition?.("dying") ? `dying ${tok.actor.getCondition?.("dying")?.value ?? ""}`.trim() : "unconscious at 0 HP"} and can't act: {their} turn passes${tok.actor?.hasCondition?.("dying") ? " after {their} recovery check" : ""}.` : why === "asleep" ? `${tok.name} is asleep and didn't wake (${wakeLine(turns(combat).wakes?.[`${round}-${combatant.id}`])}): {their} turn passes.` : why === "command" ? `${tok.name}: {their} handler's command failed (${by}, Nature ${c?.total} vs Will DC ${c?.dc}); {they} {does|do} nothing this turn (turn passed).` : `${tok.name} has yielded and stands down: {their} turn passes. Accepted or Fight on is yours to press on {their} row.` });
     passAfter(combat, id);
   } finally { starting.delete(key); if (again) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }
 }

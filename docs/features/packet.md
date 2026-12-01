@@ -8,6 +8,7 @@ since: 0.10.0
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **Schema 19 (0.49.0):** the abilities can include Retch ("retch": its DC and what it does) and Escape ("escape"), only while they apply (`abilitiesOf`).
 - **Schema 17 (0.47.1):** `"door"` on a closed door in `ground.walls` (interact-delay); on a burrower's ground `"k"` marks rock that also gives some cover, where `"r"` had overwritten the `"c"` cover mark (F7).
 - **No PC's name to the thinker, on either side (0.18.0):** only an NPC no player owns goes by its name (`nameFor`); anything else (a character, a familiar, a player's companion, which are often named after their master or given a pet's name) goes as what it is (`kindOf`: ancestry and class, "Human Fighter", or "familiar", "companion", "party member"): as the `name` in `you` when Angel runs a party member the GM plays, and as an ally's `name` when the one acting fights on the party's side. Monsters' names are unchanged.
 - **The party's side gets none of the monsters' minds (0.18.0 review, kept in 0.24.0):** a party member, or an NPC with the party, gets only a profile the GM wrote for it herself (`mindLayers` in library.mjs), never the monsters' library or this encounter's lines.

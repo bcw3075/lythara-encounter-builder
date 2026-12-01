@@ -173,3 +173,12 @@ apiPollS
 preCreateItem
 TokenPF2e#isFlanking
 TokenPF2e#onOppositeSides
+
+# Angel's Conditions Manager API (0.11.0)
+api.handleManeuver
+api.retch
+api.grip
+api.holdersOf
+api.handOvers
+handOvers
+holdersOf

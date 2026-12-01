@@ -806,6 +806,19 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
        an action whose text gives one effect to a friend (Inspiring Display) puts that effect on the friend */
     if (ab.blast) return checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled });
     /* 0.48.0: Raise a Shield (F9 of the 2026-11-25 playtest), and an ability with an area of its own (a breath weapon, an impulse's cone) */
+    /* 0.49.0 (cm-7): Retch (no target) and Escape (at the creature holding it), rolled for real; the Conditions Manager applies the result */
+    if (ab.retch) {
+      if (step.target) return no(`Retch doesn't target a creature, so leave "target" out.`);
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "retch" } };
+    }
+    if (ab.escape) {
+      if (!t) return no(`Escape needs "target": the creature holding {them}.`);
+      /* 0.49.0 review: at a creature it fights, and at one that holds it when the Conditions Manager knows who does */
+      if (!ctx.targets[step.target]) return no(`"${step.target}" is on {their} side: Escape is an attack, at the creature holding {them}.`);
+      const holders = Object.entries(ctx.targets).filter(([, x]) => x.holding).map(([k]) => k);
+      if (holders.length && !t.holding) return no(`${step.target} isn't holding {them}: Escape from ${holders.join(" or ")}.`);
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "escape", target: step.target, targetName: t.name ?? step.target, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
+    }
     if (ab.raiseShield) {
       if (step.target) return no(`${ab.name} doesn't target a creature, so leave "target" out.`);
       if (ab.raiseShield.raised || channeled?.has?.("raise-a-shield")) return no(`{their} shield is raised already, so raising it again would waste the action.`);
@@ -953,6 +966,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
   if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
+  if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
@@ -1174,6 +1188,8 @@ function describeStepIt(s) {
     if (s.mode === "self") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself}.`;
     if (s.mode === "effect") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.targetName}.`;
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
+    if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
+    if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
       return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
@@ -1289,6 +1305,7 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false 
   /* 0.46.0: "self" and "effect" post the card, then put the effect on (itself, or the friend); "blast" rolls like a Strike: flat check, attack, damage */
   if (mode === "self" || mode === "effect" || mode === "group") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.effectStarted) return "effect"; return rec.effected ? "next" : "ask"; }
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
+  if (mode === "retch" || mode === "escape") { if (!rec.started) return "roll"; return rec.rolled ? "next" : "ask"; }   /* 0.49.0: rolled once, never again after a reload */
   if (mode === "blast") {
     if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }
     if (!rec.started) return "attack"; if (!rec.attack) return "ask"; if (rec.attack.degree < 2) return "next";
