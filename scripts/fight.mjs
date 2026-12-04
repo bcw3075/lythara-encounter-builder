@@ -3,7 +3,7 @@
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint } from "./turn.mjs";
 import { rechargeDice, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
-import { BURROW_DEPTH, FT, distanceBetween, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
+import { BURROW_DEPTH, FT, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
@@ -1286,7 +1286,10 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
        refusal, so the next plan can use that square instead of guessing again. The last square on the way that it can end on, within `limit` feet. */
     const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq)) continue;
       const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base; if (c <= limit) return { square: [...sq], cost: c }; } return null; };
-    return { ok: true, route: r.route, cost, within };   /* checkPlan compares the cost with Speed */
+    /* 0.50.0 (Rhea, the Darkmoon Vale live fight: "Stride 30 ft north, reduced to 15 ft by difficult terrain"): the ground the move covers, by the 5-10
+       count alone, so the card can say when difficult terrain made it shorter */
+    const ground = step || fly || swim || dig ? null : plainFeet(r.route, odd);
+    return { ok: true, route: r.route, cost, within, ...(ground != null && ground < cost ? { ground } : {}) };   /* checkPlan compares the cost with Speed */
   };
   /* the deep water under its footprint at a square, for checkPlan: "calm", "flowing" or null */
   route.waterAt = sq => waterUnder(sq, size, kind); route.waterIn = sq => waterUnder(sq, size, kind, true);

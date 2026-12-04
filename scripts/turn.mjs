@@ -511,7 +511,7 @@ function checkPlanIt(plan, ctx) {
         const st = ctx.route(here, step.to, routes, { step: true, kind: "step" });
         if (st.ok && st.cost <= STEP_FT) { steps.push({ do: "step", from: [...here], to: [...step.to], route: st.route, cost: st.cost, fromStride: true }); routes.push(st.route); here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: "step" }; continue; }
       }
-      steps.push({ do: step.do, from: [...here], to: [...step.to], route: way.route, cost: way.cost, ...(sides ? { sides } : {}) }); routes.push(way.route);
+      steps.push({ do: step.do, from: [...here], to: [...step.to], route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
       if (step.do === "flee") fled = true;
       here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: step.do }; continue;
     }
@@ -1178,7 +1178,7 @@ function describeStepIt(s) {
   if (s.do === "burrow") { const across = s.from && !same(s.from, s.to), way = across ? headingOf(s.from, s.to) : "";
     return `Burrows ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}${across ? `, to square ${s.to[0]}, ${s.to[1]}` : ""}${s.fromBelow && !s.below ? ", coming up to the surface" : !s.fromBelow && s.below ? (across ? ", under the ground (hidden from everyone)" : ", down under the ground where {they} {stands|stand} (hidden from everyone)") : s.below ? ", under the ground" : ", dipping under and coming up"}.`; }
   if (s.do === "flee" && s.inPlace) return `Flees off the ${listWords(s.sides ?? [])} edge of the map from where {they} {stands|stand} (square ${s.to[0]}, ${s.to[1]}): you decide whether {they} {gets|get} away or the map grows.`;
-  if (isMove(s)) { const way = s.from ? headingOf(s.from, s.to) : ""; return `${WORD[s.do]}s ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}, to square ${s.to[0]}, ${s.to[1]}${s.do === "sneak" ? " (a secret Stealth check; Visioner applies the result)" : s.do === "flee" ? ` at the ${listWords(s.sides ?? [])} edge of the map: you decide whether {they} {gets|get} away or the map grows` : ""}.`; }
+  if (isMove(s)) { const way = s.from ? headingOf(s.from, s.to) : ""; return `${WORD[s.do]}s ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}${s.ground != null && s.ground < (s.cost ?? 0) ? `, reduced to ${s.ground} ft by difficult terrain` : ""}, to square ${s.to[0]}, ${s.to[1]}${s.do === "sneak" ? " (a secret Stealth check; Visioner applies the result)" : s.do === "flee" ? ` at the ${listWords(s.sides ?? [])} edge of the map: you decide whether {they} {gets|get} away or the map grows` : ""}.`; }
   if (s.do === "hide") return `Hides (a secret Stealth check against each creature {they} {has|have} cover or concealment from; Visioner applies the result).`;
   if (s.do === "seek") return s.aim?.type === "burst" ? `Seeks in a ${s.aim.size}-foot burst from the corner [${s.aim.corner[0]}, ${s.aim.corner[1]}] (a secret Perception check; Visioner applies the result).` : `Seeks in a ${s.aim?.size ?? SEEK.cone}-foot cone toward square ${s.aim?.toward?.[0]}, ${s.aim?.toward?.[1]} (a secret Perception check; Visioner applies the result).`;
   if (s.do === "stand") return "Stands up.";

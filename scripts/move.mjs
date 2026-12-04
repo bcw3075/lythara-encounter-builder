@@ -318,3 +318,9 @@ export function featureNear([x, y], size = 1, segments = []) {
     return t1 - t0 > 1e-9 && Math.hypot(dx, dy) * (t1 - t0) > 1e-3;   /* more than a touch */
   });
 }
+
+/** The feet a route of squares covers on open ground, by the rules' count (every second diagonal 10 ft), carrying on from an odd count before it. */
+export function plainFeet(route, odd = false) { let ft = 0, n = odd ? 1 : 0;
+  for (let k = 1; k < route.length; k++) { const dx = Math.abs(route[k][0] - route[k - 1][0]), dy = Math.abs(route[k][1] - route[k - 1][1]), d = Math.min(dx, dy);
+    for (let q = 0; q < d; q++) { n++; ft += n % 2 === 0 ? 10 : 5; } ft += (Math.max(dx, dy) - d) * 5; }
+  return ft; }

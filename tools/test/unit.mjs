@@ -17,7 +17,7 @@ import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
 import * as Bd from "../../scripts/bands.mjs";
 import { historyHTML, historyOf, journalHTML, stepResult } from "../../scripts/history.mjs";
-import { cutShort, diagonalsIn, distanceBetween, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, headingOf, heightCost, heightWhenCut, routeWords, swimDistance, swimWorld, waterKinds, waterUnder } from "../../scripts/move.mjs";
+import { plainFeet, cutShort, diagonalsIn, distanceBetween, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, headingOf, heightCost, heightWhenCut, routeWords, swimDistance, swimWorld, waterKinds, waterUnder } from "../../scripts/move.mjs";
 import { SWIM_DC, movedOn, shouldFall, shouldSink } from "../../scripts/turn.mjs";
 import { SETTLE, handedOn, settleFrom, settleWait } from "../../scripts/turn.mjs";
 import { CLIMB_DC, climbResult, nextClimb } from "../../scripts/turn.mjs";
@@ -2731,6 +2731,11 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
       JSON.stringify([ok, on.reason]));
     const blocked = checkPlan({ steps: [{ do: "ability", item: SC.id }] }, { ...bctx, abilities: [{ ...SC, selfBlocked: true }] });
     check("dv-4 a stance whose check critically failed is refused for 1 minute (review 8)", !blocked.ok && /critically failed earlier.*1 minute/.test(blocked.reason), blocked.reason); }
+  /* 0.50.0: a Stride cut short by difficult terrain says so on the card (Rhea's wording) */
+  { const sd = { do: "stride", from: [0, 0], to: [0, 3], cost: 30, ground: 15 };
+    check("dv-5 the ground a route covers by the 5-10 count, and a Stride slowed by difficult terrain says so",
+      plainFeet([[0, 0], [1, 1], [2, 2], [2, 3]]) === 20 && plainFeet([[0, 0], [1, 1]], true) === 10 && plainFeet([[0, 0], [0, 1], [0, 2], [0, 3]]) === 15
+      && /Strides 30 ft south, reduced to 15 ft by difficult terrain, to square 0, 3/.test(describeStep(sd)) && !/reduced/.test(describeStep({ ...sd, ground: undefined })), describeStep(sd)); }
   check("ba-12 a Raise a Shield that didn't go up goes to the GM and is never reported raised", nextAbility({ started: true, raiseFailed: true }, { mode: "shield" }) === "gm" && nextAbility({ started: true, raised: true }, { mode: "shield" }) === "next");
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
