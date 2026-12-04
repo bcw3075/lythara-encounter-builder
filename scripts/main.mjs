@@ -135,7 +135,10 @@ Hooks.on("deleteCombatant", combatant => { onTurnHandedOn(combatant.parent); });
    is kept as a change and not as the side it started on */
 Hooks.on("createCombatant", combatant => { if (combatant.parent?.started) checkSides(combatant.parent); });
 /* the API route (0.31.0 review 10): a fight that starts takes the route the setting names now, so changing the setting later leaves it be */
-Hooks.on("combatStart", combat => { fixRoute(combat).catch(e => console.warn(`${ID} | route`, e)); });
+Hooks.on("combatStart", combat => { fixRoute(combat).catch(e => console.warn(`${ID} | route`, e));
+  /* 0.50.0 (the Darkmoon Vale live fight: the world was onboarded with PF2e Visioner off, and every monster Hide went to the GM): say so at the start */
+  if (game.user.isGM && !game.modules.get("pf2e-visioner")?.active && combat.combatants.some(c => c.token?.getFlag(ID, "run")))
+    ui.notifications.warn("Encounter Runner: PF2e Visioner is off in this world, so the monsters' Hide, Sneak and Seek will be left to you. Turn it on to let the Runner do them.", { permanent: true }); });
 Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`)) { redrawTurns(); redrawMinds(tok.parent); } onTokenFlag(tok, change); try { onSideChange(tok, change); } catch (e) { console.warn(`${ID} | sides`, e); } });
 /* monster minds (0.24.0): the library is pages of one GM-only journal, read from a cache; the windows follow the scene's brief and tokens */
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
