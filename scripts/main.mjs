@@ -125,7 +125,7 @@ Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combat
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });
 Hooks.on("renderChatMessageHTML", (message, html) => { onRenderMessage(message, html); try { maskUnseen(message, html); } catch (e) { console.warn(`${ID} | unseen`, e); } try { onRenderOrder(message, html); onRenderSay(message, html); } catch (e) { console.warn(`${ID} | order line`, e); } });
 Hooks.on("pauseGame", () => { redrawTurns(); });   /* the card says when Auto is waiting on the pause */
-Hooks.on("updateCombat", (combat, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change) redrawHistory(); if (turnsApp?.rendered && (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change)) renderTurns(); onCombatUpdate(combat, change); });
+Hooks.on("updateCombat", (combat, change, options) => { if (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change) redrawHistory(); if (turnsApp?.rendered && (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change)) renderTurns(); onCombatUpdate(combat, change, options); });
 /* a turn handed on with no `updateCombat` (the current combatant deleted, 0.24.0): `combatTurnChange` on the pages core tells, `deleteCombatant` on every page */
 Hooks.on("combatTurnChange", combat => { onTurnHandedOn(combat); onPartyTurn(combat); });   /* the party record (0.45.0, F-9) */
 /* the first turn (combatStart's round 1) and any turn change combatTurnChange misses: the record's own guard skips the same change heard twice */

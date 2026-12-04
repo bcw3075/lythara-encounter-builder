@@ -28,6 +28,8 @@ The brain interface: events with a cursor and a generation, plans handed in from
 
 - **Long answers (0.48.0, the build brief's item 4: about 1 API answer in 4 needed loose JSON reading).** The instructions ask for the JSON alone, with no thinking written out. An answer that opens a `{` and never closes it is refused with words saying it stopped part way, as if cut off, and to answer shorter; any other answer with no JSON is told to answer with the JSON alone. The bridge's side (0.4.5) gives an API turn at least 8000 tokens and logs each answer's stop reason and output tokens, so a cut-off answer shows in its log.
 
+- **Prompt 48 (0.50.0):** how to count a Stride's feet, with the 6-down-2-across example, and to use the farthest square a too-long move's refusal names. Packet schema unchanged (19).
+
 ## How it works
 - **Prompt 37 (0.41.0):** the mind's `started` line (packet schema 11), a sleeper that never gets a turn to plan, waking an ally with an Interact, and the look weighing how each monster started (`docs/features/starts.md`).
 - **A party member's own profile (0.45.0, prompt version 39, packet schema 13, `docs/features/party-minds.md`):** a party member Angel plays whose page in the Party section has lines carries `mind.profile: "party"` with that page's lines; the hello's paragraph after `you.side` says how to read them (a learned line ends "(seen in N fights)").

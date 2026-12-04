@@ -2727,8 +2727,10 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
       && n({}) === "post" && n(posted) === "selfcheck" && n({ ...posted, checkStarted: true }) === "ask" && n({ ...posted, checkStarted: true, selfChecked: { degree: 1 } }) === "next"
       && n({ ...posted, checkStarted: true, selfChecked: { degree: null } }) === "gm" && n({ ...posted, checkStarted: true, selfChecked: { degree: 2 } }) === "effect"
       && nextAbility(posted, { mode: "self" }) === "effect"
-      && /its check failure: no stance/.test(doneStep(ok.steps[0], { ...posted, checkStarted: true, selfChecked: { degree: 1 } }).result) && /is on/.test(doneStep(ok.steps[0], { ...posted, selfChecked: { degree: 2 }, effected: true }).result),
-      JSON.stringify([ok, on.reason])); }
+      && /its check failed: no stance$/.test(doneStep(ok.steps[0], { ...posted, checkStarted: true, selfChecked: { degree: 1 } }).result) && /critically failed: no stance, and not again for 1 minute/.test(doneStep(ok.steps[0], { ...posted, checkStarted: true, selfChecked: { degree: 0 } }).result) && /is on/.test(doneStep(ok.steps[0], { ...posted, selfChecked: { degree: 2 }, effected: true }).result),
+      JSON.stringify([ok, on.reason]));
+    const blocked = checkPlan({ steps: [{ do: "ability", item: SC.id }] }, { ...bctx, abilities: [{ ...SC, selfBlocked: true }] });
+    check("dv-4 a stance whose check critically failed is refused for 1 minute (review 8)", !blocked.ok && /critically failed earlier.*1 minute/.test(blocked.reason), blocked.reason); }
   check("ba-12 a Raise a Shield that didn't go up goes to the GM and is never reported raised", nextAbility({ started: true, raiseFailed: true }, { mode: "shield" }) === "gm" && nextAbility({ started: true, raised: true }, { mode: "shield" }) === "next");
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
