@@ -634,9 +634,10 @@ async function buildPacket(combat, tok, turn = {}) {
   const taking = takingCover(tok), coverList = cover ? others.filter(o => SEES.includes(o.state) && labels[o.id] && STANDARD.includes(coverOf(cover, o.token, tok))).map(o => labels[o.id]) : [];
   you.takeCover = { taking, ...(taking ? { why: "It is Taking Cover now: the cover it has comes from that. It ends when it moves off its square or attacks." } : {}), nextToCover: nearCoverFor(scene)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
   /* what it knows of its own stealth (Rhea, 2026-11-07, B): what it last tried and whether it is still hiding, the light where it stands, its own
-     concealment and who it has standard cover from; never whether a secret roll worked */
+     concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
-  you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, light: lightOn(tok.object.center, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
+  const found = tried ? foundBy(tok, tried.at).map(fid => labels[fid]).filter(Boolean) : [];
+  you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, ...(found.length ? { foundBy: found } : {}), light: lightOn(tok.object.center, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
   /* its mind (0.24.0): the profile from its layers, with party names turned into the labels of those it perceives or knows as allies and any line
      naming someone else held back (the same gate as the GM's note); `mindHeld` goes with the request so the GM can be told why a line was left out */
   const nameable = new Set([tok.id, ...allies.map(x => x.id), ...others.filter(o => canTarget(o.state)).map(o => o.id)]), minded = mindOf(scene, tok, combat, id => nameable.has(id) ? labels[id] ?? null : null);
@@ -2545,12 +2546,38 @@ async function runStealth(combat, id, i, step, tok) {
       if (!got) { await addNote(combat, id, `Visioner's Apply Changes went from ${tok.name}'s ${word} card before it was pressed.`); return "ask"; }
       await record({ applied: got });
       await rememberStealth(combat, tok, kind);
+      if (kind !== "seek") await tellStealth(combat, id, tok, kind).catch(e => console.warn(`${ID} | stealth line`, e));
     }
   }
   return "ask";
 }
+/** What the table sees of a monster's Hide or Sneak (0.50.0; Rhea, 2026-12-04, her sample): the GMs get one plain line on the card, who it is now
+    hidden from and who still sees it (its foes, as Visioner has them after Apply); everyone gets a public line that it tried, after a Hide only, never
+    the roll or whom it worked on, and none for a creature the GM keeps hidden. */
+async function tellStealth(combat, id, tok, kind) {
+  const vis = visionerApi(); if (!vis) return;
+  const foes = tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor));
+  const state = t => { try { return vis.getVisibility(t.id, tok.id); } catch { return null; } };
+  const hid = foes.filter(t => HIDDEN.includes(state(t))).map(t => t.name), seen = foes.filter(t => !HIDDEN.includes(state(t))).map(t => t.name);
+  if (foes.length) await addNote(combat, id, `${STEALTH_WORD[kind]}: ${hid.length ? `now hidden from ${listWords(hid)}` : "hidden from none of {their} foes"}${seen.length ? `; still seen by ${listWords(seen)}` : ""}.`);
+  if (kind === "hide" && !tok.hidden) await sayToAll(tok, `${enemyName(tok).replace(/^t/, "T")} tries to slip out of sight.`);
+}
 /** What the monster knows it last did to hide, for its packet; forgotten once it comes out of hiding. A Seek isn't hiding. */
-async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round } }); }
+async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round, at: Date.now() } }); }
+/** The foes that have plainly found it since it last hid (0.50.0; Rhea, 2026-12-04, "It knows once foes react"): a card since then by a foe that
+    targets it (a Strike, a spell, a check, a Point Out at it). The monster never learns the secret roll, only who acted on it. */
+function foundBy(tok, since) {
+  if (!Number.isFinite(since)) return [];
+  const uuid = tok.uuid, who = new Set();
+  for (const m of game.messages.contents) {
+    if ((m.timestamp ?? 0) <= since) continue;
+    const t = m.flags?.pf2e?.context?.target?.token, many = m.flags?.["pf2e-toolbelt"]?.targetHelper?.targets ?? [];
+    if (t !== uuid && !many.includes(uuid)) continue;
+    const by = m.speaker?.token ? tok.parent.tokens.get(m.speaker.token) : null;
+    if (by && by.id !== tok.id && by.actor && !by.actor.isAllyOf?.(tok.actor)) who.add(by.id);
+  }
+  return [...who];
+}
 /** Who it is hidden from or undetected by in Visioner now: every other creature not hidden by the GM, allies too (Visioner's own Hide can hide it from
     them when its "ignore allies" setting is off, seen live 2026-11-07). */
 function hiddenFromWho(tok) {

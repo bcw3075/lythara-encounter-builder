@@ -2739,6 +2739,7 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
     check("dv-5 the ground a route covers by the 5-10 count, and a Stride slowed by difficult terrain says so",
       plainFeet([[0, 0], [1, 1], [2, 2], [2, 3]]) === 20 && plainFeet([[0, 0], [1, 1]], true) === 10 && plainFeet([[0, 0], [0, 1], [0, 2], [0, 3]]) === 15
       && /Strides 30 ft south, reduced to 15 ft by difficult terrain, to square 0, 3/.test(describeStep(sd)) && !/reduced/.test(describeStep({ ...sd, ground: undefined })), describeStep(sd)); }
+  check("dv-7 the thinker is told who has found a hiding monster (you.stealth.foundBy), never the roll", /"you\.stealth\.foundBy" lists the foes/.test(promptText()) && /never told whether it worked/.test(promptText()));
   check("ba-12 a Raise a Shield that didn't go up goes to the GM and is never reported raised", nextAbility({ started: true, raiseFailed: true }, { mode: "shield" }) === "gm" && nextAbility({ started: true, raised: true }, { mode: "shield" }) === "next");
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
