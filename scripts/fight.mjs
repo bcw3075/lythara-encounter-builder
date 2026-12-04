@@ -636,7 +636,7 @@ async function buildPacket(combat, tok, turn = {}) {
   /* what it knows of its own stealth (Rhea, 2026-11-07, B): what it last tried and whether it is still hiding, the light where it stands, its own
      concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
-  const found = tried ? foundBy(tok, tried.at).map(fid => labels[fid]).filter(Boolean) : [];
+  const found = tried ? foundBy(tok, tried).map(fid => labels[fid]).filter(Boolean) : [];
   you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, ...(found.length ? { foundBy: found } : {}), light: lightOn(tok.object.center, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
   /* its mind (0.24.0): the profile from its layers, with party names turned into the labels of those it perceives or knows as allies and any line
      naming someone else held back (the same gate as the GM's note); `mindHeld` goes with the request so the GM can be told why a line was left out */
@@ -2510,7 +2510,7 @@ async function runStealth(combat, id, i, step, tok) {
     if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
     const msgId = get().card?.message, message = msgId ? game.messages.get(msgId) : null;
     if (now === "roll") {
-      await record({ rollStarted: true });
+      await record({ rollStarted: true, seenBefore: kind === "hide" ? seenByFoes(tok) : 0 });
       pending = { tokenId: tok.id, waiters: new Map() };
       stopAiming();   /* PF2e would take a target left over from an earlier step into the check's roll options */
       let card; try { card = await watched(async () => { const c = waitForAny(["skill-check", "perception-check"]); await game.pf2e.actions.get(kind).use({ actors: [tok.actor], event: clickWith("showCheckDialogs") }); return c; }); }
@@ -2546,31 +2546,39 @@ async function runStealth(combat, id, i, step, tok) {
       if (!got) { await addNote(combat, id, `Visioner's Apply Changes went from ${tok.name}'s ${word} card before it was pressed.`); return "ask"; }
       await record({ applied: got });
       await rememberStealth(combat, tok, kind);
-      if (kind !== "seek") await tellStealth(combat, id, tok, kind).catch(e => console.warn(`${ID} | stealth line`, e));
+      if (kind !== "seek") await tellStealth(combat, id, tok, kind, get()).catch(e => console.warn(`${ID} | stealth line`, e));
     }
   }
   return "ask";
 }
+/** How many of its living foes (not hidden by the GM) perceive it in Visioner now, observed or concealed. */
+function seenByFoes(tok) {
+  const vis = visionerApi(); if (!vis) return 0;
+  return tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor))
+    .filter(t => { try { return !HIDDEN.includes(vis.getVisibility(t.id, tok.id)); } catch { return false; } }).length;
+}
 /** What the table sees of a monster's Hide or Sneak (0.50.0; Rhea, 2026-12-04, her sample): the GMs get one plain line on the card, who it is now
     hidden from and who still sees it (its foes, as Visioner has them after Apply); everyone gets a public line that it tried, after a Hide only, never
     the roll or whom it worked on, and none for a creature the GM keeps hidden. */
-async function tellStealth(combat, id, tok, kind) {
+async function tellStealth(combat, id, tok, kind, rec = {}) {
   const vis = visionerApi(); if (!vis) return;
   const foes = tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor));
   const state = t => { try { return vis.getVisibility(t.id, tok.id); } catch { return null; } };
   const hid = foes.filter(t => HIDDEN.includes(state(t))).map(t => t.name), seen = foes.filter(t => !HIDDEN.includes(state(t))).map(t => t.name);
   if (foes.length) await addNote(combat, id, `${STEALTH_WORD[kind]}: ${hid.length ? `now hidden from ${listWords(hid)}` : "hidden from none of {their} foes"}${seen.length ? `; still seen by ${listWords(seen)}` : ""}.`);
-  if (kind === "hide" && !tok.hidden) await sayToAll(tok, `${enemyName(tok).replace(/^t/, "T")} tries to slip out of sight.`);
+  /* only when a foe perceived it before the Hide (review 2, 6): a line about a monster nobody saw would tell the players it is there */
+  if (kind === "hide" && !tok.hidden && rec.seenBefore) { const n = enemyName(tok); await sayToAll(tok, `${n.charAt(0).toUpperCase()}${n.slice(1)} tries to slip out of sight.`); }
 }
 /** What the monster knows it last did to hide, for its packet; forgotten once it comes out of hiding. A Seek isn't hiding. */
-async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round, at: Date.now() } }); }
+async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round, at: Date.now(), after: game.messages.contents.at(-1)?.id ?? null } }); }
 /** The foes that have plainly found it since it last hid (0.50.0; Rhea, 2026-12-04, "It knows once foes react"): a card since then by a foe that
     targets it (a Strike, a spell, a check, a Point Out at it). The monster never learns the secret roll, only who acted on it. */
-function foundBy(tok, since) {
-  if (!Number.isFinite(since)) return [];
+function foundBy(tok, tried) {
+  if (!tried || (!tried.after && !Number.isFinite(tried.at))) return [];
+  /* counted from the last card when it hid, in the chat log's own order (review 2, 8: a card's timestamp is its maker's clock) */
+  const all = game.messages.contents, from = tried.after ? all.findIndex(m => m.id === tried.after) : -1;
   const uuid = tok.uuid, who = new Set();
-  for (const m of game.messages.contents) {
-    if ((m.timestamp ?? 0) <= since) continue;
+  for (const m of from >= 0 ? all.slice(from + 1) : all.filter(m => (m.timestamp ?? 0) > tried.at)) {
     const t = m.flags?.pf2e?.context?.target?.token, many = m.flags?.["pf2e-toolbelt"]?.targetHelper?.targets ?? [];
     if (t !== uuid && !many.includes(uuid)) continue;
     const by = m.speaker?.token ? tok.parent.tokens.get(m.speaker.token) : null;

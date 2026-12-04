@@ -1,7 +1,7 @@
 ---
 feature: stealth
 files: []
-functions: [fight.mjs:tellStealth, fight.mjs:foundBy, fight.mjs:seekArea, fight.mjs:fixSneakStart, fight.mjs:runStealth, fight.mjs:rememberStealth, fight.mjs:hiddenFromWho, fight.mjs:comeOut, fight.mjs:actWords, turn.mjs:sneakSpeed, turn.mjs:revealsBefore, turn.mjs:revealsAfter, turn.mjs:nextStealth, fight.mjs:hiddenAtStart, fight.mjs:markUnseen, fight.mjs:maskUnseen]
+functions: [fight.mjs:tellStealth, fight.mjs:seenByFoes, fight.mjs:foundBy, fight.mjs:seekArea, fight.mjs:fixSneakStart, fight.mjs:runStealth, fight.mjs:rememberStealth, fight.mjs:hiddenFromWho, fight.mjs:comeOut, fight.mjs:actWords, turn.mjs:sneakSpeed, turn.mjs:revealsBefore, turn.mjs:revealsAfter, turn.mjs:nextStealth, fight.mjs:hiddenAtStart, fight.mjs:markUnseen, fight.mjs:maskUnseen]
 dependsOn: [card-ui, packet, turn-loop]
 since: 0.10.0
 ---
