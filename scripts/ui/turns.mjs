@@ -1,7 +1,7 @@
 /* The Monster Turns window: GM only. Who's ticked, and the plan card for the turn in hand. PF2e HUD's tracker is left alone. */
 import { LINE_LABEL, MINDS } from "../minds.mjs";
 import { BAND_GO, HELD_LABEL } from "../bands.mjs";
-import { CHANGEABLE, NOTE_MAX, SIDES, WORD, applyEdits, idlePlan, plainSquares, changeProblem, planPrint, describeChanges, describeStep, editableParts, finishedOf, isMove, listWords, stepLabels, tookTurn } from "../turn.mjs";
+import { CHANGEABLE, untouched, NOTE_MAX, SIDES, WORD, applyEdits, idlePlan, plainSquares, changeProblem, planPrint, describeChanges, describeStep, editableParts, finishedOf, isMove, listWords, stepLabels, tookTurn } from "../turn.mjs";
 import { tickGroups, groupChanges } from "./ticks.mjs";
 import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
@@ -160,7 +160,10 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const wakeBtn = wakeFor ? `<button type="button" data-do="wake" ${ws === "waking" ? "disabled" : ""} title="${r?.handedOff ? "Ask the API again for this turn" : "Ask the bridge to start listening through the API"}"><i class="fa-solid fa-sun"></i> Wake Angel</button>` : "";
     /* 0.50.0 (the Darkmoon Vale live fight): both plans refused hands the turn to her plainly, and Ask Angel again gives two more tries */
     const refusedAll = r?.state === "requested" && !!r.packet && !r.gaveUp && (r.tries ?? 0) >= MAX_TRIES;
-    const againBtn = refusedAll && route !== "off" ? `<button type="button" data-do="askagain" title="Two more tries for Angel, told why the last plan was refused"><i class="fa-solid fa-rotate-right"></i> Ask Angel again</button>` : "";
+    /* 0.50.0 (her wish, 7:32 PM): a ready plan nothing has run of, made by another model than the one picked now, can be asked for again */
+    const rtok = r ? sceneOf(c)?.tokens.get(r.tokenId) : null, nowModel = rtok ? modelOf(rtok, c).model : null;
+    const repick = r?.state === "ready" && untouched(r) && route === "api" && r.by?.by === "api" && !!nowModel && !!r.by?.model && r.by.model !== nowModel && !String(r.by.model).includes(`-${nowModel}-`);
+    const againBtn = repick ? `<button type="button" data-do="askagain" title="Ask for a new plan from the model picked now"><i class="fa-solid fa-rotate-right"></i> Ask Angel again (${esc(modelName(nowModel))})</button>` : refusedAll && route !== "off" ? `<button type="button" data-do="askagain" title="Two more tries for Angel, told why the last plan was refused"><i class="fa-solid fa-rotate-right"></i> Ask Angel again</button>` : "";
     const refusedBox = refusedAll ? `<div class="leb-box leb-box-warn">Angel's plans for this turn were refused twice (why: below). <b>Play it myself</b> to run the turn by hand${route !== "off" ? ", or <b>Ask Angel again</b> for two more tries" : ""}.</div>` : "";
     const noteBox = apiNote ? `<div class="leb-box leb-box-warn">${esc(apiNote)}</div>` : "";
     const deaf = !waitingPlan ? "" : route === "off" ? `<p class="leb-warn">Angel is off for this fight: play it yourself, or pick a route above.</p>`

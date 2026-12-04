@@ -1577,6 +1577,13 @@ export async function wakeAngel(combat = null, requestId = null) {
 export async function askAgain(combat, requestId) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const r = request(combat, requestId);
+  /* 0.50.0 (Rhea's wish in the same fight, 7:32 PM: after switching a creature's model there was no way to ask Angel again this turn): a plan that is
+     ready and untouched can be asked for again too, by whichever model is picked now */
+  if (r && r.state === "ready" && untouched(r) && r.packet && !r.gaveUp && !turnMovedOn(combat, r)) {
+    const at = `requests.${requestId}`, stale = Object.fromEntries(Object.entries(turns(combat).events ?? {}).filter(([, e]) => e.requestId === requestId && !["stall", "choice"].includes(e.kind)).map(([k]) => [`events.-=${k}`, null]));
+    await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.tries`]: 0, [`${at}.plan`]: null, [`${at}.steps`]: null, [`${at}.by`]: null, [`${at}.verdict`]: null, [`${at}.askedAgain`]: (r.askedAgain ?? 0) + 1, [`${at}.since`]: clock(), [`${at}.stall`]: null, [`${at}.handedOff`]: null, [`${at}.thinker`]: null, ...stale, ...eventChange(r.why ? "replan" : "turn", requestId, 0) });
+    return true;
+  }
   if (!r || r.state !== "requested" || !r.packet || r.gaveUp || (r.tries ?? 0) < MAX_TRIES) throw new Error("That turn isn't waiting on refused plans.");
   if (turnMovedOn(combat, r)) throw new Error("That turn has moved on.");
   /* the request's old events would read as live again once tries is back at 0 (review 2): they go, so only the new retry is waiting */
