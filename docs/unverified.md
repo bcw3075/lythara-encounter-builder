@@ -202,3 +202,7 @@ The gate counts the open ones; above 8 open at a release's start, that release m
 - (u-194) [0.48.0] open: Area abilities (0.48.0, left from u-192): whether Visioner gives an ability's area its trunk cover (its hook looks only at Regions whose origin type is spell); a burst ability and a line's width not yet seen live
 - (u-195) [0.48.0] open: Monster Shield Block (0.48.0, left from u-193): the GM's own PF2e shield button on a non-Auto monster counted as its reaction, not yet seen live
 - (u-196) [0.49.0] open: A Runner Retch whose save card comes only after the step's wait ran out (the step went to the GM) is stamped without its hand-over, so the Conditions Manager doesn't lower sickened from it (review finding 7, 0.49.0)
+- (u-197) [0.50.0] open: 0.50.0: a foe's Seek that finds a hiding monster isn't counted in you.stealth.foundBy (a Seek card names no target); only cards that target it count
+- (u-198) [0.50.0] open: 0.50.0: a plan made before the GM unticks Monsters may flee still runs its flee step (the tick is checked when a plan is checked)
+- (u-199) [0.50.0] open: Darkmoon Vale 2026-12-01: a reload mid-turn seemed to restart a monster's turn with 3 actions (chat log suggests not); reproduce in PF2 Test
+- (u-200) [0.50.0] open: Darkmoon Vale 2026-12-01: a second 'Flat check, DC 11' card in this module's runSpell wording for a caster not ticked for Angel; source unknown, reproduce in PF2 Test
