@@ -24,6 +24,14 @@ export const SAVE_MULT = [2, 1, 0.5, 0];
     actions (https://2e.aonprd.com/MonsterAbilities.aspx: IDs 45, 46, 47, 71, 66). Grapple https://2e.aonprd.com/Actions.aspx?ID=2376, Trip ID 2382,
     Reposition ID 2379, Shove (Player Core). */
 export const FOLLOW_UPS = { grab: "grapple", "improved-grab": "grapple", knockdown: "trip", "improved-knockdown": "trip", push: "shove", "improved-push": "shove", pull: "reposition", "improved-pull": "reposition" };
+/* 0.50.0 (found live): a stance's own check reads its DC from the card PF2e posted. PF2e leaves "@self.level" unresolved on the card
+   (it works it out when the link is clicked, as the level's DC) and keeps the adjustment apart, so both are applied here. */
+export const LEVEL_DC = [14, 15, 16, 18, 19, 20, 22, 23, 24, 26, 27, 28, 30, 31, 32, 34, 35, 36, 38, 39, 40, 42, 44, 46, 48, 50];
+export function selfCheckDc(dataset, level) {
+  const raw = String(dataset?.pf2Dc ?? "").trim(), adj = Number(dataset?.pf2Adjustment) || 0;
+  const base = raw === "@self.level" ? (level < 0 ? 13 : LEVEL_DC[Math.min(Math.max(0, Math.trunc(level || 0)), LEVEL_DC.length - 1)]) : raw && Number.isFinite(Number(raw)) ? Number(raw) : NaN;
+  return Number.isFinite(base) ? base + adj : NaN;
+}
 export const CHECK_WORD = { grapple: "Grapple", trip: "Trip", shove: "Shove", reposition: "Reposition" };
 const SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"];
 const MOVES = ["stride", "step", "crawl", "sneak", "flee", "fly", "swim", "burrow"], ONE_SQUARE = ["step", "crawl"];

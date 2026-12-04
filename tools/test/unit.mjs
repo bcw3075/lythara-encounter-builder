@@ -11,7 +11,7 @@ import { MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, cleanPlan, eventOut, hello,
 import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier, spellRange, spellTargets } from "../../scripts/turn.mjs";
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
-import { aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
+import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
 import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
@@ -2734,6 +2734,11 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
       JSON.stringify([ok, on.reason]));
     const blocked = checkPlan({ steps: [{ do: "ability", item: SC.id }] }, { ...bctx, abilities: [{ ...SC, selfBlocked: true }] });
     check("dv-4 a stance whose check critically failed is refused for 1 minute (review 8)", !blocked.ok && /critically failed earlier.*1 minute/.test(blocked.reason), blocked.reason); }
+  check("dv-8 a stance check's DC from PF2e's card: \"@self.level\" is the level's DC, the adjustment applied, a number kept, nothing is no DC (found live)",
+    selfCheckDc({ pf2Dc: "@self.level", pf2Adjustment: "-2" }, 1) === 13 && selfCheckDc({ pf2Dc: "@self.level", pf2Adjustment: "-2" }, 5) === 18
+      && selfCheckDc({ pf2Dc: "@self.level" }, 0) === 14 && selfCheckDc({ pf2Dc: "@self.level" }, -1) === 13 && selfCheckDc({ pf2Dc: "20" }, 3) === 20
+      && selfCheckDc({ pf2Dc: "20", pf2Adjustment: "2" }, 3) === 22 && Number.isNaN(selfCheckDc({ pf2Dc: "" }, 3)) && Number.isNaN(selfCheckDc(undefined, 3)) && Number.isNaN(selfCheckDc({ pf2Dc: "@actor.level" }, 3)),
+    [selfCheckDc({ pf2Dc: "@self.level", pf2Adjustment: "-2" }, 1)]);
   /* 0.50.0: a Stride cut short by difficult terrain says so on the card (Rhea's wording) */
   { const sd = { do: "stride", from: [0, 0], to: [0, 3], cost: 30, ground: 15 };
     check("dv-5 the ground a route covers by the 5-10 count, and a Stride slowed by difficult terrain says so",
