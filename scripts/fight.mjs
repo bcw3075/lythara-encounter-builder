@@ -280,6 +280,8 @@ function abilityList(actor) {
     it is on already (by the effect's source); otherwise one effect its text links that goes to a friend within a range its text gives (Inspiring
     Display: "another kobold within 30 feet"); and a kineticist's Elemental Blast (PF2e's own ElementalBlast: its elements, ranges and whether the
     kinetic aura is up). Nothing for anything else. */
+/* in a stance by its effect's name ("Stance: Inspiring Marshal Stance"), however it got there (by hand, from the card) */
+const inStance = (actor, name) => /^stance:/i.test(name ?? "") && (actor.itemTypes?.effect ?? []).some(e => e.name === name);
 const hasEffect = (actor, uuid) => !!uuid && (actor.itemTypes?.effect ?? []).some(e => (e._stats?.compendiumSource ?? e.flags?.core?.sourceId ?? e.sourceId) === uuid);
 function effectsOfAbility(actor, item, slug) {
   const out = {};
@@ -291,6 +293,11 @@ function effectsOfAbility(actor, item, slug) {
   }
   const self = item.system.selfEffect;
   if (self?.uuid) return { selfEffect: self.uuid, selfEffectName: self.name ?? null, selfOn: hasEffect(actor, self.uuid) };
+  /* 0.50.0 (the Darkmoon Vale live fight: Inspiring Marshal Stance posted its card with no Diplomacy check and no effect, and was used again while on):
+     a stance whose text makes it a check (one @Check, one linked effect) goes on itself only on a success, rolled by the module */
+  { const raw = String(item.system.description?.value ?? ""), checks = [...raw.matchAll(/@Check\[([a-z-]+)[|\]]/g)], fx = [...raw.matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.\w+)\]\{((?:Stance|Effect):[^}]*)\}/g)];
+    if ((item.system.traits?.value ?? []).includes("stance") && checks.length === 1 && new Set(fx.map(m => m[1])).size === 1 && /\bSuccess\b/.test(raw) && /\bFailure\b/.test(raw))
+      return { selfEffect: fx[0][1], selfEffectName: fx[0][2], selfOn: hasEffect(actor, fx[0][1]) || inStance(actor, fx[0][2]), selfCheck: checks[0][1] }; }
   /* 0.48.0 (breath weapons and impulses were single-target cards): an action whose text gives one area and one save is aimed and placed like an area spell */
   { const ar = abilityArea(item.system.description?.value); if (ar) return { areaAb: ar }; }
   const text = String(item.system.description?.value ?? ""), links = [...text.matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.\w+)\]\{(Effect:[^}]*)\}/g)];
@@ -354,7 +361,7 @@ function abilitiesOf(actor) {
   return abilityList(actor).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: `can't be used again until round ${a.rechargeRound}` } : {}),
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
-    ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
+    ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfCheck ? ` if its ${a.selfCheck[0].toUpperCase()}${a.selfCheck.slice(1)} check succeeds (the module rolls it)` : ""}${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
     ...(a.groupEffect ? { effect: `puts ${a.groupEffectName} on whoever uses it and every friend within ${a.groupRange} feet${a.groupRange === 5 ? " (adjacent)" : ""}; any requirement in its text is the thinker's to meet` } : {}),
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
     ...(a.areaAb ? { area: { shape: `a ${a.areaAb.area.size}-foot ${a.areaAb.area.type}`, ...(a.areaAb.range ? { range: a.areaAb.range } : {}), aim: aimWords(a.areaAb.area.type), save: `${a.areaAb.save.basic ? "basic " : ""}${a.areaAb.save.stat[0].toUpperCase()}${a.areaAb.save.stat.slice(1)}`,
@@ -824,6 +831,7 @@ export function onCombatUpdate(combat, change) {
   if (!isRunner()) return;
   if ("turn" in change || "round" in change) turnOf.set(combat.id, combat.combatant?.id ?? null);
   if ("turn" in change || "round" in change) turnAt.set(combat.id, performance.now());
+  if ("turn" in change || "round" in change) closeLeftWaiting(combat).catch(e => console.warn(`${ID} | left waiting`, e));   /* 0.50.0: a request the table played by hand */
   if ("turn" in change || "round" in change) booked(() => markTurn(combat));   /* fight memory: allies' deeds count from a monster's last turn */   /* when the turn change arrived: `settle` counts from here */
   if ("turn" in change || "round" in change) turnReactions(combat, combat.previous?.tokenId ?? null).catch(e => console.warn(`${ID} | reactions`, e));   /* the turn that ended, read before anything awaits (review 7, 0.37.0) */   /* monsters' reactions (0.21.0): open offers lapse, the new creature's reaction comes back */
   if ("turn" in change || "round" in change) leaveWaiting(combat).catch(e => console.warn(`${ID} | waiting`, e)).then(() => dropInstantAreas(combat, currentRequest(combat) ? { id: currentRequest(combat).id, pos: 0 } : null)).catch(e => console.warn(`${ID} | areas`, e));
@@ -1269,7 +1277,12 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
     /* a Swim is priced by Foundry with its swim action, which Survey Sheet's regions don't slow; a bank square it climbs out onto keeps its own terrain cost */
     const bank = swim ? Math.max(0, ...footprintAt(to, size).filter(([i, j]) => !isDeep(i, j)).map(([i, j]) => model.costs[model.idx(i, j)] ?? 0)) * FT : 0;
-    return { ok: true, route: r.route, cost: measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - measure(prefix) + bank };   /* checkPlan compares the cost with Speed */
+    const base = measure(prefix), cost = measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - base + bank;
+    /* 0.50.0 (the Darkmoon Vale live fight: two plans in a row asked for a 35-ft Stride on a 30-ft Speed): how far along the same way it does get, for the
+       refusal, so the next plan can use that square instead of guessing again. The last square on the way that it can end on, within `limit` feet. */
+    const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq)) continue;
+      const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base; if (c <= limit) return { square: [...sq], cost: c }; } return null; };
+    return { ok: true, route: r.route, cost, within };   /* checkPlan compares the cost with Speed */
   };
   /* the deep water under its footprint at a square, for checkPlan: "calm", "flowing" or null */
   route.waterAt = sq => waterUnder(sq, size, kind); route.waterIn = sq => waterUnder(sq, size, kind, true);
@@ -1550,6 +1563,28 @@ export async function wakeAngel(combat = null, requestId = null) {
   const r = combat && requestId ? request(combat, requestId) : null;
   if (r?.handedOff && r.state === "requested" && !r.gaveUp) await saveTurns(combat, { [`requests.${requestId}.handedOff`]: null, [`requests.${requestId}.thinker`]: null, ...eventChange((r.tries ?? 0) > 0 ? "retry" : r.why ? "replan" : "turn", requestId, r.tries ?? 0) });
   const w = game.settings.get(ID, "apiWake") ?? {}; const n = { n: (w.n ?? 0) + 1, at: clock(), launch: launchNow() }; await game.settings.set(ID, "apiWake", n); return n;
+}
+/** Ask Angel again (0.50.0, the Darkmoon Vale live fight: both plans for a ghast's re-plan were refused, and the card offered nothing but Play it myself):
+    a turn whose plans were all refused gets a fresh pair of tries. The thinker gets a retry with the last refusal's reason, so it doesn't plan the same
+    thing again. Any GM may press it; the event is written here, as Wake Angel's is. */
+export async function askAgain(combat, requestId) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");
+  const r = request(combat, requestId);
+  if (!r || r.state !== "requested" || !r.packet || r.gaveUp || (r.tries ?? 0) < MAX_TRIES) throw new Error("That turn isn't waiting on refused plans.");
+  if (turnMovedOn(combat, r)) throw new Error("That turn has moved on.");
+  const last = r.refused?.[r.tries]?.reason ?? String(r.verdict ?? "").replace(/^Couldn't do: /, ""), at = `requests.${requestId}`;
+  await saveTurns(combat, { [`${at}.tries`]: 0, [`${at}.verdict`]: last || null, [`${at}.askedAgain`]: (r.askedAgain ?? 0) + 1, [`${at}.since`]: clock(), [`${at}.stall`]: null, [`${at}.handedOff`]: null, [`${at}.thinker`]: null, ...eventChange("retry", requestId, 0) });
+  return true;
+}
+/** A turn that moved on while its request still waited for a plan (0.50.0, the same fight: the table moved the ghast by hand and its request stayed
+    "requested" on the fight): it closes as played at the table, the way Play it myself closes one. Reactions and Delays have their own endings. */
+async function closeLeftWaiting(combat) {
+  const change = {};
+  for (const [id, r] of Object.entries(turns(combat).requests ?? {})) {
+    if (r.reaction || !["requested", "submitted"].includes(r.state) || running.has(id) || judging.has(id) || !turnMovedOn(combat, r)) continue;
+    Object.assign(change, { [`requests.${id}.state`]: "manual", [`requests.${id}.leftWaiting`]: true, [`requests.${id}.since`]: clock(), [`requests.${id}.note`]: [r.note, "The turn moved on before a plan was carried out: it was played at the table."].filter(Boolean).join(" ") });
+  }
+  if (Object.keys(change).length) await saveTurns(combat, change);
 }
 /** The worker is thinking (0.31.0 review 1): its light kept on while an answer takes long, for its own generation only. */
 export async function apiAlive(generation) { if (!game.user.isGM) throw new Error("Only a GM can do this."); if (stale(brainNow("api"), generation)) return { ok: false, superseded: true }; await renewBrain("api"); return { ok: true }; }
@@ -2222,7 +2257,7 @@ async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
   const ab = abilityList(actor).find(a => a.id === step.item); if (!ab) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   for (let guard = 0; guard < 10; guard++) {
-    const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting() });
+    const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
     if (!["effects", "apply"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
@@ -2272,6 +2307,16 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (put === "missing") { await addNote(combat, id, `I couldn't find ${step.effectName}: apply it from ${step.itemName}'s card.`); await record({ effected: true }); return "gm"; }
         if (put === "choice") { await addNote(combat, id, `${step.effectName} asks a choice: apply it to ${on.name} from ${step.itemName}'s card.`); await record({ effected: true }); return "gm"; }
         await record({ effected: true });
+      } else if (now === "selfcheck") {
+        /* 0.50.0: the stance's own check, at the DC its card gives (PF2e works out "@self.level" and any adjustment on the card it posted) */
+        await record({ checkStarted: true });
+        const card = game.messages.get(get().posted?.message ?? ""), link = card ? new DOMParser().parseFromString(card.content ?? "", "text/html").querySelector(`[data-pf2-check="${step.selfCheck}"]`) : null;
+        const dc = Number(link?.dataset?.pf2Dc), stat = actor.skills?.[step.selfCheck] ?? actor.getStatistic?.(step.selfCheck);
+        if (!stat || !Number.isFinite(dc)) { await addNote(combat, id, `I couldn't roll ${step.itemName}'s ${step.selfCheck} check: roll it from its card, and apply ${step.effectName} on a success.`); await record({ selfChecked: { degree: null } }); return "gm"; }
+        const rolled = await watched(async () => { const c = waitFor("skill-check"); const roll = await stat.roll({ dc: { value: dc }, skipDialog: true, extraRollOptions: [`action:${String(step.item).replace(/-\d+$/, "")}`] }); return { roll, message: await c }; });
+        const degree = rolled.roll?.degreeOfSuccess ?? rolled.message?.rolls?.[0]?.degreeOfSuccess ?? null; if (degree == null) return "ask";
+        await record({ selfChecked: { degree, dc, total: rolled.roll?.total ?? null, message: rolled.message?.id ?? null } });
+        if (degree < 2) await addNote(combat, id, `${step.itemName}: the ${step.selfCheck} check ${degree === 0 ? "critically failed" : "failed"} (DC ${dc}), so ${tok.name} didn't enter the stance${degree === 0 ? " and can't use it again for 1 minute" : ""}.`);
       } else if (now === "attack") {
         /* Elemental Blast (0.46.0): PF2e's own blast, as a Strike rolls (the multiple attack penalty, a real target); a 2-action blast is the sheet's own
            action cost, set for the roll and put back after */

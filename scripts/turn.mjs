@@ -496,7 +496,9 @@ function checkPlanIt(plan, ctx) {
       const way = ctx.route(here, step.to, routes, { step: small, kind: step.do });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
-      if (way.cost > limit) return { ok: false, reason: step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.` };
+      if (way.cost > limit) { const near = typeof way.within === "function" ? way.within(limit) : null;   /* 0.50.0: where it does get to along that way */
+        const farthest = near ? ` The farthest {they} can get that way is [${near.square[0]}, ${near.square[1]}] (${near.cost} ft).` : "";
+        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.`) + farthest }; }
       let sides = null;
       if (step.do === "flee") {
         if (!ctx.edgeAt) return { ok: false, reason: `${at}: I can't tell where this map ends, so {they} can't flee off it here.` };
@@ -827,7 +829,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     if (ab.areaAb && placeable(ab.areaAb.area) && ctx.areaOf && here) return checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, elev });
     if (ab.selfEffect) {
       if (ab.selfOn || channeled?.has?.(ab.selfEffect)) return no(`${ab.name}'s effect (${ab.selfEffectName ?? ab.name}) is already on {them}${traits.includes("stance") ? ": {they} {is|are} in that stance" : ""}, so using it again would waste the action.`);
-      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "self", effect: ab.selfEffect, effectName: ab.selfEffectName ?? ab.name, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) }, gives: ab.selfEffect };
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "self", effect: ab.selfEffect, effectName: ab.selfEffectName ?? ab.name, ...(ab.selfCheck ? { selfCheck: ab.selfCheck } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) }, gives: ab.selfEffect };
     }
     /* 0.47.0 (P-1): an action whose effect goes on itself and its friends nearby (Channeled Protection: "You and all adjacent allies") */
     if (ab.groupEffect && !isAttack && (ab.groupOn || channeled?.has?.(ab.groupEffect))) return no(`${ab.name}'s effect (${ab.groupEffectName ?? ab.name}) is already on {them}, so using it again would waste the action.`);   /* review 10 */
@@ -968,7 +970,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
-  if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
+  if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" && rec.selfChecked && !(rec.selfChecked.degree >= 2) ? (rec.selfChecked.degree == null ? "check left to the GM" : `its check ${CHECK_OUTCOMES[rec.selfChecked.degree] ?? "failed"}: no stance`) : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
   if (step.do === "spell") return { do: "spell", item: step.item, rank: step.rank, ...(step.sustain ? { sustain: true } : {}), ...(step.target ? { target: step.target } : {}), result: spellResult(step, rec) };
   if (step.do !== "strike") return { do: step.do };
@@ -1185,7 +1187,7 @@ function describeStepIt(s) {
     if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
     if (s.mode === "blast") return `${s.itemName} (${s.element}, ${s.blastActions ?? 1} action${(s.blastActions ?? 1) === 1 ? "" : "s"}, ${s.melee ? "melee" : "ranged"}) at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
-    if (s.mode === "self") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself}.`;
+    if (s.mode === "self") return `${s.itemName}: ${s.selfCheck ? `a ${s.selfCheck[0].toUpperCase()}${s.selfCheck.slice(1)} check, and on a success ` : ""}puts ${s.effectName ?? "its effect"} on {themself}.`;
     if (s.mode === "effect") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.targetName}.`;
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
@@ -1301,9 +1303,12 @@ export function nextPoint(rec = {}, { flat = 0 } = {}) {
 /** What to do next with an ability step, from its record. Never repeated: when the record can't tell whether a stage finished, "ask". mode: "check" (a
     follow-up: flat check if any, the check, its effects, then a Trip's critical damage), "hold" or "card" (its card posted). "gm" means done, with something
     left for the GM to apply. Applying a condition again changes nothing, so the effects stage may run again after a reload. */
-export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false } = {}) {
+export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false, selfCheck = false } = {}) {
   /* 0.46.0: "self" and "effect" post the card, then put the effect on (itself, or the friend); "blast" rolls like a Strike: flat check, attack, damage */
-  if (mode === "self" || mode === "effect" || mode === "group") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.effectStarted) return "effect"; return rec.effected ? "next" : "ask"; }
+  /* 0.50.0: a stance with a check (selfCheck) rolls it after the card, and only a success puts the effect on */
+  if (mode === "self" || mode === "effect" || mode === "group") { if (!rec.started) return "post"; if (!rec.posted) return "ask";
+    if (mode === "self" && selfCheck) { if (!rec.checkStarted) return "selfcheck"; if (!rec.selfChecked) return "ask"; if (rec.selfChecked.degree == null) return "gm"; if (rec.selfChecked.degree < 2) return "next"; }
+    if (!rec.effectStarted) return "effect"; return rec.effected ? "next" : "ask"; }
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
   if (mode === "retch" || mode === "escape") { if (!rec.started) return "roll"; return rec.rolled ? "next" : "ask"; }   /* 0.49.0: rolled once, never again after a reload */
   if (mode === "blast") {
