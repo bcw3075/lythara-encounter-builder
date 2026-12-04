@@ -13,7 +13,7 @@ import { dropLibraryCache, dropOwn, giveOwn, kindFacts, libraryEntries, libraryE
 import { bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall } from "./fight.mjs";
 import { acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList } from "./fight.mjs";
 import { answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList } from "./fight.mjs";
-import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
+import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
 import { acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow } from "./fight.mjs";
 import { startOf, wakeOnHarm } from "./fight.mjs";
 import { applyDamageWrap } from "./fight.mjs";
@@ -184,7 +184,7 @@ Hooks.once("ready", () => {
       /* End turn on the Monster Turns window (0.40.0, F-1): `endTurn.state(combat)` { can, left, busy, why }; `endTurn.end(combat, { left, round,
          combatantId })` ends it like the tracker's Next turn (the GM's button; `left` is what she was asked about) */
       endTurn: { state: endTurnState, end: endTurn }, startOf,
-      route: { of: fightRoute, set: setRoute, model: modelOf, pick: setModelPick, wanted: apiWanted, note: setApiNote, wake: wakeAngel, alive: apiAlive, spend: apiSpend }, handOff,
+      flee: { allowed: fleeAllowed, set: setFlee }, route: { of: fightRoute, set: setRoute, model: modelOf, pick: setModelPick, wanted: apiWanted, note: setApiNote, wake: wakeAngel, alive: apiAlive, spend: apiSpend }, handOff,
       /* the fight-start look (0.33.0): `look.now(combat)` the look as it stands; `look.answer(combat, i | "all", "accept" | "keep")` and
          `look.dismiss(combat)` are the GM's buttons on its card (never Angel's door: Angel answers the "look" event through submitPlan with
          requestId "look"); `look.escapes(combat)` what the monsters that got away offer at End Encounter, `look.acceptEscapes(combat, { tokenId:

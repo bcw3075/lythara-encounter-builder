@@ -336,6 +336,9 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("flee in words", /^Flees 20 ft north, to square 0, 1 at the west edge of the map: you decide/.test(describeStep(p.steps[0])), describeStep(p.steps[0]));
   check("flee not on the ring refused", /outermost ring/.test(checkPlan({ steps: [{ do: "flee", to: [3, 5] }] }, fctx).reason ?? ""));
   check("flee too far refused like a Stride", /more than its Speed/.test(checkPlan({ steps: [{ do: "flee", to: [11, 11] }] }, fctx).reason ?? ""));
+  /* 0.50.0: the per-fight switch; and a too-long flee names no farthest square (review 9) */
+  { const nf = checkPlan({ steps: [{ do: "flee", to: [0, 1] }] }, { ...fctx, noFlee: true });
+    check("dv-6 a flee is refused when the GM has fleeing off for the fight, and the thinker is told", !nf.ok && /fleeing is off for this fight/.test(nf.reason) && /"you\.noFlee" is true/.test(promptText()) && !/farthest/.test(checkPlan({ steps: [{ do: "flee", to: [11, 11] }] }, fctx).reason ?? ""), nf.reason); }
   { const at0 = { ...fctx, me: { ...fctx.me, square: [0, 1] } }, own = checkPlan({ steps: [{ do: "flee", to: [0, 1] }] }, at0);
     check("flee from the edge it stands on (0.33.2)", own.ok && own.steps[0].inPlace && own.steps[0].sides.join() === "west" && spentBy(own.steps).actions === 1, JSON.stringify(own));
     check("flee in place must be last", /last step/.test(checkPlan({ steps: [{ do: "flee", to: [0, 1] }, { do: "stride", to: [1, 1] }] }, at0).reason ?? ""));

@@ -629,6 +629,7 @@ async function buildPacket(combat, tok, turn = {}) {
   }
   const cover = visionerApi();
   if (offGrid(tok, scene)) you.offGrid = true;
+  if (!fleeAllowed(combat)) you.noFlee = true;   /* 0.50.0: the GM's "Monsters may flee" is off for this fight */
   /* already Taking Cover: the cover it has now comes from that, so it isn't listed as cover to Take Cover from (it can't take it again until it moves or attacks) */
   const taking = takingCover(tok), coverList = cover ? others.filter(o => SEES.includes(o.state) && labels[o.id] && STANDARD.includes(coverOf(cover, o.token, tok))).map(o => labels[o.id]) : [];
   you.takeCover = { taking, ...(taking ? { why: "It is Taking Cover now: the cover it has comes from that. It ends when it moves off its square or attacks." } : {}), nextToCover: nearCoverFor(scene)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
@@ -1010,7 +1011,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
     grabbed: !!actor.hasCondition?.("grabbed"), fresh: !(req.spent ?? 0) && !used.actions && !(req.done?.length) && !before, order: turnOrder(combat, tok, req),
     /* flee: the map's edges as the scene stands now (an extended map has new bounds), never a stored size */
-    edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), party: onParty(actor),
+    edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), party: onParty(actor), noFlee: !fleeAllowed(combat),
     /* Hide: the light at a square (where it stands, or will after a move) and its own concealment */
     lightAt: sq => { const px = scene.grid.size, d = scene.dimensions, n = sizeOf(tok); return lightOn({ x: d.sceneX + (sq[0] + n / 2) * px, y: d.sceneY + (sq[1] + n / 2) * px }, scene); }, concealed: !!actor.hasCondition?.("concealed"),
     /* abilities, and its last action before this plan (a Grab or Knockdown needs it): the step just done, or the last thing done before a re-plan */
@@ -1471,6 +1472,13 @@ function firstEvent(cursor, thinker = "chat") {
   return { ...eventOut(ev, r), ...model };
 }
 /** A fight's route (0.31.0): its own, else the setting for new fights. */
+/** Whether monsters may flee in this fight (0.50.0; Rhea, 2026-12-01 and 2026-12-04: a per-fight switch, because the GM had to look up whether the
+    ghasts were allowed to run). On unless a GM unticked "Monsters may flee" on Monster Turns; yielding is its own choice and isn't touched. */
+export const fleeAllowed = combat => combat?.getFlag?.(ID, "noFlee") !== true;
+export async function setFlee(combat, allowed) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");
+  return allowed ? combat.unsetFlag(ID, "noFlee") : combat.setFlag(ID, "noFlee", true);
+}
 export const fightRoute = combat => routeOf(combat?.getFlag(ID, "route"), game.settings.get(ID, "defaultRoute"));
 /** Her "Thinks by" list on Monster Turns. Any GM. */
 export async function setRoute(combat, route) { if (!game.user.isGM) throw new Error("Only a GM can do this."); if (!["api", "chat", "off"].includes(route)) throw new Error(`A route is api, chat or off, not ${route}.`); await combat.setFlag(ID, "route", route); return fightRoute(combat); }
