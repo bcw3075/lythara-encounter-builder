@@ -241,7 +241,23 @@ async function startRecharge(combat, id, i, ab, tok, record, get) {
   await tok.actor.setFlag(ID, "recharge", { [ab.id]: { combat: combat.id, round } });
   try { await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `<p>${esc(`${ab.name}: can't be used again for ${roll.total} round${roll.total === 1 ? "" : "s"} (${dice}), until round ${round}.`)}</p>` }); } catch (e) { console.warn(`${ID} | recharge`, e); }
 }
-function abilityList(actor) {
+/* 0.51.1 (u-203; Rhea at the Darkmoon Vale table, 2026-12-05: "why do that instead of raise shield?"): Raise a Shield lasts until the start of the
+   creature's next turn, so on its own turn a raise made before that turn began has ended by the rules, whatever PF2e still holds. Seen: a party
+   member's packet read her shield as up at two of her turns with no raise in that fight, so Raise a Shield was refused as "raised already". `began`
+   is the server time the turn's first request was made (`clock()`); only PF2e's own Raise a Shield effect is judged. Known limit (0.51.1 review 2, R1):
+   PF2e's `raised` flag doesn't say what set it, so a shield held up by something else while a stale raise effect also sits on it reads down, and
+   the plan may spend an action raising it again (harmless: it was up). An effect with no creation time counts as made this turn (PF2e's word stands). */
+const RAISE_EFFECT = "Compendium.pf2e.equipment-effects.Item.2YgXoHvJfrDHucMr";
+const raiseEffects = actor => (actor?.itemTypes?.effect ?? []).filter(e => e.slug === "raise-a-shield" || e.sourceId === RAISE_EFFECT);
+/** The Raise a Shield effects on it made before this turn began (none without `began`). */
+const staleRaises = (actor, began) => began ? raiseEffects(actor).filter(e => (e._stats?.createdTime ?? Infinity) < began) : [];
+/** Whether its shield is up now by the rules: PF2e says so, and not only because of a raise made before this turn began. */
+function shieldUp(actor, began) {
+  if (!actor?.attributes?.shield?.raised) return false;
+  const raises = raiseEffects(actor); if (!began || !raises.length) return true;
+  return raises.length > staleRaises(actor, began).length;
+}
+function abilityList(actor, began = null) {
   const seen = new Map();
   const own = [...(actor.itemTypes?.action ?? []), ...(actor.isOfType?.("npc") ? [] : (actor.itemTypes?.feat ?? []).filter(i => ["action", "free", "reaction"].includes(i.system.actionType?.value)))];   /* a character's actions are mostly feats (0.18.0 review) */
   const list = own.map(i => {
@@ -264,7 +280,7 @@ function abilityList(actor) {
     /* the live test (Hobgoblin Soldier): a stat block's own "Raise a Shield" action (id raise-a-shield, run as a self-effect) gives way to the real one,
        which carries the shield's numbers and goes through PF2e's own action */
     for (let k = list.length - 1; k >= 0; k--) if (list[k].id === "raise-a-shield" || list[k].item?.slug === "raise-a-shield") list.splice(k, 1);
-    list.push({ item: null, id: "raise-a-shield", name: "Raise a Shield", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, raiseShield: { raised: !!sh.raised, ac: sh.ac ?? 0, hardness: sh.hardness ?? 0, block: reactionsFor(actor).some(x => x.slug === "shield-block") } });
+    list.push({ item: null, id: "raise-a-shield", name: "Raise a Shield", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, raiseShield: { raised: shieldUp(actor, began), ac: sh.ac ?? 0, hardness: sh.hardness ?? 0, block: reactionsFor(actor).some(x => x.slug === "shield-block") } });
   }
   /* 0.49.0 (cm-7, Rhea 2026-11-30: "if the encounter runner is running a monster, then the conditions mod supersedes control of the condition over to
      it where appropriate"): Retch and Escape are choices, so its own plan steps; Angel's Conditions Manager reads their cards (hand-overs) */
@@ -361,8 +377,8 @@ async function blastDo(actor, step, work) {
   try { return await work(new game.pf2e.ElementalBlast(actor)); } finally { if (was !== want) await set(was).catch(e => console.warn(`${ID} | blast cost`, e)); }
 }
 /** For the packet: what each ability is, in plain words, with what the module does with a follow-up. */
-function abilitiesOf(actor) {
-  return abilityList(actor).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: `can't be used again until round ${a.rechargeRound}` } : {}),
+function abilitiesOf(actor, began = null) {
+  return abilityList(actor, began).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: `can't be used again until round ${a.rechargeRound}` } : {}),
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
     ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfCheck ? ` if its ${a.selfCheck[0].toUpperCase()}${a.selfCheck.slice(1)} check succeeds (the module rolls it)` : ""}${a.selfBlocked ? ": its check critically failed, so it can't be used again for 1 minute" : ""}${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
@@ -603,7 +619,7 @@ async function buildPacket(combat, tok, turn = {}) {
   const { model, read } = await readMap(scene), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
-  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), conditions: (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a) };
+  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), conditions: (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   { const su = sustainingOf(combat, tok); if (su.length) you.sustaining = su.map(x => ({ id: x.id, name: x.name, rank: x.rank, castInRound: x.round, ...(x.sustained ? { sustainedThisRound: true } : {}),
       ...(x.spell.area ? { area: `${x.spell.area.size}-foot ${x.spell.area.type}`, aim: aimWords(x.spell.area.type) ?? "the GM places it" } : {}), ...(x.spell.damage ? { baseDamage: x.spell.damage } : {}), text: x.spell.text.length > 600 ? `${x.spell.text.slice(0, 599)}…` : x.spell.text })); }   /* 0.46.0 */
@@ -777,7 +793,7 @@ async function onTurnChange(combat) {
     const opened = await ensureScene(combat);
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
-    const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
+    const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: clock(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
     if (!opened || !tok.object) return await save(combat, id, { ...base, labels: {}, note: cantOpen() });   /* no map, no packet: words instead of silent wrong answers */
     /* 0.51.0 (W3): no stale hiding either way between it and the others before it is told what it perceives (the Wolf missed a character 10 ft away
        in bright light) */
@@ -785,7 +801,7 @@ async function onTurnChange(combat) {
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     /* with the fight-start look's packets, one at a time (0.33.0): two packets built at once could give one label to two creatures */
     const failed = await withPackets(async () => {
-      let built; try { built = await buildPacket(combat, tok); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
+      let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
       await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built) });
       return false; });
     if (failed) return;
@@ -1027,7 +1043,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     pointOut: pointCtx(combat, tok, req, now),   /* 0.30.0: which of the creatures it perceives it can Point Out (worked out only when a plan asks) */
     orders: orderCtx(combat, tok),   /* 0.28.0: whether it leads a band and may give this round's order */
     speech: speechCtx(combat, tok), yielded: !!yieldOf(tok),   /* 0.29.0: whether it may speak to the party and yield; a yielded monster's plan is refused */
-    abilities: abilityList(actor).map(({ item, ...a }) => a), last: lastAction({ ...(before ?? { done: req.done?.at(-1) ?? null }), strikes }),
+    abilities: abilityList(actor, req.began ?? null).map(({ item, ...a }) => a), last: lastAction({ ...(before ?? { done: req.done?.at(-1) ?? null }), strikes }),
     /* spells: what it can cast now, and for a spell at a friend its allies (not hidden by the GM) and itself, by their labels */
     sustaining: sustainingOf(combat, tok),   /* 0.46.0: the spells it is sustaining */
     saveRows: targetHelperOn(), areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
@@ -2313,6 +2329,8 @@ async function runAbility(combat, id, i, step, tok, target) {
       } else if (now === "raise") {
         /* 0.48.0: PF2e's own Raise a Shield (its card and its effect); `actions.get("raise-a-shield")` is undefined in 8.7.0 (traps) */
         await record({ started: true });
+        /* 0.51.1 (u-203): PF2e's Raise a Shield takes an effect it finds off instead of raising, so a raise from before this turn goes first */
+        const stale = staleRaises(actor, request(combat, id)?.began); if (stale.length) await watched(() => actor.deleteEmbeddedDocuments("Item", stale.map(e => e.id)));
         await watched(async () => game.pf2e.actions.get?.("raise-a-shield")?.use?.({ actors: [actor] }) ?? game.pf2e.actions.raiseAShield({ actors: [actor] }));
         for (let t = 0; t < 3000 && !actor.attributes?.shield?.raised; t += 100) await new Promise(r => setTimeout(r, 100));
         if (!actor.attributes?.shield?.raised) { await addNote(combat, id, `${tok.name}'s shield didn't go up: raise it from ${pro("{their}", P(tok, combat))} sheet.`); await record({ raiseFailed: true }); return "gm"; }   /* review 1: not "raised" */
@@ -3575,12 +3593,12 @@ async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   if (replans > MAX_REPLANS) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${why} That would be re-plan ${replans} this turn, so play the rest yourself.`].filter(Boolean).join(" ") });
   /* one packet at a time with the fight-start look's (0.33.0 review 2): two built at once could give one label to two creatures */
   return withPackets(async () => {
-  let built; try { built = await buildPacket(combat, tok, { spent, attacks, done, note: `Asked again mid-turn: ${why}` }); }
+  let built; try { built = await buildPacket(combat, tok, { spent, attacks, done, note: `Asked again mid-turn: ${why}`, began: r.began ?? null }); }
   catch (e) { console.error(`${ID} | packet`, e); return save(combat, r.id, { state: "stopped", note: `Something changed (${why}) and I couldn't work out what ${tok.name} perceives now (${e.message}). Play the rest yourself.` }); }
   if (request(combat, r.id)?.state === "manual") return;   /* Play it myself pressed while the packet was built (0.33.1, review): no new ask */
   const id = foundry.utils.randomID(8);
   await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.replanned`]: id,
-    [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id },
+    [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), ...(r.began ? { began: r.began } : {}), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id },
     ...eventChange("replan", id, 0), ...packetExtras(combat, tok, built) });
   });
 }

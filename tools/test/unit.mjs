@@ -2788,4 +2788,18 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   check("sh-7 a foe's Seek after which it perceives the monster counts in foundBy (u-197)", /action:seek/.test(body("foundBy")) && /HIDDEN\.includes\(stateOf\(by, tok\)\)/.test(body("foundBy")));
   check("sh-8 a cleared override leaves the GM's own validation badge on every GM page (live test 0.51.0)", /removeOverridePair\?\.\(o, tok\.id\)/.test(body("dropFromBadge")) && /isGM/.test(body("dropFromBadge")) && /dropFromBadge\(tok, change\)/.test(m));
   check("sh-9 a Seek result the sweep releases (dim light) still counts in foundBy, and the card names only who had it hidden (live test 0.51.0)", /seekReleased\.set\(/.test(body("honestHiding")) && /seekReleased\.get\(/.test(body("foundBy")) && /HIDDEN\.includes\(c\.was\) && c\.now/.test(body("honestWords"))); }
+/* 0.51.1 (u-203): a Raise a Shield from before this turn began has ended by the rules (Darkmoon Vale 2026-12-05) */
+{ const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"); let up = null, stale = null;
+  try { const a = f.indexOf("const RAISE_EFFECT"), b = f.indexOf("function abilityList("); [up, stale] = new Function(f.slice(a, b) + "; return [shieldUp, staleRaises];")(); } catch (e) { console.error(e); }
+  const fx = (t, slug = "raise-a-shield") => ({ id: "e" + t, slug, sourceId: null, _stats: { createdTime: t } });
+  const who = (raised, effects) => ({ attributes: { shield: { raised } }, itemTypes: { effect: effects } });
+  check("rs-u1 a raise from before the turn began is down; one made this turn, or anything else raising it, is up; without a turn start PF2e's word stands",
+    !!up && up(who(true, [fx(100)]), 200) === false && up(who(true, [fx(300)]), 200) === true && up(who(true, [fx(100), fx(300)]), 200) === true
+    && up(who(true, []), 200) === true && up(who(true, [fx(100)]), null) === true && up(who(false, [fx(300)]), 200) === false
+    && up(who(true, [{ id: "x", slug: null, sourceId: "Compendium.pf2e.equipment-effects.Item.2YgXoHvJfrDHucMr", _stats: { createdTime: 100 } }]), 200) === false
+    && up(who(true, [{ id: "n", slug: "raise-a-shield", sourceId: null, _stats: {} }]), 200) === true && stale(who(true, [fx(100), fx(300), fx(50, "other")]), 200).map(e => e.id).join() === "e100" && stale(who(true, [fx(100)]), null).length === 0);
+  check("rs-u2 the turn's start goes into each request and its re-plans, the packet, the check and the run, and a stale raise is taken off before raising",
+    /since: clock\(\), began: clock\(\), settled/.test(f) && /buildPacket\(combat, tok, \{ began: base\.began \}\)/.test(f) && /began: r\.began \?\? null \}\)/.test(f) && /\.\.\.\(r\.began \? \{ began: r\.began \} : \{\}\)/.test(f)
+    && /abilitiesOf\(a, turn\.began \?\? null\)/.test(f) && /abilityList\(actor, req\.began \?\? null\)/.test(f) && /raised: shieldUp\(actor, began\)/.test(f)
+    && f.indexOf("const stale = staleRaises(actor, request(combat, id)?.began)") > 0 && f.indexOf("const stale = staleRaises(actor, request(combat, id)?.began)") < f.indexOf("game.pf2e.actions.raiseAShield({ actors: [actor] }))")); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
