@@ -2612,7 +2612,7 @@ function foundBy(tok, tried) {
     /* only a Seek that changed how that foe perceives it (Visioner's Seek result on it), never any later Seek by a foe that already saw it (review 3) */
     /* live test (0.51.0 build 2): in dim light Visioner's Seek writes "observed", the reading without overrides says "concealed", and the turn-change
        sweep releases the pair as "seen", so a Seek result released since it hid counts too (`seekReleased`, this page's memory) */
-    const sought = by && (overrideOf(by, tok)?.source === "seek_action" || (seekReleased.get(`${by.id}>${tok.id}`) ?? 0) >= (tried.at ?? 0));
+    const sought = by && (overrideOf(by, tok)?.source === "seek_action" || (Number.isFinite(tried.at) && (seekReleased.get(`${by.id}>${tok.id}`) ?? 0) >= tried.at));   /* review of build 3, 1: no time, no release counts */
     if (seek && t !== uuid && !many.includes(uuid) && (!sought || HIDDEN.includes(stateOf(by, tok)))) continue;
     if (by && by.id !== tok.id && by.actor && !by.actor.isAllyOf?.(tok.actor)) who.add(by.id);
   }
@@ -2683,7 +2683,7 @@ async function honestHiding(tok, { both = false } = {}) {
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
         if (await p.om.removeOverride(obs.id, tgt.id)) {
-          if (source === "seek_action") { seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); if (seekReleased.size > 500) seekReleased.clear(); }
+          if (source === "seek_action") { if (seekReleased.size >= 500) seekReleased.clear(); seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); }   /* review 3: clear first */
           out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
         }
       } catch (e) { console.warn(`${ID} | stale hiding`, e); }

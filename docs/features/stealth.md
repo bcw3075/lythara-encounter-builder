@@ -71,5 +71,6 @@ Record every id below in the release's change record when this feature, or a fea
 ## Open items
 - Not yet live: the GM fallback, a reload between Apply and its answer, a Large creature.
 - Hide, Sneak, Seek, not tested live: the GM fallback (no Visioner buttons, Visioner off), a reload between pressing Apply and its answer (`check`, usually asks), a Large creature's Sneak or Seek, Swift Sneak and the like (the module's half-Speed check ignores them), Reactive Strike during a Sneak (reactions not built).
+- A foe's Seek from before the monster's Hide can still count in `foundBy` if its "observed" result survived the Hide and the sweep released it later (review of build 3, point 2; rare, a foe that already saw it).
 - Visioner's automatic visibility (0.51.0): Swift Sneak and other feats that change Sneak's rules aren't read by `sneakByRules` (Legendary Sneak is, for hiding in the open); the cover bonus is read at the end of the move, not "throughout".
 - Hidden at the start (0.33.2): with no initiative rolled before Begin Encounter it is hidden from everyone and a later roll changes nothing; if the hidden creature acts first, its turn could in principle start before Visioner's states are set (not seen).
