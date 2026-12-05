@@ -16,7 +16,7 @@ import { answerCommand, checkSides, commandList, dropBeliefs, onSideChange, poin
 import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
 import { acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow } from "./fight.mjs";
 import { startOf, wakeOnHarm } from "./fight.mjs";
-import { applyDamageWrap } from "./fight.mjs";
+import { applyDamageWrap, dropFromBadge } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
@@ -142,7 +142,7 @@ Hooks.on("combatStart", combat => { fixRoute(combat).catch(e => console.warn(`${
   /* 0.50.0 (the Darkmoon Vale live fight: the world was onboarded with PF2e Visioner off, and every monster Hide went to the GM): say so at the start */
   if (game.user.isGM && !game.modules.get("pf2e-visioner")?.active && combat.combatants.some(c => c.token?.getFlag(ID, "run")))
     ui.notifications.warn("Encounter Runner: PF2e Visioner is off in this world, so the monsters' Hide, Sneak and Seek will be left to you. Turn it on to let the Runner do them.", { permanent: true }); });
-Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`)) { redrawTurns(); redrawMinds(tok.parent); } onTokenFlag(tok, change); try { onSideChange(tok, change); } catch (e) { console.warn(`${ID} | sides`, e); } });
+Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`)) { redrawTurns(); redrawMinds(tok.parent); } onTokenFlag(tok, change); try { dropFromBadge(tok, change); } catch (e) { console.warn(`${ID} | badge`, e); } try { onSideChange(tok, change); } catch (e) { console.warn(`${ID} | sides`, e); } });
 /* monster minds (0.24.0): the library is pages of one GM-only journal, read from a cache; the windows follow the scene's brief and tokens */
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
 Hooks.on("deleteJournalEntry", entry => { if (entry.getFlag(ID, "mindsLibrary")) { dropLibraryCache(); redrawLibrary(); } });

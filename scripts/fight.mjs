@@ -2634,6 +2634,20 @@ async function avsTools() {
   } catch (e) { if (!avsWarned) console.warn(`${ID} | Visioner's automatic visibility can't be read, so stale hiding isn't cleared`, e); avsWarned = true; avsParts = null; }   /* not kept: tried again next time (review 10) */
   return avsParts;
 }
+/** 0.51.0 (live test, 2026-12-05): Visioner's removeOverride takes a pair off its validation badge only on the page that removed it, so after the runner
+    cleared a stale Hide the GM's own page still offered the gone pair to accept. On every GM page, a pair whose override flag goes is dropped from
+    that page's badge, at once and again two seconds later (the turn-change list can be built while the flag is going). From main.mjs's updateToken. */
+export function dropFromBadge(tok, change) {
+  if (!game.user.isGM) return;
+  const f = change?.flags?.[VISIONER]; if (!f || typeof f !== "object") return;
+  const gone = Object.keys(f).map(k => k.replace(/^-=/, "")).filter(k => k.startsWith("avs-override-from-") && !tok.getFlag?.(VISIONER, k)).map(k => k.slice(18));
+  if (!gone.length) return;
+  const drop = async () => {
+    try { const badge = (await import(foundry.utils.getRoute(`modules/${VISIONER}/scripts/ui/OverrideValidationIndicator.js`))).default;
+      for (const o of gone) if (!tok.getFlag?.(VISIONER, `avs-override-from-${o}`)) badge?.removeOverridePair?.(o, tok.id); } catch { /* Visioner's badge has moved: nothing to drop */ }
+  };
+  drop(); setTimeout(drop, 2000);
+}
 /** The override Visioner keeps for how `observer` sees `target` (on the target), or null; a Take Cover cover-only one doesn't count as hiding. */
 const overrideOf = (observer, target) => { const f = target?.getFlag?.(VISIONER, `avs-override-from-${observer?.id}`); return f && f.coverOnly !== true ? f : null; };
 const stateOf = (observer, target) => { try { return visionerApi()?.getVisibility(observer.id, target.id) ?? "observed"; } catch { return null; } };
