@@ -585,6 +585,12 @@ function checkPlanIt(plan, ctx) {
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
      when the plan says so itself (a "none" or a Delay) or when it is asked again after its last step (a Seek, coming up, fleeing, a yield). */
   const spare = Number.isFinite(left) && left > 0 && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "none" || x.do === "delay") ? left : 0;
+  /* 0.51.2 (dl-5, Rhea at a real table: "Angel is not thining about him needing to use a move to keep flying"): a flier that ends its plan in the air
+     with no Fly this round would fall at the end of its turn (Rules ID 2344), so the plan is sent back to spend one, a hover (Fly 0 ft) at least.
+     Not for one up a tree it climbed (it holds on), nor a plan that is asked again after its last step (it can still Fly then), nor one that can't
+     Fly at all now (no actions left, or grabbed, immobilized or restrained: it falls by the rules; review F2). */
+  if (hereElev > 0 && ctx.flySpeed > 0 && !tree && !ctx.flownBefore && !ctx.cantMove && Number(ctx.actions) > 0 && !steps.some(x => x.do === "fly") && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "delay"))
+    return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
   if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.fromStride).length;
@@ -779,6 +785,19 @@ function aimTextIt(area) {
   if (a.type === "emanation") return " around {themself}";
   return a.toward ? ` toward square ${a.toward[0]}, ${a.toward[1]}` : "";
 }
+/* Spells that feed their caster (0.51.2, dl-1, Rhea at a real table: "the attack, and drain life didn't work right"): the caster gains temporary HP
+   from the damage a creature takes, read from PF2e's spells compendium (8.7.x) on 2026-12-05. share: what part of the damage taken; "most": the
+   creature that took the most counts (every one of these does, since temporary HP don't add up: the larger is kept). Vampiric Touch is the legacy
+   name of Vampiric Feast, still on older stat blocks. Not here: Call the Blood (the caster's choice), Sanguine Mist (on Sustain), All-Encompassing
+   Hunger (only on a kill): those go to the GM by the spell's card. */
+export const DRAIN_SPELLS = {
+  "vampiric-touch": { share: 0.5 }, "vampiric-feast": { share: 0.5 }, "vampiric-maiden": { share: 1 }, "drain-life": { share: 1 },
+  "vampiric-exsanguination": { share: 0.5 }, "vampiric-revelry": { share: 0.5 },
+};
+/** The temporary HP a drain spell gives for one creature's damage taken (PF2e rounds down), or 0. */
+export const drainGain = (slug, dealt) => { const d = DRAIN_SPELLS[slug]; const n = Number(dealt); return d && Number.isFinite(n) && n > 0 ? Math.floor(n * d.share) : 0; };
+/** What the caster's temporary HP becomes: the larger of what it has and the best gain (they never add up). */
+export const drainTemp = (has, gains) => Math.max(Math.max(0, Number(has) || 0), ...Object.values(gains ?? {}).map(g => Number(g) || 0));
 /** The damage multiplier a spell step applies: double on a spell attack's critical hit; by degree for a basic save. */
 export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : SAVE_MULT[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
 /** A spell's actions from PF2e's "time": "2", "1 to 3", "1 or 2", "free"; null for a reaction or anything longer than a turn. */
@@ -926,6 +945,8 @@ export function lastAction({ step = null, rec = {}, done = null, strikes = [] } 
   if (done) return done.do !== "strike" ? { do: done.do } : strike(done.item, done.target, ["hit", "critical hit"].includes(done.result) ? true : ["miss", "critical miss", "flat check failed"].includes(done.result) ? false : null);
   return null;
 }
+/** Whether any of these requests (this creature's, this round) has started a Fly step: the Fly that keeps it aloft is spent (0.51.2, dl-5). */
+export const flownThisRound = reqs => reqs.some(r => (r?.steps ?? []).some((s, k) => s?.do === "fly" && (r.log?.[k]?.started || r.log?.[k]?.moved)));
 /** Whether a ticked monster falls when its turn has ended (Rules ID 2344: airborne at the end of its turn with no Fly action this round). Only after a
     turn the module ran to the end itself ("done"): one the GM played, stopped, held or ended by hand is hers, since she may have flown it by hand.
     Never after a Delay (its turn hasn't ended), a fall already made, or a turn change backwards. A dead flier's body drops with no roll. Pure.

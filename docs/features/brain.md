@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Fliers in the prompt (0.51.2, prompt version 49):** the Fly line says a plan ending in the air with no Fly is sent back, that `you.speed` 0 with a fly Speed means it moves by Fly, and that height is a weapon to weigh every turn (`docs/features/moves.md`).
 - **Retch and Escape in the prompt (0.49.0, prompt version 47):** two lines say how a plan uses them ("retch" no target, "escape" at the holder) and that they are listed only while they apply.
 - **Prompt 45 (0.47.2):** the prompt's first lines named packet schema 16 after the packet went to 17; the unit tests had pinned the old number, so they now check the prompt against `PACKET_SCHEMA` itself.
 - **Loose JSON (0.47.1, F12):** on the API route about 3 in 12 long answers failed "The plan isn't valid JSON" (wrapped in a fence or with words around it). `parseLoose` tries plain JSON, then a ```json fence, then the text from the first `{` to the last `}`; truncated answers still fail (whether the bridge cuts them is an open item).

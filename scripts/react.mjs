@@ -27,6 +27,17 @@ export const KNOWN = {
      Interposing Earth (Rage of Elements pg. 95, a reaction spell): you are the target of a Strike or would attempt a Reflex save against a damaging
        area effect; standard cover against it, and if you are still damaged the barrier is destroyed and the damage is 2 less (8 from 4th rank). */
   "glimpse-of-redemption": { name: "Glimpse of Redemption", gates: ["harm"], ally: true, aura: "champions-aura" },
+  /* The other causes' champion's reactions (0.51.2, dl-6; Rhea at a real table: "why was the champions resistance not asked to be applyed since he has a
+     reaction avalable?"), read from PF2e's compendium (Player Core 2) on 2026-12-05.
+     Retributive Strike: an enemy damages your ally, both in your champion's aura; the ally resists that damage by 2 + your level, then you make a melee
+       Strike at the enemy if it's in reach (the player's to roll: a Pause row, so the turn waits for Done).
+     Liberating Step: the same trigger (or a grab or restraint, which the module doesn't watch); the same resistance against damage, then the ally may
+       try to break free or Step (the player's: a Pause row).
+     Selfish Shield: an enemy in your champion's aura damages you; you resist that damage by 2 + half your level, and your Strikes at it deal extra
+       spirit damage until the end of your next turn (the GM puts PF2e's own effect on from the card: its TokenMark needs the attacker targeted). Iron Command and Destructive Vengeance are not run yet. */
+  "retributive-strike": { name: "Retributive Strike", gates: ["harm"], ally: true, aura: "champions-aura", pause: true },
+  "liberating-step": { name: "Liberating Step", gates: ["harm"], ally: true, aura: "champions-aura", pause: true },
+  "selfish-shield": { name: "Selfish Shield", gates: ["harm"], target: true, aura: "champions-aura", own: true },
   "interposing-earth": { name: "Interposing Earth", gates: ["attack", "area"], target: true, ac: 2, cover: true, spell: true },
   /* Moment E, a monster casts a spell (0.36.0; the full reactions pass, release 2), each checked on Archives of Nethys 2026-11-16.
      Counterspell (Player Core pg. 186; the compendium also keeps the legacy sorcerer's "spontaneous" version): a creature casts a spell you have
@@ -717,6 +728,8 @@ export function resistFor(slug, { level = 1, rank = 1, types = [] } = {}) {
     case "eat-fire": return { type: "fire", value: 5 * Math.ceil(R / 3) };
     case "scintillating-safeguard": { const t = types.find(x => x !== "bleed" && x !== "untyped") ?? null; return t ? { type: t, value: 4 + R } : null; }
     case "warping-pull": return { type: "all-damage", value: 5 * Math.floor(R / 2) };
+    case "retributive-strike": case "liberating-step": return { type: "all-damage", value: glimpseResistance(L) };
+    case "selfish-shield": return { type: "all-damage", value: 2 + Math.floor(L / 2) };
     default: return null;
   }
 }
@@ -756,6 +769,8 @@ export const flatOf = slug => KNOWN[slug]?.flat ?? 0;
 /** What each of these would do, in numbers worked out at the moment (the line under its button). x: the row with { level, rank, resist, less, flat }. */
 export function rxDetail(x = {}) {
   const row = KNOWN[x.slug] ?? {};
+  if (x.slug === "retributive-strike") return `resistance ${x.resist?.value ?? "2 + your level"} to this damage for your ally, then your melee Strike at the attacker if it's in your reach: roll it, then press Done`;
+  if (x.slug === "liberating-step") return `resistance ${x.resist?.value ?? "2 + your level"} to this damage for your ally, who may then try to break free or Step: play that, then press Done`;
   if (row.pause) return "then make it yourself";
   if (row.flat) return `the attack needs a DC ${row.flat} flat check to hit you${x.slug === "cloud-dragons-cloak" ? " (and ranged attacks at them for 1 round)" : ""}`;
   if (row.save) return `${row.save === "will" ? "Will" : "Reflex"} save against your spell DC${x.dc ? ` ${x.dc}` : ""}`;

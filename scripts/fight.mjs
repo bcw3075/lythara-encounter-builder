@@ -1,7 +1,7 @@
 /* A fight's turns. One named account does the work (the runner: the Angel Bridge unless the setting says otherwise), on its own page with the
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
-import { handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint } from "./turn.mjs";
+import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint } from "./turn.mjs";
 import { rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, SEEN_RANK, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -1024,7 +1024,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   if (vis) for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && SEES.includes(o.state)) { const l = coverOf(vis, o.token, tok); if (STANDARD.includes(l)) coverFrom[label] = l; } }
   return { pro: P(tok, combat),   /* its own pronoun, for every reason `checkPlan` gives (0.30.1) */
     actions: Math.max(0, actionsOf(actor, combat) - (req.spent ?? 0) - used.actions), hasteOnly: hasteOnly(actor, req, prior), doors: closedDoors(scene), interactReach: actor.getReach?.({ action: "interact" }) ?? 5, attacksBefore: (req.attacks ?? 0) + used.attacks, strikes, targets, slabs,
-    me: { square: squareOf(tok, scene), ...placeOf(tok, scene), size: sizeOf(tok), ...heightOf(tok), cat: actor.size ?? null }, speed, flySpeed, swimSpeed, waterAt: route?.waterAt, waterIn: route?.waterIn,
+    me: { square: squareOf(tok, scene), ...placeOf(tok, scene), size: sizeOf(tok), ...heightOf(tok), cat: actor.size ?? null }, speed, flySpeed, swimSpeed, flownBefore: flownThisRound([req, ...Object.values(turns(combat).requests ?? {}).filter(r => r !== req && !r.reaction && r.combatantId === req.combatantId && r.round === req.round)]), waterAt: route?.waterAt, waterIn: route?.waterIn,
     /* Climb and Release (0.15.0): its climb Speed, the trees beside a square, the tree it is up now, what it holds */
     /* Burrow (0.16.0): its burrow Speed, whether it is under the ground now, soil under a footprint, a creature it knows of where it would come up */
     burrowSpeed, below: isBelow(tok), soilAt: route?.soilAt ?? null, occupiedAt: route?.occupiedAt ?? null, glides: glidesThroughRock(actor), surfaceAt: route?.surfaceAt ?? null,
@@ -4017,7 +4017,7 @@ function rx4Facts(a, x, tok, o, t, gate) {
    the party that fits is asked in the same question as the others of that moment. Run rows are carried out by the module (a flat check, the monster's
    save with PF2e's own spell effect, a reroll, a resistance or less damage on the copy the damage is worked out on, damage back at the attacker);
    Pause rows are the player's to make, then Done: before or on a hit the turn then stops for the GM ("stops"), on damage it goes on. */
-const RX3 = new Set(["apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil", "anchoring-air", "unexpected-transposition", "body-of-air", "whispers-of-warning", "sacrifice-armor", "hidebound", "rebounding-barrier", "wooden-double", "drop-dead", "champions-sacrifice", "vanish-weapon", "shield-of-reckoning", "blazing-spirit", "calcifying-sand", "consume-power", "deflecting-wave", "preemptive-reconfiguration", "eat-fire", "scintillating-safeguard", "blood-vendetta", "warping-pull", "volcanic-escape", "pyrefowl-rebuke", "blinding-fury", "overselling-flourish"]);
+const RX3 = new Set(["retributive-strike", "liberating-step", "selfish-shield", "apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil", "anchoring-air", "unexpected-transposition", "body-of-air", "whispers-of-warning", "sacrifice-armor", "hidebound", "rebounding-barrier", "wooden-double", "drop-dead", "champions-sacrifice", "vanish-weapon", "shield-of-reckoning", "blazing-spirit", "calcifying-sand", "consume-power", "deflecting-wave", "preemptive-reconfiguration", "eat-fire", "scintillating-safeguard", "blood-vendetta", "warping-pull", "volcanic-escape", "pyrefowl-rebuke", "blinding-fury", "overselling-flourish"]);
 const BEFORE_RX = ["apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil", "anchoring-air", "unexpected-transposition", "body-of-air", "everdistant-defense"];
 /** Feet between two creatures, edge to edge, as reach and ranges are measured. */
 function feetBetween(a, b, scene) { const p = placeOf(a, scene), q = placeOf(b, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(a) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: heightUp(b) }, {}); }
@@ -4988,7 +4988,26 @@ function harmFor(combat, id, i, target, hit = 0) {
 }
 /** After the damage: the refused monster's condition (enfeebled 2, or stupefied 2 with Weight of Guilt, until the end of its next turn), the line
     for everyone, and the same on the GM's card with who decided. Once per creature per step. */
+/** A drain spell (DRAIN_SPELLS: Vampiric Touch and the like) gives its caster temporary HP from the damage a creature took: the larger of what it has
+    and the best gain of the step, since they never add up (0.51.2, dl-1; at a real table the GM added them by hand). Each creature's gain is logged
+    first, so a reload can't give it twice; damage applied by hand (automatic damage off) has no figure, so the GM is told. */
+async function drainAfter(combat, id, i, tok, target, { dealt = null, byHand = false } = {}) {
+  const r = request(combat, id), step = r?.steps?.[i];
+  if (step?.do !== "spell" || !DRAIN_SPELLS[step.item] || !tok?.actor || r.log?.[i]?.drain?.[target.id] !== undefined) return;
+  if (byHand || !Number.isFinite(Number(dealt))) { await save(combat, id, { log: { [i]: { drain: { [target.id]: 0 } } } });
+    await addNote(combat, id, `${step.itemName ?? "The spell"} gives ${tok.name} temporary HP from the damage ${target.name} took (${DRAIN_SPELLS[step.item].share === 1 ? "all of it" : "half of it"}, the larger amount kept, never added): give them by hand.`); return; }
+  const gain = drainGain(step.item, dealt);
+  await save(combat, id, { log: { [i]: { drain: { [target.id]: gain } } } });
+  if (!gain) return;
+  const hp = tok.actor.hitPoints ?? tok.actor.system?.attributes?.hp ?? {}, has = Number(hp.temp) || 0, to = drainTemp(has, { [target.id]: gain }), name = step.itemName ?? "The spell";   /* this creature's gain only: one a reaction took back since isn't given again (review F1) */
+  if (to <= has) { if (!Object.entries(request(combat, id).log?.[i]?.drain ?? {}).some(([t, g]) => t !== target.id && g > 0)) await addNote(combat, id, `${name}: ${tok.name} already has ${has} temporary HP, more than the ${gain} from ${target.name}'s damage, so nothing changes (they don't add up).`); return; }
+  try { await tok.actor.update({ "system.attributes.hp.temp": to }); }
+  catch (e) { console.error(`${ID} | drain`, e); await addNote(combat, id, `I couldn't give ${tok.name} ${to} temporary HP from ${name} (${e.message}): give them by hand.`); return; }
+  await sayToAll(tok, `${enemyName(tok).replace(/^./, c => c.toUpperCase())} draws life from ${target.name}: ${to} temporary HP (${DRAIN_SPELLS[step.item].share === 1 ? "all" : "half"} of the ${Math.floor(Number(dealt))} damage taken), for 1 minute.`);
+  if (r.seen) await saveTurns(combat, { [`requests.${id}.seen.me.hp`]: (tok.actor.hitPoints?.value ?? 0) + (tok.actor.hitPoints?.temp ?? 0) });
+}
 async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, dealt = null, block = false, byHand = false } = {}) {
+  await drainAfter(combat, id, i, tok, target, { dealt, byHand });   /* a drain spell's temporary HP for the caster (0.51.2, dl-1) */
   const h = request(combat, id).log?.[i]?.harm?.[target.id] ?? {}, g = h.glimpse ?? null, hm = harmFor(combat, id, i, target, hit), mine = request(combat, id).log?.[i]?.rxHit?.[target.id] ?? null;
   if (h.said || (!g && !hm.less && !h.rx?.length && !mine)) return;
   await save(combat, id, { log: { [i]: { harm: { [target.id]: { said: true } } } } });   /* first: a reload can't say or apply it twice */
@@ -5040,7 +5059,8 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
   for (const r of rx) { const by = scene.tokens.get(r.token), a = by?.actor; if (!by || !a) continue;
     if (hm.repent && r.slug !== "volcanic-escape" && r.slug !== "pyrefowl-rebuke") continue;   /* the monster repented: it damaged no one, so "damages you" never happened (review 11) */
     try {
-      if (r.slug === "blazing-spirit") { const b = blazingBack(r.level); const n = await hitBack(tok, `{${b.dice}[fire],${b.persistent}[persistent,fire]}`, { by, why: `Blazing Spirit (${r.by})` }); if (n) todo.push(n); }
+      if (r.slug === "selfish-shield") todo.push(`put Effect: Champion's Extra Damage on ${r.by} from Selfish Shield's card with ${tok.name} targeted (PF2e marks the target, so it can't be put on without one): ${pro("{their}", P(by, combat))} Strikes at ${tok.name} deal extra spirit damage until the end of ${pro("{their}", P(by, combat))} next turn`);   /* 0.51.2 */
+      else if (r.slug === "blazing-spirit") { const b = blazingBack(r.level); const n = await hitBack(tok, `{${b.dice}[fire],${b.persistent}[persistent,fire]}`, { by, why: `Blazing Spirit (${r.by})` }); if (n) todo.push(n); }
       else if (r.slug === "calcifying-sand") { await tok.actor?.setFlag?.(ID, `calcified.${a.id}`, Number(game.time?.worldTime) || 0);
         const d = await monsterSave(tok, "fortitude", r.dc, `Calcifying Sand (${r.by})`), c = d == null ? null : calcifyBy(d);
         if (d == null) todo.push(`roll ${tok.name}'s Fortitude save against ${r.by}'s class DC ${r.dc} for Calcifying Sand`);
