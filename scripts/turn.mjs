@@ -108,6 +108,15 @@ export function sneakAfter(degree, state, { invisible = false } = {}) {
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 /** "A", "A and B", "A, B and C". */
 export const listWords = (xs = []) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
+/** The GM's line when a monster acts while hidden and its own hiding ends (0.51.0 build 4, F1: the old line read "and their Stride gives them away, X still can't see
+    them", where "their" could be the foes'). The action comes in brackets so no pronoun can point at the foes. `why` is actWords' phrase; a leading
+    "{their} " is dropped. `seen`: those who see it now; `still`: those who still can't (dark, or out of sight). Pronoun markers stay for pro(). */
+export function outOfHidingWords(name, foes = [], why = "", seen = [], still = []) {
+  const act = String(why || "").trim().replace(/^\{their\} /, "") || "acting";
+  const sees = seen.length ? `${listWords(seen)} ${seen.length > 1 ? "see" : "sees"} {them} now` : "";
+  const cant = still.length ? `${listWords(still)} still can't see {them} where {they} {is|are} (dark, or out of sight)` : "";
+  return `${name} acted while hidden from ${listWords(foes)} (${act})${sees ? `: ${sees}` : ""}${cant ? `; ${cant}` : ""}.`;
+}
 
 /** Check a plan against what the glue gathered. Returns { ok: true, steps } with each step resolved, or { ok: false, reason }.
     ctx: { actions (left this turn), attacksBefore (attacks already made this turn, for the multiple attack penalty), strikes: [{ id, name, reach, ranged, maxRange, shotsLeft (null: not counted), ammo (its name), stack (shots from one stack are counted together) }],

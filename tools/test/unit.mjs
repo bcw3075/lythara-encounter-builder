@@ -12,7 +12,7 @@ import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAc
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
 import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
-import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter } from "../../scripts/turn.mjs";
+import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
 import * as Bd from "../../scripts/bands.mjs";
@@ -2767,6 +2767,16 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   sneakAfter(0, "undetected") === "release" && sneakAfter(0, "hidden") === "release" && sneakAfter(0, "hidden", { invisible: true }) === null && sneakAfter(0, "undetected", { invisible: true }) === "hidden"
     && sneakAfter(1, "undetected") === "hidden" && sneakAfter(1, "unnoticed") === "hidden" && sneakAfter(1, "hidden") === null && sneakAfter(2, "undetected") === null
     && sneakAfter(0, "observed") === null && sneakAfter(null, "hidden") === null);
+{ const w = outOfHidingWords;
+  check("sh-10 (build 4, F1) the out-of-hiding line names the action in brackets, never \"their Stride\" after the foes; seen, still, both, markers inside",
+    w("Bugbear", ["Ana", "Bea"], "{their} Stride", [], ["Ana", "Bea"]) === "Bugbear acted while hidden from Ana and Bea (Stride); Ana and Bea still can't see {them} where {they} {is|are} (dark, or out of sight)."
+      && w("Bugbear", ["Bea"], "{their} Bastard Sword", ["Bea"], []) === "Bugbear acted while hidden from Bea (Bastard Sword): Bea sees {them} now."
+      && w("Pyro", ["A", "B", "C"], "casting Ignition", ["A", "B"], ["C"]) === "Pyro acted while hidden from A, B and C (casting Ignition): A and B see {them} now; C still can't see {them} where {they} {is|are} (dark, or out of sight)."
+      && w("Hob", ["A"], "drawing {their} Longsword", [], []) === "Hob acted while hidden from A (drawing {their} Longsword)." && w("Ogre", ["A"], "  ", [], []) === "Ogre acted while hidden from A (acting).",
+    w("Bugbear", ["Ana", "Bea"], "{their} Stride", [], ["Ana", "Bea"])); }
+{ const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"); const m = f.match(/const spareNote = (\(n, why\) => \{.*?\};) /); let spare = null; try { spare = m ? eval(m[1]) : null; } catch { spare = null; }
+  check("tl-u1 (build 4, F2) the unused-actions note drops the reason's own full stop and adds none after ? or !", !!spare && spare(1, "they wait.") === "1 action is left unused: they wait." && spare(2, "") === "2 actions are left unused: Angel gave no reason." && spare(1, "ok") === "1 action is left unused: ok." && spare(1, "why not?") === "1 action is left unused: why not?" && spare(1, " ... ") === "1 action is left unused: Angel gave no reason." && spare(1, "  ") === "1 action is left unused: Angel gave no reason.", m?.[1]);
+  check("pk-u1 (build 4) the Taking Cover line in the packet names no creature as \"it\" and points at the real cover list", !/why: "It is Taking Cover/.test(f) && /why: "Taking Cover now: the standard cover in stealth\.standardCoverFrom comes from that/.test(f) && /stealth = \{[^\n]*standardCoverFrom: coverList/.test(f)); }
 { const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"), m = fs.readFileSync(path.resolve(HERE, "../../scripts/main.mjs"), "utf8");
   const body = name => { const a = f.indexOf(`function ${name}(`); return a < 0 ? "" : f.slice(a, f.indexOf("\n}\n", a)); };
   check("sh-5 with AVS on, coming out of hiding clears its hiding (W6), never only a note; the note names foes only", /avsOn\(\)/.test(body("comeOut")) && /removeOverride/.test(body("comeOut")) && !/decides whether \{they\} still/.test(f) && /if \(!allies && t\.actor\.isAllyOf/.test(body("hiddenFromWho")) && /overrideOf\(t, tok\)/.test(body("hiddenFromWho")));

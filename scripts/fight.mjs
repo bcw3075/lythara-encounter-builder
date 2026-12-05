@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint } from "./turn.mjs";
-import { rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, SEEN_RANK, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, SEEN_RANK, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -632,7 +632,7 @@ async function buildPacket(combat, tok, turn = {}) {
   if (!fleeAllowed(combat)) you.noFlee = true;   /* 0.50.0: the GM's "Monsters may flee" is off for this fight */
   /* already Taking Cover: the cover it has now comes from that, so it isn't listed as cover to Take Cover from (it can't take it again until it moves or attacks) */
   const taking = takingCover(tok), coverList = cover ? others.filter(o => SEES.includes(o.state) && labels[o.id] && STANDARD.includes(coverOf(cover, o.token, tok))).map(o => labels[o.id]) : [];
-  you.takeCover = { taking, ...(taking ? { why: "It is Taking Cover now: the cover it has comes from that. It ends when it moves off its square or attacks." } : {}), nextToCover: nearCoverFor(scene)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
+  you.takeCover = { taking, ...(taking ? { why: "Taking Cover now: the standard cover in stealth.standardCoverFrom comes from that, and Taking Cover ends on moving off this square or attacking." } : {}), nextToCover: nearCoverFor(scene)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
   /* what it knows of its own stealth (Rhea, 2026-11-07, B): what it last tried and whether it is still hiding, the light where it stands, its own
      concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
@@ -1398,7 +1398,7 @@ async function judgeNow(combat, requestId) {
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
 const spareAsk = (n, of) => `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions. Use the ${n === 1 ? "last one" : `last ${n}`} (a reload, a Step to a better square, Take Cover, a Seek, another Strike, anything that helps), or, if keeping ${n === 1 ? "it" : "them"} is really better, add "unused" to the plan: a few words saying why.`;
 const FLANK_ASK = `"flank.squares" offered a square to flank from and the plan ends on none of them. Take the flank, or, if not flanking really is better, add "noFlank" to the plan: a few words saying why.`;
-const spareNote = (n, why) => `${n === 1 ? "1 action is" : `${n} actions are`} left unused: ${why || "Angel gave no reason"}.`;
+const spareNote = (n, why) => { const r = String(why || "").trim().replace(/\.+$/, "").trim() || "Angel gave no reason"; return `${n === 1 ? "1 action is" : `${n} actions are`} left unused: ${r}${/[?!]$/.test(r) ? "" : "."}`; };   /* build 4: a reason that ends with its own full stop gave ".." */
 /** Asked once to use its spare actions (0.39.11): like a refusal, but no try is used up, so a plan is never handed to the GM for it. */
 async function nudge(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };
@@ -2739,11 +2739,11 @@ async function comeOut(combat, id, tok, why, cardId = null) {
     if (!foes.length) return;
     const now = new Map(); for (const t of foes) now.set(t.id, await freshState(t, tok, was.get(t.id)));
     const seen = foes.filter(t => now.get(t.id) && !HIDDEN.includes(now.get(t.id))), still = foes.filter(t => HIDDEN.includes(now.get(t.id)));
-    return addNote(combat, id, `${tok.name} was hidden from ${listWords(foes.map(t => t.name))}, and ${why} gives {them} away${seen.length ? `: ${listWords(seen.map(t => t.name))} ${seen.length > 1 ? "see" : "sees"} {them} now` : ""}${still.length ? `${seen.length ? ";" : ","} ${listWords(still.map(t => t.name))} still can't see {them} where {they} {is|are} (dark, or out of sight)` : ""}.`);
+    return addNote(combat, id, outOfHidingWords(tok.name, foes.map(t => t.name), why, seen.map(t => t.name), still.map(t => t.name)));
   }
   if (cardId) { try { await applyOnCard(cardId, "consequences"); } catch (e) { console.warn(`${ID} | consequences`, e); } }
   for (const t of hiddenFromWho(tok, { allies: true })) await vis.setVisibility(t.id, tok.id, "observed");
-  if (foes.length) await addNote(combat, id, `${tok.name} was hidden from ${listWords(foes.map(t => t.name))}, and ${why} makes {them} observed by them (hide {them} again in Visioner's manager to allow a quiet action).`);
+  if (foes.length) await addNote(combat, id, `${outOfHidingWords(tok.name, foes.map(t => t.name), why).slice(0, -1)}: Visioner now has ${tok.name} observed by ${listWords(foes.map(t => t.name))} (hide {them} again in Visioner's manager to allow a quiet action).`);   /* build 4: the same opening as with AVS on */
 }
 /** A creature the brief starts hidden (B-7, 0.33.2). The build hides it from everyone (Foundry's own hidden), which nothing in a fight reads as hiding:
     no off-guard for its attacks, and nothing ends it. At the fight's start (once, on the runner) it is hidden in Visioner instead, from each creature on
