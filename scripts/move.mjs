@@ -307,7 +307,7 @@ export function headingOf(from, to) {
     allows you to take cover". segments: [[x1, y1, x2, y2]] in squares from the map's corner (a square's corner is a whole number), already narrowed by the
     glue to what a creature could take cover behind. A wall along its own square's edge counts, and so does one through the inside of a square next to
     it (a thick trunk there); one along the ring's outer edge doesn't, nor anything within NEAR_MARGIN of it, because a wall on the far side of the
-    square next to it is 5 ft away, with open floor between (0.51.1: Darkmoon Vale, 2026-12-05, a party member "Took Cover by the wall next to her" with
+    square next to it is 5 ft away, with open floor between (0.51.1: a live table, 2026-12-05, a party member "Took Cover by the wall next to her" with
     5 ft of floor between). The margin is the one the ground map uses for its T squares (fight.mjs `takeCoverSquares`), so a T square next to it always counts;
     a wall along its own edge counts too but shows only in the packet's ground.walls, never as a T. A wall that starts at its corner and runs away
     along a neighbour's edge counts (it ends at its square, so it can press against it). */
