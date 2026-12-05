@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint } from "./turn.mjs";
-import { rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, SEEN_RANK, situationOf, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -779,6 +779,10 @@ async function onTurnChange(combat) {
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
     const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
     if (!opened || !tok.object) return await save(combat, id, { ...base, labels: {}, note: cantOpen() });   /* no map, no packet: words instead of silent wrong answers */
+    /* 0.51.0 (W3): no stale hiding either way between it and the others before it is told what it perceives (the Wolf missed a character 10 ft away
+       in bright light) */
+    await sweeping; await honestHiding(tok, { both: true }).catch(e => console.warn(`${ID} | stale hiding`, e));   /* after the turn-change sweep, never beside it (review 4) */
+    if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     /* with the fight-start look's packets, one at a time (0.33.0): two packets built at once could give one label to two creatures */
     const failed = await withPackets(async () => {
       let built; try { built = await buildPacket(combat, tok); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
@@ -845,6 +849,7 @@ export function onCombatUpdate(combat, change, options = {}) {
     finishBack(combat, prev).catch(e => console.warn(`${ID} | back`, e));   /* a player came back during that turn (0.40.0, F-2) */
     fallIfAloft(combat, prev).catch(e => console.warn(`${ID} | fall`, e)).then(() => endUnsustained(combat, prev)).catch(e => console.warn(`${ID} | sustain`, e)).then(() => sinkNote(combat, prev)).catch(e => console.warn(`${ID} | sink`, e)).then(() => settleClimbers(combat)).catch(e => console.warn(`${ID} | climbing`, e)).then(() => settleBurrowers(combat)).catch(e => console.warn(`${ID} | burrowing`, e)).then(() => noteWhatTheySense(combat)).catch(e => console.warn(`${ID} | memory`, e)).then(() => checkSides(combat)).catch(e => console.warn(`${ID} | sides`, e)).then(() => settleBands(combat)).catch(e => console.warn(`${ID} | bands`, e)).then(() => onTurnChange(combat)).catch(e => console.error(`${ID} | turn`, e));
     lookLater(combat); lookCheck(combat).catch(e => console.warn(`${ID} | look`, e)); }   /* the fight-start look (0.33.0): started at the fight's start, dropped once round 1 is over */
+  if (("turn" in change || "round" in change) && combat.started) sweeping = sweeping.then(() => sweepHiding(combat)).catch(e => console.warn(`${ID} | stale hiding`, e));   /* 0.51.0: every pair, at each turn change (setting), one sweep at a time */
   if (combat.started && !turns(combat).hidStart) hiddenAtStart(combat).catch(e => console.warn(`${ID} | hidden at the start`, e));   /* B-7 (0.33.2) */
   if (combat.started && !turns(combat).starts && !startsDone.has(combat.id)) startsDone.set(combat.id, startsAtStart(combat).catch(e => console.warn(`${ID} | starts`, e)));   /* F-3 (0.41.0); a turn waits for it (review 10) */
   act(combat);
@@ -2497,6 +2502,23 @@ async function fixSneakStart(message, tok) {
   if (Object.keys(change).length) await message.update(change);
   return Object.keys(change).length;
 }
+/** A Sneak's result against each creature it started hidden from or undetected by, by the rules (0.51.0, W5: a critically failed Sneak into bright
+    light left the stealth-initiative states standing, and Visioner proposed no change): the card's total with the cover bonus from that creature
+    against its Perception DC (`sneakDegree`); a critical failure gives the pair back to Visioner's own reading (seen in the light), a failure leaves it
+    hidden, not undetected (`sneakAfter`). Only with Visioner's automatic visibility on, which is where its Sneak results go stale. */
+async function sneakByRules(msgId, tok) {
+  if (!avsOn()) return;
+  const p = await avsTools(), message = game.messages.get(msgId), roll = message?.rolls?.[0]; if (!p || !roll) return;
+  const die = roll.dice?.find?.(d => d.faces === 20)?.total ?? null, starts = message.flags?.[VISIONER]?.sneakStartStates ?? {};
+  for (const [oid, st] of Object.entries(starts)) {
+    const o = tok.parent.tokens.get(oid); if (!o?.object || !tok.object || !HIDDEN.includes(st?.visibility)) continue;
+    let cover = "none"; try { cover = p.cd.detectFromPoint(o.object.center, tok.object) ?? "none"; } catch { /* none */ }
+    const dc = o.actor?.perception?.dc?.value ?? o.actor?.system?.perception?.dc ?? null;
+    const what = sneakAfter(sneakDegree(roll.total, die, Number(dc), cover), stateOf(o, tok), { invisible: !!tok.actor?.hasCondition?.("invisible") });
+    if (what === "release" && overrideOf(o, tok)) await p.om.removeOverride(o.id, tok.id);
+    else if (what === "hidden") await p.om.applyOverrides(o.object, { target: tok.object, state: "hidden" }, { source: "sneak_action" });   /* a Sneak's, judged by the rules like any (review 2) */
+  }
+}
 async function runStealth(combat, id, i, step, tok) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, kind = step.do, word = STEALTH_WORD[kind];
   const toGm = async (why) => { await record({ gm: true }); await addNote(combat, id, `${why} ${kind === "sneak" ? `Press Start Sneak on its card, move ${tok.name} to square ${step.to[0]}, ${step.to[1]}, then apply its results` : `Apply its results from its card${kind === "seek" ? ` (only creatures in the ${step.aim.size}-foot ${step.aim.type} it searched)` : ""}`}.`); return "gm"; };
@@ -2546,6 +2568,9 @@ async function runStealth(combat, id, i, step, tok) {
       if (!got) { await addNote(combat, id, `Visioner's Apply Changes went from ${tok.name}'s ${word} card before it was pressed.`); return "ask"; }
       await record({ applied: got });
       await rememberStealth(combat, tok, kind);
+      /* 0.51.0 (W5): a Sneak's result by the rules against each creature, then no hiding left in the open, before the GM's line reads the states */
+      if (kind === "sneak") await sneakByRules(msgId, tok).catch(e => console.warn(`${ID} | sneak result`, e));
+      if (kind !== "seek") { const fixed = await honestHiding(tok).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, id, w); }
       if (kind !== "seek") await tellStealth(combat, id, tok, kind, get()).catch(e => console.warn(`${ID} | stealth line`, e));
     }
   }
@@ -2572,7 +2597,7 @@ async function tellStealth(combat, id, tok, kind, rec = {}) {
 /** What the monster knows it last did to hide, for its packet; forgotten once it comes out of hiding. A Seek isn't hiding. */
 async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round, at: Date.now(), after: game.messages.contents.at(-1)?.id ?? null } }); }
 /** The foes that have plainly found it since it last hid (0.50.0; Rhea, 2026-12-04, "It knows once foes react"): a card since then by a foe that
-    targets it (a Strike, a spell, a check, a Point Out at it). The monster never learns the secret roll, only who acted on it. */
+    targets it (a Strike, a spell, a check, a Point Out at it), or a foe's Seek after which that foe perceives it (0.51.0). The monster never learns the secret roll, only who acted on it. */
 function foundBy(tok, tried) {
   if (!tried || (!tried.after && !Number.isFinite(tried.at))) return [];
   /* counted from the last card when it hid, in the chat log's own order (review 2, 8: a card's timestamp is its maker's clock) */
@@ -2580,32 +2605,123 @@ function foundBy(tok, tried) {
   const uuid = tok.uuid, who = new Set();
   for (const m of from >= 0 ? all.slice(from + 1) : all.filter(m => (m.timestamp ?? 0) > tried.at)) {
     const t = m.flags?.pf2e?.context?.target?.token, many = m.flags?.["pf2e-toolbelt"]?.targetHelper?.targets ?? [];
-    if (t !== uuid && !many.includes(uuid)) continue;
+    /* 0.51.0 (u-197): a Seek card names no target, so a foe's Seek counts once that foe perceives it (Visioner's result, after the card) */
+    const seek = !!m.flags?.pf2e?.context?.options?.includes?.("action:seek");
+    if (t !== uuid && !many.includes(uuid) && !seek) continue;
     const by = m.speaker?.token ? tok.parent.tokens.get(m.speaker.token) : null;
+    /* only a Seek that changed how that foe perceives it (Visioner's Seek result on it), never any later Seek by a foe that already saw it (review 3) */
+    if (seek && t !== uuid && !many.includes(uuid) && (!by || overrideOf(by, tok)?.source !== "seek_action" || HIDDEN.includes(stateOf(by, tok)))) continue;
     if (by && by.id !== tok.id && by.actor && !by.actor.isAllyOf?.(tok.actor)) who.add(by.id);
   }
   return [...who];
 }
-/** Who it is hidden from or undetected by in Visioner now: every other creature not hidden by the GM, allies too (Visioner's own Hide can hide it from
-    them when its "ignore allies" setting is off, seen live 2026-11-07). */
-function hiddenFromWho(tok) {
+/* ---------- keeping hiding true with Visioner's automatic visibility (0.51.0; Rhea, 2026-12-04, "Fix all of it") ---------- */
+/* Visioner's automatic visibility (AVS) works out light, senses and walls itself, and stores a Hide, Sneak, Seek or stealth-initiative result as an
+   override on the creature seen (flag `avs-override-from-<observer id>`), which it doesn't expire when anyone moves or attacks: only a GM's Accept All
+   on its badge at a turn change does (the 2026-12-04 self-test, W2 to W6). The module keeps those overrides true by the rules (`hidingHolds`), with
+   Visioner's own parts: its calculation without overrides, its cover detector, and its override manager's removeOverride (which recalculates the
+   pair). They are files inside Visioner, not its public API, so they are looked for once and checked; if they have moved, nothing is changed. */
+const avsOn = () => { try { return !!visionerApi() && game.settings.get(VISIONER, "autoVisibilityEnabled") === true; } catch { return false; } };
+let avsParts = null, avsWarned = false;
+async function avsTools() {
+  if (avsParts) return avsParts;
+  const at = p => foundry.utils.getRoute(`modules/${VISIONER}/scripts/${p}`);   /* the same address Visioner loads them from, so the same instances */
+  try {
+    const [calc, cover, mgr] = await Promise.all([import(at("visibility/auto-visibility/VisibilityCalculator.js")), import(at("cover/auto-cover/CoverDetector.js")), import(at("chat/services/infra/AvsOverrideManager.js"))]);
+    const vc = calc.optimizedVisibilityCalculator, cd = cover.default, om = mgr.default;
+    if (typeof vc?.calculateVisibilityWithoutOverrides !== "function" || typeof cd?.detectFromPoint !== "function" || typeof om?.removeOverride !== "function") throw new Error("Visioner's parts have changed");
+    avsParts = { vc, cd, om };
+  } catch (e) { if (!avsWarned) console.warn(`${ID} | Visioner's automatic visibility can't be read, so stale hiding isn't cleared`, e); avsWarned = true; avsParts = null; }   /* not kept: tried again next time (review 10) */
+  return avsParts;
+}
+/** The override Visioner keeps for how `observer` sees `target` (on the target), or null; a Take Cover cover-only one doesn't count as hiding. */
+const overrideOf = (observer, target) => { const f = target?.getFlag?.(VISIONER, `avs-override-from-${observer?.id}`); return f && f.coverOnly !== true ? f : null; };
+const stateOf = (observer, target) => { try { return visionerApi()?.getVisibility(observer.id, target.id) ?? "observed"; } catch { return null; } };
+/** The pair's state once Visioner has read it afresh after an override went (up to a second; review 6). */
+async function freshState(observer, target, was) { for (let t = 0; t < 1000; t += 100) { const now = stateOf(observer, target); if (now !== was) return now; await sleep(100); } return stateOf(observer, target); }
+/** Living foes to name in words (review 11, 13): never a dead creature, never a state that couldn't be read. */
+const nameable = (tok, t) => !!t?.actor && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor);
+/** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). */
+async function staleState(p, observer, target) {
+  const flag = overrideOf(observer, target); if (!flag || !observer.object || !target.object) return null;
+  const state = stateOf(observer, target), live = await p.vc.calculateVisibilityWithoutOverrides(observer.object, target.object);
+  let cover = "none"; if (SEEN_RANK[state] >= 2 && !(SEEN_RANK[live] >= 1)) { try { cover = p.cd.detectFromPoint(observer.object.center, target.object) ?? "none"; } catch { /* no cover read: none */ } }
+  /* Take Cover (review 5): Visioner keeps its raised cover in the pair's flag, which the detector doesn't read */
+  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") ? raw.expectedCover : null;
+  const CR = { none: 0, lesser: 1, standard: 2, greater: 3 }; if (took && (CR[took] ?? 0) > (CR[cover] ?? 0)) cover = took;
+  const legendary = ["feat", "action"].some(k => target.actor?.itemTypes?.[k]?.some?.(f => f.slug === "legendary-sneak"));   /* an NPC's may be an action (review 12) */
+  return hidingHolds({ state, live, cover, source: flag.source ?? null, legendary, timed: !!flag.timedOverride });
+}
+/** Clear the stale overrides of every pair in which others see `tok` (and, with `both`, what `tok` sees of them); Visioner then reads each pair
+    afresh. Answers what changed: [{ observer, target, why, was, now }]. Nothing with AVS off, or with the fight's map not open on this page. */
+async function honestHiding(tok, { both = false } = {}) {
+  if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id) return [];
+  const p = await avsTools(); if (!p) return [];
+  const out = [];
+  for (const o of tok.parent.tokens.contents) {
+    if (o.id === tok.id || o.hidden || !o.object || !o.actor?.isOfType?.("creature")) continue;
+    for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
+      try { const why = await staleState(p, obs, tgt); if (!why) continue;
+        const was = stateOf(obs, tgt);
+        if (await p.om.removeOverride(obs.id, tgt.id)) out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
+      } catch (e) { console.warn(`${ID} | stale hiding`, e); }
+    }
+  }
+  return out;
+}
+/** The card's words for what `honestHiding` changed about the monster: the foes that see it again, and the foes it sees again. */
+function honestWords(tok, changed) {
+  const shown = changed.filter(c => c.target.id === tok.id && nameable(tok, c.observer) && c.now && !HIDDEN.includes(c.now)).map(c => c.observer.name);
+  const found = changed.filter(c => c.observer.id === tok.id && nameable(tok, c.target) && HIDDEN.includes(c.was) && c.now && !HIDDEN.includes(c.now)).map(c => c.target.name);
+  const words = [];
+  if (shown.length) words.push(`${listWords(shown)} can see ${tok.name} again ({they} {has|have} no cover or concealment from ${shown.length > 1 ? "them" : shown[0]} there).`);
+  if (found.length) words.push(`${tok.name} can see ${listWords(found)} again (no cover or concealment from {them} there).`);
+  return words.join(" ");
+}
+let sweeping = Promise.resolve();
+/** Every pair in the fight, at each turn change (0.51.0; Rhea, 2026-12-04, 11:09 PM: "Yes, on by default"): anyone left hidden in the open, monster
+    or character, is seen again, so the GM never needs Visioner's badge for it. World setting `honestHiding`. */
+async function sweepHiding(combat) {
+  if (!avsOn() || !game.settings.get(ID, "honestHiding")) return;
+  const scene = sceneOf(combat); if (!scene || canvas.scene?.id !== scene.id) return;
+  for (const c of combat.combatants) { const t = scene.tokens.get(c.tokenId); if (t) await honestHiding(t); }
+}
+/** The foes it is hidden from or undetected by in Visioner now, not hidden by the GM. With AVS on, only those its own hiding put there (an override:
+    a Hide, Sneak, stealth initiative or the GM's manager), never the dark or a wall, which nothing it does changes (W7: notes named allies and
+    creatures with no line of sight, again at every action). `allies` adds its allies (Visioner's Hide can hide it from them when its "ignore allies"
+    setting is off, seen live 2026-11-07), for clearing, never for words. */
+function hiddenFromWho(tok, { allies = false, any = false } = {}) {
   const vis = visionerApi(); if (!vis) return [];
+  const avs = avsOn() && !any;   /* `any`: the dark and walls count too (who can see a speaker at all) */
   return tok.parent.tokens.contents.filter(t => { if (t.id === tok.id || t.hidden || !t.object || !t.actor?.isOfType?.("creature")) return false;
-    try { return HIDDEN.includes(vis.getVisibility(t.id, tok.id)); } catch { return false; } });
+    if (!allies && t.actor.isAllyOf?.(tok.actor)) return false;
+    if (avs && !overrideOf(t, tok)) return false;
+    return HIDDEN.includes(stateOf(t, tok)); });
 }
 /** Out of hiding (Rhea, 2026-11-07, A): a hidden or undetected monster becomes observed by those creatures just before an action other than Hide, Sneak
-    or Step, and after an attack (which keeps its off-guard for that attack). After an attack Visioner's own Attack Consequences on its card goes first;
-    otherwise Visioner's public setVisibility. The GM can hide it again in Visioner's manager. With Visioner's automatic system on, Visioner decides. */
+    or Step, and after an attack (which keeps its off-guard for that attack). After an attack Visioner's own Attack Consequences on its card goes first.
+    With Visioner's automatic visibility off, Visioner's public setVisibility makes it observed; with it on (0.51.0, W6: it used to only add a note, and
+    the monster stayed hidden until a GM accepted Visioner's badge), its hiding overrides go and Visioner reads each pair afresh: seen in the light,
+    still hidden in the dark from a creature that can't see there. The GM can hide it again in Visioner's manager. The note names foes only, once. */
 async function comeOut(combat, id, tok, why, cardId = null) {
   /* what it knows it tried is forgotten at any revealing action, whether or not anyone had it hidden: keeping it only when a Hide failed would tell the
      thinker the secret result */
   if (turns(combat).stealth?.[tok.id]) await saveTurns(combat, { [`stealth.${tok.id}`]: foundry.data.operators.ForcedDeletion.create() });
-  const who = hiddenFromWho(tok); if (!who.length) return;
-  if (game.settings.get(VISIONER, "autoVisibilityEnabled")) return addNote(combat, id, `${tok.name} was hidden before ${why}; Visioner's automatic visibility decides whether {they} still {is|are}.`);
-  let left = who;
-  if (cardId) { try { if (await applyOnCard(cardId, "consequences")) left = hiddenFromWho(tok); } catch (e) { console.warn(`${ID} | consequences`, e); } }
-  const vis = visionerApi(); for (const t of left) await vis.setVisibility(t.id, tok.id, "observed");
-  await addNote(combat, id, `${tok.name} was hidden from ${listWords(who.map(t => t.name))}, and ${why} makes {them} observed by them (hide {them} again in Visioner's manager to allow a quiet action).`);
+  const foes = hiddenFromWho(tok).filter(t => nameable(tok, t)), all = hiddenFromWho(tok, { allies: true }); if (!all.length) return;
+  const vis = visionerApi();
+  if (avsOn()) {   /* its own overrides go (Attack Consequences isn't pressed with AVS on, review 7: it would only release the same pairs) */
+    const p = await avsTools();
+    if (!p) return foes.length ? addNote(combat, id, `${tok.name} was hidden before ${why}; I couldn't read Visioner's automatic visibility, so check who sees {them} in Visioner's manager.`) : undefined;   /* never a lasting "observed" in the dark (review 9) */
+    const was = new Map(all.map(t => [t.id, stateOf(t, tok)]));
+    for (const t of all) { try { await p.om.removeOverride(t.id, tok.id); } catch (e) { console.warn(`${ID} | out of hiding`, e); } }
+    if (!foes.length) return;
+    const now = new Map(); for (const t of foes) now.set(t.id, await freshState(t, tok, was.get(t.id)));
+    const seen = foes.filter(t => now.get(t.id) && !HIDDEN.includes(now.get(t.id))), still = foes.filter(t => HIDDEN.includes(now.get(t.id)));
+    return addNote(combat, id, `${tok.name} was hidden from ${listWords(foes.map(t => t.name))}, and ${why} gives {them} away${seen.length ? `: ${listWords(seen.map(t => t.name))} ${seen.length > 1 ? "see" : "sees"} {them} now` : ""}${still.length ? `${seen.length ? ";" : ","} ${listWords(still.map(t => t.name))} still can't see {them} where {they} {is|are} (dark, or out of sight)` : ""}.`);
+  }
+  if (cardId) { try { await applyOnCard(cardId, "consequences"); } catch (e) { console.warn(`${ID} | consequences`, e); } }
+  for (const t of hiddenFromWho(tok, { allies: true })) await vis.setVisibility(t.id, tok.id, "observed");
+  if (foes.length) await addNote(combat, id, `${tok.name} was hidden from ${listWords(foes.map(t => t.name))}, and ${why} makes {them} observed by them (hide {them} again in Visioner's manager to allow a quiet action).`);
 }
 /** A creature the brief starts hidden (B-7, 0.33.2). The build hides it from everyone (Foundry's own hidden), which nothing in a fight reads as hiding:
     no off-guard for its attacks, and nothing ends it. At the fight's start (once, on the runner) it is hidden in Visioner instead, from each creature on
@@ -2631,7 +2747,11 @@ async function hiddenAtStart(combat) {
         let deg = init == null || !Number.isFinite(dc) ? 1 : init >= dc + 10 ? 3 : init >= dc ? 2 : init > dc - 10 ? 1 : 0;
         if (init != null && die === 20) deg = Math.min(3, deg + 1); else if (init != null && die === 1) deg = Math.max(0, deg - 1);
         const state = deg >= 2 ? "undetected" : deg === 1 ? "hidden" : "observed";
-        if (state !== "observed") await vis.setVisibility(o.id, t.id, state);
+        /* 0.51.0: with Visioner's automatic visibility on, written as its own stealth initiative would be, so the rules keep it true (a GM's own
+           state is never judged; review 2) */
+        const parts = state !== "observed" && avsOn() && o.object && t.object ? await avsTools() : null;
+        if (parts) await parts.om.applyOverrides(o.object, { target: t.object, state }, { source: "encounter_stealth_initiative" });
+        else if (state !== "observed") await vis.setVisibility(o.id, t.id, state);
         from.push(`${o.name} ${state}`); }
       await t.update({ hidden: false });
       said.push(`${t.name} (Stealth ${init ?? "not rolled"}): ${from.join(", ") || "nobody to hide from"}`); }
@@ -3271,6 +3391,8 @@ async function runTurn(combat, requestId) {
     if (i > (r.pos ?? 0) && turnMovedOn(combat, now)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
     /* look again before an action that hasn't begun. One begun before a reload carries on, never re-planned halfway. */
     if (!Object.keys(now.log?.[i] ?? {}).length) {
+      /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
+      { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { console.error(`${ID} | look again`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
       if (look.gm) { await save(combat, requestId, { nbEdit: null }); return rethinkGm(combat, requestId, i, tok); }
       if (look.changes.length) return replan(combat, now, i, look.changes, tok);
@@ -3355,6 +3477,8 @@ async function runTurn(combat, requestId) {
       if (result === "wait") return save(combat, requestId, { state: request(combat, requestId).state === "manual" ? "manual" : "saves" });
       if (result === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} may not have finished. ${isMove(step) ? "Put the monster where {they} should be" : step.do in POSTURES ? "Check whether {they} {is|are} prone" : step.do === "take-cover" ? "Check whether {they} {is|are} Taking Cover" : step.do === "interact" ? "Check the chat for {their} Interact card" : step.do === "order" ? "Check the chat for {their} order" : step.do === "say" ? "Check the chat for what {they} said, and {their} row for a yield" : step.do === "command-animal" ? "Check the chat for {their} Nature check, and the animal's row for the command" : step.do === "point-out" ? "Check {their} card: {their} allies may not have been told" : step.do === "delay" ? "Check the tracker: {their} turn should have ended and {their} place moved to just after the creature {they} {waits|wait} for" : step.do === "ability" ? "Check the chat, HP and conditions" : step.do === "spell" ? "Check the chat, the spell's slot or use, HP and conditions" : step.do in STEALTH_WORD ? `Check {their} ${STEALTH_WORD[step.do]} card and apply Visioner's results if they aren't${step.do === "sneak" ? ", and where {they} {stands|stand}" : ""}` : step.do === "strike" && tok.actor?.type === "npc" && rangedOn() && strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike?.item?.isRanged ? "Check the chat, HP and {their} ammunition (the module takes a monster's ammunition after the roll)" : "Check the chat and HP"}, then play the rest yourself.`.trim() });
       noteDeed(combat, tok, step, request(combat, requestId)?.log?.[i], r);   /* fight memory (0.25.0): what its allies saw it do */
+      /* 0.51.0 (W2): a Step keeps it hidden only where it still has cover or concealment */
+      if (step.do === "step" && result === "next") { const fixed = await honestHiding(tok).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       /* it yielded (0.29.0): it stands down, so the turn is over and passes by itself, Auto or not */
       if (result === "yielded") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", yielded: true }); return passAfter(combat, requestId); }
       /* a move action that leaves no square: reactions such as Reactive Strike at its end (0.20.0) */
@@ -5804,7 +5928,7 @@ function playerWords(combat, lead, entry) {
 function unseenByParty(tok) {
   if (tok.hidden) return true;
   const pcs = tok.parent.tokens.contents.filter(t => !t.hidden && t.actor?.isOfType?.("character") && t.actor.hasPlayerOwner); if (!pcs.length) return false;
-  const from = new Set(hiddenFromWho(tok).map(t => t.id)); return pcs.every(p => from.has(p.id));
+  const from = new Set(hiddenFromWho(tok, { any: true }).map(t => t.id)); return pcs.every(p => from.has(p.id));
 }
 /** The languages of the characters this user owns: those in a fight that is going, else the user's own character. Read only in that player's
     browser, to choose what a line shows (R3-4); it never goes to a thinker. */
@@ -6003,9 +6127,18 @@ async function runSpeech(combat) {
 /** A yield from her box brings it out of hiding (Visioner), as any action but Hide, Sneak or Step does; out: a line for her, or "". */
 async function showYielder(combat, tok) {
   if (turns(combat).stealth?.[tok.id]) await saveTurns(combat, { [`stealth.${tok.id}`]: gone() });
-  const who = hiddenFromWho(tok); if (!who.length) return "";
-  if (game.settings.get(VISIONER, "autoVisibilityEnabled")) return `${tok.name} ${pro("was hidden; Visioner's automatic visibility decides whether {they} still {is|are}.", P(tok, combat))}`;
-  const vis = visionerApi(); for (const t of who) await vis.setVisibility(t.id, tok.id, "observed");
+  const who = hiddenFromWho(tok).filter(t => nameable(tok, t)), all = hiddenFromWho(tok, { allies: true }); if (!all.length) return "";
+  const vis = visionerApi();
+  if (avsOn()) {   /* 0.51.0 (W6): its hiding goes, and Visioner reads each pair afresh (still hidden in the dark from a creature that can't see there) */
+    const p = await avsTools(); if (!p) return who.length ? `${tok.name} ${pro("was hidden; check who sees {them} now in Visioner's manager.", P(tok, combat))}` : "";
+    const was = new Map(all.map(t => [t.id, stateOf(t, tok)]));
+    for (const t of all) { try { await p.om.removeOverride(t.id, tok.id); } catch (e) { console.warn(`${ID} | out of hiding`, e); } }
+    if (!who.length) return "";
+    const seen = []; for (const t of who) { const n = await freshState(t, tok, was.get(t.id)); if (n && !HIDDEN.includes(n)) seen.push(t); }
+    return `${tok.name} was hidden from ${listWords(who.map(t => t.name))}; ${pro(`giving {themself} up shows {them}${seen.length ? ` to ${listWords(seen.map(t => t.name))}` : ", though it is too dark there to see {them}"}.`, P(tok, combat))}`;
+  }
+  for (const t of all) await vis.setVisibility(t.id, tok.id, "observed");
+  if (!who.length) return "";
   return `${tok.name} was hidden from ${listWords(who.map(t => t.name))}; ${pro("giving {themself} up makes {them} observed by them.", P(tok, combat))}`;
 }
 /** Her Yield ends its turn ("Yield ends its turn", her sample), once the game is unpaused, if it is still its turn and it still stands down. */

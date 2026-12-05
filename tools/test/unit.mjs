@@ -12,7 +12,7 @@ import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAc
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
 import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
-import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed } from "../../scripts/turn.mjs";
+import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
 import * as Bd from "../../scripts/bands.mjs";
@@ -2747,4 +2747,31 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   check("dv-7 the thinker is told who has found a hiding monster (you.stealth.foundBy), never the roll", /"you\.stealth\.foundBy" lists the foes/.test(promptText()) && /never told whether it worked/.test(promptText()));
   check("ba-12 a Raise a Shield that didn't go up goes to the GM and is never reported raised", nextAbility({ started: true, raiseFailed: true }, { mode: "shield" }) === "gm" && nextAbility({ started: true, raised: true }, { mode: "shield" }) === "next");
 }
+/* 0.51.0: keeping Visioner's stored hiding true with its automatic visibility on (the 2026-12-04 self-test's W2 to W8) */
+{ const h = hidingHolds;
+  check("sh-1 hiding holds only with cover or concealment from that creature (Hide, Sneak); Legendary Sneak keeps it; a cover-only, timed or GM's own override is left alone",
+    h({ state: "hidden", live: "observed" }) === "open" && h({ state: "undetected", live: "observed", cover: "lesser" }) === "open" && h({ state: "unnoticed", live: "observed" }) === "open"
+      && h({ state: "hidden", live: "concealed" }) === null && h({ state: "undetected", live: "hidden" }) === null && h({ state: "hidden", live: "observed", cover: "standard" }) === null
+      && h({ state: "hidden", live: "observed", cover: "greater" }) === null && h({ state: "hidden", live: "observed", legendary: true }) === null
+      && h({ state: "hidden", live: "observed", coverOnly: true }) === null && h({ state: "hidden", live: "observed", timed: true }) === null && h({ state: "hidden", live: null }) === null);
+  check("sh-2 a seen state left by a Seek, stealth initiative, Attack Consequences, a Hide or a Sneak goes where the senses can't keep it (W8, W4); the GM's own state from Visioner's manager is never judged",
+    h({ state: "observed", live: "hidden", source: "seek_action" }) === "seen" && h({ state: "observed", live: "undetected", source: "encounter_stealth_initiative" }) === "seen"
+      && h({ state: "concealed", live: "hidden", source: "consequences_action" }) === "seen" && h({ state: "observed", live: "concealed", source: "seek_action" }) === "seen"
+      && h({ state: "observed", live: "hidden", source: "manual_action" }) === null && h({ state: "observed", live: "hidden", source: "sneak_action" }) === "seen" && h({ state: "observed", live: "hidden", source: "hide_action" }) === "seen"
+      && h({ state: "hidden", live: "observed", source: "manual_action" }) === null && h({ state: "hidden", live: "observed", source: "encounter_stealth_initiative" }) === "open"
+      && h({ state: "observed", live: "observed", source: "seek_action" }) === null && h({ state: "concealed", live: "observed", source: "seek_action" }) === null); }
+check("sh-3 a Sneak's degree per creature: cover adds 2 or 4, a natural 20 or 1 moves it a step",
+  sneakDegree(20, 10, 20) === 2 && sneakDegree(9, 3, 20) === 0 && sneakDegree(11, 3, 20) === 1 && sneakDegree(10, 3, 20) === 0 && sneakDegree(30, 15, 20) === 3 && sneakDegree(18, 8, 20, "standard") === 2
+    && sneakDegree(16, 8, 20, "greater") === 2 && sneakDegree(9, 20, 20) === 1 && sneakDegree(20, 1, 20) === 1 && sneakDegree(5, 1, 20) === 0 && sneakDegree(NaN, 5, 20) === null);
+check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back to Visioner's reading) unless invisible, failure hidden instead of undetected, success Visioner's",
+  sneakAfter(0, "undetected") === "release" && sneakAfter(0, "hidden") === "release" && sneakAfter(0, "hidden", { invisible: true }) === null && sneakAfter(0, "undetected", { invisible: true }) === "hidden"
+    && sneakAfter(1, "undetected") === "hidden" && sneakAfter(1, "unnoticed") === "hidden" && sneakAfter(1, "hidden") === null && sneakAfter(2, "undetected") === null
+    && sneakAfter(0, "observed") === null && sneakAfter(null, "hidden") === null);
+{ const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"), m = fs.readFileSync(path.resolve(HERE, "../../scripts/main.mjs"), "utf8");
+  const body = name => { const a = f.indexOf(`function ${name}(`); return a < 0 ? "" : f.slice(a, f.indexOf("\n}\n", a)); };
+  check("sh-5 with AVS on, coming out of hiding clears its hiding (W6), never only a note; the note names foes only", /avsOn\(\)/.test(body("comeOut")) && /removeOverride/.test(body("comeOut")) && !/decides whether \{they\} still/.test(f) && /if \(!allies && t\.actor\.isAllyOf/.test(body("hiddenFromWho")) && /overrideOf\(t, tok\)/.test(body("hiddenFromWho")));
+  check("sh-6 stale hiding is cleared before the packet, before each step's look, after a Step and after a Hide or Sneak; the turn-change sweep is a world setting, on by default",
+    f.indexOf("await honestHiding(tok, { both: true })") > 0 && f.indexOf("await honestHiding(tok, { both: true })") < f.indexOf("built = await buildPacket(combat, tok)") && f.indexOf("honestHiding(tok, { both: true }).catch(e => { console.warn") < f.indexOf("look = await lookAgain(combat, now, i, tok)")
+      && /step\.do === "step" && result === "next"\) \{ const fixed = await honestHiding/.test(f) && f.indexOf("sneakByRules(msgId, tok)") < f.indexOf("tellStealth(combat, id, tok, kind, get())") && /"honestHiding", \{[^}]*default: true/.test(m) && /sweepHiding\(combat\)/.test(f));
+  check("sh-7 a foe's Seek after which it perceives the monster counts in foundBy (u-197)", /action:seek/.test(body("foundBy")) && /HIDDEN\.includes\(stateOf\(by, tok\)\)/.test(body("foundBy"))); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

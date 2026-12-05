@@ -60,6 +60,7 @@ The "Encounters" control group uses no Ctrl or Shift click variants; both are ta
 - **0.29.0:** `api.fight` has a `speech` group (`yielded`, `prisoners`, `accept`, `fightOn`, `back`: the GM's buttons), and the chat render hook also runs `onRenderSay`.
 - **0.30.0:** under `api.fight`: `commands` (`list`, `answer`), `pointOut` (`card`) and `sides` (`list`, `check`). Hooks: `moveToken` also ends pointed-out beliefs about the token that moved; `updateActor` and `updateToken` also look for a side or ownership change (`onSideChange`).
 - **0.33.1:** the chat pronoun net runs only on a GM's page: a player's own words are never changed.
+- **0.51.0 in main.mjs:** the world setting "Clear stale hiding at each turn" (`honestHiding`, Boolean, default on; Rhea, 2026-12-04, 11:09 PM Eastern, "Yes, on by default"): with Visioner's automatic visibility on, the runner clears everyone's stale hiding at every turn change (stealth.md).
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.

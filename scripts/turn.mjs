@@ -71,6 +71,40 @@ export const isAttack = s => s?.do === "strike" || ((s?.do === "ability" || s?.d
 /** Whether the monster comes out of hiding just before this step (true) or just after it (an attack), or not at all. */
 export const revealsBefore = s => !!s && (!KEEPS_HIDDEN.includes(s.do) || (s.do === "say" && s.intent === "yield")) && !isAttack(s);   /* giving itself up shows it (0.29.0 review 10) */
 export const revealsAfter = s => isAttack(s);
+/** Keeping Visioner's stored hiding true with its automatic visibility on (0.51.0, the 2026-12-04 self-test's W2 to W5 and W8): a Hide, Sneak or
+    stealth-initiative result is stored as an override that Visioner doesn't expire when creatures move. Rules: hidden or undetected lasts only while
+    the creature has standard or greater cover from that observer or is concealed from it (Hide: "you become observed again"; Sneak: ending with
+    neither, "you automatically become observed"). `live` is Visioner's own reading of light, senses and walls without the override; a hiding state
+    holds if that reading is concealed or worse, or with standard or greater cover, or with Legendary Sneak. A "seen" state left by a Seek, stealth
+    initiative, Attack Consequences, a Hide or a Sneak holds only while the senses allow it (W8: a creature found in the light, then gone into the dark; W4: stealth
+    initiative wrote "observed" with no line of sight; a failed Hide's or Sneak's "observed" once the creature is in the dark). A GM's own state from
+    Visioner's manager ("manual_action") is never second-guessed: the GM may let a quiet action pass (Hide). Answers null (it holds), "open" (no cover
+    or concealment: the hiding ends) or "seen" (the senses can't keep it seen). */
+export const SEEN_RANK = { observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 3 };
+const AUTO_SEEN = ["seek_action", "encounter_stealth_initiative", "consequences_action", "hide_action", "sneak_action"];
+export function hidingHolds({ state, live, cover = "none", source = null, legendary = false, coverOnly = false, timed = false } = {}) {
+  if (coverOnly || timed || source === "manual_action" || !(state in SEEN_RANK) || !(live in SEEN_RANK)) return null;
+  if (SEEN_RANK[state] >= 2) return SEEN_RANK[live] >= 1 || cover === "standard" || cover === "greater" || legendary ? null : "open";
+  return AUTO_SEEN.includes(source) && SEEN_RANK[live] > SEEN_RANK[state] ? "seen" : null;
+}
+/** A Sneak's degree against one observer (Sneak, ID 63): the card's total, plus the cover bonus from that observer (+2 standard, +4 greater), against
+    its Perception DC; a natural 20 or 1 a degree up or down. 0 critical failure to 3 critical success. */
+export function sneakDegree(total, die, dc, cover = "none") {
+  if (!Number.isFinite(total) || !Number.isFinite(dc)) return null;
+  const t = total + (cover === "greater" ? 4 : cover === "standard" ? 2 : 0);
+  let d = t >= dc + 10 ? 3 : t >= dc ? 2 : t > dc - 10 ? 1 : 0;
+  if (die === 20) d = Math.min(3, d + 1); else if (die === 1) d = Math.max(0, d - 1);
+  return d;
+}
+/** What a Sneak's degree leaves against an observer it started hidden from or undetected by, by the rules: a critical failure is spotted (observed,
+    unless invisible: then hidden), so its stored state goes back to Visioner's own reading ("release"); a failure leaves
+    it hidden, not undetected ("hidden"); otherwise Visioner's result stands (null). */
+export function sneakAfter(degree, state, { invisible = false } = {}) {
+  if (!(SEEN_RANK[state] >= 2) || degree == null) return null;
+  if (degree === 0) return invisible ? (SEEN_RANK[state] === 3 ? "hidden" : null) : "release";
+  if (degree === 1 && SEEN_RANK[state] === 3) return "hidden";
+  return null;
+}
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 /** "A", "A and B", "A, B and C". */
 export const listWords = (xs = []) => xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
