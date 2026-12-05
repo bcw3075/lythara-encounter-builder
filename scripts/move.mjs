@@ -305,9 +305,15 @@ export function headingOf(from, to) {
 
 /** Whether a wall or other solid feature runs through any square next to a creature (the ring around its footprint), for Take Cover's "near a feature that
     allows you to take cover". segments: [[x1, y1, x2, y2]] in squares from the map's corner (a square's corner is a whole number), already narrowed by the
-    glue to what a creature could take cover behind. A wall on the ring's outer edge counts; one that only touches its outer corner doesn't. */
+    glue to what a creature could take cover behind. A wall along its own square's edge counts, and so does one through the inside of a square next to
+    it (a thick trunk there); one along the ring's outer edge doesn't, nor anything within NEAR_MARGIN of it, because a wall on the far side of the
+    square next to it is 5 ft away, with open floor between (0.51.1: Darkmoon Vale, 2026-12-05, a party member "Took Cover by the wall next to her" with
+    5 ft of floor between). The margin is the one the ground map uses for its T squares (fight.mjs `takeCoverSquares`), so a T square next to it always counts;
+    a wall along its own edge counts too but shows only in the packet's ground.walls, never as a T. A wall that starts at its corner and runs away
+    along a neighbour's edge counts (it ends at its square, so it can press against it). */
+export const NEAR_MARGIN = 0.15;
 export function featureNear([x, y], size = 1, segments = []) {
-  const e = 1e-6, lo = [x - 1 - e, y - 1 - e], hi = [x + size + 1 + e, y + size + 1 + e];
+  const m = NEAR_MARGIN, lo = [x - 1 + m, y - 1 + m], hi = [x + size + 1 - m, y + size + 1 - m];
   return segments.some(([x1, y1, x2, y2]) => {
     /* Liang-Barsky: does the segment pass through the box? */
     let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
