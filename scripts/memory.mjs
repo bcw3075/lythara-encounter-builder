@@ -60,7 +60,8 @@ export function witnessLines(event, witnesses = [], stamp = {}) {
          the damage type: which kind did nothing is the tactician's line below, not a Simple mind's (review 3) */
       if (w.isActor && !w.isTarget && event.amount <= 0 && iwr.length && sees(t)) put(w, { k: "nothing", t: t.label });
       /* a weakness, resistance or immunity it saw applied to an enemy (Rhea's exception, review 3: words only, from an outcome it perceived) */
-      if (!w.isTarget && w.targetIs === "enemy" && sees(t)) for (const x of iwr) { const k = x.category === "weakness" ? "weak" : x.category === "resistance" ? "resist" : x.category === "immunity" ? "immune" : null; if (k) put(w, { k, t: t.label, d: damageWord(x.type) }); }
+      /* not a resistance to all damage: on a card that is a reaction's or a spell's (Retributive Strike, Glimpse, Shield), not what the enemy is, and it read "Alldamage did little to E1" (0.51.2 live test) */
+      if (!w.isTarget && w.targetIs === "enemy" && sees(t)) for (const x of iwr.filter(x => String(x.type ?? "").toLowerCase() !== "all-damage")) { const k = x.category === "weakness" ? "weak" : x.category === "resistance" ? "resist" : x.category === "immunity" ? "immune" : null; if (k) put(w, { k, t: t.label, d: damageWord(x.type) }); }
       continue;
     }
     if (event.kind === "heal") { if (!w.isActor && w.actorIs === "enemy" && (w.isTarget || sees(t))) put(w, { k: "heal", a: who, ...(w.isTarget ? {} : { t: t.label }) }); continue; }

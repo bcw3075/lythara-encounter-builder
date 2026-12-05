@@ -20,6 +20,7 @@ Settled by Angel, told to Rhea, hers to change:
 - Each line is sure or unsure by how the module knows it; nothing is guessed.
 - The ladder is enforced by the module: the notebook stores what the monster perceived, the packet carries only the kinds of line its Mind may use.
 - Lasts this fight only.
+- **No line from a resistance to all damage (0.51.2, found in its live test):** on a damage card that is a reaction's or a spell's (Retributive Strike, Glimpse of Redemption, a shield spell), not what the enemy is, so a Trained tactician wrote "Alldamage did little to E1" after a champion's Retributive Strike. `witnessLines` leaves `all-damage` out of the weakness, resistance and immunity lines (it still counts toward "did nothing" when it takes all of the damage). Unit check dl-u9.
 
 ## The source table (live probe, 2026-11-11, PF2e 8.7.0, Foundry 14.370, Toolbelt 3.60.0)
 What was done in the test world, as the test player and as a GM by real clicks on the cards, and what each left behind. "The card" below is PF2e's **damage-taken** card: `flags.pf2e.context.type === "damage-taken"`, posted by whoever pressed Apply, its speaker the creature that took it.
