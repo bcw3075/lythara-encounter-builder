@@ -244,7 +244,8 @@ async function startRecharge(combat, id, i, ab, tok, record, get) {
 /* 0.51.1 (u-203; Rhea at the Darkmoon Vale table, 2026-12-05: "why do that instead of raise shield?"): Raise a Shield lasts until the start of the
    creature's next turn, so on its own turn a raise made before that turn began has ended by the rules, whatever PF2e still holds. Seen: a party
    member's packet read her shield as up at two of her turns with no raise in that fight, so Raise a Shield was refused as "raised already". `began`
-   is the server time the turn's first request was made (`clock()`); only PF2e's own Raise a Shield effect is judged. Known limit (0.51.1 review 2, R1):
+   is the epoch time the turn's first request was made (`Date.now()` on the runner's page: `clock()` counts from the server's launch, while an
+   effect's `_stats.createdTime` is epoch time on the server; the live test caught that, 0.51.1); only PF2e's own Raise a Shield effect is judged. Known limit (0.51.1 review 2, R1):
    PF2e's `raised` flag doesn't say what set it, so a shield held up by something else while a stale raise effect also sits on it reads down, and
    the plan may spend an action raising it again (harmless: it was up). An effect with no creation time counts as made this turn (PF2e's word stands). */
 const RAISE_EFFECT = "Compendium.pf2e.equipment-effects.Item.2YgXoHvJfrDHucMr";
@@ -793,7 +794,7 @@ async function onTurnChange(combat) {
     const opened = await ensureScene(combat);
     if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
-    const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: clock(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
+    const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: Date.now(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
     if (!opened || !tok.object) return await save(combat, id, { ...base, labels: {}, note: cantOpen() });   /* no map, no packet: words instead of silent wrong answers */
     /* 0.51.0 (W3): no stale hiding either way between it and the others before it is told what it perceives (the Wolf missed a character 10 ft away
        in bright light) */

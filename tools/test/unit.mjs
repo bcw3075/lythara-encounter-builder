@@ -2799,7 +2799,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
     && up(who(true, [{ id: "x", slug: null, sourceId: "Compendium.pf2e.equipment-effects.Item.2YgXoHvJfrDHucMr", _stats: { createdTime: 100 } }]), 200) === false
     && up(who(true, [{ id: "n", slug: "raise-a-shield", sourceId: null, _stats: {} }]), 200) === true && stale(who(true, [fx(100), fx(300), fx(50, "other")]), 200).map(e => e.id).join() === "e100" && stale(who(true, [fx(100)]), null).length === 0);
   check("rs-u2 the turn's start goes into each request and its re-plans, the packet, the check and the run, and a stale raise is taken off before raising",
-    /since: clock\(\), began: clock\(\), settled/.test(f) && /buildPacket\(combat, tok, \{ began: base\.began \}\)/.test(f) && /began: r\.began \?\? null \}\)/.test(f) && /\.\.\.\(r\.began \? \{ began: r\.began \} : \{\}\)/.test(f)
+    /since: clock\(\), began: Date\.now\(\), settled/.test(f) && /buildPacket\(combat, tok, \{ began: base\.began \}\)/.test(f) && /began: r\.began \?\? null \}\)/.test(f) && /\.\.\.\(r\.began \? \{ began: r\.began \} : \{\}\)/.test(f)
     && /abilitiesOf\(a, turn\.began \?\? null\)/.test(f) && /abilityList\(actor, req\.began \?\? null\)/.test(f) && /raised: shieldUp\(actor, began\)/.test(f)
     && f.indexOf("const stale = staleRaises(actor, request(combat, id)?.began)") > 0 && f.indexOf("const stale = staleRaises(actor, request(combat, id)?.began)") < f.indexOf("game.pf2e.actions.raiseAShield({ actors: [actor] }))")); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
