@@ -2610,7 +2610,10 @@ function foundBy(tok, tried) {
     if (t !== uuid && !many.includes(uuid) && !seek) continue;
     const by = m.speaker?.token ? tok.parent.tokens.get(m.speaker.token) : null;
     /* only a Seek that changed how that foe perceives it (Visioner's Seek result on it), never any later Seek by a foe that already saw it (review 3) */
-    if (seek && t !== uuid && !many.includes(uuid) && (!by || overrideOf(by, tok)?.source !== "seek_action" || HIDDEN.includes(stateOf(by, tok)))) continue;
+    /* live test (0.51.0 build 2): in dim light Visioner's Seek writes "observed", the reading without overrides says "concealed", and the turn-change
+       sweep releases the pair as "seen", so a Seek result released since it hid counts too (`seekReleased`, this page's memory) */
+    const sought = by && (overrideOf(by, tok)?.source === "seek_action" || (seekReleased.get(`${by.id}>${tok.id}`) ?? 0) >= (tried.at ?? 0));
+    if (seek && t !== uuid && !many.includes(uuid) && (!sought || HIDDEN.includes(stateOf(by, tok)))) continue;
     if (by && by.id !== tok.id && by.actor && !by.actor.isAllyOf?.(tok.actor)) who.add(by.id);
   }
   return [...who];
@@ -2668,6 +2671,8 @@ async function staleState(p, observer, target) {
 }
 /** Clear the stale overrides of every pair in which others see `tok` (and, with `both`, what `tok` sees of them); Visioner then reads each pair
     afresh. Answers what changed: [{ observer, target, why, was, now }]. Nothing with AVS off, or with the fight's map not open on this page. */
+/** Seek results `honestHiding` released ("<observer id>><target id>" → when), so `foundBy` still counts that Seek. On the runner's page, for this page's life. */
+const seekReleased = new Map();
 async function honestHiding(tok, { both = false } = {}) {
   if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id) return [];
   const p = await avsTools(); if (!p) return [];
@@ -2676,8 +2681,11 @@ async function honestHiding(tok, { both = false } = {}) {
     if (o.id === tok.id || o.hidden || !o.object || !o.actor?.isOfType?.("creature")) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
-        const was = stateOf(obs, tgt);
-        if (await p.om.removeOverride(obs.id, tgt.id)) out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
+        const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
+        if (await p.om.removeOverride(obs.id, tgt.id)) {
+          if (source === "seek_action") { seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); if (seekReleased.size > 500) seekReleased.clear(); }
+          out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
+        }
       } catch (e) { console.warn(`${ID} | stale hiding`, e); }
     }
   }
@@ -2685,7 +2693,7 @@ async function honestHiding(tok, { both = false } = {}) {
 }
 /** The card's words for what `honestHiding` changed about the monster: the foes that see it again, and the foes it sees again. */
 function honestWords(tok, changed) {
-  const shown = changed.filter(c => c.target.id === tok.id && nameable(tok, c.observer) && c.now && !HIDDEN.includes(c.now)).map(c => c.observer.name);
+  const shown = changed.filter(c => c.target.id === tok.id && nameable(tok, c.observer) && HIDDEN.includes(c.was) && c.now && !HIDDEN.includes(c.now)).map(c => c.observer.name);   /* only who had it hidden (a released Seek result was already seeing it) */
   const found = changed.filter(c => c.observer.id === tok.id && nameable(tok, c.target) && HIDDEN.includes(c.was) && c.now && !HIDDEN.includes(c.now)).map(c => c.target.name);
   const words = [];
   if (shown.length) words.push(`${listWords(shown)} can see ${tok.name} again ({they} {has|have} no cover or concealment from ${shown.length > 1 ? "them" : shown[0]} there).`);
