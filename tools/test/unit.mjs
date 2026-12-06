@@ -34,6 +34,7 @@ import { STARTS, armedAt, deriveStart, mainWeapon, noiseDC, startWords } from ".
 import { MIN_ROOM, ROOM_PROMPT, cleanRoomAnswer, offersRooms, roomAsk, roomList, roomRects, suggestRoom } from "../../scripts/room.mjs";
 import { STATES, mergeRows, splitRow } from "../../scripts/brief.mjs";
 import { MONSTER_REACTIONS, fallingStrike, fallingPick, readCard, cardTrigger, equipTrigger, moveTrigger, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
+import { dingFor } from "../../scripts/ui/ding.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), DATA = path.join(HERE, "data"), OUT = path.join(HERE, "out"), REPO = process.env.SURVEY_REPO ?? path.resolve(HERE, "../../../lythara-survey-sheet");
 let bad = 0, good = 0; const check = (name, ok, extra = "") => { if (ok) good++; else { bad++; console.log("FAIL", name, extra); } };
 
@@ -2610,6 +2611,8 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
       && fallingPick(S, 30, { kind: "any" })?.id === "bow" && fallingPick(S, 30, { kind: "melee" }) === null && fallingPick(S, 5, { kind: "any" })?.id === "bow");
     check("fs-9 the card's line names the reaction, the Strike, the target and the rider", /Wight fell to 0 HP and can use Final Spite: a Strike \(Claw\) at Test Hero before it is destroyed\. A hit also gives Doomed 1 for 1 minute/.test(offerWords({ monster: "Wight", target: "Test Hero", strike: "Claw", sure: true, falling: "Final Spite", rider: "Doomed 1 for 1 minute" }))); }
   check("fs-10 the rider goes on the target, and a fall with nothing to offer reads short", /put that on Test Hero\./.test(offerWords({ monster: "Wight", target: "Test Hero", sure: true, falling: "Final Spite", rider: "Doomed 1" })) && offerWords({ monster: "Wight", falling: "Final Spite", none: true }) === "Wight fell to 0 HP (Final Spite).");
+  { const o = [{ id: "a", mine: false }, { id: "b", mine: true }, { id: "c", mine: false, out: true }, { id: "d", mine: true }];
+    check("td-1 the turn ding: mine now, mine next, a fallen one skipped, wrapping round, nothing otherwise", JSON.stringify(dingFor(o, 1)) === '{"now":"b"}' && JSON.stringify(dingFor(o, 0)) === '{"next":"b"}' && JSON.stringify(dingFor(o, 2)) === '{"next":"d"}' && JSON.stringify(dingFor(o, 3)) === '{"now":"d"}' && dingFor([{ id: "x" }, { id: "y" }], 0) === null && dingFor(o, 9) === null && dingFor([{ id: "z", mine: true, out: true }, { id: "y" }], 0) === null); }
   { const by = fallingStrike([{ name: "Last Bite", actionType: "reaction", description: "<p><strong>Trigger</strong> The wight is reduced to 0 HP by a melee attack.</p><hr /><p><strong>Effect</strong> The wight makes a melee Strike before it is destroyed.</p>" }]);
     check("fs-11 a trigger with 'by ...' is unsure", by && by.sure === false, JSON.stringify(by)); }
   { const LH = { ...HL, id: "loh", slug: "lay-on-hands", name: "Lay on Hands", save: null, damaging: false, vital: { mends: "living", hurts: "undead", heal: { 1: { overlay: "lh", touch: true } }, hurt: { 1: { overlay: "lu", touch: true, save: { stat: "fortitude", basic: true } } }, area: {} } };

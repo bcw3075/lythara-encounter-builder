@@ -1,0 +1,25 @@
+---
+feature: turn-ding
+files: [scripts/ui/ding.mjs]
+functions: []
+dependsOn: [module]
+since: 0.52.0
+---
+A sound on a player's page when their character's turn begins, and a softer one when it is next.
+
+## Decisions
+- **Built into this mod, not a module installed for it (Rhea, 2026-12-05, 7:20 PM, decision card "How should players get a 'ding' when their turn comes?": "Build a small one into our mod").** Her idea after a game. Rejected: installing Monk's Combat Details (it does the sound, but its extras, a defeated mark at 0 HP, the tracker popout, clearing targets at turn changes and selecting the current creature, overlap PF2e HUD, PF2e's own 0 HP rules, the Conditions Manager and the Runner, and would each have to stay switched off); not now.
+- **Angel's readings, hers to change:** Foundry's own notify sound, louder for "your turn" than for "up next"; a corner notice with the character's name; nothing in chat; never on a GM's page; each browser can switch it off ("Turn sound" in the module's settings, on by default); a creature marked defeated is skipped when working out who is next.
+
+## How it works
+`main.mjs`'s `updateCombat` hook calls `onTurnDing` on every page. On a player's page with the setting on, for a started fight whose turn or round changed, it lists the fight's creatures in turn order (`mine`: the player is named as its owner, not by the world's default ownership, and it isn't another player's own character; `out`: defeated, only while the tracker skips defeated creatures); only the fight on the viewed or active scene counts and `dingFor` says whether the current one is theirs (`now`) or the next one still in the fight is (`next`). It plays the sound on that page only (`AudioHelper.play` with no broadcast) and shows a notice, once per fight, round and turn.
+
+## Checks
+- (td-1) {unit} `dingFor`: the current creature is mine, the next is mine, a defeated one skipped, wrapping past the end, nothing for others or a bad index.
+- (td-2) {live,player} As Test Player in a fight with Test Hero: the turn before Test Hero's plays the soft sound with "Test Hero is up next.", Test Hero's turn the louder one with "It's Test Hero's turn."; with "Turn sound" off nothing plays; the GM's page plays nothing.
+
+## Traps
+- None found yet.
+
+## Open items
+- None.

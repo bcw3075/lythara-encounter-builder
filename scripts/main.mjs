@@ -5,6 +5,7 @@ import { TurnsApp } from "./ui/turns.mjs";
 import { HistoryApp, onPreDeleteCombat, saveHistory } from "./ui/history.mjs";
 import { onReactionPrompt } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
+import { onTurnDing, registerDing } from "./ui/ding.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
@@ -65,6 +66,7 @@ Hooks.once("init", () => {
   game.settings.register(ID, "apiNote", { scope: "world", config: false, type: Object, default: {}, onChange: () => { redrawTurns(); } });
   game.settings.register(ID, "apiWake", { scope: "world", config: false, type: Object, default: {}, onChange: () => { redrawTurns(); } });
   registerChip();   /* where each player put their reaction chip, per browser (0.27.0) */
+  registerDing();   /* the turn sound, on or off per browser (0.52.0) */
   game.settings.register(ID, "treasure", { scope: "world", config: false, type: Object, default: { manual: {}, builds: {} } });
 });
 /* Monster Minds (0.24.0): one window per scene; it redraws when the scene's brief or a token's own profile changes, unless she is in the middle of an edit */
@@ -95,6 +97,7 @@ Hooks.on("canvasReady", c => { markReady(c.scene?.id); redrawTurns(); });
 Hooks.on("deleteCombat", combat => { onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); });   /* its earth barriers go with it (0.35.0) */
 for (const h of ["createCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "deleteToken"]) Hooks.on(h, () => { redrawTurns(); });
 Hooks.on("updateCombat", () => { redrawChip(); });
+Hooks.on("updateCombat", (combat, change) => { onTurnDing(combat, change); });   /* the turn ding on a player's page (0.52.0) */
 /* a brief sent from a chat shows up in an open window */
 Hooks.on("updateScene", (scene, change) => { if (!foundry.utils.hasProperty(change, `flags.${ID}`)) return; redrawMinds(scene);
   /* an open Build window holds its own copy of the brief: minds saved meanwhile go into it, or its next Build would write the old ones back (0.24.0 review 4) */
