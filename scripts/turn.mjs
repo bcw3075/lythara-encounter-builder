@@ -216,6 +216,11 @@ function checkPlanIt(plan, ctx) {
     if (gaveUp) return { ok: false, reason: `${at}: a yield has to be the plan's last step: {they} {stands|stand} down, and nothing after it would happen.` };
     /* burrowed (0.16.0): earth stands between it and everything (no line of effect, Rules ID 2382), so it can only Burrow (on, or up), Delay or do nothing */
     if (below && !["burrow", "delay", "none"].includes(step.do)) return { ok: false, reason: `${at}: {they} {is|are} burrowed under the ground, where {they} can't reach, see or affect anything above. A Burrow with "up": true brings {them} to the surface first (1 action).` };
+    /* 0.52.0 (the 2026-12-05 game review, finding 3): a Strike or Point Out aimed at a creature already dead or destroyed does
+       nothing; an away character's Needle Darts went at a destroyed guardian. A dying creature isn't dead and stays a target. An ability is
+       left alone: some are made for a corpse (Consume Flesh; review 10). */
+    const dead = typeof step.target === "string" && ["strike", "point-out"].includes(step.do) ? ctx.targets?.[step.target] : null;   /* a spell: checkSpell, after its own words for Heal, Harm and buffs */
+    if (dead?.dead) return { ok: false, reason: `${at}: ${dead.name ?? step.target} is already dead or destroyed: a step aimed at them would do nothing. Aim at a creature still in the fight.` };
     /* Sustain (0.46.0): 1 action, once a round for each spell it is sustaining; an area spell whose Sustain repeats it is aimed again, with no slot spent */
     if (step.do === "sustain") {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
@@ -690,6 +695,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
      every friend its area catches; at a foe, or anything else, it stays the GM's from the card */
   const buff = !!sp.effect && !sp.damaging && !sp.save && !sp.attack && (area ? !!(area && (/\ball(y|ies)\b/i.test(sp.targetText ?? "") || /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) : !sp.area && (!sp.targets ? !t : (sp.targets ?? 0) === 1 && !!t?.ally));
   if (buff && t?.dead) return no(`${t.name ?? tLabel} is dead: ${sp.name} would do nothing.`);
+  if (t?.dead && !area && !/\b(corpse|dead|remains)\b/i.test(sp.targetText ?? "")) return no(`${t.name ?? tLabel} is already dead or destroyed: ${sp.name} aimed at them would do nothing. Aim at a creature still in the fight.`);   /* 0.52.0 (the 2026-12-05 game review, finding 3) */
   { const imm = t?.ally && !area ? (t.immune ?? []).find(x => traits.includes(x)) : null;   /* review 1: an area aimed at a friend is judged by what it catches */   /* 0.47.0 live test: a mindless friend is immune to a mental buff; 0.47.2 (2026-11-28 live recheck): and to a mental heal (Soothe on a mindless zombie healed it) */
     if (imm) return no(`${t.name ?? tLabel} is immune to ${imm} effects, so ${sp.name} would do nothing to them.`); }
   /* a basic save area that deals damage runs for real (Rhea, 2026-11-07): everyone in it saves and takes damage by their own degree */

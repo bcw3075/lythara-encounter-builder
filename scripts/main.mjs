@@ -16,7 +16,7 @@ import { answerCommand, checkSides, commandList, dropBeliefs, onSideChange, poin
 import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
 import { acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow } from "./fight.mjs";
 import { startOf, wakeOnHarm } from "./fight.mjs";
-import { applyDamageWrap, dropFromBadge } from "./fight.mjs";
+import { applyDamageWrap, dropFromBadge, onFallen } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
@@ -122,7 +122,7 @@ Hooks.on("updateItem", (item, change) => { onItemHands(item, change); noteChange
 Hooks.on("deleteItem", item => { onConditionGone(item); noteChange(item); });
 /* the start of a turn settles (0.23.0): the runner notes every change to a creature in a fight, and reads a monster only once they have stopped */
 Hooks.on("createItem", item => { onConditionGained(item); noteChange(item); });
-Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change) redrawTurns(); } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } });
+Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change) redrawTurns(); } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } try { onFallen(actor, change); } catch (e) { console.warn(`${ID} | falling strike`, e); } });
 Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, change); try { onMemoryUpdate(message, change); } catch (e) { console.warn(`${ID} | notebook`, e); } });
 Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combatant, change, options); });
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });

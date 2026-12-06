@@ -526,10 +526,55 @@ export function squaresAlong(points = []) {
 export function reactionStrike(strikes = [], dist = 5) {
   return strikes.filter(s => !s.ranged && (s.reach ?? 5) >= dist).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0))[0] ?? null;
 }
-/** The line on the GM's card. o: { monster, target, strike, kind, sure, why } */
+/** The line on the GM's card. o: { monster, target, strike, kind, sure, why, falling, rider } (falling: the name of a strike as it falls, 0.52.0) */
 export function offerWords(o = {}) {
   const who = o.target ?? "a creature";
+  if (o.falling && o.none) return `${o.monster ?? "A monster"} fell to 0 HP (${o.falling}).`;   /* nothing to offer: the request's note says why (review 1) */
+  if (o.falling) return `${o.monster ?? "A monster"} fell to 0 HP and can use ${o.falling}: a Strike${o.strike ? ` (${o.strike})` : ""} at ${who} before it is destroyed.${o.rider ? ` A hit also gives ${o.rider}: put that on ${who}.` : ""}${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
   return `${o.monster ?? "A monster"} can make a Reactive Strike${o.strike ? ` (${o.strike})` : ""} at ${who}: ${who} ${o.kind ?? "acted"} in its reach.${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
+}
+/* ---------- a Strike as it falls (0.52.0; the 2026-12-05 game review, finding 1) ----------
+   A wight's Final Spite fired at a real table (its reaction card was posted) and nobody made its Strike: the module ran only Reactive Strike for
+   monsters. Every creature reaction in PF2e 8.7.2 whose trigger is being reduced to 0 HP (or "would die") was read on 2026-12-05; those whose
+   effect is a Strike are this family: Final Spite (eleven texts), Dreadful Spite, Death Frenzy, Death Slam, Death Throe, Final Blow, Reciprocal
+   Strike, Parting Shot and Indomitable Beast. Rhea's standing rule (2026-12-05: "all spells or effects that work like smite") makes it the family. */
+const plainOf = html => String(html ?? "").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]\{([^}]*)\}/g, "$1").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]/g, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
+const NOT_A_WEAPON = new Set(["a", "an", "one", "final", "another", "her", "his", "its", "their", "the", "single"]);
+/** A creature's reaction that makes a Strike as it falls, read from the reaction's own text. items: [{ name, slug, actionType, description }].
+    Returns { name, slug, weapon, kind, sure, why, rider } or null. weapon: the word before "Strike" when it names one ("claw", "tail", "shovel");
+    kind: "melee", "ranged" or "any". sure: false when the text adds something the module can't judge, and why says what (the GM then decides on
+    her card, even for a monster on Auto): a frequency, a requirement, a further condition on the trigger, a spell first, a random target, a reload
+    or a hit made critical, staying at 1 HP. rider: what a hit adds that the module doesn't put on ("Doomed 1 for 1 minute"). */
+export function fallingStrike(items = []) {
+  for (const it of items) {
+    if (it?.actionType !== "reaction") continue;
+    const text = plainOf(it.description);
+    const trig = (text.match(/\bTrigger\b([\s\S]*?)(?:\bEffect\b|\bRequirements?\b|$)/i)?.[1] ?? text).trim();
+    const eff = (text.match(/\bEffect\b([\s\S]*)$/i)?.[1] ?? text).trim();
+    if (!/\b(reduced to 0 (Hit Points|HP)|would die)\b/i.test(trig) || !/\bStrike\b/.test(eff)) continue;
+    if (/^(an?|another|any|one)\b/i.test(trig)) continue;   /* another creature falling ("An enemy is reduced to 0 HP") is not this family */
+    const word = (eff.match(/\b([A-Za-z-]+) Strike\b/)?.[1] ?? "").toLowerCase();
+    const kind = /\bmelee or ranged\b/i.test(eff) ? "any" : word === "melee" ? "melee" : word === "ranged" ? "ranged" : "any";
+    const weapon = word && !NOT_A_WEAPON.has(word) && !["melee", "ranged"].includes(word) ? word : null;
+    const why = [];
+    if (/\bFrequency\b/i.test(text)) why.push(`it can be used only ${(text.match(/\bFrequency\b\s*([^.]*?)\s*(?:Trigger|$)/i)?.[1] ?? "so often").trim()}: check it is unused`);
+    if (/\bRequirements?\b/i.test(text)) why.push("it has a requirement to check");
+    const more = trig.match(/(?:reduced to 0 (?:Hit Points|HP)|would die)[^,;]*?[,;]?\s*(?:and|while|if|by)\s+([^.]+)/i)?.[1]; if (more) why.push(`its trigger also needs: ${more.trim()}`);
+    if (/\bcasts?\b/i.test(eff)) why.push("it may cast a spell instead of striking");
+    if (/\brandom\b/i.test(eff)) why.push("it strikes a random creature in its reach: pick one");
+    if (/\breload|critical hit/i.test(eff)) why.push("it reloads and treats a hit as a critical hit");
+    if (/avoids being knocked out|remains at 1/i.test(eff)) why.push("it stays at 1 HP instead of falling: set its HP");
+    const rider = eff.match(/hit by this Strike is also ([^.]+)/i)?.[1]?.trim() ?? null;
+    return { name: it.name, slug: it.slug ?? null, weapon, kind, sure: !why.length, why: why.length ? `${why.join("; ")}.` : null, rider };
+  }
+  return null;
+}
+/** Which Strike a falling monster makes: the best attack that reaches the target (or a ranged one within its first range increment for "any" and
+    "ranged"), matched to the weapon its text names when it names one. strikes: [{ id, name, ranged, reach, range, mod }]; dist in feet. */
+export function fallingPick(strikes = [], dist = 5, f = {}) {
+  const named = f.weapon ? strikes.filter(s => String(s.name ?? "").toLowerCase().includes(f.weapon)) : strikes, pool = named.length ? named : strikes;
+  const ok = pool.filter(s => s.ranged ? f.kind !== "melee" && (s.range ?? 0) >= dist : f.kind !== "ranged" && (s.reach ?? 5) >= dist);
+  return ok.sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0))[0] ?? null;
 }
 
 /** The player's question when one walk of 10 or 15 ft left a monster's reach (Rhea, 2026-11-15, q-33: "Ask the player"). n: squares (2 or 3);

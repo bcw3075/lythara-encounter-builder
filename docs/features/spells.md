@@ -43,7 +43,7 @@ Spells: a spell attack or a save spell at one perceived creature runs for real, 
 
 - **Buffs** (mode `buff`, 0.47.0): `checkSpell` gives it to a spell with `effect` and no damage, save or attack, at itself, one friend, or an area for friends (the `forFriends` test). `nextSpell` and `nextArea` run cast then `effect`; `runSpell`'s effect stage and `runArea`'s put it on through `putEffect` (abilities) with `spell: { tok, item, rank }`, which sets `system.level.value` and the effect's `system.context` origin; `spreadsItself` finds an Aura rule handing out the same effect (Bless), and then only the caster gets it. `doneStep` says who it is on (`effectOn`: labels, "itself").
 - **Heal and Harm** (0.47.0): `checkSpell` picks by the target's kind (`undead`, `notLiving` from `beingFlags`, a hidden one too; `dead` refuses a destroyed one) and the actions: `heal` mode with the mend overlay, `save` mode with the hurt overlay and `castOverlay` (`runSpell` casts `spell.loadVariant({ castRank, overlayIds })`, so the card and Toolbelt's row carry that version's save), or with 3 actions `area` mode on the 3-action overlay's emanation (`spA` stands in for the spell with that area) with `vital: { mends, hurts }`. `runArea`'s cast stage gives a row only to the kind it hurts and lists `mends` (friends of its kind, itself included, not dead); `nextArea` rolls once if anyone is hurt or mended, applies the hurt by degree, then `mend` applies the same total as healing to each. `spellToRoll` loads the step's overlay for any mode. `effectOnFail` (Lay on Hands at an undead foe) puts the effect on after a failed save, before the damage.
-
+- **No step at a dead or destroyed creature (0.52.0; game review: a party member the Runner played aimed a Strike at a guardian already destroyed).** `checkPlanIt` refuses a Strike or Point Out at a target the context marks dead, and `checkSpell` refuses a spell aimed at one (an area, and a spell whose target text names a corpse or the dead, are left alone; so is an ability, since some are made for a corpse), with the reason in words so the thinker aims again.
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 **Spells** (any change to `spellBook`, `checkSpell`, `nextSpell`, `runSpell`, `awaitSave`, `saveButton`, the `saves` state or `applyFromCard`):
@@ -66,6 +66,7 @@ Record every id below in the release's change record when this feature, or a fea
 
 - (sp-dl1) {live} A monster casts Vampiric Touch (or Vampiric Feast) through the Runner at a living creature: the save on its row, the damage by degree, then the caster's temporary HP become half the damage taken (or stay, when it already has more), with the public line; a second creature's or a reload gives nothing twice.
 - (sp-dl2) {unit} `drainGain` and `drainTemp`: the share, rounding, other spells, no damage, the larger kept (dl-u1, dl-u7).
+- (sp-gr1) {unit} A Strike and a targeted spell at a dead target are refused with the reason; an area spell is not (gr-1, vt-8).
 
 ## Traps
 - **Healing itself asked a re-plan (0.47.0 live test):** the look before its next action saw its own HP rise ("They regained HP"). The heal and mend stages now update `seen.me.hp` when the target is itself.

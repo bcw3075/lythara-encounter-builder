@@ -17,7 +17,7 @@ import { namer } from "./history.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { readMap, partyLevels, partySize, suggestedLevel } from "./builder.mjs";
 import { abilityArea, aimArea, aimWords, placeable, alliesCaught, burstReachable, caughtBy, shapeOf, squaresNear } from "./area.mjs";
-import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, routeGates, squaresAlong, untilFor , resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, untilFor , resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, listening, live, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -4415,7 +4415,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
     try { if (a && !(a.itemTypes?.effect ?? []).some(e => e.getFlag?.(ID, "earth"))) await addEarthCover(a);   /* once: a step held and started again comes back here (review 9) */
       /* an area the GM resolves from its card (review 2): the cover stays until the turn moves on, and the 2 off is hers to take */
       if (a && step.mode !== "area") await addNote(combat, id, `${x.name} used Interposing Earth against ${step.itemName}: ${pro("{they} {has|have} cover for {their} save", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} until this turn ends; take ${earthLess(x.spell?.rank)} off the damage ${pro("{they} {takes|take}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} yourself (the barrier is then destroyed), or if none is taken it stands for 3 rounds (AC 5, Hardness ${barrierStats(x.spell?.rank).hardness}, ${barrierStats(x.spell?.rank).hp} HP): yours to put on the map and rule on, since you resolve this area.`); } catch (e) { console.error(`${ID} | cover`, e); await addNote(combat, id, `I couldn't give ${x.name} cover from Interposing Earth (${e.message}): add 2 to ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} Reflex save.`); } }
-  if (downNow(tok)) return "down";
+  if (downNow(tok) && !request(combat, id)?.reaction?.falling) return "down";   /* a Strike as it falls is made at 0 HP (0.52.0) */
   if (res.held) return "held";
   const struck = new Set(res.list.filter(x => x.answer === "done" && KNOWN[x.slug]?.reach).map(x => x.actor));
   if (w.manipulate && (res.rolls ?? []).some(r => !r.spell && struck.has(r.actor) && r.target.endsWith(tok.id) && r.outcome === "criticalSuccess")) return "disrupted";
@@ -5293,20 +5293,21 @@ async function runReaction(combat, id) {
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
   if (!tok || !target) return end("One of them is gone.");
   if (turns(combat).reacted?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);
-  if (isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor)) return end(`${tok.name} can't react now.`);
+  const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
+  if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor)) return end(`${tok.name} can't react now.`);
   if (!await ensureScene(combat)) return save(combat, id, { go: false, note: cantOpen() });
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: whole({ round: combat.round, request: id }) });
-  if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, "Reactive Strike");   /* its box on the Party reactions block shows it too */
+  if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
-  let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s Reactive Strike beginning (${e.message}); it went ahead.`); }
+  let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s ${rxName} beginning (${e.message}); it went ahead.`); }
   if (mi === "manual") return;
   if (mi === "gone") { await saveTurns(combat, { [`reacted.${tok.id}`]: null }); return end("The turn moved on while reactions to it were being asked."); }
-  if (mi === "disrupted") return end(`${tok.name}'s Reactive Strike was disrupted: {their} reaction is spent and nothing was rolled.`);
-  if (mi === "ask") return end(`Rule on the Miraculous Intervention, then roll ${tok.name}'s Reactive Strike yourself if it wasn't disrupted ({their} reaction is spent either way).`);
+  if (mi === "disrupted") return end(`${tok.name}'s ${rxName} was disrupted: {their} reaction is spent and nothing was rolled.`);
+  if (mi === "ask") return end(`Rule on the Miraculous Intervention, then roll ${tok.name}'s ${rxName} yourself if it wasn't disrupted ({their} reaction is spent either way).`);
   /* the reactions before its Strike (0.27.0): Nimble Dodge and Interposing Earth, as for a Strike on its own turn */
-  let pre = null; try { pre = await beforeAction(combat, id, 0, r.steps[0], tok, target); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions before its Reactive Strike (${e.message}); it went ahead.`); }
+  let pre = null; try { pre = await beforeAction(combat, id, 0, r.steps[0], tok, target); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions before its ${rxName} (${e.message}); it went ahead.`); }
   if (pre === "manual") return;
-  if (pre === "ask" || pre === "paused") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e)); return end(`The page reloaded while the reactions to ${tok.name}'s Reactive Strike were carried out: check the chat (a save may be rolled), then roll the Strike yourself if it should go on.`); }   /* review 2 (0.37.0) */
+  if (pre === "ask" || pre === "paused") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e)); return end(`The page reloaded while the reactions to ${tok.name}'s ${rxName} were carried out: check the chat (a save may be rolled), then roll the Strike yourself if it should go on.`); }   /* review 2 (0.37.0) */
   /* nothing was rolled: the monster keeps its reaction, and Interposing Earth's cover doesn't linger (review 10) */
   if (pre === "gone" || pre === "down") { await saveTurns(combat, { [`reacted.${tok.id}`]: null }); await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
     return end(pre === "gone" ? "The turn moved on while reactions to it were being asked." : `${tok.name} went down before {they} could strike.`); }
@@ -5315,10 +5316,11 @@ async function runReaction(combat, id) {
   if (request(combat, id)?.state === "manual") return;
   const rec = request(combat, id)?.log?.[0] ?? {}, degree = rec.attack?.degree, words = [];
   if (!rec.started && !rec.flatStarted && !rec.attack) await saveTurns(combat, { [`reacted.${tok.id}`]: null });   /* nothing was rolled: the reaction isn't spent (review finding 10) */
-  if (rec.flat && !rec.flat.ok) words.push(`${tok.name}'s Reactive Strike failed its flat check.`);
-  else if (degree != null) words.push(`${tok.name}'s Reactive Strike at ${target.name}: ${OUTCOMES[degree] ?? "rolled"}.`);
+  if (rec.flat && !rec.flat.ok) words.push(`${tok.name}'s ${rxName} failed its flat check.`);
+  else if (degree != null) words.push(`${tok.name}'s ${rxName} at ${target.name}: ${OUTCOMES[degree] ?? "rolled"}.`);
+  if (falling && r.reaction.rider && degree >= 2) words.push(`A hit also gives ${r.reaction.rider}: put that on ${target.name}.`);
   /* a critical hit disrupts a manipulate action (the rule): the action already shows, so undoing it is the GM's call */
-  if (degree === 3 && r.reaction.gate === "manipulate") words.push(`By the rules a critical Reactive Strike disrupts the manipulate action (${target.name} ${r.reaction.kind}): undo what it did if you rule so.`);
+  if (degree === 3 && r.reaction.gate === "manipulate") words.push(`By the rules a critical ${rxName} disrupts the manipulate action (${target.name} ${r.reaction.kind}): undo what it did if you rule so.`);
   if (result === "gone") words.push("The turn moved on while reactions to it were being asked.");
   else if (result !== "next") words.push("It may not have finished: check the chat and HP.");
   await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, words.join(" ")) });
@@ -5534,10 +5536,62 @@ export function onConditionGone(item) {
     const trig = proneOffTrigger({ ownTurn, stood }); if (trig) offerAll(combat, tok, trig).catch(e => console.error(`${ID} | reactions`, e)); }, 1500);
 }
 /** The monsters' reactions the module doesn't run (anything but Reactive Strike), for the GM's card: [{ name, reaction, trigger }], one per kind of monster. */
+/* ---------- a Strike as it falls (0.52.0; the 2026-12-05 game review, finding 1) ----------
+   A wight's Final Spite fired at a real table and nobody made its Strike. A monster in a fight whose reaction makes a Strike when it is reduced to
+   0 HP (react.mjs `fallingStrike`: Final Spite and its kind) is offered it the moment it falls, on anyone's turn, as a Reactive Strike is (Rhea,
+   2026-11-09): sure, with Angel and Auto ticked, it strikes at once; otherwise Do it / Skip on her card, with what the module can't judge. The
+   target: an enemy it perceives in its reach (the creature whose turn it is first, as the likeliest to have felled it, then the nearest). Once a
+   fight per monster; its reaction must be unspent. */
+const fellSeen = new Set();
+const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: i.system?.description?.value ?? "" }));
+const fallingOf = actor => { try { return actor?.isOfType?.("npc") ? fallingStrike(actionItems(actor)) : null; } catch { return null; } };
+/** Why a falling monster can't make its Strike, or null: at 0 HP it is dead by PF2e's count, so only the conditions that stop any action count. */
+function fallingCant(actor) {
+  for (const k of ["paralyzed", "petrified", "stunned", "restrained"]) if (actor?.hasCondition?.(k)) return k;
+  return null;
+}
+/** The runner's `updateActor`: a monster in a started fight fell to 0 HP. */
+export function onFallen(actor, change) {
+  if (!isRunner() || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp.value") || !actor?.isOfType?.("npc") || (actor.hitPoints?.value ?? 1) > 0) return;
+  const mine = x => actor.isToken ? x.tokenId === actor.token?.id : x.actorId === actor.id && !!x.token?.actorLink;   /* review 4: by id, not by object */
+  const fights = game.combats.filter(c => c.started && c.combatants.some(mine)), combat = fights.find(c => c.active) ?? fights[0]; if (!combat) return;
+  for (const c of combat.combatants.filter(mine)) { const t = c.token; if (!t || t.hidden || (t.actor?.hitPoints?.value ?? 1) > 0) continue;
+    const key = `${combat.id}|${t.id}|${combat.round}`, was = turns(combat).fell?.[t.id];   /* review 5: healed and felled in a later round, it may react again */
+    if (fellSeen.has(key) || (was && was.round === combat.round)) continue;
+    const f = fallingOf(t.actor); if (!f) return;
+    fellSeen.add(key); if (fellSeen.size > 500) fellSeen.clear();
+    offerFalling(combat, c, t, f).catch(e => console.error(`${ID} | falling strike`, e)); }
+}
+async function offerFalling(combat, c, t, f) {
+  const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;
+  const note = async words => { const id = foundry.utils.randomID(8); await saveTurns(combat, { [`fell.${t.id}`]: whole({ round: combat.round, name: f.name, none: words }), [`requests.${id}`]: { state: "done", reaction: whole({ by: null, gate: "falling", sure: false, kind: "fell", falling: f.name, strike: null }), combatantId: c.id, tokenId: t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: {}, steps: [], pos: 0, tries: 0, note: words } }); };
+  if (t0.reacted?.[t.id] || t0.rx?.[t.id]) return note(`${t.name} fell to 0 HP with ${f.name}, but ${pro("{their}", P(t, combat))} reaction was already spent this round.`);
+  const cant = fallingCant(a); if (cant) return note(`${t.name} fell to 0 HP with ${f.name}, but ${pro("{they} {is|are}", P(t, combat))} ${cant} and can't strike.`);
+  const strikes = strikesWithIds(a).filter(({ strike: s }) => !droppedWeapon(a, s)).map(({ id, strike: s }) => ({ id, name: s.label, ranged: !!s.item?.isRanged, reach: a.getReach?.({ action: "attack", weapon: s.item }) ?? 5, range: Number(s.item?.range?.increment ?? s.item?.system?.range?.increment ?? 0) || 0, mod: strikeMods((s.variants ?? []).map(v => v.label))[0] ?? 0 }));
+  if (!strikes.length) return note(`${t.name} fell to 0 HP with ${f.name}, but has no Strike to make.`);
+  const me = placeOf(t, scene), cands = [];
+  for (const x of combat.combatants) { const o = x.token, oa = o?.actor;
+    if (!o || o.id === t.id || o.hidden || !oa?.isOfType?.("creature") || !oa.isEnemyOf?.(a) || isDeadNow(oa)) continue;
+    let state = null;
+    if (onFightScene(combat) && t.object && o.object) { try { state = sense(combat, t, t0.memory?.[t.id] ?? {}).find(z => z.id === o.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | falling sight`, e); } }
+    if (state == null) { try { state = visionerApi()?.getVisibility(t.id, o.id) ?? "observed"; } catch { state = "observed"; } }
+    if (!["observed", "concealed"].includes(state)) continue;
+    const p = placeOf(o, scene), dist = distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(o) }, { x: me.pos[0], y: me.pos[1], size: me.span, elev: heightUp(t) }, { reach: Math.max(5, ...strikes.map(s => s.reach)) });
+    const pick = fallingPick(strikes, dist, f); if (!pick) continue;
+    cands.push({ o, pick, dist, state, now: combat.combatant?.tokenId === o.id }); }
+  if (!cands.length) return note(`${t.name} fell to 0 HP with ${f.name}, but no enemy ${pro("{they} {perceives|perceive}", P(t, combat))} is in reach of a Strike.`);
+  cands.sort((x, y) => (y.now - x.now) || (x.dist - y.dist));
+  const best = cands[0], id = foundry.utils.randomID(8), auto = !!f.sure && !!t.getFlag(ID, "run") && !!t.getFlag(ID, "auto");
+  const step = { do: "strike", item: best.pick.id, itemName: best.pick.name, target: "T", targetName: best.o.name, variant: 0, flat: flatDC(best.state) };   /* a reaction takes no multiple attack penalty */
+  reactionIds.add(id);
+  await saveTurns(combat, { [`fell.${t.id}`]: whole({ round: combat.round, name: f.name, request: id }), [`requests.${id}`]: { state: "ready", reaction: whole({ by: best.o.id, gate: "falling", sure: !!f.sure, kind: "fell", why: f.why ?? null, strike: best.pick.name, auto, falling: f.name, rider: f.rider ?? null }), combatantId: c.id, tokenId: t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: { T: best.o.id }, steps: [step], pos: 0, tries: 0, note: null } });
+  if (auto) autoReaction(combat, id, best.o);
+}
 export function monsterReactionsLeft(combat) {
   const out = [], seen = new Set();
   for (const c of combat?.combatants ?? []) { const a = c.token?.actor; if (!a?.isOfType?.("npc") || c.defeated) continue;
-    for (const x of reactionsFor(a)) { if (MONSTER_REACTIONS.includes(x.slug)) continue; const k = `${a.name}.${x.name}`; if (seen.has(k)) continue; seen.add(k); out.push({ name: a.name, reaction: x.name, trigger: x.trigger ?? null }); } }
+    const fs = fallingOf(a)?.name;   /* 0.52.0: offered when it falls */
+    for (const x of reactionsFor(a)) { if (MONSTER_REACTIONS.includes(x.slug) || x.name === fs) continue; const k = `${a.name}.${x.name}`; if (seen.has(k)) continue; seen.add(k); out.push({ name: a.name, reaction: x.name, trigger: x.trigger ?? null }); } }
   return out;
 }
 

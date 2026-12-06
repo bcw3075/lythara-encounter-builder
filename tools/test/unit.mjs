@@ -33,7 +33,7 @@ import { cleanGround, cleanWalls } from "../../scripts/brain.mjs";
 import { STARTS, armedAt, deriveStart, mainWeapon, noiseDC, startWords } from "../../scripts/start.mjs";
 import { MIN_ROOM, ROOM_PROMPT, cleanRoomAnswer, offersRooms, roomAsk, roomList, roomRects, suggestRoom } from "../../scripts/room.mjs";
 import { STATES, mergeRows, splitRow } from "../../scripts/brief.mjs";
-import { MONSTER_REACTIONS, readCard, cardTrigger, equipTrigger, moveTrigger, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
+import { MONSTER_REACTIONS, fallingStrike, fallingPick, readCard, cardTrigger, equipTrigger, moveTrigger, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), DATA = path.join(HERE, "data"), OUT = path.join(HERE, "out"), REPO = process.env.SURVEY_REPO ?? path.resolve(HERE, "../../../lythara-survey-sheet");
 let bad = 0, good = 0; const check = (name, ok, extra = "") => { if (ok) good++; else { bad++; console.log("FAIL", name, extra); } };
 
@@ -2583,6 +2583,35 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   check("vt-7 Heal with 3 actions that would heal a living foe is refused unless deliberate (it heals every living creature in it)", /would also heal E1/.test(checkPlan({ steps: [{ do: "spell", item: "heal", actions: 3 }] }, { ...cv, areaOf: (sp) => ({ ok: true, aim: { type: "emanation", size: 30 }, allies: [], known: ["Z1", "E1"], ids: [], self: "M1" }) }).reason ?? "")
     && checkPlan({ steps: [{ do: "spell", item: "heal", actions: 3, deliberate: true }] }, { ...cv, areaOf: (sp) => ({ ok: true, aim: { type: "emanation", size: 30 }, allies: [], known: ["Z1", "E1"], ids: [], self: "M1" }) }).ok);
   check("vt-8 Heal at a destroyed undead foe is refused", /already destroyed/.test(checkPlan({ steps: [{ do: "spell", item: "heal", target: "Z1", actions: 1 }] }, { ...cv, targets: { ...cv.targets, Z1: { ...cv.targets.Z1, dead: true } } }).reason ?? ""));
+  /* 0.52.0 (the 2026-12-05 game review): nothing aimed at a destroyed creature; a Strike as a monster falls */
+  { const firstStrike = (cv.strikes ?? [])[0]?.id ?? "jaws";
+    const gr = checkPlan({ steps: [{ do: "strike", item: firstStrike, target: "E1" }] }, { ...cv, targets: { ...cv.targets, E1: { ...cv.targets.E1, dead: true } } });
+    check("gr-1 a Strike at a destroyed foe is refused, naming why", !gr.ok && /already dead or destroyed/.test(gr.reason ?? ""), JSON.stringify(gr)); }
+  { const R = (trig, eff, pre = "") => [{ name: "R", actionType: "reaction", description: `${pre}<p><strong>Trigger</strong> ${trig}</p><hr /><p><strong>Effect</strong> ${eff}</p>` }];
+    const fsp = fallingStrike(R("The wight is reduced to 0 Hit Points.", "The wight makes a Strike before being destroyed. It doesn't gain any temporary HP from drain life on this Strike."));
+    check("fs-1 Final Spite: a sure Strike with any weapon, no rider", fsp && fsp.sure && fsp.kind === "any" && !fsp.weapon && !fsp.rider, JSON.stringify(fsp));
+    const usij = fallingStrike(R("The Usij acolyte is reduced to 0 Hit Points, and the acolyte can see or hear a div within 60 feet", "The Usij Acolyte makes a melee Strike before dying."));
+    check("fs-2 Death Frenzy (Usij): melee, not sure (its trigger needs more)", usij && !usij.sure && usij.kind === "melee" && /see or hear a div/.test(usij.why), JSON.stringify(usij));
+    const dread = fallingStrike(R("The wight cultist is reduced to 0 Hit Points", "The wight makes a Strike before being destroyed. A creature hit by this Strike is also @UUID[Compendium.pf2e.conditionitems.Item.x]{Doomed 1} for 1 minute."));
+    check("fs-3 Dreadful Spite: sure, with its rider for the GM", dread?.sure && dread.rider === "Doomed 1 for 1 minute", JSON.stringify(dread));
+    const blow = fallingStrike(R("Berleth is reduced to 0 HP", "Berleth makes a final shovel Strike before dying.", "<p><strong>Frequency</strong> once per day</p>"));
+    check("fs-4 Final Blow: the shovel, not sure (once a day)", blow && !blow.sure && blow.weapon === "shovel" && /once per day/.test(blow.why), JSON.stringify(blow));
+    const slam = fallingStrike(R("The argorth is reduced to 0 Hit Points", "Before it's knocked out, the argorth makes a tail Strike against a random creature within reach."));
+    check("fs-5 Death Slam: the tail, not sure (a random creature)", slam && !slam.sure && slam.weapon === "tail" && /random/.test(slam.why), JSON.stringify(slam));
+    const beast = fallingStrike(R("The desert manticore is reduced to 0 HP", "The desert manticore avoids being knocked out and remains at 1 HP, then can make a stinger Strike against a creature in its reach.", "<p><strong>Frequency</strong> once per day</p>"));
+    check("fs-6 Indomitable Beast: not sure (stays at 1 HP)", beast && !beast.sure && /1 HP/.test(beast.why), JSON.stringify(beast));
+    check("fs-7 not this family: Ferocity (no Strike), another creature falling, an action that isn't a reaction",
+      fallingStrike(R("The orc is reduced to 0 HP.", "The orc avoids being knocked out and remains at 1 HP, but its wounded value increases by 1.")) === null
+      && fallingStrike(R("An enemy within 30 feet is reduced to 0 Hit Points", "The creature makes a Strike.")) === null
+      && fallingStrike([{ name: "X", actionType: "action", description: "<p><strong>Trigger</strong> It is reduced to 0 HP</p><p><strong>Effect</strong> It makes a Strike.</p>" }]) === null);
+    const S = [{ id: "claw", name: "Claw", ranged: false, reach: 5, mod: 10 }, { id: "tail", name: "Tail", ranged: false, reach: 10, mod: 8 }, { id: "bow", name: "Shortbow", ranged: true, reach: 5, range: 60, mod: 12 }];
+    check("fs-8 the Strike it makes: named weapon, reach, a ranged one only when the text allows",
+      fallingPick(S, 10, { weapon: "tail", kind: "any" })?.id === "tail" && fallingPick(S, 5, { kind: "melee" })?.id === "claw"
+      && fallingPick(S, 30, { kind: "any" })?.id === "bow" && fallingPick(S, 30, { kind: "melee" }) === null && fallingPick(S, 5, { kind: "any" })?.id === "bow");
+    check("fs-9 the card's line names the reaction, the Strike, the target and the rider", /Wight fell to 0 HP and can use Final Spite: a Strike \(Claw\) at Test Hero before it is destroyed\. A hit also gives Doomed 1 for 1 minute/.test(offerWords({ monster: "Wight", target: "Test Hero", strike: "Claw", sure: true, falling: "Final Spite", rider: "Doomed 1 for 1 minute" }))); }
+  check("fs-10 the rider goes on the target, and a fall with nothing to offer reads short", /put that on Test Hero\./.test(offerWords({ monster: "Wight", target: "Test Hero", sure: true, falling: "Final Spite", rider: "Doomed 1" })) && offerWords({ monster: "Wight", falling: "Final Spite", none: true }) === "Wight fell to 0 HP (Final Spite).");
+  { const by = fallingStrike([{ name: "Last Bite", actionType: "reaction", description: "<p><strong>Trigger</strong> The wight is reduced to 0 HP by a melee attack.</p><hr /><p><strong>Effect</strong> The wight makes a melee Strike before it is destroyed.</p>" }]);
+    check("fs-11 a trigger with 'by ...' is unsure", by && by.sure === false, JSON.stringify(by)); }
   { const LH = { ...HL, id: "loh", slug: "lay-on-hands", name: "Lay on Hands", save: null, damaging: false, vital: { mends: "living", hurts: "undead", heal: { 1: { overlay: "lh", touch: true } }, hurt: { 1: { overlay: "lu", touch: true, save: { stat: "fortitude", basic: true } } }, area: {} } };
     const ql = checkPlan({ steps: [{ do: "spell", item: "loh", target: "Z1", actions: 1 }] }, { ...cv, spells: [LH] });
     check("vt-9 Lay on Hands at an undead foe takes the save from its variant (its base item has none) and counts as damaging", ql.ok && ql.steps[0].mode === "save" && ql.steps[0].save === "fortitude" && ql.steps[0].basic && ql.steps[0].damaging, JSON.stringify(ql)); }
