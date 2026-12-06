@@ -35,7 +35,9 @@ export function drawChip() {
   if (el && el.dataset.sig === sig && el.contains(document.activeElement) && document.activeElement?.tagName === "INPUT") { el.dataset.later = "1"; return; }
   if (!document.getElementById(`${EL}-style`)) document.head.insertAdjacentHTML("beforeend", `<style id="${EL}-style">${STYLE}</style>`);
   const fresh = !el;
-  if (!el) { el = document.createElement("div"); el.id = EL; document.body.append(el); wire(el); }
+  if (!el) { el = document.createElement("div"); el.id = EL; document.body.append(el); wire(el);
+    const again = () => { const e = document.getElementById(EL), v = game.settings.get(ID, SETTING) ?? {}; if (e && !("left" in v) && !e.classList.contains("leb-drag")) place(e, startPlace(e)); };
+    setTimeout(again, 2000); setTimeout(again, 6000); }   /* the effects panel may come later than the chip on a page load (0.52.0 live test) */
   el.innerHTML = list.map(x => { const cls = x.delaying ? "leb-off" : x.used ? "leb-used" : "", state = x.delaying ? "no reaction while Delaying" : x.used ? "reaction used" : "reaction ready";
     const tip = x.delaying ? "A Delaying character can't use reactions until it is back in the initiative order." : x.used ? `Used${x.used.reaction ? `: ${x.used.reaction}` : ""}. Click to undo. It comes back when your turn begins.` : "Click when you use your reaction. It comes back when your turn begins.";
     /* Ready (0.35.0, sample 4): the trigger in one line (may be blank) and Now!; once Now! stopped a monster's turn, Done lets it go on */
@@ -44,7 +46,10 @@ export function drawChip() {
     return `<button type="button" class="${cls}" data-combat="${esc(x.combat)}" data-token="${esc(x.id)}" data-used="${x.used ? 1 : 0}" ${x.delaying ? "data-off=1" : ""} title="${esc(tip)}"><i class="fa-solid ${x.used || x.delaying ? "fa-ban" : "fa-bolt"}"></i><span>${list.length > 1 ? `${esc(x.name)}: ` : ""}<span class="leb-chip-s">${state}</span></span></button>${rd}`; }).join("");
   delete el.dataset.later; el.dataset.sig = sig;
   /* a redraw keeps the chip where it is (a fight update in the middle of a drag must not send it back: review 15) */
-  place(el, fresh ? { ...startPlace(el), ...(game.settings.get(ID, SETTING) ?? {}) } : { left: el.offsetLeft, top: el.offsetTop });
+  /* 0.52.0 live test: a chip drawn as the page loads comes before PF2e lays out its effects panel, so a chip the player never moved is placed
+     again at each redraw (not while it is being dragged) until the panel is there */
+  const saved = game.settings.get(ID, SETTING) ?? {}, kept = Number.isFinite(Number(saved.left)) && "left" in saved;
+  place(el, fresh ? { ...startPlace(el), ...saved } : !kept && !el.classList.contains("leb-drag") ? startPlace(el) : { left: el.offsetLeft, top: el.offsetTop });
 }
 /* a press that doesn't travel is a click on the row under it; one that does moves the chip, and where it is let go is remembered */
 function wire(el) {
