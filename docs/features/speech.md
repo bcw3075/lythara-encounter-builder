@@ -64,6 +64,7 @@ Settled by Angel for the box, hers to change (told in the release note):
 - **0.30.0:** `passTurn` and `passAfter` also pass the turn of an animal whose handler's command failed (`why` "command"; `command-animal.md`); a yield's own passing is unchanged.
 - **0.33.1:** a yield from her box cut off after its token mark is resumed by the round and with 30 s of leeway between the two pages' clocks.
 - **0.51.0:** her Yield brings the monster out of hiding with Visioner's automatic visibility on too (`showYielder`): its hiding overrides go and Visioner reads each pair afresh, as `comeOut` does (stealth.md); before, it only said Visioner decides, and the monster stayed hidden.
+- **Since 0.54.0 (code review EB-36):** `passAfter` (a yield passes the turn by itself) never passes a turn the GM took with Play it myself while the yield step ran.
 
 ## Checks
 - (sy-1) {unit} The rules: a say step cleaned, who may speak and yield and why not, the packet's block, the language, who understands, the line as stored, for a player who understands, for the GM and for a hidden speaker, an order's line for a player, what ends a yield, the log's words, the `say` step through the plan check (each refusal, a yield without words, a yielded monster's plan), the order to yield, the packet's schema and the yielded mark, the side's tally, the History's line, the prompt.

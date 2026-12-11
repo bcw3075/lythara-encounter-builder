@@ -1363,6 +1363,7 @@ function deepWater(scene, model) {
 /** Hand a plan in. Any GM may call this; the runner checks it. meta says who made it ({ by: "chat" | "api" | "gm", model, generation, usage }); a plan
     from an older chat's generation is ignored. The plan is stored as it came and cleaned by the runner, so tries are counted in one place. */
 export async function submitPlan(combat, requestId, plan, meta = {}) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");   /* EBS-6 (0.54.0); the bridge and the API worker hand plans in from a GM page */
   if (requestId === LOOK_ID) return submitLook(combat, plan, meta);   /* the fight-start look (0.33.0) */
   const r = request(combat, requestId); if (!r) throw new Error("No such request.");
   /* a choice in the middle of an action (0.27.0): { choice, reason } where a plan would go; it is no plan and uses up no try */
@@ -3819,10 +3820,12 @@ export function saveTurn(combatant, options, userId) {
   combatant.parent?.update({ turn: keep }, { diff: false, turnEvents: false, [ID]: { keptTurn: true } }).catch(e => console.error(`${ID} | keeping the turn`, e));
 }
 export const busy = () => starting.size > 0 || judging.size > 0 || running.size > 0 || game.combats.filter(c => c.started).some(c => requestBusy(currentRequest(c)));
-export const hold = (combat, id) => save(combat, id, { hold: true });
+/* EBS-6 (0.54.0): GM only, and only for a request that is there and still open; a player's console call gets the module's words, not a permission error */
+const openRequest = (combat, id) => { if (!game.user.isGM) throw new Error("Only a GM can do this."); const r = request(combat, id); if (!r) throw new Error("No such turn."); return r; };
+export const hold = async (combat, id) => { const r = openRequest(combat, id); return ["done", "manual", "fled"].includes(r.state) ? undefined : save(combat, id, { hold: true }); };
 /* `tookAt` (0.33.1, found live): a run that read the turn just before her press would write it back to "running"; no run writes this stamp, so a
    run that finds it changed since it read the turn stops before its next step */
-export const playMyself = (combat, id) => save(combat, id, { state: "manual", tookAt: clock() });
+export const playMyself = async (combat, id) => { const r = openRequest(combat, id); return ["done", "fled"].includes(r.state) ? undefined : save(combat, id, { state: "manual", tookAt: clock() }); };
 /* ---------- the Change button (Rhea, 2026-11-09: "Note and step edits") ---------- */
 /** Who a GM's note can name, for noteForThinker: every token on the scene by its token and actor names (and, for a character, each long word of
     them: a first name or a surname alone), with its label when the monster perceives it or knows it as an ally and its own label for itself; every
