@@ -4,7 +4,8 @@
 import { ID } from "../builder.mjs";
 
 const SETTING = "turnDing", SOUND = "sounds/notify.wav";
-const heard = new Set();
+/* the creature last up on this page, by fight (0.53.0): a write that keeps the same creature up plays nothing again */
+const lastUp = new Map();
 export function registerDing() {
   game.settings.register(ID, SETTING, { name: "Turn sound", hint: "Play a sound when your character's turn begins, and a softer one when it is next (this browser only).", scope: "client", config: true, type: Boolean, default: true });
 }
@@ -26,8 +27,9 @@ export function onTurnDing(combat, change) {
     /* mine: the player is named as its owner (not the world's default ownership) and it isn't another player's own character (review) */
     const own = c => (c.actor?.ownership?.[me] ?? c.token?.baseActor?.ownership?.[me]) === CONST.DOCUMENT_OWNERSHIP_LEVELS.OWNER && !game.users.some(u => u.id !== me && !u.isGM && u.character && u.character.id === (c.token?.baseActor?.id ?? c.actorId));
     const order = combat.turns.map(c => ({ id: c.id, name: c.name, mine: own(c), out: skip && !!c.isDefeated }));
+    /* 0.53.0 (EB-35): once per creature up, never by `combat.turn`, which moves in mid-turn when initiative changes; a Delay's second turn (another creature up between) dings again (review 9) */
+    const up = `${combat.round}|${combat.combatant?.id ?? combat.turn}`; if (lastUp.get(combat.id) === up) return; lastUp.set(combat.id, up); if (lastUp.size > 50) lastUp.clear();
     const d = dingFor(order, combat.turn); if (!d) return;
-    const key = `${combat.id}|${combat.round}|${combat.turn}`; if (heard.has(key)) return; heard.add(key); if (heard.size > 200) heard.clear();
     const who = order.find(x => x.id === (d.now ?? d.next))?.name ?? "your character";
     foundry.audio.AudioHelper.play({ src: SOUND, volume: d.now ? 0.8 : 0.35, autoplay: true, loop: false }, false)?.catch?.(() => {});
     ui.notifications.info(d.now ? `It's ${who}'s turn.` : `${who} is up next.`);

@@ -133,9 +133,12 @@ Hooks.on("renderChatMessageHTML", (message, html) => { onRenderMessage(message, 
 Hooks.on("pauseGame", () => { redrawTurns(); });   /* the card says when Auto is waiting on the pause */
 Hooks.on("updateCombat", (combat, change, options) => { if (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change) redrawHistory(); if (turnsApp?.rendered && (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change)) renderTurns(); onCombatUpdate(combat, change, options); });
 /* a turn handed on with no `updateCombat` (the current combatant deleted, 0.24.0): `combatTurnChange` on the pages core tells, `deleteCombatant` on every page */
-Hooks.on("combatTurnChange", combat => { onTurnHandedOn(combat); onPartyTurn(combat); });   /* the party record (0.45.0, F-9) */
+Hooks.on("combatTurnChange", (combat, prior, current) => { onTurnHandedOn(combat);
+  /* 0.53.0 (review 1): core fires this on Previous turn too, before updateCombat: a step back ends no party member's turn */
+  const back = (current?.round ?? 0) < (prior?.round ?? 0) || ((current?.round ?? 0) === (prior?.round ?? 0) && (current?.turn ?? 0) < (prior?.turn ?? 0));
+  onPartyTurn(combat, back ? { direction: -1 } : {}); });   /* the party record (0.45.0, F-9) */
 /* the first turn (combatStart's round 1) and any turn change combatTurnChange misses: the record's own guard skips the same change heard twice */
-Hooks.on("updateCombat", (combat, change) => { if ("turn" in change || "round" in change) onPartyTurn(combat); });
+Hooks.on("updateCombat", (combat, change, options) => { if ("turn" in change || "round" in change) onPartyTurn(combat, options); });
 Hooks.on("deleteCombatant", combatant => { onTurnHandedOn(combatant.parent); });
 /* B-6 (0.31.0): a creature that joins a fight already begun gets its side books at once (the runner's `checkSides`), so a first change of side
    is kept as a change and not as the side it started on */

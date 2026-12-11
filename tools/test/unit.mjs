@@ -19,7 +19,7 @@ import * as Bd from "../../scripts/bands.mjs";
 import { historyHTML, historyOf, journalHTML, stepResult } from "../../scripts/history.mjs";
 import { plainFeet, cutShort, diagonalsIn, distanceBetween, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, headingOf, heightCost, heightWhenCut, routeWords, swimDistance, swimWorld, waterKinds, waterUnder } from "../../scripts/move.mjs";
 import { SWIM_DC, movedOn, shouldFall, shouldSink } from "../../scripts/turn.mjs";
-import { SETTLE, handedOn, settleFrom, settleWait } from "../../scripts/turn.mjs";
+import { SETTLE, handedOn, settleFrom, settleWait, turnShift, cardBoxes, waitCard } from "../../scripts/turn.mjs";
 import { CLIMB_DC, climbResult, nextClimb } from "../../scripts/turn.mjs";
 import { endsCover as endsCover2 } from "../../scripts/turn.mjs";
 import { stepLabels, untouched } from "../../scripts/turn.mjs";
@@ -241,6 +241,36 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("handed on: the next creature after the current one was deleted", handedOn(true, "a", "b") === true);
   check("handed on: the same creature still up, an ordinary turn change already noted, nobody up", handedOn(true, "a", "a") === false && handedOn(true, "b", "b") === false && handedOn(true, "a", null) === false && handedOn(false, null, null) === false);
   check("handed on: a fight this page has handled no turn of yet", handedOn(false, null, "a") === true);
+  /* 0.53.0 (code review EB-1, EB-35): only a turn that really ended runs the turn-end chain */
+  check("turn shift: next turn is a turn that ended", turnShift({ cid: "a", round: 1 }, { cid: "b", round: 1 }, 1) === "forward");
+  check("turn shift: next round is a turn that ended", turnShift({ cid: "z", round: 1 }, { cid: "a", round: 2 }) === "forward");
+  check("turn shift: back one turn changes nothing (Previous turn, direction -1)", turnShift({ cid: "b", round: 1 }, { cid: "a", round: 1 }, -1) === "back");
+  check("turn shift: back a round with no direction given", turnShift({ cid: "a", round: 2 }, { cid: "z", round: 1 }) === "back");
+  check("turn shift: the module's write that keeps the turn in place (same creature, same round, index shifted)", turnShift({ cid: "b", round: 1 }, { cid: "b", round: 1 }) === "same");
+  check("turn shift: back one turn on a page that handled no turn yet", turnShift(null, { cid: "a", round: 1 }, -1) === "back");
+  check("turn shift: a Delay's second turn in the round is a real turn change", turnShift({ cid: "c", round: 2 }, { cid: "a", round: 2 }) === "forward");
+  check("turn shift: one creature alone, next round", turnShift({ cid: "a", round: 1 }, { cid: "a", round: 2 }) === "forward");
+  check("turn shift: the first turn of a fight", turnShift(null, { cid: "a", round: 1 }) === "forward");
+  /* 0.53.0 (EB-33): two runs interleaved, a reaction's Strike inside a turn's Strike at its hit gate; each card reaches its own run */
+  {
+    const bx = cardBoxes(), turn = bx.open("m1"), gate = waitCard(turn, "attack-roll", 1000);
+    bx.of("m1").waiters.get("attack-roll")({ id: "turn-attack" }, "attack-roll");
+    const rx = bx.open("m2"), rxCard = waitCard(rx, "damage-roll", 1000);
+    bx.of("m2").waiters.get("damage-roll")({ id: "rx-damage" }, "damage-roll"); bx.close(rx);
+    const dmg = waitCard(turn, "damage-roll", 1000);   /* threw "reading 'waiters'" when the reaction's finally had emptied the one box */
+    bx.of("m1").waiters.get("damage-roll")({ id: "turn-damage" }, "damage-roll"); bx.close(turn);
+    const got = await Promise.all([gate, rxCard, dmg]).catch(e => e);
+    check("card boxes: a reaction's Strike inside a turn's step leaves the turn's box in place", Array.isArray(got) && got.map(m => m.id).join() === "turn-attack,rx-damage,turn-damage" && bx.size() === 0);
+    const b1 = bx.open("a"), b2 = bx.open("b"); bx.close(b1);
+    check("card boxes: closing a box that isn't the newest takes only that one", bx.of("a") === null && bx.of("b") === b2 && bx.last() === b2);
+    bx.close(b2);
+    const late = await waitCard(bx.open("c"), ["spell-attack-roll", "attack-roll"], 30).catch(e => e.message);
+    check("card boxes: a wait for several types times out with its own words", late === "No spell-attack-roll or attack-roll card came.");
+    const box = bx.open("d"), w = waitCard(box, ["attack-roll"], 1000); box.waiters.get("*")({ id: "x" }, "damage-roll");
+    check("card boxes: a wait for several types ignores a card of another type", box.waiters.has("*"));
+    box.waiters.get("*")({ id: "y" }, "attack-roll"); check("card boxes: then takes the right one", (await w).id === "y" && !box.waiters.has("*"));
+  }
+  check("turn shift: nobody up", turnShift({ cid: "a", round: 1 }, { cid: null, round: 1 }) === "forward");
   check("settle: nothing changed, the minimum", settleWait({ since: 1000, now: 1000 }) === 400 && settleWait({ since: 1000, now: 1250 }) === 150 && settleWait({ since: 1000, now: 1400 }) === 0);
   check("settle: a change long before the turn doesn't count", settleWait({ since: 1000, lastChange: 200, now: 1400 }) === 0);
   check("settle: quiet counts from the last change", settleWait({ since: 1000, lastChange: 1270, now: 1400 }) === 170 && settleWait({ since: 1000, lastChange: 1270, now: 1569 }) === 1 && settleWait({ since: 1000, lastChange: 1270, now: 1570 }) === 0);

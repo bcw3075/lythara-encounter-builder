@@ -1513,6 +1513,40 @@ export const SETTLE = { min: 400, quiet: 300, max: 3000 };
 /** A turn that passed with no `updateCombat` carrying `turn` (the current combatant was deleted, 0.24.0): true when someone is up and it isn't the
     combatant whose turn the runner last handled (`known` false: this page has handled none in that fight yet). */
 export function handedOn(known, last, now) { return now != null && (!known || last !== now); }
+/** The card boxes a run waits on (0.53.0, code review EB-33): one box per run, never one for the whole page. `open(tokenId, extra)` makes a run's box,
+    `close(box)` takes only that one away, `of(tokenId)` is the newest open box of a speaker (where its card goes), `last()` the newest of all. */
+export function cardBoxes() {
+  const list = [];
+  return { open: (tokenId, extra = {}) => { const b = { tokenId, waiters: new Map(), ...extra }; list.push(b); return b; },
+    close: b => { const k = list.lastIndexOf(b); if (k >= 0) list.splice(k, 1); },
+    of: tokenId => { for (let k = list.length - 1; k >= 0; k--) if (list[k].tokenId === tokenId) return list[k]; return null; },
+    last: () => list.at(-1) ?? null, size: () => list.length };
+}
+/** Wait in one run's box for a card of a type (a string), or the first of several types (an array: a spell attack's type isn't pinned down). A waiter's
+    timer removes only its own waiter: a stage that ended early (no roll) mustn't take the next stage's (0.9.0 review). A box's waiter is called as
+    `(message, type)`. */
+export function waitCard(box, types, ms) {
+  const any = Array.isArray(types), slot = any ? "*" : types; let own;
+  const p = new Promise((res, rej) => {
+    const t = setTimeout(() => { if (box?.waiters.get(slot) === own) box.waiters.delete(slot); rej(new Error(`No ${any ? types.join(" or ") : types} card came.`)); }, ms);
+    own = (m, type) => { if (any && !types.includes(type)) return; clearTimeout(t); if (box.waiters.get(slot) === own) box.waiters.delete(slot); res(m); };
+    if (!box) { clearTimeout(t); rej(new Error(`No ${any ? types.join(" or ") : types} card came: nothing was waiting for it.`)); return; }
+    box.waiters.set(slot, own);
+  });
+  p.catch(() => {}); return p;
+}
+/** What a fight update carrying `turn` or `round` did to the turn (0.53.0, code review EB-1 and EB-35): "same" when the creature up is the one whose
+    turn the runner last handled, in the same round (a write that keeps the turn in place after an initiative change, a hand edit of initiative;
+    the module's own such write is marked and always "same", and the runner seeds the turn up when its page loads); "back" when the GM stepped the tracker backwards (Previous turn or
+    Previous round: core passes `direction: -1`, or the round went down); "forward" otherwise, a turn that really ended. Only "forward" runs what
+    happens when a turn ends. last: { cid, round } the runner last handled, or null; now: { cid, round }; direction: the update's
+    `options.direction`. (Combat#previous is not used: a write with no turn events leaves it on the turn before, review of 0.53.0.) */
+export function turnShift(last, now, direction = 0) {
+  if (now?.cid == null) return "forward";
+  if (last && last.cid === now.cid && last.round === now.round) return "same";
+  if (direction === -1 || (last && Number.isFinite(last.round) && Number.isFinite(now.round) && now.round < last.round)) return "back";
+  return "forward";
+}
 /** How many ms the runner still waits before it reads the monster. since: when the turn change arrived; lastChange: the last change to a creature
     (null: none seen); now: the same clock; begun: PF2e's turn start has reached this page (the combatant's `roundOfLastTurn` flag is this round's,
     which PF2e writes at every turn start): until it has, quiet means nothing, because a far-off GM page's work may not have started arriving

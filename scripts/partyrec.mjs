@@ -75,11 +75,12 @@ function offTurns(combat, cards, round, at, prefix) {
 /** combatTurnChange and updateCombat (turn or round) on the runner (main.mjs): a turn ended and another began. One at a time, so each reads what
     the last wrote; the same change heard twice is skipped. */
 let queue = Promise.resolve();
-export const onPartyTurn = combat => { queue = queue.then(() => partyTurn(combat)).catch(e => console.warn(`${ID} | party record`, e)); return queue; };
+export const onPartyTurn = (combat, options = {}) => { if (options?.direction === -1) return queue;   /* 0.53.0 (EB-1): Previous turn ends no turn: the open record stays with the turn it belongs to */
+  queue = queue.then(() => partyTurn(combat)).catch(e => console.warn(`${ID} | party record`, e)); return queue; };
 async function partyTurn(combat) {
   if (!isRunner() || !combat?.started || !game.combats.has(combat.id)) return;
   const log = combat.getFlag(ID, "partyLog") ?? {}, now = Date.now(), change = {}, cur = combat.combatant;
-  if (log.open && log.open.combatantId === (cur?.id ?? null) && log.open.round === combat.round && now - (log.open.at ?? 0) < 2500) return;
+  if (log.open && log.open.combatantId === (cur?.id ?? null) && log.open.round === combat.round) return;   /* 0.53.0 (EB-35): the same creature still up in the same round is the same turn, however late the write (a turn kept in place after an initiative change); a Delay's second turn comes after another creature's */
   /* the turn that ended: its party member's own turn, and what any other party member did during it (each card belongs to the turn it came in) */
   const open = log.open ?? null, cards = takeHeard(combat);
   if (open?.tokenId) { const ids = cards.get(open.tokenId) ?? []; cards.delete(open.tokenId);
