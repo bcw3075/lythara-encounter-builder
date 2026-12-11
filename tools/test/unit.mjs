@@ -2904,7 +2904,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
 {
   const Tk = await import("../../scripts/turn.mjs"), man = { state: "manual", tookAt: 5 };
   check("0.54.0 (EB-7, EB-36): Play it myself is final: a step's ending keeps its note but not its state, hold or go",
-    JSON.stringify(Tk.keepManual(man, { state: "stopped", hold: false, go: false, note: "x" })) === JSON.stringify({ note: "x" })
+    JSON.stringify(Tk.keepManual(man, { state: "stopped", hold: false, go: false, note: "x", delayed: true, steps: null })) === JSON.stringify({ note: "x" })
     && Tk.keepManual(man, { state: "held", hold: false }) === null && Tk.keepManual(man, { state: "manual", tookAt: 6 }).tookAt === 6
     && Tk.keepManual({ state: "running" }, { state: "done" }).state === "done" && Tk.keepManual(undefined, { state: "ready" }).state === "ready" && Tk.keepManual(man, { note: "y" }).note === "y");
   check("0.54.0 (u-191): an immunity to death or fear effects meets the trait death or fear; mental meets mental; fire meets the fire trait (both a trait and a damage type); nothing else matches",
@@ -2912,12 +2912,12 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
     && Tk.immuneHit(["mental"], ["mental"]) === "mental" && Tk.immuneHit(["fire"], ["fire"]) === "fire" && Tk.immuneHit(["fire", "poison"], ["cold"]) === null && Tk.immuneHit(undefined, ["fire"]) === null);
   const rq = { a: man, b: { state: "ready" } };
   check("0.54.0 (EB-7): a refusal or nudge written as saveTurns keys leaves a manual request's state alone, and another request's",
-    JSON.stringify(Tk.keepManualTurns(rq, { "requests.a.state": "requested", "requests.a.verdict": "v", "requests.b.state": "done", "requests.a.go": false, "x": 1 })) === JSON.stringify({ "requests.a.verdict": "v", "requests.b.state": "done", x: 1 })
+    JSON.stringify(Tk.keepManualTurns(rq, { "requests.a.state": "requested", "requests.a.verdict": "v", "requests.a.steps": null, "requests.a.note": "n", "requests.b.state": "done", "requests.a.go": false, "x": 1 })) === JSON.stringify({ "requests.a.note": "n", "requests.b.state": "done", x: 1 })
     && "requests.a.go" in Tk.keepManualTurns(rq, { "requests.a.go": false }) && Tk.keepManualTurns(rq, { "requests.a.state": "manual" })["requests.a.state"] === "manual");
   const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8");
   check("0.54.0 (EB-2, EB-8, EB-37): each fight is caught up in its own try; withPackets lets the packet hold go when its work ends; a save resumes with resume: true",
     /for \(const combat of game\.combats\.filter\(c => c\.started\)\) try \{ await catchUp\(combat\); \} catch/.test(f) && /finally \{ releasePackets\(\); \}/.test(f) && !/setTimeout\(\(\) => \{ packetsBuilding/.test(f)
-    && (f.match(/doIt\(combat, [a-zA-Z.]+, \{ resume: true \}\)/g) ?? []).length === 3);
+    && (f.match(/doIt\(combat, [a-zA-Z.]+, \{ resume: true \}\)/g) ?? []).length === 4);
 }
 {
   const Po = await import("../../scripts/pointout.mjs"), Br = await import("../../scripts/brain.mjs"), Lk = await import("../../scripts/look.mjs"), Bf = await import("../../scripts/brief.mjs");
@@ -2929,9 +2929,12 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   check("0.54.0 (EB-12): a fenced choice or look is read as one, as a fenced plan is", Br.isChoice(fenced) && Br.cleanChoice(fenced).choice === "repent" && !Br.isChoice("no json")
     && Lk.isLook("Here: ```json\n{ \"look\": [], \"fits\": [] }\n```") && Br.cleanChoice("nope").ok === false);
   let thrown = null; for (const x of [null, [], { creatures: [null] }, { treasure: [null] }, { notes: [null] }, { bands: [null] }, { bands: [null, 5], creatures: [null, { uuid: "a", name: "A", band: "x" }] }]) { try { Bf.cleanBrief(x); } catch (e) { thrown = e.message; } }
+  check("0.54.0 (review of EB-13): a band's leader counted with a dropped row still names the same creature; one naming the dropped row goes",
+    JSON.stringify(Bf.cleanBrief({ creatures: [null, { uuid: "a", name: "A", count: 2, band: "x" }, { uuid: "b", name: "B", band: "x" }], bands: [{ name: "x", leader: { row: 2, n: 0 } }] }).bands[0].leader) === JSON.stringify({ row: 1, n: 0, by: "gm" })
+    && Bf.cleanBrief({ creatures: [null, { uuid: "a", name: "A", band: "x" }], bands: [{ name: "x", leader: { row: 0, n: 0 } }] }).bands[0].leader?.row !== 0);
   check("0.54.0 (EB-13): cleanBrief never throws on a missing brief or null rows", thrown === null && Bf.cleanBrief({ bands: [null], creatures: [null, { uuid: "a", name: "A", band: "x" }] }).creatures[0].band === "x");
   const f = fs.readFileSync(path.resolve(HERE, "../../scripts/flank.mjs"), "utf8"), bl = fs.readFileSync(path.resolve(HERE, "../../scripts/builder.mjs"), "utf8");
   check("0.54.0 (EB-10, EB-14): the flank helper offers a Step only at 5 ft; entry squares are kept on the map and nothing placed is refused in words",
-    /s\?\.ok && \(s\.cost \?\? 5\) <= 5\) return \{ by: "step"/.test(f) && /\.map\(onMap\)/.test(bl) && /if \(!plan\.placed\.length\) throw new Error\(`Nothing could be placed/.test(bl));
+    /s\?\.ok && \(s\.cost \?\? 5\) <= 5\) return \{ by: "step"/.test(f) && /\.map\(onMap\)/.test(bl) && /if \(!plan\.placed\.length\) throw new Error\("Nothing could be placed/.test(bl) && /if \(!plan\.placed\.length\) warnings\.unshift/.test(bl));
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

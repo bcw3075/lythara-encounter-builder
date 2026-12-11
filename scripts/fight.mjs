@@ -616,6 +616,9 @@ async function buildPacket(combat, tok, turn = {}) {
      caller (review 2: two creatures could be given the same label) */
   /* 0.54.0 (EB-8): held until the caller's save (`withPackets` lets it go when its work ends), not by a timer; a long backstop only */
   await bookQueue; const release = holdPacket();
+  try { return { release, ...(await packetBody(combat, tok, turn)) }; } catch (e) { release(); throw e; }   /* review 6: a throw lets it go at once */
+}
+async function packetBody(combat, tok, turn) {
   const scene = sceneOf(combat), t = turns(combat), memory = t.memory?.[tok.id] ?? {}, others = sense(combat, tok, memory), allies = knownAllies(scene, tok);   /* a GM-hidden or escaped ally isn't there for the thinker; a burrowed one is (it knows where its own are) */
   const known = others.filter(o => canTarget(o.state) || (o.state === "undetected" && memory[o.id])), labels = { ...(t.labels ?? {}) };
   const fresh = { ...assignLabels(labels, known.map(o => o.id), "E"), ...assignLabels(labels, [tok.id, ...allies.map(a => a.id)], "M") }; Object.assign(labels, fresh);
@@ -684,7 +687,7 @@ async function buildPacket(combat, tok, turn = {}) {
   const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightUp(x) ? { height: heightUp(x) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightUp(o.token), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, gear: gearOf(o.token.actor), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
-  return { release, packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
+  return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
     (its size, how far its weapon reaches, whether it is up and able to fight), a foe's reaction only once this monster has seen it used (a
@@ -966,7 +969,7 @@ function act(combat) {
     if (cc?.angel && cc.used?.round === combat.round && !Object.values(turns(combat).requests ?? {}).some(x => !x.reaction && x.combatantId === combat.combatant.id && x.round === combat.round && !x.delayed && !x.passed)) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }
   const r = currentRequest(combat); if (!r) return;
   if (r.state === "submitted") judge(combat, r.id).catch(e => console.error(`${ID} | plan`, e));
-  else if (r.state === "saves" && Object.values(r.rollFor ?? {}).some(Boolean)) doIt(combat, r.id).catch(e => console.error(`${ID} | turn`, e));   /* Roll it for them */
+  else if (r.state === "saves" && Object.values(r.rollFor ?? {}).some(Boolean)) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));   /* Roll it for them */
   else if ((r.ask || r.edit) && CHANGEABLE.includes(r.state)) runChange(combat, r.id).catch(e => console.error(`${ID} | change`, e));   /* the Change button (0.19.0), before a press */
   else if (r.nbEdit && !r.go && CHANGEABLE.includes(r.state)) runRemember(combat, r.id).catch(e => console.error(`${ID} | notebook`, e));   /* her notebook edit (0.25.0): the rest is thought through again */
   else if (r.go && RESUMABLE.includes(r.state)) doIt(combat, r.id).catch(e => console.error(`${ID} | turn`, e));
@@ -1023,7 +1026,7 @@ async function catchUp(combat) {
     noteCarried(combat);
     if (!turnOf.has(combat.id)) turnOf.set(combat.id, combat.combatant?.id ?? null);   /* this page's first look: the turn it finds is the one it handles below */
     await onTurnChange(combat); act(combat);
-    if (r?.state === "saves") doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));   /* a save rolled while this page was away */
+    if (r?.state === "saves" && (!r.hold || saveArrived(combat, r))) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));   /* a save rolled while this page was away */
   }
 }
 /** Live values for the legality check. Reach, distance and moves need the canvas on the fight scene. used: what this request's finished steps took. Names
@@ -3488,7 +3491,13 @@ async function runTurn(combat, requestId) {
       /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
       { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       /* 0.54.0 (EB-38): the look needs the fight's map on this page; another scene there is opened again, never read as "nothing changed" */
-      if (!tok.object && !(await ensureScene(combat) && tok.object)) return save(combat, requestId, { state: "stopped", pos: i, note: tokGone() ? TOKEN_GONE : `${cantOpen().replace(/ Play this turn yourself\.$/, "")} before step ${i + 1}, so ${tok.name} couldn't look again. Press Do it to try again, or play the rest yourself.` });
+      if (!tok.object) {
+        if (!(await ensureScene(combat) && tok.object)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, tokGone() ? TOKEN_GONE : `${game.user.name} couldn't open the fight map before step ${i + 1}, so ${tok.name} couldn't look again. Press Do it to try again, or play the rest yourself.`) });
+        /* review 5: the map took a while to open: a press or a turn change meanwhile wins, as at the top of the loop */
+        const w = request(combat, requestId); if (!w || w.state === "manual" || (w.tookAt ?? null) !== took) return;
+        if (w.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
+        if (turnMovedOn(combat, w)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
+      }
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { console.error(`${ID} | look again`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
       if (look.gm) { await save(combat, requestId, { nbEdit: null }); return rethinkGm(combat, requestId, i, tok); }
       if (look.changes.length) return replan(combat, { ...request(combat, requestId), id: requestId }, i, look.changes, tok);   /* 0.54.0 (EB-4): a fresh copy, so a note added since `now` (the hiding words above) isn't lost */

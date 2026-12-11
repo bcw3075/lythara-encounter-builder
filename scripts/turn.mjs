@@ -1470,9 +1470,6 @@ export function finishedOf(requests = {}, round, combatantId) {
   const last = Object.entries(requests).map(([id, r]) => ({ id, ...r })).filter(r => !r.reaction && r.round === round && r.combatantId === combatantId).at(-1) ?? null;
   return last?.state === "done" && !last.delayed ? last : null;
 }
-/** 0.54.0 (EB-7, EB-36): Play it myself is final. A write that would move a "manual" request to any other state (a step ending, a plan handed in,
-    a refusal, a map that wouldn't open) keeps everything else it says and leaves the state alone. `stored`: the request as this page holds it;
-    `change`: the write (keys as `save` takes them). Returns the write to make, or null when nothing is left of it. */
 /** Which of a creature's immunities (PF2e's types: "mental", "fire", "death-effects", ...) one of a spell's traits meets, or null. An immunity to "X
     effects" meets the trait X (0.54.0, u-191: "death-effects" never met the trait "death"). One that is also a damage type (fire, electricity) meets
     the trait too: by the rule an immunity that is both covers the trait's effects as well as the damage (Immunity, Player Core). */
@@ -1480,15 +1477,21 @@ export function immuneHit(immunities = [], traits = []) {
   const has = new Set(traits ?? []);
   return (immunities ?? []).find(x => has.has(x) || has.has(String(x).replace(/-effects$/, ""))) ?? null;
 }
+/** 0.54.0 (EB-7, EB-36): Play it myself is final. A write that would move a "manual" request to any other state (a step ending, a plan handed in,
+    a refusal, a map that wouldn't open) keeps only what records what happened (`MANUAL_KEEPS`: its note, its log, how far it got) and drops the
+    rest: the state, and what goes with a state (a cleared plan, a delay, a pass). `stored`: the request as this page holds it; `change`: the
+    write (keys as `save` takes them). Returns the write to make, or null when nothing is left of it. */
+export const MANUAL_KEEPS = ["note", "log", "pos", "coverSettled", "since"];
 export function keepManual(stored, change) {
   if (stored?.state !== "manual" || !change || !("state" in change) || change.state === "manual") return change;
-  const { state, go, hold, ...rest } = change;
+  const rest = Object.fromEntries(Object.entries(change).filter(([k]) => MANUAL_KEEPS.includes(k.split(".")[0])));
   return Object.keys(rest).length ? rest : null;
 }
-/** The same for a write in `saveTurns`'s form (`requests.<id>.state` keys): the state keys of a request that is "manual" are dropped. */
+/** The same for a write in `saveTurns`'s form (`requests.<id>.<key>` keys): for a "manual" request the write would move to another state, only
+    the `MANUAL_KEEPS` keys stay. Its events are left: an event is live only for a request that is "requested" (brain.mjs `live`). */
 export function keepManualTurns(requests, change) {
   const leaving = id => requests?.[id]?.state === "manual" && `requests.${id}.state` in (change ?? {}) && change[`requests.${id}.state`] !== "manual";
-  return Object.fromEntries(Object.entries(change ?? {}).filter(([k]) => { const m = /^requests\.([^.]+)\.(state|go|hold)$/.exec(k); return !(m && leaving(m[1])); }));
+  return Object.fromEntries(Object.entries(change ?? {}).filter(([k]) => { const m = /^requests\.([^.]+)\.([^.]+)/.exec(k); return !(m && leaving(m[1]) && !MANUAL_KEEPS.includes(m[2])); }));
 }
 /** Whether the GM has taken this turn herself with Play it myself: this turn's latest request (reactions aside) is "manual". `currentOf` never
     answers a manual request, so the Give orders box asks here (0.28.0 live test: the box never came up for a ticked leader). */

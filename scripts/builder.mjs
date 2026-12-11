@@ -146,8 +146,8 @@ export async function prepare(scene, rawBrief, { seed = null, except = null, roo
   const inRoom = chosen ? rooms.find(r => r.n === chosen.n) : null; if (chosen && !inRoom) { early.push(`This map has no room ${chosen.n} now, so they stand anywhere on it.`); chosen = null; }
   const plan = layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...plan.warnings];
   if (why) warnings.unshift(why);
-  /* 0.54.0 (EB-14): nothing placed is no encounter: no cache, ledger line or journal for it */
-  if (!plan.placed.length) throw new Error(`Nothing could be placed on this map. ${[...new Set(plan.warnings)].slice(0, 3).join(" ")}`.trim());
+  /* 0.54.0 (EB-14): nothing placed is no encounter: the Preview says so, and `place` refuses it (no cache, ledger line or journal) */
+  if (!plan.placed.length) warnings.unshift(chosen ? "Nothing fits in this room: pick another room or the whole map." : "Nothing could be placed on this map.");   /* review 1: the Preview stays open to pick another room */
   if (model.entry.source !== "tokens") warnings.push(model.entry.source === "read" ? `The party isn't on this map yet, so I took the ${model.entry.edge} edge as where they come in (their last heading).` : "The party isn't on this map, and the read has no heading, so I took the south edge as where they come in.");
   if (threat.claimNote) warnings.push(threat.claimNote);
   const carriers = brief.creatures.flatMap((c, g) => info.get(c.uuid).carries ? plan.placed.filter(p => p.group === g).map(p => p.key) : []);
@@ -194,6 +194,7 @@ async function importCreature(uuid, adjust, buildId, folder) {
 export async function place(prep) {
   gmOnly();
   const { scene, brief, info, plan, treasure, px, ox, oy, level, seed } = prep;
+  if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
   await canvasSettled(scene); await clear(scene, { quiet: true }); await clearPreview(scene);
   const buildId = foundry.utils.randomID(8), flag = { [ID]: { built: buildId } }, actorFolder = await folderFor("Actor");
   /* the build's id first (0.33.1, review): cut off half way, Clear still finds and removes what was made; the full record replaces it at the end */

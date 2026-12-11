@@ -11,6 +11,16 @@ const text = (v, max = MAX_TEXT) => String(v ?? "").trim().slice(0, max);
 const pick = (v, list, fallback) => list.includes(v) ? v : fallback;
 const whole = (v, lo, hi, fallback) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
 const rows = v => (Array.isArray(v) ? v : []).filter(x => x && typeof x === "object" && !Array.isArray(x));
+/** A band's row references as numbered in the brief handed in, moved to the rows kept (0.54.0, review of EB-13): a dropped row (not an object, or
+    no uuid and no name) moves the rows after it up, and a reference to a dropped row goes. Bands are returned as they came when nothing moved. */
+function rowsMoved(bands, raw) {
+  const list = Array.isArray(raw) ? raw : [], at = []; let n = 0;
+  list.forEach((c, i) => { at[i] = c && typeof c === "object" && !Array.isArray(c) && (text(c.uuid, 200) || text(c.name, 120)) ? n++ : null; });
+  if (!Array.isArray(bands) || at.every((v, i) => v === i)) return bands;
+  const ref = r => r && typeof r === "object" && Number.isInteger(r.row) ? (at[r.row] == null ? null : { ...r, row: at[r.row] }) : r;
+  return bands.map(x => !x || typeof x !== "object" || Array.isArray(x) ? x : { ...x, leader: ref(x.leader), second: ref(x.second),
+    ...(x.plan && typeof x.plan === "object" && Array.isArray(x.plan.jobs) ? { plan: { ...x.plan, jobs: x.plan.jobs.map(ref).filter(Boolean) } } : {}) });
+}
 const square = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [Math.floor(v[0]), Math.floor(v[1])] : null;
 
 /** A brief with every field present and in range. Text is kept as data; it is escaped wherever it is shown.
@@ -29,7 +39,7 @@ export function cleanBrief(b = {}) {
   })).filter(c => c.uuid || c.name);
   /* bands (0.26.0, monster minds 3a): each band's nature, leader and plan; rows are made to agree with them. A row handed in without a uuid or a name
      was dropped above, so the old `leader` mark is read from the rows that stayed. */
-  const kept = rows(b.creatures).filter(c => text(c.uuid, 200) || text(c.name, 120)), bands = briefBands(b.bands, kept, creatures);
+  const kept = rows(b.creatures).filter(c => text(c.uuid, 200) || text(c.name, 120)), bands = briefBands(rowsMoved(b.bands, b.creatures), kept, creatures);
   const coins = c => ({ gp: whole(c?.gp, 0, 1e7, 0), sp: whole(c?.sp, 0, 1e7, 0), cp: whole(c?.cp, 0, 1e7, 0) });
   const treasure = rows(b.treasure).map(t => ({ uuid: text(t.uuid, 200), name: text(t.name, 120), qty: whole(t.qty, 1, 999, 1), coins: t.coins ? coins(t.coins) : null, on: text(t.on, 40) || "carried" })).filter(t => t.uuid || t.name || t.coins);
   const notes = rows(b.notes).map(n => ({ title: text(n.title, 120) || "Note", text: text(n.text), at: square(n.at), anchor: text(n.anchor, 40), player: !!n.player })).filter(n => n.at || n.anchor);
