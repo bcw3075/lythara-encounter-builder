@@ -90,7 +90,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-1 (High): stepping the tracker back ends the acting caster's sustained spells
 
-- **Status:** open.
+- **Status:** fixed in 0.53.0 (2026-12-11): a step back is classed as "back" and ends nothing; checked live (a Sustain record and a spent reaction survived a real Previous turn). Record: `docs/changes/0.53.0.md`.
 - **Where:** `scripts/fight.mjs:487-494` (`endUnsustained`), called from the turn-change chain at `:865-867`.
 - **What is wrong:** the turn-change chain calls `endUnsustained` with `prev = { ...(combat.previous ?? {}) }` whatever way the turn moved. Its second loop ends every spell whose caster was `prev` and that wasn't sustained in `prev.round`: it deletes the areas, removes the `sustain` record and posts the public "didn't Sustain it this turn" card. When the GM presses Previous turn during a caster's turn, `combat.previous` is that caster, whose turn has not ended, so its sustained spells end. The neighbouring call at `:861` (`closeLeftWaiting`) does skip a backward step (`options?.direction !== -1`), and `turn.mjs:997` has `movedOn(prev, now)` for exactly this.
 - **Why it matters:** one mis-click on the tracker deletes a live area and its record and posts a public card; stepping forward again does not bring them back.
@@ -408,7 +408,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-33 (Medium): a reaction that runs inside a turn's step leaves `pending` empty, and the step's damage is rolled but never applied
 
-- **Status:** open. The error is proved; the two ways into it are traced; to check live.
+- **Status:** fixed in 0.53.0 (2026-12-11): each run opens its own card box and waits only on it (`cardBoxes`, `waitCard`), so a reaction inside a step no longer empties the step's. Unit-tested with an interleaved reaction; Strike regression passed live; a spell turn's save couldn't be run live (Toolbelt needs Angel as active GM).
 - **Where:** `scripts/fight.mjs:1702` (`let pending = null;`, one box for the whole file), `:1730` (`waitFor`), `:1775-1825` (`runStrike`), `:4340-4341` (`castReaction`), `:5278-5279` and `:5314` (`doReaction` into `runReaction` into `runStrike`).
 - **What is wrong:** `runStrike` sets `pending`, waits at the hit gate (`:1802`), then calls `waitFor("damage-roll")` (`:1806`), and its `finally` sets `pending = null` (`:1825`). `waitFor` starts with `const box = pending; ... box.waiters.set(type, own)`. If anything else ran a Strike while the first one stood at its gate, that other Strike's `finally` has already emptied the box, and the first one's `waitFor` throws `TypeError: Cannot read properties of null (reading 'waiters')`. Two ways in:
   1. A party member's spell reaction at the hit gate. `castReaction` takes its own id out of `running` while the cast card is open (`:4340-4341`). If the cast sets off a monster's Reactive Strike (a manipulate action within reach of an Auto monster), `doReaction` runs it through `runStrike`, whose `finally` empties `pending` under the turn.
@@ -420,7 +420,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-34 (Medium): a plan judged after the turn has moved on becomes "ready" for the old turn, and on Auto its first step runs on another creature's turn
 
-- **Status:** open.
+- **Status:** fixed in 0.53.0 (2026-12-11): a plan for a turn that has moved on is closed (`closeIfMovedOn`), answered "gone", and Auto's first step checks again; all three paths checked live.
 - **Where:** `scripts/fight.mjs:1377-1413` (`judgeNow`), `:1631` (`closeLeftWaiting`), `:3432` (`runTurn`).
 - **What is wrong:** `judgeNow` never tests `turnMovedOn`. `closeLeftWaiting` skips a request that is being judged (`judging.has(id)`), so the turn change does not close it. `runTurn` tests the turn only for steps after the first (`i > pos`). A plan that arrives while the tracker moves on is therefore judged, saved as "ready" for a turn that is over, and on Auto its first step is carried out during another creature's turn. Nothing on the current card shows it.
 - **Why it matters:** a monster acts out of turn, and the GM sees the result without a card that explains it.
@@ -429,7 +429,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-35 (Medium): the module's own write that keeps the turn in place runs the whole turn-change chain in the middle of a turn
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.53.0 (2026-12-11): the module's keep-turn write is marked and classed "same", and an initiative edit that keeps the creature up runs nothing; checked live (initiative typed in the tracker during a turn).
 - **Where:** `scripts/fight.mjs:3753-3756` (`saveTurn`), `:857-873` (`onCombatUpdate`, from `scripts/main.mjs:134`), `:5354-5366` (`turnReactions`), `:4087`, `:4093-4098` (`endOwnTurnFx`); `scripts/main.mjs:100` and `scripts/ui/ding.mjs:20-33`; `scripts/main.mjs:138` and `scripts/partyrec.mjs:79-91`.
 - **What is wrong:** when initiative changes in mid-turn, `saveTurn` writes `combat.update({ turn: keep }, { diff: false, turnEvents: false })` so the acting creature keeps its turn. `onCombatUpdate` treats every update that has `turn` in it as a turn change. So in the middle of the acting creature's turn it: deletes that creature's reaction effects that last for the turn or the step, ends its "by turn" effects and arms its "until the end of my turn" effects early; lapses the ready reaction offers; clears `reacted` and `rx`, which gives a monster its spent reaction back; and stamps the turn again. Two more handlers of the same update have the same blind spot: the turn ding's key is `combat.id|round|turn` (`ui/ding.mjs:30`), so "It's X's turn" plays again; and `partyTurn` closes a party member's open turn record and opens a second one for the same creature in the same round when the write comes more than 2.5 s into the turn (`partyrec.mjs:82`). The shared traps list says not to key anything on `combat.turn` within a turn.
 - **Trigger:** a monster drops a character to 0 HP and PF2e moves that character in the order; a Delay (`runDelay`, `:2223-2260`, uses `setMultipleInitiatives` and then writes the turn itself); or an initiative edited by hand on the runner's page.
