@@ -696,7 +696,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   const buff = !!sp.effect && !sp.damaging && !sp.save && !sp.attack && (area ? !!(area && (/\ball(y|ies)\b/i.test(sp.targetText ?? "") || /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) : !sp.area && (!sp.targets ? !t : (sp.targets ?? 0) === 1 && !!t?.ally));
   if (buff && t?.dead) return no(`${t.name ?? tLabel} is dead: ${sp.name} would do nothing.`);
   if (t?.dead && !area && !/\b(corpse|dead|remains)\b/i.test(sp.targetText ?? "")) return no(`${t.name ?? tLabel} is already dead or destroyed: ${sp.name} aimed at them would do nothing. Aim at a creature still in the fight.`);   /* 0.52.0 (the 2026-12-05 game review, finding 3) */
-  { const imm = t?.ally && !area ? (t.immune ?? []).find(x => traits.includes(x)) : null;   /* review 1: an area aimed at a friend is judged by what it catches */   /* 0.47.0 live test: a mindless friend is immune to a mental buff; 0.47.2 (2026-11-28 live recheck): and to a mental heal (Soothe on a mindless zombie healed it) */
+  { const imm = t?.ally && !area ? immuneHit(t.immune, traits) : null;   /* review 1: an area aimed at a friend is judged by what it catches */   /* 0.47.0 live test: a mindless friend is immune to a mental buff; 0.47.2 (2026-11-28 live recheck): and to a mental heal (Soothe on a mindless zombie healed it) */
     if (imm) return no(`${t.name ?? tLabel} is immune to ${imm} effects, so ${sp.name} would do nothing to them.`); }
   /* a basic save area that deals damage runs for real (Rhea, 2026-11-07): everyone in it saves and takes damage by their own degree */
   const mode = vMode ?? (vArea && area ? (ctx.saveRows || !vital.hurts ? "area" : "card") : one && sp.attack ? "attack" : one && sp.save && ctx.saveRows ? "save" : missiles ? "missiles" : buff ? "buff" : area && !sp.variants && !sp.attack && sp.save?.basic && sp.damaging && ctx.saveRows ? "area" : "card");
@@ -1469,6 +1469,26 @@ export function currentOf(requests = {}, round, combatantId) {
 export function finishedOf(requests = {}, round, combatantId) {
   const last = Object.entries(requests).map(([id, r]) => ({ id, ...r })).filter(r => !r.reaction && r.round === round && r.combatantId === combatantId).at(-1) ?? null;
   return last?.state === "done" && !last.delayed ? last : null;
+}
+/** 0.54.0 (EB-7, EB-36): Play it myself is final. A write that would move a "manual" request to any other state (a step ending, a plan handed in,
+    a refusal, a map that wouldn't open) keeps everything else it says and leaves the state alone. `stored`: the request as this page holds it;
+    `change`: the write (keys as `save` takes them). Returns the write to make, or null when nothing is left of it. */
+/** Which of a creature's immunities (PF2e's types: "mental", "fire", "death-effects", ...) one of a spell's traits meets, or null. An immunity to "X
+    effects" meets the trait X (0.54.0, u-191: "death-effects" never met the trait "death"). One that is also a damage type (fire, electricity) meets
+    the trait too: by the rule an immunity that is both covers the trait's effects as well as the damage (Immunity, Player Core). */
+export function immuneHit(immunities = [], traits = []) {
+  const has = new Set(traits ?? []);
+  return (immunities ?? []).find(x => has.has(x) || has.has(String(x).replace(/-effects$/, ""))) ?? null;
+}
+export function keepManual(stored, change) {
+  if (stored?.state !== "manual" || !change || !("state" in change) || change.state === "manual") return change;
+  const { state, go, hold, ...rest } = change;
+  return Object.keys(rest).length ? rest : null;
+}
+/** The same for a write in `saveTurns`'s form (`requests.<id>.state` keys): the state keys of a request that is "manual" are dropped. */
+export function keepManualTurns(requests, change) {
+  const leaving = id => requests?.[id]?.state === "manual" && `requests.${id}.state` in (change ?? {}) && change[`requests.${id}.state`] !== "manual";
+  return Object.fromEntries(Object.entries(change ?? {}).filter(([k]) => { const m = /^requests\.([^.]+)\.(state|go|hold)$/.exec(k); return !(m && leaving(m[1])); }));
 }
 /** Whether the GM has taken this turn herself with Play it myself: this turn's latest request (reactions aside) is "manual". `currentOf` never
     answers a manual request, so the Give orders box asks here (0.28.0 live test: the box never came up for a ticked leader). */

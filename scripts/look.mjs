@@ -2,7 +2,7 @@
    fight.mjs keeps the look on the Combat's flag (`turns.look`) and runs it on the runner; ui/turns.mjs draws its card; ui/history.mjs offers the
    escaped monsters' lines at End Encounter. Rhea's decisions (2026-11-10 decisions 4 and 5; 2026-11-12 R4-1, R4-2 and R4-4) are in
    docs/features/look.md. */
-import { text } from "./brain.mjs";
+import { parseLoose, text } from "./brain.mjs";
 import { CAPS, DISCIPLINES, LINE_LABEL, MINDS, cutWords } from "./minds.mjs";
 import { canUse } from "./memory.mjs";
 
@@ -29,14 +29,14 @@ export function lookPacket(p) {
 }
 
 /** Is this a look handed in (and not a plan or a choice)? */
-export const isLook = raw => { let p = raw; if (typeof p === "string") { try { p = JSON.parse(p); } catch { return false; } } return !!p && typeof p === "object" && !Array.isArray(p) && Array.isArray(p.look) && p.steps == null; };
+export const isLook = raw => { let p = raw; if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return false; } return !!p && typeof p === "object" && !Array.isArray(p) && Array.isArray(p.look) && p.steps == null; };
 
 /** A look as it arrives (an object or JSON text), cleaned. monsters: the labels the look was asked about. Out: { ok, items, fits, seq } or a
     refusal in words. Each item: { to: "kind" | "one", label, line, pick?, text, why }. A second suggestion for the same line of the same monster
     (or its kind) is dropped; so is one about a monster the look didn't name. */
 export function cleanLook(raw, monsters = [], kindOf = {}) {
   let p = raw;
-  if (typeof p === "string") { try { p = JSON.parse(p); } catch { return bad("The look isn't valid JSON."); } }
+  if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad("The look isn't valid JSON."); }   /* 0.54.0 (EB-12): read as a plan is */
   if (!p || typeof p !== "object" || Array.isArray(p) || !Array.isArray(p.look)) return bad(`A look is { "look": [suggestions], "fits": [labels], "seq": the event's seq }.`);
   if (p.look.length > LOOK_MAX) return bad(`A look has at most ${LOOK_MAX} suggestions.`);
   const known = new Set(monsters), items = [], seen = new Set();

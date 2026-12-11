@@ -109,13 +109,16 @@ export async function answerAsk(sceneId, seq, answer, meta = {}) {
     await scene.update({ [`flags.${ID}.==askAngel`]: { ...now, messages: answerPart.messages ?? now.messages, answer: answerPart.answer } }); return true; };
   if (clean.error) { const ok = await write({ answer: { error: clean.error, by: "api", model: by, cost: money, at: Date.now() } }); return ok ? { state: "refused", error: clean.error } : { ignored: true, reason: "That ask has been replaced or cleared." }; }
   let brief = null; const dropped = [];
-  if (clean.brief) {
+  if (clean.brief) try {
     const raw = clean.brief, rows = [];
     for (const c of raw.creatures.slice(0, 30)) { const x = await fromUuid(String(c?.uuid ?? "")).catch(() => null);
       if (x instanceof Actor && x.type === "npc") rows.push({ ...c, name: x.name }); else dropped.push(String(c?.name || c?.uuid || "a creature").slice(0, 60)); }
     const known = new Set((await items()).map(i => i.name.toLowerCase())), treasure = [];
     for (const t of Array.isArray(raw.treasure) ? raw.treasure.slice(0, 30) : []) { if (t?.coins || known.has(String(t?.name ?? "").toLowerCase())) treasure.push(t); else dropped.push(String(t?.name ?? "an item").slice(0, 60)); }
     brief = cleanBrief(stampBrief({ ...raw, creatures: rows, treasure, ...(raw.treasureMode === "list" && !treasure.length ? { treasureMode: "table" } : {}) }, "angel"));
+  } catch (e) {   /* 0.54.0 (EB-13): a brief that can't be read is written as the answer's error, so the window says why and never waits out its limit */
+    const error = `The brief couldn't be read (${String(e?.message ?? e).slice(0, 150)}).`, ok = await write({ answer: { error, by: "api", model: by, cost: money, at: Date.now() } });
+    return ok ? { state: "refused", error } : { ignored: true, reason: "That ask has been replaced or cleared." };
   }
   const reply = dropped.length ? `${clean.reply} (Not found, so left out: ${dropped.join(", ")}.)` : clean.reply;
   const now = scene.getFlag(ID, "askAngel"), messages = cleanMessages([...(now?.messages ?? []), { who: "angel", text: reply, model: by ?? undefined, cost: money ?? undefined }]);

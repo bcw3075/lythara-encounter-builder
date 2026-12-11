@@ -10,12 +10,15 @@ const MAX_TEXT = 8000;
 const text = (v, max = MAX_TEXT) => String(v ?? "").trim().slice(0, max);
 const pick = (v, list, fallback) => list.includes(v) ? v : fallback;
 const whole = (v, lo, hi, fallback) => { const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : fallback; };
+const rows = v => (Array.isArray(v) ? v : []).filter(x => x && typeof x === "object" && !Array.isArray(x));
 const square = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [Math.floor(v[0]), Math.floor(v[1])] : null;
 
 /** A brief with every field present and in range. Text is kept as data; it is escaped wherever it is shown.
     `minds` is the schema of the minds it carries (the encounter layer lives in the brief so a Rebuild keeps it: design review 10). */
 export function cleanBrief(b = {}) {
-  const creatures = (Array.isArray(b.creatures) ? b.creatures : []).map(c => ({
+  /* 0.54.0 (EB-13): never throws, whatever a model or the API hands in: a missing brief, and rows that aren't objects, are left out */
+  b = b && typeof b === "object" && !Array.isArray(b) ? b : {};
+  const creatures = rows(b.creatures).map(c => ({
     uuid: text(c.uuid, 200), name: text(c.name, 120), count: whole(c.count, 1, 30, 1), adjust: pick(c.adjust ?? "", ADJUSTMENTS, ""),
     role: pick(c.role, ROLES, "brute"), state: pick(c.state, STATES, b.mood === "ambush" ? "hidden" : "alert"),
     anchor: text(c.anchor, 40), run: c.run !== false, opus: !!c.opus,
@@ -26,10 +29,10 @@ export function cleanBrief(b = {}) {
   })).filter(c => c.uuid || c.name);
   /* bands (0.26.0, monster minds 3a): each band's nature, leader and plan; rows are made to agree with them. A row handed in without a uuid or a name
      was dropped above, so the old `leader` mark is read from the rows that stayed. */
-  const kept = (Array.isArray(b.creatures) ? b.creatures : []).filter(c => text(c.uuid, 200) || text(c.name, 120)), bands = briefBands(b.bands, kept, creatures);
+  const kept = rows(b.creatures).filter(c => text(c.uuid, 200) || text(c.name, 120)), bands = briefBands(b.bands, kept, creatures);
   const coins = c => ({ gp: whole(c?.gp, 0, 1e7, 0), sp: whole(c?.sp, 0, 1e7, 0), cp: whole(c?.cp, 0, 1e7, 0) });
-  const treasure = (Array.isArray(b.treasure) ? b.treasure : []).map(t => ({ uuid: text(t.uuid, 200), name: text(t.name, 120), qty: whole(t.qty, 1, 999, 1), coins: t.coins ? coins(t.coins) : null, on: text(t.on, 40) || "carried" })).filter(t => t.uuid || t.name || t.coins);
-  const notes = (Array.isArray(b.notes) ? b.notes : []).map(n => ({ title: text(n.title, 120) || "Note", text: text(n.text), at: square(n.at), anchor: text(n.anchor, 40), player: !!n.player })).filter(n => n.at || n.anchor);
+  const treasure = rows(b.treasure).map(t => ({ uuid: text(t.uuid, 200), name: text(t.name, 120), qty: whole(t.qty, 1, 999, 1), coins: t.coins ? coins(t.coins) : null, on: text(t.on, 40) || "carried" })).filter(t => t.uuid || t.name || t.coins);
+  const notes = rows(b.notes).map(n => ({ title: text(n.title, 120) || "Note", text: text(n.text), at: square(n.at), anchor: text(n.anchor, 40), player: !!n.player })).filter(n => n.at || n.anchor);
   const claimed = Number(b.claimedXP);
   return {
     minds: MIND_SCHEMA, name: text(b.name, 120), beat: text(b.beat, 500), why: text(b.why), want: text(b.want), doing: text(b.doing), retreat: text(b.retreat),

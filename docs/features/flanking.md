@@ -30,6 +30,7 @@ Settled by Angel at build time, told to Rhea, hers to change:
 - **The packet (schema 12):** `flank`, after `memory` (it is built from what the monster perceives): `{ habit, flankedBy?, flanking?, squares?, out? }`, labels, squares and fixed words only; absent when there is nothing to say. The request keeps `flank: { open, use, mind, discipline }` when a flank was open, for the card's line.
 - **The prompt (version 38)** explains the rule, each field, that a foe in neither list is unknown rather than safe, how each mind weighs it, and the plan's `noFlank`.
 - **The plan:** `noFlank` (160 characters, `cleanPlan`), never read by the check.
+- **Since 0.54.0 (EB-10):** the flank block offers a Step only when it costs 5 ft; a diagonal that would cost 10 ft (the second diagonal of the turn) is offered as a Stride.
 
 ## Checks
 - (fk-u) {unit} fk-1 to fk-12 in `unit.mjs`: by mind; opposite sides for Medium and Large and with reach; flanked now; its back; who may strike on the way (sure, guessed, unknown); the squares, their cost and danger; already flanking; out of reach; a mind that doesn't seek and a Mindless one; the ways out; the block's fields; the card's line; the packet's key order and the plan's `noFlank`; the hello.

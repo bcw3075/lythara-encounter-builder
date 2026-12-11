@@ -70,6 +70,7 @@ function cleanFallBack(f, by = null) {
 /** A band, cleaned: { key, name, lib, leader, nature, plan: { objective, jobs, fallBack } }. `rows` are the brief's creature rows, when the band lives
     in a brief: a leader or a job pointing past them is dropped. `lib` names a kind of group in the Minds Library that its nature starts from. */
 export function cleanBand(b = {}, { rows = null, by = null } = {}) {
+  if (!b || typeof b !== "object" || Array.isArray(b)) return null;   /* 0.54.0 (EB-13): a null band row is left out, never a throw */
   const name = str(b.name).slice(0, BAND_CAPS.name), key = bandId(b.key || name); if (!key) return null;
   const lead = cleanRef(b.leader, { rows, single: true }), sec = cleanRef(b.second, { rows, single: true }), seen = new Set(), jobs = [];
   for (const j of Array.isArray(b.plan?.jobs) ? b.plan.jobs : []) { const ref = cleanRef(j, { rows }), l = ref ? cleanPart(j, { by, cap: BAND_CAPS.job }) : null; if (!l || seen.has(refKey(ref)) || jobs.length >= 30) continue; seen.add(refKey(ref)); jobs.push({ ...ref, text: l.text, by: l.by, ...(l.at ? { at: l.at } : {}) }); }

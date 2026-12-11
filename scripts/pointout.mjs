@@ -38,7 +38,7 @@ export function allyGets(ally = {}) {
   return ally.hears && ally.sharesLanguage ? "understood" : "roll";
 }
 /** A square near the real one that isn't it, for an ally that misread the gesture: one or two squares off, inside the map. rnd: () => [0, 1).
-    Null when the map has no other square in reach (never on a real map). */
+    Null when the map has no other square in reach that no creature stands on (a crowded corner can do it). */
 export function wrongSquare(real, [cols, rows] = [0, 0], rnd = Math.random, taken = null) {
   const out = [];   /* taken(x, y): a square a creature stands on (the creature's own space included), never picked */
   for (let dx = -2; dx <= 2; dx++) for (let dy = -2; dy <= 2; dy++) { if (!dx && !dy) continue; const x = real[0] + dx, y = real[1] + dy; if (x >= 0 && y >= 0 && (!cols || x < cols) && (!rows || y < rows) && !taken?.(x, y)) out.push([x, y]); }
@@ -52,14 +52,16 @@ export function allyResult(id, how, { real, total = null, die = null, dc = null,
   /* a success or better; a natural 20 lifts a failure to one and a natural 1 drops a success to a failure, as for any check */
   let deg = total == null || dc == null ? 1 : total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1; if (die === 20) deg = Math.min(3, deg + 1); else if (die === 1) deg = Math.max(0, deg - 1);
   const ok = deg >= 2;
-  return ok || !wrongAt ? { id, how, total, dc, ok: true, square: [...real] } : { id, how, total, dc, ok: false, square: [...wrongAt], wrong: true };
+  if (ok) return { id, how, total, dc, ok: true, square: [...real] };
+  /* 0.54.0 (EB-11): a failure with no wrong square free to believe learns nothing: never the real square */
+  return wrongAt ? { id, how, total, dc, ok: false, square: [...wrongAt], wrong: true } : { id, how, total, dc, ok: false };
 }
 /** The GM's box under the step (her sample): one line an ally, in names. list: allyResult's, with `name` and `pro` (that ally's own pronoun);
     lang: the pointer's language in words; forms: the pointer's own pronoun. */
 export function pointLines(list = [], { target = "it", real = null, pointer = "it", lang = null, forms = IT } = {}) {
   const at = s => `[${s[0]}, ${s[1]}]`, say = (x, text) => pro(text, forms, x.pro ?? IT);   /* {them}: the pointer; {they2}: this ally */
   return list.map(x => x.how === "understood" ? { name: x.name, text: say(x, `can see {them} point and understand {them}: ${target} is hidden to {them2} at ${at(x.square)}.`) }
-    : x.how === "roll" ? { name: x.name, text: say(x, `sees the gesture but can't ${lang ? `understand ${lang}` : "follow the words"}: Perception ${x.total} vs ${target}'s Stealth DC ${x.dc}, ${x.ok ? "success" : "failure"}: {they2} ${x.ok ? "{has|have|2}" : "{believes|believe|2}"} ${target} ${x.ok ? "hidden " : ""}at ${at(x.square)}.`), ...(x.wrong && real ? { gm: `GM only: wrong, ${target} is at ${at(real)}` } : {}) }
+    : x.how === "roll" ? { name: x.name, text: say(x, `sees the gesture but can't ${lang ? `understand ${lang}` : "follow the words"}: Perception ${x.total} vs ${target}'s Stealth DC ${x.dc}, ${x.ok ? "success" : "failure"}: ${x.square ? `{they2} ${x.ok ? "{has|have|2}" : "{believes|believe|2}"} ${target} ${x.ok ? "hidden " : ""}at ${at(x.square)}` : `{they2} {learns|learn|2} nothing of where ${target} is`}.`), ...(x.wrong && real ? { gm: `GM only: wrong, ${target} is at ${at(real)}` } : {}) }
     : x.how === "knows" ? { name: x.name, text: `already knows where ${target} is.` }
     : { name: x.name, text: `can't see ${pointer}: learns nothing.` });
 }

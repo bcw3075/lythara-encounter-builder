@@ -55,7 +55,9 @@ export async function readMap(scene, { except = new Set() } = {}) {
   const occupied = new Array(cols * rows).fill(false);
   for (const t of scene.tokens) { if (except.has(t.id)) continue; for (const [i, j] of footprint(t, ox, oy, px)) if (i >= 0 && j >= 0 && i < cols && j < rows) occupied[j * cols + i] = true; }
   const party = partyTokens(scene), partySquares = party.map(t => footprint(t, ox, oy, px)[0]);
-  const entrySource = party.length ? "tokens" : read ? "read" : "default", entrySquares = party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]];
+  /* 0.54.0 (EB-14): a party token past the map's edge, or the default square on a map of two rows, counts from the nearest square on the map */
+  const onMap = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
+  const entrySource = party.length ? "tokens" : read ? "read" : "default", entrySquares = (party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]]).map(onMap);
   const model = buildModel({ cols, rows, walls, costs, occupied, entrySquares, entrySource, entryEdge: read?.entry?.edge ?? "south", read });
   return { read, why, model, px, ox, oy };
 }
@@ -144,6 +146,8 @@ export async function prepare(scene, rawBrief, { seed = null, except = null, roo
   const inRoom = chosen ? rooms.find(r => r.n === chosen.n) : null; if (chosen && !inRoom) { early.push(`This map has no room ${chosen.n} now, so they stand anywhere on it.`); chosen = null; }
   const plan = layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...plan.warnings];
   if (why) warnings.unshift(why);
+  /* 0.54.0 (EB-14): nothing placed is no encounter: no cache, ledger line or journal for it */
+  if (!plan.placed.length) throw new Error(`Nothing could be placed on this map. ${[...new Set(plan.warnings)].slice(0, 3).join(" ")}`.trim());
   if (model.entry.source !== "tokens") warnings.push(model.entry.source === "read" ? `The party isn't on this map yet, so I took the ${model.entry.edge} edge as where they come in (their last heading).` : "The party isn't on this map, and the read has no heading, so I took the south edge as where they come in.");
   if (threat.claimNote) warnings.push(threat.claimNote);
   const carriers = brief.creatures.flatMap((c, g) => info.get(c.uuid).carries ? plan.placed.filter(p => p.group === g).map(p => p.key) : []);

@@ -77,7 +77,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
   const moves = new Map(), moveTo = to => { const k = `${to[0]},${to[1]}`; if (!moves.has(k)) moves.set(k, Math.max(Math.abs(to[0] - here[0]), Math.abs(to[1] - here[1])) * 5 > speed * 2 + 5 ? null : moveNow(to)); return moves.get(k); };
   const moveNow = to => {
     if (!me.canMove) return null;
-    if (me.canStep && Math.max(Math.abs(to[0] - here[0]), Math.abs(to[1] - here[1])) === 1) { const s = world.step(here, to); if (s?.ok) return { by: "step", feet: s.cost, route: s.route }; }
+    if (me.canStep && Math.max(Math.abs(to[0] - here[0]), Math.abs(to[1] - here[1])) === 1) { const s = world.step(here, to); if (s?.ok && (s.cost ?? 5) <= 5) return { by: "step", feet: s.cost, route: s.route }; }   /* 0.54.0 (EB-10): a 10-ft diagonal is no Step; a Stride is offered instead */
     const r = world.route(here, to); if (!r?.ok || !(speed > 0)) return null;
     return r.cost <= speed ? { by: "stride", feet: r.cost, route: r.route } : r.cost <= speed * 2 && (me.actions ?? 3) >= 2 ? { by: "two strides", feet: r.cost, route: r.route } : null;
   };

@@ -1,7 +1,7 @@
 ---
 feature: packet
 files: [scripts/perceive.mjs]
-functions: [fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
+functions: [fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
 dependsOn: [distances]
 since: 0.10.0
 ---
@@ -98,6 +98,7 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 - **Orders (0.28.0, schema 5):** `orders` comes after `bandNow`, since it changes during the fight: what the monster has heard from its leader, whom it was told of and hasn't perceived (a label and nothing else: no square, no health word, never a target), and for a leader whether it may give this round's order (`docs/features/orders.md`).
 - **Pronoun (0.30.1, schema 8):** `mind.pronoun`, the first key of `mind` after `pick`: the monster's own pronoun as three words, "she/her/her" (`pronouns.md`). Nothing about anyone else's pronoun is sent.
 - **Tier 3d (0.30.0, schema 7):** `command` comes after `speech`: a handler's Command an Animal in force for this turn (`command-animal.md`). A creature in `perceived` that this monster sees and at least one of its allies has lost carries `alliesLost: true`; a hidden creature whose square comes from an ally's Point Out carries `pointed: true` (the square can be wrong, and nothing in the packet says so: `point-out.md`). `you.changedSides` is there for a creature that changed sides in this fight (`sides.md`). `senser`'s results carry `raw`, what the creature's own senses say before a pointed-out belief.
+- **Since 0.54.0 (EB-8):** a packet's hold on new labels (`holdPacket`) is let go by `withPackets` once its caller's save is done (`releasePackets` in its `finally`), not by a 4-second timer; a minute's timer is only a backstop. The read-only `api` packet lets its own hold go at once.
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.

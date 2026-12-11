@@ -129,11 +129,11 @@ export const CHOICE_KINDS = ["repent", "refuse"];
 /** A choice event matters while that same question is still open on its request. */
 export const choiceLive = (ev, req) => !!req?.choice && req.choice.seq === ev.choiceSeq && !req.choice.answer && !req.choice.gaveUp && req.state !== "manual";
 /** Is this a choice handed in (and not a plan)? */
-export const isChoice = raw => { let p = raw; if (typeof p === "string") { try { p = JSON.parse(p); } catch { return false; } } return !!p && typeof p === "object" && !Array.isArray(p) && p.choice != null && p.steps == null; };
+export const isChoice = raw => { let p = raw; if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return false; } return !!p && typeof p === "object" && !Array.isArray(p) && p.choice != null && p.steps == null; };
 /** A choice as it arrives (an object or JSON text), reduced to what the module reads, or refused in words. */
 export function cleanChoice(raw) {
   let p = raw;
-  if (typeof p === "string") { try { p = JSON.parse(p); } catch { return bad("The choice isn't valid JSON."); } }
+  if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad("The choice isn't valid JSON."); }   /* 0.54.0 (EB-12): fenced or with words around it, as a plan is */
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad(`A choice is { "choice": "repent" } or { "choice": "refuse" }, with a short "reason".`);
   if (!CHOICE_KINDS.includes(p.choice)) return bad(`"choice" is "repent" or "refuse", not "${text(String(p.choice ?? ""), 30)}".`);
   return { ok: true, choice: p.choice, reason: text(p.reason, 200), seq: Number.isFinite(p.seq) ? p.seq : null };   /* the event's own number, when the thinker passes it back */

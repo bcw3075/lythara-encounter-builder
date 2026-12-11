@@ -37,6 +37,7 @@ Settled by Angel, told to Rhea in the release note, hers to change:
 - **Ending** (`dropBeliefs` on `moveToken`; `packetExtras`): the creature moved, or the observer's own senses gave it a square when its packet was built. A Strike at a wrong square (`runBlindMiss`) leaves the belief standing. The belief holds `{ square, height, round, by, wrong? }`; the plan check and the packet read the square and height from it, never from the token.
 - **The window** (`pointCard`): the box under the step, a preview before it runs (on a page with the fight's map open) and the results after.
 - **0.33.1:** the result the thinker reads leaves out allies the GM has hidden.
+- **Since 0.54.0 (EB-11):** an ally that fails its Perception check when no wrong square is free to believe learns nothing (`ok: false`, no square, so nothing is written to `pointed`), and the GM's line says it learns nothing of where the creature is. It never gets the real square for a failure.
 
 ## Checks
 - (pt-1) {unit} The rules: a belief counts only while its own senses give no square; who can point out; what an ally gets; a wrong square; an ally's result; the GM's box as the sample has it; the thinker's result never says whether a square is right; the step through the plan check with its refusals; the step's record, done step and History line; the packet's `alliesLost` and `pointed`.
