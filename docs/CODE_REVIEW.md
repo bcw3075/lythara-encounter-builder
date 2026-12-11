@@ -14,9 +14,17 @@ Rhea, 2026-12-11: "look for bugs, poorly written code, ways to improve each proj
 
 "To check live" means the code path is real but whether it bites depends on timing or on Foundry or PF2e behaviour that only a live test shows.
 
-**Security and privacy notes are kept privately.** Findings about who may call what, what a player's client can do, text that reaches a window unescaped, and the name gate are not in this public file. They are in the private plan repo; its docs index names the file. A thread fixing things from this list should read that file too.
+**Second pass, the same day.** Rhea then asked for the work to continue with a more thorough job on the code. Eleven fresh reviewers each took one slice and traced it again function by function, following the calls across files. Each was given the first pass's findings for its slice to confirm or refute, and wrote small proof scripts where a pure file allowed. The lead then read the cited code and re-ran the proofs for the new Medium findings and for every first-pass finding whose verdict changed. What it added to this file:
+
+- Each first-pass finding (EB-1 to EB-32) now ends with a **Second pass** line: its verdict, and what changed. 30 of the 32 hold, and many are wider than first written. EB-24 is withdrawn, one item of EB-25 is withdrawn, and EB-26 turned out to be reachable in play. Two suggested fixes were unsafe as written and are corrected (EB-5, EB-29); one more carries a warning (EB-28).
+- New findings are EB-33 to EB-55, under [Second-pass findings](#second-pass-findings): 12 Medium, and 11 Low entries that group about 60 smaller items by area.
+- Two more words on a "Checked" line. **traced**: someone followed the path through the code by hand, call by call, because it needs Foundry and no script can show it. **reviewer's script**: a second-pass reviewer's Node script shows it and the lead did not run that script again. "Proved (re-run by the lead)" means the lead did.
+
+**Security and privacy notes are kept privately.** Findings about who may call what, what a player's client can do, text that reaches a window unescaped, and the name gate are not in this public file. They are in the private plan repo; its docs index names the file. The second pass added to that file as well. A thread fixing things from this list should read that file too.
 
 ## The short list
+
+In order of severity; EB-33 and later are from the second pass. Within Medium, the lead would fix these first: EB-33, EB-35 and EB-34 (a turn that loses damage or acts at the wrong time), then EB-3, EB-7 with EB-36, and EB-9.
 
 | Id | Severity | What |
 |---|---|---|
@@ -37,23 +45,46 @@ Rhea, 2026-12-11: "look for bugs, poorly written code, ways to improve each proj
 | EB-15 | Medium | Angel's write can rename a band and repoint its library link that the GM chose; a library write over party lines drops them |
 | EB-16 | Medium | Every push to `main` is a release, and nothing on the server side checks it |
 | EB-17 | Medium | The unit tests stop at the first exception, need private data, and never load 63% of the code |
+| EB-33 | Medium | A reaction that runs inside a turn's step empties the shared `pending` box, and the step's damage is rolled but never applied |
+| EB-34 | Medium | A plan judged after the turn moved on becomes "ready" for the old turn; on Auto its first step runs on another creature's turn |
+| EB-35 | Medium | The module's own write that keeps the turn in place runs the whole turn-change chain in mid-turn |
+| EB-36 | Medium | Play it myself is overwritten by most ways a step can end, and by a map that won't open |
+| EB-37 | Medium | Hold is lost when a player's save lands |
+| EB-38 | Medium | A stale token, or a canvas on another scene, silently skips the look between steps |
+| EB-39 | Medium | Tremorsense finds a creature in the air when the perceiver stands on the ground |
+| EB-40 | Medium | The visibility module's automatic system plus token vision off: every monster observes everyone |
+| EB-41 | Medium | An unanswered Ask Angel or room question comes back to life after the world is launched again |
+| EB-42 | Medium | A creature larger than one square is judged only by its top-left square when placing |
+| EB-43 | Medium | Angel's `library.put` can rename a library kind the GM named and file it elsewhere |
+| EB-44 | Medium | History's "Save to journal" pressed twice makes duplicates, and the party record learns the fight twice |
 | EB-18 | Low | Re-place uses the map's current brief, which may no longer be the one that was built |
 | EB-19 | Low | Greater difficult terrain is treated as deep water when placing |
 | EB-20 | Low | Haste's extra action: a flee isn't counted as a Stride |
 | EB-21 | Low | Reaction prompt clean-up sits after the `try`, so an error leaves the prompt state behind |
 | EB-22 | Low | The harm line is added to a turn's note twice |
 | EB-23 | Low | Two places still match an actor by object identity, not by id |
-| EB-24 | Low | Curse of Recoil: an `else` that belongs to the second `if` only |
-| EB-25 | Low | Small faults in `fight.mjs`: `return` for `continue`, two deletion syntaxes, a 12-second wait |
-| EB-26 | Low | Look-ups on plain objects reach inherited properties (`constructor`) |
+| EB-25 | Low | Small faults in `fight.mjs`: `return` for `continue`, two deletion syntaxes, a 12-second wait (the wait is withdrawn in the second pass) |
+| EB-26 | Low | Look-ups on plain objects reach inherited properties (`constructor`); reachable in play (second pass) |
 | EB-27 | Low | Small input guards missing in the pure files |
 | EB-28 | Low | Words that still say "it", and two wrong reasons given to the thinker |
 | EB-29 | Low | Settings and window handlers: unhandled promises, no `onChange`, an unchecked pick |
 | EB-30 | Low | Test and tool leftovers: guards that can't fail, a hook check that sees 7 files, a stale `tools/doccheck.py` |
 | EB-31 | Low | Docs and comments that no longer match the code |
 | EB-32 | Low | Lint leftovers: unused names, duplicate imports |
+| EB-45 | Low | Plans and events between the thinker and the runner: six small faults |
+| EB-46 | Low | Sustained spells, recharge and saves at the edges of a turn |
+| EB-47 | Low | Reactions: a step that repeats, a reloaded player never asked again, and eight more |
+| EB-48 | Low | Cards, checks and buttons: a possible second flat check, unstamped cards, buttons not disabled |
+| EB-49 | Low | What a monster reads: temporary HP, a read call that isn't read-only, escape lines by label letter |
+| EB-50 | Low | Speech, orders and commands |
+| EB-51 | Low | Minds, pronouns and the model row: short pronoun forms come out wrong |
+| EB-52 | Low | Building and placing: a locked room, two builds at once, a failed rebuild, native levels |
+| EB-53 | Low | Windows: drafts kept across fights and four more |
+| EB-54 | Low | Smaller notes from the second pass |
+| EB-55 | Low | Tests that test the source text, and ten behaviours with no test |
+| EB-24 | Withdrawn | Curse of Recoil: an `else` that belongs to the second `if` only (second pass: the code is right) |
 
-After the findings: [Holding up through updates](#holding-up-through-foundry-and-pf2e-updates), [Structure](#structure-and-code-that-is-hard-to-change), [Dead code](#dead-and-needless-exports), [Performance](#performance), [Already recorded](#already-recorded-not-new), [What was checked](#what-was-checked), [What was not checked](#what-was-not-checked).
+After the findings: [Second-pass findings](#second-pass-findings), [Holding up through updates](#holding-up-through-foundry-and-pf2e-updates), [Structure](#structure-and-code-that-is-hard-to-change), [Dead code](#dead-and-needless-exports), [Performance](#performance), [Already recorded](#already-recorded-not-new), [What was checked](#what-was-checked), [What was not checked](#what-was-not-checked).
 
 ## Findings
 
@@ -65,6 +96,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** one mis-click on the tracker deletes a live area and its record and posts a public card; stepping forward again does not bring them back.
 - **Suggested fix:** guard the call the way `:861` is guarded (direction, or `movedOn`), and add a unit test for "back one turn changes nothing".
 - **Checked:** read. Not reproduced live.
+- **Second pass:** confirmed, and wider (read; the pure part proved). On a step back the handler also runs `markTurn` (`fight.mjs:862`), `turnReactions` (`:863`), `leaveWaiting` and `finishBack` (`:865-867`) as if a turn had ended; only `closeLeftWaiting` (`:861`) tests `options?.direction !== -1`. So Previous turn also lapses the ready reaction offers, gives a monster back a reaction it has spent (`reacted` and `rx` are cleared, `:5354-5366`), drops the reaction effects that last until the turn ends, and ends "until the end of its next turn" effects early (`endOwnTurnFx`). Don't fix it by testing `direction` alone: a turn write that keeps the same creature also reaches this handler (EB-35), and `movedOn` reads a shifted index for the same creature as a turn change (proved). Compare the combatant id and the round with the last ones seen (`turnOf`, `:834`), and treat a step back as "no turn ended".
 
 ### EB-2 (Medium): one fight's error at runner start-up stops the catch-up for the rest
 
@@ -74,6 +106,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** after a reload in the middle of a session, a stale fight left in the world can stop the live one from resuming, with only a console error to show for it.
 - **Suggested fix:** wrap each fight's body in `try`/`catch`, log with the fight's id, and carry on.
 - **Checked:** read.
+- **Second pass:** confirmed as written (traced).
 
 ### EB-3 (Medium): a token deleted in the middle of its turn crashes the turn runner
 
@@ -83,6 +116,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the request is left in whatever state it had, and the turn needs the GM to notice and take it over.
 - **Suggested fix:** when `tok` is missing, close the request in words ("its token is gone") the way other give-ups do, and return.
 - **Checked:** read.
+- **Second pass:** confirmed, and it is three cases, not one (read). (a) The token is gone when the run starts: `tok` is read once at `:3421`; `lookAgain` throws a TypeError that the `try` at `:3437` catches, so the card says "stopped" with a raw JavaScript message. (b) A later step of the same turn reads `tok.name` (`:3456`, `:3460`, `:3477`, `:3481`), `tok.object` (`:3500`) and `tok.actor` (`:3519`) outside any `try`: the error is uncaught and the request is left "running". (c) The token is deleted in mid-turn: `tok` is then a stale document, `lookAgain` answers "no changes" without a word (`:3573`, see EB-38), a Strike or Stride stops with the "couldn't open the map" words (the wrong reason), and steps that need no canvas (Say, Order, Sustain, Release, Draw, Interact, Command, a posture) may still act for a creature that is gone. `gather` (`:1009`) lacks the same guard. Fix: read the token again at the top of each turn of the loop, and stop in words when it is gone.
 
 ### EB-4 (Medium): a turn's note is written back from a stale copy
 
@@ -92,6 +126,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the note is what the GM reads on the card and what the history keeps; a hiding break that happened is silently dropped from it.
 - **Suggested fix:** read the request again before each note write, or route every note change through `addNote`.
 - **Checked:** read.
+- **Second pass:** confirmed, narrower (traced): the note is lost only where `replan` ends the turn. Fix: hand `replan` a fresh copy at `:3439`, `{ ...request(combat, requestId), id: requestId }`.
 
 ### EB-5 (Medium): a party reaction that is skipped or fails stays marked as used
 
@@ -101,6 +136,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** that creature gets no reaction offer for the rest of the round.
 - **Suggested fix:** clear both in one helper, or mark used only once the reaction's first step has gone through.
 - **Checked:** read.
+- **Second pass:** confirmed; the suggested fix is corrected (read). Clear the mark only when the module set it for that same reaction (`by === "module"`, as `refund` tests at `:5085`). Clearing it always would also clear a reaction the player ticked by hand.
 
 ### EB-6 (Medium): a waiting reaction runs anyway after 120 s
 
@@ -110,6 +146,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** a step that waits on a person (a save dialog, a player's reaction prompt) can easily last two minutes. The reaction then starts on top of it and both write the same `pending`.
 - **Suggested fix:** when the wait runs out, give the reaction up in words (or keep waiting while the request shows it is waiting on a person) instead of running; longer term, make `pending` per run.
 - **Checked:** read. Whether it has happened in a real fight is unknown.
+- **Second pass:** confirmed, and it feeds EB-33 (read): the reaction that runs after 120 s shares `pending` with the step that is still running, so whichever of the two finishes first breaks the other's wait for its card. The mirror case exists too: `reactionsClear` (`:5284`) gives up after 60 s and the monster's next step starts in the middle of a reaction (EB-47).
 
 ### EB-7 (Medium): handing in or judging a plan can race with "I'll play this turn myself"
 
@@ -119,6 +156,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the GM has taken the turn, and the monster's plan runs anyway.
 - **Suggested fix:** have every writer refuse when `tookAt` is set (one shared `taken(r)` test), and re-read the request just before the save.
 - **Checked:** read. The window is small; not reproduced.
+- **Second pass:** confirmed, and harder to fix than first written (read). `playMyself` is a blind partial write, and `runTurn`'s guard reads `took = r.tookAt` when the new stamp is already there, so that guard passes. Fix it on the readers: `submitPlan` and `judgeNow` read the request again just before they write and stop when it is "manual"; or keep Play it myself in a field those writers never set. EB-36 lists the other writes that overwrite it.
 
 ### EB-8 (Medium): the packet counter is let go by a timer
 
@@ -128,6 +166,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** whatever waits on `packetsDone` (reading the labels a packet just made) can read them before they are saved.
 - **Suggested fix:** have the caller release the counter in a `finally` after its save; keep the timer only as a long backstop.
 - **Checked:** read.
+- **Second pass:** confirmed, worse (read): the 4 seconds start before the packet is built, and `showGroundPicture` alone can take up to 15 s, so the counter is often let go before the labels are saved. Fix: `buildPacket` returns a `release()` that its caller runs in a `finally` after the save.
 
 ### EB-9 (Medium): `checkPlan` has no line-of-effect test for a Strike
 
@@ -137,6 +176,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** a monster that perceives a target through a window or by sound can plan a melee or ranged Strike through the wall, and nothing in the plan check stops it.
 - **Suggested fix:** trace whether the packet already leaves such targets out (in which case say so in the doc and add a test); if not, add a `ctx` test for the Strike step with the reason in words.
 - **Checked:** read for the strike step; the packet side and the run step were not traced, so this may be covered elsewhere.
+- **Second pass:** confirmed as a fault in the code, not only in the doc (proved on the plan side, traced through the run). A monster that perceives a creature through a wall by an imprecise sense other than hearing (scent, tremorsense) has it as "hidden" with `canTarget: true`: `perceive.mjs:37-42` skips only hearing when a wall blocks. `gather` (`fight.mjs:1015`) gives the plan check no wall field, `checkPlan` (`turn.mjs:575-588`) tests the weapon, the hands, the ammunition and the range, and `runStrike` (`fight.mjs:1762-1830`) has no collision test. Proof: a plan of two Strikes at a creature behind a wall, known by scent, is accepted. The same gap is in one-target spells (`turn.mjs:659-662`), Elemental Blast (`:845-847`), Escape (`:893-899`) and a follow-up Grab or Trip (`:941-942`). Fix: a `ctx.effect(from, to)` built on `CONFIG.Canvas.polygonBackends.move.testCollision` (as `fight.mjs:1290` already uses), tested in `checkPlan` for each of these, and correct `docs/features/turn-loop.md:119`. To check live: whether PF2e's own roll refuses such a Strike.
 
 ### EB-10 (Medium): the flanking helper offers a "step" the plan check refuses
 
@@ -146,6 +186,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the thinker is told a move is available, plans it, and gets a refusal and a second round for the turn.
 - **Suggested fix:** in `moveNow`, offer a step only when `s.cost <= 5`; otherwise fall through to the Stride.
 - **Checked:** proved (`flankView` returns `"by":"step","feet":10`).
+- **Second pass:** confirmed (proved). Fix: offer the step only when `s.cost <= 5`; otherwise offer a Stride.
 
 ### EB-11 (Medium): Point Out gives the real square when no wrong square is found
 
@@ -155,6 +196,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** a failed Perception check should leave that ally believing a wrong square; here a crowded or small map turns a failure into a success.
 - **Suggested fix:** keep `ok: false` and record "no square believed" (the target stays unnoticed to that ally), and test it.
 - **Checked:** proved.
+- **Second pass:** confirmed at the real caller (proved): `fight.mjs:6486` passes `taken` as every footprint on the map, so "no wrong square is free" can happen in play, and the failed check then returns the real square with `ok: true`. The GM's box (`pointout.mjs:62`) says "success" as well. The comment at `pointout.mjs:40` ("never on a real map") is not true.
 
 ### EB-12 (Medium): a fenced choice is refused
 
@@ -164,6 +206,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the thinker gets a wrong reason and spends another round on a one-word answer, while a champion's reaction waits.
 - **Suggested fix:** use `parseLoose` in both, and add the fenced case to the tests.
 - **Checked:** proved.
+- **Second pass:** confirmed, with corrections (proved). The refusal's words are "This event asks for a choice, not a plan. The choice isn't valid JSON." (`fight.mjs:1346`, the branch at `:1342`). `isChoice` and `cleanChoice` (`brain.mjs:136`) have to change together to `parseLoose`. `look.mjs:32` and `:39` have the same strict parse, and `askprompt.mjs:74` and `room.mjs:90` each have a loose parse of their own: one shared `parseLoose` for all five.
 
 ### EB-13 (Medium): one `null` row makes `cleanBrief` throw
 
@@ -173,6 +216,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the function's own comment says "a brief with every field present and in range"; it is the gate for text that comes from a model and from the public API, and it should never throw.
 - **Suggested fix:** filter non-objects first (`.filter(x => x && typeof x === "object")`), take `b ?? {}`, and catch in `answerAsk` so a bad answer is written as an error.
 - **Checked:** proved for `cleanBrief`; the `answerAsk` path is reported.
+- **Second pass:** changed (proved). A `null` creature or treasure row is filtered out at `askangel.mjs:114-117`. What still throws in `cleanBrief` is `"notes": [null]` and `"bands": [null]`. The ask then stays live and can be offered again (`askPending`, `:45`). Fix as written, plus a `try/catch` round `askangel.mjs:112-119` that writes `{ error }`, so the window says why.
 
 ### EB-14 (Medium): party squares off the map place nothing
 
@@ -182,6 +226,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the map has space; the real reason is the party's position, and the GM is sent looking in the wrong place.
 - **Suggested fix:** test the entry squares first and warn in words ("the party's tokens are off the map"), or clamp them to the nearest map square.
 - **Checked:** proved on the pure functions; not seen through the Build window.
+- **Second pass:** confirmed, worse (traced). Preview still offers Place it when `plan.placed` is empty; with a lair mood the build then makes a cache, charges the treasure ledger (`builder.mjs:245`) and files a journal for an encounter with no monsters. The default entry square `[cols/2, rows-3]` (`builder.mjs:58`) is off a map of two rows. Fix: `prepare` refuses, in words, when nothing could be placed.
 
 ### EB-15 (Medium): Angel's write can change what the GM chose on a band, and a library write over party lines drops them
 
@@ -191,6 +236,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the module's rule is that Angel never replaces what is Rhea's unless she asked. These are two quiet ways around it.
 - **Suggested fix:** record who set `name` and `lib` and guard them like `leader`; in `libraryPut`, refuse a page that isn't a library entry or carry the other keys over.
 - **Checked:** proved for `applyBand` and for `applyLines`; whether a party page can reach `libraryPut` in normal use is reported, not traced.
+- **Second pass:** part 1 confirmed (traced): the API's `bands.set` defaults to `by: "angel"` (`main.mjs:207`), and `bands.mjs:109-110` has no `hers()` test. Part 2 is narrower than written: only the API's `library.put` (`main.mjs:208`) reaches it. A put with only a key throws "A library entry needs a name."; a whole-page put over a party page drops `role`, `looksAfter`, `spends` and `risks`. Fix: `libraryPut` refuses an entry of `type === "party"`, since party pages have their own writer. See also EB-43.
 
 ### EB-16 (Medium): every push to `main` is a release, and nothing on the server side checks it
 
@@ -200,6 +246,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** the gate is strong, but it is opt-in. One push from a clone that never ran `guide start` can ship a tree whose zip, tests or privacy scan were never checked, to a world that is in use.
 - **Suggested fix:** in order of cost: (1) a small GitHub Action that runs `node tools/test/unit.mjs` (the part that needs no private data, see EB-17) and checks that `dist/` matches the tree; (2) tag each release and keep the tagged zip, so a bad release can be rolled back by pointing at a tag; (3) point `download` at a tagged or versioned URL.
 - **Checked:** read (`module.json`, the hook, `git config --get core.hooksPath`). One good sign: the committed zip matches the tree exactly (46 files, every hash equal).
+- **Second pass:** unchanged; not looked at again beyond the manifest (EB-30).
 
 ### EB-17 (Medium): the unit tests stop at the first exception, need private data, and never load most of the code
 
@@ -212,6 +259,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **Why it matters:** every High and Medium bug in this list that is in `fight.mjs` is in code no test can reach. The live checks carry that weight, at a much higher cost per run.
 - **Suggested fix:** (a) wrap groups in a small `group(name, fn)` that catches and reports; (b) move the real-map block into its own file that skips cleanly when the data is missing; (c) each time `fight.mjs` is touched, move the pure part of that function into a file the tests import (the pattern `turn.mjs`, `react.mjs` and `pointout.mjs` already follow), starting with the ones behind EB-1, EB-4 and EB-5.
 - **Checked:** read, and measured with a script over the imports. The suite itself passes: 2,170 passed, 0 failed.
+- **Second pass:** confirmed. A reviewer ran the suite on a scratch copy with V8 coverage: 2,170 pass. More: the check at `unit.mjs:39` only counts; `:121` imports the sibling repo at the top level and `:122` reads the private data file, so a clone without either stops before the first test; nine checks test the source text, and ten behaviours of the pure files have no test at all (both in EB-55).
 
 ### EB-18 (Low): Re-place uses the map's current brief
 
@@ -220,6 +268,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** Re-place lays the built tokens out again from `scene.getFlag(ID, "brief")`. If Ask Angel or `submitBrief` has put a new brief on the map since the build, the layout follows the new brief's roles and states for tokens made from the old one.
 - **Suggested fix:** keep the built brief (or its creature rows) on the build record and use that.
 - **Checked:** read; the effect is reported.
+- **Second pass:** confirmed, worse (traced). Three writers can change the brief flag between a build and Re-place (`askangel.mjs:127`, `builder.mjs:295-297`, `library.mjs:169`); footprint, role and state are then taken from the new row; Re-place moves tokens with `ignoreWalls: true` (`builder.mjs:288`); and a name that no longer resolves throws. Fix as written, and also skip tokens whose source uuid differs from the built one, as `builtRef` does (`library.mjs:110`).
 
 ### EB-19 (Low): greater difficult terrain is treated as deep water when placing
 
@@ -228,6 +277,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** any square of cost 2 is open only to a swimmer. A region of greater difficult ground that isn't water (rubble, deep snow) gets cost 2 the same way.
 - **Suggested fix:** carry "water" as its own grid, or name the assumption in `docs/features/builder.md` if every cost-2 region on these maps is water.
 - **Checked:** read.
+- **Second pass:** confirmed (read). The cost is read at `builder.mjs:53` (`c = min(2, w - 1)`); on Survey Sheet maps it comes out right by accident (reported). The fight side already tells deep water by name (`fight.mjs:1277`, `DEEP = /deep water/i`), and placing could use the same test. None of the ten test maps has a square of cost 2 (proved), so no test can see this.
 
 ### EB-20 (Low): Haste's extra action doesn't count a flee
 
@@ -236,6 +286,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** the count of steps that the Haste action may pay for takes `strike`, `stride` and steps marked `fromStride`. A `flee` step is a Stride to the map's edge and isn't counted, so a hasted monster can be refused a plan the rules allow.
 - **Suggested fix:** count `flee` (or mark it `fromStride`), with a test.
 - **Checked:** read for the filter; whether a flee step carries `fromStride` was not traced.
+- **Second pass:** confirmed (proved), at `turn.mjs:601`. Fix: count `x.do === "flee"` as a Stride for the extra action.
 
 ### EB-21 (Low): reaction prompt clean-up sits after the `try`
 
@@ -244,6 +295,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** the `finally` clears only `rxWatch`. Setting `react: null` and sending the "close" message come after the `try`, so an error inside leaves the stored prompt and the players' open windows behind.
 - **Suggested fix:** move both into the `finally`.
 - **Checked:** read.
+- **Second pass:** confirmed, wider (traced): the same leftover happens when the fight is deleted during a question. The `finally` at `:4316` only deletes `rxWatch`. Move the save at `:4318` and the "close" emit at `:4322` into the `finally`, the emit first.
 
 ### EB-22 (Low): the harm line is added to the note twice
 
@@ -252,6 +304,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** the same `harmWords` are added once by `addNote` and again inside `gmWords`; `joinNote` doesn't drop repeats.
 - **Suggested fix:** add it once, or make `joinNote` drop a line it already holds.
 - **Checked:** read.
+- **Second pass:** confirmed (read). Drop `fight.mjs:5031-5032`.
 
 ### EB-23 (Low): two places match an actor by object identity
 
@@ -260,14 +313,16 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - **What is wrong:** both compare `x.actor === actor`. `onFallen` (`:5556`) was changed to match by id because an unlinked token's actor is a different object from one hook to the next; these two were not.
 - **Suggested fix:** compare ids (and the token's own id for unlinked actors), as `onFallen` does.
 - **Checked:** read.
+- **Second pass:** confirmed, lower risk than written (traced): `tokenIn` falls back to the id. Two more matches by identity: `wakeOnHarm` (`:2879-2880`) and `noteChange` (`:745`). To check live: whether a hook's actor is the combatant's own object for an unlinked token.
 
-### EB-24 (Low): Curse of Recoil's `else` belongs to the second `if` only
+### EB-24 (withdrawn): Curse of Recoil's `else` belongs to the second `if` only
 
-- **Status:** open. To check.
+- **Status:** withdrawn in the second pass: not a fault (see the Second pass line). The tidy-up it suggests is still worth doing.
 - **Where:** `scripts/fight.mjs:4542-4544`.
 - **What is wrong:** `if (c.penalty === -1) ...; if (c.penalty === -2) ...; else await conditionFx(... "Off-Guard" ...)`. As written, off-guard is applied on every result except the -2 one, including the -1 one. That may be what is meant (the -2 effect carries off-guard itself, by its comment), but the layout reads like an `else if` chain that lost a word.
 - **Suggested fix:** write the three cases out, and check the spell's text for which results make the target off-guard.
 - **Checked:** read; the rule itself was not checked.
+- **Second pass:** **withdrawn: not a fault** (proved). A script that walks all four degrees of success shows each one gets the right penalty and off-guard. The critical failure relies on PF2e's own effect carrying off-guard (to check live). Still worth doing: write the four cases out, driven by `c.offGuard`, with a unit case each, so the next reader doesn't stop here too.
 
 ### EB-25 (Low): small faults in `fight.mjs`
 
@@ -276,14 +331,16 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - Flag deletion is written two ways: 14 uses of the `-=key` syntax and 23 of the `gone()` helper (`:5760`). One way, in one helper, is what survives the next Foundry change. **Checked:** read (counted).
 - `:3128` (`rollSavesOnCard`): the wait for area saves gives up after 12 s and the run carries on; a slow client or a dialog left open reads as "not saved". **Checked:** reported.
 - `:1746`: `a.close?.().catch?.(() => {})` in the clean-up of `watched` assumes `close()` returns a promise and never throws at once. **Checked:** reported.
+- **Second pass:** one item is withdrawn as stated (traced): the 12-second wait at `:3128` does not lose a late save, because a save that lands later resumes the turn through `onMessageUpdate`. What remains of it: `rollSaveOnCard` (`:2918-2924`) polls up to 12 s per row inside a `watched` of 20 s, then `awaitSave` waits, and only "Roll it for them" tries the roll again. The other items are confirmed. The two deletion syntaxes are at `fight.mjs:483, :492, :1186, :1538, :1614, :1621, :6143, :6153, :6172, :6788, :6793` and `builder.mjs:276`.
 
 ### EB-26 (Low): look-ups on plain objects reach inherited properties
 
-- **Status:** open.
+- **Status:** open. Reachable in play (see the Second pass line).
 - **Where:** `scripts/route.mjs:37` (`modelName`: `MODEL_WORDS[s]`); `scripts/react.mjs:498` (`cardTrigger`: `card.slug in STAYS`).
 - **What is wrong:** a key such as `constructor` or `__proto__` finds the object's inherited property. `apiTotalWords` prints `function Object() { [native code] }` for a model called `constructor`; `cardTrigger` returns a function as `kind` for a slug of `constructor`.
 - **Suggested fix:** `Object.hasOwn(table, key)` before reading, or tables made with `Object.create(null)` / `Map`.
 - **Checked:** proved. No way for a player to reach either was found; it is tidiness.
+- **Second pass:** confirmed, and corrected: **it can be reached in play**, not only in theory (proved; the callers traced). A reaction item whose slug is the name of an inherited property makes `reactionsOf` list it as a known reaction named "Object" (`react.mjs:247`) and makes `fits` throw (`:257`). `reactorsFor` (`fight.mjs:3938-3972`) has no `try`. The move gate catches the error and asks nobody (`:1895`); the other callers (`:4397-4441`, `:4717`, `:4817`, `:4874`, `:5336`, `:5510`) don't, so a monster's step stops there, and EB-21 leaves the prompt state behind. How such an item can come about is in the private notes. Fix: `Object.hasOwn(KNOWN, slug)` in `reactionsOf`, `fits`, `makesItself`, `rx4Detail`, `rxDetail`, `rxWords`, `flatOf` and `castDetail` (or make `KNOWN` a null-prototype object), with a test. It stays Low because it is unlikely; treat it as Medium if it is ever seen. Same family: `turn.mjs:211` and `:360` (EB-45).
 
 ### EB-27 (Low): small input guards missing in the pure files
 
@@ -297,6 +354,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - `pronoun.mjs` `pro()` leaves an unknown marker (`{Him}`, `{is|are|3}`) in the text without a warning; a test that fails on any `{` left in thinker text would catch the next typo.
 - `mapread.mjs` `summarise` overflows the stack on a very large map (a 400 by 400 grid): a spread of the whole grid into `Math.min`/`Math.max`. Real maps are far smaller; a loop costs nothing.
 - **Suggested fix:** one line each, with the case added to the unit tests.
+- **Second pass:** mostly confirmed, some parts narrowed (proved by the reviewers' scripts). `cleanPlan` is wider: five fields throw on a null-prototype object (`brain.mjs:32, :39, :41, :42, :74`), reachable only from object input (`fight.mjs:1657`, `:3841`); one `safe()` string helper fixes all five. `castDetail`'s gap never reaches a screen. The budget items (`treasureFor(NaN)`, `ledgerLine` with level `"3"`) can't be reached from the module's own calls. `partyLevelSet` with a junk level does reach the Build window: the window reads it as level 1 while the build uses `fightLevel`. `healthEntries` given `entries` but no `full` returns `undefined`. The test suggested for `pro()` would fail on correct text: test for brace groups that look like markers instead, `/\{[A-Za-z']+(\|[A-Za-z']+){0,2}\d?\}/`. Two more shapes `pro()` gets wrong: `{{they}}` gives `{she}`, and `{THEY} {IS|ARE}` gives `She IS`.
 
 ### EB-28 (Low): words that still say "it", and two wrong reasons
 
@@ -304,6 +362,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - `scripts/react.mjs:808-810` (`curseWords`): "fails at its Will save, so its ranged attack... it is off-guard"; `:218`, `:220` (`rx5Words`); `scripts/memory.mjs:122` ("strikes at those who move away from it"). The pronoun rule (`docs/features/pronouns.md`) wants markers and `pro()`. Its own leftover list at line 60 names some places; these are not on it. **Checked:** proved for the first and third, reported for `rx5Words`.
 - `scripts/move.mjs:295` (`routeWords`): a target square walled in on all sides, on a large map, is refused as "far beyond its Speed" (the search runs out of budget) where the true reason is "no way there". On a small map the same case says "no way". **Checked:** proved.
 - `scripts/area.mjs:113` (`crossesWall`): a line that only touches the end point of a wall counts as crossing it, so a creature diagonally past a wall's tip is left out of an area. **Checked:** proved; which reading PF2e intends was not checked.
+- **Second pass:** confirmed, with one warning (traced, proved in part). `move.mjs:295`: the cause is in `findRoute` (`:95-99`); on maps wider than about 40 squares "no way there" reads as "far". Fix: a cheap flood fill when the search is cut. `area.mjs:113`: **don't fix this naively.** Counting a touch at a wall's end is what stops an area leaking through the joint of two walls; count an end touch only at a free tip, or use Foundry's own `testCollision`. More places that still say "it": `react.mjs:218, :220, :808-810`, `memory.mjs:39, :122`, `fight.mjs:3477, :3481, :5017, :5068, :6233, :6277-6280`, `pointout.mjs:68, :75`, `history.mjs:107`, and the titles and `:218` in `ui/turns.mjs`.
 
 ### EB-29 (Low): settings and window handlers
 
@@ -314,6 +373,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - `scripts/ui/turns.mjs:452`: a square picked on the canvas is stored without testing that it is on the map. **Checked:** read.
 - `scripts/main.mjs:93` and `:154` say only `preDeleteCombat` returns a value from a hook, but `activateNote` (`:115`) returns `false` on purpose. The comments should name both. **Checked:** read.
 - `scripts/main.mjs`: four separate `updateCombat` handlers. They work; one handler that calls four named functions in a fixed order would make the order a decision instead of an accident of the file. **Checked:** read.
+- **Second pass:** confirmed, but **don't apply the first pass's fix for the runner setting as written** (traced). Calling `onRunnerReady` when the runner changes marks every running request "stopped" (`fight.mjs:979-1004`) while the old runner's page may still be inside `runTurn`, so two pages would act on one turn. A runner change in mid-fight has to let the old page finish or stop its own run first: for example the old page stops its run in its own `onChange`, and the new runner waits until no request is "running". Also: there are two `deleteCombat` handlers (`main.mjs:97`, `:98`).
 
 ### EB-30 (Low): test and tool leftovers
 
@@ -322,6 +382,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - Checks that cannot fail were reported at `unit.mjs:143`, `:258-259`, `:297`, `:760`, and 17 checks pin a literal version number or carry a stale name. **Checked:** reported.
 - `tools/doccheck.py` is an early copy of the doc check that the shared tools replaced; nothing calls it. Delete it or point it at the shared one. **Checked:** read (its header describes the old use).
 - `module.json`: no `license`, `readme`, `bugs` or `changelog` fields and no LICENSE file in a public repo; the `pf2e` relationship has a `minimum` and no `verified`; core `verified` is "14.370". **Checked:** read.
+- **Second pass:** confirmed. More: the hook check also misses `ui/minds.mjs:252`; `download` and `manifest` always point at `main`; and `unit.mjs:1460` writes `tools/test/out/layouts.json` on every run.
 
 ### EB-31 (Low): docs and comments that no longer match the code
 
@@ -330,6 +391,7 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - `tools/test/README.md`: describes an earlier shape of the tests.
 - Feature docs: `spells.md:42`, `reactions.md:80` and `:96`, `turn-loop.md:119` (EB-9), `builder.md:48` and `:110`, `module.md:72`, `history.md:40`, `pronouns.md:33` and `:60`.
 - Code comments: `brain.mjs:1-3` and `:111` (a path that is no longer taken), `turn.mjs:2`, `ui/minds.mjs:1-3`, `party.mjs:105-107`, `fight.mjs:614-615` (EB-8), `main.mjs:93`, `:154` (EB-29), and JSDoc blocks that sit above the wrong function in several files.
+- **Second pass:** confirmed. `party.mjs:105-107` should say "a line naming a party-side creature it doesn't perceive is held back whole". More comments that are no longer true: `fight.mjs:2077-2078`, `:1703-1704` (EB-48), `minds.mjs:128-129`, `brain.mjs:44`, `ui/turns.mjs:520, :560, :564` ("a second GM's click lands on a disabled button" holds only on the same page), and `docs/features/abilities.md:40` against the shared traps list (EB-48).
 
 ### EB-32 (Low): lint leftovers
 
@@ -338,6 +400,233 @@ After the findings: [Holding up through updates](#holding-up-through-foundry-and
 - The same module imported twice or more: `main.mjs` (8), `ui/turns.mjs` (7), `fight.mjs:5`, `ui/minds.mjs:11`.
 - One empty block (`ui/turns.mjs:496`, a deliberate `catch {}`), a few needless escapes.
 - No undefined names, duplicate keys or unreachable code. A lint step in the gate (even with only `no-undef`, `no-unused-vars`, `no-dupe-keys`) would keep it that way for free: the module has no build step, so a typo in a rarely run branch is found only when that branch runs live.
+- **Second pass:** changed: `say` at `orders.mjs:89` is not dead. It is the idiom that takes one key out of the rest of an object. Rename it `_say` (or set the lint rule's `ignoreRestSiblings`); don't delete it.
+
+## Second-pass findings
+
+Found by the second pass (see "Second pass" near the top). The ids carry on from the first pass. EB-33 to EB-44 are Medium, EB-45 to EB-55 are Low and grouped by area, one bullet per item. Line numbers are again those of 0.52.0.
+
+### EB-33 (Medium): a reaction that runs inside a turn's step leaves `pending` empty, and the step's damage is rolled but never applied
+
+- **Status:** open. The error is proved; the two ways into it are traced; to check live.
+- **Where:** `scripts/fight.mjs:1702` (`let pending = null;`, one box for the whole file), `:1730` (`waitFor`), `:1775-1825` (`runStrike`), `:4340-4341` (`castReaction`), `:5278-5279` and `:5314` (`doReaction` into `runReaction` into `runStrike`).
+- **What is wrong:** `runStrike` sets `pending`, waits at the hit gate (`:1802`), then calls `waitFor("damage-roll")` (`:1806`), and its `finally` sets `pending = null` (`:1825`). `waitFor` starts with `const box = pending; ... box.waiters.set(type, own)`. If anything else ran a Strike while the first one stood at its gate, that other Strike's `finally` has already emptied the box, and the first one's `waitFor` throws `TypeError: Cannot read properties of null (reading 'waiters')`. Two ways in:
+  1. A party member's spell reaction at the hit gate. `castReaction` takes its own id out of `running` while the cast card is open (`:4340-4341`). If the cast sets off a monster's Reactive Strike (a manipulate action within reach of an Auto monster), `doReaction` runs it through `runStrike`, whose `finally` empties `pending` under the turn.
+  2. The 120-second path of EB-6: a reaction that stops waiting and runs on top of the step.
+  The other direction breaks too: the reaction's own card is never delivered to its waiter, and it times out after 20 s.
+- **Why it matters:** the turn's damage card is posted without its stamps and never applied, the step is recorded as having started its damage, and the next Do it says "Step may not have finished". The GM has to apply the damage by hand and work out what happened. The same pattern follows `:2383` (Elemental Blast, the wait at `:2386`), `:3016` (a spell attack, the wait at `:3020`) and the spells that stop at the harm gate. `docs/unverified.md` lists "Do it on a reaction while a monster's turn is mid-action" as never tested (u-72, carried on as u-111 and u-113).
+- **Suggested fix:** make the box belong to the run, not to the file. The smallest change: in `castReaction` and `doReaction`, keep the value and put it back (`const keep = pending; ... finally { running.add(id); pending = keep; }`), or have `runStrike`'s `finally` restore the value it found instead of writing `null`. Better: a box per run in a `Map` keyed by request id, with `waitFor` and `waitForAny` moved to a pure file and tested with two runs interleaved.
+- **Checked:** proved (the throw, with `pending` emptied between the gate and the wait; re-run by the lead); the interleaving read in the code by the lead. One of the two reviewers who found it rated it High. To check live: that the party's spell reactions carry the manipulate trait in PF2e's data, and whether the offer list leaves out the acting creature.
+
+### EB-34 (Medium): a plan judged after the turn has moved on becomes "ready" for the old turn, and on Auto its first step runs on another creature's turn
+
+- **Status:** open.
+- **Where:** `scripts/fight.mjs:1377-1413` (`judgeNow`), `:1631` (`closeLeftWaiting`), `:3432` (`runTurn`).
+- **What is wrong:** `judgeNow` never tests `turnMovedOn`. `closeLeftWaiting` skips a request that is being judged (`judging.has(id)`), so the turn change does not close it. `runTurn` tests the turn only for steps after the first (`i > pos`). A plan that arrives while the tracker moves on is therefore judged, saved as "ready" for a turn that is over, and on Auto its first step is carried out during another creature's turn. Nothing on the current card shows it.
+- **Why it matters:** a monster acts out of turn, and the GM sees the result without a card that explains it.
+- **Suggested fix:** in `judgeNow`, before the save at `:1408` (and in `submitPlan` before `:1356`), close the request when `turnMovedOn` is true. In `runTurn`, test the turn for the first step too unless the GM pressed Do it (`r.go`).
+- **Checked:** read by the lead; traced by the reviewer. Needs a live race to see.
+
+### EB-35 (Medium): the module's own write that keeps the turn in place runs the whole turn-change chain in the middle of a turn
+
+- **Status:** open. To check live.
+- **Where:** `scripts/fight.mjs:3753-3756` (`saveTurn`), `:857-873` (`onCombatUpdate`, from `scripts/main.mjs:134`), `:5354-5366` (`turnReactions`), `:4087`, `:4093-4098` (`endOwnTurnFx`); `scripts/main.mjs:100` and `scripts/ui/ding.mjs:20-33`; `scripts/main.mjs:138` and `scripts/partyrec.mjs:79-91`.
+- **What is wrong:** when initiative changes in mid-turn, `saveTurn` writes `combat.update({ turn: keep }, { diff: false, turnEvents: false })` so the acting creature keeps its turn. `onCombatUpdate` treats every update that has `turn` in it as a turn change. So in the middle of the acting creature's turn it: deletes that creature's reaction effects that last for the turn or the step, ends its "by turn" effects and arms its "until the end of my turn" effects early; lapses the ready reaction offers; clears `reacted` and `rx`, which gives a monster its spent reaction back; and stamps the turn again. Two more handlers of the same update have the same blind spot: the turn ding's key is `combat.id|round|turn` (`ui/ding.mjs:30`), so "It's X's turn" plays again; and `partyTurn` closes a party member's open turn record and opens a second one for the same creature in the same round when the write comes more than 2.5 s into the turn (`partyrec.mjs:82`). The shared traps list says not to key anything on `combat.turn` within a turn.
+- **Trigger:** a monster drops a character to 0 HP and PF2e moves that character in the order; a Delay (`runDelay`, `:2223-2260`, uses `setMultipleInitiatives` and then writes the turn itself); or an initiative edited by hand on the runner's page.
+- **Why it matters:** a monster can react twice in a round, effects end early, the History shows one turn as two, and players hear the turn ding in mid-turn.
+- **Suggested fix:** every `updateCombat` handler returns early when the combatant id and the round equal the ones it last handled (`turnOf`, `:834`, already holds them for the runner); the ding keys on `combat.combatant?.id`, not on `combat.turn`. A flag on the write's options would not be enough, because the ding and the party record don't read the options. This is the same test EB-1 needs.
+- **Checked:** read by the lead (`saveTurn`, `onCombatUpdate`, `turnReactions`); the ding and the party record traced by a reviewer. Two reviewers found the chain independently. To check live: whether PF2e's move at 0 HP reaches `keepTurn` without `combatTurn` already set, and what `combat.previous` holds after a write that keeps the same combatant.
+
+### EB-36 (Medium): Play it myself is overwritten by most ways a step can end, and by a map that won't open
+
+- **Status:** open. The same family as EB-7.
+- **Where:** `scripts/fight.mjs:1378` (`judgeNow`), and the step endings in `runTurn`: `:3490-3496`, `:3505`, `:3506`, `:3507`, `:3509`, `:3519`, `:3524`, `:3530`.
+- **What is wrong:** each of these writes a state from the copy of the request the run started with. If the GM pressed Play it myself while the step was running, the step's ending writes "stopped", "held" or "yielded" over "manual" (and `:3524` then passes the turn with `passAfter`). At `:1378`, when the fight's map can't be opened, `judgeNow` writes `state: "requested"` after waiting up to three times 30 s, which also overwrites a Play it myself pressed meanwhile.
+- **Why it matters:** the GM takes the turn and the card flips back, or the module ends a turn the GM was about to play.
+- **Suggested fix:** one `endStep(patch)` helper used by every ending, which reads the request again and does nothing when it is "manual"; the same re-read before the write at `:1378`.
+- **Checked:** `:1378` and `runTurn`'s endings read by the lead; the full list of endings is as the reviewer traced it.
+
+### EB-37 (Medium): Hold is lost when a player's save lands
+
+- **Status:** open.
+- **Where:** `scripts/fight.mjs:3518` (the step waits for a save), `:3305` (`doIt`, called when the save arrives), `:3420` (`runTurn` writes `hold: false, go: false`), `:3429`.
+- **What is wrong:** the GM presses Hold while a monster's spell waits for a player's save. When the save lands, the turn is resumed through `doIt`, and `runTurn` clears `hold` at `:3420` before the loop at `:3429` could read it. The turn carries on.
+- **Why it matters:** Hold is the GM's brake, and here it doesn't hold.
+- **Suggested fix:** read `hold` before clearing it when the run is a resume after a save, and stop as held; or don't clear `hold` on a resume the GM didn't press.
+- **Checked:** `runTurn` and `doIt` read by the lead; the sequence traced by the reviewer.
+
+### EB-38 (Medium): a stale token, or a canvas on another scene, silently skips the look between steps
+
+- **Status:** open. Widens EB-3.
+- **Where:** `scripts/fight.mjs:3573` (`lookAgain`: `if (!r.seen || !tok.object) return { changes: [] };`).
+- **What is wrong:** `tok.object` is empty when the token was deleted and also when the runner's canvas shows another scene. `lookAgain` then reports "nothing changed", and the turn goes on with the plan made from the first look.
+- **Why it matters:** the look between steps is what stops a monster acting on what it no longer perceives (the module's first rule). Skipping it without a word lets a plan run against a changed map.
+- **Suggested fix:** call `ensureScene` before each look, and stop the turn in words when the token has no object, instead of answering "no changes".
+- **Checked:** the line read by the lead; the callers traced by the reviewer.
+
+### EB-39 (Medium): tremorsense finds a creature in the air when the perceiver stands on the ground
+
+- **Status:** open.
+- **Where:** `scripts/perceive.mjs:32` and the loop at `:37-42`; `scripts/fight.mjs:136` (where `aloft` is already worked out and passed in).
+- **What is wrong:** the "both on the same surface" rule is applied only when `o.below` is set (the perceiver is under the target). A monster on the ground with tremorsense therefore senses a flying creature.
+- **Why it matters:** flying is the usual answer to tremorsense, and the monster's plan can target a creature it should not know of.
+- **Suggested fix:** for tremorsense, require that the target is not `aloft` (and the perceiver neither), whatever `below` says. The reviewer left wavesense, echolocation and the other special senses to be checked the same way.
+- **Checked:** proved (re-run by the lead): a creature marked aloft is returned as sensed.
+
+### EB-40 (Medium): with the visibility module's automatic system on, a scene with token vision off makes every monster observe everyone
+
+- **Status:** open. To check live.
+- **Where:** `scripts/perceive.mjs:33` (`if (o.avs && o.stored) return { state: o.stored, by: "visioner" };`), and the traps' version at `:118`.
+- **What is wrong:** when the visibility module's automatic system is on, its stored state wins. On a scene with token vision switched off, that module stores "observed" for every pair, so the answer is "observed" for everyone, behind walls and in the dark.
+- **Why it matters:** theatre-of-the-mind scenes and simple test scenes often have token vision off; there every monster knows where everyone is.
+- **Suggested fix:** take no answer from the visibility module when `!scene.tokenVision`; fall through to the module's own senses.
+- **Checked:** the line read by the lead. What the visibility module stores on such a scene is from the reviewer's reading of the shared traps list, not seen live.
+
+### EB-41 (Medium): an unanswered Ask Angel or room question comes back to life after the world is launched again
+
+- **Status:** open.
+- **Where:** `scripts/askangel.mjs:19`, `:21`, `:45`; `scripts/roomask.mjs:12`, `:31`; `scripts/ui/build.mjs:39`.
+- **What is wrong:** whether an ask is still live is judged by `game.time.serverTime` against the ask's stamp, with no launch id. Server time restarts with the world, so an old ask can fall inside the "live" window again. `brain.mjs:200` and `route.mjs:79` keep a launch id for the fight's events; these two don't.
+- **Why it matters:** after a relaunch the Build window shows "Angel is thinking" for a question nobody is answering, or the old ask is offered to a thinker again.
+- **Suggested fix:** store `launch: game.world.lastPlayed` (or the same id the fight uses) on the ask, and treat an ask from another launch as dead.
+- **Checked:** proved (re-run by the lead): an ask from launch 1 reads as live again 8 minutes 21 seconds into launch 2.
+
+### EB-42 (Medium): a creature larger than one square is judged only by its top-left square when placing
+
+- **Status:** open.
+- **Where:** `scripts/place.mjs:42-43`, `:47`, `:71`, `:79`.
+- **What is wrong:** the distance to the party, the "out of first view" test and the score are all taken from the footprint's top-left square. A Large or bigger creature can start with part of its body in the party's first view, or next to the party, while its top-left square passes every test.
+- **Why it matters:** an ambush that is meant to start unseen starts half in view; a Gargantuan creature can be placed adjacent to the party.
+- **Suggested fix:** take the smallest approach distance and the largest exposure over all squares of the footprint. Add unit cases with footprints of 3 and 4 squares a side.
+- **Checked:** proved (re-run by the lead) on the real test maps: of 200 placements of a large creature, 40 were partly in first view and 26 within 10 ft of the party.
+
+### EB-43 (Medium): Angel's `library.put` can rename a library kind the GM named, and file it under another people or none
+
+- **Status:** open. The same family as EB-15.
+- **Where:** `scripts/library.mjs:43`, `:47`; the API at `scripts/main.mjs:208`.
+- **What is wrong:** the rule is that Angel's write never replaces a line that is the GM's unless she asked. `libraryPut` applies that rule to a profile's lines, but the entry's own `name` and its `people` link are taken from the incoming write whoever sent it.
+- **Why it matters:** a kind the GM named and filed can be renamed or moved by a write she didn't ask for, and the bands that point at it follow.
+- **Suggested fix:** keep `name` and `people` when the stored ones are the GM's and the write is Angel's; report them as skipped, as the lines are.
+- **Checked:** proved (re-run by the lead): the name is changed and the people link cleared by a put with `by: "angel"`.
+
+### EB-44 (Medium): History's "Save to journal" can be pressed twice and makes duplicates, and the party record then learns the same fight twice
+
+- **Status:** open.
+- **Where:** `scripts/ui/history.mjs:153-154`; `scripts/library.mjs:308-313` (`partyRecords`); `scripts/party.mjs:215` (`freshFights`).
+- **What is wrong:** the button is not disabled on press, and `saveHistory` finds or creates the folder, the dated entry and the page with awaits between each find and its create. Two presses, two GMs, or Save on the window followed by Save at End Encounter both see nothing and both create. `partyRecords` reads every page in the folder, and `freshFights` does not drop a combat id it has already seen.
+- **Why it matters:** duplicate journal pages, and what the party "usually does" is counted twice for that fight.
+- **Suggested fix:** disable the button on press (enable it again on failure); keep one in-flight promise per combat in `saveHistory`; drop duplicate combat ids in `freshFights`.
+- **Checked:** `ui/history.mjs:153-154` read by the lead; the rest traced by the reviewer.
+
+### EB-45 (Low): plans and events between the thinker and the runner
+
+- **Status:** open.
+- **A give-up from the wrong route kills a turn handed to the other thinker.** `fight.mjs:1668-1673` (`reportFailure`) tests only the generation; `submitPlan` (`:1354`) and the look branch (`:1666`) also test the route. A late give-up from the first thinker sets `gaveUp`, and the card says the turn couldn't be planned though the other thinker still has it. Fix: call `offRoute` in `reportFailure` too. Traced on the module side; whether the bridge ever sends such a give-up was not looked at.
+- **A second plan is accepted on a "ready" request while its run is starting.** `fight.mjs:1351`, `:1356`; `runTurn:3415-3420`. Between reading `r.steps` and writing "running", a new plan is saved as "submitted"; the run then carries out the old steps and the thinker is told its new plan runs. Fix: on the runner, refuse when `running.has(requestId) || judging.has(requestId)`. Traced; the window is one `ensureScene`.
+- **Two events written in the same millisecond share a `seq`, and the thinker loses one.** `brain.mjs:120`, `:184`; `fight.mjs:1454-1457`. Fix: keep a page-level `lastSeq` and use `Math.max(nextSeq(...), lastSeq + 1)`. Proved for the pure part (re-run by the lead); rare.
+- **On the API route a slow answer is marked "stalled" after 60 s, though the route allows about three and a half minutes.** `brain.mjs:161`, `fight.mjs:1478`, `route.mjs:42-44`. The card turns amber and a stall event asks the chat to clear a turn that is still being thought about. Fix: use the route's own hold time as the limit while the API has the turn. Traced; how often an answer passes 60 s is to check live.
+- **`parseLoose` takes the first `{` to the last `}`.** `brain.mjs:25`. A plan followed by prose with a brace in it, or two objects, is refused, which costs one of the two tries. Fix: scan for the first balanced object. Proved by the reviewer's script.
+- **`checkPlan` trusts its context.** `turn.mjs:211` (`step.do in COSTS`), `:360` (`step.do in POSTURES`): a raw step kind `constructor` is accepted, and with `ctx.actions` missing any number of Strikes passes. `cleanPlan` and `gather` stop both today, so no plan from the thinker reaches it; `checkPlan` is exported and is the legality gate, so it should stand alone. Fix: `Object.hasOwn(COSTS, step.do)` and refuse when `ctx.actions` is not a finite number. Proved by the reviewer's script; same family as EB-26.
+
+### EB-46 (Low): sustained spells, recharge and saves at the edges of a turn
+
+- **Status:** open.
+- **A caster at 0 HP loses its sustained spell at the next turn change of anyone.** `fight.mjs:479-481` (`endUnsustained`, first loop). A dying creature still has its turn, and by the Sustain rule the spell lasts until the end of the caster's own next turn; if an ally heals the caster before then, the spell is already gone and its card posted. Fix: end at once only for a caster with no combatant or a defeated one. Read by the reviewer against the rule's text.
+- **A breath weapon's recharge is rolled and posted before its card, and kept when the card fails.** `fight.mjs:3215-3216` (`runArea`), `:237-243` (`startRecharge`). If the item's card throws or times out, the monster is locked out of an ability it never used, and the "can't be used again for N rounds" card is already public. Fix: start the recharge once the card is in. Traced.
+- **A save whose target token is deleted while the turn waits is never resumed.** `fight.mjs:2928-2949` (`awaitSave`); `main.mjs:98` (`deleteToken` only redraws). The request stays in "saves" and the runner stays busy. Fix: on the runner, a `deleteToken` handler that ends the wait with a note. Traced; to check live how the GM sees it.
+- **A turn that ended while the runner was away never gets `endUnsustained`.** `fight.mjs:979-1005` (`onRunnerReady`). The spell lasts until the two-round rule, and the packet offers a Sustain the rules no longer allow. Reported.
+- **Two turn changes within about 200 ms can post the "spell ends" card twice.** `fight.mjs:476-495`: both chains read the same record before the deletion comes back. Reported.
+
+### EB-47 (Low): reactions
+
+- **Status:** open.
+- **A half-written `readied` record makes a step repeat without end.** `fight.mjs:4236` writes `readied.moved` as a partial update; if another page cleared `readied` just before, the result is `{ moved: true }` with no tokens. `readyWindow` (`:4247`) then reads it as "someone readied" on every call and `runTurn` (`:3449`) repeats the step. Fix: test `readied?.tokens?.length`, and write `moved` only when tokens are still stored. Traced; a narrow window.
+- **A player who reloads or drops out is never asked again.** The question reaches players only through one socket message (`fight.mjs:4296`); `ui/react.mjs` never reads the open question from the Combat on load. With the reaction timer at 0 that player's row waits for the GM's Continue. Fix: on `ready`, a player's page reopens its own open rows; or the runner sends the question again on `userConnected`. Traced; not in the docs.
+- **The monster's next step can start on top of a running reaction.** `reactionsClear` (`fight.mjs:5284`) waits at most 60 s and then lets `doIt` run. The mirror of EB-6. Fix: stop with a note instead. Traced; to check live.
+- **After a reload, a row answered "React" is counted as unused.** `fight.mjs:4281` keeps "react" where the normal path turns it into "done" (`:4299`); `:4284` ticks only "done". The creature gets no box and no cast. Fix: map "react" to "done" at `:4281`. Traced.
+- **Hold pressed during the last step's reaction question is ignored.** `condGate` (`fight.mjs:5505`) and `stayGate` (`:4716`) drop `res.held`; the turn is passed. Fix: return "held" from both, as `beforeAction` does. Traced.
+- **A strike as the monster falls is always rolled with no multiple attack penalty.** `fight.mjs:5585` (`variant: 0`). When the monster is dropped on its own turn after it has attacked, its falling strike should carry that turn's penalty; `docs/features/reactions.md` doesn't say. Fix: use the turn's attack count when the falling creature is the one whose turn it is. Traced; a rules question for Rhea.
+- **A character with both Counterspell feats is offered only the first.** `react.mjs:247-249` removes doubles by the row's name, and both rows are named "Counterspell". Fix: merge by name only for rows marked as aliases of one reaction. Proved by the reviewer's script; rare.
+- **Shield of Reckoning: the shield's damage is worked out before the ally's resistances.** `fight.mjs:4986` (`harmFor`), `:5056` (`rxAfter`). The block and the shield's loss are taken from the roll, not from what the ally would take after resistance, so the shield is charged too much (a plain shield can break on a hit it should shrug off). Fix: resistances first, then `block = min(hardness, damage)` and the rest to the shield. Traced from the formulas; to check live against the order PF2e itself uses.
+- **The History calls every monster reaction "a Reactive Strike".** `history.mjs:139` ignores `reaction.falling` and `reaction.strike`, so a falling strike reads as a Reactive Strike set off by "a creature". Fix: name it from `r.reaction.falling ?? r.reaction.strike`. Proved by the reviewer's script.
+- **Smaller, reported:** `runReaction` doesn't test `rx` or stunned again before it acts (`fight.mjs:5295`, `:5216`); a reactor's perception is read at the mover's end square (about `:5222`); `routeGates` uses the start elevation (about `:5260`); `closeRequests` (`:6132`) marks a reaction that is still running as done; an Auto offer left "ready" by a reload is not picked up again (`act`, `:943`); a nonlethal knock-out is treated as a lethal drop by the reaction gates (`dropFacts`).
+
+### EB-48 (Low): cards, checks and buttons
+
+- **Status:** open.
+- **A monster's spell at a concealed or hidden creature may get two flat checks.** `fight.mjs:2989-2992` (`runSpell`), `:2403-2406` (`runAbility`). `docs/features/abilities.md:40` says the visibility module never rolls a flat check, so the module rolls one; the shared traps list (a later entry) says that module does roll one for every targeted cast on the active GM's page. If so, the table sees two public checks that can disagree. To check live: cast at a concealed character and count the cards. Then read that module's result or switch its check off for the runner's casts, and correct the doc.
+- **Cards a monster's turn makes outside `pending` are not stamped,** though the comment at `fight.mjs:1703-1704` says every one is. The Swim check (`:1867`), the Climb check (`:1992`), Stand and Drop Prone (`:2094`), Take Cover (`:2143`), Draw and Release (`:2039`, `:2068`), the door line (`:2186`) and the waking Perception roll (`:2866`). The stamp is what tells the Conditions Manager to leave a card alone. No harm today (that module has no handler for these); it is a gap for its next handler. Fix: stamp round every card-making stage, or correct the comment. Traced.
+- **Turn card buttons are not disabled on press.** `ui/turns.mjs:514-522`: Do it, Hold, Play it myself and Roll it for them. `doIt` re-checks and is safe; Hold and Play it myself write the same value twice. Whether `rollFor` (`fight.mjs:3289`) rolls twice on a double click was not traced: to check live. Fix: disable on press, as `:520` does for three other buttons.
+- **"Back in the fight" rolls initiative in mid-turn from any GM's page,** where the module's turn-keeping guard doesn't run (`fight.mjs:6171-6173`, `ui/turns.mjs:563`; the guard at `:3743-3756` is the runner's only). A returning creature that rolls high may move the turn pointer. Fix: do it through the runner, or save and restore the turn as `saveTurn` does. To check live.
+
+### EB-49 (Low): what a monster reads
+
+- **Status:** open.
+- **Temporary HP make a badly hurt creature read "Unharmed".** `perceive.mjs:74` adds temporary HP to current HP before comparing with the maximum. Proved (re-run by the lead): 30 of 100 HP with 70 temporary reads "Unharmed". It is right only if the HUD module's own health words count temporary HP the same way, which is to check; if they don't, drop `+ temp`.
+- **The `perceived` API call is not read-only.** `fight.mjs:736-742` runs the whole `buildPacket`: on the runner's page it can draw the ground picture and it holds notebook writes for 4 s (EB-8). Fix: a dry-run flag that skips the picture and the counter. Traced.
+- **An escaped monster's "what it saw" lines decide who is an enemy by the label's first letter.** `look.mjs:95`, `:99`. A label's letter is given by whoever first needed it, so a party member first seen by a party-side NPC is labelled "M" for the whole fight, and every line about that party member is dropped from the escape offer. Fix: test the token's side (as `dropperOf` does) and delete the letter test; add a unit case with an "M" label for a party member. Proved by the reviewer's script for `escapeLines`; the labelling traced. `orders.mjs:123` has the same default.
+- **Smaller, reported:** `perceive.mjs:58-61` takes a label's prefix from its first witness (the cause of the item above).
+
+### EB-50 (Low): speech, orders and commands
+
+- **Status:** open.
+- **A creature that understands a language but can't speak may still speak, yield in words and give orders.** `bandlib.mjs:29` (`langsOf`) reads only the list of languages; stat blocks put "can't speak any language" in the details text. Fix: treat that text as "no spoken language" for speech and orders, and keep the list for understanding. To check live where PF2e keeps that text.
+- **Command an Animal has no step up for a helpful animal.** `fight.mjs:6393`, `command.mjs:47-54`. The rule raises the degree of success by one step when the animal is helpful; a band's own animal is the plain case. Fix: add the step, or record in `docs/features/command-animal.md` that attitude isn't modelled. Traced; the rule is quoted from memory by the reviewer.
+- **A standing "protect" order turns into "everyone on" when the protected ally leaves the map or changes sides.** `fight.mjs:5847-5848`, `orders.mjs:47`: the stored order keeps only the label and its meaning is worked out again for every packet. Fix: store the verb when the order is given, and drop a standing order whose target is gone. Proved by the reviewer's script for the words; the rest traced.
+- **`applyPartyLines` throws when `incoming` is not an object.** `party.mjs:69`. Reached from the party API with a bad argument. Fix: a one-line guard and a test. Proved by the reviewer's script.
+- **Smaller, reported:** `orders.mjs:29` doesn't pass `say` through `spoken()`; `command.mjs:11` and `orders.mjs:19` don't test their squares against the map; `runCommand` (`fight.mjs:6372`, `:6380`) uses the deafened flat check from plan time; `fight.mjs:5952` and `turn.mjs:289` state the target rule differently; `runSay`'s resume path can store words that were never said (`fight.mjs:6081`).
+
+### EB-51 (Low): minds, pronouns and the model row
+
+- **Status:** open.
+- **The usual short pronoun forms come out wrong.** `pronoun.mjs:31`, reached from `minds.mjs:64`. A pronoun line written as two words ("she/her", "he/him", "they/them") is stored as "other", the possessive is built as the object word plus "s", and the plural is off: cards read "hers notebook", "hims", "They keeps thems". The same creature is then written two ways, because the replan reasons map the words back to the plain pick (`pronoun.mjs:44`). Fix: when the first word is a known pick and the rest are that pick's own forms, store the pick; give "they" its plural; take two-word possessives from a small table. Proved (re-run by the lead). In Monster Minds the GM sees the hint sentence; a write through the API shows nothing.
+- **The model rule's reason shows a raw `{their}` marker in Monster Minds and goes to the thinker with it.** `route.mjs:31`, `ui/minds.mjs:115`, `fight.mjs:1493`, `:6642`. Fix: turn it with `pro()` before it is shown or sent. Proved by the reviewer's script for the string; the window traced.
+- **A model id that ends in a date is shown with the date as its minor version.** `route.mjs:38`: the pattern takes the eight digits of a dated id as the second number. It bites only when the bridge's settings pin a dated id. Fix: allow one or two digits there, `(?:-(\d{1,2}))?(?!\d)`. Proved by the reviewer's script.
+- **Smaller, reported:** `suggestOpus` and `ifBlocked` are asked for in the prompt but never read (`brain.mjs:85`, `prompt.mjs:14`, `:68`); `lookModel` (`fight.mjs:6640-6642`) does not honour every pick the Model row offers for the fight-start look; `minds.mjs:133` treats an empty own layer as a layer; `memory.mjs:157-162` (`evict`) can drop a crossed-out line before a live one; `brain.mjs:32` accepts a schema of `"1"`; `route.mjs:96` and `askprompt.mjs:87` print "100¢" where a dollar is meant.
+
+### EB-52 (Low): building and placing
+
+- **Status:** open.
+- **In a room nobody can walk into, scores fall to -Infinity and "Try another layout" does nothing.** `place.mjs:53`, `:56`. Behind a locked door the distance is `Infinity`, the score is `-Infinity` for every square, and the first square scanned wins: creatures fill the room's top row in reading order, whatever the seed. Fix: when the distance isn't finite, score by the room's own geometry (`const dd = Number.isFinite(d) ? d : win[1]`). Proved (re-run by the lead): three seeds give the same three squares. The unit test for this room checks only that the creatures are inside.
+- **Two builds of one map at once leave documents that Clear can never find.** `builder.mjs:190-251` (`place`), `:264-278` (`clear`): no lock per scene; the build that writes its record last wins, and the other build's tokens, actors, journal and ledger line carry an id nothing points to. Fix: a set of scene ids being built, and a second `place()` refuses in words. Traced; needs two clients or the API beside the window.
+- **A build that fails halfway has already removed the old build.** `builder.mjs:193` clears first; anything that throws after it (an item deleted since Preview, a note refused) leaves a partial build, no ledger line and the old encounter gone. Fix: do the steps that can fail on bad input in `prepare`, before anything is cleared; write the ledger line right after the tokens. Traced.
+- **The map reader ignores Foundry 14's native levels.** `builder.mjs:51`, `:53`, `:56` read every level's walls, regions and tokens as one plane, and built tokens get no level. The Map Generator makes scenes with levels. Fix: filter by a level, or refuse in words on a scene with more than one. To check live.
+- **With no mood given, creatures start alert while the mood becomes ambush.** `brief.mjs:20` reads the raw `b.mood` for the default start; `:36` defaults the cleaned mood to "ambush". A misspelled mood does the same. Fix: work out the mood first and use it. Proved by the reviewer's script.
+- **Smaller, reported:** `builder.mjs:45` rounds the column count; `:223` puts a cache at `[0,0]` when no square is found; `:241` writes one `<p>`; `:246` and `:297` merge where the brief is replaced (`==brief`); the index caches at `:67-73` and `:111-116` are never dropped; `room.mjs:24` and `:92` show an error text uncut; `roomask.mjs:63`, `:69`; `library.mjs:20-25` keeps its cache when a journal is created or updated; `budget.mjs`'s table assumes four characters; `history.mjs:17`.
+
+### EB-53 (Low): windows
+
+- **Status:** open. All traced by the reviewer; none seen live.
+- **Drafts are kept across fights.** The order and speech drafts in `ui/turns.mjs` are keyed by token id and round, not by fight; the notebook draft and History's folds carry over too. A new fight on the same scene shows the old typed order in round 1. Fix: put the fight's id in the key.
+- **A square pick ended by a scene change leaves Monster Turns minimized.** `ui/turns.mjs:455` ends the pick without `maximize()`.
+- **End turn pressed by two GMs in the same instant can skip a creature.** `ui/turns.mjs:499-502` guards on round and combatant, but both pages can call `nextTurn` before either update lands. Unlikely.
+- **`askOnEnd` after a delete.** `history.mjs:70` updates the fight after the Save or Discard dialog; if another GM deleted the fight meanwhile, it throws. At worst an error in the console.
+- **The chip's place depends on PF2e's `#effects-panel` id.** `ui/chip.mjs:16`. Not a fault today; one selector to check after each PF2e update (it belongs with "Holding up through updates").
+
+### EB-54 (Low): smaller notes from the second pass
+
+- **Status:** open. Each is as a reviewer reported it; none was re-read by the lead.
+- The turn runner: `runStride`'s wait is capped by `STEP_MS` (`fight.mjs:1915`); `watched` doesn't stop its work after a timeout (`:1745`) and closes every window on an error (`:1746`); `passAfter` (`:6117-6127`); `runRemember` (`:6334-6335`); `judge`'s catch tells the caller the wrong state when the error came after the save (`:1372`); `waitForEvent` (`:1554`) with two thinkers on one generation; `onTurnChange` (`:762-811`) doesn't test that the fight still exists after its awaits; `ammoOf` (`:206`) can return a negative count; `movedOn` (`turn.mjs:997`) compares turn indices and can read "moved on" after a same-creature shift (harmless today, see EB-35).
+- The plan check: `spellTargets` reads "1 or 2 creatures" as 1 (`turn.mjs:824-828`); a Strike with no target is refused as not knowing of `"undefined"` (`:581`); Hide and Sneak are listed under the manipulate and concentrate words (`:1007`); the flank helper plans two Strides (`flank.mjs:82`); `turn.mjs:576` reads `ctx.strikes` without the `?? []` the other reads have.
+- Areas: `verticalGap` treats an area as a cylinder, so a burst can catch a creature high above it (`area.mjs:127`, `:139-142`).
+- Homebrew: `react.mjs:247` has no alias for a reaction whose name is spelled differently from the table's.
+
+### EB-55 (Low): tests that test the text, and ten behaviours with no test
+
+- **Status:** open. Adds to EB-17.
+- **Nine unit checks read the source as a string.** `tools/test/unit.mjs:892` and the checks named pk-u1, sh-5 to sh-9, rs-u2 and dl-u7 check that `fight.mjs` or `main.mjs` contains a call, or calls in an order. A rename fails them; broken behaviour with the same text passes them. Fix: move the logic under test into a pure function, or label these as layout guards. Read by the reviewer.
+- **The ten riskiest behaviours of the pure files that no assertion reaches** (from a coverage run of the suite on a scratch copy):
+  1. `nextSpell`'s "ask" returns (`turn.mjs:736`, `:752`): a flat check or damage started but not recorded.
+  2. `nextArea`'s "ask" returns (`:766`, `:776`): an effect started but not applied, a mend started but not done.
+  3. `nextAbility`'s flat, apply and applied returns (`:1389`, `:1395-1398`).
+  4. `spellMultiplier`'s halving for missiles (`:808`).
+  5. `checkSpell`'s refusals: a dead or destroyed target (`:698`), out of range (`:686`), the action count (`:617`), the heal and harm action limits (`:647-654`).
+  6. `checkPlanIt`'s Fly, Swim and Burrow refusals (`:464-517`), with the "up in the air" test at `:483`.
+  7. `checkAbility`'s "effect already on" and "for another creature" refusals (`:913-916`).
+  8. `resistFor` (`react.mjs:763`): five of its reaction cases are never reached.
+  9. `fallingStrike` (`react.mjs:548`): the trigger and effect parse.
+  10. `movedOn` (`turn.mjs:997`) for "same combatant, index shifted" (EB-35 and EB-1 both need it).
+- Also uncovered: `curseBy`'s Anchoring Air branch (`react.mjs:801`), three blocks each of `cleanPlan` and `choicePacket` in `brain.mjs`, and the whole of `waitFor`, `watched` and every `run*` function (EB-33 lives there). Functions the suite never calls in the pure files: `perceive.mjs` `localize` (`:111`), `turn.mjs` `SET_OFF` (`:1008`), `area.mjs` `aimWords` (`:39`) and `alliesCaught` (`:146`).
 
 ## Holding up through Foundry and PF2e updates
 
@@ -349,6 +638,7 @@ The module leans on other code's insides in many places. Each is a place a core,
 - **Chat card HTML read with regular expressions:** `react.mjs:237-241` (the "Trigger" paragraph), `:475-482` (trait tags), `partyrec.mjs:28-44` (the action title), `fight.mjs:5698` (`data-applications` on a damage card). English-only, and tied to the system's templates.
 - **Compendium ids written out:** `fight.mjs:4079-4081` (spell and feat effects), `:5142` (conditions), `builder.mjs:66` (the monster packs searched first). A remaster or a pack rename leaves these pointing at nothing.
 - **The table of known reactions** (`react.mjs:18-187`): by slug and by English name.
+- **Second pass:** PF2e's `#effects-panel` element id, which places the chip (`ui/chip.mjs:16`, EB-53); and Foundry 14's native levels, which the map reader does not know (EB-52).
 - **Suggested fix for the group:** one `health()` function, run on `ready` for the GM, that tries each of these (the imports, one id from each table, the packs, the classes by name) and posts one line naming what was not found. Today each fails alone and quietly. The version baseline check after an update would then be a single read.
 
 ## Structure and code that is hard to change
@@ -382,7 +672,7 @@ A cheap first step is a timing line around `buildPacket` and `sense` behind a de
 
 ## Already recorded, not new
 
-The reviewers also came across these, which the repo's docs or `docs/unverified.md` already hold; they are not counted above: the Raise a Shield limit, ammunition with the ranged-combat module, plurals in the name gate, two GMs writing the library at once (accepted), the library and brief being readable from a console, the Blood Vendetta weakness left on, and the "it" leftovers listed in `pronouns.md`. The 2026-11-23 whole-code review (at 0.39.9, fixed in 0.39.10) is in the private repo; its deferred speed-ups overlap the Performance section here.
+The reviewers also came across these, which the repo's docs or `docs/unverified.md` already hold; they are not counted above: the Raise a Shield limit, ammunition with the ranged-combat module, plurals in the name gate, two GMs writing the library at once (accepted), the library and brief being readable from a console, the Blood Vendetta weakness left on, and the "it" leftovers listed in `pronouns.md`. The 2026-11-23 whole-code review (at 0.39.9, fixed in 0.39.10) is in the private repo; its deferred speed-ups overlap the Performance section here. Second pass: Breath of Life not being offered for a character already at 0 HP (`docs/features/reactions.md:267`, u-134), and "Do it on a reaction while a monster's turn is mid-action" as never tested (u-72 and its carry-ons; EB-33 is a concrete failure there).
 
 ## What was checked
 
@@ -393,11 +683,29 @@ The reviewers also came across these, which the repo's docs or `docs/unverified.
 - Which exports the tests name, and which files they import (EB-17).
 - The lead read the cited code for EB-1 to EB-25 (the parts marked "reported" aside) and re-ran the proof scripts behind EB-10 to EB-15 and EB-26 to EB-28.
 
+**Second pass:**
+
+- All 45 files under `scripts/` again, in eleven slices, traced function by function with the calls followed across files; `tools/test/unit.mjs` and the tools with the last slice.
+- Every first-pass finding, EB-1 to EB-32, confirmed or refuted against the code (the Second pass line of each).
+- The unit suite on a scratch copy with V8 coverage, by a reviewer: 2,170 passed, 0 failed. Every named function in the pure files is called by it except the four named in EB-55.
+- The lead read the cited code for EB-33 to EB-44 and for the first-pass findings whose verdict changed (EB-1, EB-3, EB-7, EB-9, EB-24 to EB-26, EB-29), and re-ran the reviewers' scripts behind EB-1, EB-9, EB-11, EB-13, EB-20, EB-24, EB-26, EB-33, EB-39, EB-41 to EB-43, and behind the pronoun, temporary HP, equal `seq` and locked-room items in EB-45, EB-49, EB-51 and EB-52. Each gave the result the reviewer reported.
+- Every `Hooks.on` and `Hooks.once` in the module: each handler passes the event on; only `main.mjs:115` and `:159` return `false`, both on purpose (reported).
+- 36 of the 151 bullets in section 8 of the shared traps list (`foundry-mod-tools/docs/foundry-traps.md`), the ones that name an API or a pattern, by searching `scripts/`. One hit: a key built on `combat.turn` within a turn (`ui/ding.mjs:30`, EB-35). The rest were clean: other modules' flags are read without `getFlag`, `combat.previous` is read before anything awaits, every `DamageRoll` is evaluated before it is applied, `rollInitiative` is called with `skipDialog`, PF2e's action cards go through `use()`.
+- Rules the reviewers checked in the code and found right: the flat check DCs, how Nimble Dodge stacks, the degrees of success and the natural 20 and 1 steps, the basic save multipliers, no multiple attack penalty on a Reactive Strike, Climb and Swim, Delay, the distance and side helpers, the level adjustment and the treasure table's values, the Stealth degrees with cover, and dying with wounded and massive damage.
+
 ## What was not checked
 
 - **Nothing live.** No Foundry server, world or browser was used. Every "to check live" above is open, and no finding was reproduced in a running fight.
 - **PF2e's and Foundry's own source** was not on the machine. Statements about what a rule or an API does (off-guard on Curse of Recoil, a wall's end point, how a hook passes `direction`) rest on the module's own comments and docs, not on the system's code.
 - **The gate was not run** (`gate.py` builds the zip and stamps the tree, which would change tracked files), nor `guide` or the shared doc check. Only the privacy scan was run, on this file, before it was pushed.
-- **Items marked "reported"** were not re-read by the lead. The Low findings are the ones that could be re-checked from the code or a proof script; the reviewers noted more small items of the same kinds (a missing guard, a stale comment, a needless export) than are listed here, so a second pass over any one file is likely to find a few more.
+- **Items marked "reported"** were not re-read by the lead. The Low findings are the ones that could be re-checked from the code or a proof script; the reviewers noted more small items of the same kinds (a missing guard, a stale comment, a needless export) than are listed here, so a second pass over any one file was likely to find a few more. It did: see below.
 - **The sibling modules and the bridge** were read only where this module calls them; each has its own review.
 - **Whether each finding matters at the table.** Severity here is "how wrong is the code", judged cold. A thread that knows how fights really run should re-rank before fixing.
+
+**Second pass:**
+
+- **Still nothing live.** The second pass was again a read of the repo in a sandbox. EB-33 to EB-38 are races or sequences between pages; they are traced in the code, and none was made to happen in a running fight.
+- **To check live, in one list:** the visibility module's flat check on a targeted cast (EB-48) and what it stores when token vision is off (EB-40); whether PF2e's own roll refuses a Strike through a wall (EB-9); what `combat.previous` holds, and whether PF2e's move at 0 HP reaches the module's turn-keeping, after a write that keeps the same combatant (EB-35); the manipulate trait on the party's spell reactions and whether the offer list leaves out the acting creature (EB-33); the HUD module's health words with temporary HP (EB-49); where PF2e keeps "can't speak any language" (EB-50); "Back in the fight" from a second GM's page (EB-48); native levels (EB-52); a note outside the scene (EB-52); a double click on Roll it for them (EB-48); whether a hook's actor is the combatant's own object (EB-23); the cover bonus counted twice when a Take Cover effect already raised the roll (`sneakByRules`, `fight.mjs:2515-2545`); PF2e's order of resistances and shield for Shield of Reckoning (EB-47).
+- **Low findings and the "Smaller" bullets** are as the reviewers reported them, apart from the scripts the lead re-ran (listed above). Each names its line; confirm it before fixing.
+- **Functions the reviewers said they did not trace to the end:** the History's rendering of band-log text and `saveHistory` line by line; `dropFromBadge`; the bridge worker's side of the API route; the Heal, Harm and buff branches of the plan check against `runSpell`; flanking for creatures of Huge size and up against PF2e's own rule; Fly, Swim and Burrow routes; the timing of the equip, prone-off and move triggers; `fallingStrike` against real ability texts; `ui/build.mjs` and `ui/minds.mjs` beyond the calls named in findings; PF2e's own XP calculation; and 115 of the 151 traps bullets, which are about test driving, the visibility module or the core canvas and name nothing to search for.
+- **The reviewers disagree in one place:** EB-33 is Medium here; one of the two reviewers who found it rated it High. A live test of a spell reaction during a monster's Strike would settle it.
