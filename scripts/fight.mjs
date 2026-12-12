@@ -206,11 +206,11 @@ export async function ammoOf(actor, strike) {
     const pick = sel ? all.find(a => a.id === sel.id) ?? sel : usable.length === 1 ? usable[0] : null;
     if (!pick) return { shotsLeft: 0, ammo: usable.length ? "several kinds, none chosen in Ranged Combat" : (all[0]?.name ?? "ammunition"), stack: null, expend: w.expend };
     const uses = pick.quantity > 0 ? (pick.calculateTotalRemainingUses?.() ?? pick.quantity) : 0;
-    return { shotsLeft: Math.floor(uses / w.expend), ammo: pick.name ?? "ammunition", stack: pick.id, expend: w.expend };
+    return { shotsLeft: Math.max(0, Math.floor(uses / w.expend)), ammo: pick.name ?? "ammunition", stack: pick.id, expend: w.expend };
   }
   const expend = item.system?.expend ?? 0, a = item.ammo; if (!(expend > 0) || !a) return null;
   const left = a.isOfType?.("ammo") && a.system.uses?.max > 1 ? a.system.uses.value + (a.quantity - 1) * a.system.uses.max : a.quantity;
-  return { shotsLeft: Math.floor(left / expend), ammo: a.name, stack: null, expend };
+  return { shotsLeft: Math.max(0, Math.floor(left / expend)), ammo: a.name, stack: null, expend };   /* 0.58.0 (EB-54): an empty stack with uses read below 0 */
 }
 /** A Strike Ranged Combat refused this turn counts as having no shots for the rest of it, so a re-plan can't try it again (turns.noShot). */
 const shotsFor = (combat, tok, id, m) => { const b = combat ? turns(combat).noShot?.[tok.id] : null; return b?.round === combat.round && b.items?.includes(id) ? 0 : m?.shotsLeft; };
@@ -774,13 +774,14 @@ async function settle(combat, combatant) {
 }
 async function onTurnChange(combat) {
   if (!isRunner() || !combat?.started) return;
+  const fightGone = () => !game.combats.has(combat.id);   /* 0.58.0 (EB-54): a fight deleted during one of the awaits below ends the call, before any write */
   const combatant = combat.combatant, tok = tokenOf(combat, combatant);
   if (tok && yieldOf(tok) && runnable(tok)) return passTurn(combat, combatant, tok);   /* it has yielded (0.29.0): the module passes its turn, ticked or not */
   /* Command an Animal (0.30.0): its handler's command is for this turn. A failure: it does nothing, and the module passes the turn (0.29.0's
      pass request), ticked or not, unless she took it with Play it myself. A critical failure: the turn waits for her (Play it myself, or Let
      Angel plan it). A success goes on as any turn, with the command in its packet. */
   const cmd = tok && runnable(tok) && turns(combat).commands?.[tok.id] ? await commandAtTurn(combat, tok) : null;
-  if (combat.combatant?.id !== combatant?.id) return;
+  if (fightGone() || combat.combatant?.id !== combatant?.id) return;
   if (cmd && outcomeOf(cmd.degree) === "nothing") return cmd.own ? undefined : passTurn(combat, combatant, tok, "command");   /* taken with Play it myself: hers, and Angel isn't asked */
   if (cmd && outcomeOf(cmd.degree) === "gm" && !cmd.angel) return;
   if (!tok?.getFlag(ID, "run") || !runnable(tok)) return;
@@ -790,8 +791,9 @@ async function onTurnChange(combat) {
   if (monsterDown(tok.actor)) return passTurn(combat, combatant, tok, "down");
   /* a sleeping monster (0.41.0, F-3): its Perception check against the noise at the start of its turn; awake, its turn goes on; still asleep, it passes */
   await startsDone.get(combat.id);   /* the gear at the fight's start is on before the first packet (review 10) */
+  if (fightGone()) return;
   if (!partyMember(tok.actor) && !playerChar(tok.actor) && asleepNow(tok.actor)) { const woke = await wakeAtTurn(combat, combatant, tok);
-    if (combat.combatant?.id !== combatant?.id) return; if (!woke) return passTurn(combat, combatant, tok, "asleep"); }
+    if (fightGone() || combat.combatant?.id !== combatant?.id) return; if (!woke) return passTurn(combat, combatant, tok, "asleep"); }
   /* the round as this call found it (0.29.0, u-81): a turn asked for late (a tick during the turn) could wait out the settle time while the round
      moved on and the same creature came up again, and was then stamped with the new round beside that round's own request: two for one turn */
   const round = combat.round, key = `${combat.id}.${round}.${combatant.id}`; if (starting.has(key)) return;
@@ -803,23 +805,24 @@ async function onTurnChange(combat) {
   try {
     if (afterDelay && combatant.flags?.[HUD]?.delayed && game.modules.get(HUD)?.active) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
-    if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
+    if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     const opened = await ensureScene(combat);
-    if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
+    if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
     const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: Date.now(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
     if (!opened || !tok.object) return await save(combat, id, { ...base, labels: {}, note: cantOpen() });   /* no map, no packet: words instead of silent wrong answers */
     /* 0.51.0 (W3): no stale hiding either way between it and the others before it is told what it perceives (the Wolf missed a character 10 ft away
        in bright light) */
     await sweeping; await honestHiding(tok, { both: true }).catch(e => console.warn(`${ID} | stale hiding`, e));   /* after the turn-change sweep, never beside it (review 4) */
-    if (combat.combatant?.id !== combatant.id || combat.round !== round) return;
+    if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     /* with the fight-start look's packets, one at a time (0.33.0): two packets built at once could give one label to two creatures */
     const failed = await withPackets(async () => {
+      if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
       let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
       await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built) });
       return false; });
     if (failed) return;
-    if (!tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
+    if (!fightGone() && !tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
   } finally { starting.delete(key); }
 }
 const cantOpen = () => `${game.user.name} couldn't open the fight map. Play this turn yourself.`;
@@ -909,7 +912,7 @@ async function fallIfAloft(combat, prev) {
   if (!prev?.combatantId || prev.round == null) return;
   const c = combat.combatants.get(prev.combatantId), tok = c?.token; if (!tok?.getFlag(ID, "run") || !runnable(tok)) return;
   const fall = heightUp(tok), mine = Object.entries(turns(combat).requests ?? {}).filter(([, r]) => !r.reaction && r.combatantId === c.id && r.round === prev.round).sort((a, b) => (a[1].at ?? 0) - (b[1].at ?? 0));
-  const what = shouldFall({ requests: mine.map(([, r]) => r), height: fall, flies: flySpeedOf(tok.actor) > 0, dead: !!tok.actor?.isDead, forward: movedOn(prev, { round: combat.round, turn: combat.turn }), clinging: !!treeUp(tok, sceneOf(combat)) });
+  const what = shouldFall({ requests: mine.map(([, r]) => r), height: fall, flies: flySpeedOf(tok.actor) > 0, dead: !!tok.actor?.isDead, forward: movedOn(prev, { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id }), clinging: !!treeUp(tok, sceneOf(combat)) });
   if (!what) return;
   const lastId = mine.at(-1)[0];
   const before = request(combat, lastId)?.note ?? null, kept = w => [before, w].filter(Boolean).join(" ");   /* the turn's own note stays (0.33.1, review) */
@@ -949,7 +952,7 @@ async function sinkNote(combat, prev) {
   const c = combat.combatants.get(prev.combatantId), tok = c?.token; if (!tok?.getFlag(ID, "run") || !runnable(tok)) return;
   const mine = Object.entries(turns(combat).requests ?? {}).filter(([, r]) => !r.reaction && r.combatantId === c.id && r.round === prev.round).sort((a, b) => (a[1].at ?? 0) - (b[1].at ?? 0));
   const wet = await stillInWater(combat, tok);
-  if (!shouldSink({ requests: mine.map(([, r]) => r), wet: !!wet, dead: !!tok.actor?.isDead, forward: movedOn(prev, { round: combat.round, turn: combat.turn }) })) return;
+  if (!shouldSink({ requests: mine.map(([, r]) => r), wet: !!wet, dead: !!tok.actor?.isDead, forward: movedOn(prev, { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id }) })) return;
   await save(combat, mine.at(-1)[0], { sank: true, note: joinNote(combat, mine.at(-1)[0], `${tok.name} ended {their} turn in deep ${wet} water without a successful Swim, so by the rules {they} {sinks|sink} 10 ft or the current carries {them}, as you decide. The module keeps swimmers at the surface for now, so it hasn't moved {them}.`) });
 }
 /** The deep water under a token now ("calm", "flowing" or null), read from the scene's own documents (no canvas needed). */
@@ -1415,6 +1418,9 @@ export async function judge(combat, requestId) {
   }
   catch (e) {   /* a throw while checking left the turn "Checking the plan" for good (0.33.1, review): it stops with the reason on the card */
     console.error(`${ID} | judge`, e);
+    /* 0.58.0 (EB-54): an error after the plan was saved (as "ready", or closed as gone) tells the caller what was saved, not "requested" */
+    try { const now = request(combat, requestId); if (now?.state === "gone") return { state: "gone", reason: "That turn has moved on." }; if (now && now.state !== "submitted") return answer(now); }
+    catch (e2) { console.error(`${ID} | judge`, e2); }
     /* shown as a second refusal is: "Couldn't do" on the card with Play it myself (review of 0.33.1: a manual turn's note isn't on the card) */
     if (request(combat, requestId)?.state === "submitted") await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: "Couldn't do: I couldn't check Angel's plan (an error; the GM's console has it). Play the turn yourself." }).catch(() => {});   /* 0.55.0 (EBS-19): an error's words can quote data, so they stay in the console */
     return { state: "requested", reason: "The plan couldn't be checked (an error; the GM's console has it).", triesLeft: 0 };
@@ -1801,15 +1807,18 @@ const clickWith = key => new MouseEvent("click", { shiftKey: !!game.user.setting
    closing it lets the roll give up, and the record says the stage may not have finished, so it goes to Rhea and nothing is repeated. */
 const openWindows = () => [...foundry.applications.instances.values(), ...Object.values(ui.windows)];
 const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /dialog|prompt/i.test(a.constructor?.name ?? "");
-async function watched(work) {
+/* 0.58.0 (EB-54): a stage can be given a longer limit (a move waits for its token, then its animation); the work is handed `over()`, true once the
+   stage has given up, so a loop inside it stops instead of running on unseen; and only prompts that opened during the stage are closed on an
+   error, never another kind of window (a sheet) */
+async function watched(work, ms = STEP_MS) {
   const before = new Set(openWindows()), fresh = () => openWindows().filter(a => !before.has(a));
-  let poll, timer;
+  let poll, timer, gaveUp = false;
   const stop = new Promise((_, rej) => {
     poll = setInterval(() => { const p = fresh().find(isPrompt); if (p) rej(new Error(`The window "${p.title ?? p.constructor.name}" opened on ${game.user.name}'s page, where nobody can click it.`)); }, 250);
-    timer = setTimeout(() => rej(new Error(`This took over ${STEP_MS / 1000} seconds.`)), STEP_MS);
+    timer = setTimeout(() => rej(new Error(`This took over ${Math.round(ms / 1000)} seconds.`)), ms);
   });
-  try { return await Promise.race([work(), stop]); }
-  catch (e) { for (const a of fresh()) { try { await a.close?.(); } catch { /* already closing (0.56.0, EB-25) */ } } throw e; }
+  try { return await Promise.race([work({ over: () => gaveUp }), stop]); }
+  catch (e) { gaveUp = true; for (const a of fresh().filter(isPrompt)) { try { await a.close?.(); } catch { /* already closing (0.56.0, EB-25) */ } } throw e; }
   finally { clearInterval(poll); clearTimeout(timer); }
 }
 /* Real targets, on the runner's own account: hers are never touched. Workbench's "Please target" and Toolbelt's Target Helper rows both read them. */
@@ -1973,16 +1982,16 @@ async function runStride(combat, id, i, step, tok) {
     if (stopped()) { await finish({ started: true, moved: { to: squareOf(tok, scene), cost: 0 } }); return "next"; } }
   await record({ started: true, ...swum });
   if (dig && !isBelow(tok)) await setBelow(tok, true);
-  const go = wps => (async () => { try { return await watched(async () => {
+  const go = wps => (async () => { try { return await watched(async ({ over }) => {
     let got = null; const hook = Hooks.on("moveToken", (doc, mv) => { if (doc.id === tok.id) got = { cost: mv.passed?.cost ?? null, x: mv.destination?.x, y: mv.destination?.y, elevation: mv.destination?.elevation }; });
     try {
       /* a glider passes through earthen walls, which Foundry would stop it at: its route already keeps to what it may cross (0.17.0) */
       if (dig && glidesThroughRock(tok.actor)) await scene.moveTokens({ [tok.id]: { waypoints: wps, constrainOptions: { ignoreWalls: true } } }); else await tok.move(wps);
-      for (let t = 0; t < STEP_MS && !(got && tok.x === got.x && tok.y === got.y && (got.elevation == null || tok.elevation === got.elevation)); t += 100) await new Promise(res => setTimeout(res, 100));   /* the hook comes before the update lands */
+      for (let t = 0; t < STEP_MS && !over() && !(got && tok.x === got.x && tok.y === got.y && (got.elevation == null || tok.elevation === got.elevation)); t += 100) await new Promise(res => setTimeout(res, 100));   /* the hook comes before the update lands */
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The move's animation didn't finish.").catch(() => {});   /* cover and sight are read from where the token is drawn */
       return got;
     } finally { Hooks.off("moveToken", hook); }
-  }); } finally { if (dig) await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
+  }, STEP_MS + 12000); } finally { if (dig) await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
   /* a Stride's waypoint w is route square w + 1: to stop on route square k it moves along waypoints 0..k-1, is asked, then goes on (0.20.0) */
   let charged = null, from = 0, held = false; const add = got => { if (got?.cost != null) charged = { cost: (charged?.cost ?? 0) + got.cost }; else if (!charged) charged = got; };
   /* someone readied (0.35.0): the move goes a square at a time, so a Now! stops it in the square it was entering. Not under the ground. */
@@ -2070,11 +2079,11 @@ async function runClimb(combat, id, i, step, tok) {
     /* move: straight up or down on its own square, with Foundry's climb action */
     const before = situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions;
     await record({ started: true });
-    await watched(async () => {
+    await watched(async ({ over }) => {
       await tok.move([{ x: tok.x, y: tok.y, elevation: step.height, action: "climb" }]);
-      for (let t = 0; t < STEP_MS && tok.elevation !== step.height; t += 100) await new Promise(res => setTimeout(res, 100));
+      for (let t = 0; t < STEP_MS && !over() && tok.elevation !== step.height; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
-    });
+    }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
     await setClimbing(tok, heightUp(tok) > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed);
     await finish({ ...get(), moved: { elev: heightUp(tok) } }, before);
     return "next";
@@ -6245,8 +6254,8 @@ function passAfter(combat, requestId) {
   ending.add(key);
   setTimeout(async () => {
     try {
-      while (game.paused) await new Promise(r => setTimeout(r, 300));
-      if (!combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || request(combat, requestId)?.state === "manual" || !passesStill(combat, tok, r.passed)) return;   /* 0.54.0 (EB-36): Play it myself pressed meanwhile: hers to end */
+      while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.58.0 (EB-54): a fight deleted meanwhile ends the wait */
+      if (!game.combats.has(combat.id) || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || request(combat, requestId)?.state === "manual" || !passesStill(combat, tok, r.passed)) return;   /* 0.54.0 (EB-36): Play it myself pressed meanwhile: hers to end */
       await combat.nextTurn();
     } catch (e) { console.error(`${ID} | passing the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
@@ -6457,7 +6466,8 @@ async function runRemember(combat, requestId) {
     const r = request(combat, requestId); if (!r?.nbEdit || !CHANGEABLE.includes(r.state)) return;
     const tok = sceneOf(combat).tokens.get(r.tokenId);
     await save(combat, requestId, { nbEdit: null });
-    if (!tok || changeProblem({ ...r, go: false }) || !await ensureScene(combat)) return;   /* a step already begun is finished by hand, as for a Change */
+    /* a step already begun is finished by hand, as for a Change. 0.58.0 (EB-54): the edit was dropped without a word; the card now says so */
+    if (!tok || changeProblem({ ...r, go: false }) || !await ensureScene(combat)) { const r2 = request(combat, requestId); if (r2 && !String(r2.note ?? "").includes("Your notebook edit is saved")) await save(combat, requestId, { note: joinNote(combat, requestId, "Your notebook edit is saved, but this turn's plan wasn't thought through again with it (the token is gone, a step has begun, or the map couldn't open).") }); return; }
     await rethinkGm(combat, requestId, r.pos ?? 0, tok);
   } finally { running.delete(requestId); }
 }

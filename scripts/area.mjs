@@ -103,14 +103,25 @@ export function squaresNear(aim, me) {
 /** The squares a creature occupies. */
 export const squaresOf = (square, size = 1) => { const out = []; for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) out.push([square[0] + i, square[1] + j]); return out; };
 
-/** Whether segment a-b crosses any wall segment [[x1, y1], [x2, y2]]. Touching at the very start (an area starting at a wall's end) doesn't count. */
+/** Whether segment a-b crosses any wall segment [[x1, y1], [x2, y2]]. Touching at the very start (an area starting at a wall's end) doesn't count.
+    A line that only touches a wall's end counts as crossing where another wall meets it there (so an area can't leak through the joint of two
+    walls), but not at a free tip, an end no other wall shares (0.58.0, EB-28: a creature diagonally past a wall's tip was left out of an area). */
+const tipCounts = new WeakMap(), tipKey = (x, y) => `${Math.round(x * 1e6)},${Math.round(y * 1e6)}`;
+function tipsOf(walls) {
+  let m = tipCounts.get(walls); if (m) return m;
+  m = new Map(); for (const [p, q] of walls) for (const e of [p, q]) { const k = tipKey(e[0], e[1]); m.set(k, (m.get(k) ?? 0) + 1); }
+  tipCounts.set(walls, m); return m;
+}
 export function crossesWall(a, b, walls = []) {
-  const rx = b[0] - a[0], ry = b[1] - a[1];
+  const rx = b[0] - a[0], ry = b[1] - a[1]; let tips = null;
   for (const [[x1, y1], [x2, y2]] of walls) {
     const sx = x2 - x1, sy = y2 - y1, den = rx * sy - ry * sx;
     if (Math.abs(den) < 1e-12) continue;   /* parallel: a wall along the line doesn't stop it */
     const t = ((x1 - a[0]) * sy - (y1 - a[1]) * sx) / den, u = ((x1 - a[0]) * ry - (y1 - a[1]) * rx) / den;
-    if (t > 1e-6 && t < 1 - 1e-6 && u >= -1e-9 && u <= 1 + 1e-9) return true;
+    if (!(t > 1e-6 && t < 1 - 1e-6 && u >= -1e-9 && u <= 1 + 1e-9)) continue;
+    const end = u <= 1e-7 ? [x1, y1] : u >= 1 - 1e-7 ? [x2, y2] : null;
+    if (end) { tips ??= tipsOf(Array.isArray(walls) ? walls : [...walls]); if ((tips.get(tipKey(end[0], end[1])) ?? 0) <= 1) continue; }   /* a free tip */
+    return true;
   }
   return false;
 }
@@ -137,13 +148,25 @@ export function caughtBy(aim, covered, creatures = [], walls = [], selfId = null
   const out = [];
   for (const c of creatures) {
     if (aim.type === "emanation" && c.id === selfId) continue;
-    if (verticalGap(originElev, c) > (aim.size ?? 0)) continue;   /* height (0.13.0): a flier above the area, or a creature below a flier's area */
+    const gap = verticalGap(originElev, c); if (gap > (aim.size ?? 0)) continue;   /* height (0.13.0): a flier above the area, or a creature below a flier's area */
     /* off the grid (points, in squares): where it really is, as Foundry tests a token against a Region (insideAt), with line of effect to that point */
-    const hit = c.points && insideAt ? c.points.some(p => insideAt(p) && !crossesWall(aim.from ?? aim.origin, p, walls))
-      : squaresOf(c.square, c.size ?? 1).some(([x, y]) => covered.has(`${x},${y}`) && !crossesWall(aim.from ?? aim.origin, [x + 0.5, y + 0.5], walls));
+    const hit = c.points && insideAt ? c.points.some(p => insideAt(p) && burstNear(aim, [Math.floor(p[0]), Math.floor(p[1])], gap) && !crossesWall(aim.from ?? aim.origin, p, walls))
+      : squaresOf(c.square, c.size ?? 1).some(([x, y]) => covered.has(`${x},${y}`) && burstNear(aim, [x, y], gap) && !crossesWall(aim.from ?? aim.origin, [x + 0.5, y + 0.5], walls));
     if (hit) out.push(c.id);
   }
   return out;
+}
+/** 0.58.0 (EB-54): a burst spreads in every direction from its corner, so a square under a creature high up counts only if the corner reaches the
+    creature in three dimensions, measured as PF2e measures a diagonal (every second diagonal square counts 10 ft) with the height as the third
+    axis; before, any covered square counted at any height up to the burst's size (a cylinder). Other shapes are unchanged. gap: feet above or below.
+    Across, the square touching the corner counts 1; the height counts as the module counts it for reach and flying (`verticalGap`, 5 ft up next to
+    a creature is within 5 ft), so a creature 10 ft up beside the corner is within a 10-ft burst, as before. An off-grid creature is tested at the
+    square under each of its points. */
+export function burstNear(aim, [x, y], gap = 0) {
+  if (aim?.type !== "burst" || !(gap > 0) || !Array.isArray(aim.origin)) return true;
+  const [ox, oy] = aim.origin, dx = x >= ox ? Math.ceil(x + 1 - ox) : Math.ceil(ox - x), dy = y >= oy ? Math.ceil(y + 1 - oy) : Math.ceil(oy - y);
+  const both = (a, b) => Math.max(a, b) + Math.floor(Math.min(a, b) / 2);
+  return both(both(dx, dy), Math.ceil(gap / 5)) * 5 <= (aim.size ?? 0);
 }
 /** How far a creature is above or below an area's starting height, in feet: 0 when its height span (elev up to top) includes it. A creature with no
     height given stands on the ground. Areas are measured from their origin in every direction (a burst spreads out from its point, a cone or line

@@ -580,12 +580,13 @@ function checkPlanIt(plan, ctx) {
       here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: step.do }; continue;
     }
     if (ctx.cantAttack) return { ok: false, reason: `${at}: ${ctx.cantAttack}` };
-    const s = ctx.strikes.find(x => x.id === step.item); if (!s) return { ok: false, reason: `${at}: {they} {has|have} no attack called "${step.item}".` };
+    const s = (ctx.strikes ?? []).find(x => x.id === step.item); if (!s) return { ok: false, reason: `${at}: {they} {has|have} no attack called "${step.item}".` };   /* 0.58.0 (EB-54): read as the other reads are */
     if (s.sheathed && !drawn.has(s.weaponItem)) return { ok: false, reason: `${at}: {their} ${s.name} isn't in {their} hands: a "draw" step (1 action, Interact) first.` };
     /* a one-plus-hands weapon (a bow) is held in one hand and used with two (0.33.2): the other hand must be free when it Strikes */
     if (s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) return { ok: false, reason: `${at}: {their} ${s.name} needs both hands to Strike with, and {their} other hand holds ${listWords([...holding.values()].filter(n => n !== s.name)) || "something"}. A "release" step (a free action) drops it first.` };
     if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && released.has(s.id))) return { ok: false, reason: `${at}: {their} ${s.name} is on the ground${s.dropped ? "" : " (released earlier in this plan)"}, so {they} can't Strike with it.` };
-    const t = ctx.targets[step.target] ?? ctx.slabs?.[step.target]; if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
+    if (step.target == null || step.target === "") return { ok: false, reason: `${at}: a Strike needs "target": a creature {they} {fights|fight}.` };   /* 0.58.0 (EB-54): it read as not knowing of "undefined" */
+    const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target]; if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
     const where = steps.some(x => MOVES.includes(x.do)) ? ` from [${here[0]}, ${here[1]}]` : "";
     /* ammunition: shotsLeft is what the shot's own checks will let through (fight.mjs's ammoOf), counted through the plan */
     if (s.shotsLeft != null) { const k = s.stack ?? s.id, n = (shots[k] ?? 0) + 1; if (n > s.shotsLeft) return { ok: false, reason: `${at}: {they} {has|have} ${s.shotsLeft ? `only ${s.shotsLeft} shot${s.shotsLeft === 1 ? "" : "s"}` : "no shots"} left with ${s.name} (${s.ammo ?? "ammunition"}).` }; shots[k] = n; }
@@ -833,6 +834,8 @@ export function spellRange(range = "") {
 export function spellTargets(target = "") {
   const t = String(target).trim().toLowerCase();
   if (!t || t === "you" || (/object|item|weapon|armor|corpse|square/.test(t) && !/creature|ally|allies|enemy|enemies/.test(t))) return 0;   /* "1 animal", "1 humanoid" target creatures too */
+  /* 0.58.0 (EB-54): "1 or 2 creatures" is up to 2, not 1 */
+  const or = t.match(/(\d+)\s+or\s+(\d+)/); if (or) return Math.max(1, +or[1], +or[2]);
   const n = t.match(/(\d+)/); return n ? Math.max(1, +n[1]) : 1;
 }
 /** Actions an ability takes: its own count, 0 for a free action. */
@@ -1008,7 +1011,8 @@ export function shouldSink({ requests = [], wet = false, dead = false, forward =
   return "sink";
 }
 /** Whether the turn moved on from `prev` to `now` ({ round, turn }), rather than back (the GM stepping the tracker backwards). */
-export const movedOn = (prev = {}, now = {}) => (now.round ?? 0) > (prev.round ?? 0) || ((now.round ?? 0) === (prev.round ?? 0) && (now.turn ?? 0) > (prev.turn ?? 0));
+export const movedOn = (prev = {}, now = {}) => (now.round ?? 0) > (prev.round ?? 0) || ((now.round ?? 0) === (prev.round ?? 0) && (now.turn ?? 0) > (prev.turn ?? 0)
+  && !(prev.combatantId && now.combatantId && prev.combatantId === now.combatantId));   /* 0.58.0 (EB-54): the same creature with its index shifted hasn't moved on */
 /** Whether a step moves the monster across the map (a Stride, Step or Crawl). */
 export const isMove = s => MOVES.includes(s?.do);
 /** Could this turn's plan set off a reaction with this trigger (0.33.2, Rhea's pick from the live test)? The card's "Not asked by the module" line named
@@ -1018,7 +1022,7 @@ const SET_OFF = [
   [/\bspells?\b/, s => s.do === "spell"],
   [/\b(strikes?|attacks?|attacked|hits?|damage|damaged|critical)\b/, s => ["strike", "ability", "spell"].includes(s.do)],
   [/\b(moves?|moving|leaves?|enters?|stride|steps?|approaches|flies|swims|climbs|burrows)\b/, s => isMove(s) || ["fly", "swim", "climb", "burrow", "flee", "sneak", "stand", "drop-prone", "crawl", "step"].includes(s.do)],
-  [/\b(manipulate|concentrate|interacts?)\b/, s => ["interact", "draw", "spell", "ability", "command-animal", "point-out", "release", "seek", "hide", "sneak"].includes(s.do)],
+  [/\b(manipulate|concentrate|interacts?)\b/, s => ["interact", "draw", "spell", "ability", "command-animal", "point-out", "release", "seek"].includes(s.do)],   /* 0.58.0 (EB-54): Hide (secret) and Sneak (move, secret) are neither */
   [/\b(speaks?|says?|auditory|linguistic)\b/, s => ["say", "order"].includes(s.do)]];
 export function couldSetOff(trigger, steps = []) {
   const words = String(trigger ?? "").toLowerCase(), hit = SET_OFF.filter(([re]) => re.test(words));

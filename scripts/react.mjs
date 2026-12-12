@@ -246,10 +246,12 @@ export function reactionsOf(items = []) {
   const out = [], seen = new Set();
   for (const it of items) {
     if (it?.actionType !== "reaction") continue;
-    const row = KNOWN[it.slug], key = row ? row.name : it.slug ?? it.name; if (seen.has(key)) continue;
+    /* 0.58.0 (EB-54): a homebrew copy with its own slug is known by its name, as PF2e would slug it */
+    const byName = String(it.name ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""), slug = KNOWN[it.slug] ? it.slug : KNOWN[byName] ? byName : it.slug;
+    const row = KNOWN[slug], key = row ? row.name : it.slug ?? it.name; if (seen.has(key)) continue;
     if (row && !!row.spell !== !!it.spell) continue;   /* a spell's row is only for the spell, a feat's only for the feat */
     seen.add(key);
-    out.push(row ? { slug: it.slug, name: row.name, known: true, ...(it.spell ? { spell: it.spell } : {}) } : { slug: it.slug ?? null, name: it.name, known: false, trigger: triggerOf(it.description) });
+    out.push(row ? { slug, name: row.name, known: true, ...(it.spell ? { spell: it.spell } : {}) } : { slug: it.slug ?? null, name: it.name, known: false, trigger: triggerOf(it.description) });
   }
   return out;
 }

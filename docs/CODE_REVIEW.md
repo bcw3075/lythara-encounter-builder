@@ -359,7 +359,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-28 (Low): words that still say "it", and two wrong reasons
 
-- **Status:** in part, 0.57.0 (2026-12-12): the "it" places the second pass lists in `fight.mjs`, `pointout.mjs`, `history.mjs`, `memory.mjs` and `ui/turns.mjs` are reworded or turned with `pro()`; `findRoute` says "no way" when a cut search can't reach the square at all (a flood fill with the same wall tests). Unit-checked (the route test failed before the fix). Left open: `crossesWall`'s wall-tip rule (don't fix naively).
+- **Status:** fixed in 0.58.0 (2026-12-12), with 0.57.0: the "it" places the second pass lists in `fight.mjs`, `pointout.mjs`, `history.mjs`, `memory.mjs` and `ui/turns.mjs` are reworded or turned with `pro()`; `findRoute` says "no way" when a cut search can't reach the square at all (a flood fill with the same wall tests). Unit-checked (the route test failed before the fix). 0.58.0: `crossesWall` counts an end touch only where another wall shares that end (a joint), so a free tip no longer blocks and a corner still doesn't leak; unit-checked both ways.
 - `scripts/react.mjs:808-810` (`curseWords`): "fails at its Will save, so its ranged attack... it is off-guard"; `:218`, `:220` (`rx5Words`); `scripts/memory.mjs:122` ("strikes at those who move away from it"). The pronoun rule (`docs/features/pronouns.md`) wants markers and `pro()`. Its own leftover list at line 60 names some places; these are not on it. **Checked:** proved for the first and third, reported for `rx5Words`.
 - `scripts/move.mjs:295` (`routeWords`): a target square walled in on all sides, on a large map, is refused as "far beyond its Speed" (the search runs out of budget) where the true reason is "no way there". On a small map the same case says "no way". **Checked:** proved.
 - `scripts/area.mjs:113` (`crossesWall`): a line that only touches the end point of a wall counts as crossing it, so a creature diagonally past a wall's tip is left out of an area. **Checked:** proved; which reading PF2e intends was not checked.
@@ -378,7 +378,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-30 (Low): test and tool leftovers
 
-- **Status:** in part, 0.57.0 (2026-12-12): the hook check reads every script file and finds handlers passed by name and in loops; layouts are written only with `--layouts`; `tools/doccheck.py` is deleted. Left open: the checks that can't fail and the pinned version numbers, and `module.json`'s `license`, `readme` and `verified` fields (the licence is Rhea's choice).
+- **Status:** in part, 0.57.0 (2026-12-12): the hook check reads every script file and finds handlers passed by name and in loops; layouts are written only with `--layouts`; `tools/doccheck.py` is deleted. 0.58.0: `module.json` has `readme`, `bugs` and `changelog`. Left open: the checks that can't fail and the pinned version numbers (their line numbers have moved), the `verified` fields, and `license` (Rhea's choice).
 - `tools/test/unit.mjs:1459`: the "hook handlers return nothing" guard scans seven files with one regular expression. It misses a handler passed by name and one registered in a loop, and the other 38 files. **Checked:** read; a reviewer's probe shows the misses.
 - Checks that cannot fail were reported at `unit.mjs:143`, `:258-259`, `:297`, `:760`, and 17 checks pin a literal version number or carry a stale name. **Checked:** reported.
 - `tools/doccheck.py` is an early copy of the doc check that the shared tools replaced; nothing calls it. Delete it or point it at the shared one. **Checked:** read (its header describes the old use).
@@ -606,7 +606,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-54 (Low): smaller notes from the second pass
 
-- **Status:** open. Each is as a reviewer reported it; none was re-read by the lead.
+- **Status:** fixed in 0.58.0 (2026-12-12), each read first: `runStride`'s and the climb's waits fit inside their own limit and stop when the stage gives up (`watched(work, ms)`, `over()`); `watched` closes only prompts on an error; `judge`'s catch answers with what was saved; `onTurnChange` and `passAfter` stop when the fight is gone; `runRemember` says on the card when a notebook edit wasn't taken in; `ammoOf` never goes below 0; `movedOn` treats the same creature shifted as not moved on; "1 or 2 creatures" is 2; a Strike with no target is refused as such; Hide and Sneak are off the manipulate row; `ctx.strikes ?? []`; a burst is a sphere (`burstNear`); a homebrew reaction is known by its name. Not faults: `waitForEvent` gives a repeated call the same event by design (a dropped call loses nothing), and the flank helper's two Strides help allies even with no Strike left (kept). Unit-checked. Record: `docs/changes/0.58.0.md`.
 - The turn runner: `runStride`'s wait is capped by `STEP_MS` (`fight.mjs:1915`); `watched` doesn't stop its work after a timeout (`:1745`) and closes every window on an error (`:1746`); `passAfter` (`:6117-6127`); `runRemember` (`:6334-6335`); `judge`'s catch tells the caller the wrong state when the error came after the save (`:1372`); `waitForEvent` (`:1554`) with two thinkers on one generation; `onTurnChange` (`:762-811`) doesn't test that the fight still exists after its awaits; `ammoOf` (`:206`) can return a negative count; `movedOn` (`turn.mjs:997`) compares turn indices and can read "moved on" after a same-creature shift (harmless today, see EB-35).
 - The plan check: `spellTargets` reads "1 or 2 creatures" as 1 (`turn.mjs:824-828`); a Strike with no target is refused as not knowing of `"undefined"` (`:581`); Hide and Sneak are listed under the manipulate and concentrate words (`:1007`); the flank helper plans two Strides (`flank.mjs:82`); `turn.mjs:576` reads `ctx.strikes` without the `?? []` the other reads have.
 - Areas: `verticalGap` treats an area as a cylinder, so a burst can catch a creature high above it (`area.mjs:127`, `:139-142`).
@@ -614,7 +614,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-55 (Low): tests that test the text, and ten behaviours with no test
 
-- **Status:** open. Adds to EB-17.
+- **Status:** fixed in 0.58.0 (2026-12-12): the nine source-text checks are named layout guards (`guard(...)`); each of the ten behaviours has assertions. The `run*` functions, `waitFor` and `watched` stay untested with `fight.mjs` (EB-17's open part). Record: `docs/changes/0.58.0.md`.
 - **Nine unit checks read the source as a string.** `tools/test/unit.mjs:892` and the checks named pk-u1, sh-5 to sh-9, rs-u2 and dl-u7 check that `fight.mjs` or `main.mjs` contains a call, or calls in an order. A rename fails them; broken behaviour with the same text passes them. Fix: move the logic under test into a pure function, or label these as layout guards. Read by the reviewer.
 - **The ten riskiest behaviours of the pure files that no assertion reaches** (from a coverage run of the suite on a scratch copy):
   1. `nextSpell`'s "ask" returns (`turn.mjs:736`, `:752`): a flat check or damage started but not recorded.
