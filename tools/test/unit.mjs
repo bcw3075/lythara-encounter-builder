@@ -3031,6 +3031,12 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   check("0.56.0 (EB-56): a band part the brief stamps as the GM's is written as hers; the GM's own brief and force replace as before",
     Bf.cleanBrief(g.brief).bands.find(b => b.key === "x").nature.way.text === "Dictated."
     && Mi.mergeBrief(oldB, nx, { by: "gm" }).brief.bands === nx.bands && Mi.mergeBrief(oldB, nx, { by: "angel", force: true }).brief.bands === nx.bands);
+  { const sv = Bf.cleanBrief({ creatures: [{ uuid: "Compendium.x.Actor.a", name: "A", count: 2, band: "x" }, { uuid: "Compendium.x.Actor.b", name: "B", band: "x" }],
+      bands: [{ key: "x", name: "X", leader: { row: 0, n: 1 }, nature: { way: "Hers." }, plan: { jobs: [] } }] });
+    const st = Mi.stampBrief(sv, "gm"), r3 = Mi.mergeBrief(st, Mi.stampBrief({ creatures: [{ uuid: "Compendium.x.Actor.b", name: "B", band: "x" }, { uuid: "Compendium.x.Actor.a", name: "A", count: 2, band: "x" }], bands: [{ key: "x", leader: { row: 0, n: 0 } }] }, "angel"), { by: "angel" });
+    const x3 = Bf.cleanBrief(r3.brief).bands.find(b => b.key === "x");
+    check("0.56.0 (live test): a saved brief's rows (adjust \"\") match Angel's rows that leave adjust out, so the GM's leader moves with its row",
+      x3?.leader?.row === 1 && x3.leader.by === "gm", JSON.stringify({ x3, sk: r3.skipped })); }
   const Br2 = await import("../../scripts/brain.mjs"), Lk2 = await import("../../scripts/look.mjs"), Rt2 = await import("../../scripts/route.mjs"), Pn = await import("../../scripts/pronoun.mjs"), R2 = await import("../../scripts/react.mjs");
   { const o2 = { creatures: [{ uuid: "a", name: "A", band: "x" }, { uuid: "b", name: "B", band: "x" }, { uuid: "c", name: "C", band: "z" }],
       bands: [{ key: "x", name: "X", leader: { row: 1, n: 0, by: "gm" }, second: { row: 0, n: 0, by: "gm" }, nature: {}, plan: { jobs: [] } }, { key: "z", name: "Z", nature: { way: { text: "Old.", by: "gm" } }, plan: { jobs: [] } }] };

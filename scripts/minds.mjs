@@ -261,8 +261,8 @@ export function mergeBrief(old, next, { by = "angel", force = false } = {}) {
   const was = Array.isArray(old?.creatures) ? old.creatures : [], skipped = [];
   if (by === "gm" || force || !was.length) return { brief: next, skipped };
   /* a row is matched once: the old row at its place when it is the same creature (uuid and adjustment, or name), else the first unused one that is
-     (review of 0.33.1: two rows of one creature, a Bandit and an Elite Bandit, both took the first old row) */
-  const same = (o, c) => o && (c.uuid ? o.uuid === c.uuid && (o.adjust ?? null) === (c.adjust ?? null) : !o.uuid && (o.name ?? "") === (c.name ?? "")), used = new Set();
+     (review of 0.33.1: two rows of one creature, a Bandit and an Elite Bandit, both took the first old row; 0.56.0 live test: a saved row's adjust "" is no adjustment, like a new row that leaves it out) */
+  const same = (o, c) => o && (c.uuid ? o.uuid === c.uuid && (o.adjust || null) === (c.adjust || null) : !o.uuid && (o.name ?? "") === (c.name ?? "")), used = new Set();
   /* a line the brief stamps as the GM's own words (she dictated them) is written as hers; the rest as `by` */
   const lay = (cur, inc) => { const gm = {}, rest = {}; for (const [k, v] of Object.entries(inc ?? {})) (v && typeof v === "object" && v.by === "gm" ? gm : rest)[k] = v;
     const a = applyLines(cur ?? {}, rest, { by }), b = applyLines(a.lines, gm, { by: "gm" }); return { lines: b.lines, skipped: a.skipped }; };
