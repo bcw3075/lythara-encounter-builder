@@ -4,28 +4,60 @@ How the code works and why, for anyone changing it. What it does for a GM is in 
 Per-feature detail (decisions, how it works, checks, traps, open items) is in `docs/features/<name>.md`; `guide` prints what a change needs. Releases are recorded in `docs/changes/<version>.md`. This file keeps what applies to the whole module. The pre-migration text is in git at commit 927b98f (0.10.0).
 
 ## Layout
-`docs/DEVELOPING.md` has the table. In short: pure `brain.mjs` (plans from outside, events, generations), `prompt.mjs` (the thinker's instructions), `area.mjs` (spell areas), `history.mjs` (the GM's history of the fight), `brief.mjs`, `budget.mjs`, `journal.mjs`, `mapread.mjs`, `move.mjs` (distance, routes), `perceive.mjs`, `place.mjs`, `turn.mjs`; Foundry glue `builder.mjs`, `fight.mjs`, `ui/build.mjs`, `ui/turns.mjs`, `ui/history.mjs`, `main.mjs`. Keep new logic pure wherever it can be: `node tools/test/unit.mjs` runs it with no browser. `api.fight.busy()` is what the bridge reads before touching the runner's page: keep it true for any new state with work in flight.
+Every file under `scripts/`, by job. Pure files have no Foundry globals and run in the unit tests; Foundry glue doesn't load there and is checked live. Which feature owns each file is in the feature index below; per-function ownership of `fight.mjs` and `turn.mjs` is in the feature docs' frontmatter.
+
 | File | Role | Foundry globals? |
 |---|---|---|
+| **Building an encounter** | | |
 | `scripts/brief.mjs` | The brief: `cleanBrief` fills and range-checks it, `expandCreatures` gives one entry per creature | no |
 | `scripts/budget.mjs` | Treasure tables, `adjustedLevel`, the running total (`ledgerLine`), `chooseTreasure`, claim and party size notes | no |
 | `scripts/journal.mjs` | `journalPages`: the journal as page data. Brief text is escaped here | no |
-| `scripts/mapread.mjs` | `buildModel`: the per-square model (footing, cover, exposure, approach, anchors) and its `sees` and `fits` tests; `summarise` | no |
+| `scripts/mapread.mjs` | `buildModel`: the per-square model (footing, deep water, cover, exposure, approach, rooms, anchors) and its `sees` and `fits` tests; `summarise` | no |
 | `scripts/place.mjs` | `layout`: scoring and placement; `nearestFree`, `hiddenNextTo` | no |
-| `scripts/builder.mjs` | Gathers documents (`readMap`), resolves creatures, `prepare` (plans, creates nothing), `place`, `clear`, `prepareReplace`, `applyReplace`, previews | yes |
-| `scripts/turn.mjs` | A monster's turn as data: `checkPlan` (legality), `describeStep`, `nextAction`, `nextMove`, `nextPosture`, `nextCover`, `nextAbility`, `nextSpell` and `nextArea` (where a step stands); spells: `areaHurt`, `aimText`, `SAVE_MULT`, `spellMultiplier`, `spellActions`, `spellRange`, `spellTargets`; `isMove`, `POSTURES`, `absorbOwn`, `damageOptions`; Take Cover's `coverAfterTaking` and `endsCover`; abilities: `FOLLOW_UPS`, `CHECK_WORD`, `abilityCost`, `lastAction`, `followUpOutcome`; one action at a time: `situationOf`, `changesSince`, `describeChange`, `spentBy`, `doneStep`; `listWords` | no |
-| `scripts/area.mjs` | Spell areas: `aimArea` (where an area goes, from the plan), `shapeOf` (PF2e's Region shape, in squares), `squaresNear`, `squaresOf`, `crossesWall`, `caughtBy` (who it catches), `alliesCaught`, `placeable`, `aimWords` | no |
-| `scripts/move.mjs` | Moving: `distanceBetween` (PF2e's distance between two creatures), `findRoute` (a Stride's route and cost), `findStep` (a Step's), `footprintAt`, `routeWords`, `headingOf`, `featureNear` (a wall next to a creature's space, for Take Cover) | no |
-| `scripts/perceive.mjs` | What a monster perceives: `perceiveOne` (the state for one pair), `sensesOf`, `lightAt`, `packetOf` (the only way anything about others gets into a packet), memory, labels, health words, ability text as plain words | no |
-| `scripts/brain.mjs` | The brain interface: `cleanPlan` and `cleanMeta` (a plan and who made it, from outside), the event queue (`nextSeq`, `live`, `pickEvent`, `eventOut`), `listening`, `stale` generations, `hello` | no |
-| `scripts/prompt.mjs` | `promptText`: the thinker's instructions, the same for a chat and the API | no |
-| `scripts/fight.mjs` | The runner, turn requests on the Combat flag, gathering what a monster senses (`sense`, `buildPacket`), `submitPlan`, `judge`, `doIt`, one action at a time (`runTurn`, `lookAgain`, `replan`), the world a Stride or Step moves in (`mover`, `cantMove`), carrying out a Stride, Step or Crawl (`runStride`), a Stand or Drop Prone (`runPosture`), Take Cover (`runTakeCover`, `takeCover`, ending it with `settleCover` and `endTakeCover`), an ability (`abilityList`, `runAbility`), a spell (`spellBook`, `spellsOf`, `runSpell`, `awaitSave`, `savedDegree`, `saveButton`, `rollSaveOnCard`, `rollFor`, `onMessageUpdate`, `leaveWaiting`), an area spell (`areaCheck`, `coverage`, `solidWalls`, `shapePx`, `placeArea`, `runArea`, `awaitAreaSaves`, `rollSavesOnCard`, `aimAll`, `dropInstantAreas`) and a Strike, applying damage | yes |
-| `scripts/history.mjs` | The fight's history for the GM: `historyOf` (rounds, turns, parts, lines from the Combat flag), `stepResult` (one step in full detail), `namer`, `historyHTML` (the window), `journalHTML` (the saved page) | no |
-| `scripts/ui/history.mjs` | The Monster Turns history window (`HistoryApp`), `rounds` (gathers the fight and card numbers for `historyOf`), `saveHistory` (the journal), `onPreDeleteCombat` (Save or Discard at End Encounter) | yes |
+| `scripts/room.mjs` | Rooms: the list, the map's own pick, Angel's answer cleaned | no |
+| `scripts/start.mjs` | How a monster starts (Alert, Hidden, Unaware, Asleep): its gear, its words, a sleeper waking | no |
+| `scripts/builder.mjs` | Gathers documents (`readMap`), resolves creatures, `prepare` (plans, creates nothing), `place`, `clear`, `prepareReplace` (from the brief as built), `applyReplace`, previews, `submitBrief`; `ID` and `gone` (the one way a key is deleted) | yes |
+| `scripts/roomask.mjs` | Angel's room pick: the ask on the scene and the API worker's calls | yes |
+| `scripts/askprompt.mjs` | Ask Angel: the instructions, tools and cleaning of an answer | no |
+| `scripts/askangel.mjs` | Ask Angel: the ask on the scene, the tools' reads, the answer into the Build window | yes |
 | `scripts/ui/build.mjs` | The Build Encounter window and the preview loop | yes |
-| `scripts/ui/turns.mjs` | The Monster Turns window: who's ticked, and the plan card. It shows the fight on the scene this browser is viewing, so `main.mjs` redraws it on `canvasReady`, a fight or combatant created, updated or deleted, a token deleted, a token's module flags (another GM ticking a box) and every `updateCombat` that matters (0.5.1; before that a scene change left it saying "No fight on this scene") | yes |
-| `scripts/main.mjs` | Settings, the left-bar group "Encounters", hooks, API | yes |
-The plan's `legal.mjs` is `checkPlan` in `turn.mjs` for now, and covers Strikes, Strides, Steps, Crawls, Stand, Drop Prone, Take Cover, abilities and spells.
+| **A monster's turn** | | |
+| `scripts/turn.mjs` | A turn as data: `checkPlan` (legality, every step kind), `describeStep`, where a step stands (`nextAction`, `nextMove`, `nextSpell`, `nextArea`, `nextAbility` and the rest), spell numbers | no |
+| `scripts/brain.mjs` | The brain interface: `cleanPlan` and `cleanMeta`, the event queue (`nextSeq`, `pickEvent`, `eventOut`), `listening`, stale generations, `hello` | no |
+| `scripts/prompt.mjs` | `promptText`: the thinker's instructions, the same for a chat and the API | no |
+| `scripts/route.mjs` | The API route: who thinks for a fight, which model, the spend | no |
+| `scripts/perceive.mjs` | What a monster perceives: `perceiveOne`, `sensesOf`, `lightAt`, `packetOf` (the only way anything about others gets into a packet), labels, health words | no |
+| `scripts/move.mjs` | Moving: `distanceBetween`, `findRoute`, `findStep`, Fly, Swim, Climb and Burrow worlds, `routeWords` | no |
+| `scripts/area.mjs` | Spell and ability areas: `aimArea`, `shapeOf`, `caughtBy`, `crossesWall`, `alliesCaught`, `aimWords` | no |
+| `scripts/flank.mjs` | Flanking: the squares that flank, the danger there, ways out | no |
+| `scripts/react.mjs` | Reactions: which the module knows (`KNOWN`), the gates, `routeGates`, what each does to a roll | no |
+| `scripts/memory.mjs` | A monster's notebook: lines from events, `render` | no |
+| `scripts/look.mjs` | The fight-start look and what an escaped monster saw | no |
+| `scripts/minds.mjs` | Monster minds: the six lines, layers, `assemble`, `forPacket`, `mergeBrief`, the library file | no |
+| `scripts/bands.mjs` | Bands: their shape, `applyBand`, the leader's guess | no |
+| `scripts/orders.mjs` | The leader's orders: `cleanOrder`, `orderWords`, `applyHeard`, `canOrder`, `hearing`, `ordersForPacket` | no |
+| `scripts/speech.mjs` | Speech and yielding: `speechFor`, the language, the log's words | no |
+| `scripts/command.mjs` | Command an Animal | no |
+| `scripts/pointout.mjs` | Point Out: who learns what, the lines for the GM | no |
+| `scripts/sides.mjs` | Changing sides: the books and their words | no |
+| `scripts/pronoun.mjs` | Each creature's own pronoun: `pro`, the forms, `strayMarkers` (the tests' check for a typo in a marker) | no |
+| `scripts/party.mjs` | A party member's mind learned from play: lines, suggestions, `applyPartyLines` | no |
+| `scripts/library.mjs` | Minds in Foundry: the Minds Library journal, a token's layers, `pronounOf`, the party's entries | yes |
+| `scripts/bandlib.mjs` | Bands in Foundry: members, the leader, `langsOf` and `spokenLangsOf` (a stat block's "can't speak"), the packet's band part | yes |
+| `scripts/partyrec.mjs` | The party record: each party member's turn, written on the runner's page | yes |
+| `scripts/fight.mjs` | The runner: turn requests on the Combat flag, the packet (`sense`, `buildPacket`), `submitPlan`, `judge`, `doIt`, `runTurn` one step at a time and every `run*` step runner, reactions both ways, Sustain and recharge, orders, speech, sides, notebooks, fleeing, the stall watch | yes |
+| **Windows and the page** | | |
+| `scripts/ui/turns.mjs` | The Monster Turns window: who's ticked, the plan card, Change, orders and speech boxes, End turn. It shows the fight on the scene this browser views, so `main.mjs` redraws it on `canvasReady`, fight and token changes and every `updateCombat` that matters | yes |
+| `scripts/ui/ticks.mjs` | The group ticks' rules | no |
+| `scripts/ui/history.mjs` | The history window (`HistoryApp`), `saveHistory`, Save or Discard at End Encounter (`onPreDeleteCombat`) | yes |
+| `scripts/history.mjs` | The history as data: `historyOf`, `stepResult`, `historyHTML`, `journalHTML` | no |
+| `scripts/ui/minds.mjs` | The Monster Minds and Minds Library windows | yes |
+| `scripts/ui/react.mjs` | A player's reaction prompt | yes |
+| `scripts/ui/chip.mjs` | A player's reaction chip | yes |
+| `scripts/ui/ding.mjs` | The turn ding on a player's page | yes |
+| `scripts/main.mjs` | Settings, the left-bar group "Encounters", the hooks (one `updateCombat` and one `deleteCombat` handler, their parts in a fixed order), the API | yes |
+
+`checkPlan` in `turn.mjs` is the plan's legality check for every step kind the packet offers (the design's `legal.mjs` was never made a file of its own).
 
 ## Feature index
 
@@ -80,17 +112,18 @@ All flags use the module id as their scope: a made-up scope throws.
 - **World settings:** `partySize`, `applyMonsterDamage`, `autoPause`, `reactionTimer` and `runner` (in the settings menu), `treasure` (`manual` by level, `builds` by id), `brain` (`generation`: who is thinking; its old `at` is no longer read), `brainAt` (when the thinker last asked, on the server clock) and `brainLaunch` (the world launch that time was written in, 0.23.0).
 
 ## Hooks must return nothing
-Core fires `canvasReady` with `Hooks.call`, where a handler returning `false` stops every later handler, from every module. 0.1.0 to 0.2.4 had `c => markReady(id)`, and `Set#delete` returns false for an id it doesn't hold, so on every client the 20 `canvasReady` handlers registered after it never ran. Every hook here has a block body, and `unit.mjs` fails if one doesn't.
+Core fires `canvasReady` with `Hooks.call`, where a handler returning `false` stops every later handler, from every module. 0.1.0 to 0.2.4 had `c => markReady(id)`, and `Set#delete` returns false for an id it doesn't hold, so on every client the 20 `canvasReady` handlers registered after it never ran. Every hook here has a block body, and `unit.mjs` fails if one doesn't (every file under `scripts/`, a handler passed by name too, since 0.57.0). Two return `false` on purpose: `activateNote` (to open a clue's page itself) and `preDeleteCombat` (to ask Save or Discard first).
 
 ## Tests
-For flows a change touches, by real clicks as AI, with Test Player in a second tab:
+For flows a change touches, by real clicks as Angel (a hidden session through the bridge, or the browser pane), with Test Player in a second session:
 - Regression: the smoke test.
-- **Local:** see `tools/test/README.md`.
+- **Local:** the unit tests and the lint (`tools/test/README.md`); both are the repo's `tests`, so the gate runs them.
+- **On GitHub:** `.github/workflows/check.yml` runs the unit tests (the real-map part skips without the private map data), the lint and `tools/test/zipcheck.py` (the released zip matches the tree) on every push to `main`. It catches a push from a clone whose pre-push hook was never switched on; it doesn't replace the gate.
 - **In Foundry:** real clicks in PF2 Test as GM and as Test Player. Check that a real click builds, that threat matches `calculateXP`, that a player sees only what they should, that a hand-placed token survives Rebuild and Clear, and that Extend keeps tokens and notes on their spots.
 - Each feature doc's **Checks** lists what to run when it or a feature it shares with changes; `guide --diff` prints the set, and `gate` refuses a release until each id is recorded in the change record.
 
 ## Releasing
-Bump `version` in `module.json` for every release (the gate refuses an unbumped one). Start with `python3 ../foundry-mod-tools/guide.py start <version>`, then the release's title in quotes and `--plan` with the path of a local copy of the plan doc (checks and writes the plan's Build lock, creates `docs/changes/<version>.md`, switches the pre-push hook on, and prints the page checks in `tools/setup/` to run on every page the chat uses and whether a close-out pass of `docs/unverified.md`, the one running list of unverified items, is due). Before release run `gate`: it runs doccheck (names, ownership, check ids, the generated index), the privacy scan, the unit tests, reads the diff and the record, then builds `dist/lythara-encounter-builder.zip` from the tree and stamps it. The hook refuses a push to `main` that isn't stamped. Install and check as foundry-module-dev section 5 says.
+Bump `version` in `module.json` for every release (the gate refuses an unbumped one). Start with `python3 ../foundry-mod-tools/guide.py start <version>`, then the release's title in quotes and `--plan` with the path of a local copy of the plan doc (checks and writes the plan's Build lock, creates `docs/changes/<version>.md`, switches the pre-push hook on, and prints the page checks in `tools/setup/` to run on every page the chat uses and whether a close-out pass of `docs/unverified.md`, the one running list of unverified items, is due). Before release run `gate`: it runs doccheck (names, ownership, check ids, the generated index), the privacy scan, the unit tests, reads the diff and the record, then builds `dist/lythara-encounter-builder.zip` from the tree and stamps it. The hook refuses a push to `main` that isn't stamped. Install and check as foundry-module-dev section 5 says. Since 0.57.0 each release is also tagged `v<version>` on its release commit, so a bad release can be rolled back to a tagged zip (`manifest` and `download` still point at `main`, which the bridge's install checks).
 
 ## Rules
 Rules: [Combat Threats](https://2e.aonprd.com/Rules.aspx?ID=2716&Redirected=1), [Treasure by Encounter](https://2e.aonprd.com/Rules.aspx?ID=2738), [Treasure by Level](https://2e.aonprd.com/Rules.aspx?ID=2656), [Reactive Strike](https://2e.aonprd.com/Actions.aspx?ID=2256), [Move Actions that Trigger Reactions](https://2e.aonprd.com/Rules.aspx?ID=446), [Imprecise Senses](https://2e.aonprd.com/Rules.aspx?ID=2407), [Perception and Detection](https://2e.aonprd.com/Rules.aspx?ID=2400).

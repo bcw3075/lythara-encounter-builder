@@ -1,0 +1,22 @@
+# A check on every push to main (0.57.0, EB-16): the unit tests that need no private data, the lint, and that the released zip matches the tree.
+# It doesn't replace the gate (the pre-push hook in a build clone); it catches a push made from a clone where the hook was never switched on.
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g eslint@9
+      - name: unit tests (the real-map part skips without the private map data)
+        run: node tools/test/unit.mjs
+      - name: lint
+        run: node tools/test/lint.mjs
+      - name: the zip matches the tree
+        run: python3 tools/test/zipcheck.py

@@ -104,7 +104,8 @@ export function answerSuggestion(entry, id, answer, { now = 0 } = {}) {
 /** The tag a line gets on its page (9-6): "yours", or "Angel · seen in N fights" (orange when only one), or "Angel" for a drafted line with no count. */
 export const lineTag = l => !l ? null : l.by === "gm" ? { words: "yours", tone: "gm" } : l.seen ? { words: `Angel · seen in ${l.seen} fight${l.seen === 1 ? "" : "s"}`, tone: l.seen === 1 ? "few" : "angel" } : { words: "Angel · drafted", tone: "angel" };
 /** What the packet carries for a party member Angel plays (Angel's call 5: only while she plays them): each line in words through the name gate
-    (a party-side name becomes that creature's label when it is perceived or known as an ally; a line naming anyone else is held back whole), with
+    (a party-side name becomes that creature's label when it is perceived or known as an ally; a line naming a party-side creature it doesn't perceive,
+    or a name that could mean more than one, is held back whole), with
     "(seen in N fights)" after a learned line so a habit reads apart from a one-off. forms: the pronoun's three words. Out: { mind, held }. */
 export function partyForPacket(entry, people = [], pronoun = null) {
   const out = {}, held = [], e = entry && typeof entry === "object" ? entry : null; if (!e) return { mind: null, held };

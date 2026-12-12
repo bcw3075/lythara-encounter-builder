@@ -117,9 +117,14 @@ const deep = new Array(400).fill(0); deep[blank().idx(3, 3)] = 2; m = blank([], 
 const occ = new Array(400).fill(false); occ[blank().idx(5, 5)] = true; m = blank([], { occupied: occ }); check("no stacking", !m.fits(5, 5) && !m.fits(4, 4, 2)); check("nearest free", nearestFree(m, [5, 5]).join() !== "5,5");
 check("hidden next to", hiddenNextTo([[5, 5]], [{ i: 6, j: 6, n: 1, hidden: true }, { i: 9, j: 9, n: 1, hidden: true }, { i: 5, j: 6, n: 1, hidden: false }]).length === 1); check("large reach", hiddenNextTo([[8, 5]], [{ i: 6, j: 5, n: 2, hidden: true }]).length === 1);
 
-/* ---- real maps: every terrain in spots.json, every role and mood ---- */
+/* ---- real maps: every terrain in spots.json, every role and mood ----
+   They need the Survey Sheet repo beside this one and the git-ignored map data (campaign places). Without them this part is skipped and says so
+   (0.57.0, EB-17), so the rest can run anywhere, the GitHub check included; the gate's setup checks still require both in a build clone. */
+const out = [], REAL = fs.existsSync(path.join(REPO, "scripts/encounter.mjs")) && fs.existsSync(path.join(DATA, "spots.json"));
+if (!REAL) { console.log("real maps: skipped (no Survey Sheet repo beside this one, or no tools/test/data/spots.json)"); if (process.env.LEB_REAL_MAPS === "required") check("real maps: the Survey Sheet repo and the map data are here", false); }
+else {
 const { planEncounter, readPlan } = await import(pathToFileURL(path.join(REPO, "scripts/encounter.mjs")).href);
-const spots = JSON.parse(fs.readFileSync(path.join(DATA, "spots.json"))), out = [];
+const spots = JSON.parse(fs.readFileSync(path.join(DATA, "spots.json")));
 const creatures = [{ key: "a-0", group: 0, n: 1, role: "ambusher", state: "hidden", label: "A1" }, { key: "a-1", group: 0, n: 1, role: "ambusher", state: "hidden", label: "A2" }, { key: "b-0", group: 1, n: 2, role: "brute", state: "hidden", label: "B" }, { key: "c-0", group: 2, n: 1, role: "ranged", state: "hidden", label: "R" }, { key: "d-0", group: 3, n: 1, role: "caster", state: "hidden", label: "C" }, { key: "e-0", group: 4, n: 1, role: "beast", state: "alert", label: "W1" }, { key: "e-1", group: 4, n: 1, role: "beast", state: "alert", label: "W2" }, { key: "e-2", group: 4, n: 1, role: "beast", state: "alert", label: "W3" }];
 const T0 = Date.now(), rocksSeen = {};
 for (const [name, [file, cx, cy]] of Object.entries(spots)) {
@@ -157,6 +162,7 @@ for (const [name, [file, cx, cy]] of Object.entries(spots)) {
 }
 console.log(`real maps: ${Date.now() - T0} ms`);
 check("burrow: crag maps are mostly rock, woods and fields mostly soil", rocksSeen.crag > 800 && rocksSeen.fields < 200 && rocksSeen.woods < 200, JSON.stringify(rocksSeen));
+}   /* the real maps */
 /* a brute with nothing nearby still placed, a map too tight says so */
 const tight = buildModel({ cols: 10, rows: 10, walls: [], costs: new Array(100).fill(0), occupied: new Array(100).fill(true), entrySquares: [[5, 5]] });
 const none = layout(tight, [{ key: "a-0", group: 0, n: 1, role: "brute", state: "hidden", label: "X" }]); check("no room says so", none.placed.length === 0 && none.warnings[0].includes("no space left on this map"));
