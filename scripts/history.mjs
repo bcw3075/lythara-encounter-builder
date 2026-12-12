@@ -114,8 +114,8 @@ function partOf(id, r, look, n) {
   return { id, at: r.at ?? 0, by: byWords(r.by),   /* the route, the model's short name, and on the API its seconds and cost (0.31.0) */ reason: plan?.reason ? (n.plain ?? n.named)(plan.reason) : null,
     asked: r.why && r.parent ? n.named(describeChanges(r.why, n.nameOf, undefined, f)) : null, plan: steps.map((s, i) => ({ text: (n.plain ?? n.named)(describeStep(s, f)), why: plan?.steps?.[i]?.why ? (n.plain ?? n.named)(plan.steps[i].why) : null })),
     lines, state: r.state, waiting: asking && !r.gaveUp, their: pro("{Their}", f),
-    /* what it remembered when this plan was asked for (0.25.0): the notebook as it was sent, read from the request's own packet */
-    remembered: r.packet?.notebook ? [...(r.packet.notebook.remembers ?? []), ...(r.packet.notebook.alliesDid ?? []).map(x => `Ally: ${x}`), ...(r.packet.notebook.side ? [r.packet.notebook.side] : [])].map(x => n.named(x)) : [] };
+    /* what it remembered when this plan was asked for (0.25.0): the notebook as it was sent, read from the request's own packet, or what a slimmed one kept (0.63.0) */
+    remembered: (r.packet ?? r.kept)?.notebook ? (nb => [...(nb.remembers ?? []), ...(nb.alliesDid ?? []).map(x => `Ally: ${x}`), ...(nb.side ? [nb.side] : [])])((r.packet ?? r.kept).notebook).map(x => n.named(x)) : [] };
 }
 
 /** What the API cost this fight, in words for the top of the History (0.31.0), or "": every answer the API gave, as the bridge's worker kept it

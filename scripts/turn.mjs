@@ -118,6 +118,20 @@ export function outOfHidingWords(name, foes = [], why = "", seen = [], still = [
   const cant = still.length ? `${listWords(still)} still can't see {them} where {they} {is|are} (dark, or out of sight)` : "";
   return `${name} acted while hidden from ${listWords(foes)} (${act})${sees ? `: ${sees}` : ""}${cant ? `; ${cant}` : ""}.`;
 }
+/** Which requests' packets to slim when a new one comes for `tokenId` (0.63.0, Rhea 2026-12-12: "the combat runner needs some optimizaring"; a five-hour
+    fight's record reached 647 KB, 532 KB of it old packets, and Foundry rewrote it on every write). Every request with a packet except each other
+    monster's newest one, which a reaction of that monster's still reads (`packetFor`); the new request's own monster keeps only the new one. */
+export function packetsToSlim(requests = {}, tokenId = null) {
+  const newest = new Map();
+  for (const [id, r] of Object.entries(requests ?? {})) { if (!r?.packet || r.tokenId === tokenId) continue; const b = newest.get(r.tokenId); if (!b || (r.at ?? 0) >= (b.at ?? 0)) newest.set(r.tokenId, { id, at: r.at ?? 0 }); }
+  const keep = new Set([...newest.values()].map(x => x.id));
+  return Object.entries(requests ?? {}).filter(([id, r]) => r?.packet && !keep.has(id)).map(([id]) => id);
+}
+/** What a slimmed request keeps of its packet: its label, its allies' labels and the notebook as it was sent (the History's "remembered"). */
+export function slimPacket(p = {}) {
+  const nb = p?.notebook;
+  return { you: { label: p?.you?.label ?? null }, allies: (p?.allies ?? []).map(a => ({ label: a?.label ?? null })), ...(nb ? { notebook: { remembers: nb.remembers ?? [], alliesDid: nb.alliesDid ?? [], ...(nb.side ? { side: nb.side } : {}) } } : {}) };
+}
 /** Which players a card's speaker is unseen by (0.63.0, `markUnseen`). `players`: [{ id, eyes: [token ids of the creatures that player owns on the map] }];
     `from`: the ids of the creatures that have the speaker hidden, undetected or unnoticed; `party`: unseen by the whole party; `gmHidden`: Foundry's
     hidden. A player sees it through any one of their own creatures; one with none on the map goes with the party. */

@@ -199,9 +199,9 @@ export function pickEvent(events = [], cursor = 0, isLive = () => true) {
 /** What the thinker receives for an event: the event, its packet, and how many tries are left. The packet already went through packetOf. */
 export function eventOut(ev, req) {
   /* a stall: no packet (nothing to plan), just what's stuck, so the thinker can look into it (the note, the runner's windows) and clear it or tell the GM */
-  if (ev.kind === "stall") return { seq: ev.seq, kind: "stall", combatId: ev.combatId, requestId: ev.requestId, round: req.round, monster: req.packet?.you?.label ?? null, state: req.state,
+  if (ev.kind === "stall") return { seq: ev.seq, kind: "stall", combatId: ev.combatId, requestId: ev.requestId, round: req.round, monster: (req.packet ?? req.kept)?.you?.label ?? null, state: req.state,
     stall: { kind: req.stall?.kind ?? null, waitedSeconds: Math.round((req.stall?.waited ?? 0) / 1000), words: stallWords(req.stall) }, step: (req.pos ?? 0) + 1, steps: req.steps?.length ?? 0, verdict: req.verdict ?? null };   /* never the GM's note: it carries names and what the monster can't know */
-  return { seq: ev.seq, kind: ev.kind, combatId: ev.combatId, requestId: ev.requestId, round: req.round, monster: req.packet?.you?.label ?? null, triesLeft: MAX_TRIES - (req.tries ?? 0),
+  return { seq: ev.seq, kind: ev.kind, combatId: ev.combatId, requestId: ev.requestId, round: req.round, monster: (req.packet ?? req.kept)?.you?.label ?? null, triesLeft: MAX_TRIES - (req.tries ?? 0),
     ...(ev.kind === "retry" ? { reason: req.verdict, yourPlan: req.plan ?? null } : ev.kind === "replan" ? { reason: describeChanges(req.why, undefined, undefined, formsFromWords(req.packet?.mind?.pronoun)), done: req.done ?? [] } : {}), packet: req.packet };
 }
 

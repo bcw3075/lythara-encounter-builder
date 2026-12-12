@@ -1,7 +1,7 @@
 /* A fight's turns. One named account does the work (the runner: the Angel Bridge unless the setting says otherwise), on its own page with the
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
-import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -843,7 +843,7 @@ async function onTurnChange(combat) {
       if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
       let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
       if (fightGone() || !isRunner()) return true;   /* 0.59.0 (u-210, seen live): a fight deleted while the packet was built: no request write to a gone fight; nor from a page that stopped being the runner meanwhile (review) */
-      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built) });
+      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
       return false; });
     if (failed) return;
     if (!fightGone() && !tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
@@ -852,6 +852,11 @@ async function onTurnChange(combat) {
 const cantOpen = () => `${game.user.name} couldn't open the fight map. Play this turn yourself.`;
 const TOKEN_GONE = "{Their} token is gone from the map, so the turn stopped. Play the rest yourself if {they} should still act.";
 /* new labels and memory that come with a packet */
+/** The change that slims the older requests' packets as a new one comes for `tok` (`packetsToSlim`): the packet goes, `kept` holds its small part. */
+function slimOld(combat, tok) {
+  const reqs = turns(combat).requests ?? {}, del = foundry.data.operators.ForcedDeletion.create();
+  return Object.fromEntries(packetsToSlim(reqs, tok.id).flatMap(id => [[`requests.${id}.packet`, del], [`requests.${id}.kept`, slimPacket(reqs[id].packet)]]));
+}
 function packetExtras(combat, tok, built) {
   const change = {}; for (const [k, v] of Object.entries(built.fresh)) change[`labels.${k}`] = v;
   for (const [k, v] of Object.entries(remember(turns(combat).memory?.[tok.id] ?? {}, built.others, combat.round))) change[`memory.${tok.id}.${k}`] = v;
@@ -3804,7 +3809,7 @@ async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   const id = foundry.utils.randomID(8);
   await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.replanned`]: id,
     [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), ...(r.began ? { began: r.began } : {}), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id },
-    ...eventChange("replan", id, 0), ...packetExtras(combat, tok, built) });
+    ...eventChange("replan", id, 0), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
   });
 }
 /* ---------- fleeing off the map (Rhea, 2026-11-08) ---------- */
@@ -3970,7 +3975,7 @@ export const playMyself = async (combat, id) => { const r = openRequest(combat, 
     them: a first name or a surname alone), with its label when the monster perceives it or knows it as an ally and its own label for itself; every
     other character in the world and every user, with no label. Run on whichever GM page converts the note: the labels are on the Combat flag. */
 export function notePeople(combat, r, labels = turns(combat).labels ?? {}) {   /* labels: the fight's own, or as they would stand (an order from the GM's box, 0.28.0 review 2) */
-  const known = new Set([...Object.keys(r?.labels ?? {}), ...(r?.packet?.allies ?? []).map(a => a?.label)].filter(Boolean)), me = r?.packet?.you?.label ?? "it";
+  const pk = r?.packet ?? r?.kept, known = new Set([...Object.keys(r?.labels ?? {}), ...(pk?.allies ?? []).map(a => a?.label)].filter(Boolean)), me = pk?.you?.label ?? "it";
   const namesOf = (...ns) => [...new Set(ns.flatMap(n => n ? [n] : []))], out = [], onScene = new Set();
   for (const t of sceneOf(combat)?.tokens.contents ?? []) { const a = t.actor, isChar = !!a?.isOfType?.("character");
     if (a) onScene.add(a.id);

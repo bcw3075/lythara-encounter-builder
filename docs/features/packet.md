@@ -1,13 +1,14 @@
 ---
 feature: packet
 files: [scripts/perceive.mjs]
-functions: [fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
+functions: [turn.mjs:packetsToSlim, turn.mjs:slimPacket, fight.mjs:slimOld, fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
 dependsOn: [distances]
 since: 0.10.0
 ---
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **Old packets are slimmed (0.63.0; Rhea, 2026-12-12, 3:00 PM Eastern, after the GM's page lagged out in a friend's five-hour fight: "the combat runner needs some optimizaring"):** that fight's record was 647 KB, 614 KB of it the requests and 532 KB of that their packets (about 15 KB each, mostly `you`), and every client re-reads the whole record on each of the Runner's frequent writes. When a new turn or re-plan is asked for, every older request's packet goes (Foundry's ForcedDeletion) and `kept` holds its label, its allies' labels and its notebook as sent (the History's "remembered"); each other monster keeps its newest packet, which its reactions read (`packetFor`). Measured on that fight's live data: 614 KB to 158 KB, then growing by a few KB a turn rather than about 15. Angel's call; the plan, steps, log and notes stay whole (the History reads them).
 - **Schema 19 (0.49.0):** the abilities can include Retch ("retch": its DC and what it does) and Escape ("escape"), only while they apply (`abilitiesOf`).
 - **Schema 17 (0.47.1):** `"door"` on a closed door in `ground.walls` (interact-delay); on a burrower's ground `"k"` marks rock that also gives some cover, where `"r"` had overwritten the `"c"` cover mark (F7).
 - **No PC's name to the thinker, on either side (0.18.0):** only an NPC no player owns goes by its name (`nameFor`); anything else (a character, a familiar, a player's companion, which are often named after their master or given a pet's name) goes as what it is (`kindOf`: ancestry and class, "Human Fighter", or "familiar", "companion", "party member"): as the `name` in `you` when Angel runs a party member the GM plays, and as an ally's `name` when the one acting fights on the party's side. Monsters' names are unchanged.
@@ -106,6 +107,7 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
+- (pk-slim) {live} A fight of several monster turns and a re-plan in PF2 Test: after each new request, only the current one and each other monster's newest carry `packet`, the rest `kept`; the History window's "remembered" lines and every turn still read; a monster's reaction (Reactive Strike or a Shield Block) after its turn still goes out; the record's size printed before and after.
 **What a monster perceives:**:
 - (pk-5) {live} A party member the GM plays, ticked: its packet has `you.side` "party", its own `name` its ancestry and class (not its name), its allies (the PCs) by label and ancestry and class only, the monsters in `perceived`; scan it for every PC name in the fight.
 - (pk-1) {live} `api.fight.perceived(tokenId, combat)` on the runner shows it with no turn needed, so change one thing and read the states: scene darkness at 0.5 and 0.9 with a creature with no senses, one with low-light, one with darkvision; a light on a target; a solid wall with sound on and off; `vis.setVisibility` hidden, undetected, concealed and back; a core-hidden token; invisible, blinded, dazzled.

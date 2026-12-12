@@ -12,7 +12,7 @@ import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAc
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, effectBetween, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
 import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
-import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee } from "../../scripts/turn.mjs";
+import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
 import * as Bd from "../../scripts/bands.mjs";
@@ -2934,6 +2934,14 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   sneakAfter(0, "undetected") === "release" && sneakAfter(0, "hidden") === "release" && sneakAfter(0, "hidden", { invisible: true }) === null && sneakAfter(0, "undetected", { invisible: true }) === "hidden"
     && sneakAfter(1, "undetected") === "hidden" && sneakAfter(1, "unnoticed") === "hidden" && sneakAfter(1, "hidden") === null && sneakAfter(2, "undetected") === null
     && sneakAfter(0, "observed") === null && sneakAfter(null, "hidden") === null);
+{ const R = { a: { tokenId: "t1", at: 1, packet: { x: 1 } }, b: { tokenId: "t1", at: 5, packet: { x: 2 } }, c: { tokenId: "t2", at: 3, packet: { x: 3 } }, d: { tokenId: "t2", at: 2, packet: { x: 4 } }, e: { tokenId: "t3", at: 9 }, f: { tokenId: "t2", at: 7, kept: {} } };
+  const pk = { you: { label: "E1", hp: 9 }, allies: [{ label: "E2", hp: 3 }], notebook: { remembers: ["r"], alliesDid: ["a"], side: "s", extra: 1 }, foes: [1, 2, 3] };
+  check("pk-u7 (0.63.0) a new turn slims every older packet but each other monster's newest; its own monster keeps only the new one; no packet, nothing",
+    packetsToSlim(R, "t1").sort().join() === "a,b,d" && packetsToSlim(R, "t9").sort().join() === "a,d" && packetsToSlim({}, "t1").length === 0 && packetsToSlim(R, "t3").sort().join() === "a,d",
+    packetsToSlim(R, "t1"));
+  check("pk-u8 (0.63.0) a slimmed packet keeps the label, allies' labels and the notebook as sent, nothing else",
+    JSON.stringify(slimPacket(pk)) === JSON.stringify({ you: { label: "E1" }, allies: [{ label: "E2" }], notebook: { remembers: ["r"], alliesDid: ["a"], side: "s" } }) && JSON.stringify(slimPacket({})) === JSON.stringify({ you: { label: null }, allies: [] }),
+    slimPacket(pk)); }
 { const W = whoCantSee, P = [{ id: "u1", eyes: ["a"] }, { id: "u2", eyes: ["b", "c"] }, { id: "u3", eyes: [] }];
   check("st-u7 (0.63.0) a card is hidden per player: unseen through every one of their creatures; any one seeing shows it; no creature goes with the party; GM-hidden hides from all",
     W(P, new Set(["a", "b"]), false).join() === "u1" && W(P, new Set(["a", "b", "c"]), false).join() === "u1,u2" && W(P, new Set(["a", "b", "c"]), true).join() === "u1,u2,u3"
