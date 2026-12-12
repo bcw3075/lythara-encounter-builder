@@ -26,6 +26,7 @@ Building an encounter from a brief: read the map, place monsters, treasure and j
 - **The map model lists walls by box (0.46.1).** `buildModel` gives `wallsIn(x0, y0, x1, y1)`: the movement-blocking walls inside a box of squares, for the packet's `ground.walls` (`docs/features/packet.md`).
 
 ## How it works
+- **0.56.0 (code review EB-27, EB-52):** with no mood or a misspelled one, the creatures' start state follows the mood the brief keeps (ambush: hidden); a junk party level is no level set; `claimedXP: true` is no XP; a note's square must be on a map (0 to 999). In a room nobody can walk into (behind a locked door) the distance is scored as the far end of the window instead of Infinity, so the scores stay finite and the seed changes the layout.
 - **Scene:** `brief` (the last brief, or one sent from a chat), `build` (`id`, `seed`, `threat`, `rev`, `at`, `entry` the journal id), `askAngel` (the Ask Angel box's conversation and its answer, since 0.43.0: `docs/features/ask-angel.md`; it replaced the `design` flag, a request for a chat).
 - **Actors, journal, notes:** `built`. Folders carry `own`.
 - **Every document a build makes carries `built` = its id.** `clear` deletes only those, by id, so hand-placed things and Survey Sheet's documents stay. A build's actors stay if a token on any scene still uses them.
