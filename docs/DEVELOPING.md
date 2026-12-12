@@ -16,7 +16,7 @@ Every file under `scripts/`, by job. Pure files have no Foundry globals and run 
 | `scripts/place.mjs` | `layout`: scoring and placement; `nearestFree`, `hiddenNextTo` | no |
 | `scripts/room.mjs` | Rooms: the list, the map's own pick, Angel's answer cleaned | no |
 | `scripts/start.mjs` | How a monster starts (Alert, Hidden, Unaware, Asleep): its gear, its words, a sleeper waking | no |
-| `scripts/builder.mjs` | Gathers documents (`readMap`), resolves creatures, `prepare` (plans, creates nothing), `place`, `clear`, `prepareReplace` (from the brief as built), `applyReplace`, previews, `submitBrief`; `ID` and `gone` (the one way a key is deleted) | yes |
+| `scripts/builder.mjs` | Gathers documents (`readMap`), resolves creatures, `prepare` (plans, creates nothing), `place`, `clear`, `prepareReplace` (from the brief as built), `applyReplace`, previews, `submitBrief`; `ID` and `gone` (the one way a key is deleted). The unit tests can't import it (Foundry-only imports): a pure helper a test needs goes in `place.mjs` or `journal.mjs` (`gridSquares`, `paragraphs`) | yes |
 | `scripts/roomask.mjs` | Angel's room pick: the ask on the scene and the API worker's calls | yes |
 | `scripts/askprompt.mjs` | Ask Angel: the instructions, tools and cleaning of an answer | no |
 | `scripts/askangel.mjs` | Ask Angel: the ask on the scene, the tools' reads, the answer into the Build window | yes |
