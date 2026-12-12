@@ -103,7 +103,8 @@ export const baseLevel = (level, adjustment = null, base = null) => {
 /** A library entry, cleaned: { schema, type, key, name, people, lines }. A kind names its people explicitly (their key, or null): the module never
     guesses it. A people or a band has none. */
 export function cleanEntry(e = {}) {
-  if (e?.type === "party") return cleanPartyEntry(e);
+  if (!e || typeof e !== "object" || Array.isArray(e)) return null;   /* 0.56.0 (EB-27): a null entry in an imported file is left out, never a throw */
+  if (e.type === "party") return cleanPartyEntry(e);
   const type = ENTRY_TYPES.includes(e.type) ? e.type : "kind", name = str(e.name, CAPS.name);
   const key = str(e.key, 200) || (type === "people" ? peopleKey(name) : type === "band" ? bandKey(name) : "");
   if (!key || !name || /^(people|band):$/.test(key)) return null;   /* a name of punctuation alone makes no key */

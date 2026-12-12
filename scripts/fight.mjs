@@ -1729,6 +1729,7 @@ export async function reportFailure(combat, requestId, reason, meta = {}) {
   if (r.choice && !r.choice.answer) { if (stale(brainNow(routeOfMeta(meta)), cleanMeta(meta).generation)) return { ignored: true, reason: SUPERSEDED }; await save(combat, requestId, { "choice.gaveUp": true }); return { state: r.state, gaveUp: true }; }   /* the GM chooses on her card */
   if (r.state !== "requested") throw new Error(`That turn is ${r.state}.`);
   if (stale(brainNow(routeOfMeta(meta)), cleanMeta(meta).generation)) return { ignored: true, reason: SUPERSEDED };
+  { const off = offRoute(combat, r, meta); if (off) return { state: r.state, ignored: true, reason: off }; }   /* 0.56.0 (EB-45): a late give-up from the thinker the turn was handed away from doesn't kill it */
   await save(combat, requestId, { gaveUp: true, verdict: `Angel couldn't plan this turn: ${text(reason, 200) || "no reason given"}. Play it yourself.` });
   return { state: "requested", gaveUp: true };
 }
@@ -3606,11 +3607,14 @@ async function runTurn(combat, requestId) {
         if (g === "manual") return;
         if (g === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." });
         if (g === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} is done. Check the reactions in chat, then press Do it to carry on or play the rest yourself.`.trim(), pos: i + 1, coverSettled: i + 1 });
+        /* 0.56.0 (EB-47): a Hold pressed during these reactions stands, the last step's too (it was dropped and the turn passed) */
+        if (g?.held) return save(combat, requestId, { state: "held", hold: false, pos: i + 1, coverSettled: i + 1, note: `Held after step ${i + 1}, after the reactions to it.` });
       }
       /* Moment H (0.39.0): Comforting Presence for anyone who became frightened or stupefied during the step */
       { let cg = null; try { cg = await condGate(combat, requestId, i, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, requestId, `I couldn't ask the reactions to a condition gained in step ${i + 1} (${e.message}).`); }
         if (cg === "manual") return;
-        if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." }); }
+        if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." });
+        if (cg === "held") return save(combat, requestId, { state: "held", hold: false, pos: i + 1, coverSettled: i + 1, note: `Held after step ${i + 1}, after the reactions to it.` }); }   /* 0.56.0 (EB-47) */
       /* the monster went down to a reaction (0.20.0): nothing more this turn */
       if (downNow(tok) && request(combat, requestId).state !== "manual") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); }
       /* an attack from hiding: the target was off-guard to it, and now it is observed (Visioner's Attack Consequences on its card, or the module) */
@@ -5606,11 +5610,12 @@ async function condGate(combat, id, i, tok, key = "cond") {
   if (!asked) await noteSkipped(combat, id, skipped);
   const res = await askReactions(combat, id, i, key, "cond", tok, list);
   if (typeof res === "string") return res;
+  const held = res.held ? "held" : null;   /* 0.56.0 (EB-47): a Hold pressed during the question is passed back, as the other gates do */
   for (const x of res.list.filter(y => y.answer === "done" && y.slug === "comforting-presence")) {
     const done = `${key}_${x.token}`; if (request(combat, id).gates?.[i]?.comfort?.[done]) continue;   /* done once: a reload never applies it twice */
     await save(combat, id, { gates: { [i]: { comfort: { [done]: true } } } });
     try { await comfort(combat, id, x); } catch (e) { console.error(`${ID} | comforting presence`, e); await addNote(combat, id, `I couldn't finish ${x.name}'s Comforting Presence (${e.message}): lower ${pro("{their}", P(scene.tokens.get(x.token), combat))} adjacent allies' frightened and stupefied by 1 and raise ${pro("{their}", P(scene.tokens.get(x.token), combat))} own yourself.`); } }
-  return null;
+  return held;
 }
 /** Comforting Presence carried out: every adjacent ally's frightened and stupefied down by 1, the user's up by 1 for each kind lowered (Angel's
     reading of "by the same amount"), said for everyone (PR-10). */

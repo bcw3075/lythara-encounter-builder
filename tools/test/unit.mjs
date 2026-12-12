@@ -3050,6 +3050,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   check("0.56.0 (EB-51): a pronoun line written as a pick's own words is that pick: \"she/her\" writes \"her notebook\", \"they/them\" agrees as plural",
     Mi.cleanLine("pronoun", "she/her").pick === "she" && Pn.pro("{They} {keeps|keep} {their} notebook.", she) === "She keeps her notebook." && Pn.pro("{They} {keeps|keep} {their} notebook.", th) === "They keep their notebook."
     && Mi.cleanLine("pronoun", "xe/xem").pick === "other" && Pn.otherForms("xe/xem").their === "xyr" && Pn.pickOf("she/him") === null);
+  check("0.56.0 (EB-27): an imported library file with a null entry is read, the null left out", Mi.importPlan([], { what: "minds-library", schema: 1, entries: [null, { type: "kind", name: "Goblin", key: "kind:goblin", lines: {} }] }).ok === true);
   check("0.56.0 (EB-51): a dated model id keeps its version, not the date", Rt2.modelName("claude-sonnet-4-20250514") === "Sonnet 4" && Rt2.modelName("claude-opus-5-5") === "Opus 5.5" && Rt2.modelName("claude-opus-4-1-20250805") === "Opus 4.1");
   const ebook = { a: { k: "block", a: "M3" }, b: { k: "heal", a: "M4" } }, enames = { M3: "Valeros" };
   check("0.56.0 (EB-49): an escaped monster's line about a party member labelled M is kept (the side comes from nameOf, never the letter)",
