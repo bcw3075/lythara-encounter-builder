@@ -75,7 +75,8 @@ export const guessPronoun = ({ traits = [], mind = null } = {}) => {
 };
 
 const WORDS = ["they", "them", "their", "theirs", "themself"];
-const cap = (s, like) => like[0] !== like[0].toLowerCase() ? s[0].toUpperCase() + s.slice(1) : s;
+/* a capital marker starts a sentence; a marker all in capitals ({THEY}) gives the word in capitals, as its verbs ({IS|ARE}) already are (0.57.0, EB-27) */
+const cap = (s, like) => like.length > 1 && like === like.toUpperCase() ? s.toUpperCase() : like[0] !== like[0].toLowerCase() ? s[0].toUpperCase() + s.slice(1) : s;
 const MARK = /\{(?:(they|them|their|theirs|themself)(2)?|([A-Za-z][A-Za-z']*)\|([A-Za-z][A-Za-z']*)(\|2)?)\}/gi;
 /** Text with its markers turned into a creature's own words. forms: the creature the sentence is about (`formsOf`); forms2: a second creature, for
     markers marked 2. With no forms it reads as "it"; with forms null the first creature's markers are left for a later pass. Anything else
@@ -87,6 +88,14 @@ export function pro(text, forms = IT, forms2 = IT) {
     if (word) return WORDS.includes(word.toLowerCase()) ? cap(f[word.toLowerCase()], word) : all;
     return f.plural ? many : one;
   });
+}
+/** Brace groups in source text that look like a pronoun marker but aren't one (a "him" marker, a verb pair marked 3, a marker in double braces): a typo `pro` would leave
+    in the text as it is (0.57.0, EB-27). A link's label (`@UUID[...]{Grabbed}`) and a template's `${x}` are not markers. Pure; for the tests. */
+export function strayMarkers(src) {
+  const out = [];
+  for (const m of String(src ?? "").matchAll(/(?<![$\w\]])\{[A-Za-z']+(?:\|[A-Za-z']+){0,2}(?:\|?\d)?\}/g)) if (!new RegExp(`^${MARK.source}$`, "i").test(m[0])) out.push(m[0]);
+  for (const m of String(src ?? "").matchAll(/\{\{(?:they|them|their|theirs|themself)2?\}\}/gi)) out.push(m[0]);
+  return out;
 }
 /** Does this text still carry a marker? (For the tests: nothing shown or sent may.) */
 export const hasMarker = text => new RegExp(MARK.source, "i").test(String(text ?? ""));

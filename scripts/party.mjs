@@ -66,7 +66,8 @@ export function cleanPartyEntry(e = {}) {
     `force` (she asked). `null` takes a line away. Out: { lines, skipped }. */
 export function applyPartyLines(current = {}, incoming = {}, { by = "gm", force = false, now = null } = {}) {
   const lines = { ...cleanPartyLines(current) }, skipped = [];
-  for (const k of PARTY_LINES) { if (!(k in (incoming ?? {}))) continue;
+  if (!incoming || typeof incoming !== "object") incoming = {};   /* 0.57.0 (EB-50): a string or a number from the API changes nothing, never throws */
+  for (const k of PARTY_LINES) { if (!(k in incoming)) continue;
     if (by !== "gm" && !force && lines[k]?.by === "gm") { skipped.push(k); continue; }
     const v = incoming[k], l = v === null ? null : cleanPartyLine(k, typeof v === "string" ? { text: v, by } : { ...v, by }, by);
     if (l) lines[k] = now ? { ...l, at: now } : l; else delete lines[k]; }

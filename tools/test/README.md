@@ -1,7 +1,10 @@
 # Local tests
 
-No Foundry needed. The pure files in `scripts/` run in plain Node.
+No Foundry needed. The pure files in `scripts/` run in plain Node; the files that need Foundry (`fight.mjs`, `builder.mjs`, `main.mjs`, `ui/`) are not loaded by the tests, so their behaviour is checked live (each release's change record says how).
 
-- `data/` (git-ignored) holds sheet exports plus `spots.json`, the same files as the Survey Sheet repo's test data. They name campaign places, so they never go in this public repo.
-- `node tools/test/unit.mjs` runs everything: treasure and threat tables, the brief, the journal's text layers, wall and sight geometry, and placement on a real map for every terrain and mood. It uses the Survey Sheet generator from `SURVEY_REPO` (default `../lythara-survey-sheet`).
-- `python3 tools/test/contact.py` draws the layouts from the last run as `out/layouts.png`. Look at it after changing scoring.
+- `node tools/test/unit.mjs` runs the unit checks (about 2,300): the plan check and its costs, the packet and what a monster perceives, reactions, moves and areas, minds, bands and orders, pronouns, the brief and the build's tables, the journal's text layers, and placement on real maps for every terrain and mood. It is one top-level script: each `check(name, ok)` counts a pass or prints `FAIL name`, and the last line gives the totals.
+- The real-map part needs the Survey Sheet repo beside this one (`SURVEY_REPO`, default `../lythara-survey-sheet`) and the sheet exports in `data/` (git-ignored; they name campaign places, so they never go in this public repo; copy them from the private repo's `test-data/`). Without them the run stops near the top.
+- `node tools/test/lint.mjs` runs eslint 9 over `scripts/` with `tools/lint/eslint.config.mjs`: undefined names, dead names, duplicate keys and duplicate imports. The module has no build step, so this is what finds a typo in a branch the unit checks never reach.
+- Both run as the repo's `tests` (in `.modtools.json`), so the gate runs them before every release.
+- A few checks guard the layout of `fight.mjs` and `main.mjs` by reading them as text (every hook handler returns nothing, some calls and their order): they fail on a rename even when behaviour is unchanged.
+- `node tools/test/unit.mjs --layouts` also writes `out/layouts.json` (git-ignored); `python3 tools/test/contact.py` then draws those layouts as `out/layouts.png`. Look at it after changing placement scoring.

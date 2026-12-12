@@ -7,22 +7,15 @@ import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
 const escW = s => esc(s).replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 import { countingDown, makesItself, offerWords, readyWords, readiedWords } from "../react.mjs";
-import { barriersOf, readiedNow, readyAct, removeBarrier } from "../fight.mjs";
+import { barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { describeKnows } from "../perceive.mjs";
 import { ID } from "../builder.mjs";
-import { notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf } from "../fight.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
-import { giveOrder, orderCard, orderPreview, setHearCall } from "../fight.mjs";
-import { acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList } from "../fight.mjs";
 import { SAY_CAP, whoUnderstands } from "../speech.mjs";
-import { answerCommand, commandList, commandResult, pointCard, sideList } from "../fight.mjs";
 import { ORDER_CAPS, QUICK, orderWords } from "../orders.mjs";
-import { askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor } from "../fight.mjs";
 import { LISTEN_MS, MAX_TRIES, stallWords } from "../brain.mjs";
-import { apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee } from "../fight.mjs";
 import { MODELS, MODEL_WORDS, ROUTES, ROUTE_WORDS, WAKE_MS, listenLine, modelName, whoGets } from "../route.mjs";
 import { pronounOf } from "../library.mjs";
-import { answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { changeWords, lineName, lookEndWords, lookWho, openItems } from "../look.mjs";
 import { namer } from "../history.mjs";
 import { pro } from "../pronoun.mjs";
@@ -336,7 +329,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
   _orderBox(c) {
     const cur = c.started ? c.combatant?.token : null; if (!cur || !runnable(cur)) return "";
     if (cur.getFlag(ID, "run") && !tookTurn(c.getFlag(ID, "turns")?.requests, c.round, c.combatant?.id)) return "";   /* ticked for Angel: only once she has taken this turn with Play it myself (review 12) */
-    if (!this._order || this._order.token !== cur.id || this._order.round !== c.round) this._order = { token: cur.id, round: c.round, mode: null, targetId: "", at: null, job: "", text: "", say: "" };
+    if (!this._order || this._order.fight !== c.id || this._order.token !== cur.id || this._order.round !== c.round) this._order = { fight: c.id, token: cur.id, round: c.round, mode: null, targetId: "", at: null, job: "", text: "", say: "" };
     const d = this._order, p = orderPreview(c, cur.id, d.mode === "other" && d.text.trim() ? { text: d.text } : d.mode === "on" && d.targetId ? { targetId: d.targetId } : null); if (!p) return "";
     if (d.job && !p.jobs.some(j => j.id === d.job)) d.job = "";   /* a kind no longer offered (nobody left in it to take an order) */
     const labels = c.getFlag(ID, "turns")?.labels ?? {}, nameOf = l => { const a = Object.entries(labels).find(([, v]) => v === l); return a ? sceneOf(c).tokens.get(a[0])?.name ?? null : null; }, named = t => String(t ?? "").replace(/\b[EM]\d{1,3}\b/g, l => nameOf(l) ?? l);
@@ -365,7 +358,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
       player by their character's languages, or Yield. Who of the party will understand is for her eyes only. The draft is this browser's. */
   _speakBox(c) {
     const cur = c.started ? c.combatant?.token : null, p = cur ? speakPreview(c, cur.id) : null; if (!p) return "";
-    if (!this._speak || this._speak.token !== cur.id || this._speak.round !== c.round) this._speak = { token: cur.id, round: c.round, words: "", lang: p.lang };
+    if (!this._speak || this._speak.fight !== c.id || this._speak.token !== cur.id || this._speak.round !== c.round) this._speak = { fight: c.id, token: cur.id, round: c.round, words: "", lang: p.lang };   /* 0.57.0 (EB-53): keyed by the fight too */
     const d = this._speak; if (!p.langs.some(l => l.slug === d.lang)) d.lang = p.lang;
     const f = formsFor(c, cur.id), mine = t => pro(t, f), langList = p.langs.map(l => l.name).join(", ");
     const refused = p.refused ? `<p class="leb-warn">It wasn't said: ${esc(p.refused)}.</p>` : "";
@@ -403,7 +396,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
       if (sq[0] < 0 || sq[1] < 0 || sq[0] >= Math.round(dim.sceneWidth / dim.size) || sq[1] >= Math.round(dim.sceneHeight / dim.size)) return ui.notifications.warn("Click a square inside the map.");
       d.at = sq; stop(); };
     const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); stop(); } };
-    const torn = () => { end(); };
+    const torn = () => { end(); if (this.rendered) this.maximize(); };   /* 0.57.0 (EB-53): a new map ends the pick and brings the window back */
     stage.on("pointerdown", on); document.addEventListener("keydown", key, true); Hooks.on("canvasTearDown", torn); this._endPick = end;
   }
   _replaceHTML(html, content) { content.innerHTML = pro(html); }   /* a net: a pronoun marker nothing turned reads as "it", never as a brace (0.30.1) */
@@ -449,9 +442,12 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
     const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const p = ev.getLocalPosition(stage), dim = canvas.scene.dimensions;
-      (d.edits[k] ??= {})[f] = [Math.floor((p.x - dim.sceneX) / dim.size), Math.floor((p.y - dim.sceneY) / dim.size)]; stop(); };
+      const sq = [Math.floor((p.x - dim.sceneX) / dim.size), Math.floor((p.y - dim.sceneY) / dim.size)];
+      /* 0.57.0 (EB-29): a click off the map's squares (the padding round it) gives no square */
+      if (!(sq[0] >= 0 && sq[1] >= 0 && sq[0] < Math.ceil(dim.sceneWidth / dim.size) && sq[1] < Math.ceil(dim.sceneHeight / dim.size))) { ui.notifications.warn("That's off the map: click a square on it."); return; }
+      (d.edits[k] ??= {})[f] = sq; stop(); };
     const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); stop(); } };
-    const torn = () => { end(); };
+    const torn = () => { end(); if (this.rendered) this.maximize(); };   /* 0.57.0 (EB-53): a new map ends the pick and brings the window back */
     stage.on("pointerdown", on); document.addEventListener("keydown", key, true); Hooks.on("canvasTearDown", torn); this._endPick = end;
   }
   /** While she types in the Change panel, a redraw waits (the field would be replaced mid-word); it happens when the panel loses focus. In a notebook
@@ -488,7 +484,9 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     if (left > 0) this._grey = setTimeout(() => { if (this.rendered) this.render(); }, left + 500);
     root.querySelector('.leb-listen select[name="route"]')?.addEventListener("change", ev => { setRoute(c, ev.target.value).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });
     root.querySelector('.leb-listen input[name="flee"]')?.addEventListener("change", ev => { setFlee(c, ev.target.checked).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });
-    root.querySelectorAll(".leb-o[data-token] input[type=checkbox]").forEach(el => el.addEventListener("change", () => { sceneOf(c).tokens.get(el.closest("[data-token]").dataset.token)?.setFlag(ID, el.name, el.checked); }));
+    root.querySelectorAll(".leb-o[data-token] input[type=checkbox]").forEach(el => el.addEventListener("change", () => { const t = sceneOf(c)?.tokens.get(el.closest("[data-token]").dataset.token); if (!t) return;
+      /* 0.57.0 (EB-29): a refused write says so, and the window redraws to what is stored */
+      t.setFlag(ID, el.name, el.checked).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); }));
     /* the Model list (0.40.0, F-4): choosing the rule's own pick clears hers, so the row goes back to plain */
     root.querySelectorAll(".leb-o[data-token] select[data-model]").forEach(el => el.addEventListener("change", () => { const tid = el.closest("[data-token]").dataset.token, t = sceneOf(c).tokens.get(tid); if (!t) return;
       const rule = modelOf(t, c).rule; el.disabled = true; setModelPick(sceneOf(c), [tid], el.value === rule ? null : el.value).catch(e => ui.notifications.error(e.message)).finally(() => { if (this.rendered) this.render(); }); }));
@@ -533,6 +531,8 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     /* the countdown: only the turn in hand, only while it runs (review finding 3) */
     clearTimeout(this._rxTick); const cur = c ? currentRequest(c) ?? finishedOf(c.getFlag(ID, "turns")?.requests ?? {}, c.round, c.combatant?.id) : null, ticking = [cur, ...(c ? Object.values(c.getFlag(ID, "turns")?.requests ?? {}).filter(x => x?.reaction && x.state === "running") : [])].find(x => x?.react && countingDown(x.react.list, x.react.answers ?? {}, x.react.until, clock())); if (ticking) this._rxTick = setTimeout(() => { if (this.rendered) this.render(); }, 1000);
     /* fight memory (0.25.0): the fold-outs stay open across redraws; a line typed in the add box is kept and a redraw waits while she types */
+    /* 0.57.0 (EB-53): a notebook's draft and open fold-outs belong to one fight; a new fight on the same scene starts clean */
+    if (this._nbFight !== c?.id) { this._nbFight = c?.id; this._nbOpen = new Set(); this._nbDraft = {}; this._nbPrev = {}; }
     this._nbOpen ??= new Set(); this._nbDraft ??= {}; this._nbPrev ??= {};
     /* a press on a fold-out's title holds a redraw until the release, so the click that opens or closes it isn't lost (0.29.1 review 6); the title
        itself no longer holds redraws once the click is done (bug B-2) */

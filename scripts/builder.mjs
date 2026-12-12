@@ -10,6 +10,8 @@ import { hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
 
 export const ID = "lythara-encounter-builder";
+/** A key's deletion in an update: one way for the whole module (0.57.0, EB-25), the form v14 wants (`-=key` warns there). A fresh one per write. */
+export const gone = () => foundry.data.operators.ForcedDeletion.create();
 const SURVEY = "lythara-survey-sheet", READ_SCHEMA = 1, FOLDER = "Encounter Builder";
 const NO_CARRY = new Set(["animal", "mindless", "beast", "ooze", "swarm"]);
 const ROLE_COLOR = { ambusher: "#a03030", brute: "#b06020", ranged: "#3060a0", caster: "#7030a0", guard: "#808020", beast: "#306030" };
@@ -52,13 +54,17 @@ export async function readMap(scene, { except = new Set() } = {}) {
   const costs = new Array(cols * rows).fill(0);
   for (const r of scene.regions) for (const b of r.behaviors) { if (b.type !== "modifyMovementCost" || b.disabled) continue; const walk = Number(b.system?.difficulties?.walk) || 1, c = Math.max(0, Math.min(2, walk - 1)); if (!c) continue;
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (costs[j * cols + i] < c && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation: 0 })) costs[j * cols + i] = c; }
+  /* 0.57.0 (EB-19): deep water by its region's name, as the fight side tells it (fight.mjs `DEEP`); other greater difficult ground is only slow */
+  const water = new Array(cols * rows).fill(false);
+  for (const r of scene.regions) { if (!/deep water/i.test(r.name ?? "") || !r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled)) continue;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (!water[j * cols + i] && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation: 0 })) water[j * cols + i] = true; }
   const occupied = new Array(cols * rows).fill(false);
   for (const t of scene.tokens) { if (except.has(t.id)) continue; for (const [i, j] of footprint(t, ox, oy, px)) if (i >= 0 && j >= 0 && i < cols && j < rows) occupied[j * cols + i] = true; }
   const party = partyTokens(scene), partySquares = party.map(t => footprint(t, ox, oy, px)[0]);
   /* 0.54.0 (EB-14): a party token past the map's edge, or the default square on a map of two rows, counts from the nearest square on the map */
   const onMap = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
   const entrySource = party.length ? "tokens" : read ? "read" : "default", entrySquares = (party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]]).map(onMap);
-  const model = buildModel({ cols, rows, walls, costs, occupied, entrySquares, entrySource, entryEdge: read?.entry?.edge ?? "south", read });
+  const model = buildModel({ cols, rows, walls, costs, occupied, entrySquares, entrySource, entryEdge: read?.entry?.edge ?? "south", read, water });
   return { read, why, model, px, ox, oy };
 }
 export async function summary(scene) { const { read, why, model } = await readMap(scene); return { why, ...summarise(model, read) }; }
@@ -249,7 +255,7 @@ export async function place(prep) {
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
   /* records */
   const l = foundry.utils.deepClone(ledger()); l.builds[buildId] = { level, gp: treasure.value }; await game.settings.set(ID, "treasure", l);
-  const update = { [`flags.${ID}.==build`]: { id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null }, [`flags.${ID}.brief`]: brief };
+  const update = { [`flags.${ID}.==build`]: { id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, brief }, [`flags.${ID}.brief`]: brief };   /* the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
   if (!scene.journal) { update.journal = entry.id; update.journalEntryPage = entry.pages.contents.find(p => p.name === "Overview")?.id ?? null; }
   await scene.update(update);
   if (threat.rating !== prep.threat.rating) warnings.push(`Threat changed once the real tokens were counted: ${prep.threat.rating} became ${threat.rating}.`);
@@ -279,12 +285,13 @@ export async function clear(scene, { quiet = false } = {}) {
   const inUse = id => game.scenes.some(s => s.tokens.some(t => t.actorId === id));
   const gone = game.actors.filter(a => of(a) && !inUse(a.id)).map(a => a.id); if (gone.length) await Actor.deleteDocuments(gone);
   const l = foundry.utils.deepClone(ledger()); delete l.builds[b.id]; await game.settings.set(ID, "treasure", l);
-  await scene.update({ [`flags.${ID}.-=build`]: null });
+  await scene.update({ [`flags.${ID}.build`]: gone() });
   return { removed, actors: gone.length };
 }
 /** A new layout around where the party is now, for the tokens the build already placed. */
 export async function prepareReplace(scene, seed = null) {
-  const b = scene.getFlag(ID, "build"), brief = scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
+  /* 0.57.0 (EB-18): the brief the build was made from; a build from before 0.57.0 has none stored and uses the map's brief, as it did */
+  const b = scene.getFlag(ID, "build"), brief = b?.brief ?? scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
   const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id).map(t => t.id));
   return prepare(scene, { ...brief, treasureMode: "none" }, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
 }

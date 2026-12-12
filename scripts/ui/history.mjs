@@ -126,6 +126,8 @@ async function askOnEnd(combat, { history = true, offers = [] } = {}) {
         else mark(root, i, +b.closest("[data-line]").dataset.line, a); })); },
     rejectClose: false });
   if (!["save", "discard", "end"].includes(choice)) return;   /* closed: the fight goes on, and nothing she answered is written */
+  /* 0.57.0 (EB-53): another GM ended the fight while this window was open: nothing is left to save or end */
+  if (!game.combats.get(combat.id)) { ui.notifications.warn("This encounter was already ended on another page, so nothing was saved here."); return; }
   /* her answers first, before the fight and its notebooks are gone (R4-2), saved or discarded alike (R4-4) */
   const accepted = {}; offers.forEach((o, i) => { if (o.hers) return; const t = o.lines.filter((_, j) => answers.get(`${i}.${j}`) === "accept").map(l => l.text); if (t.length) accepted[o.tokenId] = t; });
   if (Object.keys(accepted).length) { const names = await acceptEscapeLines(combat, accepted); if (names.length) ui.notifications.info(`Added what ${names.join(", ")} saw to the “Knows about its enemies” line of ${names.length === 1 ? "that monster's" : "each one's"} own profile.`); }
@@ -141,6 +143,7 @@ export class HistoryApp extends foundry.applications.api.ApplicationV2 {
   async _renderHTML() {
     if (!document.getElementById("leb-history-style")) { const s = document.createElement("style"); s.id = "leb-history-style"; s.textContent = STYLE; document.head.append(s); }
     const c = this.combat; if (!c) return "<p>No fight on this scene.</p>";
+    if (this._foldFight !== c.id) { this._foldFight = c.id; this.folds = new Map(); }   /* 0.57.0 (EB-53): folds belong to one fight */
     const rds = rounds(c), last = rds.at(-1)?.round;
     const open = (key, t) => this.folds.has(key) ? this.folds.get(key) : t.current || rds.find(r => r.turns.includes(t))?.round === last;
     const saved = c.getFlag(ID, "turns")?.historySaved;

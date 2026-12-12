@@ -1,5 +1,5 @@
 /* Tests with no Foundry: node tools/test/unit.mjs. Real maps come from the Survey Sheet repo's generator (SURVEY_REPO, default ../lythara-survey-sheet)
-   and the sheet exports in tools/test/data (git-ignored: they hold campaign places). Writes tools/test/out/layouts.json for contact.py. */
+   and the sheet exports in tools/test/data (git-ignored: they hold campaign places). With --layouts it writes tools/test/out/layouts.json for contact.py. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 import { cleanBrief, expandCreatures } from "../../scripts/brief.mjs";
 import { adjustedLevel, chooseTreasure, claimDiffers, coinsOf, ledgerLine, levelTotal, partySizeNote, toGp, treasureFor, TREASURE } from "../../scripts/budget.mjs";
@@ -1529,8 +1529,17 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("group tick: changes only the ones that differ", groupChanges(by("all").ids, pack, "run", true).join("") === "be" && groupChanges(by("all").ids, pack, "run", false).join("") === "acd" && !groupChanges(by("kind:Goblin Warrior").ids, pack, "auto", true).length);
   check("group tick: never a party member or a stranger", !groupChanges(["p", "zz"], pack, "run", false).length && !groupChanges(null, pack, "run", true).length); }
 /* canvasReady goes through Hooks.call: a handler that returns false stops every later module's handler (0.2.4 did exactly that) */
-for (const f of ["main.mjs", "fight.mjs", "builder.mjs", "ui/build.mjs", "ui/turns.mjs", "ui/history.mjs", "ui/react.mjs"]) for (const m of fs.readFileSync(path.resolve(HERE, "../../scripts", f), "utf8").matchAll(/Hooks\.(?:on|once)\(["`]([^"`]+)["`],\s*(?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*([^{\s])/g)) check(`hook ${m[1]} in ${f} returns nothing`, false, m[0]);
-fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts.json"), JSON.stringify(out));
+/* 0.57.0 (EB-30): every script file, a handler written inline or passed by name, and a hook named by a variable (a loop) */
+{ const dir = path.resolve(HERE, "../../scripts"), files = fs.readdirSync(dir, { recursive: true }).filter(f => String(f).endsWith(".mjs")).map(String);
+  let seen = 0;
+  for (const f of files) { const src = fs.readFileSync(path.join(dir, f), "utf8");
+    for (const m of src.matchAll(/Hooks\.(?:on|once)\(\s*([^,]+?),\s*((?:async\s*)?(?:\([^)]*\)|\w+)\s*=>\s*(\S)|(?:this\.)?([A-Za-z_$][\w$]*)\s*\))/g)) { seen++;
+      if (m[3]) { check(`hook ${m[1]} in ${f} returns nothing`, m[3] === "{", m[0]); continue; }
+      const name = m[4], def = new RegExp(`\\b${name}\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)|\\w+)\\s*=>\\s*(\\S)`).exec(src);
+      check(`hook ${m[1]} in ${f}: its handler ${name} returns nothing`, def ? def[1] === "{" : new RegExp(`function\\s+${name}\\s*\\(`).test(src), m[0]); } }
+  check("hook guard: it found the module's hooks (48 in 0.57.0)", seen >= 40, seen); }
+/* the layouts for the contact sheet: written only when asked (`node tools/test/unit.mjs --layouts`, then `python3 tools/test/contact.py`) (0.57.0, EB-30) */
+if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts.json"), JSON.stringify(out)); }
 
 /* ---- monster minds (0.24.0): lines, layers, the kind's key, the packet gate, the library file ---- */
 {
@@ -2987,7 +2996,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8");
   check("0.54.0 (EB-2, EB-8, EB-37): each fight is caught up in its own try; withPackets lets the packet hold go when its work ends; a save resumes with resume: true",
     /for \(const combat of game\.combats\.filter\(c => c\.started\)\) try \{ await catchUp\(combat\); \} catch/.test(f) && /finally \{ releasePackets\(\); \}/.test(f) && !/setTimeout\(\(\) => \{ packetsBuilding/.test(f)
-    && (f.match(/doIt\(combat, [a-zA-Z.]+, \{ resume: true \}\)/g) ?? []).length === 4);
+    && (f.match(/doIt\(combat, [a-zA-Z.]+, \{ resume: true \}\)/g) ?? []).length === 5);   /* 5 since 0.57.0 (EB-46: onTokenGone) */
 }
 {
   const Po = await import("../../scripts/pointout.mjs"), Br = await import("../../scripts/brain.mjs"), Lk = await import("../../scripts/look.mjs"), Bf = await import("../../scripts/brief.mjs");
@@ -3077,5 +3086,24 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   const thy = { they: "they", them: "them", their: "their", theirs: "theirs", themself: "themself", plural: true };
   check("0.56.0 (EB-28): Curse of Recoil's line is in the monster's own pronoun; with none it reads \"its\" as before",
     /The kobold fails at their Will save, so their ranged attack takes -1 \(status\); they are off-guard/.test(R2.curseWords("curse-of-recoil", "The kobold", 1, "Aur", thy)) && /fails at its Will save/.test(R2.curseWords("curse-of-recoil", "Kobold", 1, "Aur")));
+}
+/* ---- 0.57.0: the code review's remaining Lows ---- */
+{ const Pn = await import("../../scripts/pronoun.mjs"), she = Pn.formsOf("she");
+  const dir = path.resolve(HERE, "../../scripts"), stray = fs.readdirSync(dir, { recursive: true }).filter(f => String(f).endsWith(".mjs")).flatMap(f => Pn.strayMarkers(fs.readFileSync(path.join(dir, String(f)), "utf8")).map(m => `${f}: ${m}`));
+  check("0.57.0 (EB-27): no stray pronoun marker in the module's text", !stray.length, stray.join(", "));
+  check("0.57.0 (EB-27): the stray-marker test finds {Him}, {is|are|3} and {{they}}, not a marker, a link's label or a template",
+    Pn.strayMarkers("a {Him} b {is|are|3} c {{they}}").length === 3 && !Pn.strayMarkers("{They} {is|are} {their2} {has|have|2} @UUID[x]{Grabbed} ${name}").length);
+  { const Pc = await import("../../scripts/perceive.mjs"), two = Pc.healthEntries(null, "Dead, Unharmed");
+    check("0.57.0 (EB-27): a two-word health list reads Hurt between its ends", two.entries.length === 0 && Pc.healthWord({ value: 5, max: 10 }, two) === "Hurt" && Pc.healthWord({ value: 10, max: 10 }, two) === "Unharmed" && Pc.healthWord({ value: 0, max: 10 }, two) === "Dead"); }
+  { const Mr = await import("../../scripts/mapread.mjs"), cols = 4, rows = 4, costs = new Array(16).fill(0), occ = new Array(16).fill(false); costs[5] = 2;
+    const base = { cols, rows, costs, occupied: occ, entrySquares: [[0, 3]] }, rubble = Mr.buildModel({ ...base, water: new Array(16).fill(false) }), water = Mr.buildModel({ ...base, water: costs.map(c => c === 2) }), old = Mr.buildModel(base);
+    check("0.57.0 (EB-19): greater difficult ground that isn't water takes a walker; deep water only a swimmer; no water grid keeps the old rule",
+      rubble.fits(1, 1) && !water.fits(1, 1) && water.fits(1, 1, 1, { swim: true }) && !old.fits(1, 1) && old.fits(1, 1, 1, { swim: true })); }
+  { const Bl = await import("../../scripts/bandlib.mjs"), Pm = await import("../../scripts/party.mjs");
+    const mute = { system: { details: { languages: { value: ["common", "goblin"], details: "can't speak any language" } } } }, talk = { system: { details: { languages: { value: ["common"], details: "" } } } };
+    check("0.57.0 (EB-50): a creature that can't speak understands its languages and speaks none", Bl.langsOf(mute).length === 2 && !Bl.spokenLangsOf(mute).length && Bl.cantSpeak(mute) && Bl.spokenLangsOf(talk).join() === "common" && !Bl.cantSpeak(talk) && !Bl.cantSpeak({}) && Bl.cantSpeak({ system: { details: { languages: { value: [], details: "Common (cannot speak)" } } } }));
+    let threw = null; let r; try { r = [Pm.applyPartyLines({}, "fights hard"), Pm.applyPartyLines({}, 7), Pm.applyPartyLines({}, null)]; } catch (e) { threw = e; }
+    check("0.57.0 (EB-50): applyPartyLines with a string, a number or null changes nothing and never throws", threw === null && r.every(x => !Object.keys(x.lines).length && !x.skipped.length)); }
+  check("0.57.0 (EB-27): a marker in capitals gives capitals", Pn.pro("{THEY} {IS|ARE} here; {They} {is|are}.", she) === "SHE IS here; She is.");
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

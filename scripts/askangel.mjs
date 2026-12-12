@@ -2,7 +2,7 @@
    API worker, on the runner's page, reads the oldest unanswered ask with `api.ask.pending()` (the map, the party, the window's brief, the map's journal
    notes and the conversation, put together here on the runner's page so no journal text is written into a flag), answers the tools it asks for with
    `api.ask.tool()`, and hands in its reply and brief with `api.ask.answer()`. The GM's window fills itself from the answer; nothing is placed. */
-import { ID, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf } from "./builder.mjs";
+import { ID, gone, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
 import { stampBrief, withoutBy } from "./minds.mjs";
 import { adjustedLevel } from "./budget.mjs";
@@ -25,7 +25,7 @@ export async function askBuild(scene, text, brief) {
   return seq;
 }
 /** New conversation: the scene's conversation goes. */
-export async function clearAsk(scene) { gmOnly(); if (scene.getFlag(ID, "askAngel")) await scene.update({ [`flags.${ID}.-=askAngel`]: null }); }
+export async function clearAsk(scene) { gmOnly(); if (scene.getFlag(ID, "askAngel")) await scene.update({ [`flags.${ID}.askAngel`]: gone() }); }
 
 /** The map's own journal notes: the scene's journal and every journal pinned on it, as text (journals the module's builds wrote are marked). */
 export function mapNotes(scene) {

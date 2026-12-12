@@ -17,7 +17,7 @@
       "scripts"
     ]
   },
-  "tests": "node tools/test/unit.mjs",
+  "tests": "node tools/test/unit.mjs && node tools/test/lint.mjs",
   "mainBranch": "main",
   "reviewPaths": [
     "scripts"

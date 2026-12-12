@@ -10,20 +10,12 @@ import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
 import { hasMarker, pro } from "./pronoun.mjs";
-import { dropLibraryCache, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindLayers, mindOf, mindRows, pronounOf, rowProfile, setLines } from "./library.mjs";
-import { bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall } from "./fight.mjs";
-import { acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList } from "./fight.mjs";
-import { answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList } from "./fight.mjs";
-import { apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel } from "./fight.mjs";
-import { acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow } from "./fight.mjs";
-import { startOf, wakeOnHarm } from "./fight.mjs";
-import { applyDamageWrap, dropFromBadge, onFallen } from "./fight.mjs";
+import { dropLibraryCache, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindLayers, mindOf, mindRows, pronounOf, rowProfile, setLines, partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRecords, partyRelink, partySet, partySuggest } from "./library.mjs";
+import { bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList, apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel, acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow, startOf, wakeOnHarm, applyDamageWrap, dropFromBadge, onFallen, onTokenGone, barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
-import { partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRecords, partyRelink, partySet, partySuggest } from "./library.mjs";
 import { PARTY_LINES } from "./party.mjs";
-import { barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls } from "./fight.mjs";
 
 const CONTROL = "encounters", apps = new Map(), mindsApps = new Map(); let turnsApp = null, historyApp = null, historyTimer = null, turnsTimer = null;
 /* the history window fills in live; many flag writes come in a burst during a turn, so one redraw per quarter second */
@@ -90,14 +82,13 @@ Hooks.on("getSceneControlButtons", controls => {
     } };
 });
 /* a redraw makes any earlier read stale */
-/* canvasReady goes through Hooks.call, so a handler returning false stops every later module's handler. No handler here returns anything. */
+/* canvasReady goes through Hooks.call, so a handler returning false stops every later module's handler. No handler here returns anything,
+   except two on purpose: `activateNote` (false opens a clue's page instead of the journal) and `preDeleteCombat` (false only to ask Save or Discard first). */
 Hooks.on("lythara-survey-sheet.encounterDrawn", scene => { markDrawn(scene); });
 Hooks.on("canvasReady", c => { markReady(c.scene?.id); redrawTurns(); });
 /* a party member's ticks last one fight (0.18.0): the runner clears them when the fight is deleted */
-Hooks.on("deleteCombat", combat => { onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); });   /* its earth barriers go with it (0.35.0) */
-for (const h of ["createCombat", "deleteCombat", "createCombatant", "updateCombatant", "deleteCombatant", "deleteToken"]) Hooks.on(h, () => { redrawTurns(); });
-Hooks.on("updateCombat", () => { redrawChip(); });
-Hooks.on("updateCombat", (combat, change) => { onTurnDing(combat, change); });   /* the turn ding on a player's page (0.52.0) */
+Hooks.on("deleteCombat", combat => { redrawTurns(); onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); });   /* its earth barriers go with it (0.35.0) */
+for (const h of ["createCombat", "createCombatant", "updateCombatant", "deleteCombatant", "deleteToken"]) Hooks.on(h, () => { redrawTurns(); });
 /* a brief sent from a chat shows up in an open window */
 Hooks.on("updateScene", (scene, change) => { if (!foundry.utils.hasProperty(change, `flags.${ID}`)) return; redrawMinds(scene);
   /* an open Build window holds its own copy of the brief: minds saved meanwhile go into it, or its next Build would write the old ones back (0.24.0 review 4) */
@@ -111,7 +102,8 @@ Hooks.on("createToken", (tok, opts, userId) => { if (game.users.activeGM?.id !==
    its own instead of through the journal's sheet. */
 Hooks.on("activateNote", note => {
   const { entry, page } = note.document; if (game.user.isGM || !page || !entry?.getFlag(ID, "built") || entry.testUserPermission(game.user, "LIMITED") || !page.testUserPermission(game.user, "LIMITED")) return;
-  foundry.applications.ux.TextEditor.implementation.enrichHTML(page.text.content, { secrets: false, relativeTo: page }).then(content => foundry.applications.api.DialogV2.prompt({ window: { title: page.name }, position: { width: 420 }, content, ok: { label: "Close" }, rejectClose: false }));
+  foundry.applications.ux.TextEditor.implementation.enrichHTML(page.text.content, { secrets: false, relativeTo: page }).then(content => foundry.applications.api.DialogV2.prompt({ window: { title: page.name }, position: { width: 420 }, content, ok: { label: "Close" }, rejectClose: false }))
+    .catch(e => { console.warn(`${ID} | clue`, e); ui.notifications.warn(`Couldn't open "${page.name}".`); });   /* 0.57.0 (EB-29) */
   return false;
 });
 /* the fight */
@@ -131,14 +123,23 @@ Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combat
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });
 Hooks.on("renderChatMessageHTML", (message, html) => { onRenderMessage(message, html); try { maskUnseen(message, html); } catch (e) { console.warn(`${ID} | unseen`, e); } try { onRenderOrder(message, html); onRenderSay(message, html); } catch (e) { console.warn(`${ID} | order line`, e); } });
 Hooks.on("pauseGame", () => { redrawTurns(); });   /* the card says when Auto is waiting on the pause */
-Hooks.on("updateCombat", (combat, change, options) => { if (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change) redrawHistory(); if (turnsApp?.rendered && (foundry.utils.hasProperty(change, `flags.${ID}`) || "turn" in change || "round" in change)) renderTurns(); onCombatUpdate(combat, change, options); });
+/* 0.57.0 (EB-29): one updateCombat handler, its parts in a fixed order, each kept apart so one error doesn't stop the rest:
+   the chip, the turn ding on a player's page (0.52.0), the windows and the runner's turn work, then the party record (0.45.0): the first turn
+   (combatStart's round 1) and any turn change combatTurnChange misses; the record's own guard skips the same change heard twice */
+Hooks.on("updateCombat", (combat, change, options) => {
+  const ours = foundry.utils.hasProperty(change, `flags.${ID}`), turned = "turn" in change || "round" in change;
+  const part = (name, f) => { try { f(); } catch (e) { console.warn(`${ID} | ${name}`, e); } };
+  part("chip", () => { redrawChip(); });
+  part("ding", () => { onTurnDing(combat, change); });
+  part("windows", () => { if (ours || turned) redrawHistory(); if (turnsApp?.rendered && (ours || turned)) renderTurns(); });
+  part("turn", () => { onCombatUpdate(combat, change, options); });
+  part("party record", () => { if (turned) onPartyTurn(combat, options); });
+});
 /* a turn handed on with no `updateCombat` (the current combatant deleted, 0.24.0): `combatTurnChange` on the pages core tells, `deleteCombatant` on every page */
 Hooks.on("combatTurnChange", (combat, prior, current) => { onTurnHandedOn(combat);
   /* 0.53.0 (review 1): core fires this on Previous turn too, before updateCombat: a step back ends no party member's turn */
   const back = (current?.round ?? 0) < (prior?.round ?? 0) || ((current?.round ?? 0) === (prior?.round ?? 0) && (current?.turn ?? 0) < (prior?.turn ?? 0));
   onPartyTurn(combat, back ? { direction: -1 } : {}); });   /* the party record (0.45.0, F-9) */
-/* the first turn (combatStart's round 1) and any turn change combatTurnChange misses: the record's own guard skips the same change heard twice */
-Hooks.on("updateCombat", (combat, change, options) => { if ("turn" in change || "round" in change) onPartyTurn(combat, options); });
 Hooks.on("deleteCombatant", combatant => { onTurnHandedOn(combatant.parent); });
 /* B-6 (0.31.0): a creature that joins a fight already begun gets its side books at once (the runner's `checkSides`), so a first change of side
    is kept as a change and not as the side it started on */
@@ -153,9 +154,10 @@ Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change,
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
 Hooks.on("deleteJournalEntry", entry => { if (entry.getFlag(ID, "mindsLibrary")) { dropLibraryCache(); redrawLibrary(); } });
 for (const h of ["createToken", "deleteToken"]) Hooks.on(h, tok => { redrawMinds(tok.parent); });
+Hooks.on("deleteToken", tok => { try { onTokenGone(tok); } catch (e) { console.warn(`${ID} | save wait`, e); } });   /* a save's wait ends when its creature leaves the map (0.57.0, EB-46) */
 Hooks.on("userConnected", (user, connected) => { redrawTurns(); playerBack(user, connected).catch(e => console.warn(`${ID} | back`, e)); });   /* a player back: their characters are theirs again (0.40.0, F-2) */
 /* the history: opened from Monster Turns; at End Encounter a GM is asked Save or Discard. This pre-hook returns false only to cancel that one delete
-   (it then deletes again once asked); otherwise it returns nothing, like every other handler here. */
+   (it then deletes again once asked); otherwise it returns nothing, like every other handler here but `activateNote`'s. */
 Hooks.on(`${ID}.openHistory`, () => { openHistory(); });
 /* player reactions (0.20.0): the runner's questions and the players' answers go through the module's socket */
 Hooks.on(`${ID}.reactionPrompt`, data => { onReactionPrompt(data); });

@@ -1,4 +1,4 @@
-"""Contact sheet of layouts from tools/test/out/layouts.json: one panel per terrain and mood. python3 tools/test/contact.py
+"""Contact sheet of layouts from tools/test/out/layouts.json (written by `node tools/test/unit.mjs --layouts`): one panel per terrain and mood. python3 tools/test/contact.py
 Green = open, olive = difficult, blue = deep water, black = wall, pale = in the party's first view, white = entry. Creature colours by role."""
 import json, os
 from PIL import Image, ImageDraw

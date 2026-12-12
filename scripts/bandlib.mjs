@@ -25,9 +25,13 @@ export const bandOf = (scene, tok) => { const key = bandKeyOf(scene, tok); retur
 export const membersOf = (scene, key) => key ? (scene?.tokens.contents ?? []).filter(t => bandKeyOf(scene, t) === key) : [];
 /** A monster's Discipline as its mind stands (its pick; Loose when a line of words has no pick under it). */
 export function disciplineOf(scene, tok, combat = null) { return assemble(mindLayers(scene, tok, combat)).lines.discipline?.pick ?? "loose"; }
-/** The languages on a creature's sheet (their slugs). Telepathy and a language it understands but can't speak aren't told apart. */
+/** The languages on a creature's sheet (their slugs): the ones it understands. Telepathy isn't told apart. */
 export const langsOf = actor => [...(actor?.system?.details?.languages?.value ?? [])];
-const speaks = actor => langsOf(actor).length > 0;
+/** A stat block's "can't speak any language" (0.57.0, EB-50): PF2e keeps it as text beside the list (`details`), the list then naming what it understands. */
+export const cantSpeak = actor => { const l = actor?.system?.details?.languages ?? {}; return /\b(?:can['’]?t|cannot|can not)\s+speak\b/i.test(`${l.details ?? ""} ${l.custom ?? ""}`); };
+/** The languages it can speak in: none when its stat block says it can't speak, for speech, yields in words and orders (0.57.0, EB-50). */
+export const spokenLangsOf = actor => cantSpeak(actor) ? [] : langsOf(actor);
+const speaks = actor => spokenLangsOf(actor).length > 0;
 /** What this fight has changed of a band (0.28.0, the Combat's `bands` flag, written by the runner when a leader falls): { leader: { token },
     fell: { was, state, round, pick }, planGone, objective, nature }. */
 export const fightBand = (combat, key) => combat?.getFlag(ID, "bands")?.[key] ?? null;

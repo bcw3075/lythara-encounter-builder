@@ -76,7 +76,8 @@ export function healthWord({ value = 0, max = 0, temp = 0 } = {}, words, { dead 
   /* at 0 HP but not dead (dying or unconscious): "Down" (Rhea, 2026-11-07), where PF2e HUD's list would say its word for 0 HP ("Dead") */
   const now = Math.min(Math.max(value, 0), max) + temp; if (now === 0) return dead ? words.dead : "Down"; if (now >= max) return words.full;
   const pct = Math.max(Math.min(now / max, 1) * 100, 1);
-  return [...words.entries].sort((a, b) => b.marker - a.marker).find(e => pct >= e.marker)?.label ?? "???";
+  /* 0.57.0 (EB-27): a list with only its two ends ("Dead, Unharmed") has no word between them: a hurt creature reads "Hurt", not "???" */
+  return [...words.entries].sort((a, b) => b.marker - a.marker).find(e => pct >= e.marker)?.label ?? "Hurt";
 }
 
 /** Conditions a monster can see on someone. Being frightened or sickened doesn't show on a token's square. */

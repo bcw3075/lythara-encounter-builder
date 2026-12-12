@@ -10,8 +10,10 @@ const segBox = (w, x0, y0, x1, y1) => { const inside = (x, y) => x >= x0 && x <=
   return [[x0, y0, x1, y0], [x1, y0, x1, y1], [x1, y1, x0, y1], [x0, y1, x0, y0]].some(([a, b, c, d]) => crosses(a, b, c, d, w)); };
 
 /** walls: [{ ax, ay, bx, by, move: bool, sight: 0 none | 1 limited | 2 blocks, dir: 0 | 1 | 2, door: bool (a door of any state bounds a room), closed: bool (a plain closed door, 0.47.1) }]; costs: per square 0/1/2; occupied: per
-    square bool; entrySquares: [[i, j]] where the party is or comes in; read: the Survey Sheet read, or null for a partial model. */
-export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquares, entrySource = "default", entryEdge = "south", read = null }) {
+    square bool; entrySquares: [[i, j]] where the party is or comes in; read: the Survey Sheet read, or null for a partial model; water: per square
+    bool, deep water only a swimmer is placed in (0.57.0, EB-19: other greater difficult ground, rubble or deep snow, is only slow). With no
+    water grid, a square of cost 2 counts as water, as before 0.57.0. */
+export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquares, entrySource = "default", entryEdge = "south", read = null, water = null }) {
   const n = cols * rows, idx = (i, j) => j * cols + i, inMap = (i, j) => i >= 0 && j >= 0 && i < cols && j < rows;
   const buckets = Array.from({ length: n }, () => []);
   walls.forEach((w, id) => { const len = Math.hypot(w.bx - w.ax, w.by - w.ay), steps = Math.max(1, Math.ceil(len / .25)), seen = new Set();
@@ -59,7 +61,7 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
   /* each door counts for the rooms on its two sides */
   for (const w of walls) { if (!w.door) continue; const mx = (w.ax + w.bx) / 2, my = (w.ay + w.by) / 2, len = Math.hypot(w.bx - w.ax, w.by - w.ay) || 1, nx = -(w.by - w.ay) / len * .5, ny = (w.bx - w.ax) / len * .5, seen = new Set();
     for (const [x, y] of [[mx + nx, my + ny], [mx - nx, my - ny]]) { const i = Math.floor(x), j = Math.floor(y); if (!inMap(i, j)) continue; const r = roomOf[idx(i, j)]; if (r >= 0 && !seen.has(r)) { seen.add(r); rooms[r].doors++; } } }
-  const fits = (i, j, size = 1, { swim = false, taken = null } = {}) => { for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) { const x = i + a, y = j + b; if (!inMap(x, y)) return false; const k = idx(x, y); if (blocked[k] || occupied[k] || taken?.has(k) || (costs[k] === 2 && !swim)) return false; } return true; };
+  const fits = (i, j, size = 1, { swim = false, taken = null } = {}) => { for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) { const x = i + a, y = j + b; if (!inMap(x, y)) return false; const k = idx(x, y); if (blocked[k] || occupied[k] || taken?.has(k) || ((water ? !!water[k] : costs[k] === 2) && !swim)) return false; } return true; };
   /* 0.46.1 (F1): the walls a Stride or Step can't cross inside a box of squares, as [ax, ay, bx, by] in square-corner units (a one-way wall adds "oneway"; a locked
      or secret door is just a wall here, so a secret one isn't given away), so a thinker sees the thin walls between open squares that the ground rows can't show */
   /* review 5: each cut to the box, so a long wall tells nothing of the map beyond what the ground shows */

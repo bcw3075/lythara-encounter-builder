@@ -1,7 +1,7 @@
 /* Angel's room pick (0.42.0, F-6): the Foundry side. The GM's Preview writes an ask on the scene (`roomAsk`); the bridge's API worker, on the runner's
    page, reads it with `api.room.pending()`, has the map drawn with the rooms numbered (`api.room.show`), looks at that picture and the ask, and hands its
    pick in with `api.room.answer`; the GM's Preview sees the answer arrive and moves to that room unless the GM picked one by hand. */
-import { ID, readMap } from "./builder.mjs";
+import { ID, gone, readMap } from "./builder.mjs";
 import { ROOM_ASK_TTL_S, ROOM_PROMPT, cleanRoomAnswer, roomAsk, roomList } from "./room.mjs";
 import { askLive, launchId } from "./askprompt.mjs";
 
@@ -17,12 +17,12 @@ export async function askRoom(scene, prep) {
 /** At a GM's page load: asks this user left behind (a tab closed mid-Preview) go, so no worker pays for a Preview nobody sees (review 6). */
 export async function dropMyRoomAsks() {
   if (!game.user.isGM) return;
-  for (const s of game.scenes) if (s.getFlag(ID, "roomAsk")?.user === game.user.id) await s.update({ [`flags.${ID}.-=roomAsk`]: null }).catch(() => {});
+  for (const s of game.scenes) if (s.getFlag(ID, "roomAsk")?.user === game.user.id) await s.update({ [`flags.${ID}.roomAsk`]: gone() }).catch(() => {});
 }
 /** The Preview is over: its ask goes, so no worker answers a Preview that has closed. */
 export async function dropRoomAsk(scene, seq) {
   if (!game.user.isGM || scene.getFlag(ID, "roomAsk")?.seq !== seq) return;
-  await scene.update({ [`flags.${ID}.-=roomAsk`]: null });
+  await scene.update({ [`flags.${ID}.roomAsk`]: gone() });
 }
 /** For the worker: the oldest live ask nobody has answered, as an event { kind: "room", sceneId, seq, model, system, ask }, or null. A read.
     skip: "<sceneId>|<seq>" keys the worker has already taken, so one it couldn't hand in doesn't block the newer ones (review 4). */
