@@ -31,6 +31,8 @@ Area spells: aiming, who is caught, line of effect through solid walls only, PF2
 - **0.27.0 (`reactions.md`):** before a damaging area with a Reflex save is cast, each creature it will catch is asked its reaction to it (Interposing Earth: PF2e's Effect: Cover for the save, taken off when the step ends); the first application of damage asks the damage gate once for everyone hurt (a champion picks which ally), each share is then applied with its own `{ resist, less }` or not at all, and `awaitAreaSaves` notes a barrier that still stands after a save that takes no damage.
 
 - **The save moments (0.38.0):** a creature spared by Skeptic's Defense gets no row on the area's card (no save, no damage), and once every save is in `awaitAreaSaves` asks the reactions to the results (`saveAfter`) before writing them: one may change a degree, or stop the turn once the saves are written. The detail is the reactions feature's (`docs/features/reactions.md`, RX-5).
+- **0.55.0 (EB-9):** `effectBetween` (pure) is line of effect between two creatures by the same solid walls an area uses (`solidWalls`, Rhea's 2026-11-07 rule: no trunks, no open doors): centre to centre, then square to square for a big creature. The plan check uses it for Strikes and one-target spells and abilities (`turn-loop.md`); areas keep `caughtBy` and `burstReachable`.
+
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 **Areas** (any change to `area.mjs`, `nextArea`, `checkSpell`'s area part, `areaCheck`, `coverage`, `placeArea`, `runArea`, `awaitAreaSaves`, `rollSavesOnCard` or `dropInstantAreas`):

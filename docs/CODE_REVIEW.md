@@ -57,6 +57,7 @@ In order of severity; EB-33 and later are from the second pass. Within Medium, t
 | EB-42 | Medium | A creature larger than one square is judged only by its top-left square when placing |
 | EB-43 | Medium | Angel's `library.put` can rename a library kind the GM named and file it elsewhere |
 | EB-44 | Medium | History's "Save to journal" pressed twice makes duplicates, and the party record learns the fight twice |
+| EB-56 | Medium | A brief Angel hands in replaces the scene's bands wholesale (found in 0.55.0) |
 | EB-18 | Low | Re-place uses the map's current brief, which may no longer be the one that was built |
 | EB-19 | Low | Greater difficult terrain is treated as deep water when placing |
 | EB-20 | Low | Haste's extra action: a flee isn't counted as a Stride |
@@ -170,7 +171,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-9 (Medium): `checkPlan` has no line-of-effect test for a Strike
 
-- **Status:** open. To check.
+- **Status:** fixed in 0.55.0 (2026-12-12): a Strike, a one-target spell (Heal and Harm too), Elemental Blast, Escape, keeping hold, a Grab or Trip after a hit and an attack ability at one creature are refused through a solid wall (`effectBetween` on the same solid walls areas use: Rhea's 2026-11-07 rule, so a window that blocks only movement and a trunk don't stop it). Unit-checked; live check tl-14 pending. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/turn.mjs:575-588` (the strike step in `checkPlanIt`); `docs/features/turn-loop.md:119`.
 - **What is wrong:** the strike step checks the weapon, hands, ammunition, range and reach, and nothing about a wall between attacker and target. The turn-loop doc's table lists "Line of effect: Core collision check on the fight scene [ASSUMPTION...]". A reviewer reports the same for single-target spells.
 - **Why it matters:** a monster that perceives a target through a window or by sound can plan a melee or ranged Strike through the wall, and nothing in the plan check stops it.
@@ -230,7 +231,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-15 (Medium): Angel's write can change what the GM chose on a band, and a library write over party lines drops them
 
-- **Status:** open.
+- **Status:** fixed in 0.55.0 (2026-12-12): a band keeps who set its name and library link (`nameBy`, `libBy`), guarded in `applyBand` like the leader; `libraryPut` refuses a party member's page. Unit-checked. A whole brief from Angel still replaces the bands wholesale: new finding EB-56. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/bands.mjs:109-110` (`applyBand`); `scripts/library.mjs:40-51` (`libraryPut`) with `applyLines` in `scripts/minds.mjs`.
 - **What is wrong:** in `applyBand`, `leader`, `second`, the nature lines and the plan are guarded by `hers(...)` (a line by the GM is not replaced by Angel unless forced). `name` and `lib` are not: a change with `by: "angel"` renames the band and repoints its library link. Separately, `applyLines(..., { library: true })` over lines that hold party-only keys returns only the library keys, so a `libraryPut` on such a page writes the entry back without them (`==mind` replaces the whole flag).
 - **Why it matters:** the module's rule is that Angel never replaces what is Rhea's unless she asked. These are two quiet ways around it.
@@ -335,7 +336,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-26 (Low): look-ups on plain objects reach inherited properties
 
-- **Status:** open. Reachable in play (see the Second pass line).
+- **Status:** fixed in 0.55.0 (2026-12-12): `KNOWN` has no prototype; `MODEL_WORDS` and `STAYS` are read by own keys. Unit-checked. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/route.mjs:37` (`modelName`: `MODEL_WORDS[s]`); `scripts/react.mjs:498` (`cardTrigger`: `card.slug in STAYS`).
 - **What is wrong:** a key such as `constructor` or `__proto__` finds the object's inherited property. `apiTotalWords` prints `function Object() { [native code] }` for a model called `constructor`; `cardTrigger` returns a function as `kind` for a slug of `constructor`.
 - **Suggested fix:** `Object.hasOwn(table, key)` before reading, or tables made with `Object.create(null)` / `Map`.
@@ -466,7 +467,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-39 (Medium): tremorsense finds a creature in the air when the perceiver stands on the ground
 
-- **Status:** open.
+- **Status:** fixed in 0.55.0 (2026-12-12): tremorsense never finds a creature in the air and doesn't work for a perceiver in the air (`aloft`, `selfAloft`). Wavesense and the other special senses aren't changed. Unit-checked. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/perceive.mjs:32` and the loop at `:37-42`; `scripts/fight.mjs:136` (where `aloft` is already worked out and passed in).
 - **What is wrong:** the "both on the same surface" rule is applied only when `o.below` is set (the perceiver is under the target). A monster on the ground with tremorsense therefore senses a flying creature.
 - **Why it matters:** flying is the usual answer to tremorsense, and the monster's plan can target a creature it should not know of.
@@ -475,7 +476,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-40 (Medium): with the visibility module's automatic system on, a scene with token vision off makes every monster observe everyone
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.55.0 (2026-12-12): Visioner's stored state isn't taken on a scene with token vision off; the module's own senses answer there. What Visioner stores on such a scene: live check pending. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/perceive.mjs:33` (`if (o.avs && o.stored) return { state: o.stored, by: "visioner" };`), and the traps' version at `:118`.
 - **What is wrong:** when the visibility module's automatic system is on, its stored state wins. On a scene with token vision switched off, that module stores "observed" for every pair, so the answer is "observed" for everyone, behind walls and in the dark.
 - **Why it matters:** theatre-of-the-mind scenes and simple test scenes often have token vision off; there every monster knows where everyone is.
@@ -484,7 +485,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-41 (Medium): an unanswered Ask Angel or room question comes back to life after the world is launched again
 
-- **Status:** open.
+- **Status:** fixed in 0.55.0 (2026-12-12): Ask Angel's and the room pick's asks carry the world launch and lapse at the next one (`askLive`). Unit-checked. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/askangel.mjs:19`, `:21`, `:45`; `scripts/roomask.mjs:12`, `:31`; `scripts/ui/build.mjs:39`.
 - **What is wrong:** whether an ask is still live is judged by `game.time.serverTime` against the ask's stamp, with no launch id. Server time restarts with the world, so an old ask can fall inside the "live" window again. `brain.mjs:200` and `route.mjs:79` keep a launch id for the fight's events; these two don't.
 - **Why it matters:** after a relaunch the Build window shows "Angel is thinking" for a question nobody is answering, or the old ask is offered to a thinker again.
@@ -493,7 +494,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-42 (Medium): a creature larger than one square is judged only by its top-left square when placing
 
-- **Status:** open.
+- **Status:** fixed in 0.55.0 (2026-12-12): `layout` takes the nearest and the most exposed square of the whole footprint; unit cases with footprints of 3 and 4 on every real test map (they failed on 0.54.0's code, pass now). Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/place.mjs:42-43`, `:47`, `:71`, `:79`.
 - **What is wrong:** the distance to the party, the "out of first view" test and the score are all taken from the footprint's top-left square. A Large or bigger creature can start with part of its body in the party's first view, or next to the party, while its top-left square passes every test.
 - **Why it matters:** an ambush that is meant to start unseen starts half in view; a Gargantuan creature can be placed adjacent to the party.
@@ -502,7 +503,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-43 (Medium): Angel's `library.put` can rename a library kind the GM named, and file it under another people or none
 
-- **Status:** open. The same family as EB-15.
+- **Status:** fixed in 0.55.0 (2026-12-12): a library entry keeps who named and filed it (`nameBy`, `peopleBy`); Angel's put leaves the GM's unless forced and reports them as skipped (`entryGuard`). Unit-checked. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/library.mjs:43`, `:47`; the API at `scripts/main.mjs:208`.
 - **What is wrong:** the rule is that Angel's write never replaces a line that is the GM's unless she asked. `libraryPut` applies that rule to a profile's lines, but the entry's own `name` and its `people` link are taken from the incoming write whoever sent it.
 - **Why it matters:** a kind the GM named and filed can be renamed or moved by a write she didn't ask for, and the bands that point at it follow.
@@ -511,7 +512,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-44 (Medium): History's "Save to journal" can be pressed twice and makes duplicates, and the party record then learns the same fight twice
 
-- **Status:** open.
+- **Status:** fixed in 0.55.0 (2026-12-12): one save per fight at a time on a page, the button disabled while it runs, and `freshFights` learns a fight once. Unit-checked for the party record. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/ui/history.mjs:153-154`; `scripts/library.mjs:308-313` (`partyRecords`); `scripts/party.mjs:215` (`freshFights`).
 - **What is wrong:** the button is not disabled on press, and `saveHistory` finds or creates the folder, the dated entry and the page with awaits between each find and its create. Two presses, two GMs, or Save on the window followed by Save at End Encounter both see nothing and both create. `partyRecords` reads every page in the folder, and `freshFights` does not drop a combat id it has already seen.
 - **Why it matters:** duplicate journal pages, and what the party "usually does" is counted twice for that fight.
@@ -627,6 +628,15 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
   9. `fallingStrike` (`react.mjs:548`): the trigger and effect parse.
   10. `movedOn` (`turn.mjs:997`) for "same combatant, index shifted" (EB-35 and EB-1 both need it).
 - Also uncovered: `curseBy`'s Anchoring Air branch (`react.mjs:801`), three blocks each of `cleanPlan` and `choicePacket` in `brain.mjs`, and the whole of `waitFor`, `watched` and every `run*` function (EB-33 lives there). Functions the suite never calls in the pure files: `perceive.mjs` `localize` (`:111`), `turn.mjs` `SET_OFF` (`:1008`), `area.mjs` `aimWords` (`:39`) and `alliesCaught` (`:146`).
+
+### EB-56 (Medium): a brief Angel hands in replaces the scene's bands wholesale
+
+- **Status:** open. Found in 0.55.0's work on EB-15.
+- **Where:** `scripts/minds.mjs` (`mergeBrief`), called by `scripts/builder.mjs` (`submitBrief`) and `scripts/ui/build.mjs` (an Ask Angel answer taken into the window).
+- **What is wrong:** `mergeBrief` lays Angel's rows' lines over the GM's, but returns the new brief's `bands` as they came. A band's leader, second, nature lines, objective, jobs and fall-back that are the GM's are replaced by a brief written by Angel.
+- **Why it matters:** the module's rule is that Angel never replaces what is Rhea's unless she asked; EB-15 closed the same gap in `applyBand`.
+- **Suggested fix:** for each band key in both briefs, lay the new band over the old with `applyBand` (by Angel), after mapping the rows the two briefs match; keep the old band when the new brief leaves it out. Unit tests for a GM leader, a GM job and a band left out.
+- **Checked:** read.
 
 ## Holding up through Foundry and PF2e updates
 

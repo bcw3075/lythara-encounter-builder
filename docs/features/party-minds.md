@@ -38,6 +38,7 @@ Settled by Angel at the build, told to the GM, hers to change:
 - **API (`api.minds.party`):** `list`, `get(actor | id | key)`, `ensure(actor | id)`, `set(ref, lines)` (her words only: written for her when she asked; Angel's words reach a page only as suggestions), `suggest(ref, { session, fights, suggestions })`, `answer(ref, id, "accept" | "keep")`, `relink(ref, actorId)` (the old actor id is kept in `formerIds`, so fights saved under it still count), `lost()`, `records({ since })` (every saved fight's party record by night, with what each page hasn't learned from), `recordOf(combat)`, `open(ref)`.
 - **The packet:** `mindOf` gives a party-side creature whose page has at least one line `partyForPacket` (an empty page leaves the token's old lines in force): `mind: { profile: "party", pronoun, role, … }`, each line through the name gate, a learned line ending "(seen in N fights)"; `mindLayers` gives such a creature no layers. Packet schema 13, prompt version 39.
 - **Windows:** the Minds Library's Party section (`partyPage`), and Monster Minds' party rows (`partyHtml`: plays by the page, or Make a page). GM only: `openLibrary` draws nothing on a player's page.
+- **0.55.0 (EB-44):** `freshFights` learns a fight once even when two saved pages hold it.
 
 ## Checks
 - (pm-1) {unit} A page: key from the actor, known lines only, whose words, seen counts, caps; minds.mjs hands a party entry to party.mjs.

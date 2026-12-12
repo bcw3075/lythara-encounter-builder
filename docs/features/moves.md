@@ -57,6 +57,7 @@ Stride, Step, Crawl, Fly, Swim, Climb (with Release) and Burrow: routes, costs b
 - **Skipped in the review because it would create or change something; all step 2 unless noted:** start-of-turn settling time (measured and built in 0.23.0: `docs/features/turn-loop.md`). **Checked 2026-11-07:** a real move's charged cost equals Foundry's measurement (5 routes, and every Stride since), and GM scripted moves work while paused.
 - **0.27.0 (`reactions.md`):** `runStride` puts "not asked (reaction already used)" on the card for a creature whose reach the route leaves but whose reaction box is ticked (`moveGates(...).skipped`).
 - **0.33.1:** the fall and the sink note judge the turn that just ended: one ended by its own Delay is left alone, and after it comes back from a Delay only the returned turn's requests count (before, the Delay kept a flier up and a swimmer unwarned for its whole returned turn); a Swim without a swim Speed goes by Player Core's table (Table 4-4: a land Speed under 20 ft swims 5 ft on a success, 10 on a critical); a creature on nobody's side that the monster perceives is in the way of a route like anyone else (it isn't in the packet; a monster on nobody's side itself gets no such rule).
+- **0.55.0 (EBS-5):** the ground picture for a burrower's judgement no longer carries the scene's name, in the packet or the picture's caption (campaign text): it reads "this map".
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.

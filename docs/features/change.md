@@ -1,7 +1,7 @@
 ---
 feature: change
 files: []
-functions: [fight.mjs:askAngel, fight.mjs:changePlan, fight.mjs:cancelChange, fight.mjs:runChange, fight.mjs:notePeople, fight.mjs:previewNote, fight.mjs:noteRefusal, fight.mjs:sendNote, fight.mjs:useEdit, turn.mjs:changeProblem, turn.mjs:editableParts, turn.mjs:applyEdits, turn.mjs:noteForThinker, turn.mjs:planPrint, turn.mjs:nameWords]
+functions: [fight.mjs:askAngel, fight.mjs:changePlan, fight.mjs:cancelChange, fight.mjs:runChange, fight.mjs:notePeople, fight.mjs:previewNote, fight.mjs:noteRefusal, fight.mjs:sendNote, fight.mjs:useEdit, turn.mjs:changeProblem, turn.mjs:editableParts, turn.mjs:applyEdits, turn.mjs:noteForThinker, turn.mjs:planPrint, turn.mjs:nameWords, turn.mjs:foldName, turn.mjs:foldChar, turn.mjs:foldMap]
 dependsOn: [turn-loop, card-ui, brain, history]
 since: 0.19.0
 ---
@@ -29,6 +29,7 @@ The Change button on the plan card: the GM edits the steps still to come (leave 
 - History (`history.mjs`): an edit is a line at the step it changed from: "<user> changed the plan from step N: <new steps> (Was: <old steps>)", in names; a refused note or change "<user>'s change wasn't used: <why>"; a note shows as the re-plan's "Asked again" line.
 - Prompt version 21 tells the thinker what a GM note is and that it comes before the monster's own tactics (its mind, since 0.24.0). `noteForThinker` takes a length since 0.24.0 (a note's 300 characters by default; monster minds pass their own caps).
 - **0.28.0:** `notePeople` takes the labels to use as a third argument (the fight's own by default), so an order from the GM's box can name a creature whose label is only about to be given out (`docs/features/orders.md`). A note to Angel is unchanged.
+- **0.55.0 (the private review's name-gate findings):** the name gate folds both sides the same way (`foldName`, `foldChar`, `foldMap`: NFKD with marks dropped, so an accent, a decomposed letter, the long s, a Turkish dotted capital and a Greek final sigma match their plain names; zero-width characters and a soft hyphen are dropped; any run of white space, a no-break space too, is one space; lower case with no locale). The match runs on the whole note before it is cut (a name across the cut was halved and passed), a digit next to a name no longer hides it, and a match the fold can't map back is left as typed, never a throw. `nameWords` takes a minimum (3 letters, for a character, in both gates since 0.55.0; the minds' gate keeps 4 for other party-side creatures) and the stop list (`the`, `and`, `von`...) that `namesFor` uses: one splitter for both gates. `notePeople` also lists the party actor's members who are off this map (a companion), as the minds' gate does.
 - **0.30.0:** a Command an Animal step's two creatures can be changed (`editableParts` gives `target`, the animal, and `foe`, the creature it is set on), and a "go" command's square (`to`).
 
 ## Checks
