@@ -7,7 +7,7 @@ import { cleanBrief } from "./brief.mjs";
 import { applyNature } from "./bands.mjs";
 import { IT, formsOf, fromGender, guessPronoun } from "./pronoun.mjs";
 import { addSuggestions, answerSuggestion, applyPartyLines, cleanPartyEntry, freshFights, partyForPacket, partyKey, relinkCandidates, seedFromToken } from "./party.mjs";
-import { MIND_SCHEMA, LINES, applyLines, assemble, entryGuard, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
+import { MIND_SCHEMA, LINES, applyLines, assemble, entryGuard, pronounForms, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
 
 const LIBRARY_NAME = "Minds Library (Encounter Builder)";
 const gmOnly = () => { if (!game.user.isGM) throw new Error("Only a GM can do this."); };
@@ -155,8 +155,9 @@ export function partyPeople(scene, labelOf = () => null) {
 export function pronounOf(tok, combat = null) {
   const actor = tok?.actor; if (!actor) return IT;
   if (actor.isOfType?.("character")) return formsOf(fromGender(actor.system?.details?.gender?.value));
-  const line = assemble(mindLayers(tok.parent ?? null, tok, combat)).lines.pronoun;
-  return formsOf(line ?? guessPronoun({ ...statFacts(actor), mind: fromStatBlock(statFacts(actor)).mind.pick }));
+  const line = assemble(mindLayers(tok.parent ?? null, tok, combat)).lines.pronoun, guess = () => formsOf(guessPronoun({ ...statFacts(actor), mind: fromStatBlock(statFacts(actor)).mind.pick }));
+  /* 0.55.0 (EBS-3): the GM's own words ("other") that hold a party member's name are not used: they would reach the thinker in every reason */
+  return line ? pronounForms(line, partyPeople(tok.parent ?? null)) ?? guess() : guess();
 }
 /** A monster's profile as things stand: { assembled, mind, held } (`mind` is what its packet carries, null when nothing is left to say). */
 export function mindOf(scene, tok, combat = null, labelOf = () => null) {
@@ -297,6 +298,7 @@ export async function partyAnswer(ref, id, answer) {
 }
 /** Tie a page to another actor (9-2): the character was rebuilt, or the page came from another world. Its lines, suggestions and counts go with it. */
 export async function partyRelink(ref, actorId) {
+  gmOnly();   /* 0.55.0 (EBS-17) */
   const e = partyOrThrow(ref), actor = game.actors.get(actorId); if (!actor) throw new Error("No such actor.");
   if (partyFor(actor) && partyFor(actor).key !== e.key) throw new Error(`${actor.name} already has a page.`);
   const have = libraryIndex().get(e.key); const next = cleanPartyEntry({ ...e, ...partyFacts(actor), formerIds: [...(e.formerIds ?? []), e.actorId] });   /* the old id kept, so fights saved under it still count (review 15) */

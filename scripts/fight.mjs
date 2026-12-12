@@ -139,7 +139,7 @@ function senser(combat, tok, memory = {}) {
        give it no square; `raw` is what its own senses say, and a believed square can be wrong (`wrong`, never sent to a thinker) */
     const seen = withBelief(own, beliefs[t.id] ?? null);
     if (seen.pointed) return { id: t.id, token: t, state: "hidden", by: "pointed", raw: own.state, pointed: true, wrong: seen.wrong, height: Number(beliefs[t.id].height) || 0, distance: seen.wrong ? squareFeet(squareOf(tok, scene), seen.square) : distance, square: seen.square };
-    return { id: t.id, token: t, state: own.state, by: own.by, raw: own.state, distance, square: squareOf(t, scene) };
+    return { id: t.id, token: t, state: own.state, by: own.by, looks: !!own.looks, raw: own.state, distance, square: squareOf(t, scene) };
   };
 }
 function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).map(one); }
@@ -147,9 +147,12 @@ const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthSta
 /* dead: core's Dead status, or a monster at 0 HP that isn't dying or unconscious (PF2e's NPCs die at 0); anyone else at 0 HP is "Down" */
 const isDeadNow = actor => !!actor.statuses?.has?.("dead") || (actor.type === "npc" && (actor.hitPoints?.value ?? 1) <= 0 && !actor.hasCondition?.("dying") && !actor.hasCondition?.("unconscious"));
 const wordsFor = actor => { try { return healthWord(actor.hitPoints ?? {}, healthWords(), { dead: isDeadNow(actor) }); } catch { const h = actor.hitPoints; return h?.max ? (h.value <= 0 ? (isDeadNow(actor) ? "Dead" : "Down") : h.value >= h.max ? "Unhurt" : "Hurt") : null; } };   /* PF2e HUD may be off or renamed its setting */
-function gearOf(actor) {
+function gearOf(actor, people = null) {
   /* what it looks like: never a rune or an item's hidden name. PF2e builds "+1 Striking Longsword" from the runes; the source name is the plain one. */
-  const show = i => i.isIdentified === false ? (i.system.identification?.unidentified?.name ?? i._source?.name ?? i.name) : (i._source?.name ?? i.name);
+  /* 0.55.0 (EBS-15): a name a player gave an item that holds a party member's name goes as the kind of item it is (its base item), or the item's type */
+  const named = n => people && (g => g.unknown.length || g.ambiguous.length)(noteForThinker(String(n ?? ""), people.map(p => ({ names: p.names, label: null }))));
+  const plain = i => i.system?.baseItem ? String(i.system.baseItem).replace(/-/g, " ") : i.type === "armor" ? "armor" : i.type;
+  const show = i => { const n = i.isIdentified === false ? (i.system.identification?.unidentified?.name ?? i._source?.name ?? i.name) : (i._source?.name ?? i.name); return named(n) ? plain(i) : n; };
   return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(show);
 }
 /** 0.47.1 (F1): the scene's plain closed doors (not locked, not secret), as { id, c: [ax, ay, bx, by] } in square corners, for an Interact that opens one. */
@@ -621,6 +624,8 @@ async function buildPacket(combat, tok, turn = {}) {
 async function packetBody(combat, tok, turn) {
   const scene = sceneOf(combat), t = turns(combat), memory = t.memory?.[tok.id] ?? {}, others = sense(combat, tok, memory), allies = knownAllies(scene, tok);   /* a GM-hidden or escaped ally isn't there for the thinker; a burrowed one is (it knows where its own are) */
   const known = others.filter(o => canTarget(o.state) || (o.state === "undetected" && memory[o.id])), labels = { ...(t.labels ?? {}) };
+  let gearPeople = null;   /* 0.55.0 (EBS-15): the party's names, read once when a creature's gear is shown. Gear, conditions and how hurt it looks go only for
+     a creature sight reaches (`looks`: sight, or Visioner's state, which is sight); one found only by a precise sense that isn't sight gives its place */
   const fresh = { ...assignLabels(labels, known.map(o => o.id), "E"), ...assignLabels(labels, [tok.id, ...allies.map(a => a.id)], "M") }; Object.assign(labels, fresh);
   const { model, read } = await readMap(scene), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
@@ -642,7 +647,7 @@ async function packetBody(combat, tok, turn) {
     /* a glider needs no soil judged (rock is no bar to it), but it needs to know which of the map's own walls are stone (0.17.0) */
     const below = isBelow(tok), judge = !glides && !read && !groundJudged(scene), judgeWalls = glides && plainWalls(scene).length > 0 && !wallsJudged(scene);
     const shown = (judge || judgeWalls) && isRunner() ? await showGroundPicture(scene).catch(e => { console.warn(`${ID} | ground picture`, e); return false; }) : false;
-    const picture = { size: mapSquares(scene), picture: shown ? `a picture of the whole map with numbered squares is on the runner's page, element #${GROUND_EL}` : "no picture could be drawn: judge from the scene's name and the ground map, or answer \"none\"", sceneName: scene.name };
+    const picture = { size: mapSquares(scene), picture: shown ? `a picture of the whole map with numbered squares is on the runner's page, element #${GROUND_EL}` : "no picture could be drawn: judge from the ground map, or answer \"none\"" };   /* 0.55.0 (EBS-5): the scene's name is campaign text, so it isn't sent */
     you.burrow = { below, soilHere: footprintAt(square, sizeOf(tok)).every(([i, j]) => soil(i, j)),
       ground: glides ? "it glides through rock and earth alike (\"r\" on the ground map is no bar to it); only deep water, trees, doors and walls that aren't stone stop it, and it comes up only onto open floor"
         : read ? "known: the module read this map (\"r\" on the ground map is rock)" : judge ? "not judged yet: everywhere counts as rock" : "judged: soil is where the GM's soil areas are (\"r\" on the ground map is rock)",
@@ -686,7 +691,7 @@ async function packetBody(combat, tok, turn) {
   const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
   const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightUp(x) ? { height: heightUp(x) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
-    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightUp(o.token), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, gear: gearOf(o.token.actor), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
+    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightUp(o.token), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
@@ -1237,7 +1242,7 @@ async function showGroundPicture(scene) {
   g.strokeStyle = "#0006"; g.lineWidth = 1; for (let i = 0; i <= cols; i++) { g.beginPath(); g.moveTo(pad + i * cell, pad); g.lineTo(pad + i * cell, pad + rows * cell); g.stroke(); } for (let j = 0; j <= rows; j++) { g.beginPath(); g.moveTo(pad, pad + j * cell); g.lineTo(pad + cols * cell, pad + j * cell); g.stroke(); }
   g.fillStyle = "#000"; g.font = `${Math.min(11, cell - 2)}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
   const every = cell >= 18 ? 1 : 2; for (let i = 0; i < cols; i += every) g.fillText(String(i), pad + (i + .5) * cell, pad / 2); for (let j = 0; j < rows; j += every) g.fillText(String(j), pad / 2, pad + (j + .5) * cell);
-  const head = document.createElement("div"); head.textContent = `Angel is judging the ground and walls of "${scene.name}": squares x across, y down. Red lines are walls.`; head.style.marginBottom = "4px";
+  const head = document.createElement("div"); head.textContent = "Angel is judging the ground and walls of this map: squares x across, y down. Red lines are walls.";   /* 0.55.0 (EBS-5): no scene name */ head.style.marginBottom = "4px";
   el.append(head, c); document.body.append(el);
   setTimeout(() => { if (document.getElementById(GROUND_EL) === el) el.remove(); }, 10 * 60000);   /* gone after 10 minutes, or as soon as the judgment is in */
   return true;
@@ -1406,13 +1411,14 @@ export async function judge(combat, requestId) {
   catch (e) {   /* a throw while checking left the turn "Checking the plan" for good (0.33.1, review): it stops with the reason on the card */
     console.error(`${ID} | judge`, e);
     /* shown as a second refusal is: "Couldn't do" on the card with Play it myself (review of 0.33.1: a manual turn's note isn't on the card) */
-    if (request(combat, requestId)?.state === "submitted") await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: `Couldn't do: I couldn't check Angel's plan (${e.message}). Play the turn yourself.` }).catch(() => {});
-    return { state: "requested", reason: `The plan couldn't be checked (${e.message}).`, triesLeft: 0 };
+    if (request(combat, requestId)?.state === "submitted") await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: "Couldn't do: I couldn't check Angel's plan (an error; the GM's console has it). Play the turn yourself." }).catch(() => {});   /* 0.55.0 (EBS-19): an error's words can quote data, so they stay in the console */
+    return { state: "requested", reason: "The plan couldn't be checked (an error; the GM's console has it).", triesLeft: 0 };
   }
   finally { judging.delete(requestId); }
 }
 async function judgeNow(combat, requestId) {
-  if (!await ensureScene(combat)) { await save(combat, requestId, { state: "requested", verdict: cantOpen() }); return { state: "requested", reason: cantOpen() }; }
+  /* 0.55.0 (EBS-19): a verdict goes to the thinker, so it carries fixed words, never an account's name */
+  if (!await ensureScene(combat)) { console.warn(`${ID} | ${cantOpen()}`); const why = "The runner's page couldn't open the fight map. Play this turn yourself."; await save(combat, requestId, { state: "requested", verdict: why }); return { state: "requested", reason: why }; }
   const r = request(combat, requestId), clean = cleanPlan(r.plan);
   if (!clean.ok) return reject(combat, requestId, clean.reason);
   /* the ground Angel judged, when its packet asked for it (0.16.0): made real before the check, so this plan's Burrow is judged on it. Once only: a later
@@ -2476,7 +2482,7 @@ async function runAbility(combat, id, i, step, tok, target) {
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
         const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), formula = get().effects.damage;
-        const message = await watched(async () => { const roll = await new DamageRoll(formula).evaluate(); return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${step.itemName}: critical success, ${formula.replace(/\[(\w+)\]/, " $1")}` }); });
+        const message = await watched(async () => { const roll = await new DamageRoll(formula).evaluate(); return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${foundry.utils.escapeHTML(String(step.itemName ?? ""))}: critical success, ${formula.replace(/\[(\w+)\]/, " $1")}` }); });   /* 0.55.0 (EBS-7): the item's name as text */
         await record({ damage: { message: message?.id ?? null } });
         if (applySetting() && message) await markApplied(message);
         else if (message) { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), types: typesOf(message.rolls?.[0]), attack: true, strike: false }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
@@ -3838,7 +3844,9 @@ export function notePeople(combat, r, labels = turns(combat).labels ?? {}) {   /
   for (const t of sceneOf(combat)?.tokens.contents ?? []) { const a = t.actor, isChar = !!a?.isOfType?.("character");
     if (a) onScene.add(a.id);
     out.push({ names: namesOf(t.name, a?.name, ...(isChar ? [...nameWords(t.name), ...nameWords(a?.name)] : [])), label: t.id === r?.tokenId ? me : known.has(labels[t.id]) ? labels[t.id] : null }); }
-  for (const a of game.actors.filter(x => x.isOfType?.("character") && !onScene.has(x.id))) out.push({ names: namesOf(a.name, ...nameWords(a.name)), label: null });
+  /* the party actor's members too (0.55.0, EBS-12): a companion or a travelling NPC off this map, as the minds' gate has them */
+  const off = new Map(); for (const a of [...game.actors.filter(x => x.isOfType?.("character")), ...(game.actors.party?.members ?? [])]) if (a && !onScene.has(a.id)) off.set(a.id, a);
+  for (const a of off.values()) out.push({ names: namesOf(a.name, ...nameWords(a.name)), label: null });
   for (const u of game.users) out.push({ names: [u.name], label: null });
   return out;
 }
@@ -5864,7 +5872,8 @@ function orderCtx(combat, tok) {
   /* a kind's job can be ordered only when someone of that kind besides the leader takes spoken orders (0.28.0 live test: the list offered the
      leader's own kind when it was alone in it, and a wolf's) */
   const told = new Set(f.followers.map(t => t.id));
-  return { ...can, jobs: f.groups.filter(g => g.tokens.some(id => told.has(id))).map(g => ({ id: g.id, name: g.name })), fallBack: fallBackWords(planOf(sceneOf(combat), f.band, combat).fallBack) };
+  /* 0.55.0 (EBS-11): a kind's name goes through the same gate as in the packet, since the plan check's words go back to the thinker */
+  return { ...can, jobs: f.groups.filter(g => g.tokens.some(id => told.has(id))).map(g => ({ id: g.id, name: kindWord(sceneOf(combat), g.name) || "some of the band" })), fallBack: fallBackWords(planOf(sceneOf(combat), f.band, combat).fallBack) };
 }
 /** Who of its band gets an order from this leader as things stand: { lang, canTest, list: [{ id, name, hears, why, called, listens }] }. The sound
     test needs the fight on this page's canvas (`canTest`); without it only the conditions, the language and the GM's calls decide. Membership is
@@ -6835,7 +6844,7 @@ export async function acceptEscapeLines(combat, accepted = {}) {
       if (!mindLayers(scene, tok).some(l => l.from === "own")) await giveOwn(scene, tok);
       const own = mindLayers(scene, tok).find(l => l.from === "own")?.lines?.knows ?? null, words = knowsAfter(own, texts); if (!words) continue;   /* her own words: never replaced */
       await setLines(scene, { token: tok.id }, { knows: { text: words, by: "angel" } }, { by: "angel" }); done.push(tok.name);
-    } catch (e) { console.error(`${ID} | escape lines`, e); ui.notifications?.warn(`I couldn't add what ${tok.name} saw: ${e.message}`); }
+    } catch (e) { console.error(`${ID} | escape lines`, e); ui.notifications?.warn(`I couldn't add what ${tok.name} saw: ${e.message}`, { escape: true }); }
   }
   return done;
 }

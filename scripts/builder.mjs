@@ -163,6 +163,7 @@ const planTaken = prep => { const t = new Set(); for (const p of prep.plan.place
 
 /* ---------- the preview: GM-only drawings, gone on confirm or cancel ---------- */
 export async function showPreview(prep) {
+  gmOnly();   /* 0.55.0 (EBS-17) */
   const { scene, px, ox, oy, plan, model } = prep; await canvasSettled(scene);
   const rect = (i, j, n, color, text, fill = .45) => ({ author: game.user.id, x: ox + i * px, y: oy + j * px, hidden: true, shape: { type: "r", width: n * px, height: n * px }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: color, fillAlpha: fill, strokeColor: color, strokeAlpha: 1, strokeWidth: 6, text, fontSize: 22, textColor: "#ffffff", flags: { [ID]: { preview: true } } });
   const data = plan.placed.map(p => rect(p.i, p.j, p.n, ROLE_COLOR[p.role] ?? "#606060", `${p.label}\n${p.role}`));
@@ -178,7 +179,7 @@ export async function showPreview(prep) {
   return docs.map(d => d.id);
 }
 export const ROOM_BY = { builder: "the builder's pick", angel: "Angel's pick", gm: "your pick" };
-export async function clearPreview(scene) { for (const type of ["Drawing", "Region"]) { const ids = scene.getEmbeddedCollection(type).filter(d => d.getFlag(ID, "preview")).map(d => d.id); if (ids.length) await scene.deleteEmbeddedDocuments(type, ids); } }
+export async function clearPreview(scene) { gmOnly(); for (const type of ["Drawing", "Region"]) { const ids = scene.getEmbeddedCollection(type).filter(d => d.getFlag(ID, "preview")).map(d => d.id); if (ids.length) await scene.deleteEmbeddedDocuments(type, ids); } }
 
 /* ---------- placing ---------- */
 async function folderFor(type) { return game.folders.find(f => f.type === type && f.name === FOLDER && f.getFlag(ID, "own")) ?? Folder.create({ name: FOLDER, type, flags: { [ID]: { own: true } } }); }
@@ -288,6 +289,7 @@ export async function prepareReplace(scene, seed = null) {
   return prepare(scene, { ...brief, treasureMode: "none" }, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
 }
 export async function applyReplace(prep) {
+  gmOnly();   /* 0.55.0 (EBS-17) */
   const { scene, plan, px, ox, oy } = prep; await clearPreview(scene); await canvasSettled(scene);
   const b = scene.getFlag(ID, "build"), ups = [], movement = {};
   for (const p of plan.placed) { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); if (!t) continue; ups.push({ _id: t.id, x: ox + p.i * px, y: oy + p.j * px }); movement[t.id] = { constrainOptions: { ignoreWalls: true, ignoreCost: true } }; }

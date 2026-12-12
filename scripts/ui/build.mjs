@@ -168,7 +168,7 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
       await this.minimize(); this.previewing = true;
       let r; try { r = await previewLoop(this.scene, (s, room) => prepare(this.scene, this.brief, { seed: s, room }), place, "Build this?"); } catch (e) { this.previewing = false; await this.maximize(); throw e; }   /* a brief prepare refuses must not leave the window minimized (0.39.10) */
       this.previewing = false; if (!r && this.takeAnswer()) this.render();   /* an answer that came during the Preview (review 6) */
-      if (r) { this.close(); ui.notifications.info(`Placed ${r.tokens} creatures: ${r.threat.rating}, ${r.threat.xp} XP.`); for (const w of r.warnings) ui.notifications.warn(w); } else await this.maximize(); }
+      if (r) { this.close(); ui.notifications.info(`Placed ${r.tokens} creatures: ${r.threat.rating}, ${r.threat.xp} XP.`); for (const w of r.warnings) ui.notifications.warn(w, { escape: true });   /* 0.55.0 (EBS-7): names from the brief as text */ } else await this.maximize(); }
   }
 }
 function describe(prep, moving, roomLine = "") {
@@ -250,7 +250,7 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
 }
 export async function askReplace(scene) {
   const r = await previewLoop(scene, s => prepareReplace(scene, s), applyReplace, "Move them here?", true);
-  if (r) { ui.notifications.info(`Moved ${r.moved} creatures.`); for (const w of r.warnings) ui.notifications.warn(w); }
+  if (r) { ui.notifications.info(`Moved ${r.moved} creatures.`); for (const w of r.warnings) ui.notifications.warn(w, { escape: true });   /* 0.55.0 (EBS-7): names from the brief as text */ }
 }
 export async function askClear(scene) {
   if (!scene.getFlag(ID, "build")) return ui.notifications.info("This map has no build to clear.");

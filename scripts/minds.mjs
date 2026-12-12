@@ -1,7 +1,7 @@
 /* Lythara Encounter Builder: monster minds (0.24.0, release 1 of 4). A monster's behaviour profile: six lines plus notes, kept in layers that each
    store only what they change, put together fresh for every packet. Pure: no Foundry globals, so the unit tests run it in Node.
    Rhea's decisions (2026-11-10) and the design review's findings are in docs/features/minds.md. */
-import { noteForThinker } from "./turn.mjs";
+import { nameWords, noteForThinker } from "./turn.mjs";
 import { cleanNature } from "./bands.mjs";
 import { PRONOUNS, formsOf, guessPronoun, otherForms } from "./pronoun.mjs";
 import { cleanPartyEntry } from "./party.mjs";
@@ -162,11 +162,9 @@ export function cutWords(text, max) { const s = String(text ?? ""); if (s.length
 /** The names a party-side creature can be called by in a line (0.24.0 review 2): its whole name, and each word of it of `min` letters or more
     (brackets left out; "the", "of" and the like never count), so a first name or a surname alone is caught. A character's words count from 3
     letters; any other creature's from 4. */
-const SMALL = new Set(["the", "and", "von", "van", "der", "del", "des", "for", "mac"]);
 export function namesFor(name, min = 3) {
   const full = String(name ?? "").trim(); if (!full) return [];
-  const words = full.replace(/\([^)]*\)/g, " ").split(/[^\p{L}\p{N}]+/u).filter(w => w.length >= min && !SMALL.has(w.toLowerCase()));
-  return [...new Set([full, ...words])];
+  return [...new Set([full, ...nameWords(full, min)])];   /* 0.55.0 (EBS-12): one word splitter and stop list for both gates (turn.mjs) */
 }
 /** What one packet carries (design reviews 1 and 13): each line in words, capped, blank ones left out, in the fixed order. Free text goes through the
     same gate as the GM's note to Angel: a name of someone on the party's side becomes that creature's label when this monster perceives it, and a
@@ -177,7 +175,7 @@ export function forPacket(assembled, people = []) {
   const out = {}, pick = {}, held = [];
   for (const k of LINES) { const l = assembled?.lines?.[k]; if (!l) continue;
     /* the pronoun goes as its three words ("she/her/her"): no free text, so no gate, and no pick id (the prompt has nothing to look up) */
-    if (k === "pronoun") { const f = formsOf(l); out[k] = `${f.they}/${f.them}/${f.their}`; continue; }
+    if (k === "pronoun") { const f = pronounForms(l, people) ?? formsOf("they"); out[k] = `${f.they}/${f.them}/${f.their}`; continue; }
     /* the gate reads the whole text and the cap comes after, at a word's end: a name cut in half by the cap would pass as no name (0.24.0 review 1) */
     const max = k === "notes" ? CAPS.sendNotes : CAPS.send, g = noteForThinker(String(l.text ?? ""), people, GATE_MAX); g.text = cutWords(g.text, max);
     if (g.unknown.length || g.ambiguous.length) { held.push({ key: k, unknown: g.unknown, ambiguous: g.ambiguous }); if (!l.pick) continue; }
@@ -185,6 +183,13 @@ export function forPacket(assembled, people = []) {
     out[k] = words; if (l.pick) pick[k] = l.pick; }
   if (!Object.keys(out).length) return { mind: null, held };
   return { mind: { ...(Object.keys(pick).length ? { pick } : {}), ...out }, held };
+}
+/** A Pronoun line's forms, or null when it is the GM's own words ("other") and one of them is a name on the party's side (0.55.0, EBS-3): the caller
+    falls back to the stat block's pick, so the free text never carries a name past the gate. people: as for `noteForThinker`. Pure. */
+export function pronounForms(line, people = []) {
+  const f = formsOf(line); if ((typeof line === "string" ? line : line?.pick) !== "other") return f;
+  const all = (people ?? []).map(p => ({ names: p.names, label: null }));
+  return [f.they, f.them, f.their, f.theirs, f.themself].some(w => { const g = noteForThinker(w, all, GATE_MAX); return g.unknown.length || g.ambiguous.length; }) ? null : f;
 }
 /** Words that read like numbers off a sheet (design review 1): a warning at save, nothing more. */
 const STAT_WORDS = /\b(AC|HP|hit points?|armor class|saves?|saving throws?|fortitude|reflex|will save|perception DC|DC ?\d+|level ?\d+|\d+(st|nd|rd|th)[- ]level|spell slots?|\+\d+ to hit)\b/i;
@@ -236,6 +241,13 @@ export function stampBrief(brief, by = "angel") {
     plan: { ...(b.plan ?? {}), ...(b.plan?.objective != null ? { objective: part(b.plan.objective) } : {}), jobs: (Array.isArray(b.plan?.jobs) ? b.plan.jobs : []).map(part), ...(b.plan?.fallBack && typeof b.plan.fallBack === "object" ? { fallBack: { ...part(b.plan.fallBack), ...(b.plan.fallBack.when != null ? { when: part(b.plan.fallBack.when) } : {}) } } : {}) } } : b);
   return { ...(brief ?? {}), ...(bands.length ? { bands } : {}), creatures: (Array.isArray(brief?.creatures) ? brief.creatures : []).map(c => { const mind = lines(c?.mind); if (String(c?.tactics ?? "").trim() && !mind.notes) mind.notes = { text: c.tactics, by };
     const { tactics, ...rest } = c ?? {}; return { ...rest, mind, own: c?.own && typeof c.own === "object" ? Object.fromEntries(Object.entries(c.own).map(([n, v]) => [n, lines(v)])) : {} }; }) };
+}
+/** A brief from a thinker's answer with every `by` taken out (0.55.0, EBS-14), so `stampBrief` marks all of it as Angel's: only the API's own
+    `by: "gm"` option writes as the GM, never words inside an answer. Pure. */
+export function withoutBy(v) {
+  if (Array.isArray(v)) return v.map(withoutBy);
+  if (!v || typeof v !== "object") return v;
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "by").map(([k, x]) => [k, withoutBy(x)]));
 }
 /** A brief handed in by Angel over one that is there (0.33.1, review: it replaced the GM's own lines in this encounter and in single monsters'
     profiles): each row's lines are laid over the row it matches (same uuid, else same place and name) with `applyLines`, so a line whose words are

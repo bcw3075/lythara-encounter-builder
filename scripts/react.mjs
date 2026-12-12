@@ -228,6 +228,8 @@ export function comfortPlan(allies = []) {
 }
 /* Champion's Sacrifice answers a failed save too (Player Core 2: "an ally fails a saving throw against an effect that doesn't affect you"). */
 KNOWN["champions-sacrifice"].gates.push("saved"); KNOWN["champions-sacrifice"].failed = true;
+/* 0.55.0 (EB-26, EBS-13): no inherited keys, so a reaction whose slug is "constructor" or "__proto__" is an unknown one, never a throw */
+Object.setPrototypeOf(KNOWN, null);
 /** Reactions the player makes with the usual tools after React, then presses Done (Reactive Strike's roll, and the "Pause" rows of the pass). */
 export const makesItself = (slug, row = null) => !!(KNOWN[slug]?.reach || KNOWN[slug]?.pause || row?.makes);   /* row.makes: Miraculous Intervention above your level (0.39.0) */
 /** The rows that are asked before an attack and raise AC against it (circumstance bonuses, so only the best counts). */
@@ -495,7 +497,7 @@ export function cardTrigger(card = {}) {
   if (card.slug === "stride") return { stride: true };   /* the move itself is the trigger; the card says it wasn't Steps (q-33) */
   if (card.slug === "release") return null;   /* Release has the manipulate trait and triggers nothing (Player Core pg. 417) */
   if (traits.includes("manipulate")) return { gate: "manipulate", sure: true, kind: `used ${name} (manipulate)` };
-  if (traits.includes("move")) { if (card.slug in STAYS) return { gate: "stay", sure: true, kind: STAYS[card.slug] };
+  if (traits.includes("move")) { if (Object.hasOwn(STAYS, card.slug ?? "")) return { gate: "stay", sure: true, kind: STAYS[card.slug] };
     return MOVERS.includes(card.slug) ? null : { gate: "stay", sure: true, kind: `used ${name} (a move action)` }; }
   return null;
 }

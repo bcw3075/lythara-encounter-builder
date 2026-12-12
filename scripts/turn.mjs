@@ -1189,17 +1189,44 @@ export function applyEdits(raw = [], edits = []) {
     even "someone" would tell it they exist); `ambiguous`, names that fit several creatures it perceives (two Goblin Warriors), also refused.
     max: how long the text may be (a note's 300 characters unless a caller with longer text says otherwise: monster minds, 0.24.0). */
 export function noteForThinker(note, people = [], max = NOTE_MAX) {
-  const clean = String(note ?? "").replace(/\s+/g, " ").trim().slice(0, max), unknown = [], ambiguous = [], byName = new Map();
-  for (const p of people) for (const n of p.names ?? []) { const k = String(n ?? "").trim(); if (k.length < 2) continue;
-    const e = byName.get(k.toLowerCase()) ?? { name: k, labels: new Set(), hidden: false }; if (p.label) e.labels.add(p.label); else e.hidden = true; byName.set(k.toLowerCase(), e); }
-  const names = [...byName.keys()].sort((a, b) => b.length - a.length);
-  if (!names.length || !clean) return { text: clean, unknown, ambiguous };
-  const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp(`(?<![\\p{L}\\p{N}])(${names.map(esc).join("|")})(?![\\p{L}\\p{N}])`, "giu");
-  const text = clean.replace(re, m => { const e = byName.get(m.toLowerCase());
-    if (e.labels.size === 1 && !e.hidden) return [...e.labels][0];
-    if (e.labels.size > 1 || (e.labels.size && e.hidden)) { if (!ambiguous.includes(e.name)) ambiguous.push(e.name); return m; }
-    if (!unknown.includes(e.name)) unknown.push(e.name); return m; });
+  /* 0.55.0 (EBS-2, EBS-12): both sides go through one fold (accents, other spellings of a letter, odd and zero-width spaces, case), the match runs on
+     the whole note before it is cut, and a digit next to a name no longer hides it */
+  const src = String(note ?? "").slice(0, Math.max(max, 1) * 4), unknown = [], ambiguous = [], byName = new Map();
+  for (const p of people) for (const n of p.names ?? []) { const k = foldName(n); if ([...k].length < 2) continue;
+    const e = byName.get(k) ?? { name: String(n).replace(/\s+/g, " ").trim(), labels: new Set(), hidden: false }; if (p.label) e.labels.add(p.label); else e.hidden = true; byName.set(k, e); }
+  const { folded, at } = foldMap(src), names = [...byName.keys()].sort((a, b) => b.length - a.length);
+  let text = src;
+  if (names.length && folded) {
+    const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), re = new RegExp(`(?<![\\p{L}])(${names.map(esc).join("|")})(?![\\p{L}])`, "gu"), parts = []; let last = 0;
+    for (const m of folded.matchAll(re)) { const e = byName.get(m[0]); if (!e) continue;   /* a match the map can't find is left as typed, never a throw */
+      const from = at[m.index], to = at[m.index + m[0].length], typed = src.slice(from, to); let out = typed;
+      if (e.labels.size === 1 && !e.hidden) out = [...e.labels][0];
+      else if (e.labels.size > 1 || (e.labels.size && e.hidden)) { if (!ambiguous.includes(e.name)) ambiguous.push(e.name); }
+      else if (!unknown.includes(e.name)) unknown.push(e.name);
+      parts.push(src.slice(last, from), out); last = to; }
+    text = parts.join("") + src.slice(last);
+  }
+  /* white space folded, invisible characters dropped, then cut at a word's end */
+  text = text.replace(INVISIBLE, "").replace(/\s+/g, " ").trim();
+  if (text.length > max) { const cut = text.slice(0, max + 1), sp = cut.lastIndexOf(" "); text = (sp > max * .5 ? cut.slice(0, sp) : text.slice(0, max)).trim(); }
   return { text, unknown, ambiguous };
+}
+/** Characters that show nothing (zero-width spaces and joiners, a soft hyphen, a word joiner, a byte-order mark). */
+const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]/g;
+/** One letter as the name gate compares it (0.55.0, EBS-2): split into its base letter and marks (NFKD: "ë" is "e", the long s is "s"), marks
+    dropped, lower case without a locale, a Greek final sigma as any sigma. */
+const foldChar = c => c.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ς/g, "σ");
+/** A name or a word as the name gate compares it: each letter folded, invisible characters dropped, any run of white space one space. Pure. */
+export const foldName = s => foldMap(String(s ?? "").trim()).folded.trim();
+/** The folded text and, for each of its characters, where it starts in the text as typed (one more at the end), so a match is put back in place. */
+function foldMap(src) {
+  let folded = ""; const at = [];
+  for (let i = 0; i < src.length;) { const cp = src.codePointAt(i), ch = String.fromCodePoint(cp), w = ch.length;
+    if (INVISIBLE.test(ch)) { INVISIBLE.lastIndex = 0; i += w; continue; } INVISIBLE.lastIndex = 0;
+    const f = /\s/.test(ch) ? (folded.endsWith(" ") ? "" : " ") : foldChar(ch);
+    for (let k = 0; k < f.length; k++) at.push(i); folded += f; i += w; }
+  at.push(src.length);
+  return { folded, at };
 }
 /** A short fingerprint of a request's plan from where it stands: a change made from one plan is refused on another (a new plan from Angel, another
     GM's change, a step done meanwhile). */
@@ -1208,9 +1235,10 @@ export function planPrint(r) {
   for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
-/** Names of a character to match in a note besides its full name: each word of 4 letters or more, brackets left out ("Valeros (Level 7)" gives
-    "Valeros"), so a first name or a surname alone is caught. */
-export const nameWords = n => String(n ?? "").replace(/\([^)]*\)/g, " ").split(/[\s,.'-]+/).filter(w => w.length >= 4);
+/** Names of a creature to match in a line besides its full name: each word of `min` letters or more (3 for a character, since 0.55.0 in both gates:
+    EBS-2), brackets left out ("Valeros (Level 7)" gives "Valeros"), "the", "of" and the like never, so a first name or a surname alone is caught. */
+const NAME_SMALL = new Set(["the", "and", "von", "van", "der", "del", "des", "for", "mac"]);
+export const nameWords = (n, min = 3) => [...new Set(String(n ?? "").replace(/\([^)]*\)/g, " ").replace(INVISIBLE, "").split(/[^\p{L}\p{M}\p{N}]+/u).filter(w => [...foldName(w)].length >= min && !NAME_SMALL.has(foldName(w))))];
 
 /** A Fly in plain words: across, up, down, a hover or a landing. */
 function flyWords(s) {

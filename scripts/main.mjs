@@ -28,7 +28,7 @@ import { barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUns
 const CONTROL = "encounters", apps = new Map(), mindsApps = new Map(); let turnsApp = null, historyApp = null, historyTimer = null, turnsTimer = null;
 /* the history window fills in live; many flag writes come in a burst during a turn, so one redraw per quarter second */
 const redrawHistory = () => { if (!historyApp?.rendered || historyTimer) return; historyTimer = setTimeout(() => { historyTimer = null; if (historyApp?.rendered) historyApp.render(); }, 250); };
-const openHistory = () => { historyApp ??= new HistoryApp(); historyApp.render(true); };
+const openHistory = () => { if (!game.user.isGM) return; historyApp ??= new HistoryApp(); historyApp.render(true); };   /* 0.55.0 (EBS-17): the GM's window only */
 /* The Monster Turns window shows the fight on the scene this browser is looking at, so it redraws when that scene, its fight or a ticked box changes. */
 /* one redraw per tenth of a second (0.39.10): a monster's step writes the fight's flag several times in a burst, and each write drew the whole card again */
 const renderTurns = () => { if (!turnsApp?.rendered || turnsTimer) return; turnsTimer = setTimeout(() => { turnsTimer = null; if (turnsApp?.rendered) turnsApp.render(); }, 100); };

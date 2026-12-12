@@ -4,7 +4,7 @@
    `api.ask.tool()`, and hands in its reply and brief with `api.ask.answer()`. The GM's window fills itself from the answer; nothing is placed. */
 import { ID, fightLevel, findCreatures, partyLevels, partySize, readMap, suggestedLevel, threatOf } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
-import { stampBrief } from "./minds.mjs";
+import { stampBrief, withoutBy } from "./minds.mjs";
 import { adjustedLevel } from "./budget.mjs";
 import { roomList } from "./room.mjs";
 import { summarise } from "./mapread.mjs";
@@ -115,7 +115,7 @@ export async function answerAsk(sceneId, seq, answer, meta = {}) {
       if (x instanceof Actor && x.type === "npc") rows.push({ ...c, name: x.name }); else dropped.push(String(c?.name || c?.uuid || "a creature").slice(0, 60)); }
     const known = new Set((await items()).map(i => i.name.toLowerCase())), treasure = [];
     for (const t of Array.isArray(raw.treasure) ? raw.treasure.slice(0, 30) : []) { if (t?.coins || known.has(String(t?.name ?? "").toLowerCase())) treasure.push(t); else dropped.push(String(t?.name ?? "an item").slice(0, 60)); }
-    brief = cleanBrief(stampBrief({ ...raw, creatures: rows, treasure, ...(raw.treasureMode === "list" && !treasure.length ? { treasureMode: "table" } : {}) }, "angel"));
+    brief = cleanBrief(stampBrief(withoutBy({ ...raw, creatures: rows, treasure, ...(raw.treasureMode === "list" && !treasure.length ? { treasureMode: "table" } : {}) }), "angel"));   /* 0.55.0 (EBS-14): no line of an answer is the GM's */
   } catch (e) {   /* 0.54.0 (EB-13): a brief that can't be read is written as the answer's error, so the window says why and never waits out its limit */
     const error = `The brief couldn't be read (${String(e?.message ?? e).slice(0, 150)}).`, ok = await write({ answer: { error, by: "api", model: by, cost: money, at: Date.now() } });
     return ok ? { state: "refused", error } : { ignored: true, reason: "That ask has been replaced or cleared." };
