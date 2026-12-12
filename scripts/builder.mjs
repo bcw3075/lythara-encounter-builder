@@ -283,10 +283,10 @@ export async function clear(scene, { quiet = false } = {}) {
   if (entry) await entry.delete();
   /* a build's actors go too, unless a token someone placed by hand still uses one */
   const inUse = id => game.scenes.some(s => s.tokens.some(t => t.actorId === id));
-  const gone = game.actors.filter(a => of(a) && !inUse(a.id)).map(a => a.id); if (gone.length) await Actor.deleteDocuments(gone);
+  const dropped = game.actors.filter(a => of(a) && !inUse(a.id)).map(a => a.id); if (dropped.length) await Actor.deleteDocuments(dropped);
   const l = foundry.utils.deepClone(ledger()); delete l.builds[b.id]; await game.settings.set(ID, "treasure", l);
   await scene.update({ [`flags.${ID}.build`]: gone() });
-  return { removed, actors: gone.length };
+  return { removed, actors: dropped.length };
 }
 /** A new layout around where the party is now, for the tokens the build already placed. */
 export async function prepareReplace(scene, seed = null) {

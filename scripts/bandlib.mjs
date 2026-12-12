@@ -28,7 +28,7 @@ export function disciplineOf(scene, tok, combat = null) { return assemble(mindLa
 /** The languages on a creature's sheet (their slugs): the ones it understands. Telepathy isn't told apart. */
 export const langsOf = actor => [...(actor?.system?.details?.languages?.value ?? [])];
 /** A stat block's "can't speak any language" (0.57.0, EB-50): PF2e keeps it as text beside the list (`details`), the list then naming what it understands. */
-export const cantSpeak = actor => { const l = actor?.system?.details?.languages ?? {}; return /\b(?:can['’]?t|cannot|can not)\s+speak\b/i.test(`${l.details ?? ""} ${l.custom ?? ""}`); };
+export const cantSpeak = actor => { const l = actor?.system?.details?.languages ?? {}; const m = /\b(?:can['’]?t|cannot|can not)\s+speak\b\s*(\S*)/i.exec(`${l.details ?? ""} ${l.custom ?? ""}`); return !!m && !/^[A-Z]/.test(m[1].replace(/^any$/i, "")); };   /* "can't speak Common" names one language, not every one (0.57.0 review) */
 /** The languages it can speak in: none when its stat block says it can't speak, for speech, yields in words and orders (0.57.0, EB-50). */
 export const spokenLangsOf = actor => cantSpeak(actor) ? [] : langsOf(actor);
 const speaks = actor => spokenLangsOf(actor).length > 0;

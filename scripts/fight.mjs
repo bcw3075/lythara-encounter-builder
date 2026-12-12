@@ -639,7 +639,7 @@ async function packetBody(combat, tok, turn) {
       ...(x.spell.area ? { area: `${x.spell.area.size}-foot ${x.spell.area.type}`, aim: aimWords(x.spell.area.type) ?? "the GM places it" } : {}), ...(x.spell.damage ? { baseDamage: x.spell.damage } : {}), text: x.spell.text.length > 600 ? `${x.spell.text.slice(0, 599)}…` : x.spell.text })); }   /* 0.46.0 */
   /* Climb and Release (0.15.0): what it holds (a Climb needs both hands free), weapons it let go of, and the trees near it, tallest guess included */
   const held = heldItems(a); if (held.length) you.holding = held.map(({ id, name }) => ({ id, name }));
-  const gone = [...new Set(strikesWithIds(a).filter(({ strike }) => droppedWeapon(a, strike)).map(({ strike }) => strike.label))]; if (gone.length) you.dropped = gone;
+  const droppedNow = [...new Set(strikesWithIds(a).filter(({ strike }) => droppedWeapon(a, strike)).map(({ strike }) => strike.label))]; if (droppedNow.length) you.dropped = droppedNow;
   const up = treeUp(tok, scene), far = t => Math.max(Math.abs(t.at[0] - square[0]), Math.abs(t.at[1] - square[1]));
   const near = treesOf(read).filter(t => far(t) <= GROUND_RADIUS).sort((x, y) => far(x) - far(y)).slice(0, 12);
   if (up || near.length) you.climb = { trees: near, ...(up ? { up: { tree: up.at, top: up.top } } : {}) };
@@ -4191,7 +4191,7 @@ async function dropRxEffects(combat, ends, ownerId = null) {
 async function endOwnTurnFx(combat, ended, begins) {
   for (const c of combat?.combatants ?? []) { const a = c.token?.actor; if (!a) continue;
     const fx = (a.itemTypes?.effect ?? []).filter(e => e.getFlag?.(ID, "rxEnd") === "ownEnd");
-    const gone = fx.filter(e => c.tokenId === ended && e.getFlag(ID, "rxArmed")).map(e => e.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone).catch(e => console.warn(`${ID} | effects`, e));
+    const spent = fx.filter(e => c.tokenId === ended && e.getFlag(ID, "rxArmed")).map(e => e.id); if (spent.length) await a.deleteEmbeddedDocuments("Item", spent).catch(e => console.warn(`${ID} | effects`, e));
     if (c.tokenId === begins) for (const e of fx.filter(e => !e.getFlag(ID, "rxArmed"))) await e.setFlag(ID, "rxArmed", true).catch(() => {}); }
 }
 /** A monster's save against a reactor's DC, rolled through PF2e for everyone; the degree (0 to 3), or null when it couldn't be rolled. */
@@ -5750,9 +5750,9 @@ async function writeLines(combat, pairs, fresh = {}) {
   const change = {}, added = {}, at = Date.now(); let n = 0;
   for (const { id, line } of pairs) { const key = lineKey(line.at || at, n++, foundry.utils.randomID(3)); (added[id] ??= {})[key] = line; }
   for (const [id, lines] of Object.entries(added)) {
-    const gone = new Set(evict({ ...(books(combat)[id] ?? {}), ...lines }, STORE_MAX, deedsSince(combat, id)));
-    for (const [key, line] of Object.entries(lines)) if (!gone.has(key)) change[`flags.${ID}.notebook.${id}.${key}`] = line;
-    for (const key of gone) if (!(key in lines)) change[`flags.${ID}.notebook.${id}.${key}`] = foundry.data.operators.ForcedDeletion.create();
+    const evicted = new Set(evict({ ...(books(combat)[id] ?? {}), ...lines }, STORE_MAX, deedsSince(combat, id)));
+    for (const [key, line] of Object.entries(lines)) if (!evicted.has(key)) change[`flags.${ID}.notebook.${id}.${key}`] = line;
+    for (const key of evicted) if (!(key in lines)) change[`flags.${ID}.notebook.${id}.${key}`] = foundry.data.operators.ForcedDeletion.create();
   }
   for (const [k, v] of Object.entries(fresh)) change[`flags.${ID}.turns.labels.${k}`] = v;
   if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
@@ -6576,7 +6576,7 @@ function pointCtx(combat, tok, req, now) {
 }
 /** What each ally would get, or got, from the gesture: [{ id, name, how }] (pointout.mjs `allyGets`), and the pointer's language. */
 function pointHearers(combat, tok, target) {
-  const scene = sceneOf(combat), memory = turns(combat).memory ?? {}, mine = langsOf(tok.actor), list = [];
+  const scene = sceneOf(combat), memory = turns(combat).memory ?? {}, mine = spokenLangsOf(tok.actor), list = [];
   for (const a of alliesOf(scene, tok)) { if (!a.object || !runnable(a) || fellWord(a)) continue;
     const one = senser(combat, a, memory[a.id] ?? {}), act = a.actor, me = one(tok), it = one(target);
     list.push({ id: a.id, name: a.name, pro: P(a, combat), ...(a.hidden ? { hidden: true } : {}), how: allyGets({ asleep: !!act.hasCondition?.("unconscious"), knows: canTarget(it.state), seesPointer: SEES.includes(me.state),

@@ -87,7 +87,7 @@ Hooks.on("getSceneControlButtons", controls => {
 Hooks.on("lythara-survey-sheet.encounterDrawn", scene => { markDrawn(scene); });
 Hooks.on("canvasReady", c => { markReady(c.scene?.id); redrawTurns(); });
 /* a party member's ticks last one fight (0.18.0): the runner clears them when the fight is deleted */
-Hooks.on("deleteCombat", combat => { redrawTurns(); onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); });   /* its earth barriers go with it (0.35.0) */
+Hooks.on("deleteCombat", combat => { onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); try { redrawTurns(); } catch (e) { console.warn(`${ID} | redraw`, e); } });   /* its earth barriers go with it (0.35.0) */
 for (const h of ["createCombat", "createCombatant", "updateCombatant", "deleteCombatant", "deleteToken"]) Hooks.on(h, () => { redrawTurns(); });
 /* a brief sent from a chat shows up in an open window */
 Hooks.on("updateScene", (scene, change) => { if (!foundry.utils.hasProperty(change, `flags.${ID}`)) return; redrawMinds(scene);

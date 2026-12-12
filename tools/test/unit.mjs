@@ -3108,6 +3108,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   { const Bl = await import("../../scripts/bandlib.mjs"), Pm = await import("../../scripts/party.mjs");
     const mute = { system: { details: { languages: { value: ["common", "goblin"], details: "can't speak any language" } } } }, talk = { system: { details: { languages: { value: ["common"], details: "" } } } };
     check("0.57.0 (EB-50): a creature that can't speak understands its languages and speaks none", Bl.langsOf(mute).length === 2 && !Bl.spokenLangsOf(mute).length && Bl.cantSpeak(mute) && Bl.spokenLangsOf(talk).join() === "common" && !Bl.cantSpeak(talk) && !Bl.cantSpeak({}) && Bl.cantSpeak({ system: { details: { languages: { value: [], details: "Common (cannot speak)" } } } }));
+    { const A = d => ({ system: { details: { languages: { value: ["common"], details: d } } } }); check("0.57.0 review: \"can't speak Common\" names one language; \"can't speak it\" and \"cannot speak.\" are mute", !Bl.cantSpeak(A("Can't speak Common")) && Bl.cantSpeak(A("understands Common but can't speak it")) && Bl.cantSpeak(A("cannot speak.")) && Bl.cantSpeak(A("can't speak any language"))); }
     let threw = null; let r; try { r = [Pm.applyPartyLines({}, "fights hard"), Pm.applyPartyLines({}, 7), Pm.applyPartyLines({}, null)]; } catch (e) { threw = e; }
     check("0.57.0 (EB-50): applyPartyLines with a string, a number or null changes nothing and never throws", threw === null && r.every(x => !Object.keys(x.lines).length && !x.skipped.length)); }
   { const Mv = await import("../../scripts/move.mjs");
@@ -3116,6 +3117,8 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
     const Big = wall => ({ cols: 100, rows: 100, terrain: () => 0, blocked: () => false, creature: () => null, wall });
     const shut = Mv.findRoute({ from: [5, 5], to: [90, 90], budget: 25 }, Big(box)), open = Mv.findRoute({ from: [5, 5], to: [90, 90], budget: 25 }, Big(() => false));
     check("0.57.0 (EB-28): a square walled in on a large map is no way there; an open one is far", shut.why === "noway" && open.why === "far" && /no way to \[90, 90\]/.test(Mv.routeWords(shut, [90, 90], 25)), JSON.stringify([shut.why, open.why])); }
+  { const dir = path.resolve(HERE, "../../scripts"), hide = fs.readdirSync(dir, { recursive: true }).filter(f => String(f).endsWith(".mjs")).filter(f => { const t = fs.readFileSync(path.join(dir, String(f)), "utf8"); return /\bgone\b/.test(t.match(/^import[^\n]*/gm)?.join(" ") ?? "") || /export const gone\b/.test(t) ? /\b(?:const|let|var)\s+gone\b(?!\s*=\s*\(\)\s*=>\s*foundry)/.test(t) : false; });
+    check("0.57.0 review: no file that uses the gone() helper names a local gone (Clear crashed on one)", !hide.length); }
   check("0.57.0 (EB-27): a marker in capitals gives capitals", Pn.pro("{THEY} {IS|ARE} here; {They} {is|are}.", she) === "SHE IS here; She is.");
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
