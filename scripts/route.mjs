@@ -93,7 +93,8 @@ export function byWords(by) {
   return bits.length ? `${head} · ${bits.join(" · ")}` : head;
 }
 /** Dollars as the History shows them: cents under a dollar ("4¢", "under 1¢"), else "$1.23". */
-export const cents = d => !Number.isFinite(d) ? "" : d >= 1 ? `$${d.toFixed(2)}` : d === 0 ? "0¢" : d < 0.005 ? "under 1¢" : `${Math.round(d * 100)}¢`;
+export const cents = d => !Number.isFinite(d) ? "" : Math.round(d * 100) >= 100 ? `$${(Math.round(d * 100) / 100).toFixed(2)}`   /* 0.59.0 (EB-51): 99.5¢ and up rounds to a dollar, never "100¢" */
+   : d === 0 ? "0¢" : d < 0.005 ? "under 1¢" : `${Math.round(d * 100)}¢`;
 /** What the API cost this fight (0.31.0 review 8): one entry per answer the API gave, as the bridge's worker records it on the fight
     (`apiUse`), whether the plan in it landed or not: { n, cost, priced, models: { name: n } }. */
 export function apiTotal(uses = []) {

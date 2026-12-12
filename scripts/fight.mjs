@@ -479,6 +479,25 @@ async function dropSustainAreas(combat, su) {
   const scene = sceneOf(combat), ids = (su.regions ?? []).filter(r => scene?.regions?.get(r)); if (ids.length) await scene.deleteEmbeddedDocuments("Region", ids);
 }
 /** The end of a turn: each spell its creature cast in an earlier round and didn't Sustain this round ends. prev: Combat#previous. */
+/* 0.59.0 (EB-46): a sustained spell being ended, so a second turn change within the first one's writes (both read the record before its deletion
+   came back) doesn't post its "ends" card again; let go after a minute, long after the record is gone */
+const sustainEnding = new Set();
+function claimEnd(combat, tid, key, su) {
+  const k = `${combat.id}.${tid}.${key}.${su?.round ?? ""}`;   /* the cast's round in the key (review): the same spell cast again within the minute is its own */ if (sustainEnding.has(k) || !turns(combat).sustain?.[tid]?.[key]) return false;
+  sustainEnding.add(k); setTimeout(() => sustainEnding.delete(k), 60000); return true;
+}
+/** 0.59.0 (EB-46): at the runner's catch-up, the sustained spells whose caster's turn this round is already over (it comes before the creature up
+    now in the order) with no Sustain in it: ended as endUnsustained ends them at that turn's end, which this page missed. The rest (down, two rounds)
+    is endUnsustained's own first loop. */
+async function endMissed(combat) {
+  const order = combat.turns ?? [], now = combat.turn ?? 0;
+  for (const [tid, list] of Object.entries(turns(combat).sustain ?? {})) {
+    const at = order.findIndex(c => c.tokenId === tid); if (at < 0 || at >= now) continue;
+    const prev = { combatantId: order[at].id, round: combat.round };
+    if (Object.values(list ?? {}).some(su => su && su.round < combat.round && su.sustainedRound !== combat.round)) await endUnsustained(combat, prev);
+  }
+  await endUnsustained(combat, null);
+}
 async function endUnsustained(combat, prev) {
   /* review 4: a caster that is down, dead or gone, or skipped for a whole round, never ends a turn of its own: its spells end here */
   for (const [tid, list] of Object.entries(turns(combat).sustain ?? {})) {
@@ -486,6 +505,7 @@ async function endUnsustained(combat, prev) {
     const t = sceneOf(combat)?.tokens.get(tid), cb = t ? combat.combatants.find(c => c.tokenId === t.id) : null, down = !t?.actor || isDeadNow(t.actor) || !cb || !!cb.isDefeated;
     for (const [key, su] of Object.entries(list ?? {})) {
       if (!su || !(down || combat.round - Math.max(su.round ?? 0, su.sustainedRound ?? 0) >= 2)) continue;
+      if (!claimEnd(combat, tid, key, su)) continue;   /* 0.59.0 (EB-46): two turn changes close together: one "ends" card */
       await dropSustainAreas(combat, su).catch(e => console.warn(`${ID} | sustain`, e));
       await saveTurns(combat, { [`sustain.${tid}.${key}`]: gone() });
       if (t) await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: t }), content: `<p>${esc(`${su.name} ends: ${t.name} can't Sustain it.`)}</p>` });
@@ -495,6 +515,7 @@ async function endUnsustained(combat, prev) {
   const tok = combat.combatants.get(prev.combatantId)?.token; if (!tok) return;
   for (const [key, su] of Object.entries(sustainOf(combat, tok))) {
     if (!su || su.round >= prev.round || su.sustainedRound === prev.round) continue;
+    if (!claimEnd(combat, tok.id, key, su)) continue;   /* 0.59.0 (EB-46) */
     await dropSustainAreas(combat, su).catch(e => console.warn(`${ID} | sustain`, e));
     await saveTurns(combat, { [`sustain.${tok.id}.${key}`]: gone() });
     await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p>${esc(`${su.name} ends: ${tok.name} didn't Sustain it this turn.`)}</p>` });
@@ -617,14 +638,15 @@ const knownAllies = (scene, tok) => alliesOf(scene, tok).filter(a => !a.hidden |
     movement as the token's history until the turn changes. The thinker can't see the history, so the packet says it. */
 function nextDiagonalFt(tok, scene) { const px = scene.grid.size, d = scene.dimensions; return diagonalsIn((tok.movementHistory ?? []).map(w => [Math.round((w.x - d.sceneX) / px), Math.round((w.y - d.sceneY) / px)])) % 2 ? 10 : 5; }
 /** A monster's packet as things stand, plus the labels it needs. Writes nothing. turn: what this turn already used ({ spent, attacks, done, note }), on a re-plan. */
-async function buildPacket(combat, tok, turn = {}) {
+async function buildPacket(combat, tok, turn = {}, opts = {}) {
   /* notebook writes give out labels too: let the ones on their way land first, and hold new ones back until this packet's labels are saved by its
      caller (review 2: two creatures could be given the same label) */
   /* 0.54.0 (EB-8): held until the caller's save (`withPackets` lets it go when its work ends), not by a timer; a long backstop only */
-  await bookQueue; const release = holdPacket();
-  try { return { release, ...(await packetBody(combat, tok, turn)) }; } catch (e) { release(); throw e; }   /* review 6: a throw lets it go at once */
+  /* 0.59.0 (EB-49): a dry run (the `perceived` API) holds back no labels and draws no ground picture: it only reads */
+  await bookQueue; const release = opts.dry ? () => {} : holdPacket();
+  try { return { release, ...(await packetBody(combat, tok, turn, opts)) }; } catch (e) { release(); throw e; }   /* review 6: a throw lets it go at once */
 }
-async function packetBody(combat, tok, turn) {
+async function packetBody(combat, tok, turn, opts = {}) {
   const scene = sceneOf(combat), t = turns(combat), memory = t.memory?.[tok.id] ?? {}, others = sense(combat, tok, memory), allies = knownAllies(scene, tok);   /* a GM-hidden or escaped ally isn't there for the thinker; a burrowed one is (it knows where its own are) */
   const known = others.filter(o => canTarget(o.state) || (o.state === "undetected" && memory[o.id])), labels = { ...(t.labels ?? {}) };
   let gearPeople = null;   /* 0.55.0 (EBS-15): the party's names, read once when a creature's gear is shown. Gear, conditions and how hurt it looks go only for
@@ -649,7 +671,7 @@ async function packetBody(combat, tok, turn) {
   if (burrows) {
     /* a glider needs no soil judged (rock is no bar to it), but it needs to know which of the map's own walls are stone (0.17.0) */
     const below = isBelow(tok), judge = !glides && !read && !groundJudged(scene), judgeWalls = glides && plainWalls(scene).length > 0 && !wallsJudged(scene);
-    const shown = (judge || judgeWalls) && isRunner() ? await showGroundPicture(scene).catch(e => { console.warn(`${ID} | ground picture`, e); return false; }) : false;
+    const shown = (judge || judgeWalls) && isRunner() && !opts.dry ? await showGroundPicture(scene).catch(e => { console.warn(`${ID} | ground picture`, e); return false; }) : false;
     const picture = { size: mapSquares(scene), picture: shown ? `a picture of the whole map with numbered squares is on the runner's page, element #${GROUND_EL}` : "no picture could be drawn: judge from the ground map, or answer \"none\"" };   /* 0.55.0 (EBS-5): the scene's name is campaign text, so it isn't sent */
     you.burrow = { below, soilHere: footprintAt(square, sizeOf(tok)).every(([i, j]) => soil(i, j)),
       ground: glides ? "it glides through rock and earth alike (\"r\" on the ground map is no bar to it); only deep water, trees, doors and walls that aren't stone stop it, and it comes up only onto open floor"
@@ -751,7 +773,7 @@ export async function perceived(tokenId, combat = game.combat) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const tok = sceneOf(combat)?.tokens.get(tokenId); if (!tok) throw new Error("That token isn't in this fight's scene.");
   if (!onFightScene(combat) || !tok.object) throw new Error("This page doesn't have the fight's map open, so it can't tell.");
-  const p = await buildPacket(combat, tok); p.release(); return p.packet;   /* writes nothing: no hold to keep (0.54.0, EB-8) */
+  const p = await buildPacket(combat, tok, {}, { dry: true }); p.release(); return p.packet;   /* writes nothing: no hold, no picture (0.54.0, EB-8; 0.59.0, EB-49) */
 }
 
 /* ---------- a turn starts ---------- */
@@ -819,6 +841,7 @@ async function onTurnChange(combat) {
     const failed = await withPackets(async () => {
       if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
       let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { console.error(`${ID} | packet`, e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
+      if (fightGone() || !isRunner()) return true;   /* 0.59.0 (u-210, seen live): a fight deleted while the packet was built: no request write to a gone fight; nor from a page that stopped being the runner meanwhile (review) */
       await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built) });
       return false; });
     if (failed) return;
@@ -1008,19 +1031,36 @@ export function onTokenFlag(tok, change) {
 }
 /** The runner has just loaded: pick up whatever happened while it was away. A turn left "running" stopped when the page went, so it waits for Do it,
     which carries on from the record and never repeats a step. */
-export async function onRunnerReady() {
+/** 0.59.0 (EB-29): the `runner` setting changed mid-session (the second pass's safe design). A page that is no longer the runner starts nothing new
+    (every handler asks `isRunner()` each time) and a run under way there stops before its next step (`runTurn`). The page that is now the runner
+    waits until no fight has a request "running" (the old page's step finishing), at most HANDOVER_MS, then catches up as it does on load
+    (`onRunnerReady`): open turns are asked for, Auto picks up, a run still marked "running" is stopped with its note. */
+const HANDOVER_MS = 120000; let handingOver = null;
+export function onRunnerChanged() {
+  if (!isRunner() || handingOver) return;
+  /* review: this page saw no turn moves while it wasn't the runner (`onCombatUpdate` returns there), so what it last saw is out of date */
+  for (const c of game.combats.filter(c => c.started)) lastTurn.set(c.id, { cid: c.combatant?.id ?? null, round: c.round });
+  /* review: only this turn's run and this round's reactions; an old record left "running" by a page that went never clears */
+  const runningSomewhere = () => game.combats.some(c => c.started && (currentRequest(c)?.state === "running" || Object.values(turns(c).requests ?? {}).some(r => r?.reaction && r.round === c.round && r.state === "running")));
+  handingOver = (async () => { for (let t = 0; t < HANDOVER_MS && runningSomewhere(); t += 500) await sleep(500); if (isRunner()) await onRunnerReady({ handover: true }); })()
+    .catch(e => console.error(`${ID} | runner`, e)).finally(() => { handingOver = null; });
+}
+export async function onRunnerReady(opts = {}) {
   if (!isRunner()) return;
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
-  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat); } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
+  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
 }
-async function catchUp(combat) {
+async function catchUp(combat, opts = {}) {
   /* 0.57.0 (EB-29): a fight begun before the module was on, or whose start this page missed, gets its route here */
   await fixRoute(combat).catch(e => console.warn(`${ID} | route`, e));
+  await endMissed(combat).catch(e => console.warn(`${ID} | sustain`, e));   /* 0.59.0 (EB-46): a caster's turn that ended while this page was away */
   {
     const r = currentRequest(combat);
-    if (r?.state === "running" && !running.has(r.id)) await save(combat, r.id, { state: "stopped", go: false, note: `${game.user.name}'s page reloaded during this turn. Check the chat and HP, then Do it carries on from where it stopped.` });
+    if (r?.state === "running" && !running.has(r.id)) await save(combat, r.id, { state: "stopped", go: false, note: opts.handover   /* review: a runner change, not a reload: the old page may still be on its step */
+      ? `The account that runs monster turns changed to ${game.user.name} while this turn was still running on the old one. Check the chat and HP before Do it: the step it was on may still finish there.`
+      : `${game.user.name}'s page reloaded during this turn. Check the chat and HP, then Do it carries on from where it stopped.` });
     /* a reload after the extension was recorded and before the new ask (0.33.1, review): the squares are already moved, so it only asks again */
     if (r?.state === "extending" && !r.extending && r.extended && !running.has(r.id)) { const tok = sceneOf(combat)?.tokens.get(r.tokenId);
       if (tok && await ensureScene(combat)) await replan(combat, { ...r, id: r.id }, r.pos ?? r.steps?.length ?? 0, [{ who: "me", what: "extended", side: r.extended }], tok, { counted: false }).catch(e => console.error(`${ID} | extend`, e)); }
@@ -1395,6 +1435,7 @@ export async function submitPlan(combat, requestId, plan, meta = {}) {
   if ((r.pos ?? 0) > 0) throw new Error("That turn is under way: its first steps are done, so a new plan can't replace them.");   /* between Next steps */
   const who = cleanMeta(meta); if (stale(brainNow(routeOfMeta(meta)), who.generation)) return { state: r.state, ignored: true, reason: SUPERSEDED };
   const off = offRoute(combat, r, meta); if (off) return { state: r.state, ignored: true, reason: off };
+  if (isRunner() && (running.has(requestId) || judging.has(requestId))) throw new Error("That turn's plan is already being checked or run, so a new plan can't replace it.");   /* 0.59.0 (EB-45): between reading the steps and writing "running"; after the superseded and off-route answers (review) */
   if (JSON.stringify(plan ?? null).length > PLAN_BYTES) return { state: r.state, reason: "That plan is far too long to be a plan." };
   if (turnMovedOn(combat, r) && (r.reaction || !steppedBack.has(combat.id))) return { state: "gone", reason: "That turn has moved on." };   /* 0.53.0 (EB-34): a plan for a turn that is over is never saved */
   await save(combat, requestId, { plan: whole(plan), state: "submitted", verdict: null, changeVerdict: null, by: whole({ ...who, at: Date.now() }) });   /* `at` tells one plan's usage from another's (0.31.0) */   /* a new plan: an old change's refusal is about the old one */
@@ -1532,7 +1573,7 @@ async function checkStalls() {
     const r = currentRequest(combat);
     if (!r) { endLeftOver(combat); continue; }
     if (!Number.isFinite(r.since)) { await saveTurns(combat, { [`requests.${r.id}.since`]: clock() }); continue; }   /* a request from before 0.9.0 */
-    const tok = sceneOf(combat)?.tokens.get(r.tokenId), s = stallOf(r, { now: clock(), auto: !!tok?.getFlag(ID, "auto"), machineMs: Math.max(60000, autoPause() * 1000 + 30000) });   /* a long Auto pause isn't a stall */
+    const tok = sceneOf(combat)?.tokens.get(r.tokenId), s = stallOf(r, { now: clock(), auto: !!tok?.getFlag(ID, "auto"), machineMs: Math.max(60000, autoPause() * 1000 + 30000, r.thinker?.who === "api" ? HOLD_MS : 0) });   /* a long Auto pause isn't a stall; 0.59.0 (EB-45): nor an API answer within its own hold time (three tries take up to about 3.5 minutes) */
     if (!s || r.stall?.since === s.since) continue;
     await saveTurns(combat, { [`requests.${r.id}.stall`]: whole(s), ...eventChange("stall", r.id, r.tries ?? 0, { since: s.since }) });
   }
@@ -1772,8 +1813,12 @@ export function fightState(combat = game.combat) {
    (a Reactive Strike set off by a party member's spell reaction) used to empty the one box under the turn, so the turn's `waitFor` threw and its
    damage was rolled but never applied. Each run opens its own box and closes only that one; a card goes to the newest open box of its speaker. */
 const boxes = cardBoxes(), openBox = boxes.open, closeBox = boxes.close, boxFor = boxes.of;
-/* every card a monster turn makes is the Runner's: stamped for Angel's Conditions Manager, which then leaves it alone (its card-ownership
-   contract, 0.47.3), so a buff the Runner puts on isn't put on a second time */
+/* a card a monster turn makes while a stage has its box open (Strikes, spells, abilities, areas, saves: the stages that wait for their cards) is the
+   Runner's: stamped for Angel's Conditions Manager, which then leaves it alone (its card-ownership contract, 0.47.3), so a buff the Runner puts on
+   isn't put on a second time. The other stages' cards are NOT stamped (0.59.0, EB-48, the comment corrected): the Swim and Climb checks, Stand and
+   Drop Prone, Take Cover, Draw and Release (and their flat checks), the door line and the waking Perception roll. No harm today, as the Conditions
+   Manager has no handler for them; opening a box round them would also make `boxes.last()` name the monster as the source of any damage card this
+   page posts meanwhile, so a new handler there means stamping those stages deliberately. */
 const CONDITIONS_MANAGER = "angel-conditions-manager";
 /** Angel's Conditions Manager's API when it is on, with the hand-overs (0.11.0): null otherwise. */
 function cmApi() { const m = game.modules.get(CONDITIONS_MANAGER); return m?.active && typeof m.api?.handOvers === "function" ? m.api : null; }
@@ -3516,6 +3561,9 @@ async function runTurn(combat, requestId) {
     const now = { ...request(combat, requestId), id: requestId };   /* a stored request doesn't carry its own id; replan needs it */
     let step = r.steps[i];
     if (now.state === "manual") return;
+    /* 0.59.0 (EB-29): the runner setting changed during the run: this page stops before the next step, and the new runner (which waits for that) picks
+       the turn up; never two pages on one turn */
+    if (!isRunner()) return save(combat, requestId, { state: "stopped", go: false, pos: i, note: joinNote(combat, requestId, `The account that runs monster turns changed to ${runnerName()} before step ${i + 1}: press Do it to carry on from there.`) });
     if (tokGone()) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, i > (r.pos ?? 0) ? `${tok.name}'s token was removed before step ${i + 1}, so the rest wasn't done.` : TOKEN_GONE) });   /* 0.54.0 (EB-3) */
     if ((now.tookAt ?? null) !== took) return save(combat, requestId, { state: "manual" });   /* Play it myself pressed since this run read the turn */
     if (now.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
@@ -3699,6 +3747,7 @@ async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   return withPackets(async () => {
   let built; try { built = await buildPacket(combat, tok, { spent, attacks, done, note: `Asked again mid-turn: ${why}`, began: r.began ?? null }); }
   catch (e) { console.error(`${ID} | packet`, e); return save(combat, r.id, { state: "stopped", note: `Something changed (${why}) and I couldn't work out what ${tok.name} perceives now (${e.message}). Play the rest yourself.` }); }
+  if (!game.combats.has(combat.id)) return;   /* 0.59.0 (u-210): the fight was deleted while the packet was built */
   if (request(combat, r.id)?.state === "manual") return;   /* Play it myself pressed while the packet was built (0.33.1, review): no new ask */
   const id = foundry.utils.randomID(8);
   await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.replanned`]: id,
@@ -5349,7 +5398,7 @@ async function offerReaction(combat, m, by, trig, from = null) {
   const pick = reactionStrike(m.melee.list, dist); if (!pick) return null;
   const state = m.state ?? "observed";
   const id = foundry.utils.randomID(8), auto = !!trig.sure && !!m.t.getFlag(ID, "run") && !!m.t.getFlag(ID, "auto");
-  const step = { do: "strike", item: pick.id, itemName: pick.name, target: "T", targetName: by.name, variant: 0, flat: flatDC(state) };   /* variant 0: a reaction takes no multiple attack penalty */
+  const step = { do: "strike", item: pick.id, itemName: pick.name, target: "T", targetName: by.name, variant: ownTurnAttacks(combat, m.t), flat: flatDC(state) };   /* a reaction takes the multiple attack penalty only on its own turn (0.59.0, EB-47) */
   reactionIds.add(id);
   await saveTurns(combat, { [`requests.${id}`]: { state: "ready", reaction: whole({ by: by.id, gate: trig.gate, sure: !!trig.sure, kind: trig.kind ?? "", why: trig.why ?? null, strike: pick.name, auto }), combatantId: m.c.id, tokenId: m.t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: { T: by.id }, steps: [step], pos: 0, tries: 0, note: null } });
   if (auto) autoReaction(combat, id, by);
@@ -5684,6 +5733,16 @@ export function onFallen(actor, change) {
     fellSeen.add(key); if (fellSeen.size > 500) fellSeen.clear();
     offerFalling(combat, c, t, f).catch(e => console.error(`${ID} | falling strike`, e)); }
 }
+/** The multiple attack penalty's step for a reaction Strike by tok now (0.59.0, EB-47): 0 off its own turn (Player Core: the penalty applies only
+    during your turn); on its own turn, the attacks its running plan has made so far (steps before the one it is on), at most 2. A turn the GM plays is
+    not counted (the module doesn't see her attacks): 0. */
+function ownTurnAttacks(combat, tok) {
+  if (!tok || combat.combatant?.tokenId !== tok.id) return 0;
+  /* review: also once its plan is done while it is still its turn; and the step it is on once begun (a foe falls during the Strike that dropped it) */
+  const r = currentRequest(combat) ?? finishedOf(turns(combat).requests, combat.round, combat.combatant?.id); if (!r || r.reaction || r.tokenId !== tok.id || !Array.isArray(r.steps)) return 0;
+  const pos = r.pos ?? 0, upto = r.state === "done" ? r.steps.length : pos + (r.state === "running" && Object.keys(r.log?.[pos] ?? {}).length ? 1 : 0);
+  return Math.max(0, Math.min(2, (r.attacks ?? 0) + spentBy(r.steps.slice(0, upto)).attacks));
+}
 async function offerFalling(combat, c, t, f) {
   const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;
   const note = async words => { const id = foundry.utils.randomID(8); await saveTurns(combat, { [`fell.${t.id}`]: whole({ round: combat.round, name: f.name, none: words }), [`requests.${id}`]: { state: "done", reaction: whole({ by: null, gate: "falling", sure: false, kind: "fell", falling: f.name, strike: null }), combatantId: c.id, tokenId: t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: {}, steps: [], pos: 0, tries: 0, note: words } }); };
@@ -5704,7 +5763,9 @@ async function offerFalling(combat, c, t, f) {
   if (!cands.length) return note(`${t.name} fell to 0 HP with ${f.name}, but no enemy ${pro("{they} {perceives|perceive}", P(t, combat))} is in reach of a Strike.`);
   cands.sort((x, y) => (y.now - x.now) || (x.dist - y.dist));
   const best = cands[0], id = foundry.utils.randomID(8), auto = !!f.sure && !!t.getFlag(ID, "run") && !!t.getFlag(ID, "auto");
-  const step = { do: "strike", item: best.pick.id, itemName: best.pick.name, target: "T", targetName: best.o.name, variant: 0, flat: flatDC(best.state) };   /* a reaction takes no multiple attack penalty */
+  /* 0.59.0 (EB-47): the multiple attack penalty applies only during your own turn (Player Core): a reaction on someone else's turn takes none, but a
+     monster that falls on its own turn after attacking strikes at that turn's penalty */
+  const step = { do: "strike", item: best.pick.id, itemName: best.pick.name, target: "T", targetName: best.o.name, variant: ownTurnAttacks(combat, t), flat: flatDC(best.state) };
   reactionIds.add(id);
   await saveTurns(combat, { [`fell.${t.id}`]: whole({ round: combat.round, name: f.name, request: id }), [`requests.${id}`]: { state: "ready", reaction: whole({ by: best.o.id, gate: "falling", sure: !!f.sure, kind: "fell", why: f.why ?? null, strike: best.pick.name, auto, falling: f.name, rider: f.rider ?? null }), combatantId: c.id, tokenId: t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: { T: best.o.id }, steps: [step], pos: 0, tries: 0, note: null } });
   if (auto) autoReaction(combat, id, best.o);
@@ -6304,7 +6365,12 @@ export async function backInFight(combat, tokenId) {
   /* the combatant first (review 7): cut off after it, the monster reads as yielded with its buttons, never as nothing at all */
   const [c] = await combat.createEmbeddedDocuments("Combatant", [{ tokenId: tok.id, actorId: tok.actorId, sceneId: sceneOf(combat).id }]);
   await tok.update({ [`flags.${ID}.prisoner`]: gone(), [`flags.${ID}.yieldOver`]: { round: combat.round, how: "back", combat: combat.id } });
+  /* 0.59.0 (EB-48): rolled from any GM's page, where the runner's turn guard (`keepTurn`) doesn't run: the creature whose turn it is keeps it, put
+     back as core's own initiative roll does (no turn events), the way `saveTurn` saves it */
+  const upNow = combat.started ? combat.combatant?.id ?? null : null, round0 = combat.round;
   if (c) await combat.rollInitiative([c.id], { skipDialog: true });
+  /* always written: core keeps the turn in each page's copy only (`combatTurn`) and the server may still hold the old index (foundry-traps, section 8) */
+  if (upNow && game.combats.has(combat.id) && combat.round === round0) { const at = combat.turns.findIndex(x => x.id === upNow); if (at >= 0) await combat.update({ turn: at }, { diff: false, turnEvents: false, [ID]: { keptTurn: true } }); }
   await saveTurns(combat, speechLog(combat, { k: "back", tok: tok.id }));
   return { name: tok.name, initiative: c?.initiative ?? null };
 }

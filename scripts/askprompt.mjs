@@ -90,4 +90,4 @@ export function cleanAskAnswer(a) {
 export function waitWords(seconds) {
   return seconds < ASK_WAIT_S ? null : `Angel hasn't answered in ${Math.round(seconds / 60 * 10) / 10} minutes. Answers need the bridge's API worker (version 0.4.4 or later) with its API key, running and not stopped; this ask stays open for ${Math.round(ASK_TTL_S / 60)} minutes in all.`;
 }
-export const costWords = cost => !Number.isFinite(cost) ? "" : cost < 0.01 ? "under 1¢" : `${Math.round(cost * 100)}¢`;
+export const costWords = cost => !Number.isFinite(cost) ? "" : cost < 0.01 ? "under 1¢" : Math.round(cost * 100) >= 100 ? `$${(Math.round(cost * 100) / 100).toFixed(2)}` : `${Math.round(cost * 100)}¢`;   /* 0.59.0 (EB-51): a dollar and up in dollars */

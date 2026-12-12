@@ -65,6 +65,8 @@ The "Encounters" control group uses no Ctrl or Shift click variants; both are ta
 - **0.51.0 in main.mjs:** the world setting "Clear stale hiding at each turn" (`honestHiding`, Boolean, default on; Rhea, 2026-12-04, 11:09 PM Eastern, "Yes, on by default"): with Visioner's automatic visibility on, the runner clears everyone's stale hiding at every turn change (stealth.md).
 - **0.55.0 (EBS-17):** the History window opens for a GM only, from the hook and the API alike.
 
+- **0.59.0:** `module.json` names the versions it was last checked on (core 14.371, PF2e 8.7.2); the `runner` setting has an `onChange` (the handover, turn-loop.md).
+
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 - (mod-1) {live} The module's main flows that use this feature still work (no checklist was written for it before 0.10.0; add real items as it changes)

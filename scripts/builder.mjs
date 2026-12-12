@@ -140,6 +140,9 @@ async function listedTreasure(brief, carriers) {
     whole map; { n, by, why }, that room (by "angel" or "gm"). */
 export async function prepare(scene, rawBrief, { seed = null, except = null, room } = {}) {
   gmOnly();
+  /* 0.59.0 (EB-52): Foundry 14's levels: the map reader sees every level's walls, regions and tokens as one floor, and placed tokens get no level, so a
+     scene with more than one level is refused in words until the builder reads one level at a time */
+  if ((scene?.levels?.size ?? 0) > 1) throw new Error(`This scene has ${scene.levels.size} levels, and the builder reads one floor only: build on a scene with one level.`);
   /* placing replaces this map's build, so what it placed isn't in the way and its treasure doesn't count against the new one */
   const old = scene.getFlag(ID, "build"); except ??= new Set(old ? scene.tokens.filter(t => t.getFlag(ID, "built") === old.id).map(t => t.id) : []);
   const brief = cleanBrief(rawBrief); if (!brief.creatures.length) throw new Error("The brief has no creatures.");
@@ -198,8 +201,14 @@ async function importCreature(uuid, adjust, buildId, folder) {
   return a;
 }
 /** Make it real. Removes this map's earlier build first. Returns a report. */
+/* 0.59.0 (EB-52): one build per map at a time on this page: a second place() while one runs would leave documents Clear can never find */
+const building = new Set();
 export async function place(prep) {
   gmOnly();
+  const id = prep?.scene?.id; if (building.has(id)) throw new Error("This map is already being built: wait for that build to finish, then build again.");
+  building.add(id); try { return await placeNow(prep); } finally { building.delete(id); }
+}
+async function placeNow(prep) {
   const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
   if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
   await canvasSettled(scene); await clear(scene, { quiet: true }); await clearPreview(scene);
@@ -231,8 +240,9 @@ export async function place(prep) {
   /* hidden at the start (B-7, 0.33.2): its initiative is rolled on Stealth, and the fight's start hides it in Visioner by that roll (fight.mjs hiddenAtStart) */
   for (const t of made) if (plan.placed.find(p => p.key === t.getFlag(ID, "key"))?.state === "hidden") { await t.setFlag(ID, "startHidden", true); await t.actor.update({ "system.initiative.statistic": "stealth" }); }
   /* treasure on who carries it, or in a cache */
-  const lootText = []; let cache = null;
-  if (treasure.lines.some(l => l.to === "cache")) { const at = cacheSquare(prep, planTaken(prep)) ?? [0, 0], folder = actorFolder;
+  const lootText = []; let cache = null, cacheLost = false;
+  if (treasure.lines.some(l => l.to === "cache")) { const found = cacheSquare(prep, planTaken(prep)), at = found ?? [0, 0], folder = actorFolder;
+    if (!found) cacheLost = true;   /* 0.59.0 (EB-52): said in the warnings, never silent */
     const loot = await Actor.create({ name: "Cache", type: "loot", folder: folder.id, flags: flag });
     const t = (await loot.getTokenDocument({ x: ox + at[0] * px, y: oy + at[1] * px })).toObject(); Object.assign(t, { x: ox + at[0] * px, y: oy + at[1] * px, hidden: true, actorLink: true }); foundry.utils.setProperty(t, `flags.${ID}`, { built: buildId, cache: true });
     [cache] = await scene.createEmbeddedDocuments("Token", [t]); }
@@ -249,6 +259,7 @@ export async function place(prep) {
     pages: journalPages(brief, { threat, setup, treasure: lootText, treasureNote: treasure.note }).map((p, i) => ({ name: p.name, type: "text", sort: (i + 1) * 100000, text: { content: p.content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } })) });
   /* map notes only where the brief asks; a clue players may find needs OBSERVER on its own page (DEVELOPING.md) */
   const noteData = [], warnings = [];
+  if (cacheLost) warnings.push("No free square was found for the cache, so it was put in the map's top-left corner: move it where it belongs.");
   for (const n of brief.notes) { const a = n.at ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? a?.at; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
     const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: `<p>${esc(n.text)}</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
     noteData.push({ x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }

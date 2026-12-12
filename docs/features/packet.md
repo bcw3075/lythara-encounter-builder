@@ -102,6 +102,8 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 - **Since 0.54.0 (EB-8):** a packet's hold on new labels (`holdPacket`) is let go by `withPackets` once its caller's save is done (`releasePackets` in its `finally`), not by a 4-second timer; a minute's timer is only a backstop. The read-only `api` packet lets its own hold go at once.
 - **0.55.0 (EB-39, EB-40, EBS-15, EBS-5):** tremorsense never finds a creature in the air and doesn't work for a perceiver in the air (`perceiveOne`: `aloft`, `selfAloft`); Visioner's stored state isn't taken on a scene with token vision off; a creature's gear, conditions and how hurt it looks go only when sight reaches it (`looks`: sight, or Visioner's state), so one found by a precise sense that isn't sight gives its place only; a held or worn item whose name holds a party member's name goes as its base item (or its type) (`gearOf`). The burrow picture has no scene name. A refused check's verdict and reason carry fixed words, never an account's name or an error's text (EBS-19; the detail goes to the console).
 
+- **`perceived` is a dry run (0.59.0, EB-49):** the API call holds back no labels and draws no ground picture; it only reads. **The health word with temporary HP (EB-49, not a fault):** PF2e HUD 2.57.1's own words count HP plus temporary HP against the maximum (`calculateActorHealth`'s `total`), so the module's word does too and matches what the table sees.
+
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 **What a monster perceives:**:

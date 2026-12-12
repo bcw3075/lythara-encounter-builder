@@ -26,6 +26,8 @@ Ask Angel inside Foundry (F-7): a chat box in the Build window, answered by the 
 - **Since 0.54.0 (EB-13):** a brief in Angel's answer that can't be read is written as the answer's error ("The brief couldn't be read ..."), so the box says why instead of waiting out its 10 minutes.
 - **0.55.0 (EB-41, EBS-14):** an ask carries its world launch (`launch`, `launchId()` = `game.world.lastPlayed`, as the thinker's light keeps it), and `askLive` (pure, `askprompt.mjs`) reads an ask from another launch, or one with no launch (written before 0.55.0), as lapsed: after a relaunch the Build window no longer shows Angel thinking on a dead ask and no worker is handed it again. An answer's brief has every `by` taken out before it is stamped (`withoutBy`, `minds.mjs`), so a line in Angel's answer that says it is the GM's is Angel's and never replaces Rhea's.
 
+- **0.59.0 (EB-51):** an ask's cost of 99.5¢ or more shows in dollars, never "100¢".
+
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 - (ak-1) {unit} `node tools/test/unit.mjs`: journal HTML as plain text; a long note cut.

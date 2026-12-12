@@ -26,7 +26,7 @@ const JOB = /^[rk]\d{1,3}$/;
 export function cleanOrder(raw, { gm = false } = {}) {
   const bad = reason => ({ ok: false, reason }); if (!raw || typeof raw !== "object") return bad("An order is an object.");
   if (!ORDER_PARTS.includes(raw.part)) return bad(`an order needs "part": "objective" (what the whole band goes for), "job" (what one kind of its members does) or "fallBack" (the call to fall back) or "yield" (the call to give themselves up).`);
-  const out = { part: raw.part }, say = cutWords(str(raw.say), ORDER_CAPS.say); if (say) out.say = say;
+  const out = { part: raw.part }, say = cutWords(str(raw.say).replace(/\b[EM]\d{1,3}\b/g, "that one"), ORDER_CAPS.say); if (say) out.say = say;   /* 0.59.0 (EB-50): a label in the words is said as "that one", as speech.mjs's `spoken` does */
   if (raw.part === "fallBack" || raw.part === "yield") return { ok: true, order: out };
   if (raw.part === "job") { if (typeof raw.job !== "string" || !JOB.test(raw.job)) return bad(`an order that changes a job needs "job": the id of one of the kinds in "orders.give.jobs".`); out.job = raw.job; }
   const target = typeof raw.target === "string" && LABEL.test(raw.target) ? raw.target : null, at = square(raw.at), text = gm ? cutWords(str(raw.text), ORDER_CAPS.text) : "";
