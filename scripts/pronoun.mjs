@@ -28,8 +28,19 @@ export const IT = FORMS.it, THEY = FORMS.they;
 export function otherForms(text) {
   const w = String(text ?? "").split(/[\/,]+/).map(s => s.trim().toLowerCase()).filter(s => /^[\p{L}'’-]{1,20}$/u.test(s)).slice(0, 5);
   if (w.length < 2) return null;
-  const [they, them, their = `${w[1]}s`] = w;
+  const known = pickOf(w.join("/")); if (known) return FORMS[known];   /* 0.56.0 (EB-51): "she/her" is she, not "hers notebook" */
+  const [they, them, their = OWN_POSSESSIVE[`${w[0]}/${w[1]}`] ?? `${w[1]}s`] = w;
   return { they, them, their, theirs: w[3] ?? (/s$/.test(their) ? their : `${their}s`), themself: w[4] ?? `${them}self`, plural: false };
+}
+/** The possessive of a few common pronouns of one's own, when only two words are given (0.56.0, EB-51). */
+const OWN_POSSESSIVE = { "xe/xem": "xyr", "ze/zir": "zir", "ze/hir": "hir", "ey/em": "eir", "fae/faer": "faer", "ve/ver": "vis", "e/em": "eir" };
+const ORDER = ["they", "them", "their", "theirs", "themself"];
+/** Words that are only a pick's own forms in order ("she/her", "he / him / his", "they/them") as that pick, else null (0.56.0, EB-51: such a line
+    was stored as "other" and written "hers notebook", "They keeps"). Pure. */
+export function pickOf(text) {
+  const w = String(text ?? "").split(/[\/,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
+  const f = w.length && w.length <= 5 && ["he", "she", "they", "it"].includes(w[0]) ? FORMS[w[0]] : null;
+  return f && w.every((x, i) => x === f[ORDER[i]]) ? w[0] : null;
 }
 /** A Pronoun line ({ pick, text }, or a pick's id) as the words to write with. Nothing usable reads as "they". */
 export function formsOf(line) {

@@ -89,10 +89,10 @@ export const ESCAPE_MAX = 4;
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 /** What an escaped monster saw of its enemies, as lines for its own "Knows about its enemies". book: its notebook (memory.mjs lines); rung: its
     Mind's place on the ladder (it offers only what its Mind could make of what it saw); nameOf(label): the creature's name for the GM, or null
-    for one the line can't name. Sure lines only, about enemies only (labels E1, E2), each said once, most telling first, at most ESCAPE_MAX.
+    for one the line can't name. Sure lines only, about enemies only (the creatures `nameOf` names, by their side, never by the label's letter), each said once, most telling first, at most ESCAPE_MAX.
     Out: [{ id, text }] in names, with no pronoun (a creature is never "it" by default: the lines are written so they need none). */
 export function escapeLines(book, { rung = 3, nameOf = () => null } = {}) {
-  const groups = new Map(), enemy = l => typeof l === "string" && /^E\d{1,3}$/.test(l);
+  const groups = new Map(), enemy = l => typeof l === "string" && /^[A-Z]\d{1,3}$/.test(l);   /* 0.56.0 (EB-49): any label; `nameOf` names only the party's side, by the token, so a party member first labelled "M" isn't dropped */
   for (const [, l] of Object.entries(book ?? {}).sort((a, b) => a[0] < b[0] ? -1 : 1)) {
     if (!l || typeof l !== "object" || l.x || l.sure === 0) continue;
     const kind = l.k === "hurt" ? (l.s === 3 && !l.p ? "hard" : null) : l.k, who = ["heal", "cast", "block", "reactive", "hard"].includes(kind) ? l.a : l.t;   /* who did it, or whom it was done to */

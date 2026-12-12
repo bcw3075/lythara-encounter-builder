@@ -214,10 +214,10 @@ export function zoneGates(route = [], mover = {}, zones = []) {
 export function rx5Words(slug, gate, who = "A creature", { ally = null, cond = null, higher = false, gm = false, ac = null } = {}) {
   const r = KNOWN[slug]?.name ?? slug;
   if (slug === "everdistant-defense") return gate === "move" ? `${who} is moving through your champion's aura. React with ${r}? (Each square of your aura counts triple; the turn stops for the GM's ruling.)`
-    : `${who} is about to make a ranged attack at ${ally ?? "you"}, in your champion's aura. React with ${r}? (Each square of your aura counts triple for it; the turn stops for the GM's ruling.)`;
-  if (slug === "zephyr-slip") return `${who} enters a space within 5 feet of you. React with ${r}? (Fly 15 feet straight away from ${who === "A creature" ? "it" : who} yourself, then press Done.)`;
+    : `${who} is about to make a ranged attack at ${ally ?? "you"}, in your champion's aura. React with ${r}? (Each square of your aura counts triple for that attack; the turn stops for the GM's ruling.)`;
+  if (slug === "zephyr-slip") return `${who} enters a space within 5 feet of you. React with ${r}? (Fly 15 feet straight away from ${who === "A creature" ? "that creature" : who} yourself, then press Done.)`;
   if (slug === "comforting-presence") return `${ally ?? "Your ally"} becomes ${cond ?? "frightened"}. React with ${r}? (Adjacent allies' frightened and stupefied go down by 1, and yours go up by 1 for each kind lowered.)`;
-  if (slug === "miraculous-intervention") return `${who} begins to use a reaction. React with ${r}? (${higher ? `It is above your level: make an attack roll or spell attack roll against its AC${gm && ac != null ? ` (${ac})` : ""}, then press Done; a hit disrupts it.` : "Its reaction is disrupted."})`;
+  if (slug === "miraculous-intervention") return `${who} begins to use a reaction. React with ${r}? (${higher ? `That creature is above your level: make an attack roll or spell attack roll against that creature's AC${gm && ac != null ? ` (${ac})` : ""}, then press Done; a hit disrupts the reaction.` : "That reaction is disrupted."})`;
   return `${who}. React with ${r}?`;
 }
 /** Comforting Presence (0.39.0): who loses what. allies: [{ id, name, frightened, stupefied }] (each value now); returns { lowered: [{ id, name, conds }],
@@ -805,11 +805,12 @@ export function curseBy(slug, degree) {
 }
 const SAVE_WORD = ["critically fails", "fails", "succeeds", "critically succeeds"];
 /** The line for everyone after a monster's save against one of these (PR-10: every change says why). */
-export function curseWords(slug, who = "A creature", degree = 1, reactor = "Someone") {
+export function curseWords(slug, who = "A creature", degree = 1, reactor = "Someone", forms = IT) {
+  /* 0.56.0 (EB-28): in the monster's own pronoun (forms), "it" only when none is given */
   const c = curseBy(slug, degree), name = KNOWN[slug]?.name ?? slug, save = slug === "anchoring-air" ? "Reflex" : "Will";
-  if (!c) return `${reactor} casts ${name}: ${who} critically succeeds at its ${save} save and is unaffected.`;
-  if (slug === "curse-of-recoil") return `${reactor} casts ${name}: ${who} ${SAVE_WORD[degree]} at its Will save${c.penalty ? `, so its ranged attack takes ${c.penalty} (status)${c.lasting ? ", and so do its ranged attacks until the start of its next turn" : ""}` : ""}; it is off-guard until the start of its next turn.`;
-  return `${reactor} casts ${name}: ${who} ${SAVE_WORD[degree]} at its Reflex save, so ${c.thisAttack ? "this attack takes -2 (circumstance)" : `its attacks take -2 (circumstance) until the end of its turn${c.immobilized ? ", and it is immobilized until the start of its next turn" : ""}`}.`;
+  if (!c) return pro(`${reactor} casts ${name}: ${who} critically succeeds at {their} ${save} save and is unaffected.`, forms);
+  if (slug === "curse-of-recoil") return pro(`${reactor} casts ${name}: ${who} ${SAVE_WORD[degree]} at {their} Will save${c.penalty ? `, so {their} ranged attack takes ${c.penalty} (status)${c.lasting ? ", and so do {their} ranged attacks until the start of {their} next turn" : ""}` : ""}; {they} {is|are} off-guard until the start of {their} next turn.`, forms);
+  return pro(`${reactor} casts ${name}: ${who} ${SAVE_WORD[degree]} at {their} Reflex save, so ${c.thisAttack ? "this attack takes -2 (circumstance)" : `{their} attacks take -2 (circumstance) until the end of {their} turn${c.immobilized ? ", and {they} {is|are} immobilized until the start of {their} next turn" : ""}`}.`, forms);
 }
 /** The flat check a row asks of the attack: Apparition Cloud's DC 5 (concealed), Cloud Dragon's Cloak's DC 11 (hidden). */
 export const flatOf = slug => KNOWN[slug]?.flat ?? 0;

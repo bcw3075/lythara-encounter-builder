@@ -36,7 +36,7 @@ const SHOWY = ["fire", "cold", "electricity", "acid", "sonic", "force", "mental"
 export function spellWords({ traits = [], area = null, attack = false, save = null } = {}) {
   const seen = SHOWY.filter(t => traits.includes(t)).slice(0, 3), shape = area?.type && area?.value ? `in a ${Number(area.value)}-foot ${String(area.type).replace(/[^a-z]/gi, "")}` : null;
   const how = attack ? "aimed at one creature" : save && !shape && !traits.includes("healing") ? "that one creature had to resist" : null;
-  return [seen.length ? seen.join(" and ") : "magic of a kind it couldn't tell", shape ?? how].filter(Boolean).join(", ").slice(0, DEED_MAX);
+  return [seen.length ? seen.join(" and ") : "magic of a kind not known", shape ?? how].filter(Boolean).join(", ").slice(0, DEED_MAX);
 }
 
 /** The lines one event writes, for each witness. `event`:
@@ -119,7 +119,7 @@ export function render(book, { rung = 3, since = 0, forms = IT } = {}) {   /* fo
       case "nothing": return n === 1 ? `{Their} attack did nothing to ${l.t}.` : `{Their} attacks keep doing nothing to ${l.t}.`;
       case "heal": return n === 1 ? `${l.a} healed ${l.t && l.t !== l.a ? l.t : l.t ? "themself" : "{them}"}.` : `${l.a} keeps healing {their} enemies.`;   /* no t: it was the one healed (0.33.1, review) */   /* "M5 healed M5." read badly (0.28.0) */
       case "cast": return `${l.a} cast ${l.n ? `the spell {they} {knows|know} as ${l.n.replace(/-/g, " ")}` : `a spell: ${l.w}`}${n > 1 ? ` (${times(n)})` : ""}.`;
-      case "reactive": return `${l.a} strikes at those who move away from it or lower their guard beside it.`;
+      case "reactive": return `${l.a} strikes at anyone who moves away or lowers their guard within reach.`;
       case "block": return `${l.a} blocks blows with a shield.`;
       case "weak": return `${cap(l.d)} hurt ${l.t} far more than it should.`;
       case "resist": return `${cap(l.d)} did little to ${l.t}.`;

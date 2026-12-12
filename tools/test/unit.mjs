@@ -393,6 +393,8 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("flee not on the ring refused", /outermost ring/.test(checkPlan({ steps: [{ do: "flee", to: [3, 5] }] }, fctx).reason ?? ""));
   check("flee too far refused like a Stride", /more than its Speed/.test(checkPlan({ steps: [{ do: "flee", to: [11, 11] }] }, fctx).reason ?? ""));
   /* 0.50.0: the per-fight switch; and a too-long flee names no farthest square (review 9) */
+  { const hp = checkPlan({ steps: [{ do: "interact", what: "a" }, { do: "interact", what: "b" }, { do: "interact", what: "c" }, { do: "flee", to: [0, 1] }] }, { ...fctx, actions: 4, hasteOnly: true });
+    check("0.56.0 (EB-20): Haste's extra action pays for a flee, a Stride off the map", hp.ok && hp.steps.at(-1).do === "flee", JSON.stringify(hp)); }
   { const nf = checkPlan({ steps: [{ do: "flee", to: [0, 1] }] }, { ...fctx, noFlee: true });
     check("dv-6 a flee is refused when the GM has fleeing off for the fight, and the thinker is told", !nf.ok && /fleeing is off for this fight/.test(nf.reason) && /"you\.noFlee" is true/.test(promptText()) && !/farthest/.test(checkPlan({ steps: [{ do: "flee", to: [11, 11] }] }, fctx).reason ?? ""), nf.reason); }
   { const at0 = { ...fctx, me: { ...fctx.me, square: [0, 1] } }, own = checkPlan({ steps: [{ do: "flee", to: [0, 1] }] }, at0);
@@ -1679,7 +1681,7 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   check("memory: a heal it saw land, by an enemy", out.length === 1 && out[0].line.k === "heal" && out[0].line.a === "E3" && out[0].line.t === "E1");
   out = Mem.witnessLines({ kind: "cast", slug: "breathe-fire", words: "fire, in a 15-foot cone" }, [W("c1", { actorIs: "enemy", actor: { state: "hidden", label: null }, target: {} }), W("c2", { actorIs: "enemy", actor: { state: "observed", label: "E3" }, knows: ["breathe-fire"], target: {} }), W("c3", { actorIs: "enemy", actor: { state: "undetected", label: null }, target: {} })], stamp);
   check("memory: a casting is what it visibly did; heard is someone unseen; its name only for one that has the spell", out.length === 2 && out[0].line.a === Mem.UNSEEN && !out[0].line.n && out[0].line.w === "fire, in a 15-foot cone" && out[1].line.n === "breathe-fire");
-  check("memory: spell words never use the name", Mem.spellWords({ traits: ["fire", "concentrate", "manipulate"], area: { type: "cone", value: 15 } }) === "fire, in a 15-foot cone" && Mem.spellWords({ traits: ["mental"], save: "will" }) === "mental, that one creature had to resist" && /couldn't tell/.test(Mem.spellWords({ traits: ["concentrate"] })) && Mem.spellWords({ traits: ["healing", "vitality"], save: "fortitude" }) === "vitality and healing");
+  check("memory: spell words never use the name", Mem.spellWords({ traits: ["fire", "concentrate", "manipulate"], area: { type: "cone", value: 15 } }) === "fire, in a 15-foot cone" && Mem.spellWords({ traits: ["mental"], save: "will" }) === "mental, that one creature had to resist" && /a kind not known/.test(Mem.spellWords({ traits: ["concentrate"] })) && Mem.spellWords({ traits: ["healing", "vitality"], save: "fortitude" }) === "vitality and healing");
   out = Mem.witnessLines({ kind: "saved", item: "Breathe Fire" }, [att, ally], stamp);
   check("memory: a save against its own magic, for the caster only", out.length === 1 && out[0].line.k === "saved" && out[0].line.t === "E1" && out[0].line.i === "Breathe Fire");
   out = Mem.witnessLines({ kind: "reactive" }, [W("r1", { actorIs: "enemy", actor: { state: "observed", label: "E1" } }), W("r2", { actorIs: "enemy", actor: { state: "hidden", label: null } })], stamp);
@@ -1855,7 +1857,7 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
     check("rx5: Zephyr Slip asks as the mover enters a space within 5 ft (the end square too); Everdistant Defense before it steps into the aura", JSON.stringify(z) === '[{"k":4,"ids":["zs","ed"]}]' && JSON.stringify(R.zoneGates(route, m, [{ id: "ed", pos: [6, 2], span: 1, elev: 0, ft: 15 }])) === '[{"k":3,"ids":["ed"]}]');   /* (6,3) is 15 ft from (5,0) only; (6,2) from (4,0) */
     check("rx5: inside the aura from the start: asked before it moves; a mover that starts within 5 ft is asked at its next square within 5 ft", JSON.stringify(R.zoneGates(route, m, [{ id: "ed", pos: [0, 1], span: 1, elev: 0, ft: 15 }])) === '[{"k":0,"ids":["ed"]}]' && JSON.stringify(R.zoneGates(route, m, [{ id: "zs", pos: [0, 1], span: 1, elev: 0, ft: 5, enter: true }])) === '[{"k":1,"ids":["zs"]}]' && R.zoneGates(route, m, [{ id: "zs", pos: [0, 5], span: 1, elev: 0, ft: 5, enter: true }]).length === 0 && R.zoneGates([[0, 0]], m, [{ id: "x", pos: [0, 1], ft: 5, enter: true }]).length === 0);
     check("rx5: Comforting Presence lowers each adjacent ally's and raises yours by 1 a kind", JSON.stringify(R.comfortPlan([{ id: "a", name: "Ann", frightened: 2, stupefied: 0 }, { id: "b", name: "Bo", frightened: 0, stupefied: 1 }, { id: "c", name: "Cy" }])) === '{"lowered":[{"id":"a","name":"Ann","conds":["frightened"]},{"id":"b","name":"Bo","conds":["stupefied"]}],"up":["frightened","stupefied"]}' && JSON.stringify(R.comfortPlan([])) === '{"lowered":[],"up":[]}');
-    check("rx5: the windows' words", /moving through your champion's aura/.test(R.rx5Words("everdistant-defense", "move", "A creature")) && /ranged attack at Rin, in your champion's aura/.test(R.rx5Words("everdistant-defense", "attack", "The Ogre", { ally: "Rin" })) && /within 5 feet of you.*away from it/.test(R.rx5Words("zephyr-slip", "move", "A creature")) && /Rin becomes stupefied/.test(R.rx5Words("comforting-presence", "cond", "x", { ally: "Rin", cond: "stupefied" })) && /disrupted/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul")) && /AC \(19\)/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul", { higher: true, gm: true, ac: 19 })) && !/19/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul", { higher: true, ac: 19 })));
+    check("rx5: the windows' words", /moving through your champion's aura/.test(R.rx5Words("everdistant-defense", "move", "A creature")) && /ranged attack at Rin, in your champion's aura/.test(R.rx5Words("everdistant-defense", "attack", "The Ogre", { ally: "Rin" })) && /within 5 feet of you.*away from that creature/.test(R.rx5Words("zephyr-slip", "move", "A creature")) && /Rin becomes stupefied/.test(R.rx5Words("comforting-presence", "cond", "x", { ally: "Rin", cond: "stupefied" })) && /disrupted/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul")) && /AC \(19\)/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul", { higher: true, gm: true, ac: 19 })) && !/19/.test(R.rx5Words("miraculous-intervention", "react", "The Ghoul", { higher: true, ac: 19 })));
     check("rx5: the Track list names each character's own, then the three anyone has", R.trackWords([{ name: "Val", reaction: "Shield Wall", slug: "shield-wall" }, { name: "Val", reaction: "Shield Wall", slug: "shield-wall" }, { name: "Val", reaction: "Aid", slug: "aid" }]) === "Yours to play, no moment the module sees: Val's Shield Wall, Grab an Edge, Arrest a Fall, Aid (on the party's own turns)." && R.trackWords([]) === "Yours to play, no moment the module sees: Grab an Edge, Arrest a Fall, Aid (on the party's own turns)." && R.TRACK.includes("brine-dragon-bile") && R.TRACK.length === 30 && R.TRACK.every(k => !R.KNOWN[k]));
     check("rx5: her card names whom a Moment A to C row is for", R.rxWords({ slug: "apparition-cloud", reaction: "Apparition Cloud" }, "Dire Wolf", "Test Hero") === "Dire Wolf attacks Test Hero. React with Apparition Cloud?"); }
   /* 0.38.0 (Rhea, 2026-11-17: "You should be recording the full damage"): the line gives PF2e's figure, past 0 HP, not the HP lost */
@@ -2464,6 +2466,8 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   const locked = buildModel({ cols: 20, rows: 20, walls: W.map(w => w.door ? { ...w, move: true } : w), costs: new Array(400).fill(0), occupied: new Array(400).fill(false), entrySquares: [[2, 18]] }), lr = roomList(locked).find(r => r.size === 196);
   const lay3 = layout(locked, six, { seed: 2, mood: "lair", room: lr.id });
   check("ro-3 a room behind a locked door, which nobody walks into: they still start in it (review 1)", lr.near === null && lay3.placed.length === 6 && lay3.placed.every(p => locked.roomOf[locked.idx(p.i, p.j)] === lr.id) && !lay3.warnings.length, lay3.warnings.join(" | "));
+  { const sq = l => l.placed.map(p => `${p.i},${p.j}`).sort().join(" "), seeds = [1, 2, 3, 5, 8].map(seed => sq(layout(locked, six, { seed, mood: "lair", room: lr.id })));
+    check("0.56.0 (EB-52): behind a locked door the seed still changes the layout (no -Infinity scores, the top row in reading order no more)", new Set(seeds).size > 1, seeds.join(" | ")); }
   const rr = roomRects(m.rooms[right.id].squares, 20), area = rr.reduce((a, [, , w, h]) => a + w * h, 0), cells = new Set(); for (const [i, j, w, h] of rr) for (let a = 0; a < w; a++) for (let b = 0; b < h; b++) cells.add((j + b) * 20 + i + a);
   check("ro-3 the room's outline as few rectangles that cover it exactly", area === right.size && cells.size === right.size && [...cells].every(k => m.roomOf[k] === right.id) && rr.length <= 3, `${rr.length} rectangles`);
   check("ro-5 Angel's answer: a room of the ask with its reason; a code fence read; an unknown room refused", cleanRoomAnswer('{"room": 2, "why": "The goblins sleep in the back room."}', rl).n === 2 && cleanRoomAnswer('```json\n{"room": 1, "why": "x"}\n```', rl).n === 1 && /There is no room 7: the rooms are 1, 2/.test(cleanRoomAnswer({ room: 7, why: "x" }, rl).error ?? "") && /An answer is/.test(cleanRoomAnswer("no json", rl).error ?? "") && cleanRoomAnswer({ room: 2 }, rl).why === "Angel gave no reason.");
@@ -3002,5 +3006,59 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   const f = fs.readFileSync(path.resolve(HERE, "../../scripts/flank.mjs"), "utf8"), bl = fs.readFileSync(path.resolve(HERE, "../../scripts/builder.mjs"), "utf8");
   check("0.54.0 (EB-10, EB-14): the flank helper offers a Step only at 5 ft; entry squares are kept on the map and nothing placed is refused in words",
     /s\?\.ok && \(s\.cost \?\? 5\) <= 5\) return \{ by: "step"/.test(f) && /\.map\(onMap\)/.test(bl) && /if \(!plan\.placed\.length\) throw new Error\("Nothing could be placed/.test(bl) && /if \(!plan\.placed\.length\) warnings\.unshift/.test(bl));
+}
+{
+  /* 0.56.0: the code review's Lows and EB-56 */
+  const Mi = await import("../../scripts/minds.mjs"), Bf = await import("../../scripts/brief.mjs");
+  const oldB = { creatures: [{ uuid: "a", name: "A", count: 2, band: "x" }, { uuid: "b", name: "B", band: "x" }, { uuid: "c", name: "C", band: "y" }],
+    bands: [{ key: "x", name: "X", nameBy: "gm", leader: { row: 0, n: 1, by: "gm" }, nature: { way: { text: "Hers.", by: "gm" }, want: { text: "Angel old.", by: "angel" } },
+      plan: { objective: { text: "Hold the gate.", by: "gm" }, jobs: [{ row: 1, text: "Her job.", by: "gm" }, { row: 0, text: "Angel's old job.", by: "angel" }], fallBack: { to: "off", by: "gm" } } },
+      { key: "y", name: "Y", nameBy: "gm", leader: { row: 2, n: 0, by: "angel" }, nature: {}, plan: { jobs: [] } }] };
+  /* Angel's brief: the rows in another order (C first), band x rewritten, band y left out */
+  const nx = { creatures: [{ uuid: "c", name: "C" }, { uuid: "b", name: "B", band: "x" }, { uuid: "a", name: "A", count: 2, band: "x" }],
+    bands: [{ key: "x", name: "Raiders", leader: { row: 1, n: 0 }, nature: { way: "Angel's way.", want: "Angel new.", toward: "Angel toward." },
+      plan: { objective: "Angel's objective.", jobs: [{ row: 1, text: "Angel's job for B." }, { row: 2, text: "Angel's job for A." }], fallBack: { to: "spot", at: [1, 1] } } }] };
+  const m = Mi.mergeBrief(oldB, Mi.stampBrief(nx, "angel"), { by: "angel" }), c = Bf.cleanBrief(m.brief), bx = c.bands.find(b => b.key === "x"), by = c.bands.find(b => b.key === "y");
+  check("0.56.0 (EB-56): Angel's brief keeps the GM's band leader (moved with its row), name, nature line, objective, job and fall-back",
+    JSON.stringify(bx.leader) === JSON.stringify({ row: 2, n: 1, by: "gm" }) && bx.name === "X" && bx.nature.way.text === "Hers." && bx.plan.objective.text === "Hold the gate."
+    && bx.plan.jobs.some(j => j.row === 1 && j.text === "Her job." && j.by === "gm") && bx.plan.fallBack.to === "off" && bx.plan.fallBack.by === "gm");
+  check("0.56.0 (EB-56): Angel's own band parts give way to her new ones; what she skipped is reported by band",
+    bx.nature.want.text === "Angel new." && bx.nature.toward.text === "Angel toward." && bx.plan.jobs.some(j => j.row === 2 && j.text === "Angel's job for A.") && !bx.plan.jobs.some(j => /old job/.test(j.text))
+    && m.skipped.some(s => s.band === "x" && ["name", "leader", "way", "objective", "job r1", "fallBack"].every(k => s.lines.includes(k))));
+  check("0.56.0 (EB-56): a band the new brief leaves out is kept, its rows and leader moved with them",
+    by && by.leader?.row === 0 && c.creatures[0].band === "y");
+  const g = Mi.mergeBrief(oldB, Mi.stampBrief({ ...nx, bands: [{ key: "x", name: "X", nature: { way: { text: "Dictated.", by: "gm" } } }] }, "angel"), { by: "angel" });
+  check("0.56.0 (EB-56): a band part the brief stamps as the GM's is written as hers; the GM's own brief and force replace as before",
+    Bf.cleanBrief(g.brief).bands.find(b => b.key === "x").nature.way.text === "Dictated."
+    && Mi.mergeBrief(oldB, nx, { by: "gm" }).brief.bands === nx.bands && Mi.mergeBrief(oldB, nx, { by: "angel", force: true }).brief.bands === nx.bands);
+  const Br2 = await import("../../scripts/brain.mjs"), Lk2 = await import("../../scripts/look.mjs"), Rt2 = await import("../../scripts/route.mjs"), Pn = await import("../../scripts/pronoun.mjs"), R2 = await import("../../scripts/react.mjs");
+  check("0.56.0 (EB-45): parseLoose takes the first balanced object: a plan followed by prose with a brace, or by a second object",
+    Br2.parseLoose('{"steps":[{"do":"none"}]} and then {this}')?.steps?.[0]?.do === "none" && Br2.parseLoose('Plan: {"a":1} {"b":2}')?.a === 1 && Br2.parseLoose('x {"s":"a } in a string"} y')?.s === "a } in a string" && Br2.parseLoose("nothing") === undefined);
+  let threw = null; try { Br2.pickEvent([null, { seq: 3 }], 0); Br2.cleanPlan({ steps: [{ do: Object.create(null) }] }); Br2.cleanPlan({ steps: [{ do: "strike", item: Object.create(null) }] }); } catch (e) { threw = e.message; }
+  check("0.56.0 (EB-27): pickEvent skips a null event; cleanPlan refuses, never throws on, an object with no prototype", threw === null && Br2.pickEvent([null, { seq: 3 }], 0)?.seq === 3
+    && Br2.cleanPlan({ steps: [{ do: "strike", item: Object.create(null) }] }).ok === false, threw);
+  check("0.56.0 (EB-45): checkPlan refuses a step kind that is an inherited name, and a context with no actions",
+    checkPlan({ steps: [{ do: "constructor" }] }, { actions: 3 }).ok === false && /how many actions/.test(checkPlan({ steps: [{ do: "strike", item: "x", target: "E1" }] }, {}).reason ?? ""));
+  const nm = Bf.cleanBrief({ creatures: [{ uuid: "a", name: "A" }] }), mis = Bf.cleanBrief({ mood: "ambsuh", creatures: [{ uuid: "a", name: "A" }] });
+  check("0.56.0 (EB-52): with no mood, or a misspelled one, the creatures start as the ambush the brief keeps (hidden), not alert",
+    nm.mood === "ambush" && nm.creatures[0].state === "hidden" && mis.creatures[0].state === "hidden" && Bf.cleanBrief({ mood: "patrol", creatures: [{ uuid: "a", name: "A" }] }).creatures[0].state === "alert");
+  check("0.56.0 (EB-27): a junk party level is no level set; true is no XP; a note far off any map has no square",
+    Bf.cleanBrief({ partyLevel: "junk", partyLevelSet: true }).partyLevelSet === false && Bf.cleanBrief({ partyLevel: 3, partyLevelSet: true }).partyLevelSet === true
+    && Bf.cleanBrief({ claimedXP: true }).claimedXP === null && Bf.cleanBrief({ claimedXP: "40" }).claimedXP === 40
+    && Bf.cleanBrief({ notes: [{ at: [-50, 1e9], anchor: "x" }] }).notes[0].at === null && Bf.cleanBrief({ notes: [{ at: [3, 4] }] }).notes[0].at.join() === "3,4");
+  const she = Pn.formsOf(Mi.cleanLine("pronoun", "she/her")), th = Pn.formsOf(Mi.cleanLine("pronoun", { pick: "other", text: "they / them" }));
+  check("0.56.0 (EB-51): a pronoun line written as a pick's own words is that pick: \"she/her\" writes \"her notebook\", \"they/them\" agrees as plural",
+    Mi.cleanLine("pronoun", "she/her").pick === "she" && Pn.pro("{They} {keeps|keep} {their} notebook.", she) === "She keeps her notebook." && Pn.pro("{They} {keeps|keep} {their} notebook.", th) === "They keep their notebook."
+    && Mi.cleanLine("pronoun", "xe/xem").pick === "other" && Pn.otherForms("xe/xem").their === "xyr" && Pn.pickOf("she/him") === null);
+  check("0.56.0 (EB-51): a dated model id keeps its version, not the date", Rt2.modelName("claude-sonnet-4-20250514") === "Sonnet 4" && Rt2.modelName("claude-opus-5-5") === "Opus 5.5" && Rt2.modelName("claude-opus-4-1-20250805") === "Opus 4.1");
+  const ebook = { a: { k: "block", a: "M3" }, b: { k: "heal", a: "M4" } }, enames = { M3: "Valeros" };
+  check("0.56.0 (EB-49): an escaped monster's line about a party member labelled M is kept (the side comes from nameOf, never the letter)",
+    Lk2.escapeLines(ebook, { rung: 4, nameOf: l => enames[l] ?? null }).some(x => /Valeros/.test(x.text)) && !Lk2.escapeLines(ebook, { rung: 4, nameOf: l => enames[l] ?? null }).some(x => /M4/.test(x.text)));
+  const ht = { labels: {}, requests: { a: { round: 1, combatantId: "cG", tokenId: "tG", turnOf: "cH", state: "done", steps: [], log: {}, labels: {}, reaction: { by: "tH", gate: "falling", kind: "fell", falling: "Spiteful Bite", strike: "Jaws" } } } };
+  const hn = historyOf(ht, { round: 1, turn: 0, current: "cH", order: [{ id: "cH", name: "Hero", npc: false }, { id: "cG", name: "Goblin", npc: true }] }, { tH: "Hero", tG: "Goblin" }, {}).flatMap(r => r.turns.map(x => x.name)).join(" | ");
+  check("0.56.0 (EB-47): the History names a strike as a monster falls by its ability, not \"a Reactive Strike\"", /Spiteful Bite on going down, on Hero's turn \(at Hero\)/.test(hn) && !/Reactive Strike/.test(hn), hn);
+  const thy = { they: "they", them: "them", their: "their", theirs: "theirs", themself: "themself", plural: true };
+  check("0.56.0 (EB-28): Curse of Recoil's line is in the monster's own pronoun; with none it reads \"its\" as before",
+    /The kobold fails at their Will save, so their ranged attack takes -1 \(status\); they are off-guard/.test(R2.curseWords("curse-of-recoil", "The kobold", 1, "Aur", thy)) && /fails at its Will save/.test(R2.curseWords("curse-of-recoil", "Kobold", 1, "Aur")));
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

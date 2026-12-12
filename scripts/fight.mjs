@@ -36,7 +36,10 @@ export function runnerProblem() {
   const u = runner(); if (!u) return `There's no account called ${runnerName()}, so monster turns wait. Change it in the module's settings, or play this turn yourself.`;
   return u.active ? null : `${u.name} is offline, so monster turns wait. They carry on when it's back, or play this turn yourself.`;
 }
-const turns = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });   /* memory can land before the first request */
+const turns = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
+/** Is this combatant the creature of `actor`? By id, never by object (0.56.0, EB-23): an unlinked token's actor is a new object from one hook to
+    the next. A token's own actor by the token's id; a linked actor by its id. */
+const ofActor = actor => x => !!actor && !!x && (x.actor === actor || (actor.isToken ? !!actor.token?.id && x.tokenId === actor.token.id : x.actorId === actor.id && !!x.token?.actorLink));   /* memory can land before the first request */
 export const applySetting = () => game.settings.get(ID, "applyMonsterDamage");
 /* frequent writes: don't make the tracker redraw for each one. Two browsers write here, so only the change goes: a whole copy of the request could
    put back what the other just wrote. */
@@ -759,7 +762,7 @@ const starting = new Set(), turnAt = new Map(); let changedAt = null;
 export function noteChange(doc) {
   if (!isRunner()) return;
   const actor = doc?.documentName === "Actor" ? doc : doc?.documentName === "Combatant" ? doc.actor : doc?.parent?.documentName === "Actor" ? doc.parent : null; if (!actor) return;
-  if (game.combats.some(c => c.started && c.combatants.some(x => x.actor === actor))) changedAt = performance.now();
+  if (game.combats.some(c => c.started && c.combatants.some(ofActor(actor)))) changedAt = performance.now();
 }
 /** Waits for the start of the turn to settle (`settleWait` in turn.mjs) and returns how long that took, in ms, counted from the turn change. A turn
     asked for some other way (a tick during the turn, a reload) has no turn change to count from, so it waits from now. */
@@ -1495,8 +1498,10 @@ const launchNow = () => String(game.world?.lastPlayed ?? "");
 const renewBrain = async (route = "chat") => { const [, a, l] = BRAIN_KEYS[thinkerOf(route)]; await game.settings.set(ID, a, clock()); if (game.settings.get(ID, l) !== launchNow()) await game.settings.set(ID, l, launchNow()); };
 const fights = () => game.combats.filter(c => c.started);
 const eventsOf = combat => Object.values(turns(combat).events ?? {}).map(e => ({ ...e, combatId: combat.id }));
+let lastSeq = 0;
 function eventChange(kind, requestId, tries, extra = {}) {
-  const seq = nextSeq(Math.max(0, ...game.combats.contents.flatMap(c => Object.keys(turns(c).events ?? {}).map(Number))), Date.now());
+  /* 0.56.0 (EB-45): never the same seq twice on this page, though two events are written in one millisecond before the first lands */
+  const seq = lastSeq = Math.max(nextSeq(Math.max(0, ...game.combats.contents.flatMap(c => Object.keys(turns(c).events ?? {}).map(Number))), Date.now()), lastSeq + 1);
   return { [`events.${seq}`]: { seq, kind, requestId, tries, ...extra } };
 }
 /** A turn Auto finished but never ended: its END_MS timer lived on a page that reloaded in between (found in the second measured run, 2026-11-08).
@@ -1801,7 +1806,7 @@ async function watched(work) {
     timer = setTimeout(() => rej(new Error(`This took over ${STEP_MS / 1000} seconds.`)), STEP_MS);
   });
   try { return await Promise.race([work(), stop]); }
-  catch (e) { for (const a of fresh()) await a.close?.().catch?.(() => {}); throw e; }
+  catch (e) { for (const a of fresh()) { try { await a.close?.(); } catch { /* already closing (0.56.0, EB-25) */ } } throw e; }
   finally { clearInterval(poll); clearTimeout(timer); }
 }
 /* Real targets, on the runner's own account: hers are never touched. Workbench's "Please target" and Toolbelt's Target Helper rows both read them. */
@@ -1982,7 +1987,7 @@ async function runStride(combat, id, i, step, tok) {
   const watchReady = !dig && readiedNow(combat).length > 0;
   const goAll = async wps => { if (!watchReady) { add(await go(wps)); return null; }
     for (const w of wps) { add(await go([w]));
-      if (request(combat, id)?.readied) { const r = await waitReadied(combat, id, true); if (r !== "ok") return r; if (stopped()) return "stopped"; } }
+      if (request(combat, id)?.readied?.tokens?.length) { const r = await waitReadied(combat, id, true); if (r !== "ok") return r; if (stopped()) return "stopped"; } }
     return null; };
   for (const g of gates.filter(g => g.k > 0)) {
     const ga = await goAll(waypoints.slice(from, g.k)); if (ga === "manual" || ga === "gone") { await finish({ moved: { to: squareOf(tok, scene), cost: charged?.cost ?? null } }); return ga === "gone" ? "gone" : "next"; } if (ga) { held = true; break; } from = g.k;
@@ -2029,7 +2034,7 @@ async function settleClimbers(combat) {
     landing prone if it started on the ground (Player Core Climb) or took damage (Falling). Afterwards the flag and Off-Guard follow where it ends, and
     the look-before baseline takes in the Off-Guard its own Climb added or removed, so it doesn't re-plan for that. */
 async function runClimb(combat, id, i, step, tok) {
-  const scene = sceneOf(combat), record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
+  const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
   const finish = async (rec, before) => { const seen = request(combat, id).seen, change = { log: { [i]: rec } };
     if (seen?.me && before) change.seen = { me: { conditions: absorbOwn(seen.me.conditions ?? [], before, situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions, ["off-guard"]) } };
     if (rec.moved && rec.moved.elev !== step.height) change.note = joinNote(combat, id, `${tok.name} is ${rec.moved.elev} ft up instead of ${step.height} ft.`);
@@ -2934,8 +2939,8 @@ const waking = new Set();
 export function wakeOnHarm(actor, change) {
   if (!isRunner() || !actor?.isOfType?.("npc") || actor.hasPlayerOwner) return;
   if (foundry.utils.getProperty(change, "system.attributes.hp.value") === undefined || !asleepNow(actor)) return;
-  const combat = game.combats.find(c => c.started && c.combatants.some(x => x.token?.actor === actor)); if (!combat) return;   /* by token: unlinked tokens share their base actor's id (review 13) */
-  const tok = combat.combatants.find(x => x.token?.actor === actor)?.token ?? null;
+  const combat = game.combats.find(c => c.started && c.combatants.some(ofActor(actor))); if (!combat) return;   /* by token: unlinked tokens share their base actor's id (review 13); by id since 0.56.0 (EB-23) */
+  const tok = combat.combatants.find(ofActor(actor))?.token ?? null;
   actor.decreaseCondition("unconscious", { forceRemove: true }).then(() => tok ? saveTurns(combat, { [`woke.${tok.id}`]: combat.round }) : null).catch(e => console.warn(`${ID} | waking`, e));
 }
 /** A card made by a creature the party can't see (B-8, 0.33.2): marked on the page that makes it (`preCreateChatMessage`), and in a player's browser its
@@ -4310,7 +4315,7 @@ async function readyNowRun(combat, tokenId, op, text, from, requestId = null) {
 /** While a readied action is being taken (Now! pressed), the step waits where it is. Returns "ok" once everyone readied pressed Done (or she pressed
     Continue), "manual" (Play it myself) or "gone" (the turn moved on). moved: it waits in the middle of a move. */
 async function waitReadied(combat, id, moved = false) {
-  if (moved && request(combat, id)?.readied && !request(combat, id).readied.moved) await save(combat, id, { "readied.moved": true });
+  if (moved && request(combat, id)?.readied?.tokens?.length && !request(combat, id).readied.moved) await save(combat, id, { "readied.moved": true });   /* 0.56.0 (EB-47): never a half record */
   for (;;) {
     const n = request(combat, id); if (!n?.readied?.tokens?.length) return "ok";
     if (n.state === "manual") return "manual"; if (turnMovedOn(combat, n)) return "gone";
@@ -4327,7 +4332,7 @@ async function readyWindow(combat, id) {
   while (Date.now() < end) {
     await new Promise(r => setTimeout(r, 150)); const n = request(combat, id);
     if (!n || n.state === "manual") return { w: "manual" }; if (turnMovedOn(combat, n)) return { w: "gone" }; if (n.hold) return { w: "held" };
-    if (n.readied) { const w = await waitReadied(combat, id); return w === "ok" ? { w: "ok", took: true } : { w }; }
+    if (n.readied?.tokens?.length) { const w = await waitReadied(combat, id);   /* 0.56.0 (EB-47): a record with no tokens is nobody readied */ return w === "ok" ? { w: "ok", took: true } : { w }; }
   }
   return { w: "ok", took };
 }
@@ -4355,7 +4360,7 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
   if (had?.done) return had;
   if (!had && !list.length) return { done: true, list: [], rolls: [] };
   if (had) {
-    const rx = request(combat, id).react, ans = rx?.key === key ? rx.answers ?? {} : {}, final = (rx?.key === key ? rx.list : []).map(x => ({ ...strip(x), answer: ans[x.id] ?? "continue" }));
+    const rx = request(combat, id).react, ans = rx?.key === key ? rx.answers ?? {} : {}, final = (rx?.key === key ? rx.list : []).map(x => ({ ...strip(x), answer: ans[x.id] === "react" ? "done" : ans[x.id] ?? "continue" }));   /* a React pressed before the reload was used, as on the normal path (0.56.0, EB-47) */
     await save(combat, id, { react: null, gates: { [i]: { [key]: whole({ done: true, list: final, reloaded: true }) } }, note: joinNote(combat, id, `The page reloaded while ${tok.name}'s ${gate === "hit" ? "hit" : "action"} waited for reactions: what was answered stands and the rest were skipped. Check the chat for a reaction already rolled.`) });
     emitSocket({ t: "close", combat: combat.id, request: id, key });
     /* what was answered before the reload still counts (review 8): its box is ticked, and a reaction spell is cast */
@@ -4372,7 +4377,7 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
   await save(combat, id, { react: whole({ key, step: i, gate, list: asked, until, answers: {}, cont: false }), since: clock(), gates: { [i]: { [key]: { asked: clock() } } } });
   rxWatch.set(watchKey, rolls);
   emitSocket({ t: "ask", combat: combat.id, request: id, key, until, list: asked.filter(x => x.to === "player") });
-  let out = "done", held = false; const marked = new Set();
+  let out = "done", held = false, settled = false; const marked = new Set();
   const skip = async (n, as) => { for (const x of asked) if (!n?.react?.answers?.[x.id] || n.react.answers[x.id] === "react") await save(combat, id, { [`react.answers.${x.id}`]: n?.react?.answers?.[x.id] === "react" ? "done" : as }); };   /* a reactor who pressed React used it (0.33.1, review): "done", not skipped */   /* one key each, so an answer arriving now isn't overwritten (review finding 12) */
   try {
     for (;;) {
@@ -4390,7 +4395,10 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
       if (finished(asked.map(x => ({ answer: request(combat, id)?.react?.answers?.[x.id] })))) break;
       if (downNow(tok)) { await skip(n, "continue"); break; }
     }
-  } finally { rxWatch.delete(watchKey); }
+    settled = true;
+  } finally { rxWatch.delete(watchKey);
+    /* 0.56.0 (EB-21): an error inside, or the fight deleted during the question, still closes the players' windows and the stored question */
+    if (!settled) { emitSocket({ t: "close", combat: combat.id, request: id, key }); try { if (game.combats.has(combat.id)) await save(combat, id, { react: null }); } catch (e) { console.warn(`${ID} | a reaction question's clean-up failed`, e); } } }
   const answers = request(combat, id)?.react?.answers ?? {}, final = asked.map(x => ({ ...strip(x), answer: answers[x.id] ?? "continue" }));
   await save(combat, id, { react: null, since: clock(), gates: { [i]: { [key]: whole({ done: true, list: final, rolls }) } } });
   /* 0.46.0 (the live test: "nothing happened", though Recognize Spell and Glimpse of Redemption had worked): who used what stays on the card */
@@ -4624,7 +4632,7 @@ async function beforeRx(combat, id, i, step, tok, target, list) {
           await rxEffect(tok.actor, { uuid: SPELL_FX.anchoring, selection: c.thisAttack ? "success" : "failure", end: c.thisAttack ? "step" : "turn", by: x.token });
           if (c.immobilized) await conditionFx(tok.actor, "Immobilized", "Anchoring Air (immobilized)", "own");
         }
-        await sayToAll(tok, curseWords(x.slug, enemyName(tok).replace(/^t/, "T"), deg, x.name));
+        await sayToAll(tok, curseWords(x.slug, enemyName(tok).replace(/^t/, "T"), deg, x.name, P(tok, combat)));
       } else if (row.stops) { result = "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${tok.name}'s ${step.itemName ?? "attack"}. Rule on it with ${pro("{their}", P(r, combat))} player, then press Do it to make the attack anyway (at whoever is there now), or play the rest yourself.`); }
     } catch (err) { console.error(`${ID} | reaction`, err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); result = result ?? "paused"; }
   }
@@ -5108,8 +5116,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   const words = harmWords({ name: target.name, enemy: enemyName(tok), hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: taken > 0 || hm.earth >= hit ? hm.earth : 0, block });
   await addNote(combat, id, `${g ? `Glimpse of Redemption (${g.by}${decided}): ` : ""}${harmWords({ name: target.name, enemy: tok.name, hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: taken > 0 || hm.earth >= hit ? hm.earth : 0, block })}${refused ? ` ${tok.name} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : ""}`);   /* 0.46.0: plain on her card too, not only in chat */
   await sayToAll(target, refused ? `${words} ${enemyName(tok).replace(/^t/, "T")} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : words);
-  const gmWords = `${harmWords({ name: target.name, enemy: tok.name, hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: taken > 0 || hm.earth >= hit ? hm.earth : 0, block })}${g ? `${decided}${refused ? ` ${tok.name} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : ""}` : ""}`;
-  if (gmWords.trim()) await addNote(combat, id, gmWords);
+  /* 0.56.0 (EB-22): the GM's line above is the only one; a second copy of it was added here */
   /* a Shield Block that the monster's repentance made needless isn't spent (review 13): nothing was applied, so nothing was blocked */
   if (g?.choice === "repent" && block) await refund(combat, id, target, "Shield Block", `${target.name}'s Shield Block wasn't needed (the blow did no harm): ${pro("{their}", P(target, combat))} reaction is back.`);
 }
@@ -5244,7 +5251,7 @@ let reactionLine = Promise.resolve();
 export const sceneOf = combat => { if (!combat) return null; if (combat.scene) return combat.scene;
   for (const x of combat.combatants ?? []) { const s = x.sceneId ? game.scenes.get(x.sceneId) : x.token?.parent; if (s) return s; } return null; };
 const fightOf = tok => game.combats.find(c => c.started && sceneOf(c)?.id === tok?.parent?.id && c.combatants.some(x => x.tokenId === tok.id)) ?? null;
-const tokenIn = (combat, actor) => combat.combatants.find(c => c.token && (c.token.actor === actor || (c.token.actorLink && c.actorId === actor?.id)))?.token ?? null;
+const tokenIn = (combat, actor) => combat.combatants.find(c => c.token && ofActor(actor)(c))?.token ?? null;
 /** The reaction requests of a fight that aren't finished: [{ id, ...request }]. */
 export const openReactions = combat => Object.entries(turns(combat).requests ?? {}).filter(([, r]) => r?.reaction && r.state !== "done").map(([id, r]) => ({ id, ...r }));
 /** A monster's melee Strikes for reactionStrike, and its longest melee reach. */
@@ -5641,12 +5648,12 @@ function fallingCant(actor) {
 /** The runner's `updateActor`: a monster in a started fight fell to 0 HP. */
 export function onFallen(actor, change) {
   if (!isRunner() || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp.value") || !actor?.isOfType?.("npc") || (actor.hitPoints?.value ?? 1) > 0) return;
-  const mine = x => actor.isToken ? x.tokenId === actor.token?.id : x.actorId === actor.id && !!x.token?.actorLink;   /* review 4: by id, not by object */
+  const mine = ofActor(actor);   /* review 4: by id, not by object */
   const fights = game.combats.filter(c => c.started && c.combatants.some(mine)), combat = fights.find(c => c.active) ?? fights[0]; if (!combat) return;
   for (const c of combat.combatants.filter(mine)) { const t = c.token; if (!t || t.hidden || (t.actor?.hitPoints?.value ?? 1) > 0) continue;
     const key = `${combat.id}|${t.id}|${combat.round}`, was = turns(combat).fell?.[t.id];   /* review 5: healed and felled in a later round, it may react again */
     if (fellSeen.has(key) || (was && was.round === combat.round)) continue;
-    const f = fallingOf(t.actor); if (!f) return;
+    const f = fallingOf(t.actor); if (!f) continue;   /* 0.56.0 (EB-25): the next token, not the end */
     fellSeen.add(key); if (fellSeen.size > 500) fellSeen.clear();
     offerFalling(combat, c, t, f).catch(e => console.error(`${ID} | falling strike`, e)); }
 }
@@ -5828,7 +5835,7 @@ export function onMemoryUpdate(message, change) {
 /** An HP drop: if no damage-taken card comes for that creature, nobody knows what did it (HP typed by hand): "something hurt it, unsure what". */
 export function onMemoryHp(actor, change, options) {
   if (!isRunner() || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return;
-  const combat = game.combats.find(c => c.started && c.combatants.some(x => x.actor === actor)), tok = combat?.combatants.find(x => x.actor === actor)?.token; if (!tok || !keepsBook(tok)) return;
+  const combat = game.combats.find(c => c.started && c.combatants.some(ofActor(actor))), tok = combat?.combatants.find(ofActor(actor))?.token; if (!tok || !keepsBook(tok)) return;
   /* how much: PF2e's own figure when the update carries one (a card's damage, and a linked actor's hand edit), else against the HP this page last
      saw for it (an unlinked token's hand edit carries none: seen live in 0.25.0's test) */
   const now = hpNow(tok), was = hpSeen.get(tok.id); hpSeen.set(tok.id, now);
@@ -6540,7 +6547,7 @@ function lostByAllies(combat, tok, others) {
 /** For the plan check: for each creature it perceives, by label, whether it can be pointed out and why not. Worked out only when asked for. */
 function pointCtx(combat, tok, req, now) {
   let memo = null;
-  const all = () => { if (memo) return memo; const others = [...now.values()], lost = lostByAllies(combat, tok, others), act = tok.actor; memo = {};
+  const all = () => { if (memo) return memo; const others = [...now.values()], lost = lostByAllies(combat, tok, others); memo = {};
     for (const [label, id] of Object.entries(req.labels ?? {})) { const o = now.get(id); if (o) memo[label] = canPointOut({ state: o.state, lostBy: lost.has(id) ? 1 : 0, below: isBelow(tok), forms: P(tok, combat) }); }
     return memo; };
   return new Proxy({}, { get: (_, k) => typeof k === "string" ? all()[k] : undefined });
@@ -6732,10 +6739,12 @@ async function startLook(combat) {
 }
 /** label → kind key, for telling two suggestions about one kind apart from two about two kinds. */
 const lookKinds = l => Object.fromEntries(Object.entries(l?.monsters ?? {}).map(([label, m]) => [label, m.kind ?? m.kindName ?? label]));
-/** The model a look goes with: Opus when any of its monsters is thought for by Opus (`modelOf`), else Sonnet. */
+/** The model a look goes with: the strongest any of its monsters is thought for by (`modelOf`): Fable, then Opus, else Sonnet. */
 function lookModel(combat, l) {
   const ms = Object.values(l.monsters ?? {}).map(m => sceneOf(combat)?.tokens.get(m.tokenId)).filter(Boolean).map(t => modelOf(t, combat));
-  const opus = ms.find(m => m.model === "opus"); return opus ? { model: "opus", modelWhy: opus.why || null } : { model: "sonnet", modelWhy: null };
+  /* 0.56.0 (EB-51): the strongest pick among them, Fable too, as the Model row offers */
+  for (const k of ["fable", "opus"]) { const top = ms.find(m => m.model === k); if (top) return { model: k, modelWhy: top.why || null }; }
+  return { model: "sonnet", modelWhy: null };
 }
 /** The look waiting for this thinker, if any (the first event after every live turn event: R4-1 and design review 6, "delivered after any
     waiting turn and again at the first hello"): not by the cursor (a turn handed out first would carry the cursor past it) but once to each

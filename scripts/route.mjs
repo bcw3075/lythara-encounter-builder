@@ -35,7 +35,7 @@ export function modelFor({ pick = null, leads = false, casts = false, level = nu
 /** A model's short name: a pick ("opus") or an API model id ("claude-opus-5-5" → "Opus 5.5"). */
 export function modelName(m) {
   const s = String(m ?? ""); if (Object.hasOwn(MODEL_WORDS, s)) return MODEL_WORDS[s];   /* 0.55.0 (EB-26) */
-  const x = s.match(/^claude-([a-z]+)-(\d+)(?:-(\d+))?/i); if (!x) return s;
+  const x = s.match(/^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?!\d)/i);   /* 0.56.0 (EB-51): a dated id's date is no minor version */ if (!x) return s;
   return `${x[1][0].toUpperCase()}${x[1].slice(1)} ${x[2]}${x[3] ? `.${x[3]}` : ""}`;
 }
 

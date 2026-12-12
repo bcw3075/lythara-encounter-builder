@@ -2,7 +2,7 @@
    API worker, on the runner's page, reads the oldest unanswered ask with `api.ask.pending()` (the map, the party, the window's brief, the map's journal
    notes and the conversation, put together here on the runner's page so no journal text is written into a flag), answers the tools it asks for with
    `api.ask.tool()`, and hands in its reply and brief with `api.ask.answer()`. The GM's window fills itself from the answer; nothing is placed. */
-import { ID, fightLevel, findCreatures, partyLevels, partySize, readMap, suggestedLevel, threatOf } from "./builder.mjs";
+import { ID, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
 import { stampBrief, withoutBy } from "./minds.mjs";
 import { adjustedLevel } from "./budget.mjs";

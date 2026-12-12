@@ -2,8 +2,8 @@
    store only what they change, put together fresh for every packet. Pure: no Foundry globals, so the unit tests run it in Node.
    Rhea's decisions (2026-11-10) and the design review's findings are in docs/features/minds.md. */
 import { nameWords, noteForThinker } from "./turn.mjs";
-import { cleanNature } from "./bands.mjs";
-import { PRONOUNS, formsOf, guessPronoun, otherForms } from "./pronoun.mjs";
+import { cleanNature, mergeBands } from "./bands.mjs";
+import { PRONOUNS, formsOf, guessPronoun, otherForms, pickOf } from "./pronoun.mjs";
 import { cleanPartyEntry } from "./party.mjs";
 
 /* 2 since 0.26.0: "Works with others" became "Discipline" (five steps), and a library entry for a kind of group holds a band's nature. Older data is read as it was. */
@@ -61,7 +61,9 @@ export function cleanLine(key, v, by = null) {
   if (!LINES.includes(key) || v == null) return null;
   /* words with no pick for the Pronoun line are a pick ("she") or her own words ("xe / xem / xyr"): a brief or a chat may write it as a plain string (0.30.1 review 5) */
   let o = typeof v === "string" ? { text: v } : v; if (typeof o !== "object") return null;
-  if (key === "pronoun" && !o.pick && typeof o.text === "string" && o.blank !== true) { const w = o.text.trim().toLowerCase(); o = Object.hasOwn(PRONOUNS, w) && w !== "other" ? { ...o, pick: w, text: "" } : { ...o, pick: "other" }; }
+  if (key === "pronoun" && !o.pick && typeof o.text === "string" && o.blank !== true) { const w = o.text.trim().toLowerCase(), k = pickOf(w); o = Object.hasOwn(PRONOUNS, w) && w !== "other" ? { ...o, pick: w, text: "" } : k ? { ...o, pick: k, text: "" } : { ...o, pick: "other" }; }
+  /* 0.56.0 (EB-51): "other" with a pick's own words ("she/her") is that pick */
+  if (key === "pronoun" && o.pick === "other" && typeof o.text === "string" && pickOf(o.text)) o = { ...o, pick: pickOf(o.text), text: "" };
   const who = BY.includes(o.by) ? o.by : BY.includes(by) ? by : "gm", at = Number.isFinite(o.at) ? o.at : null;
   if (o.blank === true) return { blank: true, by: who, ...(at ? { at } : {}) };
   const pick = PICKS[key] && Object.hasOwn(PICKS[key], o.pick) ? o.pick : null;
@@ -263,14 +265,19 @@ export function mergeBrief(old, next, { by = "angel", force = false } = {}) {
   /* a line the brief stamps as the GM's own words (she dictated them) is written as hers; the rest as `by` */
   const lay = (cur, inc) => { const gm = {}, rest = {}; for (const [k, v] of Object.entries(inc ?? {})) (v && typeof v === "object" && v.by === "gm" ? gm : rest)[k] = v;
     const a = applyLines(cur ?? {}, rest, { by }), b = applyLines(a.lines, gm, { by: "gm" }); return { lines: b.lines, skipped: a.skipped }; };
+  const rowAt = new Map();   /* old row number -> new (0.56.0, EB-56: the bands' references move with their rows) */
   const creatures = (next.creatures ?? []).map((c, g) => {
-    const at = same(was[g], c) && !used.has(g) ? g : was.findIndex((o, i) => !used.has(i) && same(o, c)); if (at < 0) return c; used.add(at); const o = was[at];
+    const at = same(was[g], c) && !used.has(g) ? g : was.findIndex((o, i) => !used.has(i) && same(o, c)); if (at < 0) return c; used.add(at); rowAt.set(at, g); const o = was[at];
     const m = lay(o.mind, c.mind); if (m.skipped.length) skipped.push({ row: g, lines: m.skipped });
     const own = { ...(o.own ?? {}) };
     for (const [n, v] of Object.entries(c.own ?? {})) { const r = lay(own[n], v); if (r.skipped.length) skipped.push({ row: g, n: +n, lines: r.skipped }); own[n] = r.lines; }
-    return { ...c, mind: m.lines, own };
+    /* a row the new brief puts in no band stays in the band the old row was in (0.56.0, EB-56) */
+    return { ...c, mind: m.lines, own, ...(!String(c.band ?? "").trim() && o.band ? { band: o.band } : {}) };
   });
-  return { brief: { ...next, creatures }, skipped };
+  /* 0.56.0 (EB-56): the bands are laid over the old ones, never replaced wholesale */
+  const mb = mergeBands(old?.bands, next.bands, i => rowAt.get(i) ?? null, { by });
+  for (const s of mb.skipped) skipped.push(s);
+  return { brief: { ...next, creatures, ...(mb.bands.length ? { bands: mb.bands } : {}) }, skipped };
 }
 /** A brief row's encounter mind (decision 11: profiles replace the Tactics page). A row's old `tactics` text is that kind's notes for the encounter
     when the row has no notes of its own. Out: lines. */

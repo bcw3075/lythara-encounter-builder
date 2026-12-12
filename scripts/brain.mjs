@@ -22,24 +22,36 @@ const bad = reason => ({ ok: false, reason });
 export function parseLoose(t) {
   try { return JSON.parse(t); } catch { /* look for the object inside */ }
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t); if (fence) { try { return JSON.parse(fence[1]); } catch { /* go on */ } }
+  /* 0.56.0 (EB-45): the first balanced object that reads, so a plan followed by prose with a brace in it, or by a second object, isn't refused */
+  for (let a = t.indexOf("{"); a >= 0; a = t.indexOf("{", a + 1)) { const end = balancedEnd(t, a); if (end < 0) continue; try { return JSON.parse(t.slice(a, end + 1)); } catch { /* the next one */ } }
   const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* none */ } }
   return undefined;
 }
+/** Where the object that opens at `from` closes (strings and their escapes skipped), or -1. Pure. */
+function balancedEnd(t, from) {
+  let depth = 0, inStr = false;
+  for (let i = from; i < t.length; i++) { const ch = t[i];
+    if (inStr) { if (ch === "\\") i++; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true; else if (ch === "{") depth++; else if (ch === "}" && --depth === 0) return i; }
+  return -1;
+}
+/** Any value as words for a refusal, never a throw (0.56.0, EB-27: `String` throws on an object with no prototype). */
+const safe = v => { try { return String(v); } catch { return "?"; } };
 export function cleanPlan(raw) {
   let p = raw, p0 = "";
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
-  if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(String(p.schema), 10)}.`);
+  if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(safe(p.schema), 10)}.`);
   if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
   if (p.steps.length > MAX_STEPS) return bad(`A plan has at most ${MAX_STEPS} steps.`);
   const steps = [];
   for (const [n, s] of p.steps.entries()) {
     const at = `Step ${n + 1}`;
     if (!s || typeof s !== "object") return bad(`${at} isn't a step.`);
-    if (!STEP_KINDS.includes(s.do)) return bad(`${at}: "${text(String(s.do ?? ""), 30)}" isn't a kind of step.`);
+    if (!STEP_KINDS.includes(s.do)) return bad(`${at}: "${text(safe(s.do ?? ""), 30)}" isn't a kind of step.`);
     const out = { do: s.do };
-    if (s.item != null) { if (typeof s.item !== "string" || !ITEM.test(s.item)) return bad(`${at}: "${text(String(s.item), 30)}" isn't an id.`); out.item = s.item; }
-    if (s.target != null) { if (typeof s.target !== "string" || !(LABEL.test(s.target) || (s.do === "strike" && SLAB.test(s.target)))) return bad(`${at}: "${text(String(s.target), 30)}" isn't a label like E1${s.do === "strike" ? " or B1" : ""}.`); out.target = s.target; }   /* an earth barrier's label, for a Strike only (0.35.0, found live) */
+    if (s.item != null) { if (typeof s.item !== "string" || !ITEM.test(s.item)) return bad(`${at}: "${text(safe(s.item), 30)}" isn't an id.`); out.item = s.item; }
+    if (s.target != null) { if (typeof s.target !== "string" || !(LABEL.test(s.target) || (s.do === "strike" && SLAB.test(s.target)))) return bad(`${at}: "${text(safe(s.target), 30)}" isn't a label like E1${s.do === "strike" ? " or B1" : ""}.`); out.target = s.target; }   /* an earth barrier's label, for a Strike only (0.35.0, found live) */
     if (s.to != null) { if (!Array.isArray(s.to) || s.to.length !== 2 || !s.to.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "to" is a square, [x, y].`); out.to = [...s.to]; }
     /* a spell's rank (0 is never a rank, but a cantrip's own rank is given as is) and, for a spell cast with a choice of actions, how many */
     /* a Climb's tree, when it names one of several beside it (0.15.0) */
@@ -71,7 +83,7 @@ export function cleanPlan(raw) {
     if (s.instruction != null) { if (!["attack", "go", "stay"].includes(s.instruction)) return bad(`${at}: "instruction" is "attack", "go" or "stay".`); out.instruction = s.instruction; }
     if (s.foe != null) { if (typeof s.foe !== "string" || !LABEL.test(s.foe)) return bad(`${at}: "foe" isn't a label like E1.`); out.foe = s.foe; }
     /* its own short reason, for the GM's history window (Rhea, 2026-11-08); never read by the check */
-    if (s.why != null) { const w = text(String(s.why), 160); if (w) out.why = w; }
+    if (s.why != null) { const w = text(safe(s.why), 160); if (w) out.why = w; }
     steps.push(out);
   }
   /* the ground the thinker judged, on a map the module can't read, when its packet asked (0.16.0) */
@@ -135,7 +147,7 @@ export function cleanChoice(raw) {
   let p = raw;
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad("The choice isn't valid JSON."); }   /* 0.54.0 (EB-12): fenced or with words around it, as a plan is */
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad(`A choice is { "choice": "repent" } or { "choice": "refuse" }, with a short "reason".`);
-  if (!CHOICE_KINDS.includes(p.choice)) return bad(`"choice" is "repent" or "refuse", not "${text(String(p.choice ?? ""), 30)}".`);
+  if (!CHOICE_KINDS.includes(p.choice)) return bad(`"choice" is "repent" or "refuse", not "${text(safe(p.choice ?? ""), 30)}".`);
   return { ok: true, choice: p.choice, reason: text(p.reason, 200), seq: Number.isFinite(p.seq) ? p.seq : null };   /* the event's own number, when the thinker passes it back */
 }
 /** The packet a choice goes out with, cut down to what the choice rests on (seen live 2026-11-11: the whole packet again cost about 1,500 tokens a
@@ -181,7 +193,7 @@ export function stallWords(stall) {
 }
 /** The first event after the cursor that still matters. events: [{ seq, ... }] from every running fight; isLive(ev) says whether it still matters. */
 export function pickEvent(events = [], cursor = 0, isLive = () => true) {
-  return [...events].filter(e => e.seq > (cursor ?? 0)).sort((a, b) => a.seq - b.seq).find(isLive) ?? null;
+  return [...(events ?? [])].filter(e => e && e.seq > (cursor ?? 0)).sort((a, b) => a.seq - b.seq).find(isLive) ?? null;
 }
 /** What the thinker receives for an event: the event, its packet, and how many tries are left. The packet already went through packetOf. */
 export function eventOut(ev, req) {

@@ -11,7 +11,7 @@ const windowScore = (d, [lo, hi]) => d < lo ? Math.max(-1, 1 - (lo - d) / Math.m
 /** room: a room's id in `model.roomOf` (0.42.0, F-6), or null for the whole map: every creature goes inside it while it has a free footprint, and
     only then outside it, with a warning. */
 export function layout(model, creatures, { seed = 1, mood = "ambush", extraAnchors = [], room = null } = {}) {
-  const { cols, rows, idx, centre, approach, exposure, cover, costs, fits, sees } = model;
+  const { cols, rows, idx, approach, exposure, cover, costs, fits, sees } = model;
   const win = MOOD_WINDOW[mood] ?? MOOD_WINDOW.default, warnings = [], placed = [], taken = new Set();
   const anchors = [...model.anchors, ...extraAnchors], entry = model.entry.squares;
   const ex = entry.length ? entry.reduce((a, s) => a + s[0], 0) / entry.length + .5 : cols / 2, ey = entry.length ? entry.reduce((a, s) => a + s[1], 0) / entry.length + .5 : rows;
@@ -47,16 +47,18 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
         /* a lookout out of sight but far from what it watches is no lookout (0.33.2, test build 3: the party on the map left only far squares unseen):
            its out-of-view pass looks within twice its reach only, and the next pass weighs being seen against the distance */
         if (strict && c.role === "ranged" && c.state === "hidden" && lair?.at && Math.hypot(i + n / 2 - lair.at[0] - .5, j + n / 2 - lair.at[1] - .5) > 2 * LOOKOUT_REACH) continue;
-        const x = i + n / 2, y = j + n / 2, w = windowScore(d, win), cv = cover[k], cost = costs[k]; let s = 0;
+        /* 0.56.0 (EB-52): in a room nobody can walk into the distance is Infinity, every score was -Infinity and the first square won: score by the room's own geometry */
+        const dd = Number.isFinite(d) ? d : win[1];
+        const x = i + n / 2, y = j + n / 2, w = windowScore(dd, win), cv = cover[k], cost = costs[k]; let s = 0;
         const first = groupFirst.get(c.group), toFirst = first ? Math.hypot(x - first[0], y - first[1]) : 0;
         const anchorDist = anchor ? Math.hypot(x - anchor.at[0] - .5, y - anchor.at[1] - .5) : 0;
         switch (anchor && c.role === "guard" ? "guard" : c.role === "guard" ? "brute" : c.role) {
           case "ambusher": { const pd = pathDist(x, y); s = cv * 2 + w * 1.5 + (pd <= 10 ? 1 - pd / 20 : -.5); break; }
           case "ranged": { s = w + (sees([x, y], engage) ? 1.5 : -1) + cv * .3; const m = Math.max(3, Math.round(Math.hypot(x - engage[0], y - engage[1]))); let rough = 0; for (let t = 1; t < m; t++) { const a = Math.floor(x + (engage[0] - x) * t / m), b = Math.floor(y + (engage[1] - y) * t / m); if (model.inMap(a, b) && costs[idx(a, b)]) rough++; } s += Math.min(.5, rough * .1); break; }
-          case "caster": { const front = placed.length ? Math.max(...placed.map(p => p.approach).filter(Number.isFinite)) : win[0]; s = windowScore(d, [front + 5, front + 35]) * 1.2 + cv * 1.2 + (first || placed[0] ? (sees([x, y], first ?? [placed[0].i + .5, placed[0].j + .5]) ? .5 : -.5) : 0); break; }
+          case "caster": { const front = placed.length ? Math.max(...placed.map(p => p.approach).filter(Number.isFinite)) : win[0]; s = windowScore(dd, [front + 5, front + 35]) * 1.2 + cv * 1.2 + (first || placed[0] ? (sees([x, y], first ?? [placed[0].i + .5, placed[0].j + .5]) ? .5 : -.5) : 0); break; }
           case "guard": s = 2 - anchorDist * .4 + cv * .2; break;
           case "beast": { const others = placed.filter(p => p.role === "beast"), md = others.length ? Math.min(...others.map(p => Math.hypot(x - p.i - .5, y - p.j - .5))) : 6; const last = others[others.length - 1], flank = last && Math.sign(side(x, y)) !== Math.sign(side(last.i + .5, last.j + .5)) ? .6 : 0; s = w * 1.5 + (md < 3 ? -1 : md > 8 ? .2 : .5) + flank + (cost ? -.3 : 0); break; }
-          default: s = w * 1.5 + (cost ? -.5 : .5) - cv * .3 - Math.max(0, d - win[0]) / 200;
+          default: s = w * 1.5 + (cost ? -.5 : .5) - cv * .3 - Math.max(0, dd - win[0]) / 200;
         }
         if (first && c.role !== "beast") s += toFirst <= 5 ? .5 : -Math.min(1, (toFirst - 5) * .1);
         if (mood === "lair" && anchor && c.role !== "guard") s += 1.5 - Math.min(2, anchorDist * .1);

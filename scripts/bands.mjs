@@ -129,6 +129,41 @@ export function applyBand(current, change = {}, { by = "gm", force = false, now 
     if ("when" in f) { if (hers(cur.when)) skipped.push("when"); else { const l = f.when === null ? null : cleanPart(typeof f.when === "string" ? { text: f.when, by } : { ...f.when, by }, { by, cap: BAND_CAPS.when }); if (l) cur.when = stamp(l); else delete cur.when; } } }
   return { band: cleanBand(b, { rows }), skipped };
 }
+/** A brief handed in by Angel over one that is there (0.56.0, EB-56: `mergeBrief` returned the new brief's bands as they came, so Angel's brief
+    replaced the GM's leader, second, nature, objective, jobs and fall-back). For each band the new brief names, the old band of that key keeps
+    only what is the GM's, and the new band is laid over it with `applyBand`: the GM's parts stay (reported in `skipped`), Angel's old parts give way
+    to her new ones, and a part the new brief stamps as the GM's (she dictated it) is written as hers. A band the new brief leaves out is kept.
+    rowAt(old row number) is the new brief's row number for it, or null when the new brief has no such row: old references move with it.
+    Out: { bands, skipped: [{ band, lines }] }. Pure. */
+export function mergeBands(oldBands, newBands, rowAt = () => null, { by = "angel" } = {}) {
+  const move = r => { if (!r || typeof r !== "object" || !Number.isInteger(r.row)) return r; const g = rowAt(r.row); return Number.isInteger(g) ? { ...r, row: g } : null; };
+  const gm = l => l?.by === "gm", out = [], skipped = [], seen = new Set();
+  const olds = new Map(cleanBands(oldBands).map(b => [b.key, { ...b, leader: move(b.leader), second: move(b.second), plan: { ...b.plan, jobs: b.plan.jobs.map(move).filter(Boolean) } }]));
+  for (const nb of Array.isArray(newBands) ? newBands : []) {
+    const key = nb && typeof nb === "object" && !Array.isArray(nb) ? bandId(nb.key || nb.name) : "", ob = key ? olds.get(key) : null;
+    if (!ob || seen.has(key)) { out.push(nb); continue; } seen.add(key);
+    /* the old band with only the GM's parts: Angel's new brief is her latest word on her own parts */
+    const f = ob.plan.fallBack ?? {}, base = { ...ob, leader: gm(ob.leader) ? ob.leader : null, second: gm(ob.second) ? ob.second : null,
+      nature: Object.fromEntries(Object.entries(ob.nature).filter(([, l]) => gm(l))),
+      plan: { ...(gm(ob.plan.objective) ? { objective: ob.plan.objective } : {}), jobs: ob.plan.jobs.filter(gm),
+        fallBack: { ...(f.to && f.by === "gm" ? { to: f.to, ...(f.at ? { at: f.at } : {}), by: "gm" } : {}), ...(gm(f.when) ? { when: f.when } : {}) } } };
+    /* the new band's parts, split by whose words they are */
+    const part = (mine, src) => { const c = { nature: {}, plan: {} }, p = src.plan && typeof src.plan === "object" ? src.plan : {}, nf = p.fallBack && typeof p.fallBack === "object" ? p.fallBack : null;
+      if (typeof src.name === "string" && mine(src.nameBy === "gm")) c.name = src.name;
+      if ("lib" in src && mine(src.libBy === "gm")) c.lib = src.lib;
+      for (const k of ["leader", "second"]) if (k in src && mine(gm(src[k]))) c[k] = src[k];
+      for (const [k, l] of Object.entries(src.nature && typeof src.nature === "object" ? src.nature : {})) if (mine(gm(l))) c.nature[k] = l;
+      if ("objective" in p && mine(gm(p.objective))) c.plan.objective = p.objective;
+      const jobs = (Array.isArray(p.jobs) ? p.jobs : []).filter(j => mine(gm(j))); if (jobs.length) c.plan.jobs = jobs;
+      if (nf) { const fb = {}; if (("to" in nf || "at" in nf) && mine(nf.by === "gm")) { fb.to = nf.to; fb.at = nf.at; } if ("when" in nf && mine(gm(nf.when))) fb.when = nf.when; if (Object.keys(fb).length) c.plan.fallBack = fb; }
+      return c; };
+    const a = applyBand(base, part(g => !g, nb), { by }), b = applyBand(a.band, part(g => g, nb), { by: "gm" });
+    if (a.skipped.length) skipped.push({ band: key, lines: a.skipped });
+    out.push(b.band ?? nb);
+  }
+  for (const [key, ob] of olds) if (!seen.has(key)) out.push(ob);
+  return { bands: out, skipped };
+}
 /** A nature's lines laid over a library entry's (a kind of group in the Minds Library): the same rule for whose words they are. */
 export function applyNature(current = {}, incoming = {}, { by = "gm", force = false, now = null, keepBy = false } = {}) {
   const lines = cleanNature(current), skipped = [];

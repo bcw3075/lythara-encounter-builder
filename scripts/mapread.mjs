@@ -87,9 +87,11 @@ function anchorsOf(read) {
   return out;
 }
 /** A short plain description of a map, for whoever writes the brief. No campaign names: the read has none. */
+/** The lowest and highest of a grid, by a loop (0.56.0, EB-27: spreading a 400 by 400 grid into Math.min overflows the stack). */
+const span = g => { let lo = Infinity, hi = -Infinity; for (const v of g ?? []) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };
 export function summarise(model, read) {
   const n = model.cols * model.rows, mean = a => +(a.reduce((x, y) => x + y, 0) / n).toFixed(2), count = v => model.costs.filter(c => c === v).length;
   const codes = read ? Object.fromEntries(Object.entries(read.terrainCodes).map(([k, v]) => [v, k])) : {}, mix = {};
   if (read) for (const t of read.grids.terrain) { const k = codes[t] ?? t; mix[k] = (mix[k] ?? 0) + 1; }
-  return { partial: model.partial, cols: model.cols, rows: model.rows, entry: model.entry, terrain: Object.fromEntries(Object.entries(mix).map(([k, v]) => [k, +(v / n).toFixed(2)])), difficult: count(1), greaterDifficult: count(2), blocked: model.blocked.filter(Boolean).length, meanCover: mean(model.cover), canopy: read ? mean(read.grids.canopy) : null, elevation: read ? [Math.min(...read.grids.elev), Math.max(...read.grids.elev)] : null, when: read?.when ?? null, things: read ? Object.fromEntries(Object.entries(read.things).map(([k, v]) => [k, v.length])) : {}, anchors: model.anchors.map(a => ({ kind: a.kind, at: a.at })), notes: read?.notes ?? "" };
+  return { partial: model.partial, cols: model.cols, rows: model.rows, entry: model.entry, terrain: Object.fromEntries(Object.entries(mix).map(([k, v]) => [k, +(v / n).toFixed(2)])), difficult: count(1), greaterDifficult: count(2), blocked: model.blocked.filter(Boolean).length, meanCover: mean(model.cover), canopy: read ? mean(read.grids.canopy) : null, elevation: read ? span(read.grids.elev) : null, when: read?.when ?? null, things: read ? Object.fromEntries(Object.entries(read.things).map(([k, v]) => [k, v.length])) : {}, anchors: model.anchors.map(a => ({ kind: a.kind, at: a.at })), notes: read?.notes ?? "" };
 }

@@ -21,16 +21,17 @@ function rowsMoved(bands, raw) {
   return bands.map(x => !x || typeof x !== "object" || Array.isArray(x) ? x : { ...x, leader: ref(x.leader), second: ref(x.second),
     ...(x.plan && typeof x.plan === "object" && Array.isArray(x.plan.jobs) ? { plan: { ...x.plan, jobs: x.plan.jobs.map(ref).filter(Boolean) } } : {}) });
 }
-const square = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) ? [Math.floor(v[0]), Math.floor(v[1])] : null;
+const square = v => Array.isArray(v) && v.length === 2 && v.every(n => Number.isFinite(n) && n >= 0 && n < 1000) ? [Math.floor(v[0]), Math.floor(v[1])] : null;   /* 0.56.0 (EB-27): on a map, as a plan's squares are */
 
 /** A brief with every field present and in range. Text is kept as data; it is escaped wherever it is shown.
     `minds` is the schema of the minds it carries (the encounter layer lives in the brief so a Rebuild keeps it: design review 10). */
 export function cleanBrief(b = {}) {
   /* 0.54.0 (EB-13): never throws, whatever a model or the API hands in: a missing brief, and rows that aren't objects, are left out */
   b = b && typeof b === "object" && !Array.isArray(b) ? b : {};
+  const mood = pick(b.mood, MOODS, "ambush");   /* 0.56.0 (EB-52): the start state follows the mood the brief keeps, a missing or misspelled one too */
   const creatures = rows(b.creatures).map(c => ({
     uuid: text(c.uuid, 200), name: text(c.name, 120), count: whole(c.count, 1, 30, 1), adjust: pick(c.adjust ?? "", ADJUSTMENTS, ""),
-    role: pick(c.role, ROLES, "brute"), state: pick(c.state, STATES, b.mood === "ambush" ? "hidden" : "alert"),
+    role: pick(c.role, ROLES, "brute"), state: pick(c.state, STATES, mood === "ambush" ? "hidden" : "alert"),
     anchor: text(c.anchor, 40), run: c.run !== false, opus: !!c.opus,
     /* monster minds (0.24.0): this encounter's profile lines for the row's kind, and whole profiles for single monsters of it by their number in the
        row. A row's old `tactics` text becomes the kind's notes (profiles replace the Tactics page: Rhea, 2026-11-10), so `tactics` is read, never kept.
@@ -43,13 +44,14 @@ export function cleanBrief(b = {}) {
   const coins = c => ({ gp: whole(c?.gp, 0, 1e7, 0), sp: whole(c?.sp, 0, 1e7, 0), cp: whole(c?.cp, 0, 1e7, 0) });
   const treasure = rows(b.treasure).map(t => ({ uuid: text(t.uuid, 200), name: text(t.name, 120), qty: whole(t.qty, 1, 999, 1), coins: t.coins ? coins(t.coins) : null, on: text(t.on, 40) || "carried" })).filter(t => t.uuid || t.name || t.coins);
   const notes = rows(b.notes).map(n => ({ title: text(n.title, 120) || "Note", text: text(n.text), at: square(n.at), anchor: text(n.anchor, 40), player: !!n.player })).filter(n => n.at || n.anchor);
-  const claimed = Number(b.claimedXP);
+  const claimed = typeof b.claimedXP === "number" || typeof b.claimedXP === "string" ? Number(b.claimedXP) : NaN;   /* 0.56.0 (EB-27): `true` is no number of XP */
+  const level = b.partyLevel === undefined || b.partyLevel === null || b.partyLevel === "" ? null : whole(b.partyLevel, -1, 25, null);
   return {
     minds: MIND_SCHEMA, name: text(b.name, 120), beat: text(b.beat, 500), why: text(b.why), want: text(b.want), doing: text(b.doing), retreat: text(b.retreat),
-    mood: pick(b.mood, MOODS, "ambush"), partyLevel: b.partyLevel === undefined || b.partyLevel === null || b.partyLevel === "" ? null : whole(b.partyLevel, -1, 25, null),
+    mood, partyLevel: level,
     /* 0.46.0 (Rhea at the live test: "that should default to the real party level"): true only when a GM typed a level, or Ask Angel set one the GM
        asked for. Without it the level follows the party's sheets every time (fightLevel in builder.mjs), so an old fight's level doesn't stick. */
-    partyLevelSet: !!b.partyLevelSet && b.partyLevel !== undefined && b.partyLevel !== null && b.partyLevel !== "",
+    partyLevelSet: !!b.partyLevelSet && level !== null,   /* 0.56.0 (EB-27): a junk level is no level set */
     claimedXP: Number.isFinite(claimed) && b.claimedXP !== null && b.claimedXP !== "" ? claimed : null,
     creatures, bands, treasure, treasureMode: pick(b.treasureMode, ["list", "table", "none"], treasure.length ? "list" : "table"), notes,
     journal: { truth: text(b.journal?.truth), locals: text(b.journal?.locals), learn: text(b.journal?.learn) }

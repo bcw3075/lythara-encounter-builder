@@ -196,6 +196,8 @@ export function checkPlan(plan, ctx) {
 }
 function checkPlanIt(plan, ctx) {
   if (!plan || !Array.isArray(plan.steps)) return { ok: false, reason: "The plan has no steps." };
+  /* 0.56.0 (EB-45): the legality gate stands alone: a step kind is one of its own (never an inherited name), and the turn's actions are a number */
+  if (!ctx || !Number.isFinite(ctx.actions)) return { ok: false, reason: "I can't tell how many actions {they} {has|have} this turn." };
   if (ctx.yielded) return { ok: false, reason: "{They} {has|have} yielded and {stands|stand} down: {they} {takes|take} no actions until the GM answers {their} yield." };   /* 0.29.0, design review 3 */
   let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
@@ -213,7 +215,7 @@ function checkPlanIt(plan, ctx) {
   const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
   for (const [n, step] of plan.steps.entries()) {
     const at = `Step ${n + 1}`;
-    if (!(step.do in COSTS)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
+    if (!Object.hasOwn(COSTS, step.do)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
     if (sought) return { ok: false, reason: `${at}: a Seek has to be the plan's last step. You are asked again after it, with what {they} found.` };
     if (opening) return { ok: false, reason: `${at}: opening a door has to be the plan's last step. You are asked again after it, with the door open.` };
     if (surfaced) return { ok: false, reason: `${at}: coming up out of the ground has to be the plan's last step: below ground {they} {perceives|perceive} little, so you are asked again at the surface with what {they} {perceives|perceive} there.` };
@@ -362,7 +364,7 @@ function checkPlanIt(plan, ctx) {
         opening = true; }
       steps.push({ do: "interact", what: what.slice(0, INTERACT_MAX), ...(door ? { door: door.c, wallId: door.id } : {}), ...(ctx.grabbed ? { flat: GRABBED_FLAT } : {}) }); last = { do: "interact" }; continue;
     }
-    if (step.do in POSTURES) {
+    if (Object.hasOwn(POSTURES, step.do)) {
       if (ctx.cantMove) return { ok: false, reason: `${at}: ${ctx.cantMove}` };
       if (step.do === "stand" && !prone) return { ok: false, reason: `${at}: {they} {isn't|aren't} prone, so {they} {has|have} nothing to Stand up from.` };
       if (step.do === "drop-prone" && prone) return { ok: false, reason: `${at}: {they} {is|are} already prone.` };
@@ -604,7 +606,7 @@ function checkPlanIt(plan, ctx) {
     return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
-  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.fromStride).length;
+  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
     if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
@@ -1048,7 +1050,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "fly") { const got = rec.moved?.to, at = rec.moved?.elev; return { do: "fly", to: step.to, height: step.height, result: !got ? "unknown" : same(got, step.to) && (at == null || at === step.height) ? "arrived" : `stopped at [${got[0]}, ${got[1]}]${at != null ? `, ${at} ft up` : ""}` }; }
   if (step.do === "burrow") { const got = rec.moved?.to, b = rec.moved?.below; return { do: "burrow", to: step.to, ...(step.below ? {} : { up: true }), result: !got ? "unknown" : same(got, step.to) && (b == null || b === step.below) ? (step.below ? "arrived, below ground" : "arrived, at the surface") : `stopped at [${got[0]}, ${got[1]}]${b == null ? "" : b ? ", below ground" : ", at the surface"}` }; }
   if (isMove(step)) { const got = rec.moved?.to; return { do: step.do, to: step.to, result: !got ? "unknown" : same(got, step.to) ? (step.do === "flee" ? "reached the map's edge" : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
-  if (step.do in POSTURES) return { do: step.do, result: rec.changed || rec.stood ? (step.do === "stand" ? "stood" : "dropped") : "unknown" };
+  if (Object.hasOwn(POSTURES, step.do)) return { do: step.do, result: rec.changed || rec.stood ? (step.do === "stand" ? "stood" : "dropped") : "unknown" };
   if (step.do === "take-cover") return { do: "take-cover", result: rec.covered ? "took cover" : "unknown" };
   if (step.do === "climb") return { do: "climb", height: step.height, result: climbResultIt(step, rec) };
   if (step.do === "draw") return { do: "draw", item: step.itemName ?? step.item, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.drawn ? "drew it" : "unknown" };

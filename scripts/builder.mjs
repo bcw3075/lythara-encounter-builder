@@ -194,7 +194,7 @@ async function importCreature(uuid, adjust, buildId, folder) {
 /** Make it real. Removes this map's earlier build first. Returns a report. */
 export async function place(prep) {
   gmOnly();
-  const { scene, brief, info, plan, treasure, px, ox, oy, level, seed } = prep;
+  const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
   if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
   await canvasSettled(scene); await clear(scene, { quiet: true }); await clearPreview(scene);
   const buildId = foundry.utils.randomID(8), flag = { [ID]: { built: buildId } }, actorFolder = await folderFor("Actor");

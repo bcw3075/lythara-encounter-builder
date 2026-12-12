@@ -91,7 +91,7 @@ export class MindsApp extends ApplicationV2 {
     const single = layer === "own", entry = profile.kind ? libraryGet(profile.kind.key) : null, peopleName = entry?.people ? libraryGet(entry.people)?.name : null;
     const sheet = await rowActor(scene, row), sheetPronoun = sheet?.isOfType?.("character") ? formsOf(fromGender(sheet.system?.details?.gender?.value)).they : null;
     const lineRow = k => {
-      const cur = profile.assembled.lines[k], d = this.draft[k], val = d !== undefined ? (d ?? below[k] ?? {}) : (cur ?? {}), text = val.text ?? "", fromMine = d !== undefined ? d !== null : !!mine[k] && !mine[k].blank, blanked = d === undefined && !!mine[k]?.blank;
+      const cur = profile.assembled.lines[k], d = this.draft[k], val = d !== undefined ? (d ?? below[k] ?? {}) : (cur ?? {}), text = val.text ?? "", blanked = d === undefined && !!mine[k]?.blank;
       /* the Pronoun line (0.30.1, the sample Rhea chose on 2026-11-13): pills, with her own words for "other…". A character's comes from its sheet. */
       if (k === "pronoun" && sheetPronoun) return `<div class="lm-row"><label>${esc(LINE_LABEL[k])}</label><div><b>${esc(sheetPronoun)}</b><div class="lm-hint">From the Gender box on the character sheet. Change it there.</div></div><div class="lm-from">character sheet</div></div>`;
       const who = single || row.party || row.count === 1 ? "this creature" : "these creatures", hint = k !== "pronoun" ? "" : `<div class="lm-hint" data-who="${who}">${esc(pronHint(who, val))}</div>`;

@@ -6,7 +6,6 @@ import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, plainSquares } from "./turn.mjs";
 import { apiTotal, apiTotalWords, byWords } from "./route.mjs";
 
-const DEGREES = { strike: OUTCOMES, check: CHECK_OUTCOMES };
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
 
@@ -134,9 +133,10 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
     const turns = rounds.get(r.round) ?? new Map(); rounds.set(r.round, turns);
     /* a turn taken after a Delay in the same round is its own turn (0.12.0), listed after the one it delayed on */
     const c = order.find(x => x.id === r.combatantId);
-    /* a monster's reaction on someone else's turn (0.21.0) is its own entry, where that turn sits in the round */
+    /* a monster's reaction on someone else's turn (0.21.0) is its own entry, where that turn sits in the round; a strike as it falls is named as
+       one (0.56.0, EB-47), never "a Reactive Strike" */
     if (r.reaction) { const key = `${r.round}.react.${id}`, on = order.find(x => x.id === r.turnOf)?.name ?? "another creature";
-      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n)], idx: at(r.turnOf) + 0.4 }); continue; }
+      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: ${r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n)], idx: at(r.turnOf) + 0.4 }); continue; }
     const key = `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`;
     const turn = turns.get(key) ?? { key, combatantId: r.combatantId, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}${r.afterDelay ? " (back after delaying)" : ""}`, angel: true, parts: [], idx: r.delayed && Number.isFinite(r.turn) ? r.turn : at(r.combatantId) + (r.afterDelay ? 0.5 : 0), delayedOn: !!r.delayed };   /* the turn it delayed on sits where it was then, not where it is now */
     turn.parts.push(partOf(id, r, look, n)); turns.set(key, turn);

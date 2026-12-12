@@ -66,7 +66,7 @@ export function assignLabels(existing = {}, ids = [], prefix = "E") {
 
 /** PF2e HUD's words for how hurt a creature looks. `data` is its health status setting; an empty one means its default list, marked as it marks them. */
 export function healthEntries(data, defaultList = "") {
-  if (data?.entries?.length) return { dead: data.dead, full: data.full, entries: data.entries };
+  if (data?.entries?.length) return { dead: data.dead ?? "", full: data.full ?? "", entries: data.entries };   /* 0.56.0 (EB-27): never undefined words */
   const t = String(defaultList).split(",").map(s => s.trim()), e = t.length - 1; if (e < 1) return { dead: "", full: "", entries: [] };
   const n = 100 / (e - 1), entries = []; for (let i = 1; i < e; i++) entries.push({ label: t[i], marker: Math.max(Math.floor((i - 1) * n), 1) });
   return { dead: t[0], full: t[e], entries };
