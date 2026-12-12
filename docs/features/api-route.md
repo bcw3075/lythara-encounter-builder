@@ -41,7 +41,7 @@ The API route: a fight's monsters thought for through the Claude API by the brid
 - **The Model pick (0.40.0):** `MODELS` (`route.mjs`) is `sonnet`, `opus`, `fable`; the token flag `modelPick` holds one or nothing (`setModelPick`, which drops anything not in `MODELS`); `modelOf` returns her pick with the rule's own (`rule`) beside it, which the window uses to clear a pick equal to the rule. The bridge's worker maps a pick to its model id (`apiModels`, bridge 0.4.2). The turn box names the model a plan came with (`by.model`) and adds "(yours)" only when that is her pick; when the bridge used another (an older bridge sends Fable to Sonnet) it says "(you picked Fable: the bridge used this)".
 - **0.55.0 (EB-26):** `modelName` reads its table only by its own keys (`Object.hasOwn`), so a model called `constructor` reads as itself.
 
-- **0.59.0 (EB-45, EB-51):** a turn the API holds isn't marked stalled before the hold time (`HOLD_MS`); 99.5¢ and up shows in dollars ("$1.00"), never "100¢".
+- **0.59.0 (EB-45, EB-51):** a turn the API holds isn't marked stalled before the hold time (`HOLD_MS`); 99.5¢ and up shows in dollars ("$1.00"), never "100¢"; rounded to whole cents first, since `(0.995).toFixed(2)` is "0.99" (review).
 
 ## Checks
 - (rt-1) {unit} The model rule: a leader, a caster two or more above, one only one above, a non-caster far above, an unknown level, no facts, a caster below.
