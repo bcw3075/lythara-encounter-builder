@@ -100,7 +100,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-2 (Medium): one fight's error at runner start-up stops the catch-up for the rest
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): each fight's catch-up runs on its own in a try (`catchUp`), so one fight's error can't stop the rest; checked live (a runner reload during a turn stopped it with its note, and Next step carried on). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:982-1004` (`onRunnerReady`), `await onTurnChange(combat); act(combat);` at `:1002`.
 - **What is wrong:** the loop over the world's fights has no `try`/`catch` per fight. If the catch-up of one fight throws (a scene that is gone, a broken flag), the loop ends and no later fight is picked up.
 - **Why it matters:** after a reload in the middle of a session, a stale fight left in the world can stop the live one from resuming, with only a console error to show for it.
@@ -110,7 +110,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-3 (Medium): a token deleted in the middle of its turn crashes the turn runner
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): the runner checks the token at the start and before each step and stops with a note instead of throwing; checked live (a token deleted between Auto steps stopped the turn cleanly, no console error). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:3421` (`runTurn`), used at `:3500` and `:3573`.
 - **What is wrong:** `const tok = sceneOf(combat).tokens.get(r.tokenId);` has no check for a missing token, and later lines read `tok.object`. If the token was deleted (the GM removes a dead monster while its plan runs or waits), the run throws.
 - **Why it matters:** the request is left in whatever state it had, and the turn needs the GM to notice and take it over.
@@ -120,7 +120,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-4 (Medium): a turn's note is written back from a stale copy
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): a re-plan reads a fresh copy of the request. Unit-checked; seen live in a re-plan after a move between steps. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:3426-3439` and `:3593-3594` (`runTurn`).
 - **What is wrong:** `runTurn` takes a copy of the request (`now`) at `:3426`, then `addNote` at `:3436` writes the "acted while hidden" words to the stored request. Later writes at `:3593-3594` build the note as `[r.note, ...]` from the copy taken before that, so the words added in between are overwritten.
 - **Why it matters:** the note is what the GM reads on the card and what the history keeps; a hiding break that happened is silently dropped from it.
@@ -130,7 +130,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-5 (Medium): a party reaction that is skipped or fails stays marked as used
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): a skipped or failed reaction gives the reaction back (`unspend`); checked live (Skip on a Reactive Strike, then the same monster was offered it again that turn). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:5299-5318` (`runReaction`); `markUsed` writes `rx.<token>` through `writeUsed` (`:4151`); `monsterReactors` skips on it at `:5217`.
 - **What is wrong:** `runReaction` writes `reacted.<token>` and, for a party-side reactor, marks the reaction used (`rx.<token>`). The three early exits at `:5304`, `:5312` and `:5318` clear only `reacted.<token>`. The "used" mark stays although no reaction happened.
 - **Why it matters:** that creature gets no reaction offer for the rest of the round.
@@ -140,7 +140,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-6 (Medium): a waiting reaction runs anyway after 120 s
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.54.0 (2026-12-12): after the 2-minute wait the reaction stays offered with a note instead of running on top of the step. The 2-minute path wasn't provoked live (u-205). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:5277-5279` (`doReaction`); the shared `let pending = null;` at `:1702`.
 - **What is wrong:** `doReaction` waits for the running steps to finish with `for (let t = 0; t < 600 && running.size; t++) await sleep(200);` and then runs the reaction whether or not anything is still running. The step runner keeps its in-flight state in one module-wide `pending`, so two runs at once share it.
 - **Why it matters:** a step that waits on a person (a save dialog, a player's reaction prompt) can easily last two minutes. The reaction then starts on top of it and both write the same `pending`.
@@ -150,7 +150,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-7 (Medium): handing in or judging a plan can race with "I'll play this turn myself"
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.54.0 (2026-12-12): a turn the GM took over ("Play it myself") stays hers: writes that would move it out of manual are dropped (`keepManual`, `keepManualTurns`, used by every save), so a plan handed in or judged after the press can't take it back. Checked live with EB-36 (the race itself wasn't reproduced). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:1351-1356` (`submitPlan`), `:1405` (`judgeNow`), `:1421` (`nudge`), `:1428` (`reject`), `:3761` (`playMyself`), `:3416-3429` (`runTurn`).
 - **What is wrong:** `playMyself` saves `{ state: "manual", tookAt }`. `submitPlan` checks the state and then saves `state: "submitted"` in a later step; `judgeNow`, `nudge` and `reject` check only `state === "manual"`. A plan that arrives between the GM's press and the saved flag can put the request back to "submitted". Only `runTurn` looks at `tookAt`.
 - **Why it matters:** the GM has taken the turn, and the monster's plan runs anyway.
@@ -160,7 +160,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-8 (Medium): the packet counter is let go by a timer
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.54.0 (2026-12-12): the packet hold is released by its caller (`holdPacket`, `releasePackets`), with a 60 s backstop only. Unit-checked; live turns ran normally. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:614-616` (`buildPacket`), `:5625` (`packetsDone`).
 - **What is wrong:** the comment says the counter holds "until this packet's labels are saved by its caller", but the code is `packetsBuilding++; setTimeout(() => { packetsBuilding = Math.max(0, packetsBuilding - 1); }, 4000);`. `packetsDone` itself gives up after 5 s. On a slow machine or a big fight, a save that takes longer than that is no longer guarded.
 - **Why it matters:** whatever waits on `packetsDone` (reading the labels a packet just made) can read them before they are saved.
@@ -180,7 +180,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-10 (Medium): the flanking helper offers a "step" the plan check refuses
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): the flanking helper offers only a 5 ft Step. Unit-checked. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/flank.mjs:80` (`moveNow`); `scripts/turn.mjs:555`.
 - **What is wrong:** `moveNow` offers `by: "step"` for any neighbouring square where `world.step` says ok, and passes on its cost. When the monster has already used one diagonal this turn, the next diagonal costs 10 ft, and the block tells the thinker "step, 10 ft". `checkPlan` refuses a step that costs more than 5 ft.
 - **Why it matters:** the thinker is told a move is available, plans it, and gets a refusal and a second round for the turn.
@@ -190,7 +190,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-11 (Medium): Point Out gives the real square when no wrong square is found
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): a failed Point Out with no wrong square gives no square, and the words say they learn nothing of where it is. Unit-checked. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/pointout.mjs:55` (`allyResult`); the caller is `scripts/fight.mjs:6489`.
 - **What is wrong:** `return ok || !wrongAt ? { ..., ok: true, square: [...real] } : { ..., ok: false, square: [...wrongAt], wrong: true };`. An ally that fails its check, when `wrongSquare` finds no square to offer, is recorded as having succeeded, with the true square.
 - **Why it matters:** a failed Perception check should leave that ally believing a wrong square; here a crowded or small map turns a failure into a success.
@@ -200,7 +200,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-12 (Medium): a fenced choice is refused
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): a choice or look in a code fence is read (`parseLoose`). Unit-checked. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/brain.mjs:132` (`isChoice`), `:136` (`cleanChoice`); compare `parseLoose` at `:22`, used by `cleanPlan` at `:30`.
 - **What is wrong:** plans are read with `parseLoose`, which accepts JSON inside a code fence. A choice (`{ "choice": "repent" }`) is read with strict `JSON.parse`. A fenced choice is not seen as a choice, goes down the plan path and is refused with "The plan has no steps."
 - **Why it matters:** the thinker gets a wrong reason and spends another round on a one-word answer, while a champion's reaction waits.
@@ -210,7 +210,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-13 (Medium): one `null` row makes `cleanBrief` throw
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): null rows are dropped and the band leader, second and job row numbers follow them (`rowsMoved`); Ask Angel says when a brief can't be read. Unit-checked. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/brief.mjs:18`, `:31`, `:32` (`cleanBrief`); `scripts/askangel.mjs:101-112` (`answerAsk`).
 - **What is wrong:** `cleanBrief` maps over `creatures`, `treasure` and `notes` and reads `c.uuid`, `t.uuid`, `n.title` without testing the entry. `cleanBrief({ creatures: [null] })`, `{ treasure: [null] }`, `{ notes: [null] }` and `cleanBrief(null)` all throw. A reviewer reports that `answerAsk` passes a model's raw notes into it, so a `null` in the answer throws before the answer is written, and the Ask Angel box waits out its 10-minute limit.
 - **Why it matters:** the function's own comment says "a brief with every field present and in range"; it is the gate for text that comes from a model and from the public API, and it should never throw.
@@ -220,7 +220,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-14 (Medium): party squares off the map place nothing
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): entry squares are kept on the map, Preview warns when nothing fits, and Place refuses an empty build. Build regression checked live; the nothing-fits warning wasn't provoked live (u-206). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/place.mjs:75` (`layout`), with the entry squares from `scripts/mapread.mjs` (`buildModel`).
 - **What is wrong:** when every party entry square is outside the map (a party token dragged past the edge), `layout` places nothing and warns "<creature>: no space left on this map." for each creature.
 - **Why it matters:** the map has space; the real reason is the party's position, and the GM is sent looking in the wrong place.
@@ -439,7 +439,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-36 (Medium): Play it myself is overwritten by most ways a step can end, and by a map that won't open
 
-- **Status:** open. The same family as EB-7.
+- **Status:** fixed in 0.54.0 (2026-12-12): `keepManual` stops a running step from writing the turn out of manual; checked live (Play it myself pressed while a Strike ran: the turn stayed the GM's, the rest wasn't done). Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:1378` (`judgeNow`), and the step endings in `runTurn`: `:3490-3496`, `:3505`, `:3506`, `:3507`, `:3509`, `:3519`, `:3524`, `:3530`.
 - **What is wrong:** each of these writes a state from the copy of the request the run started with. If the GM pressed Play it myself while the step was running, the step's ending writes "stopped", "held" or "yielded" over "manual" (and `:3524` then passes the turn with `passAfter`). At `:1378`, when the fight's map can't be opened, `judgeNow` writes `state: "requested"` after waiting up to three times 30 s, which also overwrites a Play it myself pressed meanwhile.
 - **Why it matters:** the GM takes the turn and the card flips back, or the module ends a turn the GM was about to play.
@@ -448,7 +448,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-37 (Medium): Hold is lost when a player's save lands
 
-- **Status:** open.
+- **Status:** fixed in 0.54.0 (2026-12-12): a Hold pressed while a save is awaited stands when the save lands (the turn goes to held with a note); checked live with Test Hero's real save. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:3518` (the step waits for a save), `:3305` (`doIt`, called when the save arrives), `:3420` (`runTurn` writes `hold: false, go: false`), `:3429`.
 - **What is wrong:** the GM presses Hold while a monster's spell waits for a player's save. When the save lands, the turn is resumed through `doIt`, and `runTurn` clears `hold` at `:3420` before the loop at `:3429` could read it. The turn carries on.
 - **Why it matters:** Hold is the GM's brake, and here it doesn't hold.
@@ -457,7 +457,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-38 (Medium): a stale token, or a canvas on another scene, silently skips the look between steps
 
-- **Status:** open. Widens EB-3.
+- **Status:** fixed in 0.54.0 (2026-12-12): when the fight's map isn't open the runner opens it first, or stops with a note, and re-checks manual, hold and a moved-on turn after. Unit-checked. Record: `docs/changes/0.54.0.md`.
 - **Where:** `scripts/fight.mjs:3573` (`lookAgain`: `if (!r.seen || !tok.object) return { changes: [] };`).
 - **What is wrong:** `tok.object` is empty when the token was deleted and also when the runner's canvas shows another scene. `lookAgain` then reports "nothing changed", and the turn goes on with the plan made from the first look.
 - **Why it matters:** the look between steps is what stops a monster acting on what it no longer perceives (the module's first rule). Skipping it without a word lets a plan run against a changed map.
