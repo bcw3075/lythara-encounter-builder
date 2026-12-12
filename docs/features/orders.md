@@ -1,7 +1,7 @@
 ---
 feature: orders
 files: [scripts/orders.mjs]
-functions: [turn.mjs:tookTurn, fight.mjs:noteDropped, fight.mjs:ordersOf, fight.mjs:langName, fight.mjs:soundBlocked, fight.mjs:gone, fight.mjs:bandLog, fight.mjs:orderFacts, fight.mjs:leadsAgain, fight.mjs:orderCtx, fight.mjs:hearersOf, fight.mjs:orderOut, fight.mjs:orderChat, fight.mjs:onRenderOrder, fight.mjs:runOrder, fight.mjs:ordersBlock, fight.mjs:settleBands, fight.mjs:settleBandsNow, fight.mjs:orderGate, fight.mjs:labelsFor, fight.mjs:orderPreview, fight.mjs:giveOrder, fight.mjs:setHearCall, fight.mjs:runPending, fight.mjs:orderCard, fight.mjs:bandLogWords, fight.mjs:kindWord]
+functions: [turn.mjs:tookTurn, fight.mjs:noteDropped, fight.mjs:ordersOf, fight.mjs:langName, fight.mjs:soundBlocked, fight.mjs:bandLog, fight.mjs:orderFacts, fight.mjs:leadsAgain, fight.mjs:orderCtx, fight.mjs:hearersOf, fight.mjs:orderOut, fight.mjs:orderChat, fight.mjs:onRenderOrder, fight.mjs:runOrder, fight.mjs:ordersBlock, fight.mjs:settleBands, fight.mjs:settleBandsNow, fight.mjs:orderGate, fight.mjs:labelsFor, fight.mjs:orderPreview, fight.mjs:giveOrder, fight.mjs:setHearCall, fight.mjs:runPending, fight.mjs:orderCard, fight.mjs:bandLogWords, fight.mjs:kindWord]
 dependsOn: [bands, packet, turn-loop, brain, memory, card-ui, history]
 since: 0.28.0
 ---

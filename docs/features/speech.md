@@ -48,7 +48,7 @@ Settled by Angel for the box, hers to change (told in the release note):
 - **Yield ends its turn at once** (her sample: "Yield ends its turn"), waiting out the game's pause; its later turns pass by themselves as any yielded monster's do. A yield brings it out of Visioner hiding, as a planned yield does; speaking keeps it hidden ("A voice").
 - **Her words are hers:** never gated (nothing she types reaches a thinker; the thinker learns only that it has said its sentence this round, through `speech.can`), never read for pronoun markers in the History, and her language pick stands even when nobody in the party knows it. Who understands is worked out for her eyes only.
 - **The History** has a line of its own for each (`said`, `gave` in the band log, by "the GM"), with the chat line linked.
-- **Can't speak (0.57.0, EB-50):** a stat block's "can't speak any language" (PF2e keeps it as text beside the language list, `system.details.languages.details`) means it speaks none: `spokenLangsOf` gives no language for speech, yields in words, orders, the GM's Speak box and the leader's guess, while `langsOf` (what it understands) still decides whether it hears an order or a line.
+- **Can't speak (0.57.0, EB-50):** a stat block's "can't speak any language" (PF2e keeps it as text beside the language list, in the languages' details text) means it speaks none: `spokenLangsOf` gives no language for speech, yields in words, orders, the GM's Speak box and the leader's guess, while `langsOf` (what it understands) still decides whether it hears an order or a line.
 
 ## How it works
 - **Passing a turn (0.41.0):** `passTurn` and `passAfter` also pass a sleeping monster's turn (`asleep`); which reason still holds is `passesStill` (`docs/features/starts.md`).
