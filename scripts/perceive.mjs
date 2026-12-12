@@ -27,7 +27,8 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
 /** How one creature perceives another. o: { senses, blinded, dazzled, sees (no wall stops sight), heard (no wall stops sound), light, distance, invisible,
     concealed (an effect on the target), stored (Visioner's state for this pair), avs (Visioner's automatic system is on), known (it has perceived this one before),
     below (0.16.0: the perceiver is burrowed under the ground: earth stands between it and everything, so no sight, hearing or Visioner state reaches it; only
-    tremorsense, and only of a creature on the same surface, not one up in the air: Rules ID 2413), aloft (the other creature is off the ground) }. */
+    tremorsense, and only of a creature on the same surface, not one up in the air: Rules ID 2413), aloft (the other creature is off the ground), selfAloft
+    (0.55.0: the perceiver is off the ground) }. Tremorsense never finds a creature in the air, nor works for one in the air (0.55.0, EB-39). */
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
   if (o.avs && o.stored) return { state: o.stored, by: "visioner" };
@@ -37,6 +38,7 @@ export function perceiveOne(o) {
   for (const s of senses) {
     if (VISION.has(s.type)) continue;
     if (s.type === "hearing" && o.heard === false) continue;
+    if (s.type === "tremorsense" && (o.aloft || o.selfAloft)) continue;   /* 0.55.0 (EB-39): both have to be on the same surface */
     if (!inRange(s)) continue;
     take(s.acuity === "precise" ? "observed" : s.acuity === "vague" ? "undetected" : "hidden", s.type);
   }

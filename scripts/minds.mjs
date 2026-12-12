@@ -106,8 +106,21 @@ export function cleanEntry(e = {}) {
   const key = str(e.key, 200) || (type === "people" ? peopleKey(name) : type === "band" ? bandKey(name) : "");
   if (!key || !name || /^(people|band):$/.test(key)) return null;   /* a name of punctuation alone makes no key */
   /* a kind of group holds a band's nature and no profile lines (design review 5: the six lines were cleaned into it and the group's own dropped) */
-  if (type === "band") return { schema: MIND_SCHEMA, type, key, name, people: null, lines: {}, nature: cleanNature(e.nature) };
-  return { schema: MIND_SCHEMA, type, key, name, people: type === "kind" && typeof e.people === "string" && e.people.startsWith("people:") ? e.people : null, lines: cleanLines(e.lines, { library: true }) };
+  /* 0.55.0 (EB-43): who named it and who filed it under its people, so Angel's write leaves the GM's alone (an entry from before counts as the GM's) */
+  const by = { ...(BY.includes(e.nameBy) ? { nameBy: e.nameBy } : {}), ...(type === "kind" && BY.includes(e.peopleBy) ? { peopleBy: e.peopleBy } : {}) };
+  if (type === "band") return { schema: MIND_SCHEMA, type, key, name, people: null, lines: {}, nature: cleanNature(e.nature), ...by };
+  return { schema: MIND_SCHEMA, type, key, name, people: type === "kind" && typeof e.people === "string" && e.people.startsWith("people:") ? e.people : null, lines: cleanLines(e.lines, { library: true }), ...by };
+}
+/** A library write's name and people (0.55.0, EB-43): guarded as its lines are, so Angel's write doesn't rename an entry the GM named or move a kind she
+    filed under a people, unless forced. had: the stored entry (null for a new one); want: the cleaned write; people: the write's own `people` (undefined
+    keeps what is stored). An entry from before 0.55.0 counts as the GM's. Out: { name, nameBy, people, peopleBy, skipped }. Pure. */
+export function entryGuard(had, want, people, { by = "gm", force = false } = {}) {
+  const hers = w => by !== "gm" && !force && (w ?? "gm") === "gm", writer = by === "gm" ? "gm" : "angel", skipped = [];
+  let name = want.name, nameBy = had ? had.nameBy ?? "gm" : writer;
+  if (had && name !== had.name) { if (hers(had.nameBy)) { skipped.push("name"); name = had.name; } else nameBy = writer; }
+  let ppl = people === undefined && had ? had.people : want.people, peopleBy = had ? had.peopleBy ?? "gm" : writer;
+  if (want.type === "kind" && had && ppl !== had.people) { if (had.people && hers(had.peopleBy)) { skipped.push("people"); ppl = had.people; } else peopleBy = writer; }
+  return { name, nameBy, people: ppl, peopleBy, skipped };
 }
 /** The Mind and Discipline a stat block alone suggests, so that nothing plays blank. A guess, and marked as the module's: the Mindless trait;
     otherwise Intelligence (-4 or less animal, -3 or -2 simple, -1 to +2 cunning, +3 or more a trained tactician); a mindless creature has no

@@ -7,7 +7,7 @@ import { cleanBrief } from "./brief.mjs";
 import { applyNature } from "./bands.mjs";
 import { IT, formsOf, fromGender, guessPronoun } from "./pronoun.mjs";
 import { addSuggestions, answerSuggestion, applyPartyLines, cleanPartyEntry, freshFights, partyForPacket, partyKey, relinkCandidates, seedFromToken } from "./party.mjs";
-import { MIND_SCHEMA, LINES, applyLines, assemble, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
+import { MIND_SCHEMA, LINES, applyLines, assemble, entryGuard, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
 
 const LIBRARY_NAME = "Minds Library (Encounter Builder)";
 const gmOnly = () => { if (!game.user.isGM) throw new Error("Only a GM can do this."); };
@@ -39,12 +39,16 @@ const pageText = e => `<p>${foundry.utils.escapeHTML(e.type === "people" ? "A pe
     given as null goes back to inherit). `by` is "gm" or "angel". Out: { entry, skipped, created }. */
 export async function libraryPut(raw, { by = "gm", force = false, keepBy = false } = {}) {
   gmOnly(); const known = raw?.key ? libraryIndex().get(String(raw.key)) : null;
+  /* 0.55.0 (EB-15): a party member's page has its own writer (party.mjs); written here it would lose its party-only lines */
+  if (known?.entry.type === "party" || (!known && raw?.type === "party")) throw new Error("A party member's page isn't a library entry: it is written from the party's own pages.");
   /* an entry already here keeps its type and, unless a new one is given, its name: a write that names neither can't turn a people into a kind */
   const want = cleanEntry({ ...raw, type: known ? known.entry.type : raw?.type, name: raw?.name ?? known?.entry.name, lines: {} }); if (!want) throw new Error("A library entry needs a name.");
   /* a kind of group (0.26.0) holds a band's nature in place of profile lines */
   const have = libraryIndex().get(want.key), group = want.type === "band";
   const { lines, skipped } = group ? applyNature(have?.entry.nature ?? {}, raw.nature ?? {}, { by, force, keepBy, now: Date.now() }) : applyLines(have?.entry.lines ?? {}, raw.lines ?? {}, { by, force, keepBy, library: true, now: Date.now() });
-  const entry = group ? { ...want, nature: lines } : { ...want, people: raw.people === undefined && have ? have.entry.people : want.people, lines };
+  /* 0.55.0 (EB-43): the entry's name and its people are guarded as its lines are: Angel's write doesn't change what the GM set unless forced */
+  const g = entryGuard(have?.entry ?? null, want, raw.people, { by, force }); skipped.push(...g.skipped);
+  const entry = group ? { ...want, name: g.name, nameBy: g.nameBy, nature: lines } : { ...want, name: g.name, nameBy: g.nameBy, people: g.people, ...(want.type === "kind" ? { peopleBy: g.peopleBy } : {}), lines };
   if (entry.type === "kind" && entry.people && !libraryGet(entry.people)) { if (raw.people !== undefined) throw new Error("That people isn't in the library."); entry.people = null; }   /* its people was removed: it stands on its own */
   const j = await ensureLibrary();
   if (have) await have.page.update({ name: entry.name, [`flags.${ID}.==mind`]: entry });

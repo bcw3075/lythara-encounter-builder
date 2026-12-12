@@ -75,7 +75,9 @@ export function cleanBand(b = {}, { rows = null, by = null } = {}) {
   const lead = cleanRef(b.leader, { rows, single: true }), sec = cleanRef(b.second, { rows, single: true }), seen = new Set(), jobs = [];
   for (const j of Array.isArray(b.plan?.jobs) ? b.plan.jobs : []) { const ref = cleanRef(j, { rows }), l = ref ? cleanPart(j, { by, cap: BAND_CAPS.job }) : null; if (!l || seen.has(refKey(ref)) || jobs.length >= 30) continue; seen.add(refKey(ref)); jobs.push({ ...ref, text: l.text, by: l.by, ...(l.at ? { at: l.at } : {}) }); }
   const objective = cleanPart(b.plan?.objective, { by });
-  return { key, name: name || key, lib: typeof b.lib === "string" && b.lib.startsWith("band:") ? b.lib.slice(0, 80) : null, leader: lead ? { ...lead, by: who(b.leader.by, by) } : null,
+  const lib = typeof b.lib === "string" && b.lib.startsWith("band:") ? b.lib.slice(0, 80) : null;
+  /* 0.55.0 (EB-15): who set the name and the library link, so Angel's write leaves the GM's alone (a band from before 0.55.0 counts as the GM's) */
+  return { key, name: name || key, nameBy: who(b.nameBy, by), lib, ...(lib ? { libBy: who(b.libBy, by) } : {}), leader: lead ? { ...lead, by: who(b.leader.by, by) } : null,
     /* the named second (0.28.0): first in line when the leader falls; never the leader itself */
     second: sec && !(lead && refKey(sec) === refKey(lead) && (sec.n ?? null) === (lead.n ?? null)) ? { ...sec, by: who(b.second.by, by) } : null,
     nature: cleanNature(b.nature, { by }), plan: { ...(objective ? { objective } : {}), jobs, fallBack: cleanFallBack(b.plan?.fallBack, by) } };
@@ -92,7 +94,7 @@ export function cleanBands(list, opts = {}) {
 export function briefBands(list, rawRows = [], rows = [], { by = null } = {}) {
   const bands = cleanBands(list, { rows, by });
   rows.forEach((c, g) => { const typed = str(rawRows[g]?.band).slice(0, BAND_CAPS.name), key = bandId(typed); c.band = key; if (!key) return;
-    let b = bands.find(x => x.key === key); if (!b && bands.length < BAND_CAPS.bands) { b = cleanBand({ key, name: typed }); bands.push(b); }
+    let b = bands.find(x => x.key === key); if (!b && bands.length < BAND_CAPS.bands) { b = cleanBand({ key, name: typed }, { by }); bands.push(b); }
     if (!b) { c.band = ""; return; }
     /* the old mark could only come from a chat's brief (no window set it), so it is Angel's and she can change it later (0.26.0 review 11) */
     if (rawRows[g]?.leader === true && !b.leader) b.leader = { row: g, n: 0, by: "angel" }; });
@@ -105,10 +107,13 @@ export function briefBands(list, rawRows = [], rows = [], { by = null } = {}) {
     back by name. change: { name, lib, leader (a ref or null), nature: { line: words | { pick, text } | null }, plan: { objective, jobs: [{ row | kind,
     text }] (an empty text takes the job away), fallBack: { to, at, when } } }. Out: { band, skipped }. */
 export function applyBand(current, change = {}, { by = "gm", force = false, now = null, rows = null } = {}) {
-  const b = cleanBand(current ?? {}, { rows }) ?? cleanBand({ key: change.key, name: change.name ?? change.key }, { rows }); if (!b) return { band: null, skipped: [] };
+  const b = cleanBand(current ?? {}, { rows }) ?? cleanBand({ key: change.key, name: change.name ?? change.key }, { rows, by }); if (!b) return { band: null, skipped: [] };
   const skipped = [], hers = l => by !== "gm" && !force && l?.by === "gm", stamp = l => l && now ? { ...l, at: now } : l;
-  if (typeof change.name === "string" && str(change.name)) b.name = str(change.name).slice(0, BAND_CAPS.name);
-  if ("lib" in change) b.lib = typeof change.lib === "string" && change.lib.startsWith("band:") ? change.lib : null;
+  /* 0.55.0 (EB-15): the name and the library link are guarded like the rest: Angel's write doesn't change the GM's */
+  if (typeof change.name === "string" && str(change.name)) { const name = str(change.name).slice(0, BAND_CAPS.name);
+    if (name !== b.name) { if (hers({ by: b.nameBy })) skipped.push("name"); else { b.name = name; b.nameBy = who(by); } } }
+  if ("lib" in change) { const lib = typeof change.lib === "string" && change.lib.startsWith("band:") ? change.lib : null;
+    if (lib !== b.lib) { if (b.lib && hers({ by: b.libBy })) skipped.push("lib"); else { b.lib = lib; if (lib) b.libBy = who(by); else delete b.libBy; } } }
   if ("leader" in change) { if (hers(b.leader)) skipped.push("leader"); else { const l = cleanRef(change.leader, { rows, single: true }); b.leader = l ? { ...l, by } : null; } }
   if ("second" in change) { if (hers(b.second)) skipped.push("second"); else { const l = cleanRef(change.second, { rows, single: true }); b.second = l ? { ...l, by } : null; } }
   for (const k of NATURE) { if (!(k in (change.nature ?? {}))) continue; if (hers(b.nature[k])) { skipped.push(k); continue; }

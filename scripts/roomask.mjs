@@ -3,6 +3,7 @@
    pick in with `api.room.answer`; the GM's Preview sees the answer arrive and moves to that room unless the GM picked one by hand. */
 import { ID, readMap } from "./builder.mjs";
 import { ROOM_ASK_TTL_S, ROOM_PROMPT, cleanRoomAnswer, roomAsk, roomList } from "./room.mjs";
+import { askLive, launchId } from "./askprompt.mjs";
 
 const gmOnly = () => { if (!game.user.isGM) throw new Error("Only a GM can do this."); };
 const PICTURE = `${ID}-rooms`;
@@ -10,7 +11,7 @@ const PICTURE = `${ID}-rooms`;
 /** Write the ask for this Preview; returns its seq. prep: builder.mjs's prepare(). */
 export async function askRoom(scene, prep) {
   gmOnly(); const seq = Date.now(), at = game.time.serverTime;   /* the server's clock: the runner may be another machine (review 5) */
-  await scene.update({ [`flags.${ID}.==roomAsk`]: { seq, at, user: game.user.id, model: "sonnet", ask: roomAsk(prep.brief, prep.rooms, prep.roomAuto, prep.list) } });
+  await scene.update({ [`flags.${ID}.==roomAsk`]: { seq, at, launch: launchId(), user: game.user.id, model: "sonnet", ask: roomAsk(prep.brief, prep.rooms, prep.roomAuto, prep.list) } });
   return seq;
 }
 /** At a GM's page load: asks this user left behind (a tab closed mid-Preview) go, so no worker pays for a Preview nobody sees (review 6). */
@@ -28,7 +29,7 @@ export async function dropRoomAsk(scene, seq) {
 export function roomPending(skip = []) {
   if (!game.user.isGM || !game.settings.get(ID, "roomByAngel")) return null;
   const seen = new Set(Array.isArray(skip) ? skip : []), now = game.time.serverTime;
-  const asks = game.scenes.map(s => [s, s.getFlag(ID, "roomAsk")]).filter(([s, a]) => a?.seq && !a.answer && now - a.at >= 0 && now - a.at < ROOM_ASK_TTL_S * 1000 && !seen.has(`${s.id}|${a.seq}`)).sort((a, b) => a[1].at - b[1].at);
+  const asks = game.scenes.map(s => [s, s.getFlag(ID, "roomAsk")]).filter(([s, a]) => a?.seq && askLive(a, now, launchId(), ROOM_ASK_TTL_S) && !seen.has(`${s.id}|${a.seq}`)).sort((a, b) => a[1].at - b[1].at);
   if (!asks.length) return null;
   const [s, a] = asks[0];
   return { kind: "room", sceneId: s.id, scene: s.name, seq: a.seq, model: a.model ?? "sonnet", system: ROOM_PROMPT, ask: a.ask, picture: `#${PICTURE}` };

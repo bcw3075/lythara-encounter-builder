@@ -10,7 +10,7 @@ import { actionsFor, assignLabels, canTarget, describeKnows, flatDC, groundAroun
 import { MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
 import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier, spellRange, spellTargets } from "../../scripts/turn.mjs";
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
-import { aimArea, burstReachable, caughtBy, crossesWall, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
+import { aimArea, burstReachable, caughtBy, crossesWall, effectBetween, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
 import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
 import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
@@ -138,6 +138,11 @@ for (const [name, [file, cx, cy]] of Object.entries(spots)) {
   { const near = buildModel({ cols: 40, rows: 40, walls, costs: rd.grids.cost, occupied: new Array(1600).fill(false), entrySquares: [[20, 27], [21, 27]], entrySource: "read", read: rd });
     const lk = layout(near, [{ key: "g-0", group: 0, n: 1, role: "guard", state: "alert", anchor: "camp", label: "G" }, { key: "l-0", group: 1, n: 1, role: "ranged", state: "hidden", label: "L" }], { seed: 5, mood: "lair", extraAnchors: [{ kind: "camp", at: [20, 20] }] }), L = lk.placed.find(p => p.key === "l-0");
     check(`${name}: a lookout stays within 20 of the camp with the party close`, L && Math.hypot(L.i - 20, L.j - 20) <= 20, L && `${L.i},${L.j}`); }
+  /* 0.55.0 (EB-42): a Huge and a Gargantuan creature are judged by every square of their footprint: none in the party's first view, none near the party */
+  { let bad = []; for (const n of [3, 4]) for (let seed = 1; seed <= 10; seed++) { const r = layout(model, [{ key: "h-0", group: 0, n, role: "brute", state: "hidden", label: "H" }], { seed, mood: "ambush" }), h = r.placed[0];
+      if (!h) continue; let near = Infinity, seen = 0; for (let x = 0; x < n; x++) for (let y = 0; y < n; y++) { const k = model.idx(h.i + x, h.j + y); if (Number.isFinite(model.approach[k])) near = Math.min(near, model.approach[k]); seen = Math.max(seen, model.exposure[k]); }
+      if (near < 15 || (seen > 0 && !r.warnings.some(w => w.includes("first view"))) || h.approach !== near || h.exposure !== seen) bad.push(`${n}@${seed}: ${h.i},${h.j} near ${near} seen ${seen}`); }
+    check(`${name}: a big creature's whole footprint is out of first view and away from the party (EB-42)`, !bad.length, bad.join("; ")); }
   for (const mood of ["ambush", "lair", "patrol", "chase", "standoff"]) {
     const a = layout(model, creatures, { seed: 7, mood }), b = layout(model, creatures, { seed: 7, mood }), c = layout(model, creatures, { seed: 8, mood });
     check(`${name} ${mood}: same seed same layout`, JSON.stringify(a) === JSON.stringify(b)); check(`${name} ${mood}: another seed can differ`, c.seed === 8);
@@ -358,6 +363,24 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("barrier: the packet carries barriers only when one stands, after the rest", !("barriers" in packetOf({ you: {} })) && !("barriers" in packetOf({ you: {}, barriers: [] })) && Object.keys(packetOf({ you: {}, barriers: [{ label: "B1" }] })).at(-1) === "barriers");
   p = checkPlan({ steps: [{ do: "stride", to: [4, 5] }, st({ item: "bite", target: "E1" })] }, mctx); check("reach measured from the new square", !p.ok && /10 ft away from \[4, 5\], out of reach of Bite/.test(p.reason), p.reason);
   check("10-ft reach two diagonals", checkPlan({ steps: [{ do: "stride", to: [4, 3] }, st({ item: "jaws", target: "E1" })] }, mctx).ok);
+  { const W1 = [[[6, 0], [6, 20]]], W2 = [[[6, 0], [6, 5.6]]];   /* a wall the whole way down x 6; one that stops part way down row 5 */
+    check("line of effect (pure): a wall between two creatures blocks; none, or one beside the line, doesn't (EB-9)", !effectBetween([5, 5], 1, [6, 5], 1, W1) && effectBetween([5, 5], 1, [6, 5], 1, []) && effectBetween([5, 8], 1, [7, 8], 1, W2));
+    check("line of effect (pure): a Large creature with one square past the wall's end has it; a Medium one beside it doesn't", effectBetween([4, 5], 2, [7, 5], 1, W2) && !effectBetween([5, 5], 1, [7, 5], 1, W2)); }
+  /* 0.55.0 (EB-9): line of effect. A wall between x 5 and 6 (ctx.effect false across it); the Strike is refused, from where it stands then; open: accepted */
+  { const wall = (a, an, b) => (a[0] < 6) === (b[0] < 6), wctx = { ...mctx, effect: wall, strikes: [...mctx.strikes, { id: "claw", name: "Claw", reach: 5, effects: ["grab"] }],
+      spells: [{ id: "ray", name: "Ray", minActions: 2, maxActions: 2, range: 60, targets: 1, ranks: [{ rank: 1, left: 1 }] }], abilities: [{ id: "grab", name: "Grab", cost: 1, followUp: "grapple", effect: "grab" }] };
+    const a = checkPlan({ steps: [{ do: "stride", to: [5, 5] }, st({ item: "bite", target: "E1" })] }, wctx), b = checkPlan({ steps: [{ do: "stride", to: [5, 5] }, st({ item: "bite", target: "E1" })] }, { ...wctx, effect: () => true });
+    check("line of effect: a Strike through a wall is refused, in words (EB-9)", !a.ok && /a wall stands between it and E1 from \[5, 5\]: nothing it does reaches through it \(no line of effect\)/.test(a.reason) && b.ok, a.reason);
+    const bow = checkPlan({ steps: [st({ item: "bow", target: "E1" })] }, { ...wctx, targets: { E1: { name: "E1", square: [4, 5], size: 1 } } });
+    check("line of effect: a ranged Strike in the open is not refused", bow.ok, bow.reason);
+    const sp = checkPlan({ steps: [{ do: "spell", item: "ray", target: "E1" }] }, wctx), spOk = checkPlan({ steps: [{ do: "spell", item: "ray", target: "E1" }] }, { ...wctx, effect: () => true });
+    check("line of effect: a one-target spell through a wall is refused (EB-9)", !sp.ok && /no line of effect/.test(sp.reason) && spOk.ok, sp.reason + " | " + spOk.reason);
+    const self = checkPlan({ steps: [{ do: "spell", item: "ray", target: "M1" }] }, { ...wctx, allies: { M1: { name: "M1", square: [0, 5], size: 1, ally: true, self: true } } });
+    check("line of effect: a spell at itself is never walled", !/line of effect/.test(self.reason ?? ""), self.reason);
+    const slab = checkPlan({ steps: [{ do: "stride", to: [5, 5] }, st({ item: "bite", target: "B1" })] }, { ...wctx, slabs: { B1: { name: "the earth barrier", square: [6, 5], pos: [6, 5], span: 1, size: 1, elev: 0, flat: 0, slab: true } } });
+    check("line of effect: a Strike at an earth barrier is not walled by itself", slab.ok, slab.reason);
+    const big = checkPlan({ steps: [{ do: "stride", to: [5, 5] }, st({ item: "bite", target: "E1" })] }, { ...wctx, effect: (a, an, b, bn) => an === 1 && bn === 2, targets: { E1: { name: "E1", square: [6, 5], size: 2 } } });
+    check("line of effect: the footprints' sizes are passed on", big.ok, big.reason); }
 
   /* fleeing off the map (2026-11-08): a flee is a Stride that must end on the outermost ring and be the plan's last step */
   check("edges of a 12x12 map", edgeSides([0, 5], 1, 12, 12).join() === "west" && edgeSides([11, 0], 1, 12, 12).join() === "north,east" && edgeSides([5, 5], 1, 12, 12).length === 0 && edgeSides([10, 10], 2, 12, 12).join() === "east,south" && edgeSides([0, 0], 1, 0, 0).length === 0);
@@ -1302,6 +1325,8 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("burrow: below, tremorsense finds one on the ground", perceiveOne({ senses: tremor, sees: true, heard: true, light: "bright", distance: 20, below: true }).state === "hidden");
   check("burrow: below, nothing out of tremorsense range", perceiveOne({ senses: tremor, sees: true, heard: true, light: "bright", distance: 40, below: true }).state === "unnoticed");
   check("burrow: below, nothing up in the air", perceiveOne({ senses: tremor, sees: true, heard: true, light: "bright", distance: 10, below: true, aloft: true }).state === "unnoticed");
+  { const blindT = { senses: tremor, blinded: true, sees: true, heard: false, light: "bright", distance: 10 };
+    check("tremorsense: finds one on the ground, never one in the air, and not when the perceiver is in the air (EB-39)", perceiveOne(blindT).state === "hidden" && perceiveOne({ ...blindT, aloft: true }).state === "unnoticed" && perceiveOne({ ...blindT, selfAloft: true }).state === "unnoticed"); }
   check("burrow: below without tremorsense, only memory", perceiveOne({ senses: sensesOf([{ type: "darkvision" }]), sees: true, heard: true, light: "bright", distance: 5, below: true, known: true }).state === "undetected");
   check("burrow: below, Visioner's stored state doesn't reach it", perceiveOne({ senses: tremor, sees: true, distance: 50, below: true, avs: true, stored: "observed" }).state === "unnoticed");
   /* the ground map marks rock for a burrower */
@@ -1707,6 +1732,20 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
     rb = Bd.applyBand(rb.band, { leader: null, nature: { way: null, want: "" }, plan: { objective: null, jobs: [{ row: 0, text: "" }], fallBack: { to: "spot", at: [5, 6], when: null } } }, { by: "gm" });
     check("band whose: the GM replaces or takes away anything", rb.band.leader === null && !("way" in rb.band.nature) && !("want" in rb.band.nature) && !rb.band.plan.objective && rb.band.plan.jobs.map(j => j.row).join() === "1" && rb.band.plan.fallBack.at.join() === "5,6" && !rb.band.plan.fallBack.when && !rb.skipped.length);
     check("band whose: forced, Angel replaces hers; a new band from a name", Bd.applyBand(Bd.cleanBand({ name: "w", nature: { way: { text: "hers", by: "gm" } } }), { nature: { way: "asked" } }, { by: "angel", force: true }).band.nature.way.text === "asked" && Bd.applyBand(null, { name: "New One" }, {}).band.key === "new-one" && Bd.applyBand(null, {}, {}).band === null);
+    /* 0.55.0 (EB-15): the band's name and library link are the GM's when she set them (or when nobody recorded who did) */
+    { const hersB = Bd.cleanBand({ name: "Wolves", lib: "band:pack" }), mineB = Bd.cleanBand({ name: "Wolves", lib: "band:pack" }, { by: "angel" });
+      const a1 = Bd.applyBand(hersB, { name: "Hunters", lib: "band:other" }, { by: "angel" }), a2 = Bd.applyBand(mineB, { name: "Hunters", lib: null }, { by: "angel" });
+      const a3 = Bd.applyBand(hersB, { name: "Hunters" }, { by: "gm" }), a4 = Bd.applyBand(hersB, { name: "Hunters" }, { by: "angel", force: true }), a5 = Bd.applyBand(hersB, { name: "Wolves" }, { by: "angel" });
+      check("band name and lib: Angel's write leaves the GM's (EB-15)", a1.band.name === "Wolves" && a1.band.lib === "band:pack" && a1.skipped.join() === "name,lib", JSON.stringify(a1));
+      check("band name and lib: Angel changes her own; the GM, or a forced write, changes any; the same name is no skip", a2.band.name === "Hunters" && a2.band.lib === null && !a2.skipped.length && a3.band.name === "Hunters" && a3.band.nameBy === "gm" && a4.band.name === "Hunters" && a4.band.nameBy === "angel" && !a5.skipped.length);
+      const nb = Bd.applyBand(null, { key: "new-band", name: "New band" }, { by: "angel" }).band, nb2 = Bd.applyBand(nb, { name: "Renamed" }, { by: "angel" });
+      check("band name: a band Angel made is hers to rename", nb.nameBy === "angel" && nb2.band.name === "Renamed" && !nb2.skipped.length, JSON.stringify(nb2)); }
+    { const M2 = await import("../../scripts/minds.mjs"), had = M2.cleanEntry({ type: "kind", key: "kind:wolf", name: "Wolf", people: "people:hill" }), want = M2.cleanEntry({ type: "kind", key: "kind:wolf", name: "Dire wolf" });
+      const g1 = M2.entryGuard(had, want, null, { by: "angel" }), g2 = M2.entryGuard(had, want, undefined, { by: "angel" }), g3 = M2.entryGuard(had, want, null, { by: "gm" });
+      const g4 = M2.entryGuard({ ...had, nameBy: "angel", peopleBy: "angel" }, want, null, { by: "angel" }), g5 = M2.entryGuard(null, want, null, { by: "angel" }), g6 = M2.entryGuard(had, want, null, { by: "angel", force: true });
+      check("library entry: Angel's put keeps the GM's name and people (EB-43)", g1.name === "Wolf" && g1.people === "people:hill" && g1.skipped.join() === "name,people" && g2.people === "people:hill", JSON.stringify(g1));
+      check("library entry: the GM's put, Angel's own entry, a new entry and a forced put change them", g3.name === "Dire wolf" && g3.people === null && !g3.skipped.length && g4.name === "Dire wolf" && g4.people === null && g5.nameBy === "angel" && g5.peopleBy === "angel" && g6.name === "Dire wolf" && g6.nameBy === "angel");
+      check("library entry: cleanEntry keeps who named and filed it", M2.cleanEntry({ ...had, nameBy: "angel", peopleBy: "gm" }).nameBy === "angel" && M2.cleanEntry({ ...had, nameBy: "x" }).nameBy === undefined); }
     const an = Bd.applyNature({ way: { text: "hers", by: "gm" } }, { way: "x", want: "loot", junk: 1 }, { by: "angel", now: 4 });
     check("library: a kind of group holds a nature, by the same rule", an.lines.way.text === "hers" && an.lines.want.at === 4 && an.skipped.join() === "way" && !("junk" in an.lines));
     const ge = M.cleanEntry({ type: "band", name: "Goblin Warband", lines: { goesFor: "dropped" }, nature: { way: "swarm one target", ifLeaderFalls: { pick: "runs" } } });
@@ -2413,6 +2452,8 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
 /* ---------- Ask Angel inside Foundry (0.43.0, F-7) ---------- */
 {
   const html = "<h3>The ford</h3><p>Three <b>bandits</b> wait&nbsp;here.</p><ul><li>one asleep</li><li>one on watch</li></ul><p>A &amp; B<br>line two</p>";
+  { const a = { seq: 1, at: 1000, launch: "L1" };   /* 0.55.0 (EB-41): an ask is good only for the launch it was written in */
+    check("ask: live in its own launch, dead in the next however its time reads, dead with no launch, dead once answered or old", Ak.askLive(a, 61000, "L1") && !Ak.askLive(a, 61000, "L2") && !Ak.askLive({ seq: 1, at: 1000 }, 2000, "L1") && !Ak.askLive({ ...a, answer: {} }, 2000, "L1") && !Ak.askLive(a, 1000 + 600000, "L1") && !Ak.askLive(a, 500, "L1") && Ak.askLive(a, 200000, "L1", 300) && !Ak.askLive(a, 400000, "L1", 300)); }
   const t = Ak.plainText(html);
   check("ak-1 journal HTML as plain text: headings, lists, line breaks and entities", t === "The ford\nThree bandits wait here.\n- one asleep\n- one on watch\nA & B\nline two", JSON.stringify(t));
   check("ak-1 a long note is cut and says so", /… \(cut\)$/.test(Ak.plainText("x".repeat(9000))) && Ak.plainText("x".repeat(9000)).length < 6100);
@@ -2552,6 +2593,8 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   const rv = Pm.addSuggestions(Pm.cleanPartyEntry({ actorId: "a1", name: "Ann" }), { fights: [{ combatId: "c9", members: {} }, "c8"], suggestions: [{ id: "x", line: "role", text: "Front", why: "w" }, { id: "x", line: "spends", text: "Freely", why: "w" }] }, { now: 5, newId: () => "same" });
   check("pm-3 review 27, 29: fights given as records count; ids are always the module's own and never repeat", rv.entry.fights.join() === "c9,c8" && rv.added.length === 2 && new Set(rv.added.map(x => x.id)).size === 2 && rv.added.every(x => x.id !== "x"));
   const relinked = Pm.cleanPartyEntry({ actorId: "new1", name: "Ann", formerIds: ["old1", "new1"] });
+  { const one = { combatId: "c9", members: { zz: { name: "Ann", turns: [{ a: 1 }] } } };   /* 0.55.0 (EB-44) */
+    check("pm-9: a fight saved on two pages is learned once", Pm.freshFights({ actorId: "zz", fights: [] }, [one, { ...one }]).length === 1); }
   check("pm-9 review 15: a relinked page keeps its old id and learns from fights saved under it", relinked.formerIds.join() === "old1" && Pm.freshFights(relinked, [{ combatId: "c1", members: { old1: { name: "Ann", angel: false, turns: [{ round: 1 }] } } }]).length === 1);
   check("pm-1 review 15: a page counts up to 500 fights", Pm.cleanPartyEntry({ actorId: "a", name: "A", fights: Array.from({ length: 600 }, (_, i) => `c${i}`) }).fights.length === 500);
   /* pm-11 the hello explains a party profile */

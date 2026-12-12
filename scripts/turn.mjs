@@ -206,6 +206,11 @@ function checkPlanIt(plan, ctx) {
   const upTree = word => `{they} {is|are} ${Math.round(hereElev)} ft up the tree at [${tree.at[0]}, ${tree.at[1]}], so {they} can't ${word} there: a Climb (a "climb" step) with "height": 0 gets {them} down${ctx.flySpeed > 0 ? `, or {they} can Fly off` : ""}.`;
   /* distances from where each creature really stands (pos, fractional off the grid), as PF2e and the packet measure them; after a move, from the square it moved to */
   const distanceTo = (t, reach) => { const p = t.pos ?? t.square; return herePos && p ? distanceBetween({ x: herePos[0], y: herePos[1], size: ctx.me.span ?? ctx.me.size ?? 1, elev: hereElev, depth: ctx.me.depth }, { x: p[0], y: p[1], size: t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1, elev: t.elev, depth: t.depth }, { reach }) : t.distance; };
+  /* 0.55.0 (EB-9): a wall that blocks movement between where it stands then and the creature it aims at (no line of effect). Not for an earth barrier
+     (a Strike at one is a Strike at the wall itself), itself, or while it is below ground. */
+  const walled = t => { if (typeof ctx.effect !== "function" || !t || t.slab || t.self || below || !herePos) return false; const p = t.pos ?? t.square; if (!p) return false;
+    return !ctx.effect(herePos, ctx.me?.span ?? ctx.me?.size ?? 1, p, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1); };
+  const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
   for (const [n, step] of plan.steps.entries()) {
     const at = `Step ${n + 1}`;
     if (!(step.do in COSTS)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
@@ -230,7 +235,7 @@ function checkPlanIt(plan, ctx) {
       if (left < 1) return { ok: false, reason: `${at}: no actions left.` };
       const again = su.spell.area && placeable(su.spell.area) && su.spell.save?.basic && su.spell.damaging;
       if (again) {
-        const r = checkSpell({ do: "spell", item: su.id, ...(step.target ? { target: step.target } : {}), ...(step.at ? { at: step.at } : {}), ...(step.toward ? { toward: step.toward } : {}), ...(step.deliberate ? { deliberate: true } : {}) }, { ...su.spell, minActions: 1, maxActions: 1 }, { ctx, at, attacks, distanceTo, pools: {}, here, elev: hereElev });
+        const r = checkSpell({ do: "spell", item: su.id, ...(step.target ? { target: step.target } : {}), ...(step.at ? { at: step.at } : {}), ...(step.toward ? { toward: step.toward } : {}), ...(step.deliberate ? { deliberate: true } : {}) }, { ...su.spell, minActions: 1, maxActions: 1 }, { ctx, at, attacks, distanceTo, pools: {}, here, elev: hereElev, walled, wallWords });
         if (!r.ok) return r;
         steps.push({ ...r.step, actions: 1, sustain: true, key: su.key });
       } else steps.push({ do: "sustain", item: su.id, itemName: su.name, key: su.key, actions: 1 });
@@ -240,7 +245,7 @@ function checkPlanIt(plan, ctx) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
       const sp = (ctx.spells ?? []).find(s => s.id === step.item);
       if (!sp) return { ok: false, reason: `${at}: {they} {has|have} no spell called "${step.item}" {they} can cast now${(ctx.abilities ?? []).some(a => a.id === step.item) ? ` (${step.item} is an ability: use an "ability" step)` : ""}.` };
-      const r = checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev: hereElev });
+      const r = checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev: hereElev, walled, wallWords });
       if (!r.ok) return r;
       if (r.step.actions > left) return { ok: false, reason: `${at}: no actions left${r.step.actions > 1 ? ` (${sp.name} takes ${r.step.actions})` : ""}.` };
       left -= r.step.actions; if (r.pool) pools[r.pool] = (r.pool in pools ? pools[r.pool] : r.poolLeft) - (r.poolCost ?? 1);
@@ -258,7 +263,7 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev });
+      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
@@ -584,6 +589,7 @@ function checkPlanIt(plan, ctx) {
     if (s.shotsLeft != null) { const k = s.stack ?? s.id, n = (shots[k] ?? 0) + 1; if (n > s.shotsLeft) return { ok: false, reason: `${at}: {they} {has|have} ${s.shotsLeft ? `only ${s.shotsLeft} shot${s.shotsLeft === 1 ? "" : "s"}` : "no shots"} left with ${s.name} (${s.ammo ?? "ammunition"}).` }; shots[k] = n; }
     if (s.ranged) { const d = distanceTo(t, null); if (s.maxRange && d > s.maxRange) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of range of ${s.name} (${s.maxRange} ft).` }; }
     else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft).` }; }
+    if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
     steps.push({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
     attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
@@ -606,7 +612,7 @@ function checkPlanIt(plan, ctx) {
     attack or waits for the save, and applies the damage); anything else (an area, a spell with no attack or save, more than damage) is "card": the
     module casts it, its card goes to chat and the GM applies it. Rules: Cast a Spell (https://2e.aonprd.com/Actions.aspx?ID=2287), spell attacks and
     the multiple attack penalty (Player Core: a spell with the attack trait counts toward it), Restrained (no attack or manipulate actions). */
-function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev = 0 }) {
+function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev = 0, walled = () => false, wallWords = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` }), traits = sp.traits ?? [];
   if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);
   if (ctx.cantAttack && traits.includes("manipulate")) return no(`{they} {is|are} restrained, so {they} can't cast ${sp.name} (it has the manipulate trait).`);
@@ -660,6 +666,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     const reach = sp.touch ? Math.max(5, ctx.reach ?? 5) : sp.range, d = distanceTo(t, sp.touch ? reach : null);
     if (d > reach) return no(`${t.name ?? tLabel} is ${d} ft away, out of ${sp.touch ? "reach for" : "range of"} ${sp.name} (${reach} ft).`);
   }
+  if (t && !sp.area && walled({ ...t, name: t.name ?? tLabel })) return no(wallWords({ name: t.name ?? tLabel }));   /* 0.55.0 (EB-9): a one-target spell, a Heal or Harm too */
   /* an area the module places (Rhea, 2026-11-07): aimed by "at" (a burst's corner) or "toward" (a cone's or line's square), or at the named creature; it may
      not catch an ally or the monster itself unless the plan says "deliberate" */
   let area = null;
@@ -835,7 +842,7 @@ const sizeRank = c => SIZES.indexOf(c);
 /** Elemental Blast (0.46.0), checked: at one creature it fights, 1 action or 2 (the 2-action blast adds its Constitution modifier to the damage as a status
     bonus), melee (within reach) or ranged (within the blast's range), of an element it has. It needs its kinetic aura up: Channel Elements earlier in the
     plan, or already on. Kineticist rules: https://2e.aonprd.com/Actions.aspx?ID=2989 (Elemental Blast), https://2e.aonprd.com/Actions.aspx?ID=2988 */
-function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled }) {
+function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled, walled = () => false, wallWords = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` }), b = ab.blast;
   if (!t || t.ally) return no(`${ab.name} needs "target": a creature {they} {fights|fight}.`);
   if (!b.gate && !channeled?.has?.(b.gateEffect)) return no(`${ab.name} needs {their} kinetic aura up: put a Channel Elements step before it.`);
@@ -845,6 +852,7 @@ function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled }) {
   const reach = b.reach ?? 5, d = distanceTo(t, reach), melee = step.melee ?? d <= reach;
   if (melee && d > reach) return no(`${t.name ?? step.target} is ${d} ft away, out of reach of a melee ${ab.name} (${reach} ft).`);
   if (!melee && cfg.range && distanceTo(t, null) > cfg.range) return no(`${t.name ?? step.target} is ${distanceTo(t, null)} ft away, beyond {their} ${cfg.element} blast's ${cfg.range} feet.`);
+  if (walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9) */
   return { ok: true, cost: actions, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "blast", element: cfg.element, damageType: type, melee: !!melee, blastActions: actions, target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
 }
 /** An ability with an area of its own (0.48.0): aimed as an area spell is ("at" a burst's corner within its range, "toward" for a cone or line, an
@@ -865,7 +873,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: A.damageAt ?? 0,
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
-function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0 }) {
+function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
   if (ab.rechargeRound) return no(`${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
@@ -883,7 +891,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     /* 0.46.0 (the live test: Elemental Blast, Channel Elements and Channeler's Stance were card only): a kineticist's Elemental Blast rolls like a Strike;
        an action with a self-effect (a stance, Channel Elements) puts its effect on, and one already on is refused (the kineticist re-entered Channeler's Stance);
        an action whose text gives one effect to a friend (Inspiring Display) puts that effect on the friend */
-    if (ab.blast) return checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled });
+    if (ab.blast) return checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled, walled, wallWords });
     /* 0.48.0: Raise a Shield (F9 of the 2026-11-25 playtest), and an ability with an area of its own (a breath weapon, an impulse's cone) */
     /* 0.49.0 (cm-7): Retch (no target) and Escape (at the creature holding it), rolled for real; the Conditions Manager applies the result */
     if (ab.retch) {
@@ -896,6 +904,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (!ctx.targets[step.target]) return no(`"${step.target}" is on {their} side: Escape is an attack, at the creature holding {them}.`);
       const holders = Object.entries(ctx.targets).filter(([, x]) => x.holding).map(([k]) => k);
       if (holders.length && !t.holding) return no(`${step.target} isn't holding {them}: Escape from ${holders.join(" or ")}.`);
+      if (walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9) */
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "escape", target: step.target, targetName: t.name ?? step.target, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
     }
     if (ab.raiseShield) {
@@ -917,6 +926,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (ab.allyEffectRange != null) { const d = distanceTo(t, null); if (d > ab.allyEffectRange) return no(`${t.name ?? step.target} is ${d} ft away, beyond ${ab.name}'s ${ab.allyEffectRange} feet.`); }
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "effect", effect: ab.allyEffect, effectName: ab.allyEffectName ?? ab.name, target: step.target, targetName: t.name ?? step.target } };
     }
+    if (isAttack && t && !t.ally && walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9): an attack ability at one creature */
     return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
   }
   if (ctx.cantAttack) return no(ctx.cantAttack);
@@ -932,6 +942,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     if (ab.followUp === "grapple" && t.held) {
       const reach = Math.max(0, ...(ctx.strikes ?? []).filter(s => !s.ranged && (s.effects ?? []).includes(ab.effect)).map(s => s.reach ?? 5));
       const d = distanceTo(t, reach); if (d > reach) return no(`${t.name ?? target} is ${d} ft away, out of reach to keep hold of.`);
+      if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "hold", target, targetName: t.name ?? target } };
     }
     if (after && last.target === target && last.hit === false) return no(`{their} Strike at ${t.name ?? target} didn't hit, so {they} can't use ${ab.name}.`);
@@ -940,6 +951,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   }
   if (last.ranged) return no(`${ab.name} needs the creature within reach, and {their} last Strike was ranged.`);
   const d = distanceTo(t, last.reach ?? 5); if (d > (last.reach ?? 5)) return no(`${t.name ?? target} is ${d} ft away, out of reach for ${ab.name}.`);
+  if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
   if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null } };
 }

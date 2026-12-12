@@ -6,7 +6,7 @@ import { adjustedLevel, partySizeNote, treasureFor } from "../budget.mjs";
 import { esc } from "../journal.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
-import { ASK_TTL_S, costWords, waitWords } from "../askprompt.mjs";
+import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
 import { mergeBrief } from "../minds.mjs";
 import { ROOM_WAIT_S, offersRooms } from "../room.mjs";
 import { ID, ROOM_BY, applyReplace, clear, clearPreview, findCreatures, ledgerFor, partyLevels, partySize, place, prepare, prepareReplace, setManualTreasure, showPreview, suggestedLevel, threatOf } from "../builder.mjs";
@@ -36,7 +36,7 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
     Hooks.on("updateScene", this.askHook);
     this.askTimer = setInterval(() => { const el = this.element?.querySelector(".leb-ask-status"); if (!el) return; const was = this.askOpen(); el.innerHTML = this.askStatus(); if (was && !this.askOpen()) this.render(); }, 5000); }
   /** Is an ask waiting for its answer (unanswered and not yet lapsed)? */
-  askOpen() { const a = this.scene.getFlag(ID, "askAngel"), age = a ? game.time.serverTime - a.at : -1; return !!a && !a.answer && age >= 0 && age < ASK_TTL_S * 1000; }   /* the server's clock starts again at a restart: an older ask then reads as in the future, and lapses */
+  askOpen() { return askLive(this.scene.getFlag(ID, "askAngel"), game.time.serverTime, launchId()); }   /* the server's clock starts again at a restart: an older ask then reads as in the future, and lapses */
   _onClose(options) { super._onClose?.(options); if (this.askHook) Hooks.off("updateScene", this.askHook); clearInterval(this.askTimer); }
   /** The chat box's status line: thinking (with how long), the wait words, or why the last ask failed. */
   askStatus() {

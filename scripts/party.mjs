@@ -215,7 +215,8 @@ export function recordByMember(turns = []) {
 export function freshFights(entry, fights = []) {
   const seen = new Set(entry?.fights ?? []), ids = [entry?.actorId, ...(entry?.formerIds ?? [])].filter(Boolean);
   /* a fight saved before a Relink is the character's under the id it had then (review 15) */
-  return (fights ?? []).filter(f => f && !seen.has(f.combatId)).map(f => ({ ...f, me: ids.map(id => f.members?.[id]).find(Boolean) ?? null })).filter(f => f.me && !f.me.angel && f.me.turns?.length);
+  /* 0.55.0 (EB-44): a fight saved twice (two pages for one combat) is learned once */
+  return (fights ?? []).filter(f => f && !seen.has(f.combatId) && (f.combatId == null || (seen.add(f.combatId), true))).map(f => ({ ...f, me: ids.map(id => f.members?.[id]).find(Boolean) ?? null })).filter(f => f.me && !f.me.angel && f.me.turns?.length);
 }
 /** The saved page's section on the party (0.45.0): each party member's turns in words, and which characters this fight isn't learned for. */
 export function partyRecordHTML(record, esc = s => String(s)) {

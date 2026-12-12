@@ -6,6 +6,12 @@ import { ADJUSTMENTS, MOODS, ROLES, STATES } from "./brief.mjs";
 
 export const ASK_WAIT_S = 150;          /* the chat box says Angel hasn't answered after this long (the worker may still answer) */
 export const ASK_TTL_S = 600;           /* an ask older than this is no longer answered */
+/** Is an ask (Ask Angel's or a room pick's) still waiting for its answer (0.55.0, EB-41)? Unanswered, from this world launch (the server's clock starts
+    again at every launch, so a time is only good with its launch, as the thinker's light is), and younger than ttlS seconds. An ask with no launch
+    was written before 0.55.0, so by an earlier launch. Pure. */
+export const askLive = (a, now, launch, ttlS = ASK_TTL_S) => { if (!a || a.answer || (a.launch ?? "") !== String(launch ?? "")) return false; const age = now - a.at; return age >= 0 && age < ttlS * 1000; };
+/** The world's launch, as the thinker's light keeps it. */
+export const launchId = () => String(globalThis.game?.world?.lastPlayed ?? "");
 export const ASK_MAX_TURNS = 20;        /* the conversation kept on the scene: the newest messages */
 export const ASK_MAX_TEXT = 2000;       /* one message from the GM, and Angel's reply */
 export const NOTE_MAX = 6000, NOTES_MAX = 20000;

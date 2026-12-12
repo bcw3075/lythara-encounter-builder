@@ -49,8 +49,13 @@ async function showCard(id) {
 const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
 /** One closed folder, one entry per game night (this browser's date), one page per fight: saving the same fight again replaces its page. GM-only (no ownership). */
-export async function saveHistory(combat) {
-  if (!game.user.isGM) throw new Error("Only a GM can save the history.");
+const saving = new Map();   /* 0.55.0 (EB-44): one save per fight at a time on this page: a second press, or End Encounter's save, waits for it */
+export function saveHistory(combat) {
+  if (!game.user.isGM) return Promise.reject(new Error("Only a GM can save the history."));
+  const had = saving.get(combat.id); if (had) return had;
+  const p = saveHistoryNow(combat).finally(() => saving.delete(combat.id)); saving.set(combat.id, p); return p;
+}
+async function saveHistoryNow(combat) {
   const reqs = Object.values(combat.getFlag(ID, "turns")?.requests ?? {}), nbs = notebooks(combat), logged = Object.keys(combat.getFlag(ID, "turns")?.orders?.log ?? {}).length;
   /* a fight where she played every monster still has its notebooks (0.25.0 design review 8), and its band log: her orders, her box's lines and
      yields (B-8, found in 0.33.0's close-out: End Encounter asked to save a fight whose only history was her yield, then refused to save it) */
@@ -150,7 +155,7 @@ export class HistoryApp extends foundry.applications.api.ApplicationV2 {
     /* only a click counts as the GM folding: drawing an open <details> fires "toggle" too, which would pin every default-open turn open */
     root.querySelectorAll("details[data-key] > summary").forEach(sm => sm.addEventListener("click", () => { const d = sm.parentElement; this.folds.set(d.dataset.key, !d.open); }));
     root.querySelectorAll("[data-message]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); showCard(a.dataset.message); }));
-    root.querySelector('[data-do="save"]')?.addEventListener("click", ev => { ev.preventDefault(); if (!c) return;
-      saveHistory(c).then(e => { ui.notifications.info(`Saved to "${e.name}".`); this.render(); }).catch(e => ui.notifications.error(e.message)); });
+    root.querySelector('[data-do="save"]')?.addEventListener("click", ev => { ev.preventDefault(); const b = ev.currentTarget; if (!c || b.disabled) return; b.disabled = true;   /* 0.55.0 (EB-44): one press, one save */
+      saveHistory(c).then(e => { ui.notifications.info(`Saved to "${e.name}".`); this.render(); }).catch(e => { b.disabled = false; ui.notifications.error(e.message); }); });
   }
 }

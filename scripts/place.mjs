@@ -39,8 +39,11 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
         if (roomOnly && !inRoom(i, j)) continue;
         if (near && Math.hypot(i + n / 2 - anchor.at[0] - .5, j + n / 2 - anchor.at[1] - .5) > GUARD_REACH) continue;
         /* inside a chosen room nobody walks into (past a locked door, review 1) a square with no way in is allowed */
-        const k = idx(i, j), d = approach[k]; if (Number.isFinite(d) ? d < 15 : !roomOnly) continue;
-        const seen = exposure[k]; if (strict && !inView && seen > 0) continue;
+        /* 0.55.0 (EB-42): a creature bigger than one square is judged by its whole footprint: its nearest square to the party, its most exposed one */
+        const k = idx(i, j); let d = approach[k], seen = exposure[k];
+        if (n > 1) { d = Infinity; seen = 0; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const q = idx(i + a, j + b), v = approach[q]; if (Number.isFinite(v)) d = Math.min(d, v); seen = Math.max(seen, exposure[q] ?? 0); } }
+        if (Number.isFinite(d) ? d < 15 : !roomOnly) continue;
+        if (strict && !inView && seen > 0) continue;
         /* a lookout out of sight but far from what it watches is no lookout (0.33.2, test build 3: the party on the map left only far squares unseen):
            its out-of-view pass looks within twice its reach only, and the next pass weighs being seen against the distance */
         if (strict && c.role === "ranged" && c.state === "hidden" && lair?.at && Math.hypot(i + n / 2 - lair.at[0] - .5, j + n / 2 - lair.at[1] - .5) > 2 * LOOKOUT_REACH) continue;
@@ -50,7 +53,7 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
         switch (anchor && c.role === "guard" ? "guard" : c.role === "guard" ? "brute" : c.role) {
           case "ambusher": { const pd = pathDist(x, y); s = cv * 2 + w * 1.5 + (pd <= 10 ? 1 - pd / 20 : -.5); break; }
           case "ranged": { s = w + (sees([x, y], engage) ? 1.5 : -1) + cv * .3; const m = Math.max(3, Math.round(Math.hypot(x - engage[0], y - engage[1]))); let rough = 0; for (let t = 1; t < m; t++) { const a = Math.floor(x + (engage[0] - x) * t / m), b = Math.floor(y + (engage[1] - y) * t / m); if (model.inMap(a, b) && costs[idx(a, b)]) rough++; } s += Math.min(.5, rough * .1); break; }
-          case "caster": { const front = placed.length ? Math.max(...placed.map(p => approach[idx(p.i, p.j)]).filter(Number.isFinite)) : win[0]; s = windowScore(d, [front + 5, front + 35]) * 1.2 + cv * 1.2 + (first || placed[0] ? (sees([x, y], first ?? [placed[0].i + .5, placed[0].j + .5]) ? .5 : -.5) : 0); break; }
+          case "caster": { const front = placed.length ? Math.max(...placed.map(p => p.approach).filter(Number.isFinite)) : win[0]; s = windowScore(d, [front + 5, front + 35]) * 1.2 + cv * 1.2 + (first || placed[0] ? (sees([x, y], first ?? [placed[0].i + .5, placed[0].j + .5]) ? .5 : -.5) : 0); break; }
           case "guard": s = 2 - anchorDist * .4 + cv * .2; break;
           case "beast": { const others = placed.filter(p => p.role === "beast"), md = others.length ? Math.min(...others.map(p => Math.hypot(x - p.i - .5, y - p.j - .5))) : 6; const last = others[others.length - 1], flank = last && Math.sign(side(x, y)) !== Math.sign(side(last.i + .5, last.j + .5)) ? .6 : 0; s = w * 1.5 + (md < 3 ? -1 : md > 8 ? .2 : .5) + flank + (cost ? -.3 : 0); break; }
           default: s = w * 1.5 + (cost ? -.5 : .5) - cv * .3 - Math.max(0, d - win[0]) / 200;
@@ -68,7 +71,7 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
         if (i === 0 || j === 0 || i + n === cols || j + n === rows) s -= .4;
         if (!strict) s -= seen * 3;
         s += hashf(seed, k, cIndex) * .25;
-        if (!best || s > best.s) best = { s, i, j, seen };
+        if (!best || s > best.s) best = { s, i, j, seen, d };
       }
       if (best) { if (room != null && !roomOnly) outside = true; if (best.seen > 0 && c.state !== "alert") warnings.push(keepNear ? `${c.label}: the thing guarded is in the party's first view, so this guard is too.` : `${c.label}: every free square is in the party's first view.`); break; }
     }
@@ -76,7 +79,7 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
     if (outside) warnings.push(`${c.label}: placed outside the chosen room, which had no free space left.`);
     for (let a = 0; a < n; a++) for (let b = 0; b < n; b++) taken.add(idx(best.i + a, best.j + b));
     if (!groupFirst.has(c.group)) groupFirst.set(c.group, [best.i + n / 2, best.j + n / 2]);
-    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, n, i: best.i, j: best.j, state: c.state, approach: approach[idx(best.i, best.j)], exposure: best.seen });
+    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, n, i: best.i, j: best.j, state: c.state, approach: best.d, exposure: best.seen });
   }
   placed.sort((a, b) => a.key < b.key ? -1 : 1);
   return { placed, warnings, seed };
