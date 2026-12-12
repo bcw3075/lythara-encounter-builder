@@ -1,7 +1,7 @@
 /* A fight's turns. One named account does the work (the runner: the Angel Bridge unless the setting says otherwise), on its own page with the
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
-import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -3003,15 +3003,58 @@ export function wakeOnHarm(actor, change) {
   const tok = combat.combatants.find(ofActor(actor))?.token ?? null;
   actor.decreaseCondition("unconscious", { forceRemove: true }).then(() => tok ? saveTurns(combat, { [`woke.${tok.id}`]: combat.round }) : null).catch(e => console.warn(`${ID} | waking`, e));
 }
-/** A card made by a creature the party can't see (B-8, 0.33.2): marked on the page that makes it (`preCreateChatMessage`), and in a player's browser its
-    sender is "An unseen creature" with no portrait, as its spoken lines are "A voice". Only for a creature in a fight that no player owns. */
+/** A card made by a creature a player can't see (B-8, 0.33.2; per player and hidden since 0.63.0, Rhea 2026-12-12: "spell and action cards from npc's
+    should not show to players if they can't see the npc involved"). Marked on the page that makes it (`preCreateChatMessage`, whoever posts it: the
+    runner, a GM's click or PF2e itself), with the ids of the players who couldn't see its speaker at that moment (`unseenBy`, `unseenFrom`). A token
+    no player owns, GM-hidden (Foundry's hidden) anywhere, or in a started fight and hidden, undetected or unnoticed in Visioner from every creature on
+    the map that player owns; a player with no creature there goes with the party (unseen by all of it). Decided once, when the card is made. */
 export function markUnseen(message) {
-  const sp = message.speaker ?? {}, tok = sp.token ? game.scenes.get(sp.scene)?.tokens.get(sp.token) : null;
-  if (!tok || tok.actor?.hasPlayerOwner || !fightOf(tok)) return;
-  try { if (unseenByParty(tok)) message.updateSource({ [`flags.${ID}.unseen`]: true }); } catch (e) { console.warn(`${ID} | unseen`, e); }
+  try {
+    const sp = message.speaker ?? {}, tok = sp.token ? game.scenes.get(sp.scene)?.tokens.get(sp.token) : null;
+    if (!tok || tok.actor?.hasPlayerOwner || !isActCard(message)) return;
+    if (!tok.hidden && !fightOf(tok)) return;
+    const by = unseenFrom(tok); if (by.length) message.updateSource({ [`flags.${ID}.unseenBy`]: by });
+  } catch (e) { console.warn(`${ID} | unseen`, e); }
 }
+/** A card of something the creature did (0.63.0 review 2): a roll, or a PF2e card (an item, spell or action card, a check). Not a line of plain text, such
+    as a GM speaking in character as a hidden token, or the module's own public lines ("tries to slip out of sight", `flags.<id>.reason`). */
+function isActCard(message) {
+  if (message.flags?.[ID]?.reason) return false;
+  const f = message.flags?.pf2e ?? {};
+  return (message.rolls?.length ?? 0) > 0 || !!f.origin || !!f.context || !!f.casting || /class="action"|item-card|chat-card/.test(`${message.flavor ?? ""}${message.content ?? ""}`);
+}
+/** The ids of the players who can't see this token now (`markUnseen`; the choice is `whoCantSee`). */
+function unseenFrom(tok) {
+  const players = game.users.filter(u => !u.isGM); if (!players.length) return [];
+  const eyesOf = u => tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.object && t.actor?.isOfType?.("creature") && t.actor.testUserPermission?.(u, "OWNER")).map(t => t.id);
+  if (tok.hidden) return whoCantSee(players.map(u => ({ id: u.id })), new Set(), false, true);
+  const from = new Set(hiddenFromWho(tok, { any: true }).map(t => t.id)); if (!from.size) return [];
+  return whoCantSee(players.map(u => ({ id: u.id, eyes: eyesOf(u) })), from, unseenByParty(tok));
+}
+/** In a player's browser a card marked `unseenBy` that player isn't drawn at all, unless it targets a creature that player owns (0.63.0 review 1: its save
+    button and what hit them are theirs to see): then its sender reads "An unseen creature", as 0.33.2's B-8 did. A GM's shows who didn't get it. A card from
+    before 0.63.0 marked only `unseen` keeps B-8's mask. */
 export function maskUnseen(message, html) {
+  const by = message.getFlag?.(ID, "unseenBy");
+  if (Array.isArray(by)) {
+    if (!game.user.isGM) { if (!by.includes(game.user.id)) return; if (targetsMine(message)) maskSender(html); else { html.style.display = "none"; html.classList.add("leb-unseen-hidden"); } return; }
+    if (html.querySelector?.(".leb-unseen-note")) return;
+    const names = by.map(id => game.users.get(id)?.name).filter(Boolean); if (!names.length) return;
+    const note = document.createElement("div"); note.className = "leb-unseen-note"; note.style.cssText = "font-size: var(--font-size-11, 11px); font-style: italic; opacity: 0.75; margin-top: 2px;";
+    note.textContent = `Hidden from ${names.join(", ")}: they couldn't see the speaker when this was posted.`;
+    (html.querySelector?.(".message-content") ?? html).append(note);
+    return;
+  }
   if (game.user.isGM || !message.getFlag?.(ID, "unseen")) return;
+  maskSender(html);
+}
+/** The card targets a creature this user owns: PF2e's target, or Toolbelt's Target Helper targets (uuids). */
+function targetsMine(message) {
+  const f = message.flags ?? {}, uuids = [f.pf2e?.context?.target?.token, ...(f[TOOLBELT]?.targetHelper?.targets ?? [])].filter(u => typeof u === "string");
+  return uuids.some(u => { try { return !!fromUuidSync(u)?.isOwner; } catch { return false; } });
+}
+/** B-8's mask: the sender reads "An unseen creature", with no portrait. */
+function maskSender(html) {
   for (const el of html.querySelectorAll?.(".message-sender") ?? []) el.textContent = "An unseen creature";
   /* the header's portrait, whose picture and alt text are the creature's. PF2e 8.7.0 adds it in its own renderHTML after Foundry's render hooks
      have run (seen live 2026-11-15: gone at this hook, back once the card was drawn), so it is taken out again just after */

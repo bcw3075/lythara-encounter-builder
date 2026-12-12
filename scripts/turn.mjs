@@ -118,6 +118,13 @@ export function outOfHidingWords(name, foes = [], why = "", seen = [], still = [
   const cant = still.length ? `${listWords(still)} still can't see {them} where {they} {is|are} (dark, or out of sight)` : "";
   return `${name} acted while hidden from ${listWords(foes)} (${act})${sees ? `: ${sees}` : ""}${cant ? `; ${cant}` : ""}.`;
 }
+/** Which players a card's speaker is unseen by (0.63.0, `markUnseen`). `players`: [{ id, eyes: [token ids of the creatures that player owns on the map] }];
+    `from`: the ids of the creatures that have the speaker hidden, undetected or unnoticed; `party`: unseen by the whole party; `gmHidden`: Foundry's
+    hidden. A player sees it through any one of their own creatures; one with none on the map goes with the party. */
+export function whoCantSee(players = [], from = new Set(), party = false, gmHidden = false) {
+  if (gmHidden) return players.map(p => p.id);
+  return players.filter(p => p.eyes?.length ? p.eyes.every(t => from.has(t)) : !!party).map(p => p.id);
+}
 
 /** Check a plan against what the glue gathered. Returns { ok: true, steps } with each step resolved, or { ok: false, reason }.
     ctx: { actions (left this turn), attacksBefore (attacks already made this turn, for the multiple attack penalty), strikes: [{ id, name, reach, ranged, maxRange, shotsLeft (null: not counted), ammo (its name), stack (shots from one stack are counted together) }],

@@ -12,7 +12,7 @@ import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAc
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, effectBetween, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
 import { selfCheckDc, aimText, areaHurt, forThinker, listWords, nextArea, MISSILES, missileCount, missileFormula } from "../../scripts/turn.mjs";
-import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords } from "../../scripts/turn.mjs";
+import { COSTS, SEEK, SIDES, edgeSides, isAttack, nextInteract, nextStealth, revealsAfter, revealsBefore, sneakSpeed, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee } from "../../scripts/turn.mjs";
 import { promptText } from "../../scripts/prompt.mjs";
 import * as Ak from "../../scripts/askprompt.mjs";
 import * as Bd from "../../scripts/bands.mjs";
@@ -2934,6 +2934,12 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   sneakAfter(0, "undetected") === "release" && sneakAfter(0, "hidden") === "release" && sneakAfter(0, "hidden", { invisible: true }) === null && sneakAfter(0, "undetected", { invisible: true }) === "hidden"
     && sneakAfter(1, "undetected") === "hidden" && sneakAfter(1, "unnoticed") === "hidden" && sneakAfter(1, "hidden") === null && sneakAfter(2, "undetected") === null
     && sneakAfter(0, "observed") === null && sneakAfter(null, "hidden") === null);
+{ const W = whoCantSee, P = [{ id: "u1", eyes: ["a"] }, { id: "u2", eyes: ["b", "c"] }, { id: "u3", eyes: [] }];
+  check("st-u7 (0.63.0) a card is hidden per player: unseen through every one of their creatures; any one seeing shows it; no creature goes with the party; GM-hidden hides from all",
+    W(P, new Set(["a", "b"]), false).join() === "u1" && W(P, new Set(["a", "b", "c"]), false).join() === "u1,u2" && W(P, new Set(["a", "b", "c"]), true).join() === "u1,u2,u3"
+      && W(P, new Set(), false).join() === "" && W(P, new Set(), false, true).join() === "u1,u2,u3" && W([], new Set(["a"]), true).join() === ""
+      && W(P, new Set(["a", "b"]), true).join() === "u1,u3" && W([{ id: "u4" }], new Set(["a"]), true).join() === "u4" && W([{ id: "u4" }], new Set(["a"]), false).join() === "",
+    W(P, new Set(["a", "b"]), false)); }
 { const w = outOfHidingWords;
   check("sh-10 (build 4, F1) the out-of-hiding line names the action in brackets, never \"their Stride\" after the foes; seen, still, both, markers inside",
     w("Bugbear", ["Ana", "Bea"], "{their} Stride", [], ["Ana", "Bea"]) === "Bugbear acted while hidden from Ana and Bea (Stride); Ana and Bea still can't see {them} where {they} {is|are} (dark, or out of sight)."
