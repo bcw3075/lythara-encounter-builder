@@ -23,7 +23,8 @@ export function parseLoose(t) {
   try { return JSON.parse(t); } catch { /* look for the object inside */ }
   const fence = /```(?:json)?\s*([\s\S]*?)```/i.exec(t); if (fence) { try { return JSON.parse(fence[1]); } catch { /* go on */ } }
   /* 0.56.0 (EB-45): the first balanced object that reads, so a plan followed by prose with a brace in it, or by a second object, isn't refused */
-  for (let a = t.indexOf("{"); a >= 0; a = t.indexOf("{", a + 1)) { const end = balancedEnd(t, a); if (end < 0) continue; try { return JSON.parse(t.slice(a, end + 1)); } catch { /* the next one */ } }
+  /* top level only (review of 0.56.0: an inner step of a cut-off plan was read as the plan): an object that never closes ends the scan */
+  for (let a = t.indexOf("{"); a >= 0;) { const end = balancedEnd(t, a); if (end < 0) break; try { return JSON.parse(t.slice(a, end + 1)); } catch { a = t.indexOf("{", end + 1); } }
   const a = t.indexOf("{"), b = t.lastIndexOf("}"); if (a >= 0 && b > a) { try { return JSON.parse(t.slice(a, b + 1)); } catch { /* none */ } }
   return undefined;
 }

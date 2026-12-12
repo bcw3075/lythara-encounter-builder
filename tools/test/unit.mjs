@@ -3032,6 +3032,16 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
     Bf.cleanBrief(g.brief).bands.find(b => b.key === "x").nature.way.text === "Dictated."
     && Mi.mergeBrief(oldB, nx, { by: "gm" }).brief.bands === nx.bands && Mi.mergeBrief(oldB, nx, { by: "angel", force: true }).brief.bands === nx.bands);
   const Br2 = await import("../../scripts/brain.mjs"), Lk2 = await import("../../scripts/look.mjs"), Rt2 = await import("../../scripts/route.mjs"), Pn = await import("../../scripts/pronoun.mjs"), R2 = await import("../../scripts/react.mjs");
+  { const o2 = { creatures: [{ uuid: "a", name: "A", band: "x" }, { uuid: "b", name: "B", band: "x" }, { uuid: "c", name: "C", band: "z" }],
+      bands: [{ key: "x", name: "X", leader: { row: 1, n: 0, by: "gm" }, second: { row: 0, n: 0, by: "gm" }, nature: {}, plan: { jobs: [] } }, { key: "z", name: "Z", nature: { way: { text: "Old.", by: "gm" } }, plan: { jobs: [] } }] };
+    const n2 = { creatures: [{ uuid: "a", name: "A", band: "x" }, { uuid: "b", name: "B", band: "w" }, { uuid: "c", name: "C", band: "" }], bands: [{ key: "x", name: "X", leader: { row: 0, n: 0 } }, { key: "w", name: "W" }] };
+    const r2 = Mi.mergeBrief(o2, Mi.stampBrief(n2, "angel"), { by: "angel" }), c2 = Bf.cleanBrief(r2.brief), x2 = c2.bands.find(b => b.key === "x");
+    check("0.56.0 (review of EB-56): a GM leader whose row moved to another band gives way and is reported lost; Angel's leader on the GM's second is refused, the second kept",
+      x2.leader === null && x2.second?.row === 0 && r2.skipped.some(k => k.band === "x" && k.lines.includes("leader") && k.lines.some(l => /^leader \(lost/.test(l))), JSON.stringify({ x2, sk: r2.skipped }));
+    check("0.56.0 (review of EB-56): a row Angel takes out of its band (band \"\") leaves it, and an old band no row is in any more is dropped, not kept empty",
+      c2.creatures[2].band === "" && !c2.bands.some(b => b.key === "z"), JSON.stringify(c2.bands.map(b => b.key))); }
+  check("0.56.0 (review): a cut-off plan is still read as cut off (no inner step taken for the plan); \"it/its\" is the pick it",
+    (Br2.parseLoose('{"steps":[{"do":"stride","to":[1,2]},{"do":"str') === undefined) && Mi.cleanLine("pronoun", "it/its").pick === "it");
   check("0.56.0 (EB-45): parseLoose takes the first balanced object: a plan followed by prose with a brace, or by a second object",
     Br2.parseLoose('{"steps":[{"do":"none"}]} and then {this}')?.steps?.[0]?.do === "none" && Br2.parseLoose('Plan: {"a":1} {"b":2}')?.a === 1 && Br2.parseLoose('x {"s":"a } in a string"} y')?.s === "a } in a string" && Br2.parseLoose("nothing") === undefined);
   let threw = null; try { Br2.pickEvent([null, { seq: 3 }], 0); Br2.cleanPlan({ steps: [{ do: Object.create(null) }] }); Br2.cleanPlan({ steps: [{ do: "strike", item: Object.create(null) }] }); } catch (e) { threw = e.message; }

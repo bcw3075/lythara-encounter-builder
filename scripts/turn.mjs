@@ -196,9 +196,9 @@ export function checkPlan(plan, ctx) {
 }
 function checkPlanIt(plan, ctx) {
   if (!plan || !Array.isArray(plan.steps)) return { ok: false, reason: "The plan has no steps." };
+  if (ctx?.yielded) return { ok: false, reason: "{They} {has|have} yielded and {stands|stand} down: {they} {takes|take} no actions until the GM answers {their} yield." };   /* 0.29.0, design review 3 */
   /* 0.56.0 (EB-45): the legality gate stands alone: a step kind is one of its own (never an inherited name), and the turn's actions are a number */
-  if (!ctx || !Number.isFinite(ctx.actions)) return { ok: false, reason: "I can't tell how many actions {they} {has|have} this turn." };
-  if (ctx.yielded) return { ok: false, reason: "{They} {has|have} yielded and {stands|stand} down: {they} {takes|take} no actions until the GM answers {their} yield." };   /* 0.29.0, design review 3 */
+  if (!ctx || typeof ctx.actions !== "number" || Number.isNaN(ctx.actions)) return { ok: false, reason: "I can't tell how many actions {they} {has|have} this turn." };
   let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
   const gives = new Set(), sustainedNow = new Set();   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */

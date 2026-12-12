@@ -2,7 +2,7 @@
    store only what they change, put together fresh for every packet. Pure: no Foundry globals, so the unit tests run it in Node.
    Rhea's decisions (2026-11-10) and the design review's findings are in docs/features/minds.md. */
 import { nameWords, noteForThinker } from "./turn.mjs";
-import { cleanNature, mergeBands } from "./bands.mjs";
+import { bandId, cleanNature, mergeBands } from "./bands.mjs";
 import { PRONOUNS, formsOf, guessPronoun, otherForms, pickOf } from "./pronoun.mjs";
 import { cleanPartyEntry } from "./party.mjs";
 
@@ -272,11 +272,12 @@ export function mergeBrief(old, next, { by = "angel", force = false } = {}) {
     const m = lay(o.mind, c.mind); if (m.skipped.length) skipped.push({ row: g, lines: m.skipped });
     const own = { ...(o.own ?? {}) };
     for (const [n, v] of Object.entries(c.own ?? {})) { const r = lay(own[n], v); if (r.skipped.length) skipped.push({ row: g, n: +n, lines: r.skipped }); own[n] = r.lines; }
-    /* a row the new brief puts in no band stays in the band the old row was in (0.56.0, EB-56) */
-    return { ...c, mind: m.lines, own, ...(!String(c.band ?? "").trim() && o.band ? { band: o.band } : {}) };
+    /* a row the new brief says nothing of stays in the band the old row was in (0.56.0, EB-56) */
+    return { ...c, mind: m.lines, own, ...(c.band === undefined && o.band ? { band: o.band } : {}) };   /* "" takes the row out of its band */
   });
   /* 0.56.0 (EB-56): the bands are laid over the old ones, never replaced wholesale */
-  const mb = mergeBands(old?.bands, next.bands, i => rowAt.get(i) ?? null, { by });
+  const keyOf = g => bandId(String(creatures[g]?.band ?? "")), inUse = new Set(creatures.map((c, g) => keyOf(g)).filter(Boolean));
+  const mb = mergeBands(old?.bands, next.bands, i => rowAt.get(i) ?? null, { by, bandOfRow: keyOf, inUse });
   for (const s of mb.skipped) skipped.push(s);
   return { brief: { ...next, creatures, ...(mb.bands.length ? { bands: mb.bands } : {}) }, skipped };
 }

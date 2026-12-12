@@ -3607,14 +3607,11 @@ async function runTurn(combat, requestId) {
         if (g === "manual") return;
         if (g === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." });
         if (g === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} is done. Check the reactions in chat, then press Do it to carry on or play the rest yourself.`.trim(), pos: i + 1, coverSettled: i + 1 });
-        /* 0.56.0 (EB-47): a Hold pressed during these reactions stands, the last step's too (it was dropped and the turn passed) */
-        if (g?.held) return save(combat, requestId, { state: "held", hold: false, pos: i + 1, coverSettled: i + 1, note: `Held after step ${i + 1}, after the reactions to it.` });
       }
       /* Moment H (0.39.0): Comforting Presence for anyone who became frightened or stupefied during the step */
       { let cg = null; try { cg = await condGate(combat, requestId, i, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, requestId, `I couldn't ask the reactions to a condition gained in step ${i + 1} (${e.message}).`); }
         if (cg === "manual") return;
-        if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." });
-        if (cg === "held") return save(combat, requestId, { state: "held", hold: false, pos: i + 1, coverSettled: i + 1, note: `Held after step ${i + 1}, after the reactions to it.` }); }   /* 0.56.0 (EB-47) */
+        if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." }); }
       /* the monster went down to a reaction (0.20.0): nothing more this turn */
       if (downNow(tok) && request(combat, requestId).state !== "manual") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); }
       /* an attack from hiding: the target was off-guard to it, and now it is observed (Visioner's Attack Consequences on its card, or the module) */
@@ -3640,6 +3637,9 @@ async function runTurn(combat, requestId) {
     }
     if (request(combat, requestId).state === "manual") return;
     if (i + 1 >= r.steps.length) {
+      /* 0.56.0 (EB-47): a Hold pressed during the last step's reactions stands (the next step's check never came, so the turn passed); the rest of
+         the step (Comforting Presence, a monster down) has run first */
+      if (request(combat, requestId).hold) return save(combat, requestId, { state: "held", hold: false, pos: i + 1, coverSettled: i + 1, note: `Held after step ${i + 1}, after the reactions to it.` });
       { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i + 1, rw.w)) return; }   /* a readied action set off by its last step (0.35.0) */
       await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done" }); return endAfter(combat, requestId); }
     /* an order is speech, not an action: it costs no Next step press and no pause (0.28.0, design review 6) */
@@ -4403,6 +4403,8 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
   } finally { rxWatch.delete(watchKey);
     /* 0.56.0 (EB-21): an error inside, or the fight deleted during the question, still closes the players' windows and the stored question */
     if (!settled) { emitSocket({ t: "close", combat: combat.id, request: id, key }); try { if (game.combats.has(combat.id)) await save(combat, id, { react: null }); } catch (e) { console.warn(`${ID} | a reaction question's clean-up failed`, e); } } }
+  /* the fight deleted during the question (review of 0.56.0): close the players' windows; nothing is left to write on */
+  if (!game.combats.has(combat.id)) { emitSocket({ t: "close", combat: combat.id, request: id, key }); return "gone"; }
   const answers = request(combat, id)?.react?.answers ?? {}, final = asked.map(x => ({ ...strip(x), answer: answers[x.id] ?? "continue" }));
   await save(combat, id, { react: null, since: clock(), gates: { [i]: { [key]: whole({ done: true, list: final, rolls }) } } });
   /* 0.46.0 (the live test: "nothing happened", though Recognize Spell and Glimpse of Redemption had worked): who used what stays on the card */
@@ -5610,12 +5612,11 @@ async function condGate(combat, id, i, tok, key = "cond") {
   if (!asked) await noteSkipped(combat, id, skipped);
   const res = await askReactions(combat, id, i, key, "cond", tok, list);
   if (typeof res === "string") return res;
-  const held = res.held ? "held" : null;   /* 0.56.0 (EB-47): a Hold pressed during the question is passed back, as the other gates do */
   for (const x of res.list.filter(y => y.answer === "done" && y.slug === "comforting-presence")) {
     const done = `${key}_${x.token}`; if (request(combat, id).gates?.[i]?.comfort?.[done]) continue;   /* done once: a reload never applies it twice */
     await save(combat, id, { gates: { [i]: { comfort: { [done]: true } } } });
     try { await comfort(combat, id, x); } catch (e) { console.error(`${ID} | comforting presence`, e); await addNote(combat, id, `I couldn't finish ${x.name}'s Comforting Presence (${e.message}): lower ${pro("{their}", P(scene.tokens.get(x.token), combat))} adjacent allies' frightened and stupefied by 1 and raise ${pro("{their}", P(scene.tokens.get(x.token), combat))} own yourself.`); } }
-  return held;
+  return null;
 }
 /** Comforting Presence carried out: every adjacent ally's frightened and stupefied down by 1, the user's up by 1 for each kind lowered (Angel's
     reading of "by the same amount"), said for everyone (PR-10). */

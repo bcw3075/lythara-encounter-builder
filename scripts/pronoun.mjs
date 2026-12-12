@@ -28,7 +28,7 @@ export const IT = FORMS.it, THEY = FORMS.they;
 export function otherForms(text) {
   const w = String(text ?? "").split(/[\/,]+/).map(s => s.trim().toLowerCase()).filter(s => /^[\p{L}'’-]{1,20}$/u.test(s)).slice(0, 5);
   if (w.length < 2) return null;
-  const known = pickOf(w.join("/")); if (known) return FORMS[known];   /* 0.56.0 (EB-51): "she/her" is she, not "hers notebook" */
+  const known = pickOf(w.join("/")); if (known) return { ...FORMS[known] };   /* 0.56.0 (EB-51): "she/her" is she, not "hers notebook" */
   const [they, them, their = OWN_POSSESSIVE[`${w[0]}/${w[1]}`] ?? `${w[1]}s`] = w;
   return { they, them, their, theirs: w[3] ?? (/s$/.test(their) ? their : `${their}s`), themself: w[4] ?? `${them}self`, plural: false };
 }
@@ -40,6 +40,7 @@ const ORDER = ["they", "them", "their", "theirs", "themself"];
 export function pickOf(text) {
   const w = String(text ?? "").split(/[\/,]+/).map(x => x.trim().toLowerCase()).filter(Boolean);
   const f = w.length && w.length <= 5 && ["he", "she", "they", "it"].includes(w[0]) ? FORMS[w[0]] : null;
+  if (w[0] === "it" && w.length <= 3 && w.slice(1).every(x => ["it", "its", "itself"].includes(x))) return "it";   /* "it/its" */
   return f && w.every((x, i) => x === f[ORDER[i]]) ? w[0] : null;
 }
 /** A Pronoun line ({ pick, text }, or a pick's id) as the words to write with. Nothing usable reads as "they". */

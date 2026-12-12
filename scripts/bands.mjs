@@ -132,20 +132,24 @@ export function applyBand(current, change = {}, { by = "gm", force = false, now 
 /** A brief handed in by Angel over one that is there (0.56.0, EB-56: `mergeBrief` returned the new brief's bands as they came, so Angel's brief
     replaced the GM's leader, second, nature, objective, jobs and fall-back). For each band the new brief names, the old band of that key keeps
     only what is the GM's, and the new band is laid over it with `applyBand`: the GM's parts stay (reported in `skipped`), Angel's old parts give way
-    to her new ones, and a part the new brief stamps as the GM's (she dictated it) is written as hers. A band the new brief leaves out is kept.
-    rowAt(old row number) is the new brief's row number for it, or null when the new brief has no such row: old references move with it.
-    Out: { bands, skipped: [{ band, lines }] }. Pure. */
-export function mergeBands(oldBands, newBands, rowAt = () => null, { by = "angel" } = {}) {
+    to her new ones, and a part the new brief stamps as the GM's (she dictated it) is written as hers. A band the new brief leaves out is kept while
+    a row of the new brief is still in it. rowAt(old row number) is the new brief's row number for it, or null when the new brief has no such row:
+    old references move with it. bandOfRow(new row number) is that row's band key in the new brief: a GM's leader, second or job on a row that is
+    gone or now in another band can't stand, so it gives way and is reported as lost. inUse: the band keys the new brief's rows name. Out: { bands, skipped: [{ band, lines }] }. Pure. */
+export function mergeBands(oldBands, newBands, rowAt = () => null, { by = "angel", bandOfRow = null, inUse = null } = {}) {
   const move = r => { if (!r || typeof r !== "object" || !Number.isInteger(r.row)) return r; const g = rowAt(r.row); return Number.isInteger(g) ? { ...r, row: g } : null; };
-  const gm = l => l?.by === "gm", out = [], skipped = [], seen = new Set();
-  const olds = new Map(cleanBands(oldBands).map(b => [b.key, { ...b, leader: move(b.leader), second: move(b.second), plan: { ...b.plan, jobs: b.plan.jobs.map(move).filter(Boolean) } }]));
+  const gm = l => l?.by === "gm", out = [], skipped = [], seen = new Set(), same = (a, b) => !!a && !!b && refKey(a) === refKey(b) && (a.n ?? 0) === (b.n ?? 0);
+  const olds = new Map(cleanBands(oldBands).map(b => [b.key, b]));
+  /* a GM reference that still stands in band `key`: its row is in the new brief, and (when known) still in this band */
+  const stands = (r, key) => { if (!r || !Number.isInteger(r.row)) return !!r; const m = move(r); return !!m && (!bandOfRow || bandOfRow(m.row) === key); };
   for (const nb of Array.isArray(newBands) ? newBands : []) {
     const key = nb && typeof nb === "object" && !Array.isArray(nb) ? bandId(nb.key || nb.name) : "", ob = key ? olds.get(key) : null;
     if (!ob || seen.has(key)) { out.push(nb); continue; } seen.add(key);
+    const lost = [], keep = (l, name) => { if (!gm(l)) return null; if (stands(l, key)) return Number.isInteger(l.row) ? move(l) : l; lost.push(name); return null; };
     /* the old band with only the GM's parts: Angel's new brief is her latest word on her own parts */
-    const f = ob.plan.fallBack ?? {}, base = { ...ob, leader: gm(ob.leader) ? ob.leader : null, second: gm(ob.second) ? ob.second : null,
+    const f = ob.plan.fallBack ?? {}, base = { ...ob, ...(ob.lib && ob.libBy !== "gm" ? { lib: null } : {}), leader: keep(ob.leader, "leader"), second: keep(ob.second, "second"),
       nature: Object.fromEntries(Object.entries(ob.nature).filter(([, l]) => gm(l))),
-      plan: { ...(gm(ob.plan.objective) ? { objective: ob.plan.objective } : {}), jobs: ob.plan.jobs.filter(gm),
+      plan: { ...(gm(ob.plan.objective) ? { objective: ob.plan.objective } : {}), jobs: ob.plan.jobs.map(j => keep(j, `job ${refKey(j)}`)).filter(Boolean),
         fallBack: { ...(f.to && f.by === "gm" ? { to: f.to, ...(f.at ? { at: f.at } : {}), by: "gm" } : {}), ...(gm(f.when) ? { when: f.when } : {}) } } };
     /* the new band's parts, split by whose words they are */
     const part = (mine, src) => { const c = { nature: {}, plan: {} }, p = src.plan && typeof src.plan === "object" ? src.plan : {}, nf = p.fallBack && typeof p.fallBack === "object" ? p.fallBack : null;
@@ -155,13 +159,18 @@ export function mergeBands(oldBands, newBands, rowAt = () => null, { by = "angel
       for (const [k, l] of Object.entries(src.nature && typeof src.nature === "object" ? src.nature : {})) if (mine(gm(l))) c.nature[k] = l;
       if ("objective" in p && mine(gm(p.objective))) c.plan.objective = p.objective;
       const jobs = (Array.isArray(p.jobs) ? p.jobs : []).filter(j => mine(gm(j))); if (jobs.length) c.plan.jobs = jobs;
-      if (nf) { const fb = {}; if (("to" in nf || "at" in nf) && mine(nf.by === "gm")) { fb.to = nf.to; fb.at = nf.at; } if ("when" in nf && mine(gm(nf.when))) fb.when = nf.when; if (Object.keys(fb).length) c.plan.fallBack = fb; }
+      if (nf) { const fb = {}; if (("to" in nf || "at" in nf) && mine(nf.by === "gm")) { if ("to" in nf) fb.to = nf.to; if ("at" in nf) fb.at = nf.at; } if ("when" in nf && mine(gm(nf.when))) fb.when = nf.when; if (Object.keys(fb).length) c.plan.fallBack = fb; }
       return c; };
-    const a = applyBand(base, part(g => !g, nb), { by }), b = applyBand(a.band, part(g => g, nb), { by: "gm" });
-    if (a.skipped.length) skipped.push({ band: key, lines: a.skipped });
+    const ang = part(g => !g, nb), mineSkips = [];
+    /* Angel's new leader on the GM's second would take the second away (a band's second is never its leader): the GM's second stays */
+    if (ang.leader && gm(base.second) && same(ang.leader, base.second)) { delete ang.leader; mineSkips.push("leader"); }
+    const a = applyBand(base, ang, { by }), b = applyBand(a.band, part(g => g, nb), { by: "gm" });
+    const sk = [...mineSkips, ...a.skipped, ...lost.map(x => `${x} (lost: its row is gone or in another band now)`)]; if (sk.length) skipped.push({ band: key, lines: sk });
     out.push(b.band ?? nb);
   }
-  for (const [key, ob] of olds) if (!seen.has(key)) out.push(ob);
+  /* an old band the new brief leaves out stays while a row is still in it (review of 0.56.0: empty bands came back on every brief) */
+  for (const [key, ob] of olds) { if (seen.has(key)) continue; if (inUse && !inUse.has(key)) continue;
+    out.push({ ...ob, leader: stands(ob.leader, key) ? move(ob.leader) : null, second: stands(ob.second, key) ? move(ob.second) : null, plan: { ...ob.plan, jobs: ob.plan.jobs.filter(j => stands(j, key)).map(move) } }); }
   return { bands: out, skipped };
 }
 /** A nature's lines laid over a library entry's (a kind of group in the Minds Library): the same rule for whose words they are. */
