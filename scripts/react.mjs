@@ -549,6 +549,14 @@ export function resistedOf(hit = 0, types = [], resists = []) {
   const per = ts.map(t => list.filter(r => fits(r, t)).reduce((m, r) => Math.max(m, Number(r.value) || 0), 0));
   return Math.max(0, Math.min(Number(hit) || 0, Math.min(...per)));
 }
+/** Shield of Reckoning's part of the damage line (0.62.0, seen live: the shield's own loss and its breaking were never said, and the line's numbers
+    didn't add up without the ally's resistance). by: the champion; resisted: what resistances took off before the block; over: what the shield takes;
+    shield: { name, left, threshold } after the blow, or null when it can't be read. */
+export function reckonWords({ by = "", block = 0, resisted = 0, over = 0, shield = null } = {}) {
+  const left = shield && Number.isFinite(Number(shield.left)) ? Math.max(0, Number(shield.left)) : null, th = Number(shield?.threshold) || 0;
+  const state = left === null ? "" : left === 0 ? `, destroying the ${shield.name}` : `, leaving the ${shield.name} at ${left} HP${th && left <= th ? " and broken" : ""}`;
+  return `Shield of Reckoning (${by}): ${resisted > 0 ? `after resistances take off ${resisted} in all, ` : ""}the shield blocks ${block}${over > 0 ? ` and takes ${over}${state}` : ""}`;
+}
 /** Which melee Strike a monster reacts with: the best attack among those that reach. strikes: [{ id, name, ranged, reach, mod }]; dist in feet. */
 export function reactionStrike(strikes = [], dist = 5) {
   return strikes.filter(s => !s.ranged && (s.reach ?? 5) >= dist).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0))[0] ?? null;

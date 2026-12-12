@@ -3200,6 +3200,16 @@ await group("0.61.0", async () => {
     && R.resistedOf(12, ["fire"], [{ type: "all-damage", value: 3 }, { type: "fire", value: 10 }]) === 10 && R.resistedOf(4, ["fire"], [{ type: "fire", value: 10 }]) === 4 && R.resistedOf(9, [], [{ type: "fire", value: 5 }]) === 0 && R.resistedOf(9, ["cold"], [{ type: "fire", value: 5 }]) === 0
     && R.resistedOf(12, ["slashing", "fire"], [{ type: "fire", value: 10 }]) === 0 && R.resistedOf(12, ["slashing", "fire"], [{ type: "fire", value: 10 }, { type: "all-damage", value: 2 }]) === 2
     && R.resistedOf(12, ["slashing"], [{ type: "physical", value: 5, exceptions: ["silver"] }]) === 0);
+  /* 0.62.0 (seen live): Shield of Reckoning's line says what the shield took and whether it broke, and what was resisted first */
+  check("0.62.0 reckonWords: the live case (22 hit, 5 resisted, block 5, shield takes 12 and is left broken at 8)", R.reckonWords({ by: "Nys", block: 5, resisted: 5, over: 12, shield: { name: "Steel Shield", left: 8, threshold: 10 } }) === "Shield of Reckoning (Nys): after resistances take off 5 in all, the shield blocks 5 and takes 12, leaving the Steel Shield at 8 HP and broken"
+    && R.reckonWords({ by: "Nys", block: 5, over: 3, shield: { name: "Steel Shield", left: 17, threshold: 10 } }) === "Shield of Reckoning (Nys): the shield blocks 5 and takes 3, leaving the Steel Shield at 17 HP"
+    && R.reckonWords({ by: "Nys", block: 5, over: 9, shield: { name: "Steel Shield", left: -4, threshold: 10 } }) === "Shield of Reckoning (Nys): the shield blocks 5 and takes 9, destroying the Steel Shield"
+    && R.reckonWords({ by: "Nys", block: 4, over: 0, shield: { name: "Steel Shield", left: 20, threshold: 10 } }) === "Shield of Reckoning (Nys): the shield blocks 4"
+    && R.reckonWords({ by: "Nys", block: 5, over: 6, shield: null }) === "Shield of Reckoning (Nys): the shield blocks 5 and takes 6"
+    && R.reckonWords({ by: "Nys", block: 5, over: 5, shield: { name: "S", left: 10, threshold: 10 } }).endsWith("leaving the S at 10 HP and broken")
+    && R.reckonWords({ by: "Nys", block: 2, resisted: 3, over: 0, shield: { name: "S", left: 20, threshold: 10 } }) === "Shield of Reckoning (Nys): after resistances take off 3 in all, the shield blocks 2"
+    && R.reckonWords({ by: "Nys", block: 5, over: 4, shield: { name: "S", left: "x", threshold: 10 } }) === "Shield of Reckoning (Nys): the shield blocks 5 and takes 4"
+    && R.reckonWords({ by: "Nys", block: 5, over: 4, shield: { name: "S", left: 6 } }) === "Shield of Reckoning (Nys): the shield blocks 5 and takes 4, leaving the S at 6 HP");
   /* EB-50: squares against the map */
   check("EB-50 offMap: past the last column or row is off; an unknown map never is", T.offMap([20, 3], [20, 15]) && T.offMap([3, 15], [20, 15]) && !T.offMap([19, 14], [20, 15]) && !T.offMap([400, 400], null));
   const cmdCtx = { actions: 3, strikes: [], targets: {}, me: { square: [0, 0], size: 1 }, mapSize: [10, 10], command: { animals: { M2: { ok: true, name: "M2" } }, deafened: false } };
