@@ -241,7 +241,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-16 (Medium): every push to `main` is a release, and nothing on the server side checks it
 
-- **Status:** open. A process finding.
+- **Status:** in part, 0.57.0 (2026-12-12): a GitHub check (`.github/workflows/check.yml`) runs the unit tests, the lint and a zip-against-tree check on every push to `main` and every pull request; each release is tagged `v<version>` from 0.57.0 on. Left open: `download` still points at `main` (a versioned URL would change how the bridge's module_swap is told where a zip may come from).
 - **Where:** `module.json:9-10` (manifest and download are raw `main` URLs); `tools/githooks/pre-push`; no `.github/` folder.
 - **What is wrong:** the only thing between a commit and every installed copy is the `pre-push` hook, and the hook is switched on per clone (`guide start` does it). A fresh clone has `core.hooksPath` unset (it was unset in the clone this review used), so a push from it goes straight out. There is no CI run, no tag per version, and the download URL has no version in it, so there is no earlier build to go back to except by reverting `main`.
 - **Why it matters:** the gate is strong, but it is opt-in. One push from a clone that never ran `guide start` can ship a tree whose zip, tests or privacy scan were never checked, to a world that is in use.
@@ -251,7 +251,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-17 (Medium): the unit tests stop at the first exception, need private data, and never load most of the code
 
-- **Status:** open.
+- **Status:** in part, 0.57.0 (2026-12-12): the real-map block is skipped with a note when the sibling repo or its data is missing (`LEB_REAL_MAPS=required` makes it fail instead), so a bare clone and the GitHub check run the other checks. Left open: `group()` around the checks, and tests that import `fight.mjs` (its pure parts move out as each is touched).
 - **Where:** `tools/test/unit.mjs:39` (`check`), `:120-154` and `:1460` (the real-map part), the import list at the top.
 - **What is wrong:**
   1. `check(name, ok)` only counts. The file is one long top-level script, so the first uncaught exception ends the run and nothing after it is tested; a failure prints a name, not a place.
@@ -264,7 +264,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-18 (Low): Re-place uses the map's current brief
 
-- **Status:** open. To check live.
+- **Status:** fixed in 0.57.0 (2026-12-12): the build record keeps the brief it was built from, and Re-place lays tokens out from that (the scene's current brief only for builds made before 0.57.0). Live check in the record.
 - **Where:** `scripts/builder.mjs:280-283` (`prepareReplace`).
 - **What is wrong:** Re-place lays the built tokens out again from `scene.getFlag(ID, "brief")`. If Ask Angel or `submitBrief` has put a new brief on the map since the build, the layout follows the new brief's roles and states for tokens made from the old one.
 - **Suggested fix:** keep the built brief (or its creature rows) on the build record and use that.
@@ -273,7 +273,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-19 (Low): greater difficult terrain is treated as deep water when placing
 
-- **Status:** open. To check.
+- **Status:** fixed in 0.57.0 (2026-12-12): placing reads deep water as its own grid, from regions named "deep water" with a movement-cost behaviour (the fight side's test); other cost-2 ground no longer needs a swimmer. Unit-checked.
 - **Where:** `scripts/builder.mjs:53` (a region's walk difficulty becomes cost 0, 1 or 2); `scripts/mapread.mjs:62` (`fits`: `costs[k] === 2 && !swim` refuses the square).
 - **What is wrong:** any square of cost 2 is open only to a swimmer. A region of greater difficult ground that isn't water (rubble, deep snow) gets cost 2 the same way.
 - **Suggested fix:** carry "water" as its own grid, or name the assumption in `docs/features/builder.md` if every cost-2 region on these maps is water.
@@ -327,7 +327,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-25 (Low): small faults in `fight.mjs`
 
-- **Status:** in part, 0.56.0 (2026-12-12): `onFallen`'s `return` is a `continue`; the window clean-up's `close()` is awaited in a try. Left open: the two flag-deletion syntaxes (one helper). The 12-second wait was withdrawn in the second pass.
+- **Status:** fixed in 0.57.0 (2026-12-12): every key deletion goes through one helper, `gone()` in `builder.mjs` (Foundry's `ForcedDeletion`), and no `-=` form is left (0.56.0 did the rest). The 12-second save poll stays as the second pass describes it, with Roll it for them as the retry.
 - `:5561`: `if (!f) return;` inside a `for` loop over tokens, where `continue` is meant. Harmless today (one token per call), wrong the day it isn't. **Checked:** read.
 - Flag deletion is written two ways: 14 uses of the `-=key` syntax and 23 of the `gone()` helper (`:5760`). One way, in one helper, is what survives the next Foundry change. **Checked:** read (counted).
 - `:3128` (`rollSavesOnCard`): the wait for area saves gives up after 12 s and the run carries on; a slow client or a dialog left open reads as "not saved". **Checked:** reported.
@@ -345,7 +345,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-27 (Low): small input guards missing in the pure files
 
-- **Status:** in part, 0.56.0 (2026-12-12): `pickEvent` skips null; `cleanPlan` never throws on an object with no prototype (`safe`); `importPlan`'s null entry is left out (`cleanEntry`); a junk party level is no level set, `claimedXP: true` no XP, a note's square must be on a map; `healthEntries` never gives undefined words; `summarise` loops. Unit-checked. Left open: `pro()`'s unknown markers and the test for them, the two-word health list's `???`; the budget items can't be reached from the module's calls.
+- **Status:** fixed in 0.57.0 (2026-12-12) for what is reachable: `strayMarkers()` finds an unknown or doubled marker and a unit test fails on any in the scripts' texts; an all-caps marker gives an all-caps word; a two-word health list falls back to "Hurt", never `???`. The budget items stay as the second pass says: not reachable from the module's calls.
 - `brain.mjs` `pickEvent([null, ...])` throws on a `null` entry; `cleanPlan` throws on a step whose `do` is an object without a prototype.
 - `minds.mjs` `importPlan` throws when the imported file's `entries` holds a `null`.
 - `brief.mjs`: `partyLevelSet` stays `true` when the level given is junk (the level comes out `null`); `claimedXP: true` becomes 1; a note's `at` far off the map (`[-50, 1e9]`) is kept.
@@ -359,7 +359,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-28 (Low): words that still say "it", and two wrong reasons
 
-- **Status:** in part, 0.56.0 (2026-12-12): `curseWords` in the monster's own pronoun; `rx5Words` and `memory.mjs` without "it". Unit-checked. Left open: the other "it" places the second pass lists (`fight.mjs`, `pointout.mjs`, `history.mjs`, `ui/turns.mjs`), `routeWords`' reason, and `crossesWall` (don't fix naively).
+- **Status:** in part, 0.57.0 (2026-12-12): the "it" places the second pass lists in `fight.mjs`, `pointout.mjs`, `history.mjs`, `memory.mjs` and `ui/turns.mjs` are reworded or turned with `pro()`; `findRoute` says "no way" when a cut search can't reach the square at all (a flood fill with the same wall tests). Unit-checked (the route test failed before the fix). Left open: `crossesWall`'s wall-tip rule (don't fix naively).
 - `scripts/react.mjs:808-810` (`curseWords`): "fails at its Will save, so its ranged attack... it is off-guard"; `:218`, `:220` (`rx5Words`); `scripts/memory.mjs:122` ("strikes at those who move away from it"). The pronoun rule (`docs/features/pronouns.md`) wants markers and `pro()`. Its own leftover list at line 60 names some places; these are not on it. **Checked:** proved for the first and third, reported for `rx5Words`.
 - `scripts/move.mjs:295` (`routeWords`): a target square walled in on all sides, on a large map, is refused as "far beyond its Speed" (the search runs out of budget) where the true reason is "no way there". On a small map the same case says "no way". **Checked:** proved.
 - `scripts/area.mjs:113` (`crossesWall`): a line that only touches the end point of a wall counts as crossing it, so a creature diagonally past a wall's tip is left out of an area. **Checked:** proved; which reading PF2e intends was not checked.
@@ -367,7 +367,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-29 (Low): settings and window handlers
 
-- **Status:** open.
+- **Status:** in part, 0.57.0 (2026-12-12): the route is also fixed at the runner's catch-up; the note chain and the checkbox write are caught; a picked square must be on the map; the comments name both hooks that return false; one `updateCombat` handler calls its parts in a fixed order; one `deleteCombat` handler. Left open: the runner setting's `onChange` (it needs the safe handover the second pass describes).
 - `scripts/main.mjs:144`: the fight's route is fixed on `combatStart` only. A fight that was begun before the module was switched on, or whose start the runner missed, has no route until something else sets it. **Checked:** reported.
 - `scripts/main.mjs`: the `runner` setting has no `onChange`. The runner's start-up (`onRunnerReady`, called once on `ready` at `:163`) is therefore not run for a newly named runner until that client reloads, so a fight in progress is not picked up when the runner is changed mid-session. **Checked:** read.
 - `scripts/main.mjs:114`: the `enrichHTML(...).then(...)` chain in `activateNote` has no `catch`. `scripts/ui/turns.mjs:491`: `setFlag(...)` in a checkbox handler is not awaited or caught, so a refused write shows nothing and the box stays ticked. **Checked:** read.
@@ -378,7 +378,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-30 (Low): test and tool leftovers
 
-- **Status:** open.
+- **Status:** in part, 0.57.0 (2026-12-12): the hook check reads every script file and finds handlers passed by name and in loops; layouts are written only with `--layouts`; `tools/doccheck.py` is deleted. Left open: the checks that can't fail and the pinned version numbers, and `module.json`'s `license`, `readme` and `verified` fields (the licence is Rhea's choice).
 - `tools/test/unit.mjs:1459`: the "hook handlers return nothing" guard scans seven files with one regular expression. It misses a handler passed by name and one registered in a loop, and the other 38 files. **Checked:** read; a reviewer's probe shows the misses.
 - Checks that cannot fail were reported at `unit.mjs:143`, `:258-259`, `:297`, `:760`, and 17 checks pin a literal version number or carry a stale name. **Checked:** reported.
 - `tools/doccheck.py` is an early copy of the doc check that the shared tools replaced; nothing calls it. Delete it or point it at the shared one. **Checked:** read (its header describes the old use).
@@ -387,7 +387,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-31 (Low): docs and comments that no longer match the code
 
-- **Status:** open. Reported by the reviewers of each slice unless marked; fix each in its one home.
+- **Status:** in part, 0.57.0 (2026-12-12): `docs/DEVELOPING.md`'s layout table lists every script file by job and its Tests section is current; `tools/test/README.md` rewritten; the `party.mjs` and `main.mjs` comments fixed. Left open: the feature-doc and code-comment line items (their line numbers have moved; fix each when its file is next touched).
 - `docs/DEVELOPING.md`: the layout table lists about 18 of the 45 script files; a line still says `legal.mjs` is `checkPlan`; the `checkPlan` coverage list is stale; line 83.
 - `tools/test/README.md`: describes an earlier shape of the tests.
 - Feature docs: `spells.md:42`, `reactions.md:80` and `:96`, `turn-loop.md:119` (EB-9), `builder.md:48` and `:110`, `module.md:72`, `history.md:40`, `pronouns.md:33` and `:60`.
@@ -396,7 +396,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-32 (Low): lint leftovers
 
-- **Status:** in part, 0.56.0 (2026-12-12): the unused names removed, `libWrapper` read through `globalThis`; eslint now 0 errors, 7 warnings (hook parameters and a default with a side effect). Left open: the duplicate imports and a lint step in the gate.
+- **Status:** fixed in 0.57.0 (2026-12-12): the duplicate imports are merged, and `tools/test/lint.mjs` runs eslint with `--max-warnings 0` as part of the module's tests (so the gate) and the GitHub check.
 - Unused names: `suggestedLevel` (`askangel.mjs:5`), `info` (`builder.mjs:192`), `scene` (`fight.mjs:1974`), `act` (`fight.mjs:6447`), `DEGREES` (`history.mjs:9`), `tactics` (`minds.mjs:225`), `say` (`orders.mjs:89`), `centre` (`place.mjs:14`), `fromMine` (`ui/minds.mjs:94`), and several unused `catch (e)` names.
 - The same module imported twice or more: `main.mjs` (8), `ui/turns.mjs` (7), `fight.mjs:5`, `ui/minds.mjs:11`.
 - One empty block (`ui/turns.mjs:496`, a deliberate `catch {}`), a few needless escapes.
@@ -531,7 +531,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-46 (Low): sustained spells, recharge and saves at the edges of a turn
 
-- **Status:** open.
+- **Status:** in part, 0.57.0 (2026-12-12): a dying caster keeps a sustained spell (only a missing token, a dead one or a defeated combatant ends it at once); a recharge starts only once the card is in; a target token deleted while its save is awaited resumes the turn on the runner. Left open: a turn that ended while the runner was away, and the double "spell ends" card.
 - **A caster at 0 HP loses its sustained spell at the next turn change of anyone.** `fight.mjs:479-481` (`endUnsustained`, first loop). A dying creature still has its turn, and by the Sustain rule the spell lasts until the end of the caster's own next turn; if an ally heals the caster before then, the spell is already gone and its card posted. Fix: end at once only for a caster with no combatant or a defeated one. Read by the reviewer against the rule's text.
 - **A breath weapon's recharge is rolled and posted before its card, and kept when the card fails.** `fight.mjs:3215-3216` (`runArea`), `:237-243` (`startRecharge`). If the item's card throws or times out, the monster is locked out of an ability it never used, and the "can't be used again for N rounds" card is already public. Fix: start the recharge once the card is in. Traced.
 - **A save whose target token is deleted while the turn waits is never resumed.** `fight.mjs:2928-2949` (`awaitSave`); `main.mjs:98` (`deleteToken` only redraws). The request stays in "saves" and the runner stays busy. Fix: on the runner, a `deleteToken` handler that ends the wait with a note. Traced; to check live how the GM sees it.
@@ -570,7 +570,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-50 (Low): speech, orders and commands
 
-- **Status:** open.
+- **Status:** in part, 0.57.0 (2026-12-12): a creature whose languages say they can't speak understands but never speaks, yields in words or gives orders (`spokenLangsOf`); a standing order keeps whether its target was an ally when given and drops a target that is gone; `applyPartyLines` takes junk as empty. Left open: Command an Animal's helpful step, and the smaller items.
 - **A creature that understands a language but can't speak may still speak, yield in words and give orders.** `bandlib.mjs:29` (`langsOf`) reads only the list of languages; stat blocks put "can't speak any language" in the details text. Fix: treat that text as "no spoken language" for speech and orders, and keep the list for understanding. To check live where PF2e keeps that text.
 - **Command an Animal has no step up for a helpful animal.** `fight.mjs:6393`, `command.mjs:47-54`. The rule raises the degree of success by one step when the animal is helpful; a band's own animal is the plain case. Fix: add the step, or record in `docs/features/command-animal.md` that attitude isn't modelled. Traced; the rule is quoted from memory by the reviewer.
 - **A standing "protect" order turns into "everyone on" when the protected ally leaves the map or changes sides.** `fight.mjs:5847-5848`, `orders.mjs:47`: the stored order keeps only the label and its meaning is worked out again for every packet. Fix: store the verb when the order is given, and drop a standing order whose target is gone. Proved by the reviewer's script for the words; the rest traced.
@@ -597,7 +597,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-53 (Low): windows
 
-- **Status:** open. All traced by the reviewer; none seen live.
+- **Status:** in part, 0.57.0 (2026-12-12): the order and speech drafts, the notebook draft and History's folds are kept per fight; a square pick ended by a scene change restores the window; `askOnEnd` stops if the fight is gone. Left open: two GMs' End turn in one instant (unlikely), and the chip's selector (a check after each PF2e update).
 - **Drafts are kept across fights.** The order and speech drafts in `ui/turns.mjs` are keyed by token id and round, not by fight; the notebook draft and History's folds carry over too. A new fight on the same scene shows the old typed order in round 1. Fix: put the fight's id in the key.
 - **A square pick ended by a scene change leaves Monster Turns minimized.** `ui/turns.mjs:455` ends the pick without `maximize()`.
 - **End turn pressed by two GMs in the same instant can skip a creature.** `ui/turns.mjs:499-502` guards on round and combatant, but both pages can call `nextTurn` before either update lands. Unlikely.
