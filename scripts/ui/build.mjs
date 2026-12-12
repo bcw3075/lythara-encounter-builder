@@ -2,7 +2,7 @@
 import { ADJUSTMENTS, MOODS, ROLES, STATES, cleanBrief, mergeRows, splitRow } from "../brief.mjs";
 import { START_HINT, START_LABEL } from "../start.mjs";
 import { rowRemoved } from "../bands.mjs";
-import { adjustedLevel, partySizeNote, treasureFor } from "../budget.mjs";
+import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
@@ -90,7 +90,8 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
       <fieldset><legend>Treasure</legend>
         <div class="form-group"><label>Source</label><select name="treasureMode">${b.treasure.length ? `<option value="list"${b.treasureMode === "list" ? " selected" : ""}>The brief's list (${b.treasure.length})</option>` : ""}<option value="table"${b.treasureMode === "table" ? " selected" : ""}>Treasure by Encounter: ${gp} gp</option><option value="none"${b.treasureMode === "none" ? " selected" : ""}>None</option></select></div>
         <p>Level ${lv}: ${line.placed} gp placed by builds and ${line.manual} gp added by hand, of ${line.total} gp for the level. <span class="${line.left < gp ? "leb-warn" : ""}">${Math.max(0, line.left)} gp left.</span></p>
-        <div class="form-group"><label>Added by hand at this level (gp)</label><input type="number" name="manual" min="0" value="${line.manual}"></div></fieldset>
+        <div class="form-group"><label>Added by hand at this level (gp)</label><input type="number" name="manual" min="0" value="${line.manual}"></div>
+        ${treasureSizeNote(partySize(), lv) ? `<p class="leb-warn">${esc(treasureSizeNote(partySize(), lv))}</p>` : ""}</fieldset>
       </div><div class="leb-actions"><button type="button" data-action="askAngel"><i class="fa-solid fa-comments"></i> Ask Angel</button><button type="button" data-action="preview"><i class="fa-solid fa-eye"></i> Preview</button></div>
     </form>`;
   }

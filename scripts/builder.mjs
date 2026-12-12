@@ -4,9 +4,9 @@ import { readyGear } from "./start.mjs";
 import { cleanBrief, expandCreatures } from "./brief.mjs";
 import { mergeBrief, stampBrief } from "./minds.mjs";
 import { adjustedLevel, chooseTreasure, claimDiffers, ledgerLine, levelTotal, toGp, treasureFor } from "./budget.mjs";
-import { esc, journalPages } from "./journal.mjs";
+import { journalPages, paragraphs } from "./journal.mjs";
 import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
-import { hiddenNextTo, layout, nearestFree } from "./place.mjs";
+import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
 
 export const ID = "lythara-encounter-builder";
@@ -46,7 +46,7 @@ function partyTokens(scene) { const ids = new Set(game.actors.party?.members.map
 /** The per-square model from the scene's documents and the read. except: token ids that don't count as in the way. */
 export async function readMap(scene, { except = new Set() } = {}) {
   gmOnly(); if (!isSquare(scene)) throw new Error("The builder needs a square grid.");
-  const { read, why } = await surveyRead(scene), d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, cols = Math.round(d.sceneWidth / px), rows = Math.round(d.sceneHeight / px);
+  const { read, why } = await surveyRead(scene), d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, [cols, rows] = gridSquares(d, px);   /* whole squares only (0.61.0, EB-52) */
   const WS = CONST.EDGE_SENSE_TYPES, open = CONST.WALL_DOOR_STATES.OPEN;
   /* a door: open, it is no wall at all; closed (not locked), the party walks through it, so it stops no approach, but it still hides what is behind
      it (0.39.11: closed doors read as solid walls left every room behind one unreachable, so ambush and lair layouts fell back to the party's own
@@ -118,6 +118,9 @@ const ledger = () => game.settings.get(ID, "treasure") ?? { manual: {}, builds: 
 export const ledgerFor = level => ledgerLine(ledger(), level);
 export async function setManualTreasure(level, gp) { gmOnly(); const l = foundry.utils.deepClone(ledger()); l.manual[level] = Math.max(0, Number(gp) || 0); await game.settings.set(ID, "treasure", l); }
 let itemIndex = null;
+/** Drop the compendium indexes (0.61.0, EB-52): main.mjs calls it when a compendium's creature or item is made, changed or deleted, so a homebrew
+    creature or item added to a pack mid-session is found without a reload. */
+export function dropIndexes(doc) { if (!doc?.pack) return; if (doc.documentName === "Actor") creatureIndex = null; if (doc.documentName === "Item") itemIndex = null; }
 async function treasureCandidates() {
   if (itemIndex) return itemIndex;
   const fields = ["system.level.value", "system.price.value", "system.traits.rarity", "system.traits.value", "system.category"], row = e => ({ uuid: e.uuid, name: e.name, level: e.system?.level?.value ?? 0, gp: toGp(e.system?.price?.value), rarity: e.system?.traits?.rarity ?? "common", category: e.system?.category ?? "", healing: !!e.system?.traits?.value?.includes("healing") });
@@ -271,7 +274,7 @@ async function placeNow(prep) {
   const noteData = [], warnings = [];
   if (cacheLost) warnings.push("No free square was found for the cache, so it was put in the map's top-left corner: move it where it belongs.");
   for (const n of brief.notes) { const a = n.at ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? a?.at; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
-    const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: `<p>${esc(n.text)}</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
+    const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: paragraphs(n.text), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
     noteData.push({ x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
   /* records (the ledger line went in right after the tokens, 0.60.0) */

@@ -8,6 +8,7 @@ since: 0.42.0
 Picking a room (F-6): on a map with several rooms, Preview places the creatures inside one room, picked by the builder at once, then by Angel through the bridge's API worker, and changed by the GM with a click.
 
 ## Decisions
+- **Error text cut (0.61.0, EB-52):** "There is no room ..." quotes at most 20 characters of what the answer gave.
 - **Angel suggests, Rhea can change (F-6, Rhea 2026-11-24, 1:01 AM, her pick on a card, Angel's recommendation; chosen over "I click the room" and "Angel picks it alone"):** at Preview Angel looks at the map's picture and the brief and outlines a room with a one-line reason; Rhea accepts it or clicks another room. A room is the space bounded by walls and doors; the scoring still places each creature inside it. A few cents a build on the API.
 - **Angel's calls on the small points (2026-11-24, recorded for Rhea):**
   - Every door bounds a room, open, closed or locked: an open door stops nothing and hides nothing, but the space past it is still another room. A pocket under 4 squares (`MIN_ROOM`) is no room, and neither is a space with no door and no way in (the solid rock around a dungeon's rooms, the outside of a building: seen on the test dungeon, test build 1); a room behind a locked door has its door, so it stays. A map with one open space (most outdoor maps) offers no rooms, and Preview is as before.

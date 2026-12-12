@@ -8,6 +8,7 @@ since: 0.10.0
 The module's glue: settings, the Encounters left-bar group, hooks and the `api` (`main.mjs`).
 
 ## Decisions
+- **Hooks added (0.61.0):** `createActor`, `updateActor`, `deleteActor`, `createItem`, `updateItem` and `deleteItem` drop the builder's compendium indexes for a pack's document; `createJournalEntry` and `updateJournalEntry` drop the Minds Library's cache for a library journal (one made on another GM's page, or whose flag changed); at `ready` a player's page reopens a reaction question still waiting on them.
 - **0.52.0 in main.mjs:** the `updateActor` hook also calls `onFallen` (a monster's reaction as it falls, reactions.md), wrapped so an error there never stops the hook.
 - **The Build window's brief hooks (0.39.11, P-1):** an `updateScene` carrying `mindsWrite` (a Monster Minds write) goes to `takeMinds`, built or not; a brief change without it, before a build, reloads the window (`loadBrief`).
 - **Cards stamped for the Conditions Manager (0.47.3, Rhea's cm-1, 2026-11-28: the Runner's cards are the Runner's):** every card a monster's step makes on the runner's page (while `pending` names its token: Strikes, casts, abilities, the recharge note; not a Sustain or a turn-end card, which no cast is) carries the Conditions Manager's `handled` flag (under its id, angel-conditions-manager), so Angel's Conditions Manager leaves it alone and never puts on a second copy of an effect the Runner already put on. Set in `onPreCreateMessage`, beside Workbench's opt-out; nothing else in the card changes.

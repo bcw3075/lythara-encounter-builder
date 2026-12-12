@@ -95,3 +95,7 @@ export function nearestFree(model, at, n = 1, taken = null) {
 export function hiddenNextTo(party, placed) {
   return placed.filter(m => m.hidden && party.some(([i, j]) => i >= m.i - 1 && i <= m.i + (m.n ?? 1) && j >= m.j - 1 && j <= m.j + (m.n ?? 1)));
 }
+
+/** The map's size in whole squares: [columns, rows] (0.61.0, EB-52). A part square left at the right or bottom edge isn't one: a creature put there
+    would stand half off the map. One rule for the builder, the fight's packets and edges, and the windows' square picks. */
+export const gridSquares = (d, px = d?.size) => [Math.floor((Number(d?.sceneWidth) || 0) / px), Math.floor((Number(d?.sceneHeight) || 0) / px)];

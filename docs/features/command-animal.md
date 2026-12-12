@@ -1,13 +1,15 @@
 ---
 feature: command-animal
 files: [scripts/command.mjs]
-functions: [fight.mjs:traitsOf, fight.mjs:commandCtx, fight.mjs:commandNow, fight.mjs:commandPasses, fight.mjs:commandAtTurn, fight.mjs:runCommand, fight.mjs:commandList, fight.mjs:commandResult, fight.mjs:answerCommand, turn.mjs:nextCommand]
+functions: [fight.mjs:traitsOf, fight.mjs:commandCtx, fight.mjs:commandNow, fight.mjs:commandPasses, fight.mjs:commandAtTurn, fight.mjs:runCommand, fight.mjs:commandList, fight.mjs:commandResult, fight.mjs:answerCommand, turn.mjs:nextCommand, turn.mjs:offMap]
 dependsOn: [turn-loop, packet, brain, speech, bands, card-ui, history]
 since: 0.30.0
 ---
 Command an Animal (monster minds release 3, tier 3d): a `command-animal` step, a real public Nature check against the animal's Will DC, one simple instruction the animal must carry out on its next turn; a failure passes that turn, a critical failure waits for the GM.
 
 ## Decisions
+- **Deafened as it acts (0.61.0, EB-50):** the DC 5 flat check of a deafened handler is decided when the step runs, not when the plan was checked: a handler deafened since the plan rolls it, one no longer deafened doesn't. A flat check already begun stands.
+- **Squares on the map (0.61.0, EB-50):** a "go" command, and an order's square (orders.md), past the map's last column or row is refused in words with the map's size (`offMap`).
 Rhea, 2026-11-11 and 2026-11-12 (the design is in the project's design doc, R3-6, R3-16 and R3-17, with the review's findings 3 and 16; her answers are q-17 and q-18 of the plan):
 1. **Animals in a band fight by their own Pack mind, and a handler can spend an action to direct one (R3-6).** The leader's spoken orders don't reach them. Any creature on the animal's side can spend one action on Command an Animal: a real Nature roll against the animal's Will DC for one simple instruction for the animal's next turn ("that one", "over there"). On a failure the animal does nothing that turn; on a critical failure she chooses what it does. Ridden mounts are not part of this.
 2. **What counts as an animal: PF2e's `animal` trait only** (over "the Mind pick" and "either"), asked 2026-11-12. The Mind pick is how a creature thinks, not what it is (a worg is a beast). A homebrew creature becomes commandable by adding the trait to its sheet. The animal must be on the handler's side: the rule fails at once on a hostile or unfriendly animal, so such a step is refused before any roll.

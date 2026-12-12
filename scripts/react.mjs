@@ -383,7 +383,7 @@ export function routeGates(route = [], mover = {}, reactors = [], { from = 0, do
   const out = new Map(), asked = new Set(done);
   for (let k = from; k < route.length - 1; k++) for (const r of reactors) {
     if (asked.has(r.id)) continue;
-    const d = distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elev ?? 0 }, { x: r.pos[0], y: r.pos[1], size: r.span ?? 1, elev: r.elev ?? 0 }, { reach: r.reach });
+    const d = distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elevs?.[k] ?? mover.elev ?? 0 },   /* the height at that square of the move (0.61.0, EB-47) */ { x: r.pos[0], y: r.pos[1], size: r.span ?? 1, elev: r.elev ?? 0 }, { reach: r.reach });
     if (d <= r.reach) { asked.add(r.id); if (!out.has(k)) out.set(k, []); out.get(k).push(r.id); }
   }
   return [...out].sort((a, b) => a[0] - b[0]).map(([k, ids]) => ({ k, ids }));
@@ -527,6 +527,27 @@ export function squaresAlong(points = []) {
   const out = []; for (const p of points) { if (!out.length) { out.push([p[0], p[1]]); continue; }
     let [x, y] = out.at(-1); while (x !== p[0] || y !== p[1]) { x += Math.sign(p[0] - x); y += Math.sign(p[1] - y); out.push([x, y]); } }
   return out;
+}
+/** The mover's height at each square `squaresAlong` gives for the same points (0.61.0, EB-47): points [x, y, elev]; between two points the height
+    changes evenly square by square, as a flight drawn with waypoints climbs. A point with no height keeps the one before it (0 at the start). */
+export function elevAlong(points = []) {
+  const out = []; let prev = null;
+  for (const p of points) { const e = Number.isFinite(Number(p?.[2])) && p?.[2] != null ? Number(p[2]) : (prev?.[2] ?? 0);
+    if (!prev) { out.push(e); prev = [p[0], p[1], e]; continue; }
+    const n = Math.max(Math.abs(p[0] - prev[0]), Math.abs(p[1] - prev[1]));
+    for (let s = 1; s <= n; s++) out.push(prev[2] + (e - prev[2]) * s / n);
+    prev = [p[0], p[1], e]; }
+  return out;
+}
+/** How much of `hit` resistances surely take off before a shield's Hardness (0.61.0, EB-47, Shield of Reckoning). For each damage type its best matching
+    resistance ("all-damage", and "physical" for bludgeoning, piercing and slashing); with one type that is the figure, with several (the split of the total
+    unknown) the smallest of them, 0 when any type has none, so the shield is never spared what it should take. Never more than the damage. A resistance
+    with exceptions (e.g. "physical except silver") is left out for the same reason. resists: [{ type, value, exceptions? }]. */
+export function resistedOf(hit = 0, types = [], resists = []) {
+  const PHYS = ["bludgeoning", "piercing", "slashing"], fits = (r, t) => r.type === t || r.type === "all-damage" || (r.type === "physical" && PHYS.includes(t));
+  const list = (resists ?? []).filter(r => r && !(Array.isArray(r.exceptions) && r.exceptions.length)), ts = [...new Set(types ?? [])]; if (!ts.length) return 0;
+  const per = ts.map(t => list.filter(r => fits(r, t)).reduce((m, r) => Math.max(m, Number(r.value) || 0), 0));
+  return Math.max(0, Math.min(Number(hit) || 0, Math.min(...per)));
 }
 /** Which melee Strike a monster reacts with: the best attack among those that reach. strikes: [{ id, name, ranged, reach, mod }]; dist in feet. */
 export function reactionStrike(strikes = [], dist = 5) {

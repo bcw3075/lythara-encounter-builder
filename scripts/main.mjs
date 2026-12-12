@@ -1,9 +1,9 @@
 /* Hooks, settings, the left-bar group and the API. The work is in builder.mjs (Foundry) and the pure files. */
-import { ID, build, clear, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary } from "./builder.mjs";
+import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
 import { HistoryApp, onPreDeleteCombat, saveHistory } from "./ui/history.mjs";
-import { onReactionPrompt } from "./ui/react.mjs";
+import { onReactionPrompt, reopenAsks } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
 import { onTurnDing, registerDing } from "./ui/ding.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
@@ -152,6 +152,10 @@ Hooks.on("combatStart", combat => { fixRoute(combat).catch(e => console.warn(`${
 Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`)) { redrawTurns(); redrawMinds(tok.parent); } onTokenFlag(tok, change); try { dropFromBadge(tok, change); } catch (e) { console.warn(`${ID} | badge`, e); } try { onSideChange(tok, change); } catch (e) { console.warn(`${ID} | sides`, e); } });
 /* monster minds (0.24.0): the library is pages of one GM-only journal, read from a cache; the windows follow the scene's brief and tokens */
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
+for (const h of ["createActor", "updateActor", "deleteActor", "createItem", "updateItem", "deleteItem"]) Hooks.on(h, doc => { dropIndexes(doc); });   /* a pack's creature or item changed (0.61.0, EB-52) */
+/* a library journal made on another GM's page, or one whose flag changed, is read again (0.61.0, EB-52) */
+Hooks.on("createJournalEntry", entry => { if (entry.getFlag(ID, "mindsLibrary")) { dropLibraryCache(); redrawLibrary(); } });
+Hooks.on("updateJournalEntry", (entry, change) => { if (entry.getFlag(ID, "mindsLibrary") || "flags" in (change ?? {})) { dropLibraryCache(); redrawLibrary(); } });   /* any flag change: a removed flag's form differs between versions */
 Hooks.on("deleteJournalEntry", entry => { if (entry.getFlag(ID, "mindsLibrary")) { dropLibraryCache(); redrawLibrary(); } });
 for (const h of ["createToken", "deleteToken"]) Hooks.on(h, tok => { redrawMinds(tok.parent); });
 Hooks.on("deleteToken", tok => { try { onTokenGone(tok); } catch (e) { console.warn(`${ID} | save wait`, e); } });   /* a save's wait ends when its creature leaves the map (0.57.0, EB-46) */
@@ -170,6 +174,7 @@ Hooks.once("ready", () => {
   watchStalls();
   game.socket.on(`module.${ID}`, (data, senderId) => { onSocket(data, senderId); });
   redrawChip();
+  try { reopenAsks(); } catch (e) { console.warn(`${ID} | reaction prompt`, e); }   /* a player back mid-question gets the window again (0.61.0, EB-47) */
   game.modules.get(ID).api = { readMap, summary, findCreatures, submitBrief, prepare, place, build, clear, nextToParty, room: { pending: roomPending, show: showRoomPicture, answer: answerRoom },
     /* Ask Angel (0.43.0, F-7): the bridge's API worker reads the oldest unanswered ask with `ask.pending(skip)`, calls `ask.tool(sceneId, name, input)` for
        the module's tools (reads only) and hands in its reply and brief with `ask.answer(sceneId, seq, answer, meta)`; the GM's window fills itself, nothing is placed */

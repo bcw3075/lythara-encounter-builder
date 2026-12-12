@@ -89,7 +89,7 @@ export function roomAsk(brief, list, pick, creatures) {
 export function cleanRoomAnswer(a, list) {
   const o = typeof a === "string" ? (() => { try { return JSON.parse(a); } catch { const i = a.indexOf("{"), j = a.lastIndexOf("}"); try { return i >= 0 && j > i ? JSON.parse(a.slice(i, j + 1)) : null; } catch { return null; } } })() : a;
   if (!o || typeof o !== "object") return { error: 'An answer is {"room": <number>, "why": "<one sentence>"}.' };
-  const n = Number(o.room); if (!Number.isInteger(n) || !list.some(r => r.n === n)) return { error: `There is no room ${o.room}: the rooms are ${list.map(r => r.n).join(", ")}.` };
+  const n = Number(o.room); if (!Number.isInteger(n) || !list.some(r => r.n === n)) return { error: `There is no room ${String(o.room ?? "").replace(/\s+/g, " ").slice(0, 20)}: the rooms are ${list.map(r => r.n).join(", ")}.` };
   const why = String(o.why ?? "").replace(/\s+/g, " ").trim().slice(0, 240);
   return { n, why: why || "Angel gave no reason." };
 }

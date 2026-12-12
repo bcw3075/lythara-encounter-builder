@@ -2,6 +2,15 @@
    Treasure by Encounter and Treasure by Level from GM Core (see DEVELOPING.md for the links). */
 /* level: [total per level, low, moderate, severe, extreme] in gp */
 export const TREASURE = { 1: [175, 13, 18, 26, 35], 2: [300, 23, 30, 45, 60], 3: [500, 38, 50, 75, 100], 4: [850, 65, 85, 130, 170], 5: [1350, 100, 135, 200, 270], 6: [2000, 150, 200, 300, 400], 7: [2900, 220, 290, 440, 580], 8: [4000, 300, 400, 600, 800], 9: [5700, 430, 570, 860, 1140], 10: [8000, 600, 800, 1200, 1600], 11: [11500, 865, 1150, 1725, 2300], 12: [16500, 1250, 1650, 2475, 3300], 13: [25000, 1875, 2500, 3750, 5000], 14: [36500, 2750, 3650, 5500, 7300], 15: [54500, 4100, 5450, 8200, 10900], 16: [82500, 6200, 8250, 12400, 16500], 17: [128000, 9600, 12800, 19200, 25600], 18: [208000, 15600, 20800, 31200, 41600], 19: [355000, 26600, 35500, 53250, 71000], 20: [490000, 36800, 49000, 73500, 98000] };
+/* GM Core's Treasure by Level, "Currency per Additional PC" (read on Archives of Nethys, Rules ID 2656, 2026-12-12): with more than four characters, each
+   one past four adds a permanent item of the party's level or one higher, two consumables and this much currency to the level (0.61.0, EB-52) */
+export const PER_EXTRA_PC = { 1: 10, 2: 18, 3: 30, 4: 50, 5: 80, 6: 125, 7: 180, 8: 250, 9: 350, 10: 500, 11: 700, 12: 1000, 13: 1500, 14: 2250, 15: 3250, 16: 5000, 17: 7500, 18: 12000, 19: 20000, 20: 35000 };
+/** The Treasure box's note when the party isn't 4 (the tables above are for four): what GM Core adds for each character past four; under four it gives no rule. */
+export function treasureSizeNote(size, level) {
+  const n = Number(size) || 4, l = clampLevel(level); if (n === 4) return "";
+  if (n < 4) return `These treasure figures are GM Core's for 4 PCs; it gives no change for a smaller party (${n} PCs), so judge it yourself.`;
+  return `These treasure figures are GM Core's for 4 PCs. For each of the ${n - 4} past four, GM Core adds to level ${l} one permanent item of level ${l < 20 ? `${l} or ${l + 1}` : l}, two consumables and ${PER_EXTRA_PC[l]} gp: add them by hand.`;
+}
 const COLUMN = { low: 1, moderate: 2, severe: 3, extreme: 4 };
 const clampLevel = l => Math.max(1, Math.min(20, Math.round(l)));
 export const levelTotal = level => TREASURE[clampLevel(level)][0];

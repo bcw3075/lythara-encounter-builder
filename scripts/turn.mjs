@@ -185,6 +185,8 @@ export function doorNamed(doors, seg) {
   return bd <= 1 ? best : null;
 }
 const nearestOn = ([ax, ay, bx, by], [px, py]) => { const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l)) : 0; return [ax + t * dx, ay + t * dy]; };
+/** A square past the map's last column or row (0.61.0, EB-50). size: [columns, rows], or nothing when the map isn't known (then never off). */
+export const offMap = (sq, size) => Array.isArray(size) && size.length === 2 && Array.isArray(sq) && (sq[0] >= size[0] || sq[1] >= size[1]);
 /** Is a door's segment within reach of a creature on square [x, y] of `size` squares? Reach in feet; 5 ft means the door lies on its edge. */
 export function doorInReach(c, [x, y], size = 1, reach = 5) {
   const pad = Math.max(0, reach / 5 - 1) + .01, x0 = x - pad, y0 = y - pad, x1 = x + size + pad, y1 = y + size + pad;
@@ -292,6 +294,7 @@ function checkPlanIt(plan, ctx) {
       if (n > 0 && left <= 0) return { ok: false, reason: `${at}: give the order before {their} last action, not after: once {their} actions are spent the turn can end before {they} {speaks|speak}.` };
       const c = cleanOrder({ part: step.part, target: step.target, at: step.at, job: step.job, say: step.say }); if (!c.ok) return { ok: false, reason: `${at}: ${c.reason}` };
       const o = c.order, kinds = oc.jobs ?? [];
+      if (o.at && offMap(o.at, ctx.mapSize)) return { ok: false, reason: `${at}: [${o.at[0]}, ${o.at[1]}] is off the map (it is ${ctx.mapSize[0]} by ${ctx.mapSize[1]} squares, from [0, 0]).` };   /* 0.61.0 (EB-50) */
       if (o.job && !kinds.some(j => j.id === o.job)) return { ok: false, reason: `${at}: {their} band has no kind "${o.job}": ${kinds.length ? `the kinds are ${listWords(kinds.map(j => `"${j.id}" (${j.name})`))}` : "there are no kinds to give a job to"}.` };
       const mine = o.target && (ctx.allyLabels?.includes?.(o.target) || !!ctx.allies?.[o.target]);
       if (o.target && !mine && !ctx.targets?.[o.target]) return { ok: false, reason: `${at}: {they} can only send {their} band at a creature {they} {perceives|perceive} {themself}, and {they} {doesn't|don't} perceive "${o.target}".` };
@@ -322,6 +325,7 @@ function checkPlanIt(plan, ctx) {
       if (!a.ok) return { ok: false, reason: `${at}: {they} can't command ${step.target}: ${a.why}.` };
       if (commanded.has(step.target)) return { ok: false, reason: `${at}: ${step.target} already gets a command in this plan (one instruction for its next turn).` };
       const c = cleanCommand({ instruction: step.instruction, foe: step.foe, to: step.to }); if (!c.ok) return { ok: false, reason: `${at}: ${c.reason}` };
+      if (c.command.to && offMap(c.command.to, ctx.mapSize)) return { ok: false, reason: `${at}: [${c.command.to[0]}, ${c.command.to[1]}] is off the map (it is ${ctx.mapSize[0]} by ${ctx.mapSize[1]} squares, from [0, 0]).` };   /* 0.61.0 (EB-50) */
       if (c.command.foe) {
         if (ctx.allies?.[c.command.foe] || ctx.allyLabels?.includes?.(c.command.foe)) return { ok: false, reason: `${at}: "${c.command.foe}" is on {their} side: an animal is set on a creature {their} handler fights.` };
         if (!ctx.targets?.[c.command.foe]) return { ok: false, reason: `${at}: {they} can only set an animal on a creature {they} {perceives|perceive} {themself}, and {they} {doesn't|don't} perceive "${c.command.foe}".` };

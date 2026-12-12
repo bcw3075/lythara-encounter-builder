@@ -5,7 +5,7 @@
    buttons and its own lines (Weight of Guilt: Stupefied 2 or Enfeebled 2, with what each does). Answers go to the runner by the module's socket.
    Foundry's DialogV2 runs `submit` before it closes (checked in foundry.mjs, 14.370), so a React is never sent as a Pass. */
 import { esc } from "../journal.mjs";
-import { answerReaction, answerStepsQuestion } from "../fight.mjs";
+import { answerReaction, answerStepsQuestion, openAsksFor } from "../fight.mjs";
 import { makesItself, stepsQuestion } from "../react.mjs";
 
 const open = new Map();
@@ -25,6 +25,8 @@ export function onReactionPrompt(data) {
   for (const x of data.list ?? []) if ((x.users ?? []).includes(game.user.id)) { const g = x.group ?? `c:${x.token ?? x.id}`; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(x); }
   for (const [g, rows] of groups) show(data, g, rows).catch(e => console.warn("reaction prompt", e));
 }
+/** At this page's start (0.61.0, EB-47): a question still waiting on this player, missed by a reload or a dropped connection, opens again. */
+export function reopenAsks() { if (game.user.isGM) return; for (const data of openAsksFor(game.user.id)) onReactionPrompt(data); }
 async function show(data, group, rows) {
   const k = `${data.request}.${data.key}.${group}`; if (open.has(k)) return;
   if (!document.getElementById("leb-rx-style")) document.head.insertAdjacentHTML("beforeend", `<style id="leb-rx-style">${STYLE}</style>`);

@@ -23,7 +23,7 @@ The brain interface: events with a cursor and a generation, plans handed in from
 - **Rejected:** rules only with no AI (weak tactics, misses unusual abilities).
 - **Models once on the API:** Sonnet by default, Opus for bosses, spellcasters and unusual monsters, set per monster, the mod may suggest Opus. Rhea will judge a side-by-side comparison before defaults are fixed. **Fixed since (2026-11-12 and 2026-11-13):** Sonnet by default, Opus for band leaders and for spellcasters two or more levels above the party, with her per-monster tick: `docs/features/api-route.md`, Decisions 1 and 2.
 - **Text in a packet is data, never instruction,** because a player could type anything into a token name. The legality check limits what a bad plan could do anyway.
-- **`suggestOpus`:** spellcasters, many abilities, or a level well above the party. Stored here, used at step 5.
+- **`suggestOpus` (dropped in 0.61.0, EB-51):** the design let the plan suggest a stronger model. Rhea's own model rule replaced that (Sonnet by default, Opus for band leaders and for casters two or more levels above the party, with her per-monster tick: `api-route.md`), nothing ever read the field, so the prompt no longer asks for it (prompt version 50) and a plan that still sends it, or `ifBlocked`, has it dropped when cleaned.
 - **Prompt version 34 (0.33.2):** the `draw` step, a flee from the edge square it stands on, and mind lines read as written before the fight; `draw` joins the step kinds.
 - **Tactics from the live test (0.46.0, Rhea: "I have concerns on some of those tactics").** The prompt weighs a slot against a cantrip (a low-rank Magic Missile only to finish a foe that looks nearly down or when focus-firing before a heal: her words, "a waste to me unless you're trying to burn down someone before they get healed"), casters stay back, Strikes are compared by damage too, the 2-action Elemental Blast is weighed, a burst's corner is counted. An open flank left with no `noFlank` is asked about in the same one ask as unused actions.
 
@@ -68,8 +68,7 @@ Whoever thinks for a monster (a Claude chat through the bridge now, the Claude A
   "steps": [
     { "do": "stride", "to": [14, 22] },
     { "do": "strike", "item": "jaws", "target": "E2" },
-    { "do": "ability", "item": "knockdown", "target": "E2" } ],
-  "ifBlocked": "strike nearest", "suggestOpus": false }
+    { "do": "ability", "item": "knockdown", "target": "E2" } ] }
 ```
 Step kinds: `stride, step, strike, ability, spell, stand, seek, hide, sneak, take-cover, drop, interact, delay, none`. Targets are the packet's short labels, so a plan can't name anything the monster doesn't know about.
 Rhea opens one chat per fight and says "run the monsters". Claude loads the mod's skill, then loops: `fight_wait(cursor)` holds until something happens or returns idle; event plus packet come back; Claude thinks; `fight_plan(requestId, plan)` returns accepted, or rejected with a reason, and Claude retries once; back to waiting. No screenshots and no browser pane in the loop: packets are all Claude reads, which keeps monsters honest and uses far fewer tokens.

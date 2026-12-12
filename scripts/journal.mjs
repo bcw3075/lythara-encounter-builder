@@ -16,3 +16,6 @@ export function journalPages(brief, { threat, setup = [], treasure = [], treasur
     { name: "Treasure", content: loot }
   ];
 }
+
+/** A note's text as HTML: one paragraph per line or blank-line block, each escaped (0.61.0, EB-52: a note of several paragraphs was one). */
+export const paragraphs = text => String(text ?? "").split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("") || "<p></p>";

@@ -10,6 +10,7 @@ import { countingDown, makesItself, offerWords, readyWords, readiedWords } from 
 import { barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { describeKnows } from "../perceive.mjs";
 import { ID } from "../builder.mjs";
+import { gridSquares } from "../place.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
 import { SAY_CAP, whoUnderstands } from "../speech.mjs";
 import { ORDER_CAPS, QUICK, orderWords } from "../orders.mjs";
@@ -393,7 +394,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
     const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const pt = ev.getLocalPosition(stage), dim = canvas.scene.dimensions, sq = [Math.floor((pt.x - dim.sceneX) / dim.size), Math.floor((pt.y - dim.sceneY) / dim.size)];
-      if (sq[0] < 0 || sq[1] < 0 || sq[0] >= Math.round(dim.sceneWidth / dim.size) || sq[1] >= Math.round(dim.sceneHeight / dim.size)) return ui.notifications.warn("Click a square inside the map.");
+      if (sq[0] < 0 || sq[1] < 0 || sq[0] >= gridSquares(dim)[0] || sq[1] >= gridSquares(dim)[1]) return ui.notifications.warn("Click a square inside the map.");
       d.at = sq; stop(); };
     const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); stop(); } };
     const torn = () => { end(); if (this.rendered) this.maximize(); };   /* 0.57.0 (EB-53): a new map ends the pick and brings the window back */
@@ -444,7 +445,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const p = ev.getLocalPosition(stage), dim = canvas.scene.dimensions;
       const sq = [Math.floor((p.x - dim.sceneX) / dim.size), Math.floor((p.y - dim.sceneY) / dim.size)];
       /* 0.57.0 (EB-29): a click off the map's squares (the padding round it) gives no square */
-      if (!(sq[0] >= 0 && sq[1] >= 0 && sq[0] < Math.ceil(dim.sceneWidth / dim.size) && sq[1] < Math.ceil(dim.sceneHeight / dim.size))) { ui.notifications.warn("That's off the map: click a square on it."); return; }
+      if (!(sq[0] >= 0 && sq[1] >= 0 && sq[0] < gridSquares(dim)[0] && sq[1] < gridSquares(dim)[1])) { ui.notifications.warn("That's off the map: click a square on it."); return; }
       (d.edits[k] ??= {})[f] = sq; stop(); };
     const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); stop(); } };
     const torn = () => { end(); if (this.rendered) this.maximize(); };   /* 0.57.0 (EB-53): a new map ends the pick and brings the window back */
