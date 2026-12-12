@@ -103,7 +103,7 @@ function partOf(id, r, look, n) {
   });
   for (const p of presses.filter(p => (p.pos ?? 0) >= steps.length)) lines.push(pressLine(p));
   if (r.stall) lines.push({ kind: "stall", text: `Stalled ${Math.round((r.stall.waited ?? 0) / 1000)} s (${r.stall.state}).` });
-  if (r.escaped) lines.push({ kind: "end", text: `Escaped: ${r.escaped.name ?? "it"} got away${r.escaped.xp != null ? ` (${r.escaped.xp} XP not earned)` : ""}.` });
+  if (r.escaped) lines.push({ kind: "end", text: `Escaped: ${r.escaped.name ?? "the monster"} got away${r.escaped.xp != null ? ` (${r.escaped.xp} XP not earned)` : ""}.` });
   else if (r.extended) lines.push({ kind: "note", text: pro(`You extended the map to the ${r.extended}; the monster kept {their} turn.`, f) });
   else if (r.state === "fled") lines.push({ kind: "note", text: "At the map's edge, waiting for you." });
   if (r.handedOff) lines.push({ kind: "note", text: `The API couldn't plan this turn (${n.named(r.handedOff.reason ?? "")}): handed on to the chat, or to you.` });   /* 0.31.0 */

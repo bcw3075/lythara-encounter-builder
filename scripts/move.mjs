@@ -96,7 +96,20 @@ export function findRoute({ from, to, size = 1, budget = 200, odd = false }, w) 
       const ns = `${key(nx, ny)}|${nodd}`; if (nc < (best.get(ns) ?? Infinity)) { best.set(ns, nc); prev.set(ns, s); push(nc, ns); }
     }
   }
-  return cut ? { ok: false, why: "far", cost: null } : { ok: false, why: "noway" };   /* beyond where it looked isn't the same as no way */
+  /* beyond where it looked isn't the same as no way; 0.57.0 (EB-28): a square walled in on every side is "no way" on a large map too, found by a
+     flood over the same squares and walls with no cost (on a map wider than about 40 squares the search was cut first and read "far") */
+  return cut && reachable(from, to, size, w) ? { ok: false, why: "far", cost: null } : { ok: false, why: "noway" };
+}
+/** Can a creature get from `from` to `to` at all, whatever it costs: the squares and walls findRoute walks, flooded with no cost. Pure. */
+function reachable(from, to, size, w) {
+  const seen = new Set([key(...from)]), queue = [from];
+  for (let q = 0; q < queue.length; q++) { const [x, y] = queue[q];
+    for (const [dx, dy] of SQUARE_DIRS) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (seen.has(k)) continue;
+      const pp = passProblem([nx, ny], size, w); if (pp && !(pp === "dry" && nx === to[0] && ny === to[1])) continue;
+      if (w.wall([x, y], [nx, ny])) continue;
+      if (nx === to[0] && ny === to[1]) return true;
+      seen.add(k); queue.push([nx, ny]); } }
+  return false;
 }
 
 /** A Step: one square, 5 ft, never into difficult terrain (Rules: https://2e.aonprd.com/Actions.aspx?ID=2304). Same world as findRoute; the cost here is

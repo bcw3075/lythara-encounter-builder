@@ -18,7 +18,7 @@ export const rungOf = mind => { const i = RUNGS.indexOf(mind); return i < 0 ? 3 
 export const canUse = (kind, rung) => rung > 0 && (NEEDS[kind] ?? 99) <= rung;
 
 /** Who did it, as the witness perceived them then: its label when it saw them, else words. `state` is perceive.mjs's. */
-export const UNSEEN = "someone it couldn't see", UNKNOWN = "something unseen";
+export const UNSEEN = "someone {they} couldn't see", UNKNOWN = "something unseen";   /* its own pronoun once rendered (0.57.0, EB-28) */
 export const whoWords = (state, label) => (state === "observed" || state === "concealed" || state === "ally" || state === "self") && label ? label : state === "hidden" ? UNSEEN : UNKNOWN;
 
 /** How badly a hit hurt, against the creature's own hit points (its own sheet is its own knowledge): 1 a scratch, 2 hurt, 3 badly hurt. */

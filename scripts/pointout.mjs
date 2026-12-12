@@ -58,7 +58,7 @@ export function allyResult(id, how, { real, total = null, die = null, dc = null,
 }
 /** The GM's box under the step (her sample): one line an ally, in names. list: allyResult's, with `name` and `pro` (that ally's own pronoun);
     lang: the pointer's language in words; forms: the pointer's own pronoun. */
-export function pointLines(list = [], { target = "it", real = null, pointer = "it", lang = null, forms = IT } = {}) {
+export function pointLines(list = [], { target = "that creature", real = null, pointer = "that creature", lang = null, forms = IT } = {}) {   /* 0.57.0 (EB-28): never "it" for a creature */
   const at = s => `[${s[0]}, ${s[1]}]`, say = (x, text) => pro(text, forms, x.pro ?? IT);   /* {them}: the pointer; {they2}: this ally */
   return list.map(x => x.how === "understood" ? { name: x.name, text: say(x, `can see {them} point and understand {them}: ${target} is hidden to {them2} at ${at(x.square)}.`) }
     : x.how === "roll" ? { name: x.name, text: say(x, `sees the gesture but can't ${lang ? `understand ${lang}` : "follow the words"}: Perception ${x.total} vs ${target}'s Stealth DC ${x.dc}, ${x.ok ? "success" : "failure"}: ${x.square ? `{they2} ${x.ok ? "{has|have|2}" : "{believes|believe|2}"} ${target} ${x.ok ? "hidden " : ""}at ${at(x.square)}` : `{they2} {learns|learn|2} nothing of where ${target} is`}.`), ...(x.wrong && real ? { gm: `GM only: wrong, ${target} is at ${at(real)}` } : {}) }
@@ -66,8 +66,8 @@ export function pointLines(list = [], { target = "it", real = null, pointer = "i
     : { name: x.name, text: `can't see ${pointer}: learns nothing.` });
 }
 /** Before the step runs: what each ally would get, in the same words without results. */
-export function previewLines(list = [], { target = "it", pointer = "it", lang = null, forms = IT } = {}) {
-  return list.map(x => ({ name: x.name, text: x.how === "understood" ? pro(`can see {them} point and understand {them}: ${target} will be hidden to {them2} at its square.`, forms, x.pro ?? IT) : x.how === "roll" ? pro(`sees the gesture but can't ${lang ? `understand ${lang}` : "follow the words"}: a Perception check against ${target}'s Stealth DC; on a failure {they2} {believes|believe|2} a wrong square.`, forms, x.pro ?? IT) : x.how === "knows" ? `already knows where ${target} is.` : `can't see ${pointer}: learns nothing.` }));
+export function previewLines(list = [], { target = "that creature", pointer = "that creature", lang = null, forms = IT } = {}) {
+  return list.map(x => ({ name: x.name, text: x.how === "understood" ? pro(`can see {them} point and understand {them}: ${target} will be hidden to {them2} at ${target}'s square.`, forms, x.pro ?? IT) : x.how === "roll" ? pro(`sees the gesture but can't ${lang ? `understand ${lang}` : "follow the words"}: a Perception check against ${target}'s Stealth DC; on a failure {they2} {believes|believe|2} a wrong square.`, forms, x.pro ?? IT) : x.how === "knows" ? `already knows where ${target} is.` : `can't see ${pointer}: learns nothing.` }));
 }
 /** The step's result for the thinker: how many allies it reached, never whether a believed square is right. */
 export function pointResult(rec = {}) {

@@ -3569,7 +3569,7 @@ async function runTurn(combat, requestId) {
       work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
     } else if (step.do === "spell") {
       const tid = step.target ? tokenIdOf(combat, r, step.target) : null, target = tid ? sceneOf(combat).tokens.get(tid) : null; if (step.target && !target) return save(combat, requestId, { state: "stopped", note: `${step.targetName} is gone.` });
-      if (target && !step.area?.aim && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName ?? "its spell"} goes at nothing there. Its action is yours to rule on: play the rest yourself.`) });
+      if (target && !step.area?.aim && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName ?? "{their} spell"} goes at nothing there. {Their} action is yours to rule on: play the rest yourself.`) });
       work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : () => runSpell(combat, requestId, i, step, tok, target);
     }
     if (request(combat, requestId).log?.[i]?.disrupted || request(combat, requestId).log?.[i]?.countered) work = null;   /* countered (0.36.0) as disrupted */   /* disrupted before a reload: the action is spent, never done after all */
@@ -3873,7 +3873,7 @@ export function notePeople(combat, r, labels = turns(combat).labels ?? {}) {   /
 }
 /** The note as Angel would get it, for the card to show before sending: { text, unknown, ambiguous } (noteForThinker). */
 export const previewNote = (combat, requestId, note) => noteForThinker(note, notePeople(combat, request(combat, requestId)));
-const noteRefusal = ({ unknown, ambiguous }, tokName, what = "note") => [unknown.length ? `${listWords(unknown)} ${unknown.length === 1 ? "isn't someone" : "aren't creatures"} ${tokName} perceives: take ${unknown.length === 1 ? "that name" : "those names"} out, or the ${what} would tell it they're there.` : "", ambiguous.length ? `${listWords(ambiguous)} could mean more than one creature: use the label shown beside the name in the target lists (E2, M3…).` : ""].filter(Boolean).join(" ");
+const noteRefusal = ({ unknown, ambiguous }, tokName, what = "note") => [unknown.length ? `${listWords(unknown)} ${unknown.length === 1 ? "isn't someone" : "aren't creatures"} ${tokName} perceives: take ${unknown.length === 1 ? "that name" : "those names"} out, or the ${what} would tell ${tokName} they're there.` : "", ambiguous.length ? `${listWords(ambiguous)} could mean more than one creature: use the label shown beside the name in the target lists (E2, M3…).` : ""].filter(Boolean).join(" ");
 /** A note to Angel from the card: the rest of the turn is planned again with the GM's words, names turned into labels here and checked again on the
     runner. Refused with words when a name is one the monster doesn't perceive or fits several. Never counts as one of the turn's re-plans, and the
     new plan waits for Do it even on Auto: the GM asked, so she sees it first. fp: the plan's fingerprint when she started (planPrint). */
@@ -5120,7 +5120,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine });   /* Moments B and C (0.37.0) */
   if (!g && !hm.earth) return;
   const refused = g?.choice === "refuse";
-  if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { console.error(`${ID} | glimpse`, e); await addNote(combat, id, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of its next turn.`); } }
+  if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { console.error(`${ID} | glimpse`, e); await addNote(combat, id, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of {their} next turn.`); } }
   const taken = fullDamage({ dealt, was, now: hpNow(target) }), cond = refused ? GUILT[g.guilt]?.name ?? "Enfeebled 2" : null;
   const decided = !g ? "" : g.who === "rule" ? pro(" (mindless: {they} {refuses|refuse} by the rule)", P(tok, combat)) : g.who === "angel" ? ` (Angel chose${g.reason ? `: ${g.reason}` : ""})` : " (your choice)";
   if (byHand) {   /* automatic damage is off: the GM applies it, so she is told what to apply */
@@ -5170,7 +5170,7 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
         const d = await monsterSave(tok, "fortitude", r.dc, `Calcifying Sand (${r.by})`), c = d == null ? null : calcifyBy(d);
         if (d == null) todo.push(`roll ${tok.name}'s Fortitude save against ${r.by}'s class DC ${r.dc} for Calcifying Sand`);
         else { if (c) await conditionFx(tok.actor, c === "slowed" ? "Slowed" : "Petrified", `Calcifying Sand (${c})`, "ownEnd");
-          await sayToAll(tok, `Calcifying Sand (${r.by}): ${enemyName(tok).replace(/^t/, "T")} ${["critically fails", "fails", "succeeds", "critically succeeds"][d]} at its Fortitude save${c ? ` and is ${c === "slowed" ? "slowed 1" : "petrified"} until the end of its next turn` : ""}.`); } }
+          await sayToAll(tok, pro(`Calcifying Sand (${r.by}): ${enemyName(tok).replace(/^t/, "T")} ${["critically fails", "fails", "succeeds", "critically succeeds"][d]} at {their} Fortitude save${c ? ` and {is|are} ${c === "slowed" ? "slowed 1" : "petrified"} until the end of {their} next turn` : ""}.`, P(tok, combat)));   /* 0.57.0 (EB-28): its own pronoun */ } }
       else if (r.slug === "blood-vendetta") { const d = await monsterSave(tok, "will", r.dc, `Blood Vendetta (${r.by})`);
         if (d == null) { todo.push(`roll ${tok.name}'s Will save against ${r.by}'s spell DC for Blood Vendetta`); continue; }
         const b = bloodBy(d), n = Number(bloodDice(r.rank).split("d")[0]), dice = Math.round(n * b.mult);
