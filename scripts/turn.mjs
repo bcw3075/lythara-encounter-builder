@@ -926,7 +926,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (ab.allyEffectRange != null) { const d = distanceTo(t, null); if (d > ab.allyEffectRange) return no(`${t.name ?? step.target} is ${d} ft away, beyond ${ab.name}'s ${ab.allyEffectRange} feet.`); }
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "effect", effect: ab.allyEffect, effectName: ab.allyEffectName ?? ab.name, target: step.target, targetName: t.name ?? step.target } };
     }
-    if (isAttack && t && !t.ally && walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9): an attack ability at one creature */
+    if (isAttack && t && walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9): an attack ability at one creature */
     return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
   }
   if (ctx.cantAttack) return no(ctx.cantAttack);
@@ -1191,7 +1191,9 @@ export function applyEdits(raw = [], edits = []) {
 export function noteForThinker(note, people = [], max = NOTE_MAX) {
   /* 0.55.0 (EBS-2, EBS-12): both sides go through one fold (accents, other spellings of a letter, odd and zero-width spaces, case), the match runs on
      the whole note before it is cut, and a digit next to a name no longer hides it */
-  const src = String(note ?? "").slice(0, Math.max(max, 1) * 4), unknown = [], ambiguous = [], byName = new Map();
+  /* the note as it will be cut, run on to the end of the word at the cut, so a name across the cut is matched whole and one wholly past it isn't (review) */
+  const all = String(note ?? ""); let end = Math.min(all.length, max); while (end < all.length && end < max * 2 && /[\p{L}\p{M}\p{N}\u00AD\u200B-\u200F\u2060\uFEFF]/u.test(all[end])) end++;
+  const src = all.slice(0, end), unknown = [], ambiguous = [], byName = new Map();
   for (const p of people) for (const n of p.names ?? []) { const k = foldName(n); if ([...k].length < 2) continue;
     const e = byName.get(k) ?? { name: String(n).replace(/\s+/g, " ").trim(), labels: new Set(), hidden: false }; if (p.label) e.labels.add(p.label); else e.hidden = true; byName.set(k, e); }
   const { folded, at } = foldMap(src), names = [...byName.keys()].sort((a, b) => b.length - a.length);
@@ -1215,7 +1217,7 @@ export function noteForThinker(note, people = [], max = NOTE_MAX) {
 const INVISIBLE = /[\u00AD\u180E\u200B-\u200F\u2060-\u2064\uFEFF]/g;
 /** One letter as the name gate compares it (0.55.0, EBS-2): split into its base letter and marks (NFKD: "ë" is "e", the long s is "s"), marks
     dropped, lower case without a locale, a Greek final sigma as any sigma. */
-const foldChar = c => c.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ς/g, "σ");
+const foldChar = c => c.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/ς/g, "σ").replace(/ı/g, "i").replace(/ß/g, "ss");
 /** A name or a word as the name gate compares it: each letter folded, invisible characters dropped, any run of white space one space. Pure. */
 export const foldName = s => foldMap(String(s ?? "").trim()).folded.trim();
 /** The folded text and, for each of its characters, where it starts in the text as typed (one more at the end), so a match is put back in place. */

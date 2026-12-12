@@ -47,7 +47,7 @@ export async function libraryPut(raw, { by = "gm", force = false, keepBy = false
   const have = libraryIndex().get(want.key), group = want.type === "band";
   const { lines, skipped } = group ? applyNature(have?.entry.nature ?? {}, raw.nature ?? {}, { by, force, keepBy, now: Date.now() }) : applyLines(have?.entry.lines ?? {}, raw.lines ?? {}, { by, force, keepBy, library: true, now: Date.now() });
   /* 0.55.0 (EB-43): the entry's name and its people are guarded as its lines are: Angel's write doesn't change what the GM set unless forced */
-  const g = entryGuard(have?.entry ?? null, want, raw.people, { by, force }); skipped.push(...g.skipped);
+  const g = entryGuard(have?.entry ?? null, want, raw.people, { by, force, keepBy }); skipped.push(...g.skipped);
   const entry = group ? { ...want, name: g.name, nameBy: g.nameBy, nature: lines } : { ...want, name: g.name, nameBy: g.nameBy, people: g.people, ...(want.type === "kind" ? { peopleBy: g.peopleBy } : {}), lines };
   if (entry.type === "kind" && entry.people && !libraryGet(entry.people)) { if (raw.people !== undefined) throw new Error("That people isn't in the library."); entry.people = null; }   /* its people was removed: it stands on its own */
   const j = await ensureLibrary();

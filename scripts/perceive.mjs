@@ -29,9 +29,10 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
     below (0.16.0: the perceiver is burrowed under the ground: earth stands between it and everything, so no sight, hearing or Visioner state reaches it; only
     tremorsense, and only of a creature on the same surface, not one up in the air: Rules ID 2413), aloft (the other creature is off the ground), selfAloft
     (0.55.0: the perceiver is off the ground) }. Tremorsense never finds a creature in the air, nor works for one in the air (0.55.0, EB-39). */
+const SEEN = ["observed", "concealed"];
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
-  if (o.avs && o.stored) return { state: o.stored, by: "visioner", looks: true };
+  if (o.avs && o.stored) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
   const senses = o.senses ?? [], inRange = s => s.range == null || (o.distance ?? 0) <= s.range, has = t => senses.some(s => s.type === t);
   let state = o.known ? "undetected" : "unnoticed", by = o.known ? "memory" : "nothing", looks = false;   /* looks (0.55.0, EBS-15): sight reaches it too */
   const take = (s, why) => { if (better(s, state) !== state) { state = s; by = why; } };
@@ -51,7 +52,7 @@ export function perceiveOne(o) {
   if (o.concealed && (by === "sight")) state = worse(state, "concealed");
   /* A stored Hidden or worse came from Hide, Sneak or Seek, so it counts. A stored Observed says nothing: it's also Visioner's answer when it has no record, and it overrides walls. */
   if (o.stored && o.stored !== "observed" && ORDER.includes(o.stored) && worse(state, o.stored) !== state) { state = o.stored; by = "visioner"; }
-  return { state, by, looks };
+  return { state, by, looks: looks && SEEN.includes(state) };   /* review of 0.55.0: a stored Hidden after a Hide isn't seen */
 }
 /** Actions this turn, the way Workbench counts them. It takes stunned down at the start of the turn and records how much in `reduced`. */
 export const actionsFor = ({ quickened = false, slowed = 0, stunned = 0, reduced = 0 } = {}) => Math.max(0, 3 + (quickened ? 1 : 0) - Math.max(slowed, stunned, reduced));

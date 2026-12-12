@@ -114,12 +114,14 @@ export function cleanEntry(e = {}) {
 /** A library write's name and people (0.55.0, EB-43): guarded as its lines are, so Angel's write doesn't rename an entry the GM named or move a kind she
     filed under a people, unless forced. had: the stored entry (null for a new one); want: the cleaned write; people: the write's own `people` (undefined
     keeps what is stored). An entry from before 0.55.0 counts as the GM's. Out: { name, nameBy, people, peopleBy, skipped }. Pure. */
-export function entryGuard(had, want, people, { by = "gm", force = false } = {}) {
-  const hers = w => by !== "gm" && !force && (w ?? "gm") === "gm", writer = by === "gm" ? "gm" : "angel", skipped = [];
-  let name = want.name, nameBy = had ? had.nameBy ?? "gm" : writer;
-  if (had && name !== had.name) { if (hers(had.nameBy)) { skipped.push("name"); name = had.name; } else nameBy = writer; }
-  let ppl = people === undefined && had ? had.people : want.people, peopleBy = had ? had.peopleBy ?? "gm" : writer;
-  if (want.type === "kind" && had && ppl !== had.people) { if (had.people && hers(had.peopleBy)) { skipped.push("people"); ppl = had.people; } else peopleBy = writer; }
+export function entryGuard(had, want, people, { by = "gm", force = false, keepBy = false } = {}) {
+  const hers = w => by !== "gm" && !force && (w ?? "gm") === "gm", skipped = [];
+  /* keepBy (an import): the write's own record of who named and filed it stands, as its lines' does */
+  const writer = by === "gm" ? "gm" : "angel", nameW = keepBy && BY.includes(want.nameBy) ? want.nameBy : writer, peopleW = keepBy && BY.includes(want.peopleBy) ? want.peopleBy : writer;
+  let name = want.name, nameBy = had ? had.nameBy ?? "gm" : nameW;
+  if (had && name !== had.name) { if (hers(had.nameBy)) { skipped.push("name"); name = had.name; } else nameBy = nameW; }
+  let ppl = people === undefined && had ? had.people : want.people, peopleBy = had ? had.peopleBy ?? "gm" : peopleW;
+  if (want.type === "kind" && had && ppl !== had.people) { if (had.people && hers(had.peopleBy)) { skipped.push("people"); ppl = had.people; } else peopleBy = peopleW; }
   return { name, nameBy, people: ppl, peopleBy, skipped };
 }
 /** The Mind and Discipline a stat block alone suggests, so that nothing plays blank. A guess, and marked as the module's: the Mindless trait;
@@ -237,7 +239,7 @@ export function importPlan(existing = [], data = null) {
 export function stampBrief(brief, by = "angel") {
   const lines = v => v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, l]) => [k, typeof l === "string" ? { text: l, by } : l && typeof l === "object" && !BY.includes(l.by) ? { ...l, by } : l])) : {};
   const part = v => typeof v === "string" ? { text: v, by } : v && typeof v === "object" && !BY.includes(v.by) ? { ...v, by } : v;
-  const bands = (Array.isArray(brief?.bands) ? brief.bands : []).map(b => b && typeof b === "object" ? { ...b, ...(b.leader && typeof b.leader === "object" ? { leader: part(b.leader) } : {}), nature: lines(b.nature),
+  const bands = (Array.isArray(brief?.bands) ? brief.bands : []).map(b => b && typeof b === "object" ? { ...b, nameBy: BY.includes(b.nameBy) ? b.nameBy : by, ...(b.lib ? { libBy: BY.includes(b.libBy) ? b.libBy : by } : {}), ...(b.leader && typeof b.leader === "object" ? { leader: part(b.leader) } : {}), nature: lines(b.nature),
     plan: { ...(b.plan ?? {}), ...(b.plan?.objective != null ? { objective: part(b.plan.objective) } : {}), jobs: (Array.isArray(b.plan?.jobs) ? b.plan.jobs : []).map(part), ...(b.plan?.fallBack && typeof b.plan.fallBack === "object" ? { fallBack: { ...part(b.plan.fallBack), ...(b.plan.fallBack.when != null ? { when: part(b.plan.fallBack.when) } : {}) } } : {}) } } : b);
   return { ...(brief ?? {}), ...(bands.length ? { bands } : {}), creatures: (Array.isArray(brief?.creatures) ? brief.creatures : []).map(c => { const mind = lines(c?.mind); if (String(c?.tactics ?? "").trim() && !mind.notes) mind.notes = { text: c.tactics, by };
     const { tactics, ...rest } = c ?? {}; return { ...rest, mind, own: c?.own && typeof c.own === "object" ? Object.fromEntries(Object.entries(c.own).map(([n, v]) => [n, lines(v)])) : {} }; }) };
@@ -247,7 +249,7 @@ export function stampBrief(brief, by = "angel") {
 export function withoutBy(v) {
   if (Array.isArray(v)) return v.map(withoutBy);
   if (!v || typeof v !== "object") return v;
-  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "by").map(([k, x]) => [k, withoutBy(x)]));
+  return Object.fromEntries(Object.entries(v).filter(([k]) => k !== "by" && !/^[a-z]+By$/.test(k)).map(([k, x]) => [k, withoutBy(x)]));   /* nameBy, libBy too */
 }
 /** A brief handed in by Angel over one that is there (0.33.1, review: it replaced the GM's own lines in this encounter and in single monsters'
     profiles): each row's lines are laid over the row it matches (same uuid, else same place and name) with `applyLines`, so a line whose words are

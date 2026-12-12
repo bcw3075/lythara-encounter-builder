@@ -121,7 +121,10 @@ export function crossesWall(a, b, walls = []) {
 export function effectBetween(a, an, b, bn, walls = []) {
   const mid = (p, n) => [p[0] + n / 2, p[1] + n / 2];
   if (!crossesWall(mid(a, an), mid(b, bn), walls)) return true;
-  const sq = (p, n) => { if (n <= 1) return [mid(p, n)]; const out = []; for (let i = 0; i < Math.round(n); i++) for (let j = 0; j < Math.round(n); j++) out.push([p[0] + i + 0.5, p[1] + j + 0.5]); return out; };
+  /* each square's centre and four points near its corners (review of 0.55.0: a diagonal Strike past a wall's end, through an open doorway, runs its
+     centre line exactly over the wall's last point; a line from inside one square to inside the other that misses every wall is line of effect) */
+  const pts = (x, y, w) => [[x + w / 2, y + w / 2], ...[[.2, .2], [.8, .2], [.2, .8], [.8, .8]].map(([a, b]) => [x + a * w, y + b * w])];
+  const sq = (p, n) => { if (n <= 1) return pts(p[0], p[1], n); const out = []; for (let i = 0; i < Math.round(n); i++) for (let j = 0; j < Math.round(n); j++) out.push(...pts(p[0] + i, p[1] + j, 1)); return out; };
   const A = sq(a, an), B = sq(b, bn);
   return A.some(p => B.some(q => !crossesWall(p, q, walls)));
 }

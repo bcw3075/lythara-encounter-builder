@@ -363,9 +363,11 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("barrier: the packet carries barriers only when one stands, after the rest", !("barriers" in packetOf({ you: {} })) && !("barriers" in packetOf({ you: {}, barriers: [] })) && Object.keys(packetOf({ you: {}, barriers: [{ label: "B1" }] })).at(-1) === "barriers");
   p = checkPlan({ steps: [{ do: "stride", to: [4, 5] }, st({ item: "bite", target: "E1" })] }, mctx); check("reach measured from the new square", !p.ok && /10 ft away from \[4, 5\], out of reach of Bite/.test(p.reason), p.reason);
   check("10-ft reach two diagonals", checkPlan({ steps: [{ do: "stride", to: [4, 3] }, st({ item: "jaws", target: "E1" })] }, mctx).ok);
-  { const W1 = [[[6, 0], [6, 20]]], W2 = [[[6, 0], [6, 5.6]]];   /* a wall the whole way down x 6; one that stops part way down row 5 */
+  { const W1 = [[[6, 0], [6, 20]]], W2 = [[[6, 0], [6, 5.9]]];   /* a wall the whole way down x 6; one that stops near the foot of row 5 */
     check("line of effect (pure): a wall between two creatures blocks; none, or one beside the line, doesn't (EB-9)", !effectBetween([5, 5], 1, [6, 5], 1, W1) && effectBetween([5, 5], 1, [6, 5], 1, []) && effectBetween([5, 8], 1, [7, 8], 1, W2));
-    check("line of effect (pure): a Large creature with one square past the wall's end has it; a Medium one beside it doesn't", effectBetween([4, 5], 2, [7, 5], 1, W2) && !effectBetween([5, 5], 1, [7, 5], 1, W2)); }
+    check("line of effect (pure): a Large creature with one square past the wall's end has it; a Medium one beside it doesn't", effectBetween([4, 5], 2, [7, 5], 1, W2) && !effectBetween([5, 5], 1, [7, 5], 1, W2));
+    const door = [[[0, 1], [1, 1]], [[2, 1], [5, 1]]], corner = [[[0, 1], [1, 1]], [[1, 0], [1, 1]]];   /* a wall along y 1 with an open doorway from x 1 to 2; a room's corner */
+    check("line of effect (pure): a diagonal past a wall's end through a doorway has it; through a solid corner it hasn't (review)", effectBetween([0, 0], 1, [1, 1], 1, door) && !effectBetween([0, 0], 1, [1, 1], 1, corner)); }
   /* 0.55.0 (EB-9): line of effect. A wall between x 5 and 6 (ctx.effect false across it); the Strike is refused, from where it stands then; open: accepted */
   { const wall = (a, an, b) => (a[0] < 6) === (b[0] < 6), wctx = { ...mctx, effect: wall, strikes: [...mctx.strikes, { id: "claw", name: "Claw", reach: 5, effects: ["grab"] }],
       spells: [{ id: "ray", name: "Ray", minActions: 2, maxActions: 2, range: 60, targets: 1, ranks: [{ rank: 1, left: 1 }] }], abilities: [{ id: "grab", name: "Grab", cost: 1, followUp: "grapple", effect: "grab" }] };
@@ -1404,6 +1406,7 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
     const sp = noteForThinker("leave Ivo  Dask alone", pp), zw = noteForThinker("leave Iv\u200bo be", pp), dg = noteForThinker("Kyo2 first", pp);
     check("gate: odd spaces in a name, a zero-width character in the note, a digit touching the name (EBS-12)", sp.unknown.join() === "Ivo Dask" && zw.unknown.join() === "Ivo" && zw.text === "leave Ivo be" && dg.text === "E52 first", JSON.stringify([sp, zw, dg]));
     const long = noteForThinker("x ".repeat(148) + "Amiri ends it", pp, 300);
+    check("gate: a name wholly past the cut isn't reported (review)", noteForThinker("x ".repeat(160) + "Ivo", pp, 300).unknown.length === 0 && noteForThinker("Straße and ıvo", [{ names: ["Strasse", "Ivo"], label: null }]).unknown.join() === "Strasse,Ivo");
     check("gate: a name across the cut is matched before the cut (EBS-12)", !/Ami$|Amir$/.test(long.text) && long.text.length <= 300 && !long.text.includes("Amiri"), long.text.slice(-20));
     check("gate: name words from 3 letters, with the stop list, in both gates (EBS-12)", nameWords("Kyo of the Vale").join() === "Kyo,Vale" && nameWords("Van Der Berg").join() === "Berg"); }
   const pr = { pos: 1, plan: { steps: [{ do: "stand" }, { do: "strike", item: "jaws", target: "E1" }] } };
@@ -1763,6 +1766,8 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
       const g4 = M2.entryGuard({ ...had, nameBy: "angel", peopleBy: "angel" }, want, null, { by: "angel" }), g5 = M2.entryGuard(null, want, null, { by: "angel" }), g6 = M2.entryGuard(had, want, null, { by: "angel", force: true });
       check("library entry: Angel's put keeps the GM's name and people (EB-43)", g1.name === "Wolf" && g1.people === "people:hill" && g1.skipped.join() === "name,people" && g2.people === "people:hill", JSON.stringify(g1));
       check("library entry: the GM's put, Angel's own entry, a new entry and a forced put change them", g3.name === "Dire wolf" && g3.people === null && !g3.skipped.length && g4.name === "Dire wolf" && g4.people === null && g5.nameBy === "angel" && g5.peopleBy === "angel" && g6.name === "Dire wolf" && g6.nameBy === "angel");
+      check("library entry: an import (keepBy) keeps the entry's own record of who named it", M2.entryGuard(null, { ...want, nameBy: "angel" }, null, { by: "gm", keepBy: true }).nameBy === "angel" && M2.entryGuard(null, { ...want, nameBy: "angel" }, null, { by: "gm" }).nameBy === "gm");
+      check("ask: an answer's nameBy and libBy go too", M2.withoutBy({ bands: [{ name: "x", nameBy: "gm", libBy: "gm", plan: { by: "gm" } }] }).bands[0].nameBy === undefined && M2.stampBrief({ bands: [{ name: "x" }] }, "angel").bands[0].nameBy === "angel");
       check("library entry: cleanEntry keeps who named and filed it", M2.cleanEntry({ ...had, nameBy: "angel", peopleBy: "gm" }).nameBy === "angel" && M2.cleanEntry({ ...had, nameBy: "x" }).nameBy === undefined); }
     const an = Bd.applyNature({ way: { text: "hers", by: "gm" } }, { way: "x", want: "loot", junk: 1 }, { by: "angel", now: 4 });
     check("library: a kind of group holds a nature, by the same rule", an.lines.way.text === "hers" && an.lines.want.at === 4 && an.skipped.join() === "way" && !("junk" in an.lines));
@@ -2612,7 +2617,7 @@ fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "layouts
   check("pm-3 review 27, 29: fights given as records count; ids are always the module's own and never repeat", rv.entry.fights.join() === "c9,c8" && rv.added.length === 2 && new Set(rv.added.map(x => x.id)).size === 2 && rv.added.every(x => x.id !== "x"));
   const relinked = Pm.cleanPartyEntry({ actorId: "new1", name: "Ann", formerIds: ["old1", "new1"] });
   { const one = { combatId: "c9", members: { zz: { name: "Ann", turns: [{ a: 1 }] } } };   /* 0.55.0 (EB-44) */
-    check("pm-9: a fight saved on two pages is learned once", Pm.freshFights({ actorId: "zz", fights: [] }, [one, { ...one }]).length === 1); }
+    check("pm-9: a fight saved on two pages is learned once, from a page that has the member's turns", Pm.freshFights({ actorId: "zz", fights: [] }, [one, { ...one }]).length === 1 && Pm.freshFights({ actorId: "zz", fights: [] }, [{ combatId: "c9", members: {} }, one]).length === 1); }
   check("pm-9 review 15: a relinked page keeps its old id and learns from fights saved under it", relinked.formerIds.join() === "old1" && Pm.freshFights(relinked, [{ combatId: "c1", members: { old1: { name: "Ann", angel: false, turns: [{ round: 1 }] } } }]).length === 1);
   check("pm-1 review 15: a page counts up to 500 fights", Pm.cleanPartyEntry({ actorId: "a", name: "A", fights: Array.from({ length: 600 }, (_, i) => `c${i}`) }).fights.length === 500);
   /* pm-11 the hello explains a party profile */

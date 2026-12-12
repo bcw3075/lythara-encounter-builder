@@ -66,5 +66,6 @@ Record every id below in the release's change record when this feature, or a fea
 - **Hidden sessions run on UTC:** times and dates the history writes (page names, the entry's date) read in UTC there; Rhea's browser uses her own time.
 
 ## Open items
+- **Two GM pages saving one fight at the same moment (0.55.0 review 11):** the save guard is per page, so both can make a page; the party record learns the fight once (`freshFights`).
 - 0.10.0, not tested live: spell, area, ability-save and stall lines in the history (unit tests only); Rhea's own browser (local time and date on the saved page); deleting a scene with a fight on it (the fight may go without the Save question); a long fight's redraw speed.
 - From the 0.33.1 review, not changed: a monster that died in an earlier round is listed "played by the GM" in every round after (the window and the saved page).
