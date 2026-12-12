@@ -1,7 +1,7 @@
 /* Angel's room pick (0.42.0, F-6): the Foundry side. The GM's Preview writes an ask on the scene (`roomAsk`); the bridge's API worker, on the runner's
    page, reads it with `api.room.pending()`, has the map drawn with the rooms numbered (`api.room.show`), looks at that picture and the ask, and hands its
    pick in with `api.room.answer`; the GM's Preview sees the answer arrive and moves to that room unless the GM picked one by hand. */
-import { ID, gone, readMap } from "./builder.mjs";
+import { ID, gone, readMap, whole } from "./builder.mjs";
 import { ROOM_ASK_TTL_S, ROOM_PROMPT, cleanRoomAnswer, roomAsk, roomList } from "./room.mjs";
 import { askLive, launchId } from "./askprompt.mjs";
 
@@ -11,7 +11,7 @@ const PICTURE = `${ID}-rooms`;
 /** Write the ask for this Preview; returns its seq. prep: builder.mjs's prepare(). */
 export async function askRoom(scene, prep) {
   gmOnly(); const seq = Date.now(), at = game.time.serverTime;   /* the server's clock: the runner may be another machine (review 5) */
-  await scene.update({ [`flags.${ID}.==roomAsk`]: { seq, at, launch: launchId(), user: game.user.id, model: "sonnet", ask: roomAsk(prep.brief, prep.rooms, prep.roomAuto, prep.list) } });
+  await scene.update({ [`flags.${ID}.roomAsk`]: whole({ seq, at, launch: launchId(), user: game.user.id, model: "sonnet", ask: roomAsk(prep.brief, prep.rooms, prep.roomAuto, prep.list) }) });
   return seq;
 }
 /** At a GM's page load: asks this user left behind (a tab closed mid-Preview) go, so no worker pays for a Preview nobody sees (review 6). */

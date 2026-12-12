@@ -1,6 +1,6 @@
 /* The Monster Minds window (one scene's profiles) and the Minds Library window (0.24.0). Rhea's window samples of 2026-11-10 are the starting point:
-   kinds on the left with any single monster's own profile under its kind; the six lines and notes on the right, Mind and Works with others as
-   pick lists, the others her own words with suggestions; a tag per line saying where it comes from; a warning under a line that names a party member. */
+   kinds on the left with any single monster's own profile under its kind; the lines on the right (minds.mjs LINES), Pronoun, Mind and Discipline
+   as pick lists, the others her own words with suggestions; a tag per line saying where it comes from; a warning under a line that names a party member. */
 import { esc } from "../journal.mjs";
 import { ID, findCreatures } from "../builder.mjs";
 import { CAPS, LAYER_WORDS, LIBRARY_LINES, LINES, LINE_LABEL, PICKS, SUGGEST, assemble, cleanLine, libraryChanges, lineWarnings, lineWords, peopleKey } from "../minds.mjs";

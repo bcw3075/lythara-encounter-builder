@@ -1,5 +1,6 @@
 /* A monster's turn as plain data: what a plan means, whether it's legal, and where a step stands. Pure: no Foundry globals.
-   The glue gathers live values first. Strikes, Strides, Steps, Crawls, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, fleeing, Interact and Delay; other speeds come as step 2 goes on. */
+   The glue gathers live values first. Every step a plan may hold: Strike, Stride, Step, Crawl, Fly, Swim, Climb, Burrow, Stand, Drop Prone, Take Cover,
+   Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
@@ -841,9 +842,6 @@ export function spellTargets(target = "") {
 /** Actions an ability takes: its own count, 0 for a free action. */
 export const abilityCost = ab => ab.kind === "free" ? 0 : Number.isInteger(ab.cost) && ab.cost > 0 ? ab.cost : 1;
 const sizeRank = c => SIZES.indexOf(c);
-/** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
-    ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
-    so the GM sees those on the card. */
 /** Elemental Blast (0.46.0), checked: at one creature it fights, 1 action or 2 (the 2-action blast adds its Constitution modifier to the damage as a status
     bonus), melee (within reach) or ranged (within the blast's range), of an element it has. It needs its kinetic aura up: Channel Elements earlier in the
     plan, or already on. Kineticist rules: https://2e.aonprd.com/Actions.aspx?ID=2989 (Elemental Blast), https://2e.aonprd.com/Actions.aspx?ID=2988 */
@@ -878,6 +876,9 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: A.damageAt ?? 0,
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
+/** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
+    ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
+    so the GM sees those on the card. */
 function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
@@ -1256,7 +1257,6 @@ function flyWords(s) {
   if (!across) return h > was ? `Flies up to ${h} ft (${s.cost ?? "?"} ft of movement).` : h ? `Flies down to ${h} ft (${s.cost ?? "?"} ft of movement).` : `Flies down and lands (${s.cost ?? "?"} ft of movement).`;
   return `Flies ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}, to square ${s.to[0]}, ${s.to[1]}, ${h ? where : "landing there"}.`;
 }
-/** A resolved step in plain words, for the card. */
 /** A Climb in plain words: up or down which tree, and how. */
 function climbWords(s) {
   const up = s.height > (s.fromHeight ?? 0), how = s.climbSpeed ? " ({their} climb Speed: no check)" : ` (an Athletics check, DC ${s.dc ?? CLIMB_DC}; on a failure {they} {makes|make} no progress, and on a critical failure {they} {falls|fall})`;
@@ -1296,6 +1296,7 @@ export function stepLabels(steps = [], spent = 0, { reaction = false } = {}) {
   });
 }
 /* written with markers and given the monster's own pronoun on the way out (forms: pronoun.mjs `formsOf`; "it" when none is given) */
+/** A resolved step in plain words, for the card. */
 export const describeStep = (s, forms = IT) => pro(describeStepIt(s), forms);
 function describeStepIt(s) {
   if (s.do === "none") return "Does nothing.";
@@ -1553,8 +1554,6 @@ export function tookTurn(requests = {}, round, combatantId) {
 export const untouched = r => !!r && !r.reaction && !r.parent && !r.go && (r.state === "requested" || (r.state === "ready" && !(r.pos > 0) && !Object.keys(r.log ?? {}).length));
 /** Whether a request has work in flight or about to start. Waiting on a person or a plan doesn't count. */
 export const requestBusy = r => !!r && (r.state === "running" || r.state === "submitted" || r.state === "extending" || !!r.go || !!r.extend);
-/** The note to show between turns: only the latest finished turn's, so an old warning never outlives the turn it was about. A turn that was re-planned
-    is several requests linked by `parent`, and a warning from its first part (a PC at 0 HP) still counts. */
 /** The GM's instructions for a step she applies by hand ("Apply what {they} {does|do} from the Interact card.", "Then press Next step.") are for while
     the turn waits on her (B-9, 0.33.2): once the next step runs, or the turn is over, they go from the note. Null when nothing else is left. */
 const GM_ASKS = [/\s*Apply what \S+ \S+ from the Interact card\./g, /\s*Then press Next step\./g];
@@ -1563,6 +1562,8 @@ export function withoutAsks(note) {
   let s = note; for (const re of GM_ASKS) s = s.replace(re, "");
   return s.trim() || null;
 }
+/** The note to show between turns: only the latest finished turn's, so an old warning never outlives the turn it was about. A turn that was re-planned
+    is several requests linked by `parent`, and a warning from its first part (a PC at 0 HP) still counts. */
 export function latestNote(requests = {}) {
   const fin = Object.values(requests).filter(r => ["done", "manual"].includes(r.state) && !r.reaction).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const last = fin.at(-1); if (last?.state !== "done") return null;

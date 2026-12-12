@@ -158,7 +158,8 @@ export function forPacket(book, { rung = 3, since = 0, side = null, shares = tru
     oldest of the rest; a GM's line and a crossed-out line of hers never. Out: keys. */
 export function evict(book, max = STORE_MAX, since = 0) {
   const all = sorted(book), over = all.length - max; if (over <= 0) return [];
-  const rank = ([, l]) => l.k === "gm" ? 99 : l.k === "deed" ? ((l.at ?? 0) > since ? 3 : 0) : l.sure === 0 ? 1 : l.k === "hurt" && (l.s ?? 1) === 1 ? 2 : l.k === "gap" ? 2 : 4;
+  const rank = ([, l]) => l.k === "gm" || l.x ? 99 :   /* a crossed-out line is hers too: never dropped (0.60.0, EB-51) */
+    l.k === "deed" ? ((l.at ?? 0) > since ? 3 : 0) : l.sure === 0 ? 1 : l.k === "hurt" && (l.s ?? 1) === 1 ? 2 : l.k === "gap" ? 2 : 4;
   return all.map((e, i) => ({ key: e[0], rank: rank(e), i })).filter(x => x.rank < 99).sort((x, y) => x.rank - y.rank || x.i - y.i).slice(0, over).map(x => x.key);
 }
 

@@ -1,7 +1,7 @@
 /* Lythara Encounter Builder: the party record in Foundry (0.45.0, F-9, 9-1). On the runner's page only: at every turn change it closes the turn that
    ended (what that party member's chat cards show, where they moved and ended, what they spent) and opens the next one, and keeps what party members
    did on others' turns (a reaction, a free action). Kept on the Combat (flag `partyLog`), saved with the History; party.mjs has the rules. */
-import { ID } from "./builder.mjs";
+import { ID, whole } from "./builder.mjs";
 import { learnableActor } from "./library.mjs";
 import { RECORD_SCHEMA, cardAct, cleanTurn, feetMoved, recordByMember, spentBetween, standing } from "./party.mjs";
 
@@ -88,11 +88,11 @@ async function partyTurn(combat) {
     const t = closeTurn(combat, open, ids); if (t) change[`turns.${open.key}`] = pageSince > (open.at ?? 0) || (open.by && open.by !== game.user.id) ? { ...t, partial: true } : t; }
   Object.assign(change, Object.fromEntries(Object.entries(offTurns(combat, cards, open?.round ?? combat.round, now, open?.key ?? `r${open?.round ?? combat.round}t${now}`)).map(([k, v]) => [`turns.${k}`, v])));
   /* the turn now beginning: a snapshot if it is a party member's; for anyone else only its round and time, so what the party does on it is filed
-     under the right round (review 10). Replaced whole (review 1: a plain write merged the last member's consumables into the next one's) */
+     under the right round (review 10). Replaced whole (`whole`, the v14 ForcedReplacement; review 1: a plain write merged the last member's consumables into the next one's) */
   const tok = cur?.token, a = tok?.actor, base = { combatantId: cur?.id ?? null, round: combat.round, at: now, by: game.user.id };
   if (tok && learnable(a)) { const n = Object.keys(log.turns ?? {}).filter(k => k.startsWith(`${combat.round}-${cur.id}-`) && k.split("-").length === 3).length;
-    change["==open"] = { ...base, key: `${combat.round}-${cur.id}-${n}`, tokenId: tok.id, actorId: actorIdOf(a), name: tok.name, square: squareOf(tok), hp: a.hitPoints?.value ?? 0, purse: purse(a), angel: !!tok.getFlag(ID, "run") }; }
-  else change["==open"] = { ...base, key: null, tokenId: null };
+    change.open = whole({ ...base, key: `${combat.round}-${cur.id}-${n}`, tokenId: tok.id, actorId: actorIdOf(a), name: tok.name, square: squareOf(tok), hp: a.hitPoints?.value ?? 0, purse: purse(a), angel: !!tok.getFlag(ID, "run") }); }
+  else change.open = whole({ ...base, key: null, tokenId: null });
   change.schema = RECORD_SCHEMA;
   await combat.update(Object.fromEntries(Object.entries(change).map(([k, v]) => [`flags.${ID}.partyLog.${k}`, v])), { render: false, [ID]: { quiet: true } });
 }

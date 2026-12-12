@@ -88,9 +88,9 @@ function anchorsOf(read) {
   for (const l of read.lines ?? []) if (l.squares.length) out.push({ kind: l.kind === "road" || l.kind === "track" ? "road" : "water", at: l.squares[Math.floor(l.squares.length / 2)], squares: l.squares });
   return out;
 }
-/** A short plain description of a map, for whoever writes the brief. No campaign names: the read has none. */
 /** The lowest and highest of a grid, by a loop (0.56.0, EB-27: spreading a 400 by 400 grid into Math.min overflows the stack). */
 const span = g => { let lo = Infinity, hi = -Infinity; for (const v of g ?? []) { if (v < lo) lo = v; if (v > hi) hi = v; } return [lo, hi]; };
+/** A short plain description of a map, for whoever writes the brief. No campaign names: the read has none. */
 export function summarise(model, read) {
   const n = model.cols * model.rows, mean = a => +(a.reduce((x, y) => x + y, 0) / n).toFixed(2), count = v => model.costs.filter(c => c === v).length;
   const codes = read ? Object.fromEntries(Object.entries(read.terrainCodes).map(([k, v]) => [v, k])) : {}, mix = {};

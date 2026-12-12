@@ -12,6 +12,8 @@ import { roomList, roomRects, suggestRoom } from "./room.mjs";
 export const ID = "lythara-encounter-builder";
 /** A key's deletion in an update: one way for the whole module (0.57.0, EB-25), the form v14 wants (`-=key` warns there). A fresh one per write. */
 export const gone = () => foundry.data.operators.ForcedDeletion.create();
+/** A whole value in an update, replacing what is stored instead of merging into it (0.60.0): the form v14 wants (`==key` warns in 14.371). Not an object: the value itself. A fresh one per write. */
+export const whole = v => v && typeof v === "object" ? foundry.data.operators.ForcedReplacement.create(v) : v;
 const SURVEY = "lythara-survey-sheet", READ_SCHEMA = 1, FOLDER = "Encounter Builder";
 const NO_CARRY = new Set(["animal", "mindless", "beast", "ooze", "swarm"]);
 const ROLE_COLOR = { ambusher: "#a03030", brute: "#b06020", ranged: "#3060a0", caster: "#7030a0", guard: "#808020", beast: "#306030" };
@@ -101,9 +103,9 @@ async function resolveCreatures(brief) {
 /* ---------- threat ---------- */
 export const partySize = () => game.settings.get(ID, "partySize");
 export const partyLevels = () => (game.actors.party?.members ?? []).filter(a => a.type === "character").map(a => ({ name: a.name, level: a.level }));
-/** The level the sheets suggest: the most common, the lowest on a tie. Never taken silently: the dialog shows it and asks. */
 /** The party level a brief is worked out for (0.46.0): the level a GM set for this fight, otherwise the party's sheets now (suggestedLevel). */
 export const fightLevel = b => b?.partyLevelSet && Number.isFinite(b.partyLevel) ? b.partyLevel : suggestedLevel();
+/** The level the sheets suggest: the most common, the lowest on a tie. Never taken silently: the dialog shows it and asks. */
 export function suggestedLevel() { const n = new Map(); for (const { level } of partyLevels()) n.set(level, (n.get(level) ?? 0) + 1); return [...n].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 1; }
 export function threatOf(levels, level, claimed = null) {
   const size = partySize(), r = game.pf2e.gm.calculateXP(level, size, levels, [], {});
@@ -211,6 +213,12 @@ export async function place(prep) {
 async function placeNow(prep) {
   const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
   if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
+  /* 0.60.0 (EB-52): what can fail on bad input is looked up before the old build is cleared, so a creature or an item deleted since Preview
+     leaves the old encounter as it was */
+  const missing = [];
+  for (const c of brief.creatures) if (!(await fromUuid(c.uuid).catch(() => null))) missing.push(c.name || c.uuid);
+  for (const l of treasure.lines) if (l.kind !== "coins" && !(await fromUuid(l.uuid).catch(() => null))) missing.push(l.name || l.uuid);
+  if (missing.length) throw new Error(`Nothing was changed: ${[...new Set(missing)].join(", ")} can't be found any more (deleted since Preview?). Preview again.`);
   await canvasSettled(scene); await clear(scene, { quiet: true }); await clearPreview(scene);
   const buildId = foundry.utils.randomID(8), flag = { [ID]: { built: buildId } }, actorFolder = await folderFor("Actor");
   /* the build's id first (0.33.1, review): cut off half way, Clear still finds and removes what was made; the full record replaces it at the end */
@@ -230,6 +238,8 @@ async function placeNow(prep) {
     foundry.utils.setProperty(t, `flags.${ID}`, { built: buildId, key: p.key, group: p.group, role: p.role, run: c.run, auto: false, model: null, opus: c.opus, band: c.band || null, leader: brief.bands.some(b => b.key === c.band && b.leader?.row === p.group && b.leader.n === idx) });   /* band and leader: a copy for the eye; the brief is what is read (0.26.0). Was: stored for the group releases, nothing acts on them yet (0.24.0) */
     tokenData.push(t); }
   const made = await scene.createEmbeddedDocuments("Token", tokenData), byKey = new Map(made.map(t => [t.getFlag(ID, "key"), t]));
+  /* the treasure ledger's line right after the tokens (0.60.0, EB-52): a build cut off later still counts its treasure, and Clear takes the line off */
+  { const l = foundry.utils.deepClone(ledger()); l.builds[buildId] = { level, gp: treasure.value }; await game.settings.set(ID, "treasure", l); }
   /* how each starts (0.41.0, F-3, Rhea's "A for sure"): Alert or Hidden hold their main weapon (a ranged row its ranged weapon, as since 0.33.2: a hidden
      lookout that had to draw came out of hiding before it could shoot); Unaware and Asleep hold nothing, so they must Draw; then Asleep is Unconscious.
      The start goes on the token (`start`, `readied`), so the fight's start knows it and leaves the gear alone */
@@ -264,9 +274,8 @@ async function placeNow(prep) {
     const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: `<p>${esc(n.text)}</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
     noteData.push({ x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
-  /* records */
-  const l = foundry.utils.deepClone(ledger()); l.builds[buildId] = { level, gp: treasure.value }; await game.settings.set(ID, "treasure", l);
-  const update = { [`flags.${ID}.==build`]: { id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, brief }, [`flags.${ID}.brief`]: brief };   /* the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
+  /* records (the ledger line went in right after the tokens, 0.60.0) */
+  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
   if (!scene.journal) { update.journal = entry.id; update.journalEntryPage = entry.pages.contents.find(p => p.name === "Overview")?.id ?? null; }
   await scene.update(update);
   if (threat.rating !== prep.threat.rating) warnings.push(`Threat changed once the real tokens were counted: ${prep.threat.rating} became ${threat.rating}.`);
@@ -319,5 +328,5 @@ export async function applyReplace(prep) {
 /* a chat's door: mind lines in the brief are Angel's unless they say they are the GM's own words (minds.mjs `stampBrief`, 0.24.0) */
 export async function submitBrief(scene, brief, { by = "angel", force = false } = {}) {
   gmOnly(); const { brief: merged, skipped } = mergeBrief(scene.getFlag(ID, "brief"), stampBrief(brief, by), { by, force });   /* the GM's own lines stay (0.33.1, review) */
-  const clean = cleanBrief(merged); await scene.setFlag(ID, "brief", clean); if (skipped.length) clean.skipped = skipped; return clean;
+  const clean = cleanBrief(merged); await scene.update({ [`flags.${ID}.brief`]: whole(clean) });   /* whole (0.60.0, EB-52): setFlag merges */ if (skipped.length) clean.skipped = skipped; return clean;
 }

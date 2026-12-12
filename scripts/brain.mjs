@@ -1,6 +1,6 @@
-/* The brain interface: the one contract between the fight and whoever thinks for a monster. Today that's a Claude chat waiting through the bridge;
-   later the Claude API. The module can't tell them apart: both wait for an event, read its packet, and hand in a plan. Pure: no Foundry globals;
-   fight.mjs keeps the events on the Combat flag and the listener in a world setting. See claude/encounter-builder-plan.md, steps 3 and 5. */
+/* The brain interface: the one contract between the fight and whoever thinks for a monster: a Claude chat waiting through the bridge, or the
+   bridge's own Claude API worker (the API route, 0.31.0). The module can't tell them apart: both wait for an event, read its packet, and hand in a
+   plan. Pure: no Foundry globals; fight.mjs keeps the events on the Combat flag and the listener in world settings (docs/features/brain.md). */
 import { COSTS, describeChanges } from "./turn.mjs";
 import { PACKET_SCHEMA } from "./perceive.mjs";
 import { formsFromWords } from "./pronoun.mjs";
@@ -15,8 +15,6 @@ const LABEL = /^[EM]\d{1,3}$/, SLAB = /^B\d{1,3}$/, ITEM = /^[\w-]{1,80}$/, BY =
 /** A short line of text from outside: no control characters, capped. */
 export const text = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max) : "";
 const bad = reason => ({ ok: false, reason });
-/** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
-    reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
 /** A plan handed in as text (0.47.1, F12): plain JSON, or JSON in a code fence or with a few words around it (the API route's answers sometimes come so);
     undefined when no object can be read from it. */
 export function parseLoose(t) {
@@ -38,6 +36,8 @@ function balancedEnd(t, from) {
 }
 /** Any value as words for a refusal, never a throw (0.56.0, EB-27: `String` throws on an object with no prototype). */
 const safe = v => { try { return String(v); } catch { return "?"; } };
+/** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
+    reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
 export function cleanPlan(raw) {
   let p = raw, p0 = "";
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
@@ -121,7 +121,7 @@ function cleanAreas(g, name, key) {
     out.push([Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])]); }
   return { ok: true, value: out };
 }
-/** Who made a plan, kept with it: the route, the model, the chat's generation, and usage (filled by the API route later). */
+/** Who made a plan, kept with it: the route, the model, the chat's generation, and usage (the API route's tokens, seconds and cost; none from a chat). */
 export function cleanMeta(m = {}) {
   const num = v => Number.isFinite(v) && v >= 0 ? v : null, u = m?.usage && typeof m.usage === "object" ? m.usage : null;
   return { by: BY.includes(m?.by) ? m.by : "gm", model: text(m?.model, 60) || null, generation: Number.isInteger(m?.generation) ? m.generation : null,

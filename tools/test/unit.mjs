@@ -1594,6 +1594,8 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   a = M.assemble([stat, people, own, L("fight", { givesUp: "now: its leader fell" })]);
   check("layers: what was agreed in this fight is on top, even of its own", a.lines.givesUp.from === "fight" && a.lines.goesFor.from === "own");
   check("layers: nothing but the stat block still gives a Mind", M.assemble([stat]).lines.mind.pick === "cunning" && Object.keys(M.assemble([]).lines).length === 0);
+  a = M.assemble([stat, people, kind, enc, { from: "own", lines: {} }]);
+  check("layers: an own layer with no lines is no layer (0.60.0, EB-51)", !a.own && a.lines.goesFor.from === "kind" && a.lines.notes.from === "encounter");
   /* words and the packet */
   check("words: a pick's label, then her words", M.lineWords("mind", { pick: "cunning", text: "and patient" }) === "Cunning. and patient" && M.lineWords("mind", { pick: "animal", text: "" }) === "Animal" && M.lineWords("goesFor", { text: "the nearest" }) === "the nearest");
   const party = [{ names: ["Valeros", "Val"], label: null }, { names: ["Merisiel"], label: "E2" }, { names: ["Kyra"], label: "E3" }, { names: ["Kyra"], label: "E4" }];
@@ -1736,6 +1738,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("memory: a crossed-out line isn't sent and is shown crossed", !crossed.remembers.some(x => x.kind === "gm") && crossed.remembers.some(x => x.text === "It missed E2.") && crossed.crossed.length === 2 && crossed.crossed.some(x => x.text === "E3 is the one giving orders" && x.by === "gm"));
   const big = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`k${String(i).padStart(2, "0")}`, i === 0 ? L("gm", { by: "gm", text: "hers" }) : i === 1 ? L("deed", { a: "M2", w: "old" }, 1) : i === 2 ? L("hurt", { s: 1, sure: 0 }) : i === 3 ? L("hurt", { a: "E1", s: 1 }) : L("hurt", { a: "E1", s: 3 }, 500)]));
   check("memory: over the cap, old deeds go first, then unsure, then scratches; hers never", Mem.evict(big, 9, 100).join() === "k01,k02,k03" && Mem.evict(big, 12).length === 0 && !Mem.evict(big, 1).includes("k00"));
+  check("memory: a crossed-out line is never dropped, even an old deed (0.60.0, EB-51)", Mem.evict({ ...big, k01: { ...big.k01, x: true } }, 9, 100).join() === "k02,k03,k04");
   check("memory: a heal or a casting by others after the plan was asked for makes it think again; its own miss never", Mem.rethinkFor({ a: L("heal", { a: "E3" }, 500), b: L("miss", { t: "E1" }, 600), c: L("cast", { a: "E3", w: "x" }, 50), d: L("cast", { a: "E2", w: "y", x: true }, 700) }, { rung: 3, after: 100 }).map(x => `${x.who}:${x.what}`).join() === "E3:sawHeal" && Mem.rethinkFor({ a: L("heal", { a: "E3" }, 500) }, { rung: 2, after: 100 }).length === 0);
   check("memory: keys sort by time", [Mem.lineKey(2000, 0, "zz"), Mem.lineKey(1000, 5, "aa"), Mem.lineKey(1000, 0, "zz")].sort().join() === [Mem.lineKey(1000, 0, "zz"), Mem.lineKey(1000, 5, "aa"), Mem.lineKey(2000, 0, "zz")].join() && !/[.\-=]/.test(Mem.lineKey(Date.now(), 3, "Ab1")));
   check("memory: a GM's line is cut to its cap and marked hers", Mem.gmLine("  E2   is  the leader ".repeat(20)).text.length <= Mem.GM_LINE_MAX && Mem.gmLine("x").by === "gm" && Mem.gmLine("x").k === "gm");

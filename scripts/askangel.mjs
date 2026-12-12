@@ -2,7 +2,7 @@
    API worker, on the runner's page, reads the oldest unanswered ask with `api.ask.pending()` (the map, the party, the window's brief, the map's journal
    notes and the conversation, put together here on the runner's page so no journal text is written into a flag), answers the tools it asks for with
    `api.ask.tool()`, and hands in its reply and brief with `api.ask.answer()`. The GM's window fills itself from the answer; nothing is placed. */
-import { ID, gone, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf } from "./builder.mjs";
+import { ID, gone, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf, whole } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
 import { stampBrief, withoutBy } from "./minds.mjs";
 import { adjustedLevel } from "./budget.mjs";
@@ -21,7 +21,7 @@ export async function askBuild(scene, text, brief) {
   const lapsed = old && !old.answer && !askLive(old, game.time.serverTime, launchId());   /* 0.55.0 (EB-41): an ask from an earlier launch has lapsed too */
   const before = (old?.answer?.error || lapsed) && old.messages?.at(-1)?.who === "gm" ? old.messages.slice(0, -1) : old?.messages ?? [];   /* a lapsed ask's message too (test build 1) */
   const messages = cleanMessages([...before, { who: "gm", text: words }]);
-  await scene.update({ [`flags.${ID}.==askAngel`]: { seq, at, launch: launchId(), user: game.user.id, model: model(), messages, brief: cleanBrief(brief ?? {}), answer: null } });
+  await scene.update({ [`flags.${ID}.askAngel`]: whole({ seq, at, launch: launchId(), user: game.user.id, model: model(), messages, brief: cleanBrief(brief ?? {}), answer: null }) });
   return seq;
 }
 /** New conversation: the scene's conversation goes. */
@@ -106,7 +106,7 @@ export async function answerAsk(sceneId, seq, answer, meta = {}) {
   const clean = typeof meta.failed === "string" && meta.failed ? { error: meta.failed.slice(0, 200) } : cleanAskAnswer(answer);
   /* the ask is read again and written whole after every await, with none between: a New conversation or a new message meanwhile wins (review 1) */
   const write = async answerPart => { const now = scene.getFlag(ID, "askAngel"); if (!now || now.seq !== seq || now.answer) return false;
-    await scene.update({ [`flags.${ID}.==askAngel`]: { ...now, messages: answerPart.messages ?? now.messages, answer: answerPart.answer } }); return true; };
+    await scene.update({ [`flags.${ID}.askAngel`]: whole({ ...now, messages: answerPart.messages ?? now.messages, answer: answerPart.answer }) }); return true; };
   if (clean.error) { const ok = await write({ answer: { error: clean.error, by: "api", model: by, cost: money, at: Date.now() } }); return ok ? { state: "refused", error: clean.error } : { ignored: true, reason: "That ask has been replaced or cleared." }; }
   let brief = null; const dropped = [];
   if (clean.brief) try {
@@ -127,4 +127,4 @@ export async function answerAsk(sceneId, seq, answer, meta = {}) {
 }
 /** The asking GM's window has taken the answer's brief: it isn't taken again when the window opens next, and the brief it made is kept on the
     scene, so a window closed and opened again still has it (review 5). */
-export async function markApplied(scene, brief) { if (game.user.isGM && scene.getFlag(ID, "askAngel")?.answer?.brief) await scene.update({ [`flags.${ID}.askAngel.answer.applied`]: true, [`flags.${ID}.brief`]: cleanBrief(brief) }); }
+export async function markApplied(scene, brief) { if (game.user.isGM && scene.getFlag(ID, "askAngel")?.answer?.brief) await scene.update({ [`flags.${ID}.askAngel.answer.applied`]: true, [`flags.${ID}.brief`]: whole(cleanBrief(brief)) }); }   /* replaced whole (0.60.0, EB-52): a merge kept keys the new brief dropped */

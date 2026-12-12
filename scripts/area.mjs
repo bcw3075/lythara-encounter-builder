@@ -125,7 +125,6 @@ export function crossesWall(a, b, walls = []) {
   }
   return false;
 }
-/** Whether a burst's corner can be reached: line of effect from the caster's centre to it (Rules: a burst needs line of effect to its origin). */
 /** Line of effect between two creatures (0.55.0, EB-9): footprints at a and b (top-left squares, maybe fractional; sizes an and bn in squares), walls in
     squares as `solidWalls` gives them (only solid walls, never trunks: Rhea, 2026-11-07). True when the line between their centres, or between some
     square of one and some square of the other, crosses none. */
@@ -139,6 +138,7 @@ export function effectBetween(a, an, b, bn, walls = []) {
   const A = sq(a, an), B = sq(b, bn);
   return A.some(p => B.some(q => !crossesWall(p, q, walls)));
 }
+/** Whether a burst's corner can be reached: line of effect from the caster's centre to it (Rules: a burst needs line of effect to its origin). */
 export const burstReachable = (aim, walls = []) => aim.type !== "burst" || !crossesWall(aim.centre, aim.from, walls);
 /** Who an area catches. covered: the set of "x,y" squares Foundry says the shape covers; creatures: [{ id, square, size }]; walls: solid wall segments in
     squares (line of effect: only walls that block both movement and sight, never trunks: Rhea, 2026-11-07). A creature off the grid carries `points`

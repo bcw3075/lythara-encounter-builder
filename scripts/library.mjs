@@ -2,7 +2,7 @@
    the Minds Library (one GM-only journal, one page per entry, the entry in the page's flags: Rhea's decisions 8 and 9, design review 9), this
    encounter's lines in the brief on the scene (design review 10), a single monster's own profile, and what was agreed in this fight on the Combat.
    The rules themselves are pure, in minds.mjs. Everything here writes as a GM only. */
-import { ID } from "./builder.mjs";
+import { ID, whole } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
 import { applyNature } from "./bands.mjs";
 import { IT, formsOf, fromGender, guessPronoun } from "./pronoun.mjs";
@@ -51,14 +51,14 @@ export async function libraryPut(raw, { by = "gm", force = false, keepBy = false
   const entry = group ? { ...want, name: g.name, nameBy: g.nameBy, nature: lines } : { ...want, name: g.name, nameBy: g.nameBy, people: g.people, ...(want.type === "kind" ? { peopleBy: g.peopleBy } : {}), lines };
   if (entry.type === "kind" && entry.people && !libraryGet(entry.people)) { if (raw.people !== undefined) throw new Error("That people isn't in the library."); entry.people = null; }   /* its people was removed: it stands on its own */
   const j = await ensureLibrary();
-  if (have) await have.page.update({ name: entry.name, [`flags.${ID}.==mind`]: entry });
+  if (have) await have.page.update({ name: entry.name, [`flags.${ID}.mind`]: whole(entry) });
   else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: entry.name, type: "text", text: { content: pageText(entry), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }, flags: { [ID]: { mind: entry } } }]);
   dropLibraryCache(); return { entry, skipped, created: !have };
 }
 /** Remove an entry: the GM's own press in the window, or a chat doing it because she asked. A people's kinds stay, with no people. */
 export async function libraryRemove(key) {
   gmOnly(); const have = libraryIndex().get(key); if (!have) return false;
-  if (have.entry.type === "people") for (const x of [...libraryIndex().values()]) if (x.entry.people === key) await x.page.update({ [`flags.${ID}.==mind`]: { ...x.entry, people: null } });
+  if (have.entry.type === "people") for (const x of [...libraryIndex().values()]) if (x.entry.people === key) await x.page.update({ [`flags.${ID}.mind`]: whole({ ...x.entry, people: null }) });
   await have.page.delete(); dropLibraryCache(); return true;
 }
 export const libraryExport = () => exportData(libraryEntries());
@@ -72,7 +72,7 @@ export async function libraryImport(data, { apply = false, theirs = [] } = {}) {
     if (r.status === "match") continue;
     if (r.status === "collision" && !take.has(r.entry.key)) { kept++; continue; }
     const have = libraryIndex().get(r.entry.key), e = r.entry.people && !libraryGet(r.entry.people) ? { ...r.entry, people: null } : r.entry;   /* its people came with neither the file nor this library */
-    if (have) { await have.page.update({ name: e.name, [`flags.${ID}.==mind`]: e }); replaced++; }
+    if (have) { await have.page.update({ name: e.name, [`flags.${ID}.mind`]: whole(e) }); replaced++; }
     else { await j.createEmbeddedDocuments("JournalEntryPage", [{ name: e.name, type: "text", text: { content: pageText(e), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }, flags: { [ID]: { mind: e } } }]); added++; }
     dropLibraryCache();
   }
@@ -171,7 +171,7 @@ export function mindOf(scene, tok, combat = null, labelOf = () => null) {
 /* ---------- writing this encounter's lines ---------- */
 /* a write from Monster Minds (minds lines, bands) is stamped `mindsWrite`, so an open Build window takes in only those and keeps its unsaved rows
    (0.39.11, the overnight review's P-1); a brief sent from a chat carries no stamp and is loaded whole. A time, so two writes in a row both show. */
-export const writeBrief = (scene, brief) => scene.update({ [`flags.${ID}.==brief`]: cleanBrief(brief), [`flags.${ID}.mindsWrite`]: Date.now() });
+export const writeBrief = (scene, brief) => scene.update({ [`flags.${ID}.brief`]: whole(cleanBrief(brief)), [`flags.${ID}.mindsWrite`]: Date.now() });
 /** Change lines of a profile on a scene. ref says whose: { row } a build row's kind for this encounter; { row, n } one built monster's own;
     { kind } a kind the build didn't place, for this scene; { token } one such monster's own. lines: key → words, { pick, text }, or null to take the
     line away. Angel never replaces the GM's words unless `force`. Out: { lines, skipped }. */
@@ -190,10 +190,10 @@ export async function setLines(scene, ref, lines, { by = "gm", force = false, ke
   if (ref?.token) { const tok = scene.tokens.get(ref.token); if (!tok) throw new Error("That token isn't on this scene.");
     const at = builtRef(scene, tok); if (at) return setLines(scene, at, lines, { by, force, keepBy });
     if (!Object.keys(cleanLines(tok.getFlag(ID, "mind"))).length) await giveOwn(scene, tok);   /* the same for a monster the build didn't place */
-    const r = applyLines(tok.getFlag(ID, "mind") ?? {}, lines, opts); await tok.update({ [`flags.${ID}.==mind`]: Object.keys(r.lines).length ? r.lines : null }); return r; }
+    const r = applyLines(tok.getFlag(ID, "mind") ?? {}, lines, opts); await tok.update({ [`flags.${ID}.mind`]: whole(Object.keys(r.lines).length ? r.lines : null) }); return r; }
   if (typeof ref?.kind === "string") { const list = looseOf(scene), had = list.find(x => x.kind === ref.kind), r = applyLines(had?.lines ?? {}, lines, opts);
     const next = [...list.filter(x => x.kind !== ref.kind), ...(Object.keys(r.lines).length ? [{ kind: ref.kind, lines: r.lines }] : [])];
-    await scene.update({ [`flags.${ID}.==minds`]: next }); return r; }
+    await scene.update({ [`flags.${ID}.minds`]: whole(next) }); return r; }
   throw new Error("Whose profile? Give a row, a row and number, a kind or a token.");
 }
 /** Give one monster its own profile (Rhea's decision 6): a copy of the profile it follows now, which then stops following its kind's. One that
@@ -204,14 +204,14 @@ export async function giveOwn(scene, tok) {
   const lines = Object.fromEntries(LINES.filter(k => a.lines[k]).map(k => [k, { ...(a.lines[k].pick ? { pick: a.lines[k].pick } : {}), text: a.lines[k].text, by: a.lines[k].by }]));
   const at = builtRef(scene, tok);
   if (at) { const brief = briefOf(scene); brief.creatures[at.row].own[String(at.n)] = cleanLines(lines); await writeBrief(scene, brief); }
-  else await tok.update({ [`flags.${ID}.==mind`]: cleanLines(lines) });
+  else await tok.update({ [`flags.${ID}.mind`]: whole(cleanLines(lines)) });
   return cleanLines(lines);
 }
 /** Take a monster's own profile away: it follows its kind again. */
 export async function dropOwn(scene, tok) {
   gmOnly(); const at = builtRef(scene, tok);
   if (at) { const brief = briefOf(scene); delete brief.creatures[at.row].own[String(at.n)]; await writeBrief(scene, brief); }
-  else await tok.update({ [`flags.${ID}.==mind`]: null });
+  else await tok.update({ [`flags.${ID}.mind`]: whole(null) });
 }
 /** Everything the Monster Minds window lists for a scene: the build's rows, then the kinds of monsters the build didn't place; under each, the
     monsters with a profile of their own. Party-side creatures Angel plays come last, each on its own. */
@@ -266,7 +266,7 @@ const partyFacts = actor => ({ actorId: worldId(actor), name: (actor.isToken ? a
 async function writeParty(entry) {
   gmOnly(); const e = cleanPartyEntry(entry); if (!e) throw new Error("A party page needs its actor and a name.");
   const have = libraryIndex().get(e.key) ?? null, j = await ensureLibrary();
-  if (have) await have.page.update({ name: e.name, [`flags.${ID}.==mind`]: e });
+  if (have) await have.page.update({ name: e.name, [`flags.${ID}.mind`]: whole(e) });
   else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: e.name, type: "text", text: { content: `<p>A party member's page in the Minds Library. Read and edit it in the Minds Library window (the Encounters tools); what is typed on this page is not used.</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }, flags: { [ID]: { mind: e } } }]);
   dropLibraryCache(); return e;
 }
@@ -302,7 +302,7 @@ export async function partyRelink(ref, actorId) {
   const e = partyOrThrow(ref), actor = game.actors.get(actorId); if (!actor) throw new Error("No such actor.");
   if (partyFor(actor) && partyFor(actor).key !== e.key) throw new Error(`${actor.name} already has a page.`);
   const have = libraryIndex().get(e.key); const next = cleanPartyEntry({ ...e, ...partyFacts(actor), formerIds: [...(e.formerIds ?? []), e.actorId] });   /* the old id kept, so fights saved under it still count (review 15) */
-  await have.page.update({ name: next.name, [`flags.${ID}.==mind`]: next }); dropLibraryCache(); return next;
+  await have.page.update({ name: next.name, [`flags.${ID}.mind`]: whole(next) }); dropLibraryCache(); return next;
 }
 /** Pages whose actor isn't in this world, each with the actors that have its name (brackets aside: "Odile Fenn (L5 test)" finds "Odile Fenn"). */
 export function partyLost() {

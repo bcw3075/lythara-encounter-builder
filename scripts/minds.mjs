@@ -143,11 +143,12 @@ export function fromStatBlock({ traits = [], int = null } = {}) {
 export const LAYERS = ["fight", "own", "encounter", "kind", "people", "statblock"];
 export const LAYER_WORDS = { fight: "this fight", own: "its own", encounter: "this encounter", kind: "kind", people: "people", statblock: "stat block" };
 /** One profile from its layers: for each line the most specific layer that says anything wins, whole (a pick and its words go together); a line a
-    layer left deliberately blank stays blank. A monster with its own profile stops following its kind's (decision 6): an own layer is the whole
-    profile, so nothing below it is read except the stat block's Mind when its own gives none. layers: [{ from, name, lines }] in any order.
+    layer left deliberately blank stays blank. A monster with its own profile stops following its kind's (decision 6): an own layer replaces this
+    encounter's, its kind's and its people's, while this fight's lines still come first and the stat block's guess fills a line its own leaves out.
+    A layer with no lines at all is no layer (0.60.0, EB-51: an emptied own profile doesn't cut the monster off from its kind). layers: [{ from, name, lines }] in any order.
     Out: { lines: { key: { pick, text, by, from, name } }, own } with only lines that say something. */
 export function assemble(layers = []) {
-  const byFrom = new Map(); for (const l of layers ?? []) if (l && LAYERS.includes(l.from) && l.lines) byFrom.set(l.from, l);
+  const byFrom = new Map(); for (const l of layers ?? []) if (l && LAYERS.includes(l.from) && l.lines && typeof l.lines === "object" && Object.keys(l.lines).length) byFrom.set(l.from, l);
   const own = byFrom.has("own"), order = LAYERS.filter(f => byFrom.has(f) && !(own && ["encounter", "kind", "people"].includes(f)));
   const lines = {};
   for (const k of LINES) for (const f of order) { const layer = byFrom.get(f), l = layer.lines[k]; if (!l) continue;

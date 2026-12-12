@@ -1,7 +1,7 @@
 /* The Monster Turns history (Rhea, 2026-11-08): its own window, opened from Monster Turns. Each round, each monster's turn (foldable), Angel's whole plan
    and reason, then each action as it happened with its own reason and full detail, filling in live. Save to journal keeps it: one closed folder,
    "Monster Turns history", one entry per game night (the date), one page per fight. At End Encounter a GM is asked Save or Discard. GM only. */
-import { ID } from "../builder.mjs";
+import { ID, whole } from "../builder.mjs";
 import { esc } from "../journal.mjs";
 import { SPEECH_LOG } from "../speech.mjs";
 import { COMMAND_LOG } from "../command.mjs";
@@ -70,7 +70,7 @@ async function saveHistoryNow(combat) {
   /* saved again after midnight: the page stays in the night it was first saved */
   const page = game.journal.filter(e => e.folder?.id === folder.id).flatMap(e => e.pages.contents).find(p => p.getFlag(ID, "historyCombat") === combat.id);
   /* the party record rides on the page's flag (0.45.0): what the daily check reads (library.mjs `partyRecords`) */
-  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.==partyRecord`]: party });
+  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party) });
   else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party } } }]);
   await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog")) }, { render: false, [ID]: { quiet: true } });
   return entry;

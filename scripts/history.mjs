@@ -118,13 +118,13 @@ function partOf(id, r, look, n) {
     remembered: r.packet?.notebook ? [...(r.packet.notebook.remembers ?? []), ...(r.packet.notebook.alliesDid ?? []).map(x => `Ally: ${x}`), ...(r.packet.notebook.side ? [r.packet.notebook.side] : [])].map(x => n.named(x)) : [] };
 }
 
+/** What the API cost this fight, in words for the top of the History (0.31.0), or "": every answer the API gave, as the bridge's worker kept it
+    on the fight (`apiUse`), whether its plan landed, was refused or was ignored (review 8). */
+export function apiUseWords(t = {}) { return apiTotalWords(apiTotal(Object.values(t.apiUse ?? {}))); }
 /** The whole fight, by round. `bandLog` (0.28.0): the band log in the GM's words ([{ key, r, k, by, from, text, msg }], fight.mjs `bandLogWords`);
     an order the GM gave and every fall of a leader get a line of their own in their round (an order from a plan is a step of that plan).
     t: the Combat's turns flag. fight: { round, turn (index), order: [{ id, name, npc }] } in initiative order (npc: a monster, not one on the party's side); names: tokenId → name.
     Monsters with no request in a round that has passed them were played by the GM (one line each), so the rounds read in order. */
-/** What the API cost this fight, in words for the top of the History (0.31.0), or "": every answer the API gave, as the bridge's worker kept it
-    on the fight (`apiUse`), whether its plan landed, was refused or was ignored (review 8). */
-export function apiUseWords(t = {}) { return apiTotalWords(apiTotal(Object.values(t.apiUse ?? {}))); }
 export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [], forms = {}) {   /* forms: tokenId → its own pronoun (0.30.1) */
   const n = namer(t.labels ?? {}, names, forms), reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round));
   const order = fight.order ?? [], at = id => { const i = order.findIndex(c => c.id === id); return i < 0 ? 999 : i; };

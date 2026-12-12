@@ -2,7 +2,7 @@
    carries of it. The rules are pure, in bands.mjs. A scene's bands live in its brief (so a Rebuild keeps them) or, on a scene with no brief, in the
    scene's `bands` flag; a build row belongs to the band its `band` names, and a monster the build didn't place to the band its token's `band` flag
    names (design review 4: read through the brief, never from a token's copy). Everything here writes as a GM only. */
-import { ID } from "./builder.mjs";
+import { ID, whole } from "./builder.mjs";
 import { builtRef, briefOf, kindFacts, libraryGet, mindLayers, partyPeople, writeBrief } from "./library.mjs";
 import { assemble } from "./minds.mjs";
 import { PLANNED, applyBand, bandForPacket, bandId, cleanBand, cleanBands, guessLeader, heirLeads, leaderFell, natureOf, nextInLine, shiftSpots } from "./bands.mjs";
@@ -118,7 +118,7 @@ export function bandPacket(scene, tok, combat, { labelOf = () => null, fallen = 
 const store = async (scene, bands) => { const brief = briefOf(scene), loose = new Set(cleanBands(scene.getFlag(ID, "bands")).map(b => b.key).filter(k => !inBrief(scene, k)));
   const own = bands.filter(b => loose.has(b.key) || !brief), mine = bands.filter(b => !loose.has(b.key) && brief);
   if (brief && (mine.length || brief.bands.length)) { brief.bands = mine; await writeBrief(scene, brief); }
-  if (own.length || loose.size) await scene.update({ [`flags.${ID}.==bands`]: cleanBands(own) }); };
+  if (own.length || loose.size) await scene.update({ [`flags.${ID}.bands`]: whole(cleanBands(own)) }); };
 /** Change a band, or make it (give `name`). `change` as bands.mjs `applyBand` takes it. Angel never replaces the GM's words or choices unless `force`.
     Out: { band, skipped }. */
 export async function setBand(scene, key, change = {}, { by = "gm", force = false } = {}) {
@@ -135,7 +135,7 @@ export async function joinBand(scene, ref, key) {
   gmOnly(); const id = bandId(key); if (id && !bandsOf(scene).some(b => b.key === id)) throw new Error("This map has no such band.");
   if (Number.isInteger(ref?.row)) { const brief = briefOf(scene), row = brief?.creatures[ref.row]; if (!row) throw new Error("This map's build has no such row.");
     /* a band made before the map had a brief moves into the brief when a row joins it: rows are read through the brief */
-    if (id && !brief.bands.some(b => b.key === id)) { const moved = bandsOf(scene).find(b => b.key === id); brief.bands.push(moved); await scene.update({ [`flags.${ID}.==bands`]: cleanBands(scene.getFlag(ID, "bands")).filter(b => b.key !== id) }); }
+    if (id && !brief.bands.some(b => b.key === id)) { const moved = bandsOf(scene).find(b => b.key === id); brief.bands.push(moved); await scene.update({ [`flags.${ID}.bands`]: whole(cleanBands(scene.getFlag(ID, "bands")).filter(b => b.key !== id)) }); }
     const was = row.band; row.band = id;
     /* a leader mark or a job that pointed at this row in the band it leaves goes with it */
     for (const b of brief.bands) if (b.key === was && was !== id) { if (b.leader?.row === ref.row) b.leader = null; if (b.second?.row === ref.row) b.second = null; b.plan.jobs = b.plan.jobs.filter(j => j.row !== ref.row); }
@@ -160,7 +160,7 @@ export async function removeBand(scene, key) {
   const loose = scene.tokens.contents.filter(t => !builtRef(scene, t) && bandId(t.getFlag(ID, "band")) === id);
   if (loose.length) await scene.updateEmbeddedDocuments("Token", loose.map(t => ({ _id: t.id, [`flags.${ID}.band`]: null })));
   if (brief && (brief.bands.some(b => b.key === id) || brief.creatures.some(c => c.band === id))) { brief.creatures.forEach(c => { if (c.band === id) c.band = ""; }); brief.bands = brief.bands.filter(b => b.key !== id); await writeBrief(scene, brief); }
-  const own = cleanBands(scene.getFlag(ID, "bands")); if (own.some(b => b.key === id)) await scene.update({ [`flags.${ID}.==bands`]: own.filter(b => b.key !== id) });
+  const own = cleanBands(scene.getFlag(ID, "bands")); if (own.some(b => b.key === id)) await scene.update({ [`flags.${ID}.bands`]: whole(own.filter(b => b.key !== id)) });
   return true;
 }
 /** The map grew north or west: rally spots move with its content. */

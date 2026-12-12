@@ -9,11 +9,11 @@ import { IT, pro } from "./pronoun.mjs";
 export const SAY_INTENTS = ["yield", "bargain", "threat"];
 export const SAY_CAP = 160;
 const str = v => String(v ?? "").replace(/\s+/g, " ").trim(), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
-/** A label in a sentence said aloud is nobody's name: the monster points ("that one"). The table never reads "E2", and a label is never turned
-    into a party member's name the monster doesn't know (design review 11). */
 /** Words someone typed, kept from every pronoun pass (a window's net turns its whole page, 0.32.0 review 2): a zero-width space after each "{"
     so no marker can match; it shows as nothing. */
 export const literal = s => String(s ?? "").replace(/\{/g, "{\u200b");
+/** A label in a sentence said aloud is nobody's name: the monster points ("that one"). The table never reads "E2", and a label is never turned
+    into a party member's name the monster doesn't know (design review 11). */
 export const spoken = s => str(s).replace(/\b[EM]\d{1,3}\b/g, "that one");
 
 /** A `say` step, cleaned: { intent, words }. A yield may come with no words (a creature that can't speak gives itself up by what it does). */
