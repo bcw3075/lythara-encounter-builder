@@ -171,7 +171,7 @@ After the findings: [Second-pass findings](#second-pass-findings), [Holding up t
 
 ### EB-9 (Medium): `checkPlan` has no line-of-effect test for a Strike
 
-- **Status:** fixed in 0.55.0 (2026-12-12): a Strike, a one-target spell (Heal and Harm too), Elemental Blast, Escape, keeping hold, a Grab or Trip after a hit and an attack ability at one creature are refused through a solid wall (`effectBetween` on the same solid walls areas use: Rhea's 2026-11-07 rule, so a window that blocks only movement and a trunk don't stop it). Unit-checked; live check tl-14 pending. Record: `docs/changes/0.55.0.md`.
+- **Status:** fixed in 0.55.0 (2026-12-12): a Strike, a one-target spell (Heal and Harm too), Elemental Blast, Escape, keeping hold, a Grab or Trip after a hit and an attack ability at one creature are refused through a solid wall (`effectBetween` on the same solid walls areas use: Rhea's 2026-11-07 rule, so a window that blocks only movement and a trunk don't stop it). Unit-checked; live 2026-12-12 (tl-14) a Strike through a shut door was refused and accepted with it open. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/turn.mjs:575-588` (the strike step in `checkPlanIt`); `docs/features/turn-loop.md:119`.
 - **What is wrong:** the strike step checks the weapon, hands, ammunition, range and reach, and nothing about a wall between attacker and target. The turn-loop doc's table lists "Line of effect: Core collision check on the fight scene [ASSUMPTION...]". A reviewer reports the same for single-target spells.
 - **Why it matters:** a monster that perceives a target through a window or by sound can plan a melee or ranged Strike through the wall, and nothing in the plan check stops it.
@@ -476,7 +476,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-40 (Medium): with the visibility module's automatic system on, a scene with token vision off makes every monster observe everyone
 
-- **Status:** fixed in 0.55.0 (2026-12-12): Visioner's stored state isn't taken on a scene with token vision off; the module's own senses answer there. What Visioner stores on such a scene: live check pending. Record: `docs/changes/0.55.0.md`.
+- **Status:** fixed in 0.55.0 (2026-12-12): Visioner's stored state isn't taken on a scene with token vision off; the module's own senses answer there. Seen live 2026-12-12: Visioner stored "observed" through a shut door on such a scene, and the packet left the creature out. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/perceive.mjs:33` (`if (o.avs && o.stored) return { state: o.stored, by: "visioner" };`), and the traps' version at `:118`.
 - **What is wrong:** when the visibility module's automatic system is on, its stored state wins. On a scene with token vision switched off, that module stores "observed" for every pair, so the answer is "observed" for everyone, behind walls and in the dark.
 - **Why it matters:** theatre-of-the-mind scenes and simple test scenes often have token vision off; there every monster knows where everyone is.
@@ -485,7 +485,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-41 (Medium): an unanswered Ask Angel or room question comes back to life after the world is launched again
 
-- **Status:** fixed in 0.55.0 (2026-12-12): Ask Angel's and the room pick's asks carry the world launch and lapse at the next one (`askLive`). Unit-checked. Record: `docs/changes/0.55.0.md`.
+- **Status:** fixed in 0.55.0 (2026-12-12): Ask Angel's and the room pick's asks carry the world launch and lapse at the next one (`askLive`). Unit-checked; live 2026-12-12 the launch time changed with the relaunch. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/askangel.mjs:19`, `:21`, `:45`; `scripts/roomask.mjs:12`, `:31`; `scripts/ui/build.mjs:39`.
 - **What is wrong:** whether an ask is still live is judged by `game.time.serverTime` against the ask's stamp, with no launch id. Server time restarts with the world, so an old ask can fall inside the "live" window again. `brain.mjs:200` and `route.mjs:79` keep a launch id for the fight's events; these two don't.
 - **Why it matters:** after a relaunch the Build window shows "Angel is thinking" for a question nobody is answering, or the old ask is offered to a thinker again.
@@ -512,7 +512,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 ### EB-44 (Medium): History's "Save to journal" can be pressed twice and makes duplicates, and the party record then learns the same fight twice
 
-- **Status:** fixed in 0.55.0 (2026-12-12): one save per fight at a time on a page, the button disabled while it runs, and `freshFights` learns a fight once. Unit-checked for the party record. Record: `docs/changes/0.55.0.md`.
+- **Status:** fixed in 0.55.0 (2026-12-12): one save per fight at a time on a page, the button disabled while it runs, and `freshFights` learns a fight once. Unit-checked for the party record; live 2026-12-12 three quick clicks on Save to journal made one page. Record: `docs/changes/0.55.0.md`.
 - **Where:** `scripts/ui/history.mjs:153-154`; `scripts/library.mjs:308-313` (`partyRecords`); `scripts/party.mjs:215` (`freshFights`).
 - **What is wrong:** the button is not disabled on press, and `saveHistory` finds or creates the folder, the dated entry and the page with awaits between each find and its create. Two presses, two GMs, or Save on the window followed by Save at End Encounter both see nothing and both create. `partyRecords` reads every page in the folder, and `freshFights` does not drop a combat id it has already seen.
 - **Why it matters:** duplicate journal pages, and what the party "usually does" is counted twice for that fight.
