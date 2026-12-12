@@ -24,6 +24,7 @@ Its own GM-only window, **Monster Turns**, listing NPC combatants: "Angel runs t
 - **No spinner after the last refusal (0.46.1).** "Angel is thinking" shows only while a try is left (`tries < MAX_TRIES`); after the second refusal the card shows only the GM's buttons.
 
 - **Ask Angel again (0.50.0):** a turn whose plans were both refused shows a box ("refused twice ... Play it myself, or Ask Angel again") and the button beside Play it myself; not on route Off. See turn-loop.md.
+- **0.57.0 (EB-29, EB-53):** the order, speech and notebook drafts and the notebook's open fold-outs belong to one fight (keyed by its id), so a new fight on the same scene starts clean; a square picked off the map's squares is refused with a word; a new map during a pick brings the window back; a refused tick (`setFlag`) says so and redraws to what is stored. Titles and warnings that called a creature "it" say "this monster", "that creature" or use the monster's own pronoun (EB-28).
 
 ## How it works
 - **0.56.0 (code review EB-48):** Do it, Hold, Roll it for them and Play it myself are disabled on press, as Let it get away already was; an error re-enables the button. A press that changes nothing on the fight (Hold on a turn already held) leaves the button disabled until the next redraw, which every fight update brings.

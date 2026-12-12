@@ -28,6 +28,7 @@ Settled by Angel, told to Rhea in the release note, hers to change:
 - **The thinker is told which creatures its allies have lost** (`alliesLost` on a creature it sees), so it doesn't spend a try on a Point Out that would be refused. It is what a creature watching its own side would notice.
 - **The action's card is one plain public line** ("points at <name> for its allies"), not posted for a pointer the GM has hidden; a creature the GM has hidden is "something", one whose name doesn't show is "a creature" (a player's own character is always named).
 - **Rules:** Point Out, Player Core (https://2e.aonprd.com/Actions.aspx?ID=97). It is a manipulate action: the party's Reactive Strikes are asked before it, and a grabbed pointer rolls the DC 5 flat check.
+- **No "it" for a creature (0.57.0, EB-28):** the target and pointer default to "that creature", and the preview says the ally will know the target is "at <target>'s square".
 
 ## How it works
 - **The rules** (`pointout.mjs`, pure): `withBelief(own, belief)` is the whole of what a belief does to perception: only when its own senses say undetected or unnoticed, the creature is hidden at the believed square. `canPointOut`, `allyGets` ("knows", "cantsee", "understood", "roll"), `wrongSquare`, `allyResult`, `pointLines` and `previewLines` (the GM's box), `pointResult` (the thinker's result: counts only), `squareFeet`.

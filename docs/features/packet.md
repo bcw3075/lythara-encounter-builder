@@ -22,6 +22,7 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 
 - **Schema 18 (0.48.0):** an ability can carry `area` (its shape, range, how it is aimed and its save, for an area ability that runs as an area) and `shield` (a Raise a Shield's AC, Hardness and whether it can Shield Block). Ability text keeps "basic" on a save and works out level formulas for the creature (`workOut`: `@actor.level` and the item's level or rank, then floor, ceil, round, max and min, read by a small parser, never `eval`), so "(floor((@actor.level -4)/2)+4)d6" reads "4d6" for a level 5 creature.
 - **0.50.0 adds two fields of its own to `you`:** `noFlee` (the GM forbids fleeing in this fight, fleeing.md) and `stealth.foundBy` (labels of foes that have acted on it since it last hid, stealth.md). Both name only itself or labels.
+- **A health list with only its two ends (0.57.0, EB-27):** a hurt creature reads "Hurt" between them, not "???".
 
 ## How it works
 - **A party member's own profile (0.45.0, schema 13):** a party member Angel plays whose page in the Party section has lines gets `mind` from that page (`profile: "party"`, `pronoun`, then each line it has in the page's order, each through the name gate, a learned line ending "(seen in N fights)") in place of the layered profile (`docs/features/party-minds.md`).
