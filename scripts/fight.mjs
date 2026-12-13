@@ -439,6 +439,7 @@ async function spellBook(actor) {
       const cantrips = g.id === "cantrips", groupRank = Number(g.id);
       for (const x of g.active ?? []) {
         const sp = x?.spell; if (!sp || x.expended) continue;
+        if (shieldLocked(actor, sp.original ?? sp)) continue;   /* 0.65.0: Shield can't be cast again for 10 minutes after its Shield Block */
         const base = sp.original ?? sp, rank = cantrips || !Number.isInteger(groupRank) ? sp.rank : groupRank, fp = Number(base.system.cast?.focusPoints) || 0;
         let pool = null, left = null, cost = 1;
         if (fp > 0 || (e.isFocusPool && !base.isCantrip)) { pool = "focus"; left = focus; cost = Math.max(1, fp); }
@@ -4218,7 +4219,8 @@ export const reactionTimer = () => { const v = Math.round(Number(game.settings.g
 export function reactionsFor(actor) {
   const items = (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ slug: i.slug ?? game.pf2e.system.sluggify(i.name), name: i.name, actionType: i.system.actionType?.value, description: i.system.description?.value ?? "" }));
   if (!items.some(i => i.slug === "shield-block" && i.actionType === "reaction")) { const id = actor?.attributes?.shield?.itemId, sh = id ? actor.items.get(id) : null;
-    if (sh && shieldGrantsBlock({ slug: sh.slug, text: String(sh.system?.description?.value ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ") })) items.push({ slug: "shield-block", name: "Shield Block", actionType: "reaction", description: "" }); }
+    /* 0.65.0: a spell's shield (Shield and its kin, an effect that is the creature's shield) grants Shield Block by its own text */
+    if (sh && (sh.type === "effect" || shieldGrantsBlock({ slug: sh.slug, text: String(sh.system?.description?.value ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ") }))) items.push({ slug: "shield-block", name: "Shield Block", actionType: "reaction", description: "" }); }
   return reactionsOf([...items, ...reactionSpells(actor)]);
 }
 /** A creature's reaction spells as items for reactionsOf, each with where it is cast from and the lowest rank it can be cast at now. */
@@ -5555,29 +5557,53 @@ function meleeOf(actor) {
     by itself, as a Reactive Strike is (Rhea, 2026-11-09: Auto takes it at once): PF2e's own shield block (Hardness off, the rest split with the shield),
     its reaction spent, a line in chat. Any other monster's block is the GM's, with the shield button on PF2e's damage card, and a block she asks for there
     spends the reaction too. Rules: Shield Block (Player Core; https://2e.aonprd.com/Actions.aspx?ID=2317). */
+/* 0.65.0 (the Darkmoon Vale game, item 9: "The King cast Shield every turn but never blocked"): the Shield spell. PF2e's effect makes the creature's
+   `attributes.shield` (raised, Hardness 5 per 2 ranks), but neither grants the Shield Block reaction to a creature without the feat nor ends the spell
+   when it blocks. Its text (https://2e.aonprd.com/Spells.aspx?ID=1569): Shield Block with it, against any spell or magical effect too; after the
+   block the spell ends and it can't be cast again for 10 minutes (PF2e's Effect: Shield Immunity). */
+const SHIELD_SPELLS = ["Compendium.pf2e.spell-effects.Item.Jemq5UknGdMO7b73", "Compendium.pf2e.spell-effects.Item.N1b28wOrZmuSjN9i"], SHIELD_IMMUNE = "Compendium.pf2e.spell-effects.Item.QF6RDlCoTvkVHRo4";
+const sourceOf = i => i?._stats?.compendiumSource ?? i?.flags?.core?.sourceId ?? i?.sourceId ?? null;
+/** The effect that is a creature's shield now (a spell's: Shield, Glass Shield...), or null for a real shield or none. */
+export const spellShieldOf = actor => { const id = actor?.attributes?.shield?.itemId, it = id ? actor.items?.get?.(id) : null; return it?.type === "effect" ? it : null; };
+const shieldLocked = (actor, spell) => (spell?.slug ?? "") === "shield" && (actor?.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE);
+/** After a Shield spell's block: the spell ends and Shield Immunity goes on (10 minutes). */
+async function endSpellShield(actor, effect) {
+  if (!effect || !SHIELD_SPELLS.includes(sourceOf(effect))) return;
+  await effect.delete().catch(e => console.warn(`${ID} | shield end`, e));
+  const src = await fromUuid(SHIELD_IMMUNE).catch(() => null); if (src && !(actor.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE)) await actor.createEmbeddedDocuments("Item", [src.toObject()]).catch(e => console.warn(`${ID} | shield immunity`, e));
+}
 const PHYSICAL = ["bludgeoning", "piercing", "slashing"], blocked = new Set();   /* review 2: spent at once, before the flag's write lands, so two blows back to back block once */
 export function monsterBlock(actor, args = {}) {
   if (!game.user.isGM || !actor?.isOfType?.("npc")) return false;
   const tok = args.token?.document ?? args.token ?? null; if (!tok?.id) return false;
   const combat = fightOf(tok); if (!combat) return false;
   const t0 = turns(combat), key = `${combat.id}|${tok.id}|${combat.round}|${combat.turn}`; if (t0.reacted?.[tok.id] || t0.rx?.[tok.id] || blocked.has(key)) return false;
-  const item = args.item ?? null, by = item?.actor ?? null;
-  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && (!by || (typeof by.isEnemyOf === "function" ? by.isEnemyOf(actor) : by.alliance !== actor.alliance));
+  const item = args.item ?? null, by = item?.actor ?? null, spellShield = spellShieldOf(actor), enemy = !by || (typeof by.isEnemyOf === "function" ? by.isEnemyOf(actor) : by.alliance !== actor.alliance);
+  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
   const types = (args.damage?.instances ?? []).map(x => x.type), physical = types.some(t => PHYSICAL.includes(t));
-  if (!attack || !physical) return false;
+  /* 0.65.0: a Shield spell blocks any spell or magical effect too, physical or not */
+  const magic = !!spellShield && !!item && enemy && (item.isOfType?.("spell") || (item.system?.traits?.value ?? []).includes("magical"));
+  if (!((attack && physical) || magic)) return false;
   const spend = why => { blocked.add(key); if (blocked.size > 200) blocked.clear(); return saveTurns(combat, { [`reacted.${tok.id}`]: whole({ round: combat.round, block: why }) }).catch(e => console.warn(`${ID} | shield block`, e)); };
   if (args.shieldBlockRequest) { spend("gm"); return false; }   /* her own press on the card: the reaction is spent */
   const sh = actor.attributes?.shield; if (!sh?.raised || sh.broken || sh.destroyed) return false;
-  if (!tok.getFlag(ID, "run") || !tok.getFlag(ID, "auto") || cantAct(actor) || isDown(actor)) return false;
+  /* 0.65.0 (item 9): any monster Angel runs blocks, Auto ticked or not: the blow is being applied now, so there is no moment to offer it to the GM */
+  if (!tok.getFlag(ID, "run") || cantAct(actor) || isDown(actor)) return false;
   if (!reactionsFor(actor).some(x => x.slug === "shield-block")) return false;
   spend("auto");
+  if (spellShield) blockEnds.set(actor.uuid, spellShield);
   ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p>${esc(pro(`${tok.name} blocks with {their} shield (Shield Block).`, P(tok, combat)))}</p>` }).catch(e => console.warn(`${ID} | shield block`, e));
   return true;
 }
 /** libWrapper's WRAPPER for `applyDamage` (main.mjs): adds the shield block when `monsterBlock` says so; anything wrong leaves the call as it came. */
+const blockEnds = new Map();
 export function applyDamageWrap(wrapped, args = {}, ...rest) {
   let a = args; try { if (monsterBlock(this, args)) a = { ...args, shieldBlockRequest: true }; } catch (e) { console.warn(`${ID} | shield block`, e); }
-  return wrapped(a, ...rest);
+  const out = wrapped(a, ...rest), fx = blockEnds.get(this?.uuid);
+  /* 0.65.0: a Shield spell that blocked ends once the damage is in (the GM's own press on the card's shield button too) */
+  const gmFx = !fx && args.shieldBlockRequest && game.user.isGM ? spellShieldOf(this) : null;
+  if (fx || gmFx) { blockEnds.delete(this?.uuid); Promise.resolve(out).then(() => endSpellShield(this, fx ?? gmFx)).catch(e => console.warn(`${ID} | shield end`, e)); }
+  return out;
 }
 /** The monsters that could react to this creature now: NPCs in the fight that are its enemies, able to act and attack, with Reactive Strike, perceiving
     it, their reaction unspent and no offer open. [{ c, t, a, melee }] */
