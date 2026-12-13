@@ -67,6 +67,7 @@ The "Encounters" control group uses no Ctrl or Shift click variants; both are ta
 - **0.55.0 (EBS-17):** the History window opens for a GM only, from the hook and the API alike.
 
 - **0.59.0:** `module.json` names the versions it was last checked on (core 14.371, PF2e 8.7.2); the `runner` setting has an `onChange` (the handover, turn-loop.md).
+- **The licence (0.64.1, code review EB-30; Rhea's choice 2026-12-13, "MIT licence" on a decision card, Angel's recommendation):** the repo has an MIT `LICENSE` (copyright bcw3075), `module.json` names it (`"license": "LICENSE"`), and the zip carries it.
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
