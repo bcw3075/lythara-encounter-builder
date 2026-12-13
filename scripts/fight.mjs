@@ -3021,12 +3021,15 @@ export function markUnseen(message) {
     const by = unseenFrom(tok); if (by.length) message.updateSource({ [`flags.${ID}.unseenBy`]: by });
   } catch (e) { console.warn(`${ID} | unseen`, e); }
 }
-/** A card of something the creature did (0.63.0 review 2): a roll, or a PF2e card (an item, spell or action card, a check). Not a line of plain text, such
-    as a GM speaking in character as a hidden token, or the module's own public lines ("tries to slip out of sight", `flags.<id>.reason`). */
+/** A card that shows the creature (0.63.0 review 2, live test): anything posted for it, a roll, an item, spell, action or check card, the module's own
+    action lines ("Sustains", "opens the door") and PF2e's turn-start "Current Conditions" card (which named an invisible monster). Not what is heard,
+    nor typed: a line typed in character or as an emote (Foundry's IC and EMOTE styles, a GM speaking as a hidden token), and the module's spoken lines
+    and public stealth line (`flags.<id>.say`, `.order`, `.reason`), which go out as "A voice" when the whole party can't see the speaker. */
 function isActCard(message) {
-  if (message.flags?.[ID]?.reason) return false;
-  const f = message.flags?.pf2e ?? {};
-  return (message.rolls?.length ?? 0) > 0 || !!f.origin || !!f.context || !!f.casting || /class="action"|item-card|chat-card/.test(`${message.flavor ?? ""}${message.content ?? ""}`);
+  const mine = message.flags?.[ID] ?? {};
+  if (["reason", "say", "order"].some(k => mine[k] != null)) return false;
+  const S = CONST.CHAT_MESSAGE_STYLES ?? {};
+  return ![S.IC, S.EMOTE].filter(v => v != null).includes(message.style);
 }
 /** The ids of the players who can't see this token now (`markUnseen`; the choice is `whoCantSee`). */
 function unseenFrom(tok) {
