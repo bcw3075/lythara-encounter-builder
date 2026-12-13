@@ -912,7 +912,7 @@ export function medicineDc(mod, rank) {
   for (const row of MEDICINE_DCS.filter(r => r.rank <= rank)) {
     let ev = 0;
     for (let d = 1; d <= 20; d++) { const deg = degreeOf(mod + d, row.dc, d); ev += deg === 3 ? 18 + row.bonus : deg === 2 ? 9 + row.bonus : deg === 0 ? -4.5 : 0; }
-    if (!best || ev > best.ev + 1e-9) best = { dc: row.dc, bonus: row.bonus, ev: ev / 20 };
+    if (!best || ev > best.ev + 1e-9) best = { dc: row.dc, bonus: row.bonus, ev };
   }
   return best && { dc: best.dc, bonus: best.bonus };
 }
