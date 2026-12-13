@@ -71,7 +71,7 @@ Record every id below in the release's change record when this feature, or a fea
 - **A Sneak is a move too:** dispatch stealth steps before `isMove` in `runTurn` (0.8.0's first build ran Sneaks as plain half-speed Strides; a unit test now guards the order).
 
 ## Open items
-- **Dice So Nice still rolls a hidden card's dice for a player** (0.63.0, seen 2026-12-13, u-216): the card is hidden, but the 3D dice show (no name, no result text). Dice So Nice decides that on its own; not handled.
+- **Dice So Nice still rolls a hidden card's dice for a player** (0.63.0, seen 2026-12-12, u-216): the card is hidden, but the 3D dice show (no name, no result text). Dice So Nice decides that on its own; not handled.
 - **An unnoticed monster's Strike gets no off-guard (u-202, read 2026-12-05 in Visioner 8.15.7's `updateSingleVisibilityEffect`):** Visioner's off-guard effects exist only for hidden and undetected; unnoticed removes them, though the rules make a creature off-guard to one it can't detect (unnoticed is undetected and more). So an ambush's first Strike from an unnoticed monster loses its +2. Fix in this module (treat unnoticed as undetected for the Strike) or report it to Visioner: Rhea's call.
 - Two Sneaks in one turn give two GM lines that can read the same ("Sneak: now hidden from …" twice), each true for its moment (seen live 2026-12-05, 0.51.0 overnight round, F3): left as is.
 - Visioner 8.15.7 posts its "Take Cover removed" card once per GM page (seen twice, by Angel Bridge and by Angel, when a Hobgoblin left its square, 2026-12-05): Visioner's, not the module's; with Rhea's page and the bridge online the table sees it twice.
