@@ -5619,7 +5619,9 @@ async function endSpellShield(actor, effect) {
      it on, the module waits and adds the immunity only if none came */
   const cm = game.modules.get("angel-conditions-manager"), cmAfter = !!cm?.active && (() => { try { return game.settings.get("angel-conditions-manager", "afterEffects") !== false; } catch { return false; } })();
   if (cmAfter) await new Promise(r => setTimeout(r, 2500));
-  const src = await fromUuid(SHIELD_IMMUNE).catch(() => null); if (src && !(actor.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE)) await actor.createEmbeddedDocuments("Item", [src.toObject()]).catch(e => console.warn(`${ID} | shield immunity`, e));
+  /* the live recheck: an unlinked token's actor is made anew when its items change, so the one held from before the wait doesn't see what came since */
+  const live = (actor.uuid ? fromUuidSync(actor.uuid) : null) ?? actor.token?.actor ?? actor;
+  const src = await fromUuid(SHIELD_IMMUNE).catch(() => null); if (src && !(live.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE)) await live.createEmbeddedDocuments("Item", [src.toObject()]).catch(e => console.warn(`${ID} | shield immunity`, e));
 }
 const PHYSICAL = ["bludgeoning", "piercing", "slashing"], blocked = new Set();   /* review 2: spent at once, before the flag's write lands, so two blows back to back block once */
 export function monsterBlock(actor, args = {}) {
