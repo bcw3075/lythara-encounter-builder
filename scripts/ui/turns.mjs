@@ -144,7 +144,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     /* the API route (0.31.0; her sample of 2026-11-13): the light says who listens for this fight's route, beside her "Thinks by" list; a waiting
        turn nobody listens for says so, with Wake Angel on the API route; a turn the API handed on says why */
     const route = fightRoute(c), apiOn = apiLight(), chatOn = brainListening("chat"), ll = listenLine({ route, api: apiOn, chat: chatOn });
-    const thinker = route === "off" ? null : whoGets({ route, kind: "turn", api: apiOn, handedOff: !!r?.handedOff }), on = thinker === "api" ? apiOn : thinker === "chat" ? chatOn : false;
+    const thinker = route === "off" ? null : whoGets({ route, kind: "turn", api: apiOn, chat: chatOn, handedOff: !!r?.handedOff, held: r?.thinker ?? null, now: clock() }), on = thinker === "api" ? apiOn : thinker === "chat" ? chatOn : false;
     const routeSel = `<label class="leb-route" title="Who thinks for the monsters Angel runs in this fight. If the API can't plan a turn it goes to a listening chat, then to you."><span>Thinks by</span><select name="route">${ROUTES.map(k => `<option value="${k}" ${k === route ? "selected" : ""}>${ROUTE_WORDS[k]}</option>`).join("")}</select></label>`;
     /* 0.50.0 (Rhea, 2026-12-04, her sample): a per-fight "Monsters may flee" tick; unticked, no plan may flee (yielding is its own choice) */
     const fleeTick = `<label class="leb-flee" title="Unticked: no fleeing in this fight; the monsters fight on (they may still yield). Angel is told the same."><input type="checkbox" name="flee" ${fleeAllowed(c) ? "checked" : ""}> Monsters may flee</label>`;

@@ -975,6 +975,8 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
         if (!ab.medicine.dc) return no(`{they} {isn't|aren't} trained in Medicine, which Battle Medicine needs.`);
         return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "medicine", target: step.target, targetName: name, dc: ab.medicine.dc, bonus: ab.medicine.bonus } };
       }
+      /* review 5: sickened: "you can't willingly ingest anything, including elixirs and potions" */
+      if (t.sickened) return no(`${t.self ? "{they} {is|are}" : `${name} is`} sickened, so ${t.self ? "{they} can't" : "they can't"} drink ${ab.name}: Retch first.`);
       if (t.undead && ab.consumable.vitality) return no(`${name} is undead: ${ab.name}'s vitality healing would hurt them.`);
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "drink", target: step.target, targetName: name, ...(ab.consumable.held ? {} : { draws: true }) } };
     }

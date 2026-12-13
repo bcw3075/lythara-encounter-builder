@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 51 (0.65.0):** a line on Battle Medicine ("medicine"), healing potions and elixirs ("heals", with a target) and self-healing abilities ("heals" that says "itself only", no target), and that a Cunning or Trained tactician mind doesn't spend round after round on a paralyzed, unconscious or dying foe while a foe who can act (above all one it saw heal) keeps the others up (the Darkmoon Vale game, item 11: a boss kept hitting a paralyzed fighter for many rounds instead of going after the healer). The first pair of refused plans in a turn now brings a third and fourth try by itself (turn-loop.md).
 - **Fliers in the prompt (0.51.2, prompt version 49):** the Fly line says a plan ending in the air with no Fly is sent back, that `you.speed` 0 with a fly Speed means it moves by Fly, and that height is a weapon to weigh every turn (`docs/features/moves.md`).
 - **Retch and Escape in the prompt (0.49.0, prompt version 47):** two lines say how a plan uses them ("retch" no target, "escape" at the holder) and that they are listed only while they apply.
 - **Prompt 45 (0.47.2):** the prompt's first lines named packet schema 16 after the packet went to 17; the unit tests had pinned the old number, so they now check the prompt against `PACKET_SCHEMA` itself.

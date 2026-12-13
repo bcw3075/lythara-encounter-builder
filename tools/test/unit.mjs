@@ -7,7 +7,7 @@ import { esc, journalPages } from "../../scripts/journal.mjs";
 import { buildModel, summarise } from "../../scripts/mapread.mjs";
 import { hiddenNextTo, layout, nearestFree } from "../../scripts/place.mjs";
 import { PACKET_SCHEMA, actionsFor, assignLabels, canTarget, describeKnows, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions, worse } from "../../scripts/perceive.mjs";
-import { BEAT_GRACE_MS, LISTEN_MS, MAX_TRIES, SLOW_MS, STALL_MS, STEP_KINDS, cleanMeta, lightOf, slowOf, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
+import { BEAT_GRACE_MS, LISTEN_MS, MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, lightOf, slowOf, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
 import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier, spellRange, spellTargets } from "../../scripts/turn.mjs";
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, effectBetween, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
@@ -261,8 +261,8 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("light: a beat this page got within the window and grace keeps it on, though the server clock says no", lightOf({ gotAgo: LISTEN_MS + BEAT_GRACE_MS - 1 }) && !lightOf({ gotAgo: LISTEN_MS + BEAT_GRACE_MS }));
   check("light: a fresh read from the server counts like a beat, launch and all", lightOf({ fresh: { at: 1000, launch: "L" }, now: 5000, launch: "L" }) && !lightOf({ fresh: { at: 1000, launch: "old" }, now: 5000, launch: "L" }) && !lightOf({ fresh: { at: 1000, launch: "L" }, now: 1000 + LISTEN_MS, launch: "L" }));
   check("light: a worker that wrote it stopped is off whatever else says", !lightOf({ server: true, gotAgo: 5, stopped: true }));
-  check("slow: disconnected, a reconnect inside the window, a slow or failed read; else none", slowOf({ connected: false }) === "disconnected" && slowOf({ reconnectAgo: 1000 }) === "reconnected" && slowOf({ reconnectAgo: LISTEN_MS }) === null
-    && slowOf({ read: { rtt: SLOW_MS + 1 } }) === "slow" && slowOf({ read: { rtt: SLOW_MS } }) === null && slowOf({ read: { failed: true, rtt: 10 } }) === "slow" && slowOf({}) === null);
+  check("slow: disconnected, a reconnect inside the window, a timed-out read; a slow or otherwise failed read is the server's word (review 2, 3)", slowOf({ connected: false }) === "disconnected" && slowOf({ reconnectAgo: 1000 }) === "reconnected" && slowOf({ reconnectAgo: LISTEN_MS }) === null
+    && slowOf({ read: { rtt: 9000 } }) === null && slowOf({ read: { failed: true, rtt: 10 } }) === null && slowOf({ read: { failed: true, timeout: true, rtt: 8000 } }) === "slow" && slowOf({}) === null);
   /* settle time (0.23.0): quiet for 300 ms, never under 400 ms after the turn change, never over 3 s */
   check("handed on: the next creature after the current one was deleted", handedOn(true, "a", "b") === true);
   check("handed on: the same creature still up, an ordinary turn change already noted, nobody up", handedOn(true, "a", "a") === false && handedOn(true, "b", "b") === false && handedOn(true, "a", null) === false && handedOn(false, null, null) === false);
@@ -2896,7 +2896,13 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     check("md-7 the stages: Battle Medicine rolls, heals, then the immunity, whatever the roll; a potion rolls then applies, or is the GM's with applying off", nextAbility({}, { mode: "medicine" }) === "medicine" && nextAbility({ started: true }, { mode: "medicine" }) === "ask" && nextAbility({ started: true, rolled: { degree: 1 } }, { mode: "medicine" }) === "medheal"
       && nextAbility({ started: true, rolled: { degree: 1 }, healStarted: true, healed: true }, { mode: "medicine" }) === "immune" && nextAbility({ started: true, rolled: { degree: 1 }, healStarted: true, healed: true, immuneStarted: true, immune: true }, { mode: "medicine" }) === "next" && nextAbility({ started: true, rolled: { degree: null } }, { mode: "medicine" }) === "gm"
       && nextAbility({}, { mode: "drink", apply: true }) === "drink" && nextAbility({ started: true, rolled: {} }, { mode: "drink", apply: true }) === "apply" && nextAbility({ started: true, rolled: {} }, { mode: "drink", apply: false }) === "gm" && nextAbility({ started: true, rolled: {}, applying: true, applied: true }, { mode: "drink", apply: true }) === "next"
-      && doneStep(ok.steps[0], { rolled: { degree: 2 }, amount: 19 }).result === "success: 19 HP healed"); }
+      && doneStep(ok.steps[0], { rolled: { degree: 2 }, amount: 19 }).result === "success: 19 HP healed");
+    check("md-8 a sickened creature drinks nothing, itself or fed (review 5)", /sickened/.test(checkPlan({ steps: [{ do: "ability", item: "use-healing-potion-minor", target: "M2" }] }, { ...mctx, allies: { ...mctx.allies, M2: { ...mctx.allies.M2, sickened: true } } }).reason ?? "")
+      && /sickened/.test(checkPlan({ steps: [{ do: "ability", item: "use-healing-potion-minor", target: "M1" }] }, { ...mctx, allies: { ...mctx.allies, M1: { ...mctx.allies.M1, sickened: true } } }).reason ?? ""));
+    const fsrc = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"), mr = fsrc.match(/export function medicineRank\(actor, med = actor\?\.skills\?\.medicine\) \{[\s\S]*?\n\}/);
+    let medicineRank = null; try { medicineRank = mr ? eval(`(${mr[0].replace(/^export /, "")})`) : null; } catch {}
+    check("md-9 Medicine rank: a character's own, an NPC's null rank read as trained, expert at level + 8, master at level + 12 (review 1)", !!medicineRank && medicineRank({ type: "character" }, { rank: 0, mod: 3 }) === 0 && medicineRank({ type: "character" }, { rank: 2, mod: 9 }) === 2
+      && medicineRank({ type: "npc", level: 5 }, { rank: null, mod: 4 }) === 1 && medicineRank({ type: "npc", level: 5 }, { rank: null, mod: 13 }) === 2 && medicineRank({ type: "npc", level: 5 }, { rank: null, mod: 17 }) === 3); }
   /* 0.49.0 (cm-7): Retch and Escape */
   { const RE = { id: "retch", name: "Retch", kind: "action", cost: 1, traits: [], retch: { dc: 18, value: 2 } }, ES = { id: "escape", name: "Escape", kind: "action", cost: 1, traits: [], escape: true };
     const rctx = { ...bctx, abilities: [RE, ES] };

@@ -216,7 +216,7 @@ export const listening = (brain, now, launch) => !!brain?.at && (launch === unde
     while the bridge was fine. So the card's light is on when any of three says so: the server clock (`server`, the old test), a beat this page
     received within LISTEN_MS + BEAT_GRACE_MS by its own clock (`gotAgo`), or a fresh read of the setting from the server (`fresh`: { at, launch },
     judged by the server clock like a beat). The runner's own fall-back still uses the server clock alone. */
-export const BEAT_GRACE_MS = 60000, SLOW_MS = 3000, FRESH_EVERY_MS = 15000;
+export const BEAT_GRACE_MS = 60000, FRESH_EVERY_MS = 15000;
 export function lightOf({ server = false, gotAgo = Infinity, fresh = null, now = 0, launch, stopped = false } = {}) {
   if (stopped) return false;
   if (server) return true;
@@ -224,11 +224,13 @@ export function lightOf({ server = false, gotAgo = Infinity, fresh = null, now =
   return !!fresh && listening(fresh, now, launch);
 }
 /** Is this page's own link to Foundry the likely trouble? Disconnected, a reconnect within the light's window (updates sent meanwhile never
-    arrive), or the last fresh read slow or failed. Then the card says "your connection is slow" instead of offering Wake Angel. */
+    arrive), or the last fresh read timed out. Then the card says "your connection is slow" instead of offering Wake Angel. */
 export function slowOf({ connected = true, reconnectAgo = Infinity, read = null } = {}) {
   if (!connected) return "disconnected";
   if (Number.isFinite(reconnectAgo) && reconnectAgo >= 0 && reconnectAgo < LISTEN_MS) return "reconnected";
-  if (read && (read.failed || (Number.isFinite(read.rtt) && read.rtt > SLOW_MS))) return "slow";
+  /* review 2 and 3: only a read that timed out blames the link; a read that failed some other way, or came back (however slowly) with no beat,
+     is the server's own word, so Wake Angel shows */
+  if (read && read.failed && read.timeout) return "slow";
   return null;
 }
 /** A newer chat takes over: plans and waits from an older generation are refused, so two chats never both play a monster. No generation means a GM by hand. */
