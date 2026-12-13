@@ -7,7 +7,7 @@ import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
 const escW = s => esc(s).replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 import { countingDown, makesItself, offerWords, readyWords, readiedWords } from "../react.mjs";
-import { barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
+import { apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { describeKnows } from "../perceive.mjs";
 import { ID } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
@@ -143,7 +143,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const r = currentRequest(c), problem = runnerProblem(); let card = "";
     /* the API route (0.31.0; her sample of 2026-11-13): the light says who listens for this fight's route, beside her "Thinks by" list; a waiting
        turn nobody listens for says so, with Wake Angel on the API route; a turn the API handed on says why */
-    const route = fightRoute(c), apiOn = brainListening("api"), chatOn = brainListening("chat"), ll = listenLine({ route, api: apiOn, chat: chatOn });
+    const route = fightRoute(c), apiOn = apiLight(), chatOn = brainListening("chat"), ll = listenLine({ route, api: apiOn, chat: chatOn });
     const thinker = route === "off" ? null : whoGets({ route, kind: "turn", api: apiOn, handedOff: !!r?.handedOff }), on = thinker === "api" ? apiOn : thinker === "chat" ? chatOn : false;
     const routeSel = `<label class="leb-route" title="Who thinks for the monsters Angel runs in this fight. If the API can't plan a turn it goes to a listening chat, then to you."><span>Thinks by</span><select name="route">${ROUTES.map(k => `<option value="${k}" ${k === route ? "selected" : ""}>${ROUTE_WORDS[k]}</option>`).join("")}</select></label>`;
     /* 0.50.0 (Rhea, 2026-12-04, her sample): a per-fight "Monsters may flee" tick; unticked, no plan may flee (yielding is its own choice) */
@@ -153,7 +153,13 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const handed = r?.handedOff && r.state === "requested" ? `<div class="leb-box leb-box-info">The API couldn't plan this turn (${esc(r.handedOff.reason)}): ${chatOn ? "handed to the chat." : "handed on, but no chat is listening."}</div>` : "";
     /* Wake Angel (review 5): on the API route whenever a turn waits and the API isn't the one thinking for it: the API isn't listening (a chat
        may have the turn meanwhile), or it handed this turn on; a press also gives a handed-on turn back to the API */
-    const wakeFor = waitingPlan && route === "api" && (!apiOn || !!r?.handedOff);
+    /* 0.65.0 (the Darkmoon Vale game: "she kept having to wake up angel"): before offering Wake Angel for a quiet light, this page reads the beat
+       from the server itself; while that runs, or when this page's own connection is the trouble (slow, dropped or just reconnected), the card
+       says so instead, since the bridge is most likely fine */
+    const quiet = waitingPlan && route === "api" && !apiOn && !r?.handedOff;
+    if (quiet) readBeat(() => { if (this.rendered) this.render(); });
+    const link = quiet ? apiLinkState() : null;
+    const wakeFor = waitingPlan && route === "api" && (!apiOn || !!r?.handedOff) && !link;
     const wakeBtn = wakeFor ? `<button type="button" data-do="wake" ${ws === "waking" ? "disabled" : ""} title="${r?.handedOff ? "Ask the API again for this turn" : "Ask the bridge to start listening through the API"}"><i class="fa-solid fa-sun"></i> Wake Angel</button>` : "";
     /* 0.50.0 (the Darkmoon Vale live fight): both plans refused hands the turn to her plainly, and Ask Angel again gives two more tries */
     const refusedAll = r?.state === "requested" && !!r.packet && !r.gaveUp && (r.tries ?? 0) >= MAX_TRIES;
@@ -165,6 +171,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     const noteBox = apiNote ? `<div class="leb-box leb-box-warn">${esc(apiNote)}</div>` : "";
     const deaf = !waitingPlan ? "" : route === "off" ? `<p class="leb-warn">Angel is off for this fight: play it yourself, or pick a route above.</p>`
       : on ? (wakeFor ? `${noteBox}<p class="leb-mine">The chat has this turn. Wake Angel to ${r?.handedOff && apiOn ? "ask the API again" : "bring the API back"}.</p>` : "")
+      : link ? `${noteBox}<p class="leb-warn">${link === "checking" ? "Checking whether Angel is there…" : `Your connection to Foundry is ${link === "disconnected" ? "down" : link === "reconnected" ? "back after a drop" : "slow"}, so this page may be missing Angel's check-ins: the bridge is most likely fine. Give it a moment${link === "disconnected" ? "" : ", or reload this page (F5) if this stays"}. You can also play it yourself.`}</p>`
       : `${noteBox}${ws === "waking" ? `<p class="leb-mine">Waking Angel…</p>` : ws === "silent" ? `<p class="leb-warn">Nothing answered: the bridge may not be running on the server PC. Play it yourself, or in the chat say go.</p>` : `<p class="leb-warn">${r?.handedOff && apiOn ? "No chat is listening. Wake Angel to ask the API again, play it yourself" : `Angel isn't listening. ${route === "api" ? "Wake Angel, play it yourself" : "Play it yourself"}`}, or in the chat say go.</p>`}`;
     /* 0.46.0 (Rhea at the live test: "make that 'Angel is thinking' line a different color or something"): its own box, with a turning icon */
     /* 0.46.1 (self-run playtest): no spinner once both tries are refused: nobody is thinking any more, the card says to play it */
@@ -481,7 +488,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     /* the light goes grey on its own two minutes after the last ask, with nothing else changing */
     /* either route's light (0.31.0), and Wake Angel's 20 s before "Nothing answered" */
     clearTimeout(this._grey); const wake = apiWakeNow() === "waking" ? (game.settings.get(ID, "apiWake")?.at ?? 0) + WAKE_MS - clock() : 0;
-    const lefts = [...["chat", "api"].map(k => brainListening(k) ? brainSeenAt(k) + LISTEN_MS - clock() : 0), wake].filter(x => x > 0), left = lefts.length ? Math.min(...lefts) : 0;
+    const lefts = [brainListening("chat") ? brainSeenAt("chat") + LISTEN_MS - clock() : 0, apiLightLeft(), wake].filter(x => x > 0), left = lefts.length ? Math.min(...lefts) : 0;
     if (left > 0) this._grey = setTimeout(() => { if (this.rendered) this.render(); }, left + 500);
     root.querySelector('.leb-listen select[name="route"]')?.addEventListener("change", ev => { setRoute(c, ev.target.value).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });
     root.querySelector('.leb-listen input[name="flee"]')?.addEventListener("change", ev => { setFlee(c, ev.target.checked).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });

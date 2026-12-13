@@ -18,7 +18,7 @@ import { gone, whole, readMap, partyLevels, partySize, suggestedLevel } from "./
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimWords, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, shapeOf, squaresNear } from "./area.mjs";
 import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
-import { MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, listening, live, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
+import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
 import { DEAF_FLAT, canCommand, commandForPacket, commandInForce, commandSpent, commandTag, commandWords, degreeOf, outcomeOf, resultWords } from "./command.mjs";
@@ -1684,6 +1684,51 @@ export const brainListening = (route = "chat") => listening(brainNow(route), clo
 /* the worker wrote that it stopped after it last listened (0.31.0): its light is off from that moment, so the next turn falls back at once */
 const apiStopped = () => { const n = game.settings.get(ID, "apiNote"); return (n?.state === "stopped" || n?.state === "capped") && (n.launch ?? "") === launchNow() && (n.at ?? 0) >= (game.settings.get(ID, "apiBrainAt") ?? 0); };
 export const brainSeenAt = (route = "chat") => brainNow(route).at ?? 0;
+/* 0.65.0 (the Darkmoon Vale game, 2026-12-12): what this page itself has seen of the API thinker's beats, for the card's light (brain.mjs `lightOf`).
+   gotAt: this page's own clock when a beat last arrived (main.mjs calls `noteBeat` from the setting's onChange); fresh: the last read of the beat
+   straight from the server ({ at, launch, rtt, failed, local }); reconnectAt: this page's clock at its last socket reconnect. */
+const beats = { gotAt: 0, fresh: null, reconnectAt: 0, reading: null, hooked: false };
+export function noteBeat() { beats.gotAt = Date.now(); }
+function hookReconnect() {
+  if (beats.hooked || !game.socket?.on) return; beats.hooked = true;
+  let first = true; game.socket.on("connect", () => { if (first) { first = false; return; } beats.reconnectAt = Date.now(); beats.fresh = null; });
+}
+/** Read the API beat from the server itself, not this page's copy (a page that lagged or reconnected may hold a stale one). At most every 15 s;
+    8 s with no answer counts as failed. Redraws the card when done. */
+export function readBeat(redraw = () => {}) {
+  hookReconnect();
+  if (beats.reading || (beats.fresh && Date.now() - beats.fresh.local < FRESH_EVERY_MS)) return beats.reading;
+  const t0 = Date.now(), Setting = CONFIG.Setting.documentClass;
+  const get = key => CONFIG.DatabaseBackend.get(Setting, { query: { key: `${ID}.${key}` } }).then(d => d?.[0]?.value ?? d?.[0]?._source?.value);
+  const timeout = new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 8000));
+  beats.reading = Promise.race([Promise.all([get("apiBrainAt"), get("apiBrainLaunch")]), timeout])
+    .then(([at, launch]) => { const num = Number(typeof at === "string" ? JSON.parse(at) : at), l = typeof launch === "string" && launch.startsWith('"') ? JSON.parse(launch) : launch;
+      beats.fresh = { at: Number.isFinite(num) ? num : 0, launch: String(l ?? ""), rtt: Date.now() - t0, failed: false, local: Date.now() }; })
+    .catch(() => { beats.fresh = { at: 0, launch: "", rtt: Date.now() - t0, failed: true, local: Date.now() }; })
+    .finally(() => { beats.reading = null; try { redraw(); } catch {} });
+  return beats.reading;
+}
+/** The card's API light (0.65.0): the server clock, a beat this page got lately, or a fresh read from the server. The runner's fall-back keeps
+    `brainListening`. */
+export const apiLight = () => lightOf({ server: listening(brainNow("api"), clock(), launchNow()), gotAgo: beats.gotAt ? Date.now() - beats.gotAt : Infinity,
+  fresh: beats.fresh && !beats.fresh.failed ? beats.fresh : null, now: clock(), launch: launchNow(), stopped: apiStopped() });
+/** Why this page's own connection is the likely trouble ("disconnected", "reconnected", "slow"), or null; "checking" while a first read runs. */
+export function apiLinkState() {
+  hookReconnect();
+  /* a good read made after the reconnect outweighs it: the page has the server's own word since */
+  const readSince = beats.fresh && !beats.fresh.failed && beats.fresh.local > beats.reconnectAt;
+  const s = slowOf({ connected: game.socket?.connected !== false, reconnectAgo: beats.reconnectAt && !readSince ? Date.now() - beats.reconnectAt : Infinity, read: beats.fresh });
+  return s ?? (beats.reading && !beats.fresh ? "checking" : null);
+}
+/** When the card's light goes out on its own, in ms from now (0 when it's out), for the window's grey timer. */
+export function apiLightLeft() {
+  if (!apiLight()) return 0;
+  const lefts = [];
+  if (beats.gotAt) lefts.push(beats.gotAt + LISTEN_MS + BEAT_GRACE - Date.now());
+  const b = brainNow("api"); if (listening(b, clock(), launchNow())) lefts.push(b.at + LISTEN_MS - clock());
+  if (beats.fresh && !beats.fresh.failed && listening(beats.fresh, clock(), launchNow())) lefts.push(beats.fresh.at + LISTEN_MS - clock());
+  return Math.max(0, ...lefts);
+}
 /** For the bridge's API worker (0.31.0), a read that writes nothing: is a fight on the API route, and Wake Angel's latest press. */
 export function apiWanted() {
   return { ok: game.user.isGM, want: fights().some(c => fightRoute(c) === "api"), wake: game.settings.get(ID, "apiWake") ?? {}, launch: launchNow(), listening: brainListening("api"), generation: brainNow("api").generation ?? 0 };
@@ -1699,7 +1744,7 @@ export async function setApiNote(note = {}) {
 /** The worker's note in words for the card, when it was written in this launch of the world (an older one is about a bridge that has restarted since). */
 export const apiNoteNow = () => { const n = game.settings.get(ID, "apiNote"); return n?.state && (n.launch ?? "") === launchNow() ? apiNoteWords(n) : ""; };
 /** Where Wake Angel's latest press stands for the card: "waking" (under 20 s, no light yet), "silent" (nothing answered), or null. */
-export const apiWakeNow = () => { const b = brainNow("api"); return wakeState(game.settings.get(ID, "apiWake"), { now: clock(), launch: launchNow(), api: brainListening("api"), seenAt: (b.launch ?? "") === launchNow() ? b.at ?? 0 : 0 }); };
+export const apiWakeNow = () => { const b = brainNow("api"); return wakeState(game.settings.get(ID, "apiWake"), { now: clock(), launch: launchNow(), api: apiLight(), seenAt: (b.launch ?? "") === launchNow() ? b.at ?? 0 : 0 }); };
 /** Wake Angel on the card: a press the bridge's worker sees at its next look (every few seconds). On a turn the API handed on it also gives
     that turn back to the API, with a fresh event (0.31.0 review 5): otherwise a woken API would never see it. */
 export async function wakeAngel(combat = null, requestId = null) {

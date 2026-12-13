@@ -211,6 +211,26 @@ export function eventOut(ev, req) {
     0.23.0): a time kept from an earlier launch turned the light on by itself for two minutes once the new launch's clock reached it (seen 2026-11-10).
     A time ahead of now counts as not listening either way. With no `launch` given the launch isn't compared. */
 export const listening = (brain, now, launch) => !!brain?.at && (launch === undefined || (brain.launch ?? "") === launch) && now >= brain.at && now - brain.at < LISTEN_MS;
+/** 0.65.0 (the Darkmoon Vale game, 2026-12-12: "she kept having to wake up angel"): the light as one page sees it. The bridge renews every 60 s,
+    but a lagging page can get a beat late, miss it across a reconnect, or hold a server clock that has drifted, and then the card offered Wake Angel
+    while the bridge was fine. So the card's light is on when any of three says so: the server clock (`server`, the old test), a beat this page
+    received within LISTEN_MS + BEAT_GRACE_MS by its own clock (`gotAgo`), or a fresh read of the setting from the server (`fresh`: { at, launch },
+    judged by the server clock like a beat). The runner's own fall-back still uses the server clock alone. */
+export const BEAT_GRACE_MS = 60000, SLOW_MS = 3000, FRESH_EVERY_MS = 15000;
+export function lightOf({ server = false, gotAgo = Infinity, fresh = null, now = 0, launch, stopped = false } = {}) {
+  if (stopped) return false;
+  if (server) return true;
+  if (Number.isFinite(gotAgo) && gotAgo >= 0 && gotAgo < LISTEN_MS + BEAT_GRACE_MS) return true;
+  return !!fresh && listening(fresh, now, launch);
+}
+/** Is this page's own link to Foundry the likely trouble? Disconnected, a reconnect within the light's window (updates sent meanwhile never
+    arrive), or the last fresh read slow or failed. Then the card says "your connection is slow" instead of offering Wake Angel. */
+export function slowOf({ connected = true, reconnectAgo = Infinity, read = null } = {}) {
+  if (!connected) return "disconnected";
+  if (Number.isFinite(reconnectAgo) && reconnectAgo >= 0 && reconnectAgo < LISTEN_MS) return "reconnected";
+  if (read && (read.failed || (Number.isFinite(read.rtt) && read.rtt > SLOW_MS))) return "slow";
+  return null;
+}
 /** A newer chat takes over: plans and waits from an older generation are refused, so two chats never both play a monster. No generation means a GM by hand. */
 export const stale = (brain, generation) => generation != null && generation !== (brain?.generation ?? 0);
 /** The first answer a new thinker gets. */

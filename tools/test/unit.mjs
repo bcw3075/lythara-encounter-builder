@@ -7,7 +7,7 @@ import { esc, journalPages } from "../../scripts/journal.mjs";
 import { buildModel, summarise } from "../../scripts/mapread.mjs";
 import { hiddenNextTo, layout, nearestFree } from "../../scripts/place.mjs";
 import { PACKET_SCHEMA, actionsFor, assignLabels, canTarget, describeKnows, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions, worse } from "../../scripts/perceive.mjs";
-import { MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
+import { BEAT_GRACE_MS, LISTEN_MS, MAX_TRIES, SLOW_MS, STALL_MS, STEP_KINDS, cleanMeta, lightOf, slowOf, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
 import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier, spellRange, spellTargets } from "../../scripts/turn.mjs";
 import { MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
 import { aimArea, burstReachable, caughtBy, crossesWall, effectBetween, placeable, shapeOf, squaresNear, squaresOf } from "../../scripts/area.mjs";
@@ -256,6 +256,13 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("a time kept from another launch isn't listening even inside the window", listening({ at: 63465 }, 74000) && !listening({ at: 63465, launch: "Mon 20:10" }, 74000, "Mon 21:02") && !listening({ at: 63465 }, 74000, "Mon 21:02"));
   check("a time from this launch is listening", listening({ at: 63465, launch: "Mon 21:02" }, 74000, "Mon 21:02") && !listening({ at: 63465, launch: "Mon 21:02" }, 63465 + 121000, "Mon 21:02"));
   check("with no launch known on either side it falls back to the clock alone", listening({ at: 63465, launch: "" }, 74000, ""));
+  /* 0.65.0: the card's light on a lagging page (the Darkmoon Vale game) */
+  check("light: the server clock alone still turns it on", lightOf({ server: true }) && !lightOf({}));
+  check("light: a beat this page got within the window and grace keeps it on, though the server clock says no", lightOf({ gotAgo: LISTEN_MS + BEAT_GRACE_MS - 1 }) && !lightOf({ gotAgo: LISTEN_MS + BEAT_GRACE_MS }));
+  check("light: a fresh read from the server counts like a beat, launch and all", lightOf({ fresh: { at: 1000, launch: "L" }, now: 5000, launch: "L" }) && !lightOf({ fresh: { at: 1000, launch: "old" }, now: 5000, launch: "L" }) && !lightOf({ fresh: { at: 1000, launch: "L" }, now: 1000 + LISTEN_MS, launch: "L" }));
+  check("light: a worker that wrote it stopped is off whatever else says", !lightOf({ server: true, gotAgo: 5, stopped: true }));
+  check("slow: disconnected, a reconnect inside the window, a slow or failed read; else none", slowOf({ connected: false }) === "disconnected" && slowOf({ reconnectAgo: 1000 }) === "reconnected" && slowOf({ reconnectAgo: LISTEN_MS }) === null
+    && slowOf({ read: { rtt: SLOW_MS + 1 } }) === "slow" && slowOf({ read: { rtt: SLOW_MS } }) === null && slowOf({ read: { failed: true, rtt: 10 } }) === "slow" && slowOf({}) === null);
   /* settle time (0.23.0): quiet for 300 ms, never under 400 ms after the turn change, never over 3 s */
   check("handed on: the next creature after the current one was deleted", handedOn(true, "a", "b") === true);
   check("handed on: the same creature still up, an ordinary turn change already noted, nobody up", handedOn(true, "a", "a") === false && handedOn(true, "b", "b") === false && handedOn(true, "a", null) === false && handedOn(false, null, null) === false);
