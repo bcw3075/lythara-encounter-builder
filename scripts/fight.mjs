@@ -1,7 +1,7 @@
 /* A fight's turns. One named account does the work (the runner: the Angel Bridge unless the setting says otherwise), on its own page with the
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
-import { DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -290,6 +290,20 @@ function abilityList(actor, began = null) {
     for (let k = list.length - 1; k >= 0; k--) if (list[k].id === "raise-a-shield" || list[k].item?.slug === "raise-a-shield") list.splice(k, 1);
     list.push({ item: null, id: "raise-a-shield", name: "Raise a Shield", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, raiseShield: { raised: shieldUp(actor, began), ac: sh.ac ?? 0, hardness: sh.hardness ?? 0, block: reactionsFor(actor).some(x => x.slug === "shield-block") } });
   }
+  /* 0.65.0 (the Darkmoon Vale game, item 4): Battle Medicine and healing potions or elixirs run end to end for the creature using them */
+  const bm = list.find(a => a.item?.slug === "battle-medicine");
+  if (bm) { const med = actor.skills?.medicine, pick = medicineDc(Number(med?.mod), Number(med?.rank ?? 0));
+    bm.medicine = { toolkit: hasToolkit(actor), reach: 5, ...(pick ?? {}), mod: Number(med?.mod) || 0 }; }
+  const bySlug = new Map();
+  for (const i of actor.itemTypes?.consumable ?? []) {
+    const dmg = i.system?.damage, q = Number(i.quantity ?? i.system?.quantity) || 0;
+    if (q <= 0 || dmg?.kind !== "healing" || !dmg.formula || !["potion", "elixir"].includes(i.system?.category)) continue;
+    const slug = i.slug ?? game.pf2e.system.sluggify(i.name), was = bySlug.get(slug), held = i.system?.equipped?.carryType === "held";
+    if (was) { was.usesLeft += q; if (held) { was.item = i; was.consumable.held = true; was.cost = 1; } continue; }
+    const reach = Number(actor.getReach?.({ action: "interact" })), e = { item: i, id: `use-${slug}`, name: i.name, kind: "action", cost: held ? 1 : 2, traits: ["manipulate"], usesLeft: q, followUp: null, effect: null,
+      consumable: { formula: dmg.formula, vitality: dmg.type === "vitality", held, reach: Number.isFinite(reach) && reach > 0 ? reach : 5 } };
+    bySlug.set(slug, e); list.push(e);
+  }
   /* 0.49.0 (cm-7, Rhea 2026-11-30: "if the encounter runner is running a monster, then the conditions mod supersedes control of the condition over to
      it where appropriate"): Retch and Escape are choices, so its own plan steps; Angel's Conditions Manager reads their cards (hand-overs) */
   const cm = cmApi();
@@ -300,6 +314,11 @@ function abilityList(actor, began = null) {
   }
   return list;
 }
+/* 0.65.0: Battle Medicine's needs and leftovers. The immunity is PF2e's own effect, made with this healer as its origin; one with no origin counts
+   against every healer (made by hand from the feat's link). */
+const BM_IMMUNE = "Compendium.pf2e.feat-effects.Item.2XEYQNZTCGpdkyR6";
+const hasToolkit = actor => (actor?.itemTypes?.equipment ?? []).some(i => (/^healers?-tool-?kit/.test(i.slug ?? "") || /healer'?s'? ?tool ?kit/i.test(i.name ?? "")) && ["held", "worn"].includes(i.system?.equipped?.carryType));
+export const bmImmune = (target, healer) => (target?.itemTypes?.effect ?? []).some(e => (e._stats?.compendiumSource ?? e.flags?.core?.sourceId ?? e.sourceId) === BM_IMMUNE && (!e.system?.context?.origin?.actor || e.system.context.origin.actor === healer?.uuid));
 /** What the module can do itself with an ability (0.46.0, the live test): a self-effect PF2e names on the action (a stance, Channel Elements), whether
     it is on already (by the effect's source); otherwise one effect its text links that goes to a friend within a range its text gives (Inspiring
     Display: "another kobold within 30 feet"); and a kineticist's Elemental Blast (PF2e's own ElementalBlast: its elements, ranges and whether the
@@ -396,8 +415,10 @@ function abilitiesOf(actor, began = null) {
       how: a.areaAb.save.basic && a.areaAb.damaging ? "the module places it; everyone caught rolls the save and takes damage by degree" : "the module places it and the GM applies it from its card" } } : {}),
     ...(a.retch ? { retch: pro(`a Fortitude save against DC ${a.retch.dc}: a success lowers {their} sickened ${a.retch.value} by 1, a critical success by 2`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     ...(a.escape ? { escape: pro(`an Athletics, Acrobatics or unarmed check against the DC of the creature holding {them} ("target": that creature); a success ends its hold. It has the attack trait: it counts toward the multiple attack penalty and takes it`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
+    ...(a.medicine ? { medicine: !a.medicine.toolkit ? "needs a healer's toolkit held or worn, and there is none: it can't be used" : !a.medicine.dc ? "needs Medicine training: it can't be used" : `a Medicine check (+${a.medicine.mod}) against DC ${a.medicine.dc} at a friend within reach or itself ("target"): 2d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} HP on a success, 4d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} on a critical success, 1d8 damage on a critical failure; then that creature is immune to this healer's Battle Medicine for a day (allies marked "immune to your Battle Medicine" can't get it). The module rolls, heals and adds the immunity` } : {}),
+    ...(a.consumable ? { heals: `${a.consumable.formula} HP to itself or a friend within ${a.consumable.reach} feet ("target"; a dying friend too)${a.consumable.held ? "" : ": it isn't in hand, so the cost includes drawing it"}. The module uses it up, rolls the healing and applies it` } : {}),
     ...(a.raiseShield ? { shield: `the shield goes up: +${a.raiseShield.ac} AC until the start of the next turn${a.raiseShield.block ? `, and Shield Block (a reaction) can then take Hardness ${a.raiseShield.hardness} off a physical blow` : ""}${a.raiseShield.raised ? "; it is up already, so raising it again wastes the action" : ""}` } : {}),
-    text: a.item ? plainText(a.item.system.description?.value, localize, { level: actor.level }) : a.raiseShield ? "Raise a Shield (1 action): you lift your shield, gaining its circumstance bonus to AC until the start of your next turn." : a.retch ? "Retch (1 action): you try to recover from being sickened." : a.escape ? "Escape (1 action, attack): you try to get free of being grabbed, immobilized or restrained." : "" }));
+    text: a.consumable ? `${a.name} (${a.cost} action${a.cost === 1 ? "" : "s"}): ${a.consumable.held ? "" : "draw it (Interact), then "}drink it or feed it to a creature within reach (Interact).` : a.item ? plainText(a.item.system.description?.value, localize, { level: actor.level }) : a.raiseShield ? "Raise a Shield (1 action): you lift your shield, gaining its circumstance bonus to AC until the start of your next turn." : a.retch ? "Retch (1 action): you try to recover from being sickened." : a.escape ? "Escape (1 action, attack): you try to get free of being grabbed, immobilized or restrained." : "" }));
 }
 /* ---------- spells ---------- */
 /* What it can cast now, from PF2e's own spellcasting sheet data (the list a sheet shows: prepared slots not yet expended, a spontaneous caster's known and
@@ -716,7 +737,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* flanking (0.44.0, F-10): the squares that flank a foe with an ally, how dangerous each is, and its own back; by its mind */
   const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
   const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
-    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightUp(x) ? { height: heightUp(x) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
+    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightUp(x) ? { height: heightUp(x) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightUp(o.token), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
@@ -1152,7 +1173,7 @@ export function beingFlags(actor) {
 /** Its allies the GM hasn't hidden, and itself, by label, for a spell aimed at a friend. */
 function alliesByLabel(combat, tok) {
   const labels = turns(combat).labels ?? {}, scene = sceneOf(combat), out = {};
-  for (const t of [tok, ...alliesOf(scene, tok).filter(a => !a.hidden)]) { const l = labels[t.id]; if (l) out[l] = { name: l, square: squareOf(t, scene), ...placeOf(t, scene), size: sizeOf(t), ...heightOf(t), flat: 0, ally: true, ...(t === tok ? { self: true } : {}), ...beingFlags(t.actor), ...(t.actor && isDeadNow(t.actor) ? { dead: true } : {}), ...((t.actor?.attributes?.immunities ?? []).length ? { immune: t.actor.attributes.immunities.map(x => x.type) } : {}) }; }   /* review 6: Heal is for the living, and raises no dead   /* undead (0.46.0): healing would hurt them */
+  for (const t of [tok, ...alliesOf(scene, tok).filter(a => !a.hidden)]) { const l = labels[t.id]; if (l) out[l] = { name: l, square: squareOf(t, scene), ...placeOf(t, scene), size: sizeOf(t), ...heightOf(t), flat: 0, ally: true, ...(t === tok ? { self: true } : {}), ...beingFlags(t.actor), ...(t.actor && isDeadNow(t.actor) ? { dead: true } : {}), ...(t.actor?.hitPoints?.max && t.actor.hitPoints.value >= t.actor.hitPoints.max ? { unhurt: true } : {}), ...(bmImmune(t.actor, tok.actor) ? { bmImmune: true } : {}), ...((t.actor?.attributes?.immunities ?? []).length ? { immune: t.actor.attributes.immunities.map(x => x.type) } : {}) }; }   /* review 6: Heal is for the living, and raises no dead   /* undead (0.46.0): healing would hurt them */
   return out;
 }
 /** For a Delay: for each creature the monster could name (what it perceived when asked, its allies and itself), whether its turn is still to come this
@@ -2491,12 +2512,12 @@ const joinNote = (combat, id, words) => [request(combat, id).note, words].filter
 const addNote = (combat, id, words) => save(combat, id, { note: joinNote(combat, id, words) });
 async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
-  const ab = abilityList(actor).find(a => a.id === step.item); if (!ab) throw new Error(`${tok.name} has no ${step.itemName} now.`);
+  const ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   for (let guard = 0; guard < 10; guard++) {
     const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
-    if (!["effects", "apply", "selfcheck"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
+    if (!["effects", "apply", "selfcheck", "medicine", "medheal", "immune", "drink"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
     const pending = openBox(tok.id);
     try {
       if (now === "roll") {
@@ -2513,6 +2534,53 @@ async function runAbility(combat, id, i, step, tok, target) {
           const got = (Array.isArray(res) ? res : []).find(x => x?.outcome in DEGREE); if (!got) return "ask";
           await record({ rolled: { message: got.message?.id ?? null, degree: DEGREE[got.outcome] } });
         }
+      } else if (now === "medicine") {
+        /* 0.65.0 (the Darkmoon Vale game, item 4): the healer's own Medicine, at the DC the step chose, never the selected token's */
+        const stat = actor.skills?.medicine; if (!stat) { await addNote(combat, id, `${tok.name} has no Medicine to roll: use Battle Medicine from ${pro("{their}", P(tok, combat))} sheet.`); await record({ started: true, rolled: { degree: null } }); return "gm"; }
+        if (target) aimAt(target); else stopAiming();
+        await record({ started: true });
+        const rolled = await watched(async () => { const c = waitFor(pending, "skill-check"); const roll = await stat.roll({ dc: { value: step.dc }, skipDialog: true, traits: ["healing", "manipulate"], extraRollOptions: ["action:treat-wounds", "action:battle-medicine"], label: `${step.itemName} on ${target?.name ?? "a friend"}` }); return { roll, message: await c }; });
+        const degree = rolled.roll?.degreeOfSuccess ?? rolled.message?.rolls?.[0]?.degreeOfSuccess ?? null;
+        await record({ rolled: { degree, dc: step.dc, total: rolled.roll?.total ?? null, message: rolled.message?.id ?? null } });
+        if (degree == null) await addNote(combat, id, `I couldn't read ${step.itemName}'s Medicine check: heal ${target?.name ?? "the target"} by its result, and put Battle Medicine Immunity on them.`);
+      } else if (now === "medheal") {
+        const res = medicineResult(get().rolled.degree, step.bonus ?? 0), on = target ?? tok; await record({ healStarted: true });
+        if (!res.heal && !res.hurt) { await record({ healed: true }); continue; }
+        const roll = await new (CONFIG.Dice.rolls.find(r => r.name === "DamageRoll") ?? Roll)(res.heal ? `(${res.heal})[healing]` : `(${res.hurt})[untyped]`).evaluate();
+        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${res.heal ? "healing" : "a critical failure's damage"} for ${esc(on.name)}` }));
+        const amount = Math.max(0, Math.floor(roll.total));
+        if (!applySetting()) { await addNote(combat, id, `${res.heal ? `Heal ${on.name} ${amount} HP` : `Deal ${amount} damage to ${on.name}`} from ${step.itemName}'s card.`); await record({ healed: "gm", amount, ...(res.hurt ? { hurt: true } : {}), card: card?.id ?? null }); continue; }
+        const was = hpNow(on), dying = !!on.actor?.hasCondition?.("dying");
+        await watched(() => on.actor.applyDamage({ damage: res.heal ? -amount : roll, token: on, item: ab.item }));
+        await record({ healed: true, amount, ...(res.hurt ? { hurt: true } : {}), hp: [was, hpNow(on)], card: card?.id ?? null });
+        if (dying && res.heal) await addNote(combat, id, `${on.name} was dying: check Dying and Wounded now that ${on.name} is back above 0 HP.`);
+      } else if (now === "immune") {
+        /* the immunity, whatever the roll (the feat: "The target is then immune to your Battle Medicine for 1 day"), with this healer as its origin */
+        const on = (target ?? tok).actor; await record({ immuneStarted: true });
+        const src = await fromUuid(BM_IMMUNE).catch(() => null);
+        if (src && on && !bmImmune(on, actor)) { const data = src.toObject(); data.system.context = { origin: { actor: actor.uuid, token: tok.document?.uuid ?? tok.uuid ?? null, item: ab.item?.uuid ?? null }, target: null, roll: null };
+          await watched(() => on.createEmbeddedDocuments("Item", [data])); }
+        else if (!src) await addNote(combat, id, `Put Battle Medicine Immunity on ${(target ?? tok).name}: I couldn't find PF2e's effect.`);
+        await record({ immune: true });
+      } else if (now === "drink") {
+        /* 0.65.0 (the Darkmoon Vale game, item 4: "It's using the healing potion, but it's not popping up the healing"): used up and rolled here, as
+           PF2e's own consume() does, but for the creature it is fed to */
+        const item = ab.item, on = target ?? tok; if (!item) throw new Error(`${tok.name} has no ${step.itemName} now.`);
+        await record({ started: true });
+        const { formula, type, kind } = item.system.damage;
+        const roll = await new (CONFIG.Dice.rolls.find(r => r.name === "DamageRoll") ?? Roll)(`(${formula})[${type},${kind}]`, item.getRollData?.() ?? {}).evaluate();
+        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(item.name)}: ${on === tok ? pro("{they} {drinks|drink} it", P(tok, combat)) : `fed to ${esc(on.name)}`}${step.draws ? " (drawn first)" : ""}`, flags: { pf2e: { origin: { uuid: item.uuid, type: "consumable", sourceId: item.sourceId ?? null } } } }));
+        const u = item.system.uses ?? {}, q = Number(item.quantity ?? item.system.quantity) || 1;
+        if (u.autoDestroy !== false && (u.value ?? 1) <= 1) { const left = Math.max(q - 1, 0); await watched(() => left <= 0 ? item.delete() : item.update({ "system.quantity": left, "system.uses.value": u.max ?? 1 })); }
+        else await watched(() => item.update({ "system.uses.value": Math.max((u.value ?? 1) - 1, 0) }));
+        await record({ rolled: { message: card?.id ?? null }, amount: Math.max(0, Math.floor(roll.total)) });
+        if (!applySetting()) await save(combat, id, { note: joinNote(combat, id, `Apply ${item.name}'s healing (${Math.max(0, Math.floor(roll.total))} HP) to ${on.name} from its card${selectFirst(on.name)}.`) });
+      } else if (now === "apply" && step.mode === "drink") {
+        const on = target ?? tok, amount = get().amount ?? 0; await record({ applying: true }); const was = hpNow(on), dying = !!on.actor?.hasCondition?.("dying");
+        await watched(() => on.actor.applyDamage({ damage: -amount, token: on, item: ab?.item ?? null }));
+        await record({ applied: true, hp: [was, hpNow(on)] });
+        if (on.id === tok.id && request(combat, id).seen) await saveTurns(combat, { [`requests.${id}.seen.me.hp`]: hpNow(tok) });
+        if (dying) await addNote(combat, id, `${on.name} was dying: check Dying and Wounded now that ${on.name} is back above 0 HP.`);
       } else if (now === "raise") {
         /* 0.48.0: PF2e's own Raise a Shield (its card and its effect); `actions.get("raise-a-shield")` is undefined in 8.7.0 (traps) */
         await record({ started: true });

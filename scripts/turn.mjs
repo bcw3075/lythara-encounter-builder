@@ -902,6 +902,28 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: A.damageAt ?? 0,
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
+/** 0.65.0 (the Darkmoon Vale game, item 4: Battle Medicine rolled with the wrong creature's Medicine, and no immunity): the Treat Wounds DC a healer
+    picks, from its Medicine modifier and rank (1 trained to 4 legendary; Player Core: DC 15, or 20 for +10 HP at expert, 30 for +30 at master, 40 for
+    +50 at legendary), the one with the most healing expected on a d20, the lower on a tie. Null when it isn't trained. */
+export const MEDICINE_DCS = [{ dc: 15, bonus: 0, rank: 1 }, { dc: 20, bonus: 10, rank: 2 }, { dc: 30, bonus: 30, rank: 3 }, { dc: 40, bonus: 50, rank: 4 }];
+export function medicineDc(mod, rank) {
+  if (!Number.isFinite(mod) || !(rank >= 1)) return null;
+  let best = null;
+  for (const row of MEDICINE_DCS.filter(r => r.rank <= rank)) {
+    let ev = 0;
+    for (let d = 1; d <= 20; d++) { const deg = degreeOf(mod + d, row.dc, d); ev += deg === 3 ? 18 + row.bonus : deg === 2 ? 9 + row.bonus : deg === 0 ? -4.5 : 0; }
+    if (!best || ev > best.ev + 1e-9) best = { dc: row.dc, bonus: row.bonus, ev: ev / 20 };
+  }
+  return best && { dc: best.dc, bonus: best.bonus };
+}
+/** A check's degree of success (0 critical failure to 3 critical success): by 10 over or under the DC, a natural 20 one better, a natural 1 one worse. */
+export function degreeOf(total, dc, die) {
+  let deg = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
+  if (die === 20) deg++; else if (die === 1) deg--;
+  return Math.max(0, Math.min(3, deg));
+}
+/** Treat Wounds' (and Battle Medicine's) result by degree: the healing formula, or the damage of a critical failure, or nothing. */
+export const medicineResult = (degree, bonus = 0) => degree === 3 ? { heal: `4d8${bonus ? `+${bonus}` : ""}` } : degree === 2 ? { heal: `2d8${bonus ? `+${bonus}` : ""}` } : degree === 0 ? { hurt: "1d8" } : {};
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
@@ -938,6 +960,23 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (holders.length && !t.holding) return no(`${step.target} isn't holding {them}: Escape from ${holders.join(" or ")}.`);
       if (walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9) */
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "escape", target: step.target, targetName: t.name ?? step.target, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
+    }
+    /* 0.65.0 (the Darkmoon Vale game, item 4): Battle Medicine and a healing potion or elixir, run end to end for the creature that uses them */
+    if (ab.medicine || ab.consumable) {
+      const name = t ? t.name ?? step.target : null, reach = (ab.medicine ?? ab.consumable).reach ?? 5;
+      if (!t || !t.ally) return no(`${ab.name} needs "target": {themself} or a friend within reach.`);
+      if (t.dead) return no(`${name} is dead: healing won't bring them back.`);
+      if (t.notLiving) return no(`${name} isn't living, so ${ab.name} can't heal them.`);
+      if (t.unhurt) return no(`${name} isn't hurt, so ${ab.name} would be wasted.`);
+      if (!t.self) { const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away: ${ab.name} needs them within reach (${reach} ft).`); if (walled(t)) return no(wallWords({ name })); }
+      if (ab.medicine) {
+        if (!ab.medicine.toolkit) return no(`{they} {isn't|aren't} holding or wearing a healer's toolkit, which Battle Medicine needs.`);
+        if (t.bmImmune) return no(`${t.self ? "{they} {is|are}" : `${name} is`} immune to {their} Battle Medicine for a day: it was used on ${t.self ? "{them}" : "them"} already.`);
+        if (!ab.medicine.dc) return no(`{they} {isn't|aren't} trained in Medicine, which Battle Medicine needs.`);
+        return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "medicine", target: step.target, targetName: name, dc: ab.medicine.dc, bonus: ab.medicine.bonus } };
+      }
+      if (t.undead && ab.consumable.vitality) return no(`${name} is undead: ${ab.name}'s vitality healing would hurt them.`);
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "drink", target: step.target, targetName: name, ...(ab.consumable.held ? {} : { draws: true }) } };
     }
     if (ab.raiseShield) {
       if (step.target) return no(`${ab.name} doesn't target a creature, so leave "target" out.`);
@@ -1094,6 +1133,8 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
   if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
+  if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
+  if (step.do === "ability" && step.mode === "drink") return { do: "ability", item: step.item, target: step.target, result: rec.applied ? `${rec.amount ?? 0} HP healed` : rec.rolled ? `healing rolled (${rec.amount ?? "?"}) for the GM to apply` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" && rec.selfChecked && !(rec.selfChecked.degree >= 2) ? (rec.selfChecked.degree == null ? "check left to the GM" : `its check ${rec.selfChecked.degree === 0 ? "critically failed: no stance, and not again for 1 minute" : "failed: no stance"}`) : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
@@ -1347,6 +1388,8 @@ function describeStepIt(s) {
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
     if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
+    if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it, heals by the result, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
+    if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing and applies it.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
       return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
@@ -1464,6 +1507,11 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
   if (mode === "self" || mode === "effect" || mode === "group") { if (!rec.started) return "post"; if (!rec.posted) return "ask";
     if (mode === "self" && selfCheck) { if (!rec.checkStarted) return "selfcheck"; if (!rec.selfChecked) return "ask"; if (rec.selfChecked.degree == null) return "gm"; if (rec.selfChecked.degree < 2) return "next"; }
     if (!rec.effectStarted) return "effect"; return rec.effected ? "next" : "ask"; }
+  /* 0.65.0: Battle Medicine rolls once, then heals (or hurts on a critical failure), then the target's immunity goes on, whatever the roll */
+  if (mode === "medicine") { if (!rec.started) return "medicine"; if (!rec.rolled) return "ask"; if (rec.rolled.degree == null) return "gm";
+    if (!rec.healStarted) return "medheal"; if (!rec.healed) return "ask"; if (!rec.immuneStarted) return "immune"; return rec.immune ? (rec.healed === "gm" ? "gm" : "next") : "ask"; }
+  /* 0.65.0: a potion or elixir is used up and its healing rolled once, then applied (or left to the GM when the module doesn't apply damage) */
+  if (mode === "drink") { if (!rec.started) return "drink"; if (!rec.rolled) return "ask"; if (!apply) return "gm"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask"; }
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
   if (mode === "retch" || mode === "escape") { if (!rec.started) return "roll"; return rec.rolled ? "next" : "ask"; }   /* 0.49.0: rolled once, never again after a reload */
   if (mode === "blast") {
