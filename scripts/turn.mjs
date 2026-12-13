@@ -160,7 +160,7 @@ export function whoCantSee(players = [], from = new Set(), party = false, gmHidd
     taking minutes), range (feet, or null for none or unlimited), touch, targets (how many creatures it targets; 0 for none or only itself), area
     ({ type, size } or null), attack (a spell attack roll), save ({ stat, basic } or null), damaging, traits, critText (its text lists what a critical
     success does) }]), allies ({ label: { name, square, size, elev, depth } }: its allies and itself, which a spell may target), saveRows (Toolbelt's Target
-    Helper is on, so a save can be rolled from its rows) and reach (its longest melee reach, for touch spells).
+    Helper is on, so a save can be rolled from its rows), cmSaves (0.64.0: the Conditions Manager takes a save spell's result) and reach (its longest melee reach, for touch spells).
     Hide, Sneak, Seek (2026-11-07): lightAt(square) ("bright" | "dim" | "dark" at a square), concealed (it has the concealed condition); Hide uses
     coverFrom too. A Sneak goes like a Stride at half Speed; a Seek must be the plan's last step (it is asked again after, with what it found).
     Interact and Delay (0.12.0): grabbed (it has the grabbed condition: a manipulate action needs a DC 5 flat check), fresh (nothing done this turn yet,
@@ -740,7 +740,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   const vSave = (vMode === "save" ? vPick?.save : vArea && mode === "area" ? vArea.save : null) ?? sp.save ?? null;   /* review 1: the variant's save (Lay on Hands' base item has none) */
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
     ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
-    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
+    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...(mode === "save" && ctx.cmSaves && !vPick?.overlay ? { cm: true } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
     ...(vMode === "save" ? { castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}), ...(vArea && mode === "area" ? { overlay: vArea.overlay, castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}),
@@ -779,7 +779,8 @@ export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, da
     if (!damaging) return "gm";
   } else {
     if (!rec.save) return "save";
-    if (!damaging || !basic) return "gm";
+    /* 0.64.0: a save spell handed to the Conditions Manager at its cast (its degree's damage and conditions are its job): nothing left for the GM */
+    if (!damaging || !basic) return rec.cast?.handed ? "next" : "gm";
     /* Lay on Hands at an undead foe (0.47.0): its effect (the AC penalty) goes on when the save fails, before the damage */
     if (effectOnFail && rec.save.degree != null && rec.save.degree <= 1 && putOn()) return putOn();
     if (SAVE_MULT[rec.save.degree] === 0) return "next";
@@ -1364,7 +1365,7 @@ function describeStepIt(s) {
       if (s.mode === "area") return `${head}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.`;
       return `${head}: ${what}. The area is placed; its card goes to chat for you to apply.`;
     }
-    if (s.mode === "save") return `${head} at ${s.targetName}: a ${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save${flat}${s.damaging && s.basic ? "" : ", then you apply its effects"}.`;
+    if (s.mode === "save") return `${head} at ${s.targetName}: a ${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save${flat}${s.damaging && s.basic ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     return `${head}${s.targetName ? `${s.area ? " aimed at" : " at"} ${s.targetName}` : ""}${flat}: its card goes to chat for you to apply${s.area ? ` (place its ${s.area.size}-foot ${s.area.type})` : ""}${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}.`;
   }
   if (s.do === "sustain") return `Sustains ${s.itemName}.`;

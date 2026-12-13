@@ -1136,7 +1136,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     abilities: abilityList(actor, req.began ?? null).map(({ item, ...a }) => a), last: lastAction({ ...(before ?? { done: req.done?.at(-1) ?? null }), strikes }),
     /* spells: what it can cast now, and for a spell at a friend its allies (not hidden by the GM) and itself, by their labels */
     sustaining: sustainingOf(combat, tok),   /* 0.46.0: the spells it is sustaining */
-    saveRows: targetHelperOn(), areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
+    saveRows: targetHelperOn(), cmSaves: cmDoes("spellSaves"), areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
     /* 0.55.0 (EB-9): line of effect from a footprint at a to one at b (squares, maybe fractional off the grid), by the same solid walls an area's is */
     effect: (() => { let walls = null; return (a, an, b, bn) => effectBetween(a, an, b, bn, walls ??= solidWalls(scene)); })(),
     ...(spells ? { spells: await spellBook(actor), reach: actor.getReach?.({ action: "interact" }) ?? 5 } : {}) };   /* touch: the creature's own reach, not a weapon's */
@@ -1826,7 +1826,8 @@ const boxes = cardBoxes(), openBox = boxes.open, closeBox = boxes.close, boxFor 
    isn't put on a second time. The other stages' cards are NOT stamped (0.59.0, EB-48, the comment corrected): the Swim and Climb checks, Stand and
    Drop Prone, Take Cover, Draw and Release (and their flat checks), the door line and the waking Perception roll. No harm today, as the Conditions
    Manager has no handler for them; opening a box round them would also make `boxes.last()` name the monster as the source of any damage card this
-   page posts meanwhile, so a new handler there means stamping those stages deliberately. */
+   page posts meanwhile, so a new handler there means stamping those stages deliberately. Since 0.64.0 a save spell's cast card may hand over
+   "spellSaves" (`runSpell`), and Mirror Image is asked through `api.mirrorImage` (`mirrorVia`), not by a stamp. */
 const CONDITIONS_MANAGER = "angel-conditions-manager";
 /** Angel's Conditions Manager's API when it is on, with the hand-overs (0.11.0): null otherwise. */
 function cmApi() { const m = game.modules.get(CONDITIONS_MANAGER); return m?.active && typeof m.api?.handOvers === "function" ? m.api : null; }
@@ -1837,6 +1838,17 @@ async function gripVia(tok, target, what) {
   const r = await cmApi()?.grip(tok, target, what).catch(e => { console.warn(`${ID} | grip`, e); return null; });
   if (r && ["grip", "regrip", "immune"].includes(r.state)) return;
   if (!target.actor.hasCondition(what)) await target.actor.increaseCondition(what);
+}
+/** Mirror Image through the Conditions Manager (0.64.0): the degree an attack now has at its target. An image hit is a failure, a critical hit on an
+    image a success against the creature, a miss that isn't a critical failure destroys an image and stays a miss. The same degree when the manager
+    doesn't take the job, the target has no images, or the call fails (then a note says so). The manager rolls the die, takes the image off and writes
+    the line on the attack's card. */
+async function mirrorVia(combat, id, target, degree, tok, message) {
+  if (degree == null || !cmDoes("mirrorImage")) return { degree };
+  try {
+    const r = await cmApi().mirrorImage({ target, degree, attacker: tok.actor, item: message?.flags?.pf2e?.origin?.uuid ?? null, card: message ?? null });
+    return r && [0, 1, 2, 3].includes(r.degree) ? { degree: r.degree, why: r.why } : { degree };
+  } catch (e) { console.warn(`${ID} | mirror image`, e); await addNote(combat, id, `I couldn't ask the Conditions Manager about ${target.name}'s Mirror Image (${e.message}): the attack went ahead as rolled.`); return { degree }; }
 }
 export function onPreCreateMessage(message) {
   const pending = boxFor(message.speaker?.token); if (!pending) return;
@@ -1921,7 +1933,8 @@ async function runStrike(combat, id, i, step, tok, target) {
            stack); read against the attack's own DC, and recorded in the same save as the attack (review findings 5 and 17) */
         const base = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? 0, raised = acRaised(combat, id, i, target), bonus = raised.bonus, check = message.rolls?.[0] ?? roll;
         const add = bonus ? acAdds(bonus, Math.max(circNow(target.actor), coverInDc(message.flags?.pf2e?.context?.options))) : 0, dc = add ? (message.flags?.pf2e?.context?.dc?.value ?? target.actor.armorClass?.value ?? 0) + add : null, degree = add && check ? degreeAgainst(check.total, check.dice?.[0]?.total, dc) : base;
-        await record({ attack: { message: message.id, degree, ...(degree !== base ? { was: base, against: dc } : {}), ...(left != null ? { ammoLeft: left } : {}) } });
+        const mirror = await mirrorVia(combat, id, target, degree, tok, message);   /* 0.64.0: an image may take the hit */
+        await record({ attack: { message: message.id, degree: mirror.degree, ...(degree !== base ? { was: base, against: dc } : {}), ...(mirror.why ? { mirror: { why: mirror.why, rolled: degree } } : {}), ...(left != null ? { ammoLeft: left } : {}) } });
         if (degree !== base) await addNote(combat, id, `${raised.by}: against AC ${dc} ${step.itemName}'s ${OUTCOMES[base] ?? "result"} becomes a ${OUTCOMES[degree] ?? "different result"}.`);
         if (base >= 2 && degree < 2) await sayToAll(target, missWords(target.name, raised.by));   /* every reduction says why (Rhea, 2026-11-11) */
         /* Interposing Earth's barrier outlives a miss: since 0.35.0 it stands on the map as a wall with its picture (Rhea, q-36) */
@@ -2503,9 +2516,10 @@ async function runAbility(combat, id, i, step, tok, target) {
            action cost, set for the roll and put back after */
         aimAt(target); await record({ started: true });
         const { message, roll } = await watched(async () => { const card = waitFor(pending, "attack-roll"), roll = await blastDo(actor, step, eb => eb.attack({ element: step.element, damageType: step.damageType, melee: step.melee, mapIncreases: step.variant ?? 0, event: clickWith("showCheckDialogs") })); return { message: await card, roll }; });
-        const degree = roll?.degreeOfSuccess ?? message?.rolls?.[0]?.degreeOfSuccess ?? null;
-        if (degree == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }
-        await record({ attack: { message: message?.id ?? null, degree } });
+        const rolled = roll?.degreeOfSuccess ?? message?.rolls?.[0]?.degreeOfSuccess ?? null;
+        if (rolled == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }
+        const mirror = await mirrorVia(combat, id, target, rolled, tok, message);   /* 0.64.0: an image may take the hit */
+        await record({ attack: { message: message?.id ?? null, degree: mirror.degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } });
       } else if (now === "damage" && step.mode === "blast") {
         const deg = get().attack.degree;
         let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !!step.melee, strike: false, damageTypes: [step.damageType], kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
@@ -3125,8 +3139,11 @@ async function awaitSave(combat, id, i, step, tok, target) {
   if (degree == null) { if (!get().waiting) await save(combat, id, { log: { [i]: { waiting: [target.id] } } }); return "wait"; }
   /* Moment F after the result (0.38.0): the reactions to it, before the damage; one may change the degree */
   let stopAfter = false;
+  const rolled = degree;
   { const fa = await saveAfter(combat, id, i, step, tok, { [target.id]: degree }); if (typeof fa === "string") return fa; degree = fa.saves[target.id] ?? degree; stopAfter = fa.stop; }
-  const gm = !step.damaging || !step.basic ? `Apply ${step.itemName} for ${step.target}'s ${CHECK_OUTCOMES[degree]} ${SAVE_WORD(step.save)} save from its card.`
+  /* 0.64.0 (review 1, 2): handed to the Conditions Manager, the result is its job (it reads the row's degree); a reaction that changed the degree is the GM's */
+  const gm = get().cast?.handed ? (degree !== rolled ? `A reaction made ${step.target}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` : `The Conditions Manager applies ${step.target}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.`)
+    : !step.damaging || !step.basic ? `Apply ${step.itemName} for ${step.target}'s ${CHECK_OUTCOMES[degree]} ${SAVE_WORD(step.save)} save from its card.`
     : step.critText ? `Anything ${step.itemName}'s text gives for ${step.target}'s ${CHECK_OUTCOMES[degree]} beyond its damage is yours to apply from its card.` : null;
   /* the result, a Roll it for them it made unnecessary, and the GM's note in one save */
   await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}) });
@@ -3161,13 +3178,15 @@ async function runSpell(combat, id, i, step, tok, target) {
     try {
       if (now === "cast") {
         if (target) aimAt(target); else stopAiming();   /* Toolbelt puts a row on the card for each of the runner's targets */
+        /* 0.64.0: a single-target save spell's result is the Conditions Manager's when it takes the job now (its degree's damage and conditions) */
+        const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes("spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) pending.handOver = "spellSaves";
         await record({ castStarted: true });
         /* 0.47.0 (P-2): Heal or Harm at a foe is cast as its own variant ("vs. Undead", "vs. Living"), so its card shows that version and its save */
         const cast = step.castOverlay && step.overlay ? spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? spell : spell;
         const message = await watched(async () => { const card = waitFor(pending, "spell-cast"); await entry.cast(cast, { rank: step.rank, consume: !step.sustain }); return card; });   /* a Sustain spends no slot (0.46.0) */
         if (cast !== spell) await variantRows(message, step.overlay);
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
-        await save(combat, id, { log: { [i]: { cast: { message: message.id } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, cardWords(step)) } : {}) });
+        await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, cardWords(step)) } : {}) });
         await noteSustain(combat, tok, step, spell).catch(e => console.warn(`${ID} | sustain`, e));
       } else if (now === "flat") {
         await record({ flatStarted: true });
@@ -3186,14 +3205,15 @@ async function runSpell(combat, id, i, step, tok, target) {
       } else if (now === "attack") {
         aimAt(target); await record({ started: true });
         const { message, roll } = await watched(async () => { const card = waitForAny(pending, ["spell-attack-roll", "attack-roll"]), roll = await spell.rollAttack(clickWith("showCheckDialogs"), (step.variant ?? 0) + 1); return { message: await card, roll }; });
-        const degree = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? null;
-        if (degree == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }   /* never a silent critical miss */
+        const rolled = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? null;
+        if (rolled == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }   /* never a silent critical miss */
+        const mirror = await mirrorVia(combat, id, target, rolled, tok, message), degree = mirror.degree;   /* 0.64.0: an image may take the hit */
         const gm = degree >= 2 && !step.damaging ? `Apply ${step.itemName}'s ${OUTCOMES[degree]} at ${step.target} from its card.`
           : degree >= 2 && step.critText ? `${step.itemName} ${degree === 3 ? "critically hit" : "hit"} ${step.target}${degree === 3 && applySetting() ? ": its damage is doubled" : ""}; anything else its ${degree === 3 ? "critical success" : "success"} gives is yours to apply from its card.` : null;
         /* PF2e rolls a spell attack's damage as a hit: with automatic damage off, the GM doubles it */
         const double = degree === 3 && step.damaging && !applySetting() ? `It was a critical hit: use Double on ${step.itemName}'s damage card.` : null;
         const words = [gm, double].filter(Boolean).join(" ");
-        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) });
+        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) });
       } else if (now === "damage") {
         /* a spell attack's hit (0.27.0): Shield Block against its physical damage, asked before the damage as for a Strike */
         if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }

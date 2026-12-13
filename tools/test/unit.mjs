@@ -735,6 +735,7 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("a cantrip any number of times", checkPlan({ steps: [sp("shield"), sp("shield"), sp("shield")] }, sctx).ok);
   q = checkPlan({ steps: [sp("fear", "E1")] }, sctx);
   check("a non-basic save spell", q.ok && q.steps[0].mode === "save" && !q.steps[0].basic && !q.steps[0].damaging);
+  check("0.64.0: a save spell is marked for the Conditions Manager only when it takes the job", !q.steps[0].cm && (r => r.ok && r.steps[0].cm === true)(checkPlan({ steps: [sp("fear", "E1")] }, { ...sctx, cmSaves: true })));
   q = checkPlan({ steps: [sp("breathe-fire")] }, sctx);
   check("an area spell is the GM's for now", q.ok && q.steps[0].mode === "card" && q.steps[0].area?.type === "cone" && !q.steps[0].target, JSON.stringify(q));
   q = checkPlan({ steps: [sp("breathe-fire", "E1")] }, sctx);
@@ -775,12 +776,16 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   const S = { mode: "save", damaging: true, basic: true, apply: true };
   check("save spell stages", nextSpell({ castStarted: true, cast: {} }, S) === "save" && nextSpell({ castStarted: true, cast: {}, save: { degree: 3 } }, S) === "next" && nextSpell({ castStarted: true, cast: {}, save: { degree: 1 } }, S) === "damage"
     && nextSpell({ castStarted: true, cast: {}, save: { degree: 0 }, damageStarted: true, damage: {} }, S) === "apply" && nextSpell({ castStarted: true, cast: {}, save: { degree: 2 } }, { ...S, basic: false }) === "gm" && nextSpell({ castStarted: true, cast: {}, save: { degree: 2 } }, { ...S, damaging: false }) === "gm");
+  check("0.64.0: a save spell handed to the Conditions Manager goes on, not to the GM", nextSpell({ castStarted: true, cast: { handed: true }, save: { degree: 1 } }, { ...S, basic: false }) === "next"
+    && nextSpell({ castStarted: true, cast: { handed: true }, save: { degree: 1 } }, { ...S, damaging: false, basic: false }) === "next" && nextSpell({ castStarted: true, cast: { handed: true } }, { ...S, basic: false }) === "save"
+    && nextSpell({ castStarted: true, cast: { handed: true }, save: { degree: 1 } }, S) === "damage" && nextSpell({ castStarted: true, cast: { handed: true }, noRows: true }, { ...S, basic: false }) === "gm");
   check("a card spell is the GM's once cast", nextSpell({ castStarted: true, cast: {} }, { mode: "card" }) === "gm" && nextSpell({}, { mode: "card" }) === "cast");
   check("damage multipliers", SAVE_MULT.join() === "2,1,0.5,0" && spellMultiplier({ mode: "attack" }, { attack: { degree: 3 } }) === 2 && spellMultiplier({ mode: "attack" }, { attack: { degree: 2 } }) === 1
     && spellMultiplier({ mode: "save" }, { save: { degree: 0 } }) === 2 && spellMultiplier({ mode: "save" }, { save: { degree: 2 } }) === 0.5);
   check("spell words", /^Casts Ignition \(rank 1\) at Test Hero: a spell attack, attack 2\.$/.test(describeStep({ do: "spell", itemName: "Ignition", rank: 1, actions: 2, mode: "attack", targetName: "Test Hero", variant: 1 }))
     && /a basic Reflex save\.$/.test(describeStep({ do: "spell", itemName: "Thunderstrike", rank: 1, actions: 2, mode: "save", targetName: "E1", save: "reflex", basic: true, damaging: true }))
     && /a Will save, then you apply its effects\.$/.test(describeStep({ do: "spell", itemName: "Fear", rank: 1, actions: 2, mode: "save", targetName: "E1", save: "will", basic: false, damaging: false }))
+    && /a Will save, then the Conditions Manager applies its result\.$/.test(describeStep({ do: "spell", itemName: "Fear", rank: 1, actions: 2, mode: "save", targetName: "E1", save: "will", basic: false, damaging: false, cm: true }))
     && /^Casts Heal \(rank 1, 1 action\) at M2: its card goes to chat/.test(describeStep({ do: "spell", itemName: "Heal", rank: 1, actions: 1, mode: "card", targetName: "M2" })));
   check("done spell", doneStep({ do: "spell", item: "ignition", rank: 1, target: "E1", mode: "attack" }, { cast: {}, attack: { degree: 3 } }).result === "critical hit" && doneStep({ do: "spell", item: "fear", rank: 1, target: "E1", mode: "save" }, { cast: {}, save: { degree: 1 } }).result === "target's save: failure"
     && doneStep({ do: "spell", item: "heal", rank: 1, mode: "card" }, { cast: {} }).result === "card posted for the GM to apply" && doneStep({ do: "spell", item: "x", mode: "attack" }, {}).result === "unknown" && doneStep({ do: "spell", item: "x", mode: "save" }, { cast: {} }).result === "waiting for the save");
