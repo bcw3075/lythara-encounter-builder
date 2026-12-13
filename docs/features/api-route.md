@@ -1,7 +1,7 @@
 ---
 feature: api-route
 files: [scripts/route.mjs]
-functions: [fight.mjs:routeOfMeta, fight.mjs:thinkerOf, fight.mjs:fightRoute, fight.mjs:setRoute, fight.mjs:offRoute, fight.mjs:modelOf, fight.mjs:setModelPick, fight.mjs:apiWanted, fight.mjs:setApiNote, fight.mjs:apiNoteNow, fight.mjs:apiWakeNow, fight.mjs:wakeAngel, fight.mjs:handOff, fight.mjs:apiStopped, fight.mjs:apiAlive, fight.mjs:apiSpend, fight.mjs:fixRoute]
+functions: [fight.mjs:routeOfMeta, fight.mjs:thinkerOf, fight.mjs:fightRoute, fight.mjs:setRoute, fight.mjs:offRoute, fight.mjs:modelOf, fight.mjs:setModelPick, fight.mjs:apiWanted, fight.mjs:setApiNote, fight.mjs:apiNoteNow, fight.mjs:apiWakeNow, fight.mjs:wakeAngel, fight.mjs:handOff, fight.mjs:apiStopped, fight.mjs:apiAlive, fight.mjs:apiSpend, fight.mjs:fixRoute, fight.mjs:noteBeat, fight.mjs:hookReconnect, fight.mjs:readBeat, fight.mjs:apiLight, fight.mjs:apiLinkState, fight.mjs:apiLightLeft, brain.mjs:lightOf, brain.mjs:slowOf]
 dependsOn: [brain, turn-loop, card-ui, minds, history, bands]
 since: 0.31.0
 ---

@@ -1,7 +1,7 @@
 ---
 feature: abilities
 files: []
-functions: [fight.mjs:raiseEffects, fight.mjs:staleRaises, fight.mjs:shieldUp, fight.mjs:inStance, fight.mjs:stanceBlocked, turn.mjs:selfCheckDc, fight.mjs:putEffect, fight.mjs:abilityList, fight.mjs:abilitiesOf, fight.mjs:runAbility, turn.mjs:abilityCost, turn.mjs:checkAbility, turn.mjs:lastAction, turn.mjs:nextAbility, turn.mjs:followUpOutcome, fight.mjs:effectsOfAbility, fight.mjs:hasEffect, fight.mjs:blastDo, turn.mjs:checkBlast, fight.mjs:rechargeOf, fight.mjs:startRecharge, turn.mjs:rechargeDice, turn.mjs:checkAreaAbility, fight.mjs:cmApi, fight.mjs:cmDoes, fight.mjs:gripVia]
+functions: [fight.mjs:raiseEffects, fight.mjs:staleRaises, fight.mjs:shieldUp, fight.mjs:inStance, fight.mjs:stanceBlocked, turn.mjs:selfCheckDc, fight.mjs:putEffect, fight.mjs:abilityList, fight.mjs:abilitiesOf, fight.mjs:runAbility, turn.mjs:abilityCost, turn.mjs:checkAbility, turn.mjs:lastAction, turn.mjs:nextAbility, turn.mjs:followUpOutcome, fight.mjs:effectsOfAbility, fight.mjs:hasEffect, fight.mjs:blastDo, turn.mjs:checkBlast, fight.mjs:rechargeOf, fight.mjs:startRecharge, turn.mjs:rechargeDice, turn.mjs:checkAreaAbility, fight.mjs:cmApi, fight.mjs:cmDoes, fight.mjs:gripVia, fight.mjs:hasToolkit, fight.mjs:bmImmune, turn.mjs:degreeOf, turn.mjs:medicineResult, turn.mjs:medicineDc]
 dependsOn: [strike-damage, turn-loop]
 since: 0.10.0
 ---

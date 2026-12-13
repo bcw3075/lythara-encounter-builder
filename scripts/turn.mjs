@@ -978,6 +978,11 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (t.undead && ab.consumable.vitality) return no(`${name} is undead: ${ab.name}'s vitality healing would hurt them.`);
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "drink", target: step.target, targetName: name, ...(ab.consumable.held ? {} : { draws: true }) } };
     }
+    /* 0.65.0: an ability that heals only the one using it (No Retreat) heals for real; any requirement in its text is the thinker's to meet */
+    if (ab.selfHeal) {
+      if (step.target && !t?.self) return no(`${ab.name} heals only {them}, so leave "target" out.`);
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "selfheal", formula: ab.selfHeal.formula } };
+    }
     if (ab.raiseShield) {
       if (step.target) return no(`${ab.name} doesn't target a creature, so leave "target" out.`);
       if (ab.raiseShield.raised || channeled?.has?.("raise-a-shield")) return no(`{their} shield is raised already, so raising it again would waste the action.`);
@@ -1134,6 +1139,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
+  if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "drink") return { do: "ability", item: step.item, target: step.target, result: rec.applied ? `${rec.amount ?? 0} HP healed` : rec.rolled ? `healing rolled (${rec.amount ?? "?"}) for the GM to apply` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" && rec.selfChecked && !(rec.selfChecked.degree >= 2) ? (rec.selfChecked.degree == null ? "check left to the GM" : `its check ${rec.selfChecked.degree === 0 ? "critically failed: no stance, and not again for 1 minute" : "failed: no stance"}`) : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
@@ -1389,6 +1395,7 @@ function describeStepIt(s) {
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
     if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
     if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it, heals by the result, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
+    if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls and applies it.`;   /* 0.65.0 */
     if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing and applies it.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
@@ -1511,6 +1518,7 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
   if (mode === "medicine") { if (!rec.started) return "medicine"; if (!rec.rolled) return "ask"; if (rec.rolled.degree == null) return "gm";
     if (!rec.healStarted) return "medheal"; if (!rec.healed) return "ask"; if (!rec.immuneStarted) return "immune"; return rec.immune ? (rec.healed === "gm" ? "gm" : "next") : "ask"; }
   /* 0.65.0: a potion or elixir is used up and its healing rolled once, then applied (or left to the GM when the module doesn't apply damage) */
+  if (mode === "selfheal") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.healStarted) return "selfheal"; return rec.healed ? (rec.healed === "gm" ? "gm" : "next") : "ask"; }   /* 0.65.0 */
   if (mode === "drink") { if (!rec.started) return "drink"; if (!rec.rolled) return "ask"; if (!apply) return "gm"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask"; }
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
   if (mode === "retch" || mode === "escape") { if (!rec.started) return "roll"; return rec.rolled ? "next" : "ask"; }   /* 0.49.0: rolled once, never again after a reload */

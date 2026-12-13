@@ -314,6 +314,14 @@ function abilityList(actor, began = null) {
   }
   return list;
 }
+/** An ability's own healing of itself (0.65.0): the formula of its one healing @Damage link when its text says it regains Hit Points and holds no
+    other roll, check, save or effect link; else null. */
+export function selfHealOf(raw) {
+  const t = String(raw ?? ""), dmg = [...t.matchAll(/@Damage\[((?:[^\[\]]|\[[^\]]*\])*)\]/g)];
+  if (dmg.length !== 1 || /@Check\[|@Template\[|@UUID\[Compendium\.pf2e\.[\w-]*effects/.test(t) || !/\bregains?\b/i.test(t.replace(/<[^>]+>/g, " ")) || /\b(?:target|an? ally|allies|another)\b/i.test(t.replace(/<[^>]+>/g, " "))) return null;
+  const inner = dmg[0][1].split("|")[0], m = /^\(?(.+?)\)?\[(?:[\w-]+,)?healing\]$/.exec(inner.trim());
+  return m ? { formula: m[1] } : null;
+}
 /* 0.65.0: Battle Medicine's needs and leftovers. The immunity is PF2e's own effect, made with this healer as its origin; one with no origin counts
    against every healer (made by hand from the feat's link). */
 const BM_IMMUNE = "Compendium.pf2e.feat-effects.Item.2XEYQNZTCGpdkyR6";
@@ -347,6 +355,9 @@ function effectsOfAbility(actor, item, slug) {
   if (self?.uuid) return { selfEffect: self.uuid, selfEffectName: self.name ?? null, selfOn: hasEffect(actor, self.uuid) };
   /* 0.48.0 (breath weapons and impulses were single-target cards): an action whose text gives one area and one save is aimed and placed like an area spell */
   { const ar = abilityArea(item.system.description?.value); if (ar) return { areaAb: ar }; }
+  /* 0.65.0 (the Darkmoon Vale game: a kobold's No Retreat, "regains 2d6 Hit Points", was a card the GM applied, once to the wrong creature): an action
+     whose only roll is one healing @Damage it "regains" itself, with no check or save, heals itself for real */
+  { const sh = selfHealOf(item.system.description?.value); if (sh && !(item.system.traits?.value ?? []).includes("attack")) return { selfHeal: sh }; }
   const text = String(item.system.description?.value ?? ""), links = [...text.matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.\w+)\]\{(Effect:[^}]*)\}/g)];
   /* 0.47.0 (P-1, Channeled Protection: "You and all adjacent allies gain..."): one effect for itself and its friends nearby; adjacent is within 5 feet */
   const group = String(text).replace(/<[^>]+>/g, " ").match(/\byou and (?:all |your )?(adjacent )?allies(?: within (\d+) feet)?\b/i);
@@ -408,6 +419,7 @@ function abilitiesOf(actor, began = null) {
   return abilityList(actor, began).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: `can't be used again until round ${a.rechargeRound}` } : {}),
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
+    ...(a.selfHeal ? { heals: `itself only: it regains ${a.selfHeal.formula} HP (no "target"); the module rolls and applies it. Any requirement in its text is yours to meet` } : {}),
     ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfCheck ? ` if its ${a.selfCheck[0].toUpperCase()}${a.selfCheck.slice(1)} check succeeds (the module rolls it)` : ""}${a.selfBlocked ? ": its check critically failed, so it can't be used again for 1 minute" : ""}${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
     ...(a.groupEffect ? { effect: `puts ${a.groupEffectName} on whoever uses it and every friend within ${a.groupRange} feet${a.groupRange === 5 ? " (adjacent)" : ""}; any requirement in its text is the thinker's to meet` } : {}),
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
@@ -1554,6 +1566,15 @@ async function nudge(combat, requestId, reason) {
 async function reject(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };   /* her Play it myself stands (0.33.1, review) */
   const tries = (request(combat, requestId).tries ?? 0) + 1, last = tries >= MAX_TRIES, at = `requests.${requestId}`;
+  /* 0.65.0 (the Darkmoon Vale game, item 5: a beetle's two plans were refused for squares it couldn't stand on, and the GM took the turn): the first
+     time a turn's plans are both refused, Angel is asked again by itself (as the card's Ask Angel again would), told why; only a second pair of
+     refusals goes to the GM */
+  const r0 = request(combat, requestId);
+  if (last && !(r0.askedAgain ?? 0)) {
+    const stale = Object.fromEntries(Object.entries(turns(combat).events ?? {}).filter(([, e]) => e.requestId === requestId && !["stall", "choice"].includes(e.kind)).map(([k]) => [`events.${k}`, gone()]));
+    await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: 0, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.askedAgain`]: 1, [`${at}.autoAgain`]: true, [`${at}.stall`]: null, [`${at}.refused.${tries}`]: { reason, plan: cleanPlan(r0.plan).plan ?? null, at: Date.now(), by: r0.by ?? null }, ...stale, ...eventChange("retry", requestId, 0) });
+    return { state: "requested", reason, triesLeft: MAX_TRIES };
+  }
   await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: tries, [`${at}.steps`]: null, [`${at}.verdict`]: last ? `Couldn't do: ${reason}` : reason, [`${at}.refused.${(request(combat, requestId).askedAgain ?? 0) * MAX_TRIES + tries}`]: { reason, plan: cleanPlan(request(combat, requestId).plan).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...(last ? {} : eventChange("retry", requestId, tries)) });   /* an earlier plan's steps go: they'd read as this one's */
   return { state: "requested", reason, triesLeft: Math.max(0, MAX_TRIES - tries) };
 }
@@ -2518,7 +2539,7 @@ async function runAbility(combat, id, i, step, tok, target) {
     const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
-    if (!["effects", "apply", "selfcheck", "medicine", "medheal", "immune", "drink"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
+    if (!["effects", "apply", "selfcheck", "medicine", "medheal", "immune", "drink", "selfheal"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
     const pending = openBox(tok.id);
     try {
       if (now === "roll") {
@@ -2563,6 +2584,16 @@ async function runAbility(combat, id, i, step, tok, target) {
           await watched(() => on.createEmbeddedDocuments("Item", [data])); }
         else if (!src) await addNote(combat, id, `Put Battle Medicine Immunity on ${(target ?? tok).name}: I couldn't find PF2e's effect.`);
         await record({ immune: true });
+      } else if (now === "selfheal") {
+        /* 0.65.0: the ability's own healing, rolled and applied to itself (No Retreat's 2d6 went to another creature when applied from the card) */
+        await record({ healStarted: true });
+        const roll = await new (CONFIG.Dice.rolls.find(r => r.name === "DamageRoll") ?? Roll)(`(${step.formula})[healing]`, actor.getRollData?.() ?? {}).evaluate();
+        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${esc(pro("{they} {regains|regain} Hit Points", P(tok, combat)))}` }));
+        const amount = Math.max(0, Math.floor(roll.total));
+        if (!applySetting()) { await addNote(combat, id, `Heal ${tok.name} ${amount} HP from ${step.itemName}'s roll.`); await record({ healed: "gm", amount, card: card?.id ?? null }); continue; }
+        const was = hpNow(tok); await watched(() => actor.applyDamage({ damage: -amount, token: tok, item: ab.item ?? null }));
+        await record({ healed: true, amount, hp: [was, hpNow(tok)], card: card?.id ?? null });
+        if (request(combat, id).seen) await saveTurns(combat, { [`requests.${id}.seen.me.hp`]: hpNow(tok) });
       } else if (now === "drink") {
         /* 0.65.0 (the Darkmoon Vale game, item 4: "It's using the healing potion, but it's not popping up the healing"): used up and rolled here, as
            PF2e's own consume() does, but for the creature it is fed to */
