@@ -5609,9 +5609,16 @@ const sourceOf = i => i?._stats?.compendiumSource ?? i?.flags?.core?.sourceId ??
 export const spellShieldOf = actor => { const id = actor?.attributes?.shield?.itemId, it = id ? actor.items?.get?.(id) : null; return it?.type === "effect" ? it : null; };
 const shieldLocked = (actor, spell) => (spell?.slug ?? "") === "shield" && (actor?.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE);
 /** After a Shield spell's block: the spell ends and Shield Immunity goes on (10 minutes). */
+const shieldEnding = new Set();
 async function endSpellShield(actor, effect) {
-  if (!effect || !SHIELD_SPELLS.includes(sourceOf(effect))) return;
-  await effect.delete().catch(e => console.warn(`${ID} | shield end`, e));
+  if (!effect || !SHIELD_SPELLS.includes(sourceOf(effect)) || shieldEnding.has(effect.uuid)) return;
+  shieldEnding.add(effect.uuid); if (shieldEnding.size > 50) shieldEnding.clear();
+  const ended = await effect.delete().then(() => true).catch(e => { console.warn(`${ID} | shield end`, e); return false; });
+  if (!ended) return;   /* another page ended it first, and adds the immunity */
+  /* the live test: Angel's Conditions Manager (its after-effects setting) adds Shield Immunity itself when the spell's effect ends, so two landed; with
+     it on, the module waits and adds the immunity only if none came */
+  const cm = game.modules.get("angel-conditions-manager"), cmAfter = !!cm?.active && (() => { try { return game.settings.get("angel-conditions-manager", "afterEffects") !== false; } catch { return false; } })();
+  if (cmAfter) await new Promise(r => setTimeout(r, 2500));
   const src = await fromUuid(SHIELD_IMMUNE).catch(() => null); if (src && !(actor.itemTypes?.effect ?? []).some(e => sourceOf(e) === SHIELD_IMMUNE)) await actor.createEmbeddedDocuments("Item", [src.toObject()]).catch(e => console.warn(`${ID} | shield immunity`, e));
 }
 const PHYSICAL = ["bludgeoning", "piercing", "slashing"], blocked = new Set();   /* review 2: spent at once, before the flag's write lands, so two blows back to back block once */
@@ -6064,7 +6071,8 @@ export function monsterReactionsLeft(combat) {
   const out = [], seen = new Set();
   for (const c of combat?.combatants ?? []) { const a = c.token?.actor; if (!a?.isOfType?.("npc") || c.defeated) continue;
     const fs = fallingOf(a)?.name;   /* 0.52.0: offered when it falls */
-    for (const x of reactionsFor(a)) { if (MONSTER_REACTIONS.includes(x.slug) || x.name === fs) continue; const k = `${a.name}.${x.name}`; if (seen.has(k)) continue; seen.add(k); out.push({ name: a.name, reaction: x.name, trigger: x.trigger ?? null }); } }
+    const selfBlocks = !!c.token?.getFlag?.(ID, "run");   /* 0.65.0 (the live test): a monster Angel runs Shield Blocks by itself, Auto or not */
+    for (const x of reactionsFor(a)) { if (MONSTER_REACTIONS.includes(x.slug) || x.name === fs || (selfBlocks && x.slug === "shield-block")) continue; const k = `${a.name}.${x.name}`; if (seen.has(k)) continue; seen.add(k); out.push({ name: a.name, reaction: x.name, trigger: x.trigger ?? null }); } }
   return out;
 }
 
