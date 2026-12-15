@@ -718,7 +718,8 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
       const healsFoes = (r.known ?? []).filter(l => !ctx.targets?.[l]?.dead && (vital.mends === "any" || kindOf(ctx.targets?.[l]) === vital.mends));
       if (healsFoes.length && !step.deliberate) return no(`${sp.name} with 3 actions would also heal ${listWords(healsFoes)}, ${healsFoes.length === 1 ? "a foe" : "foes"} (it heals every ${vital.mends === "any" ? "" : `${vital.mends} `}creature in it). Cast it another way, move first, or add "deliberate": true if {they} {means|mean} to.`); }
     else if (r.allies.length && !step.deliberate && !forFriends) return no(`${sp.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
-    area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
+    /* 0.66.0 (u-189, F6): a friends-only buff catches its friends, so its reply names them, not the foes standing in it */
+    area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: forFriends && !vArea ? r.allies.filter(l => l !== r.self) : r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
   } else if (t && sp.area && sp.range != null) { const d = distanceTo(t, null); if (d > sp.range) return no(`${t.name ?? tLabel} is ${d} ft away, beyond ${sp.name}'s range (${sp.range} ft).`); }
   /* run for real only at one creature it perceives, and never a spell whose range, targets or damage change with its actions (Heal, Harm: PF2e's
      variants, whose base item reads as a basic save at touch), nor at an ally: those are the GM's from the card */

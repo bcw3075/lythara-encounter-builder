@@ -2775,6 +2775,9 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("bf-2 Shield, no target: buff on itself", checkPlan({ steps: [{ do: "spell", item: "shield" }] }, cb).steps?.[0].mode === "buff");
   q = checkPlan({ steps: [{ do: "spell", item: "bless" }] }, cb);
   check("bf-3 Bless: an area buff that isn't refused for catching friends, and leaves no lasting area", q.ok && q.steps[0].mode === "buff" && q.steps[0].area?.aim && !q.steps[0].lasting && /goes on it and every friend in it/.test(describeStep(q.steps[0])), JSON.stringify(q));
+  { const cf = { ...cb, areaOf: (sp) => ({ ok: true, aim: { type: "emanation", size: sp.area.size }, allies: ["M2", "M1"], known: ["E1"], ids: ["t2", "t1", "e1"], self: "M1" }) };
+    const qf = checkPlan({ steps: [{ do: "spell", item: "bless" }] }, cf);
+    check("t66-12 (u-189 F6) a friends-only buff's catches name its friends, not the foes in it", qf.ok && JSON.stringify(qf.steps[0].area.catches) === '["M2"]', JSON.stringify(qf.steps?.[0]?.area)); }
   check("bf-4 stages: a buff is cast, then its effect, then done; an area buff the same, with no area placed", nextSpell({ castStarted: true, cast: {} }, { mode: "buff" }) === "effect" && nextSpell({ castStarted: true, cast: {}, effectStarted: true }, { mode: "buff" }) === "ask" && nextSpell({ castStarted: true, cast: {}, effectStarted: true, effected: true }, { mode: "buff" }) === "next"
     && nextArea({ castStarted: true, cast: {} }, { mode: "buff" }) === "effect" && nextArea({ castStarted: true, cast: {}, effectStarted: true, effected: true }, { mode: "buff" }) === "next"
     && doneStep({ do: "spell", item: "haste", mode: "buff", effectName: "Spell Effect: Haste" }, { cast: {}, effected: true, effectOn: ["M2"] }).result === "Spell Effect: Haste is on M2");
