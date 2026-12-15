@@ -639,22 +639,42 @@ function vitalWords(s) {
   return `${out.join("; ")}. The module casts it, rolls the healing or the damage at the rank (see its text for how much), and applies it, so the turn goes on. Every cast spends a slot that could heal later: weigh it (see "Healing or harming" in the instructions).`;
 }
 /** The best aims for an area from where `tok` stands (0.66.0): area.mjs's candidates, each placed as Foundry would (`coverage`), counted by the foes it
-    perceives (labels) and the friends it would catch. [{ at | toward, catches: [labels] }], or null. */
+    perceives (labels) and the friends it would catch. [{ at | toward, catches: [labels] }], or null.
+    0.66.1 (EB-63): a foe it sees is Down (dying, or at 0 HP) never counts toward an aim; it is still named in "catches", marked "(down)", so the thinker
+    sees the cost. One it doesn't see well enough to tell counts as standing: it doesn't know. A dead one is left out.
+    0.66.1 (EB-64): a foe known only from an ally's Point Out is tested where the monster believes it stands, never where its token really is.
+    0.66.1 (EB-60): areas of the same shape, size and reach share one answer within a packet (`fixed.aims`). */
 function aimsFor(combat, tok, area, { range = null, touch = false } = {}, labels, others, fixed = {}) {
   if (!placeable(area)) return null;
   const scene = sceneOf(combat), me = { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 };
-  const foes = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
-  if (!foes.length) return null;
-  const friends = new Set([tok.id, ...alliesOf(scene, tok).map(t => t.id)]), foeLabel = new Map(foes.map(f => [f.id, labels[f.id]]));
-  const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, walls = fixed.walls ?? solidWalls(scene), tried = [];
+  const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, key = `${area.type}:${area.size}:${reach}`;
+  fixed.aims ??= new Map(); if (fixed.aims.has(key)) return fixed.aims.get(key)?.map(x => ({ ...x })) ?? null;
+  const target = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token) && !(o.looks && isDeadNow(o.token.actor)));
+  const fallen = new Set(target.filter(o => o.looks && !o.pointed && fallenNow(o.token.actor)).map(o => o.id));
+  const foes = target.filter(o => !fallen.has(o.id)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
+  if (!foes.length) { fixed.aims.set(key, null); return null; }
+  const friends = new Set([tok.id, ...alliesOf(scene, tok).map(t => t.id)]), foeLabel = new Map(target.map(o => [o.id, labels[o.id]]));
+  const walls = fixed.walls ?? solidWalls(scene), tried = [];
   fixed.creatures ??= coverCreatures(scene, tok, me);   /* review 3: the walls and the creatures once a packet, not once a candidate */
+  /* EB-64: a pointed-out foe where it is believed to be (its square and the height it was pointed out at), as the plan check does for a hidden target */
+  const pointed = new Map(target.filter(o => o.pointed).map(o => [o.id, o]));
+  fixed.believed ??= believedCreatures(fixed.creatures, [...pointed.values()]);
   for (const step of aimCandidates(area, me, foes, { range: reach })) {
     const r = aimArea(area, step, me); if (!r.ok || !burstReachable(r.aim, walls)) continue;
-    const { ids } = coverage(scene, tok, r.aim, me, { walls, creatures: fixed.creatures });
-    tried.push({ step, foes: ids.filter(id => foeLabel.has(id)).map(id => foeLabel.get(id)), friends: ids.filter(id => friends.has(id)).length });
+    const { ids } = coverage(scene, tok, r.aim, me, { walls, creatures: fixed.believed }), caught = ids.filter(id => foeLabel.has(id));
+    tried.push({ step, foes: caught.filter(id => !fallen.has(id)).map(id => foeLabel.get(id)), down: caught.filter(id => fallen.has(id)).map(id => foeLabel.get(id)), friends: ids.filter(id => friends.has(id)).length });
   }
-  return bestAims(tried).map(t => ({ ...t.step, catches: t.foes }));
+  const out = bestAims(tried).map(t => ({ ...t.step, catches: [...t.foes, ...t.down.map(l => `${l} (down)`)] }));
+  fixed.aims.set(key, out); return out.map(x => ({ ...x }));
 }
+/** The creatures an area is tested against, with each foe known only by Point Out where the monster believes it stands (0.66.1, EB-64): its believed
+    square and height, never its token's (review 6: built from the belief, so one that has really died or gone below ground is still there for it). */
+function believedCreatures(creatures, pointed) {
+  const ids = new Set(pointed.map(o => o.id));
+  return [...creatures.filter(c => !ids.has(c.id)), ...pointed.map(o => { const elev = Number(o.height) || 0, size = sizeOf(o.token); return { id: o.id, square: o.square, size, elev, top: elev + (Number(o.token.depth) || size) * 5 }; })];
+}
+/** Out of the fight but not dead (0.66.1, EB-63): dying, or at 0 HP. An unconscious creature with Hit Points (asleep) is not. */
+const fallenNow = actor => !!actor && !isDeadNow(actor) && ((actor.hitPoints?.value ?? 1) <= 0 || !!actor.hasCondition?.("dying"));
 /** For the packet: each spell in plain words, with the ranks it can be cast at and what each has left. */
 function spellsOf(book) {
   const cap = (t, n) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
@@ -1573,15 +1593,17 @@ async function judgeNow(combat, requestId) {
   /* 0.66.0 (the Darkmoon Vale game of 2026-12-12): a healer that heals nobody while a friend is low, a caster that casts nothing with spells left, a
      tactician that stays flanked: part of the same one ask */
   const mayAsk = !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged, tokT = sceneOf(combat).tokens.get(r.tokenId);
-  const tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
+  const tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
   const forms = tokT ? P(tokT, combat) : IT;
   if ((askSpare || flankWhy || tactics.length) && mayAsk) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
   /* 0.66.0 live test: only for an ask that stands without the plan's excuse (a Heal cast with a "noSpell" given anyway said "Casts nothing") */
   const standing = Object.keys(TACTIC_NOTES).some(k => clean.plan[k]) && !r.reaction && tokT?.actor
-    ? new Set((await tacticsFor(combat, r, tokT, Object.fromEntries(Object.entries(clean.plan).filter(([k]) => !(k in TACTIC_NOTES))), c.steps, c.actions).catch(() => [])).map(t => t.key)) : new Set(tactics.map(t => t.key));
-  for (const [k, words] of Object.entries(TACTIC_NOTES)) { if (!standing.has(k) || r.reaction) continue; const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : "Angel gave no reason"; await addNote(combat, requestId, `${words}: ${why}.`); }
+    ? new Set((await tacticsFor(combat, r, tokT, Object.fromEntries(Object.entries(clean.plan).filter(([k]) => !(k in TACTIC_NOTES))), c.steps, c.actions, requestId).catch(() => [])).map(t => t.key)) : new Set(tactics.map(t => t.key));
+  /* 0.66.1 (EB-61): a turn the GM directed in her own words was never asked, so the card says nothing about it (the reason was hers) */
+  const gmAsked = (r.why ?? []).some(w => w?.who === "gm");
+  for (const [k, words] of Object.entries(TACTIC_NOTES)) { if (!standing.has(k) || r.reaction || (gmAsked && !clean.plan[k])) continue; const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : "Angel gave no reason"; await addNote(combat, requestId, `${words}: ${why}.`); }
   /* a flank was open and the plan doesn't take it (0.44.0, F-10): the card says why, in the thinker's words or by its mind */
   { const fn = r.flank && !r.reaction ? flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: clean.plan.noFlank ?? null }) : null; if (fn) await addNote(combat, requestId, fn); }
   const tok = sceneOf(combat).tokens.get(r.tokenId);
@@ -1601,31 +1623,46 @@ async function judgeNow(combat, requestId) {
 const TACTIC_NOTES = { noHeal: "Heals nobody this turn", noSpell: "Casts nothing this turn", stay: "Stays in the flank" };
 /** What `tacticsAsks` weighs for this plan, from the creature and its friends as they stand now (real hit points: never sent to the thinker; only the
     friend's label and health word go into the ask). */
-async function tacticsFor(combat, r, tok, plan, steps, actions = 3) {
+async function tacticsFor(combat, r, tok, plan, steps, actions = 3, requestId = null) {
   const a = tok.actor, scene = sceneOf(combat), labels = turns(combat).labels ?? {}, rung = rungOf(r.packet?.mind?.pick?.mind);
   if (rung < 2 || !(actions > 0)) return [];
   const low = t => { const h = t.actor?.hitPoints; return !!h?.max && !isDeadNow(t.actor) && (h.value ?? 0) <= h.max / 2; };
-  /* 0.66.0 live test: a friend it could reach this turn (one Stride and a 30-foot heal), nearest first; one across the map isn't asked about */
-  const speed = Number(a.system?.attributes?.speed?.total) || 25, reachOf = t => t === tok ? 0 : (tok.object && t.object ? tok.object.distanceTo(t.object) : Infinity);
-  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && reachOf(t) <= speed + 30).sort((x, y) => reachOf(x) - reachOf(y));
-  const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
-  /* 0.66.0 live test: Harm was named as a heal for a living goblin; a Heal or Harm counts only for a friend of the kind it mends */
-  const kinds = new Set(friends.map(t => { const b = beingFlags(t.actor); return b.undead ? "undead" : b.notLiving ? "construct" : "living"; }));
-  const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1);
-  const healers = [], healerIds = new Set();
-  if (hurt.length) {
-    for (const s of book) if (s.heal && s.ranks.some(usable) && (!s.vital?.mends || s.vital.mends === "any" || kinds.has(s.vital.mends))) { healers.push(s.name); healerIds.add(s.id); }
-    for (const x of abilityList(a, r.began ?? null)) {
-      if (x.usesLeft === 0) continue;
-      const ok = (x.medicine?.dc && x.medicine.toolkit && friends.some(t => !bmImmune(t.actor, a))) || x.consumable || (x.selfHeal && friends.includes(tok));
-      if (ok) { healers.push(x.name); healerIds.add(x.id); }
-    }
+  /* 0.66.1 (EB-58): its Speed from where PF2e keeps it now (the old `attributes.speed.total` is gone, so every creature was read as 25 feet); a flier
+     in the air by its fly Speed */
+  const speed = (heightUp(tok) > 0 && flySpeedOf(a) > 0 ? flySpeedOf(a) : landSpeed(a)) || flySpeedOf(a), gap = t => t === tok ? 0 : (tok.object && t.object ? tok.object.distanceTo(t.object) : Infinity);
+  const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1), kindOf = t => { const b = beingFlags(t.actor); return b.undead ? "undead" : b.notLiving ? "construct" : "living"; };
+  /* 0.66.1 (EB-59, EB-65): each way it heals, with the plan check's own tests (checkAbility, the "vital" check), friend by friend, and its own reach after
+     one Stride: a touch (Battle Medicine, a potion) its reach, a spell its range. A friend only these can't reach or can't mend isn't asked about. */
+  /* review 2: a way it can't pay for with the actions it has left isn't counted; one Stride first only when an action is left over for it */
+  const within = (t, cost, far) => cost <= actions && (t === tok || gap(t) <= (actions >= cost + 1 ? speed : 0) + far), ways = [];
+  const touchReach = Math.max(5, Number(a.getReach?.({ action: "attack" })) || 5);
+  for (const s of book) if (s.heal && s.ranks.some(usable)) {
+    const opts = Object.entries(s.heal).map(([n, v]) => ({ cost: Number(n) || 2, far: v.touch ? touchReach : Number(v.range) || 0 })), mends = s.vital?.mends ?? "any";
+    ways.push({ name: s.name, id: s.id, can: t => (mends === "any" || kindOf(t) === mends) && opts.some(o => within(t, o.cost, o.far)) });
   }
+  for (const x of abilityList(a, r.began ?? null)) {
+    if (x.usesLeft === 0) continue;
+    const touch = t => within(t, Number(x.cost) || 1, Number((x.medicine ?? x.consumable)?.reach) || 5);
+    if (x.medicine?.dc && x.medicine.toolkit) ways.push({ name: x.name, id: x.id, can: t => !beingFlags(t.actor).notLiving && !beingFlags(t.actor).undead && !bmImmune(t.actor, a) && touch(t) });
+    else if (x.consumable) ways.push({ name: x.name, id: x.id, can: t => { const b = beingFlags(t.actor); return !b.notLiving && !(b.undead && x.consumable.vitality) && !t.actor?.hasCondition?.("sickened") && touch(t); } });
+    else if (x.selfHeal) ways.push({ name: x.name, id: x.id, can: t => t === tok && (Number(x.cost) || 1) <= actions });
+  }
+  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && ways.some(w => w.can(t))).sort((x, y) => gap(x) - gap(y));
+  const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
+  /* review 3: the ways named are the ones that can mend the friend the ask names first */
+  const healers = friends.length ? ways.filter(w => w.can(friends[0])).map(w => w.name) : [], healerIds = new Set(ways.map(w => w.id));
   const slotIds = book.filter(s => s.ranks.some(x => x.pool != null)).map(s => s.id);
   const spells = book.filter(s => (s.damaging || s.save || s.attack) && !s.vital).flatMap(s => s.ranks.filter(x => x.pool != null && x.pool !== "focus" && x.rank >= 2 && usable(x)).map(x => ({ name: s.name, rank: x.rank, left: x.left, actions: s.minActions ?? 2 })));
   const top = new Map(); for (const s of spells) if (!top.has(s.name) || top.get(s.name).rank < s.rank) top.set(s.name, s);
-  const foes = (r.packet?.perceived ?? []).filter(o => !o.yielded).length, fl = r.packet?.flank ?? null, done = r.done ?? [];
-  return tacticsAsks({ rung, steps, plan, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
+  /* 0.66.1 (the second pass's open lead): a foe it sees is Down or dead is no reason to cast; one it can't see well enough to tell still is */
+  const idOf = new Map(Object.entries(labels).map(([id, l]) => [l, id]));
+  const foes = (r.packet?.perceived ?? []).filter(o => { if (o.yielded) return false; const t = scene.tokens.get(idOf.get(o.label)); return !(o.healthWord && t?.actor && (isDeadNow(t.actor) || fallenNow(t.actor))); }).length;
+  const fl = r.packet?.flank ?? null, done = r.done ?? [];
+  /* 0.66.1 (EB-67): an ask it already answered on an earlier plan this turn (the module asked for a fresh plan mid-turn) isn't asked again */
+  const earlier = Object.entries(turns(combat).requests ?? {}).filter(([id, x]) => id !== requestId && x !== r && !x.reaction && x.round != null && x.combatantId === r.combatantId && x.round === r.round && x.plan)
+    .map(([, x]) => { try { return cleanPlan(x.plan).plan ?? {}; } catch { return {}; } });   /* review 1: by id, never the plan being judged */
+  const answered = { ...Object.fromEntries(Object.keys(TACTIC_NOTES).filter(k => earlier.some(p => p[k])).map(k => [k, true])), ...plan };
+  return tacticsAsks({ rung, steps, plan: answered, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
     healedBefore: done.some(d => healerIds.has(d.item)), castBefore: done.some(d => d.do === "spell" && slotIds.includes(d.item)) });
 }
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
@@ -3524,8 +3561,10 @@ function areaCheck(combat, tok, req, now) {
   return (sp, aimStep, from, target) => {
     const r = aimArea(sp.area, aimStep, from, target); if (!r.ok) return r;
     const { ids, reachable } = coverage(sceneOf(combat), tok, r.aim, from);
+    /* 0.66.1 (EB-64): the labels the thinker is told it catches test a Pointed-Out foe at its believed square; the area still hits where they really are */
+    const pointed = [...now.values()].filter(o => o.pointed && enemyLabel.has(o.id)), told = pointed.length ? coverage(sceneOf(combat), tok, r.aim, from, { creatures: believedCreatures(coverCreatures(sceneOf(combat), tok, from), pointed) }).ids : ids;
     if (!reachable) return { ok: false, reason: `a solid wall stands between it and the corner [${r.aim.corner[0]}, ${r.aim.corner[1]}], so the burst can't start there.` };
-    return { ok: true, aim: r.aim, ids, allies: alliesCaught(ids, id => allyLabel.get(id) ?? null), self: allyLabel.get(tok.id) ?? null, known: ids.map(id => enemyLabel.get(id)).filter(Boolean) };
+    return { ok: true, aim: r.aim, ids, allies: alliesCaught(ids, id => allyLabel.get(id) ?? null), self: allyLabel.get(tok.id) ?? null, known: told.map(id => enemyLabel.get(id)).filter(Boolean) };
   };
 }
 /** Target every creature in a list on the runner's own account, so Toolbelt gives each a row on the card. */

@@ -971,6 +971,8 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (t.unhurt) return no(`${name} isn't hurt, so ${ab.name} would be wasted.`);
       if (!t.self) { const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away: ${ab.name} needs them within reach (${reach} ft).`); if (walled(t)) return no(wallWords({ name })); }
       if (ab.medicine) {
+        /* 0.66.1 (EB-65): Battle Medicine works as Treat Wounds does, on a living creature only (an undead friend too is refused) */
+        if (t.undead) return no(`${name} is undead, not living, so ${ab.name} can't heal them.`);
         if (!ab.medicine.toolkit) return no(`{they} {isn't|aren't} holding or wearing a healer's toolkit, which Battle Medicine needs.`);
         if (t.bmImmune) return no(`${t.self ? "{they} {is|are}" : `${name} is`} immune to {their} Battle Medicine for a day: it was used on ${t.self ? "{them}" : "them"} already.`);
         if (!ab.medicine.dc) return no(`{they} {isn't|aren't} trained in Medicine, which Battle Medicine needs.`);

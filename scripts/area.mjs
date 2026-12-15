@@ -211,12 +211,12 @@ export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } =
     all.push({ k: near, step: { at: [x, y] } });
   }
   return all.sort((a, b) => b.k - a.k).slice(0, cap).map(c => c.step);
-  return out;
 }
 /** The best few of the tested aims: most foes caught, none of its friends; a set of foes another aim already catches (or catches more than) is left out.
-    tried: [{ step, foes: [labels], friends: number }]. */
+    tried: [{ step, foes: [labels], down?: [labels], friends: number }]. `foes` are the standing foes it perceives; `down` the ones it sees are Down
+    (0.66.1, EB-63): they never count toward an aim's rank, and of two aims that catch the same standing foes the one that catches fewer Down ones wins. */
 export function bestAims(tried = [], keep = 3) {
-  const ok = tried.filter(t => t.foes.length && !t.friends).sort((a, b) => b.foes.length - a.foes.length), out = [];
+  const ok = tried.filter(t => t.foes.length && !t.friends).sort((a, b) => b.foes.length - a.foes.length || (a.down?.length ?? 0) - (b.down?.length ?? 0)), out = [];
   for (const t of ok) { if (out.some(o => t.foes.every(f => o.foes.includes(f)))) continue; out.push(t); if (out.length >= keep) break; }
   return out;
 }
