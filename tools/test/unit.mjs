@@ -3289,6 +3289,8 @@ await group("0.61.0", async () => {
     check("t66-8 a line's candidates point at each foe and the squares round them, one per 5° step", ln.length > 2 && ln.every(c => Array.isArray(c.toward)) && ln.some(c => c.toward[0] === 9 && c.toward[1] === 5) && ln.some(c => c.toward[0] === 12 && c.toward[1] === 6));
     const bu = aimCandidates({ type: "burst", size: 20 }, me, foes, { range: 30 });
     check("t66-9 a burst's candidates are corners round the foes within range", bu.length > 0 && bu.every(c => Array.isArray(c.at)) && bu.every(c => Math.abs(c.at[0] - 5) <= 8));
+    { const hi = aimCandidates({ type: "burst", size: 20 }, { ...me, elev: 100 }, foes, { range: 30 });
+      check("t66-9c (u-220) a flier 100 ft up gets no corner beyond range counted from its height", hi.length === 0 && bu.length > 0, JSON.stringify(hi.slice(0, 3))); }
     const many = [{ square: [20, 5], size: 1 }, { square: [24, 5], size: 1 }, { square: [30, 10], size: 1 }, { square: [31, 10], size: 1 }, { square: [30, 11], size: 1 }];
     const bc = aimCandidates({ type: "burst", size: 20 }, me, many, { range: 500, cap: 20 });
     check("t66-9b a burst's capped candidates start with the corners near the most foes (the cluster), not the first foe's", bc.length === 20 && bc[0].at[0] >= 27 && bc[0].at[1] >= 7);

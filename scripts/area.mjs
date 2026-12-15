@@ -200,9 +200,9 @@ export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } =
       const deg = Math.round(Math.atan2(sq[1] + 0.5 - c[1], sq[0] + 0.5 - c[0]) * DEG / step) * step; add(((deg % 360) + 360) % 360, { toward: sq }); }
     return out;
   }
-  /* a burst: corners round each foe in range as the plan check measures it (the nearest of the four squares round the corner), the ones near most foes
+  /* a burst: corners round each foe in range as the plan check measures it, from the caster's height (u-220) (the nearest of the four squares round the corner), the ones near most foes
      first before the cap (review 2: raster order with a cap tested only the first foes' corners) */
-  const d5 = q => distanceBetween({ x: me.square[0], y: me.square[1], size: n }, { x: q[0], y: q[1], size: 1 }), all = [];
+  const d5 = q => distanceBetween({ x: me.square[0], y: me.square[1], size: n, elev: me.elev ?? 0, depth: me.depth }, { x: q[0], y: q[1], size: 1 }), all = [];
   for (const f of foes) for (let x = f.square[0] - r; x <= f.square[0] + (f.size ?? 1) + r; x++) for (let y = f.square[1] - r; y <= f.square[1] + (f.size ?? 1) + r; y++) {
     if (x < 0 || y < 0 || seen.has(`${x},${y}`)) continue; seen.add(`${x},${y}`);
     if (range == null) { if (!(x >= me.square[0] && x <= me.square[0] + n && y >= me.square[1] && y <= me.square[1] + n)) continue; }
