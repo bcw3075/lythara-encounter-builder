@@ -1,7 +1,7 @@
 ---
 feature: areas
 files: [scripts/area.mjs]
-functions: [fight.mjs:solidWalls, fight.mjs:shapePx, fight.mjs:coverage, fight.mjs:areaCheck, fight.mjs:aimAll, fight.mjs:areaFlag, fight.mjs:placeArea, fight.mjs:dropInstantAreas, fight.mjs:rollSavesOnCard, fight.mjs:awaitAreaSaves, fight.mjs:runArea, turn.mjs:nextArea, turn.mjs:forThinker, turn.mjs:areaHurt, turn.mjs:aimText, fight.mjs:rollInlineDamage]
+functions: [fight.mjs:solidWalls, fight.mjs:shapePx, fight.mjs:coverage, fight.mjs:coverCreatures, fight.mjs:areaCheck, fight.mjs:aimAll, fight.mjs:areaFlag, fight.mjs:placeArea, fight.mjs:dropInstantAreas, fight.mjs:rollSavesOnCard, fight.mjs:awaitAreaSaves, fight.mjs:runArea, turn.mjs:nextArea, turn.mjs:forThinker, turn.mjs:areaHurt, turn.mjs:aimText, fight.mjs:rollInlineDamage]
 dependsOn: [spells, turn-loop]
 since: 0.10.0
 ---

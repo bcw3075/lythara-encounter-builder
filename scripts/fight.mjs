@@ -640,16 +640,17 @@ function vitalWords(s) {
 }
 /** The best aims for an area from where `tok` stands (0.66.0): area.mjs's candidates, each placed as Foundry would (`coverage`), counted by the foes it
     perceives (labels) and the friends it would catch. [{ at | toward, catches: [labels] }], or null. */
-function aimsFor(combat, tok, area, { range = null, touch = false } = {}, labels, others) {
+function aimsFor(combat, tok, area, { range = null, touch = false } = {}, labels, others, fixed = {}) {
   if (!placeable(area)) return null;
   const scene = sceneOf(combat), me = { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 };
   const foes = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
   if (!foes.length) return null;
   const friends = new Set([tok.id, ...alliesOf(scene, tok).map(t => t.id)]), foeLabel = new Map(foes.map(f => [f.id, labels[f.id]]));
-  const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, walls = solidWalls(scene), tried = [];
+  const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, walls = fixed.walls ?? solidWalls(scene), tried = [];
+  fixed.creatures ??= coverCreatures(scene, tok, me);   /* review 3: the walls and the creatures once a packet, not once a candidate */
   for (const step of aimCandidates(area, me, foes, { range: reach })) {
     const r = aimArea(area, step, me); if (!r.ok || !burstReachable(r.aim, walls)) continue;
-    const { ids } = coverage(scene, tok, r.aim, me);
+    const { ids } = coverage(scene, tok, r.aim, me, { walls, creatures: fixed.creatures });
     tried.push({ step, foes: ids.filter(id => foeLabel.has(id)).map(id => foeLabel.get(id)), friends: ids.filter(id => friends.has(id)).length });
   }
   return bestAims(tried).map(t => ({ ...t.step, catches: t.foes }));
@@ -721,8 +722,10 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
   try { const t0 = Date.now();
-    if (you.spells) book.forEach((s, k) => { if (s.area && (s.damaging || s.save) && !s.vital && s.ranks.some(x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1))) { const b = aimsFor(combat, tok, s.area, { range: s.range, touch: s.touch }, labels, others); if (b?.length) you.spells[k].bestAims = b; } });
-    if (Array.isArray(you.abilities)) for (const x of abilityList(a, turn.began ?? null)) { if (!x.areaAb || x.usesLeft === 0 || x.rechargeRound) continue; const b = aimsFor(combat, tok, x.areaAb.area, { range: x.areaAb.range ?? null }, labels, others), row = you.abilities.find(y => y.id === x.id); if (b?.length && row) row.bestAims = b; }
+    const fixed = { walls: solidWalls(scene) }, one = (fn, what) => { try { fn(); } catch (e) { console.warn(`${ID} | best aims (${what})`, e); } };   /* review 10: one failing spell doesn't drop the rest */
+    if (you.spells) book.forEach((s, k) => one(() => { if (s.area && (s.damaging || s.save) && !s.vital && s.ranks.some(x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1))) { const b = aimsFor(combat, tok, s.area, { range: s.range, touch: s.touch }, labels, others, fixed); if (b?.length) you.spells[k].bestAims = b; } }, s.name));
+    /* review 4: only an area ability that harms (damage or a save), as for spells */
+    if (Array.isArray(you.abilities)) for (const x of abilityList(a, turn.began ?? null)) one(() => { if (!x.areaAb || !(x.areaAb.damaging || x.areaAb.save) || x.usesLeft === 0 || x.rechargeRound) return; const b = aimsFor(combat, tok, x.areaAb.area, { range: x.areaAb.range ?? null }, labels, others, fixed), row = you.abilities.find(y => y.id === x.id); if (b?.length && row) row.bestAims = b; }, x.name);
     if (Date.now() - t0 > 400) console.info(`${ID} | best aims for ${tok.name} took ${Date.now() - t0} ms`);
   } catch (e) { console.warn(`${ID} | best aims`, e); }
   { const su = sustainingOf(combat, tok); if (su.length) you.sustaining = su.map(x => ({ id: x.id, name: x.name, rank: x.rank, castInRound: x.round, ...(x.sustained ? { sustainedThisRound: true } : {}),
@@ -1569,11 +1572,13 @@ async function judgeNow(combat, requestId) {
   const askSpare = c.spare > 0 && !clean.plan.unused && !r.reaction;
   /* 0.66.0 (the Darkmoon Vale game of 2026-12-12): a healer that heals nobody while a friend is low, a caster that casts nothing with spells left, a
      tactician that stays flanked: part of the same one ask */
-  const tokT = sceneOf(combat).tokens.get(r.tokenId), tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
+  const mayAsk = !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged, tokT = sceneOf(combat).tokens.get(r.tokenId);
+  const tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
   const forms = tokT ? P(tokT, combat) : IT;
-  if ((askSpare || flankWhy || tactics.length) && !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
+  if ((askSpare || flankWhy || tactics.length) && mayAsk) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
-  for (const [k, words] of Object.entries(TACTIC_NOTES)) if (clean.plan[k] && !r.reaction) await addNote(combat, requestId, `${words}: ${String(clean.plan[k]).replace(/\.+$/, "")}.`);
+  /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
+  for (const [k, words] of Object.entries(TACTIC_NOTES)) { const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : tactics.some(t => t.key === k) ? "Angel gave no reason" : null; if (why && !r.reaction) await addNote(combat, requestId, `${words}: ${why}.`); }
   /* a flank was open and the plan doesn't take it (0.44.0, F-10): the card says why, in the thinker's words or by its mind */
   { const fn = r.flank && !r.reaction ? flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: clean.plan.noFlank ?? null }) : null; if (fn) await addNote(combat, requestId, fn); }
   const tok = sceneOf(combat).tokens.get(r.tokenId);
@@ -1593,27 +1598,28 @@ async function judgeNow(combat, requestId) {
 const TACTIC_NOTES = { noHeal: "Heals nobody this turn", noSpell: "Casts nothing this turn", stay: "Stays in the flank" };
 /** What `tacticsAsks` weighs for this plan, from the creature and its friends as they stand now (real hit points: never sent to the thinker; only the
     friend's label and health word go into the ask). */
-async function tacticsFor(combat, r, tok, plan, steps) {
+async function tacticsFor(combat, r, tok, plan, steps, actions = 3) {
   const a = tok.actor, scene = sceneOf(combat), labels = turns(combat).labels ?? {}, rung = rungOf(r.packet?.mind?.pick?.mind);
-  if (rung < 2) return [];
+  if (rung < 2 || !(actions > 0)) return [];
   const low = t => { const h = t.actor?.hitPoints; return !!h?.max && !isDeadNow(t.actor) && (h.value ?? 0) <= h.max / 2; };
   const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t));
   const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
   const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1);
-  const healers = [];
+  const healers = [], healerIds = new Set();
   if (hurt.length) {
-    for (const s of book) if ((s.heal || (s.traits ?? []).includes("healing")) && s.ranks.some(usable)) healers.push(s.name);
+    for (const s of book) if (s.heal && s.ranks.some(usable)) { healers.push(s.name); healerIds.add(s.id); }
     for (const x of abilityList(a, r.began ?? null)) {
       if (x.usesLeft === 0) continue;
-      if (x.medicine?.dc && x.medicine.toolkit && friends.some(t => !bmImmune(t.actor, a))) healers.push(x.name);
-      else if (x.consumable) healers.push(x.name);
-      else if (x.selfHeal && friends.includes(tok)) healers.push(x.name);
+      const ok = (x.medicine?.dc && x.medicine.toolkit && friends.some(t => !bmImmune(t.actor, a))) || x.consumable || (x.selfHeal && friends.includes(tok));
+      if (ok) { healers.push(x.name); healerIds.add(x.id); }
     }
   }
-  const spells = book.filter(s => (s.damaging || s.save || s.attack) && !s.vital).flatMap(s => s.ranks.filter(x => x.pool != null && x.pool !== "focus" && x.rank >= 2 && usable(x)).map(x => ({ name: s.name, rank: x.rank, left: x.left })));
+  const slotIds = book.filter(s => s.ranks.some(x => x.pool != null)).map(s => s.id);
+  const spells = book.filter(s => (s.damaging || s.save || s.attack) && !s.vital).flatMap(s => s.ranks.filter(x => x.pool != null && x.pool !== "focus" && x.rank >= 2 && usable(x)).map(x => ({ name: s.name, rank: x.rank, left: x.left, actions: s.minActions ?? 2 })));
   const top = new Map(); for (const s of spells) if (!top.has(s.name) || top.get(s.name).rank < s.rank) top.set(s.name, s);
-  const foes = (r.packet?.perceived ?? []).filter(o => !o.yielded).length, fl = r.packet?.flank ?? null;
-  return tacticsAsks({ rung, steps, plan, hurt, healers: [...new Set(healers)], spells: [...top.values()], foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length });
+  const foes = (r.packet?.perceived ?? []).filter(o => !o.yielded).length, fl = r.packet?.flank ?? null, done = r.done ?? [];
+  return tacticsAsks({ rung, steps, plan, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
+    healedBefore: done.some(d => healerIds.has(d.item)), castBefore: done.some(d => d.do === "spell" && slotIds.includes(d.item)) });
 }
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
 const spareAsk = (n, of) => `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions. Use the ${n === 1 ? "last one" : `last ${n}`} (a reload, a Step to a better square, Take Cover, a Seek, another Strike, anything that helps), or, if keeping ${n === 1 ? "it" : "them"} is really better, add "unused" to the plan: a few words saying why.`;
@@ -3484,16 +3490,21 @@ function shapePx(shape, scene, tok) {
 }
 /** What an aim covers and catches on the scene as it stands, writing nothing: a Region made in memory only, Foundry's own test on each square's centre.
     from: { square, size } where the caster stands (after a move earlier in the plan). */
-function coverage(scene, tok, aim, from) {
+/** The creatures an area could catch, as `coverage` tests them (a creature off the grid by its containment test points). from: where the caster stands. */
+function coverCreatures(scene, tok, from) {
+  const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY;
+  const points = t => t.getContainmentTestPoints({ x: t.x, y: t.y, elevation: t.elevation, width: t.width, height: t.height, depth: t.depth, shape: t.shape }).map(p => [(p.x - X) / g, (p.y - Y) / g]);
+  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
+}
+function coverage(scene, tok, aim, from, fixed = {}) {
   const shape = shapePx(shapeOf(aim, from), scene, tok), doc = new foundry.documents.RegionDocument({ name: "area", shapes: [shape], levels: [] }, { parent: scene });
   const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY, covered = new Set();
   /* the same test as core's highlighted squares (Region#_getCoveredGridSpaceOffsets): a square's centre inside the shape, with its 0.75 px tolerance */
   for (const [x, y] of squaresNear(aim, from)) if (doc.polygonTree.testPoint({ x: X + (x + 0.5) * g, y: Y + (y + 0.5) * g }, 0.75)) covered.add(`${x},${y}`);
   /* a creature off the grid is tested where it really is, as Foundry tests a token against a placed Region (its containment test points), so the check
      and the area on the map agree; one on the grid by its squares, as before */
-  const points = t => t.getContainmentTestPoints({ x: t.x, y: t.y, elevation: t.elevation, width: t.width, height: t.height, depth: t.depth, shape: t.shape }).map(p => [(p.x - X) / g, (p.y - Y) / g]);
-  const creatures = scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
-  const walls = solidWalls(scene), insideAt = ([x, y]) => doc.polygonTree.testPoint({ x: X + x * g, y: Y + y * g }, 0.75);
+  const creatures = fixed.creatures ?? coverCreatures(scene, tok, from);
+  const walls = fixed.walls ?? solidWalls(scene), insideAt = ([x, y]) => doc.polygonTree.testPoint({ x: X + x * g, y: Y + y * g }, 0.75);
   /* height (0.13.0): a burst starts on the ground at its corner; a cone, line or emanation at the caster's height */
   const casterElev = Number(from.elev ?? tok.elevation) || 0, originElev = aim.type === "burst" ? 0 : aim.type === "emanation" ? spanOf(tok, casterElev) : casterElev;
   return { shape, covered, reachable: burstReachable(aim, walls), ids: caughtBy(aim, covered, creatures, walls, tok.id, insideAt, originElev) };

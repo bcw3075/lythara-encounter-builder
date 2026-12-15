@@ -185,7 +185,7 @@ export function alliesCaught(ids = [], labelOf = () => null) { return ids.map(la
     testing for an area from where the caster stands, as plan steps ({ at } or { toward }), before Foundry says what each covers. me: { square, size };
     foes: [{ square, size }] the creatures it means to catch; range: a burst's range in feet (null: a corner of its own space; touch: give its reach).
     A cone or line: pointed at each foe's squares and the squares round them (a line turns in 5° steps, so a square beside a foe can be the aim that
-    lines up two of them); a burst: every corner within the burst's radius of a foe, in range; an emanation: itself. At most `cap`. */
+    lines up two of them); a burst: every corner within the burst's radius of a foe, in range, those near most foes first; an emanation: itself. At most `cap`. */
 export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } = {}) {
   if (!placeable(area) || !isPoint(me?.square)) return [];
   const type = area.type === "cylinder" ? "burst" : area.type, r = Math.ceil(Number(area.size) / 5), n = me.size ?? 1, out = [], seen = new Set();
@@ -200,14 +200,17 @@ export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } =
       const deg = Math.round(Math.atan2(sq[1] + 0.5 - c[1], sq[0] + 0.5 - c[0]) * DEG / step) * step; add(((deg % 360) + 360) % 360, { toward: sq }); }
     return out;
   }
-  /* a burst: corners round each foe, nearest first; in range as the plan check measures it (the nearest of the four squares round the corner) */
-  const d5 = q => distanceBetween({ x: me.square[0], y: me.square[1], size: n }, { x: q[0], y: q[1], size: 1 });
+  /* a burst: corners round each foe in range as the plan check measures it (the nearest of the four squares round the corner), the ones near most foes
+     first before the cap (review 2: raster order with a cap tested only the first foes' corners) */
+  const d5 = q => distanceBetween({ x: me.square[0], y: me.square[1], size: n }, { x: q[0], y: q[1], size: 1 }), all = [];
   for (const f of foes) for (let x = f.square[0] - r; x <= f.square[0] + (f.size ?? 1) + r; x++) for (let y = f.square[1] - r; y <= f.square[1] + (f.size ?? 1) + r; y++) {
-    if (x < 0 || y < 0) continue;
+    if (x < 0 || y < 0 || seen.has(`${x},${y}`)) continue; seen.add(`${x},${y}`);
     if (range == null) { if (!(x >= me.square[0] && x <= me.square[0] + n && y >= me.square[1] && y <= me.square[1] + n)) continue; }
     else if (Math.min(...[[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]].map(d5)) > range) continue;
-    add(`${x},${y}`, { at: [x, y] });
+    const near = foes.filter(g => squaresOf(g.square, g.size ?? 1).some(([a, b]) => Math.hypot(a + 0.5 - x, b + 0.5 - y) <= r)).length;   /* as Foundry counts a burst: a square's centre inside it */
+    all.push({ k: near, step: { at: [x, y] } });
   }
+  return all.sort((a, b) => b.k - a.k).slice(0, cap).map(c => c.step);
   return out;
 }
 /** The best few of the tested aims: most foes caught, none of its friends; a set of foes another aim already catches (or catches more than) is left out.
