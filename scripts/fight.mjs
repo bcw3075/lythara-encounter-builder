@@ -1609,10 +1609,12 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3) {
   const speed = Number(a.system?.attributes?.speed?.total) || 25, reachOf = t => t === tok ? 0 : (tok.object && t.object ? tok.object.distanceTo(t.object) : Infinity);
   const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && reachOf(t) <= speed + 30).sort((x, y) => reachOf(x) - reachOf(y));
   const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
+  /* 0.66.0 live test: Harm was named as a heal for a living goblin; a Heal or Harm counts only for a friend of the kind it mends */
+  const kinds = new Set(friends.map(t => { const b = beingFlags(t.actor); return b.undead ? "undead" : b.notLiving ? "construct" : "living"; }));
   const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1);
   const healers = [], healerIds = new Set();
   if (hurt.length) {
-    for (const s of book) if (s.heal && s.ranks.some(usable)) { healers.push(s.name); healerIds.add(s.id); }
+    for (const s of book) if (s.heal && s.ranks.some(usable) && (!s.vital?.mends || s.vital.mends === "any" || kinds.has(s.vital.mends))) { healers.push(s.name); healerIds.add(s.id); }
     for (const x of abilityList(a, r.began ?? null)) {
       if (x.usesLeft === 0) continue;
       const ok = (x.medicine?.dc && x.medicine.toolkit && friends.some(t => !bmImmune(t.actor, a))) || x.consumable || (x.selfHeal && friends.includes(tok));
