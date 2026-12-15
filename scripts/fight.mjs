@@ -1578,7 +1578,10 @@ async function judgeNow(combat, requestId) {
   if ((askSpare || flankWhy || tactics.length) && mayAsk) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
-  for (const [k, words] of Object.entries(TACTIC_NOTES)) { const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : tactics.some(t => t.key === k) ? "Angel gave no reason" : null; if (why && !r.reaction) await addNote(combat, requestId, `${words}: ${why}.`); }
+  /* 0.66.0 live test: only for an ask that stands without the plan's excuse (a Heal cast with a "noSpell" given anyway said "Casts nothing") */
+  const standing = Object.keys(TACTIC_NOTES).some(k => clean.plan[k]) && !r.reaction && tokT?.actor
+    ? new Set((await tacticsFor(combat, r, tokT, Object.fromEntries(Object.entries(clean.plan).filter(([k]) => !(k in TACTIC_NOTES))), c.steps, c.actions).catch(() => [])).map(t => t.key)) : new Set(tactics.map(t => t.key));
+  for (const [k, words] of Object.entries(TACTIC_NOTES)) { if (!standing.has(k) || r.reaction) continue; const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : "Angel gave no reason"; await addNote(combat, requestId, `${words}: ${why}.`); }
   /* a flank was open and the plan doesn't take it (0.44.0, F-10): the card says why, in the thinker's words or by its mind */
   { const fn = r.flank && !r.reaction ? flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: clean.plan.noFlank ?? null }) : null; if (fn) await addNote(combat, requestId, fn); }
   const tok = sceneOf(combat).tokens.get(r.tokenId);
@@ -1602,7 +1605,9 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3) {
   const a = tok.actor, scene = sceneOf(combat), labels = turns(combat).labels ?? {}, rung = rungOf(r.packet?.mind?.pick?.mind);
   if (rung < 2 || !(actions > 0)) return [];
   const low = t => { const h = t.actor?.hitPoints; return !!h?.max && !isDeadNow(t.actor) && (h.value ?? 0) <= h.max / 2; };
-  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t));
+  /* 0.66.0 live test: a friend it could reach this turn (one Stride and a 30-foot heal), nearest first; one across the map isn't asked about */
+  const speed = Number(a.system?.attributes?.speed?.total) || 25, reachOf = t => t === tok ? 0 : (tok.object && t.object ? tok.object.distanceTo(t.object) : Infinity);
+  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && reachOf(t) <= speed + 30).sort((x, y) => reachOf(x) - reachOf(y));
   const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
   const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1);
   const healers = [], healerIds = new Set();
