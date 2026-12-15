@@ -719,3 +719,74 @@ The reviewers also came across these, which the repo's docs or `docs/unverified.
 - **Low findings and the "Smaller" bullets** are as the reviewers reported them, apart from the scripts the lead re-ran (listed above). Each names its line; confirm it before fixing.
 - **Functions the reviewers said they did not trace to the end:** the History's rendering of band-log text and `saveHistory` line by line; `dropFromBadge`; the bridge worker's side of the API route; the Heal, Harm and buff branches of the plan check against `runSpell`; flanking for creatures of Huge size and up against PF2e's own rule; Fly, Swim and Burrow routes; the timing of the equip, prone-off and move triggers; `fallingStrike` against real ability texts; `ui/build.mjs` and `ui/minds.mjs` beyond the calls named in findings; PF2e's own XP calculation; and 115 of the 151 traps bullets, which are about test driving, the visibility module or the core canvas and name nothing to search for.
 - **The reviewers disagree in one place:** EB-33 is Medium here; one of the two reviewers who found it rated it High. A live test of a spell reaction during a monster's Strike would settle it.
+
+## Review of 0.66.0 (2026-12-14, late evening Eastern)
+
+Rhea asked for a review of the night's releases, and added: "Make sure Fable isn't just looking for code bugs but also that it does what it's intended to do correctly." This section reviews the change from 0.65.0 (`f61d6a3`) to 0.66.0 (`9241b3d`): the heal, cast and flank asks, the best aims for areas, the action count in the prompt. Nothing was fixed. A thread that fixes a finding changes its Status line in place.
+
+No proven bug was found in this release. The findings are small, and one is a limit of the approach worth knowing.
+
+| Id | Severity | What |
+|---|---|---|
+| EB-57 | Note | The three new behaviours are asks, not rules: a plan may still stand with a reason, and none has been seen at a table yet |
+| EB-58 | Low | The heal ask reads a creature's Speed from a place PF2e may no longer fill, so its reach may always be 25 feet plus 30 |
+| EB-59 | Low | The heal ask counts a friend as reachable for touch healing it can't deliver this turn, and counts a potion for a friend it can't heal |
+| EB-60 | Low | Best aims place up to 160 test areas for every area spell on every packet; no measured time is on record |
+| EB-61 | Low | "Angel gave no reason" lines appear on a turn the GM directed |
+| EB-62 | Low | Small leftovers in the code and the record |
+
+### EB-57 (Note): asks, not rules
+
+- **Status:** a note for Rhea, nothing to fix.
+- **What:** the goal from the 2026-12-12 game was "healers heal, casters cast, a flanked tactician steps out". `tacticsAsks` (`scripts/turn.mjs`) and `tacticsFor` (`scripts/fight.mjs`) send the plan back once with the question; the thinker may answer with "noHeal", "noSpell" or "stay" and the plan then runs, with the reason on the card. That matches the decision in the change record, and it is the same shape as the unused-actions ask. It does mean the release makes the right choice more likely, not certain: only the live test fight has shown it, on the Chat route. The first real game should be read for cards that say "Heals nobody this turn" or "Casts nothing this turn" and whether the reasons hold up.
+- **Also checked for intent:** the healer on Saturday was a party member Angel plays; `rungOf` gives a creature with no Mind picked rung 3, so it is asked. Healing potions count (the 0.65.0 abilities). The boss's case counts slot spells of rank 2 or more with enough actions. "Go for the healer, not the helpless one" (Saturday's item 11) is 0.65.0's prompt line, not part of this release, and is still there.
+
+### EB-58 (Low): Speed read from the old place
+
+- **Status:** open. Read in the code; not seen live.
+- **Where:** `tacticsFor` in `scripts/fight.mjs` (about line 1609): `a.system?.attributes?.speed?.total`, falling back to 25.
+- **What is wrong:** everywhere else the module reads a creature's Speed from `system.movement.speeds` (`landSpeed`, the packet's `you.speed`). This is the only read of the older path. If PF2e 8 no longer fills it, the "friend within one Stride plus 30 feet" test uses 25 feet for every creature: a fast healer isn't asked about a friend it could reach, and a slow or flying one is judged wrongly. If PF2e still fills it, it may log a deprecation warning on every plan.
+- **Suggested fix:** use `landSpeed(a)` (and its fly Speed when it is in the air).
+
+### EB-59 (Low): reach and kind in the heal ask
+
+- **Status:** open.
+- **Where:** `tacticsFor` in `scripts/fight.mjs` (the `friends` and `healers` lists).
+- **What is wrong:** (a) every friend within one Stride plus 30 feet counts, whatever the healer has. Battle Medicine and a potion need the healer beside the friend, so a healer with only those is asked about a friend 50 feet away that it can't reach this turn. It can answer "noHeal", but the ask costs a round trip and invites a wasted move. (b) Heal and Harm are counted only for a friend of the kind they mend (test build 3), but a healing potion and Battle Medicine are counted for any hurt friend, an undead or a construct too.
+- **Suggested fix:** work the reach out per way of healing (touch: one Stride plus its reach; a spell: its own range) and apply the kind test to potions and Battle Medicine.
+
+### EB-60 (Low): best aims, how long they take
+
+- **Status:** open, to measure. Not seen live.
+- **Where:** `aimsFor` in `scripts/fight.mjs`, `aimCandidates` in `scripts/area.mjs` (cap 160).
+- **What:** for every harmful area spell and area ability, on every packet (re-plans too), up to 160 aims are each placed as an in-memory Region and tested. The walls and creatures are read once (the review's fix 3), and anything over 400 ms is logged to the console, but the change record holds no measured number. A caster with five or six area spells could add a noticeable pause to each of its turns on the runner's page. Saturday's worst problem was lag, so it is worth one measurement with a full caster before the next game.
+- **Suggested fix if it is slow:** fewer candidates for a burst (only corners that catch at least one foe; stop once an aim catches every foe), and skip spells that share the same shape, size and range.
+
+### EB-61 (Low): "no reason" on a turn the GM directed
+
+- **Status:** open.
+- **Where:** `judgeNow` in `scripts/fight.mjs` (the loop over `TACTIC_NOTES`).
+- **What is wrong:** when the GM asks for the rest of a turn in her own words, the plan is rightly not sent back with the asks. But the card lines are still written, so a turn the GM told to "just hit E2" can show "Heals nobody this turn: Angel gave no reason." The reason was the GM's.
+- **Suggested fix:** no line (or "the GM asked for this turn") when the request carries a GM's ask.
+
+### EB-62 (Low): leftovers
+
+- **Status:** open.
+- `aimCandidates` (`scripts/area.mjs`) ends with a second `return out;` that can never run.
+- The change record's Unverified section still lists u-220 as open, while its Decisions and `docs/unverified.md` say it was fixed in this release.
+
+### What was checked (0.66.0)
+
+- The whole diff of `scripts/` from `f61d6a3` to `9241b3d`, and the functions it calls (`aimArea`, `coverage`, `checkSpell`'s modes, `rungOf`, `abilityList`'s fields).
+- Intent, against the 2026-12-12 game review and the change record's reading of Saturday's cards: the healer, the caster boss, the flank, the area aim, the action count.
+- That a cast Heal, Battle Medicine, a potion and a self-heal each count as healing (`healsStep`), that a cantrip doesn't answer the cast ask, that the flank ask needs a square out.
+- That nothing new reaches the thinker beyond labels, health words and spell names (see the private security notes for the detail).
+- Conflicts with the Conditions Manager: see that module's review of 0.13.10; nothing doubles.
+- `node tools/test/unit.mjs`: 1,920 passed (the real-map tests skipped: no test data in this sandbox).
+
+### What was not checked (0.66.0)
+
+- Nothing was run in Foundry. PF2e's own code was not read (EB-58 rests on this module's own habit, not on PF2e).
+- The prompt's long unchanged lines were not re-read; only the changed lines.
+- The API route (the live test used the Chat route).
+- `tools/test/unit.mjs` changes were not read line by line.
