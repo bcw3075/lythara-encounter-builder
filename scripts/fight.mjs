@@ -1,7 +1,7 @@
 /* A fight's turns. One named account does the work (the runner: the Angel Bridge unless the setting says otherwise), on its own page with the
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
-import { medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn } from "./turn.mjs";
+import { medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, rechargeDice, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, spellRange, spellTargets, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -16,7 +16,7 @@ import { namer } from "./history.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { gone, whole, readMap, partyLevels, partySize, suggestedLevel } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
-import { abilityArea, aimArea, aimWords, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, shapeOf, squaresNear } from "./area.mjs";
+import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, shapeOf, squaresNear } from "./area.mjs";
 import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -638,6 +638,22 @@ function vitalWords(s) {
   }
   return `${out.join("; ")}. The module casts it, rolls the healing or the damage at the rank (see its text for how much), and applies it, so the turn goes on. Every cast spends a slot that could heal later: weigh it (see "Healing or harming" in the instructions).`;
 }
+/** The best aims for an area from where `tok` stands (0.66.0): area.mjs's candidates, each placed as Foundry would (`coverage`), counted by the foes it
+    perceives (labels) and the friends it would catch. [{ at | toward, catches: [labels] }], or null. */
+function aimsFor(combat, tok, area, { range = null, touch = false } = {}, labels, others) {
+  if (!placeable(area)) return null;
+  const scene = sceneOf(combat), me = { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 };
+  const foes = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
+  if (!foes.length) return null;
+  const friends = new Set([tok.id, ...alliesOf(scene, tok).map(t => t.id)]), foeLabel = new Map(foes.map(f => [f.id, labels[f.id]]));
+  const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, walls = solidWalls(scene), tried = [];
+  for (const step of aimCandidates(area, me, foes, { range: reach })) {
+    const r = aimArea(area, step, me); if (!r.ok || !burstReachable(r.aim, walls)) continue;
+    const { ids } = coverage(scene, tok, r.aim, me);
+    tried.push({ step, foes: ids.filter(id => foeLabel.has(id)).map(id => foeLabel.get(id)), friends: ids.filter(id => friends.has(id)).length });
+  }
+  return bestAims(tried).map(t => ({ ...t.step, catches: t.foes }));
+}
 /** For the packet: each spell in plain words, with the ranks it can be cast at and what each has left. */
 function spellsOf(book) {
   const cap = (t, n) => t.length > n ? `${t.slice(0, n - 1)}…` : t;
@@ -702,6 +718,13 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
   const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), conditions: (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
+  /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
+     area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
+  try { const t0 = Date.now();
+    if (you.spells) book.forEach((s, k) => { if (s.area && (s.damaging || s.save) && !s.vital && s.ranks.some(x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1))) { const b = aimsFor(combat, tok, s.area, { range: s.range, touch: s.touch }, labels, others); if (b?.length) you.spells[k].bestAims = b; } });
+    if (Array.isArray(you.abilities)) for (const x of abilityList(a, turn.began ?? null)) { if (!x.areaAb || x.usesLeft === 0 || x.rechargeRound) continue; const b = aimsFor(combat, tok, x.areaAb.area, { range: x.areaAb.range ?? null }, labels, others), row = you.abilities.find(y => y.id === x.id); if (b?.length && row) row.bestAims = b; }
+    if (Date.now() - t0 > 400) console.info(`${ID} | best aims for ${tok.name} took ${Date.now() - t0} ms`);
+  } catch (e) { console.warn(`${ID} | best aims`, e); }
   { const su = sustainingOf(combat, tok); if (su.length) you.sustaining = su.map(x => ({ id: x.id, name: x.name, rank: x.rank, castInRound: x.round, ...(x.sustained ? { sustainedThisRound: true } : {}),
       ...(x.spell.area ? { area: `${x.spell.area.size}-foot ${x.spell.area.type}`, aim: aimWords(x.spell.area.type) ?? "the GM places it" } : {}), ...(x.spell.damage ? { baseDamage: x.spell.damage } : {}), text: x.spell.text.length > 600 ? `${x.spell.text.slice(0, 599)}…` : x.spell.text })); }   /* 0.46.0 */
   /* Climb and Release (0.15.0): what it holds (a Climb needs both hands free), weapons it let go of, and the trees near it, tallest guess included */
@@ -1544,8 +1567,13 @@ async function judgeNow(combat, requestId) {
   /* 0.46.0 (live test finding 23: two plans skipped an open flank with no reason): an open flank not taken and no "noFlank" is part of the same one ask */
   const flankWhy = r.flank && !r.reaction && !clean.plan.noFlank && /Angel gave no reason/.test(flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: null }) ?? "");
   const askSpare = c.spare > 0 && !clean.plan.unused && !r.reaction;
-  if ((askSpare || flankWhy) && !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : ""].filter(Boolean).join(" "));
+  /* 0.66.0 (the Darkmoon Vale game of 2026-12-12): a healer that heals nobody while a friend is low, a caster that casts nothing with spells left, a
+     tactician that stays flanked: part of the same one ask */
+  const tokT = sceneOf(combat).tokens.get(r.tokenId), tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
+  const forms = tokT ? P(tokT, combat) : IT;
+  if ((askSpare || flankWhy || tactics.length) && !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged) return nudge(combat, requestId, [askSpare ? spareAsk(c.spare, c.actions) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
+  for (const [k, words] of Object.entries(TACTIC_NOTES)) if (clean.plan[k] && !r.reaction) await addNote(combat, requestId, `${words}: ${String(clean.plan[k]).replace(/\.+$/, "")}.`);
   /* a flank was open and the plan doesn't take it (0.44.0, F-10): the card says why, in the thinker's words or by its mind */
   { const fn = r.flank && !r.reaction ? flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: clean.plan.noFlank ?? null }) : null; if (fn) await addNote(combat, requestId, fn); }
   const tok = sceneOf(combat).tokens.get(r.tokenId);
@@ -1560,6 +1588,32 @@ async function judgeNow(combat, requestId) {
   if (tok && !tok.getFlag(ID, "run") && !r.reaction && untouched(request(combat, requestId))) { await playMyself(combat, requestId); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; }
   if (tok?.getFlag(ID, "auto") && !request(combat, requestId).gmWait) (async () => { if (!(await pausedAuto(combat, requestId, tok)) && request(combat, requestId)?.state === "ready" && !request(combat, requestId).hold && !request(combat, requestId).gmWait) await doIt(combat, requestId); })().catch(e => console.error(e));   /* Auto's own start waits out the game's pause; read again after it (0.17.0 review) */
   return { state: "ready", steps: c.steps };
+}
+/* 0.66.0: the card's line when a plan answers one of the tactics asks with its reason */
+const TACTIC_NOTES = { noHeal: "Heals nobody this turn", noSpell: "Casts nothing this turn", stay: "Stays in the flank" };
+/** What `tacticsAsks` weighs for this plan, from the creature and its friends as they stand now (real hit points: never sent to the thinker; only the
+    friend's label and health word go into the ask). */
+async function tacticsFor(combat, r, tok, plan, steps) {
+  const a = tok.actor, scene = sceneOf(combat), labels = turns(combat).labels ?? {}, rung = rungOf(r.packet?.mind?.pick?.mind);
+  if (rung < 2) return [];
+  const low = t => { const h = t.actor?.hitPoints; return !!h?.max && !isDeadNow(t.actor) && (h.value ?? 0) <= h.max / 2; };
+  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t));
+  const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
+  const book = await spellBook(a), usable = x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1);
+  const healers = [];
+  if (hurt.length) {
+    for (const s of book) if ((s.heal || (s.traits ?? []).includes("healing")) && s.ranks.some(usable)) healers.push(s.name);
+    for (const x of abilityList(a, r.began ?? null)) {
+      if (x.usesLeft === 0) continue;
+      if (x.medicine?.dc && x.medicine.toolkit && friends.some(t => !bmImmune(t.actor, a))) healers.push(x.name);
+      else if (x.consumable) healers.push(x.name);
+      else if (x.selfHeal && friends.includes(tok)) healers.push(x.name);
+    }
+  }
+  const spells = book.filter(s => (s.damaging || s.save || s.attack) && !s.vital).flatMap(s => s.ranks.filter(x => x.pool != null && x.pool !== "focus" && x.rank >= 2 && usable(x)).map(x => ({ name: s.name, rank: x.rank, left: x.left })));
+  const top = new Map(); for (const s of spells) if (!top.has(s.name) || top.get(s.name).rank < s.rank) top.set(s.name, s);
+  const foes = (r.packet?.perceived ?? []).filter(o => !o.yielded).length, fl = r.packet?.flank ?? null;
+  return tacticsAsks({ rung, steps, plan, hurt, healers: [...new Set(healers)], spells: [...top.values()], foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length });
 }
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
 const spareAsk = (n, of) => `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions. Use the ${n === 1 ? "last one" : `last ${n}`} (a reload, a Step to a better square, Take Cover, a Seek, another Strike, anything that helps), or, if keeping ${n === 1 ? "it" : "them"} is really better, add "unused" to the plan: a few words saying why.`;

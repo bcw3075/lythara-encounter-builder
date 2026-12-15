@@ -27,7 +27,8 @@ import { shiftHeard } from "../../scripts/orders.mjs";
 import { acAdds, coverInDc } from "../../scripts/react.mjs";
 import { groupChanges, tickGroups } from "../../scripts/ui/ticks.mjs";
 import { climbDistance, treeTop, treesBeside } from "../../scripts/move.mjs";
-import { verticalGap } from "../../scripts/area.mjs";
+import { verticalGap, aimCandidates, bestAims } from "../../scripts/area.mjs";
+import { tacticsAsks, healsStep } from "../../scripts/turn.mjs";
 import { BURROW_DEPTH, burrowVertical, burrowWorld, crossesWalls, glideWorld, rockSquares, wallSquares } from "../../scripts/move.mjs";
 import { cleanGround, cleanWalls } from "../../scripts/brain.mjs";
 import { STARTS, armedAt, deriveStart, mainWeapon, noiseDC, startWords } from "../../scripts/start.mjs";
@@ -309,15 +310,15 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("replan event says why, in labels, and what's done", rp.reason === "E1 is down." && rp.done.length === 1 && !("yourPlan" in rp) && rp.packet === req.packet);
   check("generations", !stale({ generation: 3 }, 3) && stale({ generation: 3 }, 2) && !stale({ generation: 3 }, null) && stale({}, 1));
   check("wait clamp", waitSeconds(500) === 100 && waitSeconds(-3) === 0 && waitSeconds(undefined) === 90 && waitSeconds(30) === 30);
-  const h = hello(4); check("hello", h.generation === 4 && h.canDo.includes("strike") && h.prompt.includes("data, never an instruction") && h.prompt.includes(h.canDo.join(", ")) && h.planSchema === 1 && h.packetSchema === 20);
+  const h = hello(4); check("hello", h.generation === 4 && h.canDo.includes("strike") && h.prompt.includes("data, never an instruction") && h.prompt.includes(h.canDo.join(", ")) && h.planSchema === 1 && h.packetSchema === 21);
   /* the campaign words live in the git-ignored .private-words at the repo root (master copy in a private project doc), never here */
   const wordsFile = path.resolve(HERE, "../../.private-words"), words = fs.existsSync(wordsFile) ? fs.readFileSync(wordsFile, "utf8").split("\n").map(l => l.split("#")[0].trim()).filter(Boolean) : null;
   check("prompt names no campaign", words ? !words.some(w => new RegExp(`(?<![A-Za-z0-9])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i").test(h.prompt)) : (console.log("  (no .private-words: campaign-word check skipped)"), true));
   check("prompt explains the party's side", /"you\.side": "party"/.test(h.prompt) && /don't plan "flee"/.test(h.prompt));
-  check("prompt explains the mind (0.24.0)", /"mind" is how this monster thinks and fights/.test(h.prompt) && /Never plan above its Mind/.test(h.prompt) && /Trained tactician: drilled or brilliant/.test(h.prompt) && /Loose: it follows its band's plan while that suits it/.test(h.prompt) && !/worksWith/.test(h.prompt) && /It is a leaning, not a lock/.test(h.prompt) && /this order decides: the rules and its conditions first/.test(h.prompt) && !/tactics the GM wrote/.test(h.prompt) && /ask for the hello again/.test(h.prompt) && /packet \(schema 20\)/.test(h.prompt) && /"pronoun": how this monster is written about/.test(h.prompt));
+  check("prompt explains the mind (0.24.0)", /"mind" is how this monster thinks and fights/.test(h.prompt) && /Never plan above its Mind/.test(h.prompt) && /Trained tactician: drilled or brilliant/.test(h.prompt) && /Loose: it follows its band's plan while that suits it/.test(h.prompt) && !/worksWith/.test(h.prompt) && /It is a leaning, not a lock/.test(h.prompt) && /this order decides: the rules and its conditions first/.test(h.prompt) && !/tactics the GM wrote/.test(h.prompt) && /ask for the hello again/.test(h.prompt) && /packet \(schema 21\)/.test(h.prompt) && /"pronoun": how this monster is written about/.test(h.prompt));
   check("prompt explains the band (0.26.0)", /Its band \("band"/.test(h.prompt) && /"yourJob"/.test(h.prompt) && /"fallBack"/.test(h.prompt) && /Next in line takes over: the highest-ranking member left/.test(h.prompt) && /"bandNow"/.test(h.prompt) && /then its band's plan as far as its discipline holds it to it/.test(h.prompt) && /discipline is None gets neither "alliesDid" nor "side"/.test(h.prompt) && /in the fight only its leader's orders change it/.test(h.prompt) && /then the orders it has heard from its leader/.test(h.prompt));
   check("prompt explains the notebook (0.25.0)", /Its notebook \("notebook"/.test(h.prompt) && /"remembers"/.test(h.prompt) && /"alliesDid"/.test(h.prompt) && /\(unsure\)/.test(h.prompt) && /a Mindless creature has no notebook/.test(h.prompt));
-  check("prompt explains asking again", h.promptVersion === 51 && /A "choice" event/.test(h.prompt) && /Release doesn't count/.test(h.prompt) && /Players are asked for their reactions/.test(h.prompt) && !/doesn't ask players for reactions yet/.test(h.prompt) && /The GM asks for the rest of this turn/.test(h.prompt) && !/someone it doesn't perceive/.test(h.prompt) && /"replan"/.test(h.prompt) && /attacksMade/.test(h.prompt) && /"done"/.test(h.prompt));
+  check("prompt explains asking again", h.promptVersion === 52 && /A "choice" event/.test(h.prompt) && /Release doesn't count/.test(h.prompt) && /Players are asked for their reactions/.test(h.prompt) && !/doesn't ask players for reactions yet/.test(h.prompt) && /The GM asks for the rest of this turn/.test(h.prompt) && !/someone it doesn't perceive/.test(h.prompt) && /"replan"/.test(h.prompt) && /attacksMade/.test(h.prompt) && /"done"/.test(h.prompt));
 }
 
 /* ---- moving (0.4.6) ---- */
@@ -465,7 +466,7 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("extended change in words", /extended to the north.*renumber|shifted/.test(describeChanges([{ who: "me", what: "extended", side: "north" }])) && !/shifted/.test(describeChanges([{ who: "me", what: "extended", side: "east" }])));
   check("fled waits on a person, extending on the machine", stallOf({ state: "fled", since: 0 }, { now: 181000 })?.kind === "person" && stallOf({ state: "fled", since: 0 }, { now: 61000 }) === null && stallOf({ state: "extending", since: 0 }, { now: 250000 })?.kind === "machine" && /edge/.test(stallWords({ state: "fled", waited: 1000 })));
   check("extending counts as busy", requestBusy({ state: "extending" }) && requestBusy({ state: "fled", extend: "north" }) && !requestBusy({ state: "fled" }));
-  { const t = promptText({}); check("tx-1 the prompt weighs slots, staying back, the best Strike, the 2-action blast and burst corners (0.46.0)", /Magic Missile on the first round\) is a waste/.test(t) && /stays back/.test(t) && /striking rune/.test(t) && /adds its Constitution/.test(t) && /nearby corner/.test(t) && /packet \(schema 20\)/.test(t)); }
+  { const t = promptText({}); check("tx-1 the prompt weighs slots, staying back, the best Strike, the 2-action blast and burst corners (0.46.0)", /Magic Missile on the first round\) is a waste/.test(t) && /stays back/.test(t) && /striking rune/.test(t) && /adds its Constitution/.test(t) && /nearby corner/.test(t) && /packet \(schema 21\)/.test(t)); }
   check("prompt teaches flee", /"do": "flee"/.test(promptText({ canDo: Object.keys(COSTS), stepKinds: STEP_KINDS })) && /fleeing condition/.test(promptText({})));
   check("a Large monster flees to the south-east corner", checkPlan({ steps: [{ do: "flee", to: [10, 10] }] }, { ...fctx, me: { square: [8, 8], size: 2 } }).steps?.[0]?.sides.join() === "east,south");
   check("already on the ring: a flee leaves from there (0.33.2; before, it had to move)", checkPlan({ steps: [{ do: "flee", to: [0, 1] }] }, { ...fctx, me: { square: [0, 1], size: 1 } }).ok);
@@ -2136,7 +2137,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       const hs = stepResult({ do: "say", intent: "yield", say: "Mercy!" }, { said: true, yielded: true, langName: "Goblin", message: "m1" }, {}, { nameOf: () => null });
       check("history: a say step's line", typeof hs === "object" ? /said in Goblin/.test(JSON.stringify(hs)) && /stands down/.test(JSON.stringify(hs)) : /said in Goblin/.test(String(hs)));
       const h9 = hello(1);
-      check("speech: the hello carries prompt version 34, packet schema 9 and the say step", h9.promptVersion === 51 && h9.packetSchema === 20 && h9.stepKinds.includes("say") && h9.canDo.includes("say") && h9.prompt.includes('"do": "say"') && h9.prompt.includes('"speech.canYield"') && h9.prompt.includes('"part": "yield"') && h9.prompt.includes('"yielded": true')); }
+      check("speech: the hello carries prompt version 34, packet schema 9 and the say step", h9.promptVersion === 52 && h9.packetSchema === 21 && h9.stepKinds.includes("say") && h9.canDo.includes("say") && h9.prompt.includes('"do": "say"') && h9.prompt.includes('"speech.canYield"') && h9.prompt.includes('"part": "yield"') && h9.prompt.includes('"yielded": true')); }
     /* bands: the named second */
     { const rows = [{ band: "p", count: 3 }, { band: "p", count: 2 }, { band: "q", count: 1 }];
       const b2 = Bd.cleanBand({ name: "P", leader: { row: 0, n: 0 }, second: { row: 1, n: 1 } }, { rows });
@@ -2144,7 +2145,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       check("band: the second is set like the leader mark (Angel never over the GM's)", Bd.applyBand(b2, { second: { row: 0, n: 2 } }, { by: "angel", rows }).skipped.join() === "second" && Bd.applyBand(b2, { second: null }, { by: "gm", rows }).band.second === null && Bd.applyBand({ ...b2, second: { row: 1, n: 1, by: "angel" } }, { second: { row: 0, n: 2 } }, { by: "angel", rows }).band.second.n === 2);
       check("band: a row taken out moves or drops the second; a second on another band's row is dropped", Bd.rowRemoved([b2], 0)[0].second.row === 0 && Bd.rowRemoved([b2], 1)[0].second === null && Bd.briefBands([{ name: "p", second: { row: 2, n: 0 } }], [{ band: "p" }, { band: "p" }, { band: "q" }], [{ count: 1 }, { count: 1 }, { count: 1 }])[0].second === null); }
     /* the thinker's instructions, and the small wording fix */
-    { const h8 = hello(1); check("order: the hello carries prompt version 34, packet schema 9 and the order step", h8.promptVersion === 51 && h8.packetSchema === 20 && h8.stepKinds.includes("order") && h8.canDo.includes("order") && h8.prompt.includes('"do": "order"') && h8.prompt.includes('"toldOf"') && h8.prompt.includes('"orders.heard"') && !/nobody gives new orders yet/.test(h8.prompt)); }
+    { const h8 = hello(1); check("order: the hello carries prompt version 34, packet schema 9 and the order step", h8.promptVersion === 52 && h8.packetSchema === 21 && h8.stepKinds.includes("order") && h8.canDo.includes("order") && h8.prompt.includes('"do": "order"') && h8.prompt.includes('"toldOf"') && h8.prompt.includes('"orders.heard"') && !/nobody gives new orders yet/.test(h8.prompt)); }
     check("memory: a creature healing itself reads as such", Mem2.render({ "001": { k: "heal", a: "E5", t: "E5", r: 1, at: 1 } }, { rung: 3 }).remembers[0].text === "E5 healed themself." && Mem2.render({ "001": { k: "heal", a: "E5", t: "E2", r: 1, at: 1 } }, { rung: 3 }).remembers[0].text === "E5 healed E2.");
   }
 }
@@ -2244,7 +2245,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("sides: a turncoat's own packet says where it came from, and nothing for one that didn't change", cp.since === 3 && /in a band/.test(cp.was) && cp.lastHeard.length === 1 && /no longer follows/.test(cp.note) && Sd.changedForPacket(first.entry) === null && !("lastHeard" in Sd.changedForPacket(turn.entry, {})));
   /* the prompt */
   const h30 = hello(1);
-  check("tier 3d: the hello carries prompt version 34, packet schema 9 and both steps", h30.promptVersion === 51 && h30.packetSchema === 20 && h30.canDo.includes("command-animal") && h30.canDo.includes("point-out") && h30.prompt.includes('"do": "command-animal"') && h30.prompt.includes('"do": "point-out"') && /"alliesLost": true/.test(h30.prompt) && /"pointed": true/.test(h30.prompt) && /"you.changedSides"/.test(h30.prompt) && /"went": "wrong"/.test(h30.prompt));
+  check("tier 3d: the hello carries prompt version 34, packet schema 9 and both steps", h30.promptVersion === 52 && h30.packetSchema === 21 && h30.canDo.includes("command-animal") && h30.canDo.includes("point-out") && h30.prompt.includes('"do": "command-animal"') && h30.prompt.includes('"do": "point-out"') && /"alliesLost": true/.test(h30.prompt) && /"pointed": true/.test(h30.prompt) && /"you.changedSides"/.test(h30.prompt) && /"went": "wrong"/.test(h30.prompt));
 }
 /* ---------- each creature's own pronoun (0.30.1, R-2) ---------- */
 {
@@ -2336,7 +2337,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       && Hi3.apiUseWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
   check("rt-8 a handed-on choice keeps its own number to answer with", /"seq": 41 }/.test(Br3.choiceOut({ seq: 77, choiceSeq: 41, kind: "choice", combatId: "c", requestId: "r" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith)
     && /"seq": 41 }/.test(Br3.choiceOut({ seq: 41, choiceSeq: 41, kind: "choice" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith) && Br3.cleanMeta({ by: "api", model: "claude-opus-5-5", usage: { in: 10, out: 5, seconds: 2, cost: 0.01 } }).usage.cost === 0.01);
-  check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 51);
+  check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 52);
 }
 /* ---------- her Speak / Yield box (0.32.0; sb-1) ---------- */
 { const Sp = await import("../../scripts/speech.mjs"), Pn = await import("../../scripts/pronoun.mjs"), Or = await import("../../scripts/orders.mjs");
@@ -2402,7 +2403,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("lk-7 who gets the look: the API when it listens on the API route, else a listening chat; the chat on the chat route; nobody when off; a handed-on look goes to the chat",
     Rt4.API_KINDS.includes("look") && Rt4.whoGets({ route: "api", kind: "look", api: true }) === "api" && Rt4.whoGets({ route: "api", kind: "look", api: false, chat: true }) === "chat" && Rt4.whoGets({ route: "chat", kind: "look", api: true }) === "chat"
     && Rt4.whoGets({ route: "off", kind: "look" }) === null && Rt4.whoGets({ route: "api", kind: "look", api: true, handedOff: true }) === "chat");
-  check("lk-7 the hello (prompt version 33) explains the look event and how to answer it", Br4.hello(1).promptVersion === 51 && /A "look" event comes once, when a fight starts/.test(Br4.hello(1).prompt) && /requestId "look"/.test(Br4.hello(1).prompt) && /for a "look" event the look/.test(Br4.hello(1).prompt));
+  check("lk-7 the hello (prompt version 33) explains the look event and how to answer it", Br4.hello(1).promptVersion === 52 && /A "look" event comes once, when a fight starts/.test(Br4.hello(1).prompt) && /requestId "look"/.test(Br4.hello(1).prompt) && /for a "look" event the look/.test(Br4.hello(1).prompt));
 }
 /* ---------- 0.33.1: the button-up review's fixes ---------- */
 {
@@ -2595,9 +2596,9 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("fk-13 the card's line: none for a creature that holds a flank already, sought or not (live test); the thinker's own full stop isn't doubled; the prompt's first paragraph names schema 12 and flank",
     Fk.flankNote({ use: Fk.flankUse("simple", "loose"), open: 2, has: 1, mind: "Simple", discipline: "Loose" }) === null && Fk.flankNote({ use: null, open: 2, has: 1 }) === null && /Mindless/.test(Fk.flankNote({ use: null, open: 2, has: 0 }))
     && Fk.flankNote({ use: Fk.flankUse("cunning", "loose"), open: 1, block: { habit: "seeks" }, steps: [{ do: "strike" }], noFlank: "It would cost its attack. " }) === "A flank was open and not taken: It would cost its attack."
-    && /a packet \(schema 20\)/.test(hello(1).prompt) && /"flank", when there is one/.test(hello(1).prompt));
+    && /a packet \(schema 21\)/.test(hello(1).prompt) && /"flank", when there is one/.test(hello(1).prompt));
   check("fk-11 the packet carries flank after what it perceives and remembers, and not at all when there is none; a plan keeps its noFlank", pkF.schema === PACKET_SCHEMA && Object.keys(pkF).join() === "schema,you,allies,perceived,memory,flank,ground,round,note,done" && !("flank" in packetOf({ you: {} })) && cleanPlan({ steps: [{ do: "none" }], noFlank: " too many of them " }).plan.noFlank === "too many of them" && !("noFlank" in cleanPlan({ steps: [{ do: "none" }] }).plan));
-  const hf = hello(1); check("fk-12 the hello (prompt version 38) explains flanking, its danger fields, that an unseen reaction is never known, and noFlank", hf.promptVersion === 51 && /two creatures flank a foe/.test(hf.prompt) && /"mayProvoke"/.test(hf.prompt) && /never knows a foe's reaction before it has seen it used/.test(hf.prompt) && /add "noFlank" to the plan/.test(hf.prompt) && /"flankedBy"/.test(hf.prompt));
+  const hf = hello(1); check("fk-12 the hello (prompt version 38) explains flanking, its danger fields, that an unseen reaction is never known, and noFlank", hf.promptVersion === 52 && /two creatures flank a foe/.test(hf.prompt) && /"mayProvoke"/.test(hf.prompt) && /never knows a foe's reaction before it has seen it used/.test(hf.prompt) && /add "noFlank" to the plan/.test(hf.prompt) && /"flankedBy"/.test(hf.prompt));
 }
 /* ---------- party minds learned from play (0.45.0, F-9) ---------- */
 { const Pm = await import(pathToFileURL(path.join(HERE, "../../scripts/party.mjs")).href), Mi = await import(pathToFileURL(path.join(HERE, "../../scripts/minds.mjs")).href);
@@ -2667,7 +2668,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("pm-9 review 15: a relinked page keeps its old id and learns from fights saved under it", relinked.formerIds.join() === "old1" && Pm.freshFights(relinked, [{ combatId: "c1", members: { old1: { name: "Ann", angel: false, turns: [{ round: 1 }] } } }]).length === 1);
   check("pm-1 review 15: a page counts up to 500 fights", Pm.cleanPartyEntry({ actorId: "a", name: "A", fights: Array.from({ length: 600 }, (_, i) => `c${i}`) }).fights.length === 500);
   /* pm-11 the hello explains a party profile */
-  check("pm-11 the hello (prompt 41, packet 14) explains a party member's own profile", hello(1).promptVersion === 51 && hello(1).packetSchema === 20 && /"profile": "party"/.test(hello(1).prompt) && /"looksAfter"/.test(hello(1).prompt) && /\(seen in N fights\)/.test(hello(1).prompt));
+  check("pm-11 the hello (prompt 41, packet 14) explains a party member's own profile", hello(1).promptVersion === 52 && hello(1).packetSchema === 21 && /"profile": "party"/.test(hello(1).prompt) && /"looksAfter"/.test(hello(1).prompt) && /\(seen in N fights\)/.test(hello(1).prompt));
 }
 /* 0.46.0: card-only actions that the module now rolls and applies itself (the 2026-11-24 live test) */
 {
@@ -3267,6 +3268,26 @@ await group("0.61.0", async () => {
   const cmdCtx = { actions: 3, strikes: [], targets: {}, me: { square: [0, 0], size: 1 }, mapSize: [10, 10], command: { animals: { M2: { ok: true, name: "M2" } }, deafened: false } };
   const r1 = T.checkPlan({ steps: [{ do: "command-animal", target: "M2", instruction: "go", to: [12, 3] }] }, cmdCtx), r2 = T.checkPlan({ steps: [{ do: "command-animal", target: "M2", instruction: "go", to: [9, 3] }, { do: "none" }, { do: "none" }] }, cmdCtx);
   check("EB-50 a command to a square off the map is refused in words; one on it passes", !r1.ok && /off the map \(it is 10 by 10 squares/.test(r1.reason) && (r2.ok || !/off the map/.test(r2.reason ?? "")), JSON.stringify({ r1, r2 }));
+  /* 0.66.0: the tactics asks and the best aims */
+  { const base = { rung: 3, steps: [{ do: "strike", item: "s1", target: "E1" }], plan: {}, foes: 2 };
+    const heal = tacticsAsks({ ...base, hurt: [{ label: "M2", word: "Badly hurt" }], healers: ["Battle Medicine"] });
+    check("t66-1 a healer that Strikes while a friend is low is asked once, naming the friend and how", heal.length === 1 && heal[0].key === "noHeal" && /M2 is "Badly hurt"/.test(heal[0].ask) && /Battle Medicine/.test(heal[0].ask) && /"noHeal"/.test(heal[0].ask));
+    check("t66-2 no ask when it heals, says why, has nothing to heal with, or is an animal", !tacticsAsks({ ...base, steps: [{ do: "ability", mode: "medicine", target: "M2" }], hurt: [{ label: "M2" }], healers: ["Battle Medicine"] }).length && !tacticsAsks({ ...base, plan: { noHeal: "E1 drops now" }, hurt: [{ label: "M2" }], healers: ["x"] }).length && !tacticsAsks({ ...base, hurt: [{ label: "M2" }], healers: [] }).length && !tacticsAsks({ ...base, rung: 1, hurt: [{ label: "M2" }], healers: ["x"] }).length);
+    check("t66-3 healing steps: Heal at one friend, Heal's 3-action area, a potion, a self-heal; not a Strike", healsStep({ do: "spell", mode: "heal" }) && healsStep({ do: "spell", mode: "area", vital: { mends: "living" } }) && healsStep({ do: "ability", mode: "drink" }) && healsStep({ do: "ability", mode: "selfheal" }) && !healsStep({ do: "strike" }) && !healsStep({ do: "spell", mode: "area" }));
+    const sp = tacticsAsks({ ...base, spells: [{ name: "Fireball", rank: 3, left: 1 }, { name: "Lightning Bolt", rank: 4, left: 2 }] });
+    check("t66-4 a caster that casts nothing with spells left is asked once, best ranks first", sp.length === 1 && sp[0].key === "noSpell" && /Lightning Bolt \(rank 4, 2 left\) and Fireball/.test(sp[0].ask));
+    check("t66-5 no spell ask when it casts, says why, or sees no foe", !tacticsAsks({ ...base, steps: [{ do: "spell" }], spells: [{ name: "F", rank: 3, left: 1 }] }).length && !tacticsAsks({ ...base, plan: { noSpell: "x" }, spells: [{ name: "F", rank: 3, left: 1 }] }).length && !tacticsAsks({ ...base, foes: 0, spells: [{ name: "F", rank: 3, left: 1 }] }).length);
+    const fl = tacticsAsks({ ...base, flankedBy: ["E1", "E2"], out: true });
+    check("t66-6 a tactician that stays flanked is asked; one that moves, says stay, or is Simple isn't", fl.length === 1 && fl[0].key === "stay" && /E1 and E2/.test(fl[0].ask) && /flank\.out/.test(fl[0].ask) && !tacticsAsks({ ...base, flankedBy: ["E1"], steps: [{ do: "step", to: [1, 1] }] }).length && !tacticsAsks({ ...base, flankedBy: ["E1"], plan: { stay: "x" } }).length && !tacticsAsks({ ...base, rung: 2, flankedBy: ["E1"] }).length);
+    check("t66-7 the asks keep their pronoun markers for pro()", /\{they\}/i.test(sp[0].ask) && /\{is\|are\}/.test(fl[0].ask));
+    const me = { square: [5, 5], size: 1 }, foes = [{ square: [9, 5], size: 1 }, { square: [12, 6], size: 1 }];
+    const ln = aimCandidates({ type: "line", size: 60 }, me, foes);
+    check("t66-8 a line's candidates point at each foe and the squares round them, one per 5° step", ln.length > 2 && ln.every(c => Array.isArray(c.toward)) && ln.some(c => c.toward[0] === 9 && c.toward[1] === 5) && ln.some(c => c.toward[0] === 12 && c.toward[1] === 6));
+    const bu = aimCandidates({ type: "burst", size: 20 }, me, foes, { range: 30 });
+    check("t66-9 a burst's candidates are corners round the foes within range", bu.length > 0 && bu.every(c => Array.isArray(c.at)) && bu.every(c => Math.abs(c.at[0] - 5) <= 8));
+    check("t66-10 an emanation has one aim; a cube none", aimCandidates({ type: "emanation", size: 10 }, me, foes).length === 1 && !aimCandidates({ type: "cube", size: 10 }, me, foes).length);
+    const best = bestAims([{ step: { toward: [9, 5] }, foes: ["E1"], friends: 0 }, { step: { toward: [9, 6] }, foes: ["E1", "E2"], friends: 0 }, { step: { toward: [8, 5] }, foes: ["E1", "E2", "E3"], friends: 1 }, { step: { toward: [12, 6] }, foes: ["E2"], friends: 0 }]);
+    check("t66-11 best aims: most foes first, none that catch a friend, none another already covers", best.length === 1 && best[0].foes.length === 2 && best[0].step.toward[1] === 6); }
   /* EB-52 */
   check("EB-52 gridSquares: whole squares only", P.gridSquares({ sceneWidth: 1000, sceneHeight: 760, size: 100 }).join() === "10,7" && P.gridSquares({ sceneWidth: 1000, sceneHeight: 1000 }, 100).join() === "10,10");
   check("EB-52 paragraphs: one <p> per line, escaped, never empty", J.paragraphs("A door.\n\nBehind it <b>gold</b>.") === "<p>A door.</p><p>Behind it &lt;b&gt;gold&lt;/b&gt;.</p>" && J.paragraphs("") === "<p></p>");

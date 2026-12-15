@@ -1717,3 +1717,27 @@ export function settleWait({ since, lastChange = null, now, begun = true }, s = 
     is used only while enough of the cap is left for a quiet spell: an old one (a monster ticked long into its turn, or slow work before this, such
     as a fall with its rolls) would end the wait at once, so those count from now (0.23.0 review). */
 export const settleFrom = (stamp, entered, s = SETTLE) => stamp != null && entered - stamp <= s.max - s.min - s.quiet ? stamp : entered;
+/* ---------- the turn's tactics, asked once (0.66.0) ----------
+   The Darkmoon Vale game of 2026-12-12: a party healer Struck while a friend was low (3:42 PM); a caster boss with rank-4 spells left swung his axe round
+   after round and stayed flanked until the GM moved him and cast his Fireball herself (4:16 PM). Like unused actions (0.39.11), each is one ask with no
+   try spent: the plan may stand if it says why, and the card shows the reason. Pure. */
+/** Whether a checked step heals: a healing spell at one friend, Heal's or Harm's 3-action area that mends, Battle Medicine, a potion, a self-heal. */
+export const healsStep = s => (s?.do === "spell" && (s.mode === "heal" || (s.mode === "area" && !!s.vital?.mends) || (s.traits ?? []).includes("healing"))) || (s?.do === "ability" && ["medicine", "drink", "selfheal"].includes(s.mode));
+/** The asks for a plan, [{ key (the plan's word that answers it), ask }], in the thinker's words (labels and spell names only). info: { rung (memory.mjs RUNGS index), steps (checked), plan (cleaned),
+    hurt: [{ label, word, self }] friends (itself too) at half their HP or less, or down and not dead, that it knows of; healers: [names] what it could heal
+    with now (spells with a slot or use left, Battle Medicine it can use, potions; a self-heal only when it is hurt itself); spells: [{ name, rank, left }]
+    harmful spells with a slot or use left of rank 2 or more; foes: how many foes it perceives; flankedBy: [labels]; out: whether a square out was offered }. */
+export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], foes = 0, flankedBy = [], out = false } = {}) {
+  const asks = [];
+  if (rung < 2) return asks;   /* a Mindless or Animal creature isn't asked to think like this */
+  if (hurt.length && healers.length && !plan.noHeal && !steps.some(healsStep)) {
+    const h = hurt[0], state = h.word ? `"${h.word}"` : "badly hurt", more = hurt.length > 1 ? ` (and ${hurt.length - 1} more of {their} side)` : "";
+    asks.push({ key: "noHeal", ask: `${h.self ? "{They} {is|are}" : `${h.label} is`} ${state}${more}, and {they} can heal (${listWords(healers.slice(0, 4))}), but the plan heals nobody. Heal first, or, if something else really is better this turn, add "noHeal" to the plan: a few words saying why.` });
+  }
+  if (spells.length && foes > 0 && !plan.noSpell && !steps.some(s => s.do === "spell")) {
+    const best = [...spells].sort((a, b) => b.rank - a.rank).slice(0, 3).map(s => `${s.name} (rank ${s.rank}, ${s.left} left)`);
+    asks.push({ key: "noSpell", ask: `{They} {has|have} spells left (${listWords(best)}) and the plan casts none. Weigh the best of them against the Strikes, or, if the Strikes really are better this turn, add "noSpell" to the plan: a few words saying why.` });
+  }
+  if (rung >= 3 && flankedBy.length && !plan.stay && !steps.some(isMove)) asks.push({ key: "stay", ask: `{They} {is|are} flanked by ${listWords(flankedBy)} (off-guard to their melee attacks) and the plan stays put.${out ? ` "flank.out" lists squares out.` : ""} Move out of the flank, or, if staying really is better, add "stay" to the plan: a few words saying why.` });
+  return asks;
+}

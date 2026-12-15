@@ -6,6 +6,7 @@
    widens to a quarter circle (orthogonal: its first square shares an edge with the space; diagonal: it touches a corner), never over the caster's own space;
    a line goes straight out from the caster, 5 ft wide; an emanation reaches out from every side of the caster's space, and the creature at its centre
    chooses whether it is affected (here: not). A creature is in an area if even one square of its space is. */
+import { distanceBetween } from "./move.mjs";
 
 /** Area kinds the module can place. A cylinder is placed as a burst (PF2e does the same); cubes, squares, rings and walls stay with the GM. */
 export const PLACEABLE = ["burst", "cylinder", "cone", "line", "emanation"];
@@ -180,3 +181,39 @@ export function verticalGap(origin = 0, c = {}) {
 /** The allies (and the monster itself) an area would catch, as labels, so a plan can be refused naming them. labelOf(id) gives a label for a creature
     the monster knows is on its side, or null; only those can be named, so a creature the GM hid never shows up in the words. */
 export function alliesCaught(ids = [], labelOf = () => null) { return ids.map(labelOf).filter(Boolean); }
+/** 0.66.0 (the Darkmoon Vale game of 2026-12-12: a line spell aimed one square off caught one foe where it could have caught more): the aims worth
+    testing for an area from where the caster stands, as plan steps ({ at } or { toward }), before Foundry says what each covers. me: { square, size };
+    foes: [{ square, size }] the creatures it means to catch; range: a burst's range in feet (null: a corner of its own space; touch: give its reach).
+    A cone or line: pointed at each foe's squares and the squares round them (a line turns in 5° steps, so a square beside a foe can be the aim that
+    lines up two of them); a burst: every corner within the burst's radius of a foe, in range; an emanation: itself. At most `cap`. */
+export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } = {}) {
+  if (!placeable(area) || !isPoint(me?.square)) return [];
+  const type = area.type === "cylinder" ? "burst" : area.type, r = Math.ceil(Number(area.size) / 5), n = me.size ?? 1, out = [], seen = new Set();
+  const add = (k, step) => { if (seen.has(k) || out.length >= cap) return; seen.add(k); out.push(step); };
+  if (type === "emanation") return [{}];
+  const near = (sq, size, d) => { const xs = []; for (let x = sq[0] - d; x < sq[0] + size + d; x++) for (let y = sq[1] - d; y < sq[1] + size + d; y++) if (x >= 0 && y >= 0) xs.push([x, y]); return xs; };
+  const inMe = ([x, y]) => x >= me.square[0] && x < me.square[0] + n && y >= me.square[1] && y < me.square[1] + n;
+  if (type === "cone" || type === "line") {
+    const c = [me.square[0] + n / 2, me.square[1] + n / 2], step = type === "cone" ? 45 : 5;
+    const order = [...foes.flatMap(f => near(f.square, f.size ?? 1, 0)), ...foes.flatMap(f => near(f.square, f.size ?? 1, 1))];   /* the foes' own squares first */
+    for (const sq of order) { if (inMe(sq)) continue;
+      const deg = Math.round(Math.atan2(sq[1] + 0.5 - c[1], sq[0] + 0.5 - c[0]) * DEG / step) * step; add(((deg % 360) + 360) % 360, { toward: sq }); }
+    return out;
+  }
+  /* a burst: corners round each foe, nearest first; in range as the plan check measures it (the nearest of the four squares round the corner) */
+  const d5 = q => distanceBetween({ x: me.square[0], y: me.square[1], size: n }, { x: q[0], y: q[1], size: 1 });
+  for (const f of foes) for (let x = f.square[0] - r; x <= f.square[0] + (f.size ?? 1) + r; x++) for (let y = f.square[1] - r; y <= f.square[1] + (f.size ?? 1) + r; y++) {
+    if (x < 0 || y < 0) continue;
+    if (range == null) { if (!(x >= me.square[0] && x <= me.square[0] + n && y >= me.square[1] && y <= me.square[1] + n)) continue; }
+    else if (Math.min(...[[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]].map(d5)) > range) continue;
+    add(`${x},${y}`, { at: [x, y] });
+  }
+  return out;
+}
+/** The best few of the tested aims: most foes caught, none of its friends; a set of foes another aim already catches (or catches more than) is left out.
+    tried: [{ step, foes: [labels], friends: number }]. */
+export function bestAims(tried = [], keep = 3) {
+  const ok = tried.filter(t => t.foes.length && !t.friends).sort((a, b) => b.foes.length - a.foes.length), out = [];
+  for (const t of ok) { if (out.some(o => t.foes.every(f => o.foes.includes(f)))) continue; out.push(t); if (out.length >= keep) break; }
+  return out;
+}

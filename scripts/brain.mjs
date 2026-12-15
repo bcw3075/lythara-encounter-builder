@@ -95,7 +95,10 @@ export function cleanPlan(raw) {
   const unused = text(p.unused, 160) || null;
   /* why the plan takes none of the flank squares its packet listed (0.44.0, F-10): shown on the GM's card */
   const noFlank = text(p.noFlank, 160) || null;
-  return { ok: true, plan: { schema: PLAN_SCHEMA, reason: text(p.reason, 300), steps, ...(unused ? { unused } : {}), ...(noFlank ? { noFlank } : {}), ...(ground ? { ground } : {}), ...(walls ? { walls } : {}) } };
+  /* 0.66.0 (the Darkmoon Vale game of 2026-12-12: a healer struck while a friend was low, a caster boss swung his axe with rank-4 spells left and
+     stayed flanked): why the plan doesn't heal, cast, or step out of a flank when its packet says it could, shown on the GM's card */
+  const noHeal = text(p.noHeal, 160) || null, noSpell = text(p.noSpell, 160) || null, stay = text(p.stay, 160) || null;
+  return { ok: true, plan: { schema: PLAN_SCHEMA, reason: text(p.reason, 300), steps, ...(unused ? { unused } : {}), ...(noFlank ? { noFlank } : {}), ...(noHeal ? { noHeal } : {}), ...(noSpell ? { noSpell } : {}), ...(stay ? { stay } : {}), ...(ground ? { ground } : {}), ...(walls ? { walls } : {}) } };
 }
 export const MAX_SOIL_AREAS = 24;
 /** The ground judgment a plan may carry (0.16.0; Rhea, 2026-11-08: on a map the module can't read, Angel judges the soil in play): { soil: "all" } (the
