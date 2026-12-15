@@ -743,35 +743,35 @@ No proven bug was found in this release. The findings are small, and one is a li
 
 ### EB-58 (Low): Speed read from the old place
 
-- **Status:** open. Read in the code; not seen live.
+- **Status:** fixed in 0.66.1 (2026-12-15): Speed comes from `system.movement.speeds` (land, or fly when in the air), 0 with neither. Seen live in PF2 Test: the old path read null for a land Speed 20 fighter, and a friend 30 ft away (beyond 20 + 5) got no heal ask. Record: `docs/changes/0.66.1.md`.
 - **Where:** `tacticsFor` in `scripts/fight.mjs` (about line 1609): `a.system?.attributes?.speed?.total`, falling back to 25.
 - **What is wrong:** everywhere else the module reads a creature's Speed from `system.movement.speeds` (`landSpeed`, the packet's `you.speed`). This is the only read of the older path. If PF2e 8 no longer fills it, the "friend within one Stride plus 30 feet" test uses 25 feet for every creature: a fast healer isn't asked about a friend it could reach, and a slow or flying one is judged wrongly. If PF2e still fills it, it may log a deprecation warning on every plan.
 - **Suggested fix:** use `landSpeed(a)` (and its fly Speed when it is in the air).
 
 ### EB-59 (Low): reach and kind in the heal ask
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): each way of healing is weighed friend by friend with the plan check's tests (living, undead, Battle Medicine immunity, sickened for a potion), its range or touch, and its action cost (a Stride counts only with an action to spare). Live: a sickened potion carrier got no ask. Record: `docs/changes/0.66.1.md`.
 - **Where:** `tacticsFor` in `scripts/fight.mjs` (the `friends` and `healers` lists).
 - **What is wrong:** (a) every friend within one Stride plus 30 feet counts, whatever the healer has. Battle Medicine and a potion need the healer beside the friend, so a healer with only those is asked about a friend 50 feet away that it can't reach this turn. It can answer "noHeal", but the ask costs a round trip and invites a wasted move. (b) Heal and Harm are counted only for a friend of the kind they mend (test build 3), but a healing potion and Battle Medicine are counted for any hurt friend, an undead or a construct too.
 - **Suggested fix:** work the reach out per way of healing (touch: one Stride plus its reach; a spell: its own range) and apply the kind test to potions and Battle Medicine.
 
 ### EB-60 (Low): best aims, how long they take
 
-- **Status:** open, to measure. Not seen live.
+- **Status:** fixed in 0.66.1 (2026-12-15): measured live, 27 to 105 ms for a caster with two area spells; the aims are now worked out once per spell shape and reach and cached for the packet. Record: `docs/changes/0.66.1.md`.
 - **Where:** `aimsFor` in `scripts/fight.mjs`, `aimCandidates` in `scripts/area.mjs` (cap 160).
 - **What:** for every harmful area spell and area ability, on every packet (re-plans too), up to 160 aims are each placed as an in-memory Region and tested. The walls and creatures are read once (the review's fix 3), and anything over 400 ms is logged to the console, but the change record holds no measured number. A caster with five or six area spells could add a noticeable pause to each of its turns on the runner's page. Saturday's worst problem was lag, so it is worth one measurement with a full caster before the next game.
 - **Suggested fix if it is slow:** fewer candidates for a burst (only corners that catch at least one foe; stop once an aim catches every foe), and skip spells that share the same shape, size and range.
 
 ### EB-61 (Low): "no reason" on a turn the GM directed
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): a turn the GM directed gets no tactics card notes for asks the GM's plan didn't answer. Live: the GM's "step back, no spells" replan showed only its unused-actions line. Record: `docs/changes/0.66.1.md`.
 - **Where:** `judgeNow` in `scripts/fight.mjs` (the loop over `TACTIC_NOTES`).
 - **What is wrong:** when the GM asks for the rest of a turn in her own words, the plan is rightly not sent back with the asks. But the card lines are still written, so a turn the GM told to "just hit E2" can show "Heals nobody this turn: Angel gave no reason." The reason was the GM's.
 - **Suggested fix:** no line (or "the GM asked for this turn") when the request carries a GM's ask.
 
 ### EB-62 (Low): leftovers
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): the unreachable `return` in `aimCandidates` removed; the 0.66.0 record's u-220 line notes it was closed in that same release. Record: `docs/changes/0.66.1.md`.
 - `aimCandidates` (`scripts/area.mjs`) ends with a second `return out;` that can never run.
 - The change record's Unverified section still lists u-220 as open, while its Decisions and `docs/unverified.md` say it was fixed in this release.
 
@@ -805,7 +805,7 @@ An earlier review of the same release was stopped before it could check its own 
 
 ### EB-63 (Medium): best aims count a Down foe as a catch
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): a foe the monster sees is Down never ranks an aim; it stays in `catches` as "E3 (down)". Live: Lightning Bolt's best aim with a dying PC read `catches [E1, E2, "E3 (down)"]`. Record: `docs/changes/0.66.1.md`.
 - **Where:** `aimsFor` in `scripts/fight.mjs` (the foes filter is `canTarget(o.state) && labels[o.id] && !stoodDown(o.token)`), and `coverCreatures` (drops only a dead creature).
 - **What is wrong:** a foe that is Down (0 HP, dying) is still a foe to aim at and still counts in "catches". The instructions tell the thinker to use the first aim. So an aim that catches two standing foes and one dying one ranks above an aim that catches two standing foes, and the area's damage pushes the dying one toward death (damage taken while dying adds dying 1, or 2 on a critical failure of the save).
 - **Why it matters:** the feature's goal was a caster that aims well, not one that finishes the fallen by accident. Whether a monster attacks the fallen is its mind's choice everywhere else in the module.
@@ -814,7 +814,7 @@ An earlier review of the same release was stopped before it could check its own 
 
 ### EB-64 (Medium): best aims can give away a Pointed-Out foe's real square
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): a Pointed-Out foe is tested at its believed square in best aims and in the plan check's `catches`. Live: with the hero undetected and pointed out at a wrong square, neither the aims nor the plan check gave the real square away; after a Seek found it, the aims used the real square. Record: `docs/changes/0.66.1.md`.
 - **Where:** `aimsFor` and `senser` in `scripts/fight.mjs`; `coverCreatures` and `coverage`.
 - **What is wrong:** for a foe known only from an ally's Point Out, `senser` gives the square the monster believes, and the candidates are built round that square. But `coverage` tests every creature where its token really stands. So when the belief is wrong, "catches" leaves the foe out of an aim centred on the believed square, and names it on an aim that happens to cover the real one. The thinker learns from the packet what the monster could not know.
 - **Why it matters:** the module's first rule is that monsters act only on what they perceive; `senser`'s own comment says a wrong belief is never sent to a thinker.
@@ -823,7 +823,7 @@ An earlier review of the same release was stopped before it could check its own 
 
 ### EB-65 (Medium): the heal ask can name a heal the plan check refuses
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): the ask names only ways that can mend the friend it names, by the plan check's own tests; Battle Medicine at an undead friend is refused by the plan check too (Treat Wounds: one injured living creature). Live: the ask named the potion carrier for a Down adjacent friend and the obeying plan passed the plan check. Record: `docs/changes/0.66.1.md`.
 - **Where:** `tacticsFor` in `scripts/fight.mjs` (the `ok` line) against `checkAbility` in `scripts/turn.mjs` (the Battle Medicine and potion block).
 - **What is wrong:** the ask counts a healing spell only for a friend of the kind it mends (the 0.66.0 live-test fix), but it counts Battle Medicine for any hurt friend not immune to it, and a potion or elixir for any hurt friend at all. The plan check refuses Battle Medicine and potions on a friend that isn't living, a vitality potion on an undead friend, and a potion for a sickened friend. So the creature is sent back with "they can heal (a healing potion)" and the plan that obeys is refused.
 - **Why it matters:** a refusal uses one of the plan's tries, and too many hand the turn to the GM. It is the same miss the live test found for Harm, left open for the two other kinds of healing. `tacticsFor` also reaches only by distance (see EB-59), so the two together make a wrong ask more likely.
@@ -832,21 +832,21 @@ An earlier review of the same release was stopped before it could check its own 
 
 ### EB-66 (Low): the instructions and the code disagree
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): the three prompt lines now match the code (prompt version 53, seen live in the hello). Record: `docs/changes/0.66.1.md`.
 - **Where:** `scripts/prompt.mjs`, the "Weighing what it spends" lines.
 - **What is wrong:** (1) "A plan that casts nothing while it has slot spells ... is sent back": the code also sends back a plan that casts only a cantrip. (2) "takes away the foes' off-guard bonus": off-guard is a penalty on the flanked creature, not a bonus the foes hold. (3) "at half their Hit Points or less": the thinker never sees a friend's Hit Points, only health words, so it can't tell when the ask will come.
 - **Suggested fix:** reword the three lines (a prompt change needs `PROMPT_VERSION` raised).
 
 ### EB-67 (Low): smaller leads, real by reading
 
-- **Status:** open.
+- **Status:** fixed in 0.66.1 (2026-12-15): the spell ask comes once a turn (an earlier plan's answer counts for every fresh plan; seen live). The flank ask for a guard stays a prompt line by decision (it can answer "stay" from its first plan). The spell ask no longer counts a foe it sees is dead or Down. Record: `docs/changes/0.66.1.md`.
 - **The flank ask ignores the mind's habits.** `tacticsAsks` in `scripts/turn.mjs` asks any Cunning or tactician creature that stays flanked; a creature whose mind says it guards a spot or a person is asked all the same. It can answer with "stay", so it costs one more round trip, not a wrong move.
 - **The spell ask comes back on each new plan in the same turn.** `nudged` belongs to one request, so after the module asks for a fresh plan mid-turn, a plan with no slot spell is asked again unless a slot spell was already cast this turn. The thinker has to repeat "noSpell".
 - **The speed lead is EB-58**, with one thing added: the 0.15.0 notes say `speed.total` is gone on PF2e 8.7, so the fallback of 25 feet is probably used for every creature, whatever its real Speed.
 
 ### What the second pass did not confirm
 
-- "The spell ask counts dead or Down foes": `foes` is the count of `packet.perceived`; what that list holds for a dead or Down foe was not traced. To check when EB-63 is fixed.
+- "The spell ask counts dead or Down foes": `foes` is the count of `packet.perceived`; what that list holds for a dead or Down foe was not traced. To check when EB-63 is fixed. (0.66.1: the ask now leaves out a foe it sees is dead or Down.)
 - "`aimsFor` and the plan check disagree on allies the GM hid": `aimsFor` uses `alliesOf` and the plan check `knownAllies`; only a count is used, never a name. Not traced further.
 - The other leads match EB-61 and EB-62.
 
