@@ -183,3 +183,5 @@ api.handOvers
 handOvers
 holdersOf
 data-pf2-dc
+regionShapeCenter
+registerTemplate
