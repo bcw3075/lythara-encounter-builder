@@ -31,7 +31,7 @@ export function abilityArea(html) {
   const temps = [...s.matchAll(/@Template\[([^\]]*)\]/g)].map(m => { const kv = {}; for (const p of m[1].split("|")) { const [k, v] = p.includes(":") ? p.split(":") : ["type", p]; kv[k.trim()] = String(v ?? "").trim(); } return { type: kv.type, size: Number(kv.distance) }; });
   const text = readable(s, { marks: true });
   /* 0.67.0: a troop's volley names a second, smaller area for when it is down to 2 segments ("this area decreases to a 5-foot burst") */
-  const shrinks = temps.length === 2 && temps[0].type === temps[1].type && /\breduced to [^.⟨]*\bdecreases? to (?:an? )?⟨area⟩/i.test(text) && placeable(temps[1]);
+  const shrinks = temps.length === 2 && temps[0].type === temps[1].type && /\breduced to [^.⟨]*\b(?:decreases?|(?:is|are) reduced) to (?:an? )?⟨area⟩/i.test(text) && placeable(temps[1]);
   /* and its attack at "each enemy adjacent" or "within 10 feet" has no area link at all: it reaches out from every side of the troop */
   const close = !temps.length && /\bnumber of actions\b/i.test(text) ? /\beach enemy (?:adjacent|within (\d+) (?:feet|ft))/i.exec(text) : null;
   if (close) temps.push({ type: "emanation", size: Number(close[1] ?? 5) });
