@@ -17,7 +17,7 @@ import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, rende
 import { gone, whole, readMap, partyLevels, partySize, suggestedLevel } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, extraReactions, isSpared, limitStrikes, reactiveLimit, spellRange, spellTargets } from "./wording.mjs";
+import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
 import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -238,18 +238,27 @@ function rechargeOf(actor, id) {
   const r = actor.getFlag?.(ID, "recharge")?.[id]; if (!r) return {};
   const c = game.combats?.get(r.combat); return c && (c.round ?? 0) < r.round ? { rechargeRound: r.round } : {};
 }
-/** How long an item is out of use after it is used (wording.mjs, 0.67.0), PF2e's own frequency aside. */
-const waitOf = item => abilityWait(item.system?.description?.value, item.name, { frequency: !!item.system?.frequency });
+/** How long an item is out of use after it is used (wording.mjs, 0.67.0), PF2e's own frequency aside, told apart from its creature's other abilities. */
+const waitOf = (item, actor = item.actor) => abilityWait(item.system?.description?.value, item.name, { frequency: !!item.system?.frequency, others: (actor?.itemTypes?.action ?? []).filter(i => i !== item).map(i => i.name) });
+/** A critical hit with a Strike gives back what its text says (0.67.0: a dragon's Draconic Momentum recharges its breath), and the GM is told. */
+async function critRecharge(combat, id, tok) {
+  const actor = tok.actor, waiting = abilityList(actor).filter(a => a.rechargeRound); if (!waiting.length) return;
+  const back = new Set((actor.itemTypes?.action ?? []).flatMap(i => critRecharges(i.system?.description?.value, waiting.map(a => a.name)) ?? [])), ready = waiting.filter(a => back.has(a.name)); if (!ready.length) return;
+  await actor.setFlag(ID, "recharge", Object.fromEntries(ready.map(a => [a.id, { combat: combat.id, round: 0 }])));
+  await addNote(combat, id, `The critical hit recharged ${listWords(ready.map(a => a.name))}: ${tok.name} can use it again.`);
+}
 /** Something the runner couldn't write down, said to the GM instead of only the console (0.67.0): what is hers to keep in mind. */
 const unkept = (combat, id, e, what) => { console.warn(`${ID} | not kept`, e); return addNote(combat, id, `I couldn't keep ${what}.`).catch(() => {}); };
 /** After a use: roll the recharge and keep it (once a step: the record says so), with a line for the GM. */
 async function startRecharge(combat, id, i, ab, tok, record, get) {
-  const wait = ab.item && waitOf(ab.item); if (!wait || get().recharge) return;
+  const wait = ab.item && waitOf(ab.item, tok.actor); if (!wait || get().recharge) return;
+  /* the ones it puts out of use: itself, unless its text names only another ("can't use Consume Light again") */
+  const key = x => String(x).replace(/[^\p{L}\p{N}]+/gu, " ").trim().toLowerCase(), out = [...(wait.own === false ? [] : [ab]), ...abilityList(tok.actor).filter(a => a.id !== ab.id && (wait.on ?? []).some(n => key(n) === key(a.name)))]; if (!out.length) return;
   const roll = await new Roll(wait.dice).evaluate(), n = roll.total * wait.times, round = (combat.round ?? 0) + n, dice = /d/.test(wait.dice);
   await record({ recharge: { round, total: n } });
-  await tok.actor.setFlag(ID, "recharge", { [ab.id]: { combat: combat.id, round } });
+  await tok.actor.setFlag(ID, "recharge", Object.fromEntries(out.map(a => [a.id, { combat: combat.id, round }])));
   /* 0.67.0: a card only when dice were rolled: a wait of a fixed length is on the ability's own card already */
-  if (dice) try { await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `<p>${esc(n > LONG_WAIT ? `${ab.name}: can't be used again this fight (${wait.dice}).` : `${ab.name}: can't be used again for ${n} round${n === 1 ? "" : "s"} (${wait.dice}${wait.times > 1 ? ` × ${wait.times}` : ""}), until round ${round}.`)}</p>` }); } catch (e) { console.warn(`${ID} | recharge`, e); }
+  if (dice) try { await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `<p>${esc(n > LONG_WAIT ? `${listWords(out.map(a => a.name))}: can't be used again this fight (${wait.dice}).` : `${listWords(out.map(a => a.name))}: can't be used again for ${n} round${n === 1 ? "" : "s"} (${wait.dice}${wait.times > 1 ? ` × ${wait.times}` : ""}), until round ${round}.`)}</p>` }); } catch (e) { console.warn(`${ID} | recharge`, e); }
 }
 /* 0.51.1 (u-203; Rhea at the Darkmoon Vale table, 2026-12-05: "why do that instead of raise shield?"): Raise a Shield lasts until the start of the
    creature's next turn, so on its own turn a raise made before that turn began has ended by the rules, whatever PF2e still holds. Seen: a party
@@ -278,7 +287,7 @@ function abilityList(actor, began = null) {
     const slug = i.slug ?? game.pf2e.system.sluggify(i.name), n = (seen.get(slug) ?? 0) + 1; seen.set(slug, n);
     const kind = i.system.actionType?.value ?? "passive", f = i.system.frequency;
     return { item: i, id: n === 1 ? slug : `${slug}-${n}`, name: i.name, kind, cost: kind === "action" ? (i.actionCost?.value ?? i.system.actions?.value ?? 1) : kind === "free" ? 0 : null,
-      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...(waitOf(i) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
+      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...((w => w && w.own !== false)(waitOf(i, actor)) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
   });
   /* A Strike can list Grab or Knockdown with no matching item on the creature (PF2e's attack effects don't need one): it can still use it, as the rules say */
   /* a Strike whose weapon lies on the ground lends none (u-141, 0.39.9; Rhea, 2026-11-18): the follow-up goes with the Strike that is gone */
@@ -370,7 +379,9 @@ function effectsOfAbility(actor, item, slug) {
       return { selfEffect: uuid, selfEffectName: name, selfOn: hasEffect(actor, uuid) || inStance(actor, name), selfCheck: checks[0][1], ...(stanceBlocked(actor, slug) ? { selfBlocked: true } : {}) }; }
   if (self?.uuid) return { selfEffect: self.uuid, selfEffectName: self.name ?? null, selfOn: hasEffect(actor, self.uuid) };
   /* 0.48.0 (breath weapons and impulses were single-target cards): an action whose text gives one area and one save is aimed and placed like an area spell */
-  { const ar = abilityArea(item.system.description?.value); if (ar) return { areaAb: ar }; }
+  { const ar = abilityArea(item.system.description?.value), hp = actor.system?.attributes?.hp;
+    /* 0.67.0: a troop at a third of its Hit Points or less is down to 2 segments, and its volley's area shrinks (Troop Defenses) */
+    if (ar) return { areaAb: ar.shrunk && hp?.max > 0 && hp.value <= Math.floor(hp.max / 3) ? { ...ar, area: ar.shrunk } : ar }; }
   /* 0.65.0 (the Darkmoon Vale game: a kobold's No Retreat, "regains 2d6 Hit Points", was a card the GM applied, once to the wrong creature): an action
      whose only roll is one healing @Damage it "regains" itself, with no check or save, heals itself for real */
   { const sh = selfHealOf(item.system.description?.value); if (sh && !(item.system.traits?.value ?? []).includes("attack")) return { selfHeal: sh }; }
@@ -2156,6 +2167,7 @@ async function runStrike(combat, id, i, step, tok, target) {
         let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
         if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
         const degree = get().attack.degree; aimAt(target); await record({ damageStarted: true });
+        if (degree === 3) await critRecharge(combat, id, tok).catch(e => console.warn(`${ID} | recharge`, e));
         { const more = strikeRiders(tok.actor, strike); if (more.length) await addNote(combat, id, `${step.itemName} also gives ${listWords(more)} on this ${degree === 3 ? "critical hit" : "hit"}: yours to apply to ${target.name} from ${tok.name}'s sheet.`); }
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
@@ -5777,14 +5789,14 @@ export function monsterBlock(actor, args = {}) {
   if (!game.user.isGM || !actor?.isOfType?.("npc")) return false;
   const tok = args.token?.document ?? args.token ?? null; if (!tok?.id) return false;
   const combat = fightOf(tok); if (!combat) return false;
-  const t0 = turns(combat), key = `${combat.id}|${tok.id}|${combat.round}|${combat.turn}`; if (!reactionLeft(combat, tok) || t0.rx?.[tok.id] || blocked.has(key)) return false;
+  const t0 = turns(combat), key = `${combat.id}|${tok.id}|${combat.round}|${combat.turn}`; if (!reactionLeft(combat, tok, "block") || t0.rx?.[tok.id] || blocked.has(key)) return false;
   const item = args.item ?? null, by = item?.actor ?? null, spellShield = spellShieldOf(actor), enemy = !by || (typeof by.isEnemyOf === "function" ? by.isEnemyOf(actor) : by.alliance !== actor.alliance);
   const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
   const types = (args.damage?.instances ?? []).map(x => x.type), physical = types.some(t => PHYSICAL.includes(t));
   /* 0.65.0: a Shield spell blocks any spell or magical effect too, physical or not */
   const magic = !!spellShield && !!item && enemy && (item.isOfType?.("spell") || (item.system?.traits?.value ?? []).includes("magical"));
   if (!((attack && physical) || magic)) return false;
-  const spend = why => { blocked.add(key); if (blocked.size > 200) blocked.clear(); return saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, { block: why }) }).catch(e => console.warn(`${ID} | shield block`, e)); };
+  const spend = why => { blocked.add(key); if (blocked.size > 200) blocked.clear(); return saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "block", { block: why }) }).catch(e => console.warn(`${ID} | shield block`, e)); };
   if (args.shieldBlockRequest) { spend("gm"); return false; }   /* her own press on the card: the reaction is spent */
   const sh = actor.attributes?.shield; if (!sh?.raised || sh.broken || sh.destroyed) return false;
   /* 0.65.0 (item 9): any monster Angel runs blocks, Auto ticked or not: the blow is being applied now, so there is no moment to offer it to the GM */
@@ -5807,20 +5819,18 @@ export function applyDamageWrap(wrapped, args = {}, ...rest) {
   if (fx || gmFx) { blockEnds.delete(this?.uuid); Promise.resolve(out).then(() => endSpellShield(this, fx ?? gmFx)).catch(e => console.warn(`${ID} | shield end`, e)); }
   return out;
 }
-/** Has it a reaction left this round (0.67.0)? `reacted` keeps how many it has used (n) and whether one was a block; a creature with extra reactions for
-    Reactive Strike alone (a marilith's 5) has those too. strike: asking for a Reactive Strike. */
-function reactionLeft(combat, tok, { strike = false } = {}) {
-  const r = turns(combat).reacted?.[tok.id]; if (!r) return true;
-  const extra = Math.max(0, ...["action", "feat"].flatMap(k => tok.actor?.itemTypes?.[k] ?? []).map(i => extraReactions(i.system?.description?.value))), n = r.n ?? 1;
-  return strike ? n <= extra : !r.block && n <= extra;
-}
-/** The record of one more reaction used this round. */
-const spentReaction = (combat, tok, more) => whole({ round: combat.round, n: (turns(combat).reacted?.[tok.id]?.n ?? (turns(combat).reacted?.[tok.id] ? 1 : 0)) + 1, ...(turns(combat).reacted?.[tok.id]?.block ? { block: turns(combat).reacted[tok.id].block } : {}), ...more });
-/** What limits its Reactive Strike (0.67.0), from its own item: wording.mjs's reactiveLimit, with its two kin always unsure. */
+/** Has it a reaction left this round (0.67.0), for a "strike" or a "block"? `reacted` counts both; some creatures have extra ones for one or the other
+    (a marilith's 5 for Reactive Strike, a champion's for either). */
+const usedReactions = (combat, tok) => { const r = turns(combat).reacted?.[tok.id]; return !r ? {} : r.strike || r.blocks ? { strike: r.strike ?? 0, block: r.blocks ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; };
+const reactionLeft = (combat, tok, kind) => reactionFree(usedReactions(combat, tok), ["action", "feat"].flatMap(k => tok.actor?.itemTypes?.[k] ?? []).map(i => extraReactions(i.system?.description?.value)), kind);
+/** The record of one more reaction used this round. more: { block: why } or { request, by, on } (the creature it struck at, in which turn). */
+const spentReaction = (combat, tok, kind, more) => { const u = usedReactions(combat, tok); return whole({ round: combat.round, strike: (u.strike ?? 0) + (kind === "strike" ? 1 : 0), blocks: (u.block ?? 0) + (kind === "block" ? 1 : 0), ...more }); };
+/** Is this item its Reactive Strike, under its own name or as "As Reactive Strike, but ..." (0.67.0)? */
+const isReactive = i => i.system?.actionType?.value === "reaction" && (MONSTER_REACTIONS.includes(i.slug ?? game.pf2e.system.sluggify(i.name)) || strikeKin(i.system?.description?.value));
+/** What limits its Reactive Strike (0.67.0), from its own item: wording.mjs's reactiveLimit. */
 function reactiveOf(actor) {
-  const it = ["action", "feat"].flatMap(k => actor.itemTypes?.[k] ?? []).find(i => MONSTER_REACTIONS.includes(i.slug ?? game.pf2e.system.sluggify(i.name))); if (!it) return {};
-  const lim = reactiveLimit(it.name, it.system?.description?.value), kin = /^(?:coiled|aquatic)-/.test(it.slug ?? game.pf2e.system.sluggify(it.name));
-  return kin && !lim.unsure ? { ...lim, unsure: lim.says ?? it.name } : lim;
+  const it = ["action", "feat"].flatMap(k => actor.itemTypes?.[k] ?? []).find(isReactive); if (!it) return {};
+  return reactiveLimit(it.name, it.system?.description?.value);
 }
 /** The monsters that could react to this creature now: NPCs in the fight that are its enemies, able to act and attack, with Reactive Strike, perceiving
     it, their reaction unspent and no offer open. [{ c, t, a, melee }] */
@@ -5834,8 +5844,8 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
     if (modulesTurn && a && onParty(a)) continue;
     if (!t || t.id === by.id || c.defeated || t.hidden || !a?.isOfType?.("npc") || !a.isEnemyOf?.(by.actor) || t.getFlag(ID, "escaped") || stoodDown(t) || isBelow(t) || isDown(a)) continue;   /* a GM-hidden monster stays hidden (review finding 6) */   /* one that has yielded takes no reactions (0.29.0, design review 3) */
     if (cantAct(a) || cantAttack(a) || ["stunned", "confused"].some(k => a.hasCondition?.(k))) continue;
-    if (!reactionLeft(combat, t, { strike: true }) || t0.rx?.[t.id] || open.has(t.id) || offering.has(t.id)) continue;   /* `rx`: a party-side creature's reaction box (0.27.0, review 12) */   /* `offering`: two triggers in the same moment make one offer (review finding 3) */
-    if (!reactionsFor(a).some(x => MONSTER_REACTIONS.includes(x.slug))) continue;
+    if (!reactionLeft(combat, t, "strike") || t0.rx?.[t.id] || open.has(t.id) || offering.has(t.id)) continue;   /* `rx`: a party-side creature's reaction box (0.27.0, review 12) */   /* `offering`: two triggers in the same moment make one offer (review finding 3) */
+    if (!["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).some(isReactive)) continue;
     /* what the monster perceives, as its turns work it out (sight, light, its senses, then Visioner's record): Visioner alone answers "observed"
        for a pair with no record (review finding 5). Off the fight map the runner can't tell, so Visioner's record is all there is. */
     let state = null;
@@ -5853,6 +5863,9 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
 /** Offer one monster's Reactive Strike at a creature: a request of its own. from: { at: [x, y], elev } where the creature was (a move), or null for
     where it is. Sure and Angel and Auto ticked: it runs at once (waiting out the game's pause); otherwise it waits for Do it or Skip on the card. */
 async function offerReaction(combat, m, by, trig, from = null) {
+  /* 0.67.0: with extra reactions it can strike again in the same turn, but never twice at one action; a Stride dragged in pieces looks like several */
+  const last = turns(combat).reacted?.[m.t.id];
+  if (last?.by === by.id && last.on === `${combat.round}.${combat.turn}`) trig = { ...trig, sure: false, why: [trig.why, `It has reacted to ${by.name} this turn already: only if this is another action.`].filter(Boolean).join(" ") };
   if (m.unsure) trig = { ...trig, sure: false, why: [trig.why, `Its own text: "${m.unsure}"`].filter(Boolean).join(" ") };
   const scene = sceneOf(combat), me = placeOf(m.t, scene), there = from ? { pos: from.at, span: sizeOf(by) } : placeOf(by, scene);
   const dist = distanceBetween({ x: there.pos[0], y: there.pos[1], size: there.span, elev: from?.elev ?? heightUp(by) }, { x: me.pos[0], y: me.pos[1], size: me.span, elev: heightUp(m.t) }, { reach: m.melee.reach });
@@ -5923,18 +5936,18 @@ export async function skipReaction(combat, id) {
 /** A reaction that never happened after all (nothing rolled): the monster keeps it, and a party member's box the module ticked for it is cleared too.
     A box the player or GM ticked, or one for another reaction, stays (0.54.0, EB-5). */
 async function unspend(combat, tok, rxName) {
-  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.n ?? 1) > 1 ? whole({ ...was, n: was.n - 1 }) : null });   /* 0.67.0: only this one comes back */
+  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), by: null }) : null });   /* 0.67.0: only this one comes back */
   const u = reactionUsed(combat, tok.id); if (u && u.by === "module" && u.reaction === rxName) await writeUsed(combat, tok.id, null);
 }
 async function runReaction(combat, id) {
   const r = request(combat, id); if (!r?.reaction || r.state !== "ready") return;
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
   if (!tok || !target) return end("One of them is gone.");
-  if (!reactionLeft(combat, tok, { strike: !r.reaction.falling }) || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
+  if (!(r.reaction.falling ? !turns(combat).reacted?.[tok.id] : reactionLeft(combat, tok, "strike")) || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
   const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
   if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor) || ["stunned", "confused"].some(k => tok.actor.hasCondition?.(k))) return end(`${tok.name} can't react now.`);   /* stunned or confused since the offer too, as monsterReactors asks (0.60.0, EB-47) */
   if (!await ensureScene(combat)) return save(combat, id, { go: false, note: cantOpen() });
-  await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, { request: id }) });
+  await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id, by: r.reaction.by, on: `${combat.round}.${combat.turn}` }) });
   if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
   let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s ${rxName} beginning (${e.message}); it went ahead.`); }

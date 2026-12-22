@@ -22,26 +22,38 @@ const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, ten: 1
     null when its text gives no wait the module can count ("until it wears a new disguise" stays the thinker's to read). Every wording PF2e's creatures
     use: "can't use X again for 1d4 rounds", "can't Wail again for", "can't use X for", "can't do so again for", "can't be used again for", "once every
     1d4 rounds", "until the end of its next turn". A wait on somebody else ("the target can't use reactions for 1 round") isn't one. frequency: true
-    when PF2e tracks its uses itself; else a "Frequency once per round" that is only in the text counts as a wait of that long. */
-export function abilityWait(html, name = "", { frequency = false } = {}) {
+    when PF2e tracks its uses itself; else a "Frequency once per round" that is only in the text counts as a wait of that long. others: the names of the
+    creature's other abilities; when the words name one of them ("can't use Consume Light again"), the wait is that one's: `on` lists them, and own is
+    false unless the words name this ability too. */
+export function abilityWait(html, name = "", { frequency = false, others = [] } = {}) {
   const own = plainName(name), last = own.split(" ").at(-1) ?? "", amount = String.raw`(?:another )?(\d+d\d+|\d+|an?|one|two|three|four|five|ten) (round|minute|hour|day)s?`;
   const mine = phrase => { const p = ` ${plainName(phrase)} `;
-    if (/ be (?:affected|targeted|healed|subject)|same (?:creature|target)| reactions? | hostile | speak | fly | heal /.test(p)) return false;
+    if (/ be (?:affected|targeted|healed|subject)|same (?:creature|target)| reactions? | hostile | speak | fly | heal | gain | regain /.test(p)) return false;
     return (own && p.includes(` ${own} `)) || / (?:again|this ability|this action|do so|another|its breath|breath weapon|be used) /.test(p) || (last.length > 4 && p.includes(` ${last} `)); };
+  const kin = others.map(plainName).filter(n => n.length > 3 && n !== own).sort((a, b) => b.length - a.length);
+  const whose = (phrase, wait) => { let p = ` ${plainName(phrase)} `; const mineToo = own && p.includes(` ${own} `); if (mineToo) p = p.replaceAll(` ${own} `, "  ");
+    const on = kin.filter(n => { if (!p.includes(` ${n} `)) return false; p = p.replaceAll(` ${n} `, "  "); return true; }); return on.length ? { ...wait, on, ...(mineToo ? {} : { own: false }) } : wait; };
   for (const s of sentences(readable(html))) {
     /* what a failed save does to its target opens with the degree: never the ability's own wait */
     if (/^(?:Critical )?(?:Success|Failure)\b/.test(s)) continue;
     const long = new RegExp(String.raw`\b(?:can't|cannot|can not)\b([^.;]{0,100}?)\bfor (?:the next )?${amount}\b`, "i").exec(s);
-    if (long && mine(long[1])) return waitOf(long[2], long[3]);
+    if (long && mine(long[1])) return whose(long[1], waitOf(long[2], long[3]));
+    const must = new RegExp(String.raw`\bmust wait ${amount}\b`, "i").exec(s); if (must && !/^If\b/.test(s)) return waitOf(must[1], must[2]);
     const every = new RegExp(String.raw`\b(?:only )?once every ${amount}\b`, "i").exec(s); if (every) return waitOf(every[1], every[2]);
     const turn = /\b(?:can't|cannot)\b([^.;]{0,100}?)\buntil (?:the )?(start|beginning|end) of (?:its|their|his|her) next turn/i.exec(s);
-    if (turn && mine(turn[1])) return { dice: turn[2].toLowerCase() === "end" ? "2" : "1", times: 1 };
+    if (turn && mine(turn[1])) return whose(turn[1], { dice: turn[2].toLowerCase() === "end" ? "2" : "1", times: 1 });
     if (!frequency) { const f = /\bFrequency:? (?:only )?once (?:per|every|an?|each) (?:(\d+|one|ten) )?(turn|round|minute|hour|day)s?\b/i.exec(s) ?? /\bcan (?:use|take) (?:this (?:ability|action)|it) only once (?:per|a|each) (?:(\d+) )?(turn|round|minute|hour|day)s?\b/i.exec(s);
       if (f) return waitOf(f[1] ?? "1", f[2]); }
   }
   return null;
 }
 const waitOf = (n, unit) => { const k = String(n).toLowerCase(), times = UNIT[unit.toLowerCase()] ?? 1; return { dice: String(NUMBER[k] ?? k), times }; };
+/** What a critical hit with a Strike gives back (a dragon's Draconic Momentum: "recharges its Breath Weapon whenever it scores a critical hit with a
+    Strike"): the names of those of `abilities` its words name, or null when the text says no such thing. */
+export function critRecharges(html, abilities = []) {
+  const s = sentences(readable(html)).find(x => /\brecharges?\b/i.test(x) && /\bscores? a critical hit\b|\bcritically hits?\b/i.test(x) && /\bStrike/.test(x)); if (!s) return null;
+  const p = ` ${plainName(s)} `; return abilities.filter(n => p.includes(` ${plainName(n)} `));
+}
 /** A wait that outlasts any fight (an hour, a day): words for the card and the packet say so instead of a round number in the hundreds. */
 export const LONG_WAIT = 90;
 
@@ -62,15 +74,18 @@ const NOBODY = /^(?:in|within|must|itself|themself|themselves|himself|herself|ta
 export function areaSpares(html) {
   const out = {}, not = new Set();
   for (const s of sentences(readable(html, { marks: true }))) {
-    if (/\b(?:each|every|all|any|only|against|attacks?|to|at|into|of|targets) (?:of )?(?:the |its |their |his |her |your )?(?:enem(?:y|ies)|foes?)\b[^.]{0,40}?\b(?:in|within|inside|it can)\b/i.test(s) || /\benemies in (?:a |an |the )?(?:area|⟨area⟩)/i.test(s)) out.foes = true;
+    /* only words that say who is affected: "at its foes" is flavour (Stumblefoot curses "each creature in the area") */
+    if (/\b(?:each|every|all|any|only) (?:of )?(?:the |its |their |his |her |your )?(?:enem(?:y|ies)|foes?)\b[^.]{0,40}?\b(?:in|within|inside|it can)\b/i.test(s) || /\benem(?:ies|y creatures?) (?:in|within) (?:a |an |the |this )?(?:area|⟨area⟩)/i.test(s) || /\beach enemy adjacent\b/i.test(s)) out.foes = true;
     if (/\b(?:each|every|all|any|to|of|the)?\s?living creatures? (?:in|within|inside|that|who|other|except|must|takes?|are|caught)\b/i.test(s) && !/\b(?:undead|nonliving|constructs?) (?:creature|take|are)|\bliving creatures? (?:and|or) (?:undead|constructs?)\b/i.test(s)) out.living = true;
-    for (const m of s.matchAll(/\bnon-?([a-z]+)s? (?:creatures?|targets?|enem(?:y|ies))/gi)) if (!["magical", "willing", "player", "hidden", "adjacent", "allied", "living"].includes(m[1].toLowerCase())) not.add(single(m[1]));
+    for (const m of s.matchAll(/\bnon-?([a-z]+) (?:creatures?|targets?|enem(?:y|ies)|in\b|within\b)/gi)) if (!["magical", "willing", "player", "hidden", "adjacent", "allied", "living"].includes(m[1].toLowerCase())) not.add(single(m[1]));
     /* "creatures other than the brine dragon": two words must both fit; words that name nobody are left out */
     const kind = (...ws) => { const keep = ws.filter(w => w && !NOBODY.test(w)).map(single); if (keep.length && ws[0] && !NOBODY.test(ws[0])) not.add(keep.join(" ")); };
     const other = /\bcreatures?\b[^.]{0,60}?\b(?:other than|except(?: for)?) (?:the |a |an |other )*([a-z][a-z'-]+)(?: ([a-z][a-z'-]+))?/i.exec(s); if (other) kind(other[1], other[2]);
     if (/\bnon-?allied (?:creature|target)s?\b/i.test(s)) out.foes = true;
     if (/\b(?:creatures?|each|all)\b[^.]{0,60}?\b(?:other than|except(?: for)?) you(?:rself)?\b/i.test(s)) out.self = true;
     const trait = /\bwith the ([a-z]+) trait (?:is|are) immune\b/i.exec(s); if (trait) kind(trait[1]);
+    const bare = /^([A-Z][a-z'-]+(?: [a-z]+)?) (?:and ([a-z]+) )?(?:is|are) immune(?:\.|$| to all effects)/.exec(s); if (bare) { kind(bare[1].split(" ").at(-1)); if (bare[2]) kind(bare[2]); }
+    if (/\bcreatures? (?:other than|except(?: for)?) (?:her|him|it|them)(?:self)?\b/i.test(s)) out.self = true;
     const im = /(?:^|\b(?:an?|the|other|all) )([a-z][a-z'-]+(?: [a-z][a-z'-]+)?) (?:is|are) (?:all )?immune to (?:this|these|the|its|their|her|his|each other's|another)\b/i.exec(s); if (im && !/\b(?:temporarily|then|and|who|that)$/i.test(im[1])) kind(im[1].split(" ").at(-1));
   }
   if (not.size) out.not = [...not];
@@ -94,7 +109,7 @@ export function beyondDamage(text, max = 420) {
     if (/^\W*(?:Frequency|Effect:)/i.test(s) || (/\bcan(?:'t|not)\b[^.]*\b(?:again|for \d+(?:d\d+)? rounds?)\b/i.test(s) && !/\b(?:fail|creatures?|targets?)/i.test(s))) continue;
     if (/\b(?:fails?|failed|fail(?:ing|ure)|critically|critical (?:success|failure|hit)|succeeds?|success)\b/i.test(s) || /^(?:Critical )?(?:Success|Failure)\b/.test(s)
       || /\b(?:creatures?|targets?|enem(?:y|ies)|they|it|each|those|area)\b[^.]*\b(?:also|additional(?:ly)?|is|are|becomes?|knocked|pushed|pulled|exposed|remains?)\b[^.]*\b(?:takes?|persistent|frightened|sickened|prone|pushed|pulled|stunned|slowed|drained|doomed|blinded|dazzled|deafened|enfeebled|clumsy|stupefied|immobilized|grabbed|restrained|fascinated|confused|off-guard|exposed|difficult terrain|hazardous|fatigued|paralyzed|petrified|unconscious|fleeing)\b/i.test(s)
-      || /\bgains?\b[^.]*\b(?:temporary Hit Points|fast healing|resistance)\b|\bregains?\b[^.]*\bHit Points\b|\b(?:remains?|lasts?)\b[^.]*\b(?:round|minute|hour|area)/i.test(s)) keep.push(s);
+      || /\bgains?\b[^.]*\b(?:temporary Hit Points|fast healing|resistance)\b|\bregains?\b[^.]*\bHit Points\b|\b(?:remains?|lasts?)\b[^.]*\b(?:round|minute|hour|area)|\bdifficult terrain\b|\bconceal(?:s|ed|ing)\b|\btakes? [^.]*\binstead\b/i.test(s)) keep.push(s);
   }
   const all = keep.join(" "); return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
 }
@@ -124,15 +139,16 @@ export function spellTargets(target = "") {
   return Math.max(1, n);
 }
 
+/** Is this reaction the Reactive Strike under a name of its own ("As Reactive Strike, but ...": Coiled Strike, Aquatic Opportunity)? */
+export const strikeKin = html => /^\W*As (?:an? )?(?:Reactive Strike|Attack of Opportunity)\b/i.test(readable(html));
 /** What a creature's Reactive Strike is limited to, from its name and text: only: ["jaws"] (just those Strikes); concentrate: true when a concentrate
-    action sets it off too (a balor); extra: n reactions a round beyond the usual one, only for it; unsure: the words that make it not certain ("only if
+    action sets it off too (a balor); unsure: the words that make it not certain ("only if
     it's coiled": the GM decides); says: anything else its text adds ("on a critical hit, the target is knocked prone"), for the GM. {} for the plain one. */
 export function reactiveLimit(name = "", html = "") {
   const t = readable(html), out = {};
   const byName = /\(([^)]*?) only\)/i.exec(String(name))?.[1], byText = /^\W*([a-z' ]+?) only\b/i.exec(t)?.[1];
   const only = (byName ?? (byText && byText.split(/\s+/).length <= 4 && !/\bcan\b/i.test(byText) ? byText : "")).toLowerCase().split(/\s+or\s+|,\s*|\s+and\s+/).map(x => x.trim()).filter(Boolean);
   if (only.length) out.only = only;
-  const extra = extraReactions(html); if (extra) out.extra = extra;
   /* the plain rule's own words (a trigger and an effect), the sentences on extra reactions, and one on the disrupting of actions leave it as it is */
   const odd = sentences(t).filter(s => !/ only\W*$/i.test(s) && !/extra reaction|additional reaction|same triggering action|more than one|^Trigger|^Make a melee Strike|multiple attack penalty|lash out|leaves an opening|disrupts? (?:that |triggering |the )?(?:action|concentrate|manipulate)|^\W*$/i.test(s) && !/^Effect\b/.test(s));
   if (odd.some(s => /\bconcentrate action\b/i.test(s))) out.concentrate = true;
@@ -141,10 +157,22 @@ export function reactiveLimit(name = "", html = "") {
   if (says.length) out.says = says.join(" ").slice(0, 240);
   return out;
 }
-/** The reactions a round an ability gives beyond the usual one, when they are only for Reactive Strike (a marilith's 5, a chimera's Triple Opportunity), or 0. */
+/** The reactions a round an ability gives beyond the usual one, by what they are for: { strike } a Reactive Strike only (a marilith's 5), { block } a
+    Shield Block only, { either } one or the other; heads: true when the text counts them by something the module can't ("for each of its heads beyond
+    the first"). Null for none, for one with another use, and for one that comes only sometimes ("during his rage"). */
 export function extraReactions(html = "") {
-  const t = readable(html), m = /\bgains? (?:an?|(\w+)) (?:extra|additional) reactions?\b/i.exec(t); if (!m || !/\bAttacks? of Opportunity\b|\bReactive Strikes?\b/i.test(t)) return 0;
-  return m[1] ? count(m[1].toLowerCase()) ?? 1 : 1;
+  const all = sentences(readable(html)), at = all.findIndex(s => /\b(?:gains?|gets?) (?:an?|\w+) (?:extra|additional) reactions?\b/i.test(s)); if (at < 0) return null;
+  const s = all[at], m = /\b(?:gains?|gets?) (?:an?|(\w+)) (?:extra|additional) reactions?\b/i.exec(s), rest = s.slice(m.index);
+  if (!/\b(?:each|every|per) (?:round|turn)\b|\b(?:start|beginning) of\b|\bon (?:its|their|his|her) turn|\bregains? (?:its|their|his|her) actions/i.test(s) || /\brage\b|\bfrenzy\b|\bagainst (?:the|that|their)\b/i.test(s)) return null;
+  const strike = /\bAttacks? of Opportunity\b|\bReactive Strikes?\b/i.test(rest), block = /\bShield Block\b/i.test(rest); if (!strike && !block) return null;
+  const n = m[1] ? count(m[1].toLowerCase()) ?? 1 : 1;
+  return { [strike && block ? "either" : strike ? "strike" : "block"]: n, ...(/\bfor each\b/i.test(s) ? { heads: true } : {}) };
+}
+/** Is there a reaction left this round for one more of a kind ("strike" or "block")? used: { strike, block } so far; extras: extraReactions of each of its
+    items. The usual reaction covers any one that no extra does. */
+export function reactionFree(used = {}, extras = [], kind = "strike") {
+  const sum = k => extras.reduce((n, e) => n + (e?.[k] ? e.heads ? 99 : e[k] : 0), 0), now = k => (used[k] ?? 0) + (k === kind ? 1 : 0);
+  return Math.max(0, now("strike") - sum("strike")) + Math.max(0, now("block") - sum("block")) <= 1 + sum("either");
 }
 /** Which Strikes a limited Reactive Strike may use: those whose name holds one of the words ("jaws"); every one when none matches (its attack goes by
     another name, so the GM is told instead of the reaction being lost). */

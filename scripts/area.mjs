@@ -23,17 +23,23 @@ export const AIM_WORDS = {
     `@Template[burst|distance:20]` (or `type:burst`), the save as `@Check[reflex|dc:22|basic]` (an impulse: `against:kineticist`), the damage as
     `@Damage[...]`, and a burst's range in words ("to a range of 180 feet"). One placeable template and one save, or null: two templates (Tidal Hands'
     two cones, Shard Strike's shards or spines) are a choice for the GM, and a path (Flying Flame) is no template. damageAt: which `@Damage` link is the
-    area's; damages: how many there are; byActions (0.67.0): the link for 1, 2 and 3 actions, for a troop's attack; spares (0.67.0): whom it leaves
+    area's; damages: how many there are; byActions (0.67.0): the link for 1, 2 and 3 actions, for a troop's attack; shrunk: a
+    troop's volley when it is down to 2 segments; spares (0.67.0): whom it leaves
     alone ("each enemy", "living creatures", "non-fey creatures"). The wordings are read in wording.mjs. */
 export function abilityArea(html) {
   const s = String(html ?? "");
   const temps = [...s.matchAll(/@Template\[([^\]]*)\]/g)].map(m => { const kv = {}; for (const p of m[1].split("|")) { const [k, v] = p.includes(":") ? p.split(":") : ["type", p]; kv[k.trim()] = String(v ?? "").trim(); } return { type: kv.type, size: Number(kv.distance) }; });
-  if (temps.length !== 1 || !placeable(temps[0])) return null;
+  const text = readable(s, { marks: true });
+  /* 0.67.0: a troop's volley names a second, smaller area for when it is down to 2 segments ("this area decreases to a 5-foot burst") */
+  const shrinks = temps.length === 2 && temps[0].type === temps[1].type && /\breduced to [^.⟨]*\bdecreases? to (?:an? )?⟨area⟩/i.test(text) && placeable(temps[1]);
+  /* and its attack at "each enemy adjacent" or "within 10 feet" has no area link at all: it reaches out from every side of the troop */
+  const close = !temps.length && /\bnumber of actions\b/i.test(text) ? /\beach enemy (?:adjacent|within (\d+) (?:feet|ft))/i.exec(text) : null;
+  if (close) temps.push({ type: "emanation", size: Number(close[1] ?? 5) });
+  if (!(temps.length === 1 || shrinks) || !placeable(temps[0])) return null;
   const checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim())).map(p => [p[0].replace(/^type:/, ""), ...p.slice(1)]).filter(p => ["reflex", "fortitude", "will"].includes(p[0]));
   if (checks.length !== 1) return null;
   const c = checks[0], dc = c.find(x => /^dc:\d+$/.test(x));
   const LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`, dmg = [...s.matchAll(new RegExp(`@Damage${LINK}`, "g"))].map(m => m[1]);
-  const text = readable(s, { marks: true });
   /* 0.67.0: several areas at once ("3 non-overlapping bursts", "four columns") are the GM's to place: one of them would be a fraction of the ability */
   if (/⟨area⟩s\b|\b(?:two|three|four|five|\d+|a number of) (?:[\w-]+ ){0,2}⟨area⟩|\bany (?:two|three|four) points\b/i.test(text)) return null;
   /* which damage link is the area's: never one that heals or that the creature takes itself; the one marked "area-damage" when only some are; of
@@ -46,7 +52,7 @@ export function abilityArea(html) {
   const byActions = rows.length > 1 ? rows : null;
   const range = burstRange(s), spares = areaSpares(s);
   return { area: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[0].size }, save: { stat: c[0], basic: c.includes("basic") || c.includes("basic:true") }, ...(dc ? { dc: Number(dc.slice(3)) } : {}),
-    damaging: harms.length > 0, damages: dmg.length, damageAt: byActions ? byActions[0] : near, ...(byActions ? { byActions } : {}), ...(range ? { range } : {}), ...(spares ? { spares } : {}) };
+    ...(shrinks ? { shrunk: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[1].size } } : {}), damaging: harms.length > 0, damages: dmg.length, damageAt: byActions ? byActions[0] : near, ...(byActions ? { byActions } : {}), ...(range ? { range } : {}), ...(spares ? { spares } : {}) };
 }
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;

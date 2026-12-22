@@ -442,9 +442,8 @@ export function answerWords(list = [], names = {}) {
    isn't sure a trigger happened it always comes to her card, even for an Auto monster. Reactive Strike (Rage of Elements pg. 233; Player Core, checked
    on Archives of Nethys 2026-11-09): a creature within reach uses a manipulate action or a move action, makes a ranged attack, or leaves a square
    during a move action it is using. Each function says what the module saw and how sure it is: { gate, sure, kind, why }. */
-/** The reactions the module runs for a monster: Reactive Strike under either slug, and its two kin whose text is "as Attack of Opportunity, but only if"
-    (0.67.0: always offered as not certain, with that text). A monster's other reactions are listed for the GM, never run. */
-export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity", "coiled-opportunity", "aquatic-opportunity"];
+/** The reactions the module runs for a monster: Reactive Strike under either slug (and, by its text, "As Reactive Strike, but ...": wording.mjs `strikeKin`, 0.67.0). A monster's other reactions are listed for the GM, never run. */
+export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity"];
 /* Foundry's movement actions that are move actions leaving squares (PF2e 8.7.0 names them Stride, Crawl, Climb, Swim, Fly, Burrow, Leap). Teleports
    (blink, displace) aren't move actions that leave squares. There is no "step": a one-square walk can be a Step, which triggers nothing. */
 const MOVE_ACTIONS = ["walk", "crawl", "climb", "swim", "fly", "burrow", "jump"], TELEPORTS = ["blink", "displace"];
