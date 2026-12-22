@@ -8,6 +8,7 @@ since: 0.10.0
 Strikes from a plan, targeting on the runner's account, automatic damage with the undo card, what players see on a damage card (test D1).
 
 ## Decisions
+- **A blocked Strike (0.67.2, EB-94):** a Strike whose damage is magical can be blocked by a Shield spell as any; see reactions.md.
 - **What a Strike does beyond damage is said (0.67.0, `strikeRiders`):** a hit whose attack effects have rules the module doesn't play (Paralysis, Drain Life: 863 kinds in PF2e's bestiaries) puts the effect's name and text in the GM's note. Grab and its like stay follow-ups, and poisons and diseases stay the Conditions Manager's.
 - **"Down" not "Dead"** for a creature at 0 HP that isn't dead (Rhea).
 - Damage applied automatically with an undo card, protected by D1.

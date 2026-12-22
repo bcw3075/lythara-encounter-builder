@@ -8,6 +8,7 @@ since: 0.29.0
 Speech to the party and yielding (monster minds release 3, tier 3c): a `say` step, one sentence a round, shown in chat to each player by their character's languages; a monster the GM has hidden speaks as "A voice"; a monster that yields stands down until the GM answers on its row with Accepted (a prisoner) or Fight on.
 
 ## Decisions
+- **One limit for anything said aloud, and languages in words (0.67.2, EB-111, EB-112).** `SAY_CAP` is 240 for a plan's line, an order's line and the Speak box; the prompt had allowed more than the code kept, so lines were cut mid-sentence. 90 stat blocks name their language only in words ("one spoken by its creator, typically Common"); `textLangs` reads those, and "no voice" or "speechless" says it can't speak.
 Rhea, 2026-11-11 (the design and its review against the code are in the project's design doc, R3-4 and R3-7 and the review's findings 3, 10 and 11; this is what tier 3c builds of them):
 1. **Monsters can speak to the party (R3-7):** one sentence a round, free, a public chat line; used to yield, to bargain or to threaten. A bargain is hers to play out: Angel opens it with one line, then the monster stands down or carries on.
 2. **Who may talk: any monster** (over "leaders only" and "a setting"), asked 2026-11-11. Only a creature that knows a language has words; one sentence a round each.

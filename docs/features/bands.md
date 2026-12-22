@@ -8,6 +8,8 @@ since: 0.26.0
 Bands (monster minds release 3, tier 3a): a group's nature, who leads it and a plan written at build, sent to each member by its Discipline; the band knows at once when its leader falls.
 
 ## Decisions
+- **A troop is one member (0.67.2, EB-107):** a band counts, names and orders a troop by its lead; joining writes every token, and one put in a band before 0.67.2 is still found by whichever token carries it. Angel's pick of a leader never displaces the second the GM chose.
+
 Rhea, 2026-11-11 (R3-1 to R3-13; the design and its review against the code are in the project's design doc; this is what tier 3a builds of them):
 1. **Four tiers, each released and tested on its own (R3-9):** 3a group nature, the leader mark and a band plan written at build, with no new step, no chat line and no change to perception; 3b the leader's orders in the fight; 3c speech to the party and yielding; 3d Command an Animal, Point Out and side changes.
 2. **Discipline is a five-step ladder (R3-1), her own words on top, a fixed pick underneath because the module acts on it:** None (no plan, shares nothing); Pack (no orders and no plan, but they work off what they see each other do); Loose (the plan while it suits them; their own mind wins when the two pull apart); Trained (the plan wins until their own "Gives up" is reached); Drilled (the plan wins even at their own cost).

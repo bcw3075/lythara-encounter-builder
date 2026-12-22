@@ -8,6 +8,7 @@ since: 0.28.0
 The leader's orders in the fight (monster minds release 3, tier 3b): one order a round as data, heard by those in earshot who share its language, kept for each hearer; the Give orders box when the GM plays the leader; a band log the History reads; and the leader's fall acted on by the module (the next in line with a named second, Falls apart, Fights harder).
 
 ## Decisions
+- **Turned and commanded creatures (0.67.2, EB-108, EB-109):** a turncoat remembers an order to protect as that; when the map grows west or north, an animal's place to go and a pointed-out square move with it. A line said with an order has the same limit as any speech, 240 characters.
 - **Squares on the map (0.61.0, EB-50):** an order's "at" past the map's last column or row is refused in words with the map's size (`offMap`, as a command's square).
 - **The target rule in two places (0.61.0, EB-50, read, not a fault):** the plan check lets a leader send its band at a creature it perceives; her Give orders box lists the foes in its memory this round, which is the same set its packet perceives. Her box lists only foes, so a "protect" order for an ally is a thinker's (a label) or her own words, not a pick.
 Rhea, 2026-11-11 (the design and its review against the code are in the project's design doc; this is what tier 3b builds of them):

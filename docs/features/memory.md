@@ -8,6 +8,8 @@ since: 0.25.0
 Fight memory: a notebook per monster for the fight (who hurt it, what it tried that failed, who heals and casts, what it worked out), its allies' deeds this round and its side's tally, the Remembers fold-out and the GM's own lines. Monster minds release 2 of 4.
 
 ## Decisions
+- **What a card is called is what the reader is fed (0.67.2, EB-105, EB-106).** Damage notes were read from PF2e's slugs in the tests but its cards show labels ("Cold Iron", "Physical (except silver)"), so `damageWord` reads the labels and leaves out what is no kind of damage. A troop writes one notebook, its lead's, whichever of its tokens was hit or struck, and a blow PF2e passes on to its other tokens is noted once.
+
 Rhea, 2026-11-11 (each answered "A" to a question with three choices; the design and its independent review are in the project's design doc):
 1. **She sees it:** a fold-out "Remembers" on the plan card and the same in the History window, so she can check why a monster changed its target and catch a wrong notebook.
 2. **She can correct it:** she can cross a line out and add a line of her own in a few words. Her lines are marked hers, go through the name gate, and the monster thinks again if it is mid-turn. Angel never changes or removes a line of hers.

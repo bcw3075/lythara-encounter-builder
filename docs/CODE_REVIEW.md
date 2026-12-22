@@ -881,6 +881,47 @@ Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run
 | EB-86 | Medium | Seen live: a monster placed by hand got out its first weapon by name, not by its stat block (a javelin, its shield and morningstar put away; 465 creatures) | fixed |
 | EB-87 | High | A troop on another side, or an ally one, was listed as up to four creatures, and a monster's area over it asked a save and dealt its damage once per token | fixed in 0.67.1 |
 | EB-88 | High | A troop added with PF2e's own Toggle Combat has a combatant with no token id, so the runner didn't recognise its turn, its ticks or its place in the order | fixed in 0.67.1 |
+| EB-89 | High | Auto kept going, or a turn hung, when Hold, an untick or the next turn came while the game was paused | fixed in 0.67.2 |
+| EB-90 | High | A runner page that reloaded across a turn change missed everything it sets off: reactions stayed spent, fliers hung in the air | fixed in 0.67.2 |
+| EB-91 | Medium | An Auto turn waiting out the game's pause was reported as stalled | fixed in 0.67.2 |
+| EB-92 | Medium | A plan was asked again for a turn that had already passed | fixed in 0.67.2 |
+| EB-93 | Low | A turn whose map couldn't be opened had no Ask Angel again | fixed in 0.67.2 |
+| EB-94 | High | The Shield spell's block was offered against weapons only, never against magic | fixed in 0.67.2 |
+| EB-95 | Medium | The question about a Strike a monster makes as it falls closed at once | fixed in 0.67.2 |
+| EB-96 | High | A player who reloaded after pressing React lost the Done window, and the turn waited for the GM | fixed in 0.67.2 |
+| EB-97 | Medium | Timed reaction effects stayed for ever when the fight or their creature went first | fixed in 0.67.2 |
+| EB-98 | Low | Deflecting Wave looked at the wrong place for off-guard | fixed in 0.67.2 |
+| EB-99 | Low | Schadenfreude was offered at any distance | fixed in 0.67.2 |
+| EB-100 | Medium | Two counterers both spent their spell and reaction on one spell | fixed in 0.67.2 |
+| EB-101 | Low | Nimble Dodge was offered to an encumbered character | fixed in 0.67.2 |
+| EB-102 | Low | Damage sent back left out its critical-failure effect | fixed in 0.67.2 |
+| EB-103 | Medium | Another owner's Pass took back a React already being used | fixed in 0.67.2 |
+| EB-104 | Low | Hold did nothing while a readied action was waited for | fixed in 0.67.2 |
+| EB-105 | High | The notebook misread real damage labels, so what hurt a monster was wrong or missing | fixed in 0.67.2 |
+| EB-106 | Medium | A troop noted one blow several times, in several notebooks | fixed in 0.67.2 |
+| EB-107 | Medium | A troop counted as several band members, and Angel's leader could displace the GM's second | fixed in 0.67.2 |
+| EB-108 | Medium | A turncoat remembered an order to protect as one to attack | fixed in 0.67.2 |
+| EB-109 | Medium | After the map grew west or north, a commanded animal's goal and pointed-out squares were 10 squares off | fixed in 0.67.2 |
+| EB-110 | Medium | A creature that got away once counted as gone in its next fight | fixed in 0.67.2 |
+| EB-111 | Medium | Spoken lines were cut mid-sentence | fixed in 0.67.2 |
+| EB-112 | Medium | 90 stat blocks that name a language only in words counted as speaking none | fixed in 0.67.2 |
+| EB-113 | Low | A look naming a monster by its label was refused | fixed in 0.67.2 |
+| EB-114 | Low | A "0" adjustment on a damage card was noted as a weakness or resistance | fixed in 0.67.2 |
+| EB-115 | Low | A commanded creature played by hand had no word on the list | fixed in 0.67.2 |
+| EB-116 | High | Build: after typing a number, the next click or key was lost | fixed in 0.67.2 |
+| EB-117 | High | Build: pressing the toolbar button again wiped an encounter not placed yet | fixed in 0.67.2 |
+| EB-118 | Medium | Build: half-typed words were wiped by any other change to the map; Send again to retry had nothing to send | fixed in 0.67.2 |
+| EB-119 | High | Monster Turns: presses were lost and open lists closed when the window redrew | fixed in 0.67.2 |
+| EB-120 | Low | History: a notebook fold snapped shut at each redraw | fixed in 0.67.2 |
+| EB-121 | Low | Monster Turns: a name wasn't struck through at 0 HP, or cleared on healing, until something else changed | fixed in 0.67.2 |
+| EB-122 | Medium | Minds Library: a search with no match jumped to a party page and the box then did nothing | fixed in 0.67.2 |
+| EB-123 | Low | A band's rally spot could be picked off the map; a new map left the window minimised | fixed in 0.67.2 |
+| EB-124 | Low | "This map has no build" was said when only its journal was gone | fixed in 0.67.2 |
+| EB-125 | Low | Monster Minds said Not saved yet after the lines were saved | fixed in 0.67.2 |
+| EB-126 | Medium | With the runner offline, reaction and Ready buttons did nothing, with no word | fixed in 0.67.2 |
+| EB-127 | Low | A Change half made was dropped by looking at another fight's map | fixed in 0.67.2 |
+| EB-128 | Low | A "plans were refused" line on a turn whose plan was never checked | fixed in 0.67.2 |
+| EB-129 | Medium | 25 smaller faults in these fixes, found by two reviews of them before release (see the record) | fixed in 0.67.2 |
 | EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
 
-Not checked: how the module behaves around these in slices C to G (building, party reactions, the turn loop, minds and speech, windows).
+Slices C to G were checked in 0.67.1 and 0.67.2 (`docs/changes/0.67.2.md` says what was run and what was not).

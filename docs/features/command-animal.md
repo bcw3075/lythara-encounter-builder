@@ -8,6 +8,7 @@ since: 0.30.0
 Command an Animal (monster minds release 3, tier 3d): a `command-animal` step, a real public Nature check against the animal's Will DC, one simple instruction the animal must carry out on its next turn; a failure passes that turn, a critical failure waits for the GM.
 
 ## Decisions
+- **The map grown under a commanded animal (0.67.2, EB-109):** its square to go to moves with the ground (`afterExtend`).
 - **Deafened as it acts (0.61.0, EB-50):** the DC 5 flat check of a deafened handler is decided when the step runs, not when the plan was checked: a handler deafened since the plan rolls it, one no longer deafened doesn't. A flat check already begun stands.
 - **Squares on the map (0.61.0, EB-50):** a "go" command, and an order's square (orders.md), past the map's last column or row is refused in words with the map's size (`offMap`).
 Rhea, 2026-11-11 and 2026-11-12 (the design is in the project's design doc, R3-6, R3-16 and R3-17, with the review's findings 3 and 16; her answers are q-17 and q-18 of the plan):
