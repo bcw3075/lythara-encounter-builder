@@ -57,10 +57,10 @@ export function cleanBrief(b = {}) {
     journal: { truth: text(b.journal?.truth), locals: text(b.journal?.locals), learn: text(b.journal?.learn) }
   };
 }
-/** One entry per creature on the map, in brief order. info: uuid -> { size squares, swim, carries } */
+/** One entry per creature on the map, in brief order. info: uuid -> { size squares, swim, waterOnly (it has no other way to move), carries } */
 export function expandCreatures(brief, info = () => ({})) {
   const out = [];
-  brief.creatures.forEach((c, g) => { const i = info(c) ?? {}; for (let k = 0; k < c.count; k++) out.push({ key: `c${g}-${k}`, group: g, n: i.n ?? 1, swim: !!i.swim, role: c.role, state: c.state, anchor: c.anchor, label: i.name ?? c.name }); });
+  brief.creatures.forEach((c, g) => { const i = info(c) ?? {}; for (let k = 0; k < c.count; k++) out.push({ key: `c${g}-${k}`, group: g, n: i.n ?? 1, swim: !!i.swim, waterOnly: !!i.waterOnly, role: c.role, state: c.state, anchor: c.anchor, label: i.name ?? c.name }); });
   return out;
 }
 

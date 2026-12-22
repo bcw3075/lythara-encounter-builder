@@ -29,6 +29,10 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
     if (c.role === "guard" && !anchor) warnings.push(`${c.label}: nothing on this map to guard, so it stands like a brute.`);
     const inView = c.state === "alert";
     let best = null;
+    /* 0.67.0: a shark or a squid can't move on land at all, so it starts in deep water when the map has any it fits in */
+    const inWater = (i, j) => { for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (!model.isWater(idx(i + a, j + b))) return false; return true; };
+    const anyWater = c.waterOnly && Array.from({ length: cols * rows }, (_, k) => k).some(k => { const i = k % cols, j = Math.floor(k / cols); return i + n <= cols && j + n <= rows && inWater(i, j) && fits(i, j, n, { swim: true, taken }); });
+    if (c.waterOnly && !anyWater) warnings.push(`${c.label}: it can only swim, and this map has no free deep water for it, so it stands on dry ground and can't move there.`);
     /* a guard stays by what it guards even if that's in view: out of view comes second. Last resort: anywhere. */
     const keepNear = anchor && c.role === "guard", inRoom = (i, j) => { for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) if (model.roomOf[idx(i + a, j + b)] !== room) return false; return true; };
     const passes = keepNear ? [[true, true], [false, true], [false, false]] : [[true, false], [false, false]];
@@ -36,6 +40,7 @@ export function layout(model, creatures, { seed = 1, mood = "ambush", extraAncho
     for (const [strict, near, roomOnly] of room == null ? passes.map(p => [...p, false]) : [...passes.map(p => [...p, true]), ...passes.map(p => [...p, false])]) {
       for (let j = 0; j <= rows - n; j++) for (let i = 0; i <= cols - n; i++) {
         if (!fits(i, j, n, { swim: c.swim, taken })) continue;
+        if (anyWater && !inWater(i, j)) continue;
         if (roomOnly && !inRoom(i, j)) continue;
         if (near && Math.hypot(i + n / 2 - anchor.at[0] - .5, j + n / 2 - anchor.at[1] - .5) > GUARD_REACH) continue;
         /* inside a chosen room nobody walks into (past a locked door, review 1) a square with no way in is allowed */

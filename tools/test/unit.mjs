@@ -2,7 +2,7 @@
    and the sheet exports in tools/test/data (git-ignored: they hold campaign places). With --layouts it writes tools/test/out/layouts.json for contact.py. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 import { cleanBrief, expandCreatures } from "../../scripts/brief.mjs";
-import { adjustedLevel, chooseTreasure, claimDiffers, coinsOf, ledgerLine, levelTotal, partySizeNote, toGp, treasureFor, TREASURE } from "../../scripts/budget.mjs";
+import { adjustedLevel, carriesTreasure, chooseTreasure, claimDiffers, coinsOf, ledgerLine, levelTotal, partySizeNote, toGp, treasureFor, TREASURE } from "../../scripts/budget.mjs";
 import { esc, journalPages } from "../../scripts/journal.mjs";
 import { buildModel, summarise } from "../../scripts/mapread.mjs";
 import { hiddenNextTo, layout, nearestFree } from "../../scripts/place.mjs";
@@ -58,6 +58,7 @@ check("claim", claimDiffers(90, 80) && !claimDiffers(80, 80) && !claimDiffers(nu
 const cands = { items: [{ uuid: "a", name: "Potion", level: 1, gp: 4, rarity: "common", category: "potion", healing: true }, { uuid: "n", name: "Novelty", level: 1, gp: 4, rarity: "common", category: "elixir" }, { uuid: "b", name: "Rare", level: 1, gp: 4, rarity: "rare", category: "potion" }, { uuid: "c", name: "Too high", level: 9, gp: 4, rarity: "common", category: "potion" }, { uuid: "d", name: "Wand", level: 1, gp: 4, rarity: "common", category: "wand" }], goods: [{ uuid: "g", name: "Gem", level: 0, gp: 3, rarity: "common", category: "gem" }] };
 let tr = chooseTreasure({ gp: 18, level: 1, carriers: [], lair: false, candidates: cands }); check("wolves carry nothing", tr.value === 0 && tr.lines.length === 0 && /carry/.test(tr.note));
 tr = chooseTreasure({ gp: 18, level: 1, carriers: ["x", "y"], lair: false, candidates: cands, seed: 3 }); check("carried totals budget", tr.value === 18, JSON.stringify(tr)); check("only the potion", tr.lines.filter(l => l.kind === "item").every(l => l.uuid === "a")); check("to carriers", tr.lines.every(l => ["x", "y"].includes(l.to)));
+check("bd-c1 who has treasure on it: a bandit, a dragon and a ghoul do; a wolf, a ghost, a fire elemental and a bare golem don't; a construct with a sword does", [[["human", "humanoid"], true], [["dragon", "water", "elemental"], false], [["undead", "unholy"], false], [["leshy", "plant"], false]].every(([t, g]) => carriesTreasure(t, g)) && [[["animal"], true], [["undead", "incorporeal", "spirit"], true], [["fire", "elemental"], false], [["construct"], false], [["fungus"], false]].every(([t, g]) => !carriesTreasure(t, g)) && carriesTreasure(["construct"], true));
 tr = chooseTreasure({ gp: 26, level: 1, carriers: [], lair: true, candidates: cands, seed: 3 }); check("lair cache", tr.value === 26 && tr.lines.every(l => l.to === "cache") && tr.lines.some(l => l.uuid === "g"), JSON.stringify(tr));
 check("trivial nothing", chooseTreasure({ gp: 0, level: 1, carriers: ["x"], lair: false, candidates: cands }).lines.length === 0);
 
@@ -125,6 +126,12 @@ m = blank([...ring(5.5, 5.5, .2, 2)]); check("thick trunk blind", !m.sees([1, 5.
 m = blank([{ ax: 0, ay: 10, bx: 20, by: 10, move: true, sight: 2, dir: 0 }]); check("long wall splits", !m.sees([5, 5], [5, 15])); check("unreachable", !Number.isFinite(m.approach[m.idx(5, 5)])); check("unseen behind", m.exposure[m.idx(5, 5)] === 0);
 m = blank([], { costs: new Array(400).fill(1) }); check("difficult doubles", m.approach[m.idx(10, 10)] === 90, m.approach[m.idx(10, 10)]);
 const deep = new Array(400).fill(0); deep[blank().idx(3, 3)] = 2; m = blank([], { costs: deep }); check("no deep water", !m.fits(3, 3, 1)); check("swimmer may", m.fits(3, 3, 1, { swim: true })); check("large footprint", !m.fits(2, 2, 2) && m.fits(5, 5, 2) && !m.fits(19, 19, 2));
+{ const pond = new Array(400).fill(false); for (const [i, j] of [[4, 4], [5, 4], [4, 5], [5, 5]]) pond[blank().idx(i, j)] = true;
+  const wet = blank([], { water: pond }), one = (n, over = {}) => [{ key: "c0-0", group: 0, n, swim: true, waterOnly: true, role: "beast", state: "alert", anchor: "", label: "Shark", ...over }];
+  let l = layout(wet, one(2)); check("bd-c2 a creature that can only swim starts in deep water", l.placed[0]?.i === 4 && l.placed[0]?.j === 4 && !l.warnings.length, JSON.stringify(l));
+  l = layout(wet, one(1)); check("bd-c2 one square, in the pond", pond[wet.idx(l.placed[0].i, l.placed[0].j)]);
+  l = layout(blank(), one(1)); check("bd-c2 no water: placed, and said", l.placed.length === 1 && /can only swim/.test(l.warnings.join())); l = layout(wet, one(3)); check("bd-c2 too big for the pond: said", l.placed.length === 1 && /can only swim/.test(l.warnings.join()));
+  l = layout(wet, one(1, { waterOnly: false })); check("bd-c2 a swimmer with legs is as before", l.placed.length === 1 && !l.warnings.length); }
 const occ = new Array(400).fill(false); occ[blank().idx(5, 5)] = true; m = blank([], { occupied: occ }); check("no stacking", !m.fits(5, 5) && !m.fits(4, 4, 2)); check("nearest free", nearestFree(m, [5, 5]).join() !== "5,5");
 check("hidden next to", hiddenNextTo([[5, 5]], [{ i: 6, j: 6, n: 1, hidden: true }, { i: 9, j: 9, n: 1, hidden: true }, { i: 5, j: 6, n: 1, hidden: false }]).length === 1); check("large reach", hiddenNextTo([[8, 5]], [{ i: 6, j: 5, n: 2, hidden: true }]).length === 1);
 

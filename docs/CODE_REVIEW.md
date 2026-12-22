@@ -873,6 +873,8 @@ Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run
 | EB-77 | Medium | A dragon's critical hit never recharged its breath | fixed |
 | EB-78 | Low | Spell ranges and target counts misread in some wordings | fixed |
 | EB-79 | Medium | A recharge or sustain that failed to save was only in the console | fixed: said to the GM |
+| EB-81 | Low | Slice C (building): treasure went onto ghosts, elementals, golems and trees (559 kinds of creature) | fixed |
+| EB-82 | Low | Slice C: a creature that can only swim was placed on dry land with no word | fixed: deep water first, or said |
 | EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
 
 Not checked: how the module behaves around these in slices C to G (building, party reactions, the turn loop, minds and speech, windows).

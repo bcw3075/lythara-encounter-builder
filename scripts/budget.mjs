@@ -36,6 +36,14 @@ export const claimDiffers = (claimed, xp) => claimed !== null && claimed !== und
 /** PF2e and Archives of Nethys disagree on the Low budget away from 4 PCs, so the dialog says so. */
 export const partySizeNote = size => size === 4 ? "" : `Party size is ${size}, not 4. For other sizes PF2e adds 15 XP per PC to the Low budget and Archives of Nethys lists 20. These numbers are PF2e's.`;
 
+/* what never has coins on it (a wolf), and what has them only with gear of its own (a fire elemental, a golem, a tree), unless it is also one that hoards */
+const NO_CARRY = new Set(["animal", "mindless", "beast", "ooze", "swarm", "incorporeal"]), BARE = new Set(["elemental", "plant", "fungus", "construct", "spirit"]), KEEPS = new Set(["humanoid", "dragon", "giant", "leshy", "fey", "fiend"]);
+/** Would this creature have treasure on it? traits: PF2e's trait slugs; gear: true when its stat block lists anything it carries (0.67.0: a ghost, an air
+    elemental and a golem had been given coins). */
+export function carriesTreasure(traits = [], gear = false) {
+  if (traits.some(t => NO_CARRY.has(t))) return false;
+  return gear || !traits.some(t => BARE.has(t)) || traits.some(t => KEEPS.has(t));
+}
 const hashf = (a, b) => { let h = (a * 374761393 + b * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /* what someone would carry into a fight: healing, or a talisman. Not the rest of the consumables, which hold blank runestones and novelty elixirs */
 const carried = x => x.category === "talisman" || ((x.category === "potion" || x.category === "elixir") && x.healing);

@@ -3,7 +3,7 @@
 import { readyGear } from "./start.mjs";
 import { cleanBrief, expandCreatures } from "./brief.mjs";
 import { mergeBrief, stampBrief } from "./minds.mjs";
-import { adjustedLevel, chooseTreasure, claimDiffers, ledgerLine, levelTotal, toGp, treasureFor } from "./budget.mjs";
+import { carriesTreasure, adjustedLevel, chooseTreasure, claimDiffers, ledgerLine, levelTotal, toGp, treasureFor } from "./budget.mjs";
 import { journalPages, paragraphs } from "./journal.mjs";
 import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
 import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
@@ -15,7 +15,6 @@ export const gone = () => foundry.data.operators.ForcedDeletion.create();
 /** A whole value in an update, replacing what is stored instead of merging into it (0.60.0): the form v14 wants (`==key` warns in 14.371). Not an object: the value itself. A fresh one per write. */
 export const whole = v => v && typeof v === "object" ? foundry.data.operators.ForcedReplacement.create(v) : v;
 const SURVEY = "lythara-survey-sheet", READ_SCHEMA = 1, FOLDER = "Encounter Builder";
-const NO_CARRY = new Set(["animal", "mindless", "beast", "ooze", "swarm"]);
 const ROLE_COLOR = { ambusher: "#a03030", brute: "#b06020", ranged: "#3060a0", caster: "#7030a0", guard: "#808020", beast: "#306030" };
 const gmOnly = () => { if (!game.user.isGM) throw new Error("Only a GM can do this."); };
 const isSquare = scene => scene.grid.type === CONST.GRID_TYPES.SQUARE;
@@ -88,13 +87,15 @@ export async function findCreatures(query, limit = 30) {
   const score = c => { const n = c.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
   return [...world, ...await allCreatures()].filter(c => c.name.toLowerCase().includes(q)).sort((a, b) => score(a) - score(b) || a.rank - b.rank || a.name.localeCompare(b.name) || a.level - b.level).slice(0, limit);
 }
+const GEAR = ["weapon", "armor", "shield", "equipment", "consumable", "treasure", "backpack", "ammo"];
 async function resolveCreatures(brief) {
   const out = new Map();
   for (const c of brief.creatures) {
     if (!c.uuid) { const hits = (await findCreatures(c.name, 50)).filter(h => h.name.toLowerCase() === c.name.toLowerCase()); if (hits.length !== 1) throw new Error(hits.length ? `Several creatures are called ${c.name}: ${hits.slice(0, 6).map(h => `${h.pack} level ${h.level}`).join("; ")}. Pick one.` : `No creature is called ${c.name}.`); c.uuid = hits[0].uuid; }
     if (out.has(c.uuid)) continue;
     const a = await fromUuid(c.uuid); if (!(a instanceof Actor) || a.type !== "npc") throw new Error(`${c.name || c.uuid} isn't a creature.`);
-    out.set(c.uuid, { uuid: c.uuid, name: a.name, level: a.level, n: SIZE_SQUARES[a.size] ?? 1, swim: !!a.system.movement?.speeds?.swim, carries: !a.system.traits.value.some(t => NO_CARRY.has(t)) });
+    const speed = k => Number(a.system.movement?.speeds?.[k]?.value) || 0;
+    out.set(c.uuid, { uuid: c.uuid, name: a.name, level: a.level, n: SIZE_SQUARES[a.size] ?? 1, swim: !!speed("swim"), waterOnly: !!speed("swim") && !["land", "fly", "climb", "burrow"].some(speed), carries: carriesTreasure(a.system.traits.value, GEAR.some(k => a.itemTypes?.[k]?.length)) });
   }
   for (const c of brief.creatures) c.name ||= out.get(c.uuid).name;
   return out;
