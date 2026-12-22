@@ -240,6 +240,8 @@ function rechargeOf(actor, id) {
 }
 /** How long an item is out of use after it is used (wording.mjs, 0.67.0), PF2e's own frequency aside. */
 const waitOf = item => abilityWait(item.system?.description?.value, item.name, { frequency: !!item.system?.frequency });
+/** Something the runner couldn't write down, said to the GM instead of only the console (0.67.0): what is hers to keep in mind. */
+const unkept = (combat, id, e, what) => { console.warn(`${ID} | not kept`, e); return addNote(combat, id, `I couldn't keep ${what}.`).catch(() => {}); };
 /** After a use: roll the recharge and keep it (once a step: the record says so), with a line for the GM. */
 async function startRecharge(combat, id, i, ab, tok, record, get) {
   const wait = ab.item && waitOf(ab.item); if (!wait || get().recharge) return;
@@ -2752,7 +2754,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         await record({ started: true });
         /* PF2e's own use: its card, a frequency use, a self-effect button. A Grab with no item of its own (a Strike's attack effect) gets a plain card. */
         const message = await watched(() => ab.item ? game.pf2e.rollItemMacro(ab.item.uuid, null) : ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(ab.name)}</strong>: keeps hold of ${esc(target?.name ?? "the creature held")}.</p>` }));   /* names escaped (0.33.1, review) */
-        await startRecharge(combat, id, i, ab, tok, record, get).catch(e => console.warn(`${ID} | recharge`, e));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
+        await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
         /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
         if (step.mode === "hold" && target?.actor && cmApi()) await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
@@ -3457,7 +3459,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (cast !== spell) await variantRows(message, step.overlay);
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
         await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, cardWords(step)) } : {}) });
-        await noteSustain(combat, tok, step, spell).catch(e => console.warn(`${ID} | sustain`, e));
+        await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`));
       } else if (now === "flat") {
         await record({ flatStarted: true });
         const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${step.flat}` }); return r; });
@@ -3708,12 +3710,12 @@ async function runArea(combat, id, i, step, tok) {
           message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null));
           if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
           /* a breath weapon's recharge (0.47.1), once its card is in (0.57.0, EB-46: a card that failed left it locked out of what it never used) */
-          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => console.warn(`${ID} | recharge`, e));
+          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`));
         } else {
           const cast = step.castOverlay && step.overlay ? spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? spell : spell;
           message = await watched(async () => { const card = waitFor(pending, "spell-cast"); await entry.cast(cast, { rank: step.rank, consume: !step.sustain }); return card; });   /* a Sustain spends no slot (0.46.0) */
           if (cast !== spell) await variantRows(message, step.overlay);
-          await noteSustain(combat, tok, step, spell).catch(e => console.warn(`${ID} | sustain`, e));
+          await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`));
         }
         const names = list => listWords(list.map(t => scene.tokens.get(t)?.name ?? "someone"));
         const words = [step.mode === "card" ? `Apply ${step.itemName} from its card${rows.length ? ` to ${names(rows)}` : ""}: its area is on the map.` : null,
