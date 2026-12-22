@@ -9,7 +9,7 @@ const escW = s => esc(s).replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 import { countingDown, makesItself, offerWords, readyWords, readiedWords } from "../react.mjs";
 import { apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { describeKnows } from "../perceive.mjs";
-import { ID } from "../builder.mjs";
+import { ID, tidOf } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
 import { Held, isHeld, watchPress } from "./hold.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
@@ -254,7 +254,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     if (fin?.react) card += `<div class="leb-card" data-request="${fin.id}">${rxHtml(fin.react)}</div>`;
     /* fight memory (0.25.0): every other creature that keeps a notebook has its fold-out too, so the ones she plays can be read and corrected */
     /* 0.40.0 (F-2): the turn's own notebook folded under its box, every other one in an "Others remember" fold */
-    const curTok = r?.tokenId ?? (c.started ? c.combatant?.tokenId : null), curNb = curTok ? this._nbHtml(c, curTok, nameOf, sceneOf(c)?.tokens.get(curTok)?.name ?? null, "knows and remembers") : "";
+    const curTok = r?.tokenId ?? (c.started ? tidOf(c.combatant) : null), curNb = curTok ? this._nbHtml(c, curTok, nameOf, sceneOf(c)?.tokens.get(curTok)?.name ?? null, "knows and remembers") : "";
     const rest = c.started ? c.combatants.filter(x => x.token && x.token.id !== curTok).map(x => this._nbHtml(c, x.token.id, nameOf, x.token.name)).filter(Boolean) : [];
     const notebooks = rest.length ? `<details class="leb-fold" data-fold="others" ${this._othersOpen ? "open" : ""}><summary>Others remember (${rest.length})</summary><div class="leb-nbs">${rest.join("")}</div></details>` : "";
     /* the party's reaction boxes (0.27.0; Rhea, 2026-11-11): tick = used this round, with how it was ticked; hers to click for anyone; each clears
