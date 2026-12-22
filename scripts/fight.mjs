@@ -136,7 +136,7 @@ function senser(combat, tok, memory = {}) {
   const senses = sensesOf([...(me.perception?.senses ?? [])], { deafened: conds.includes("deafened") }), below = isBelow(tok);   /* burrowed: only tremorsense reaches it (0.16.0) */
   const beliefs = turns(combat).pointed?.[tok.id] ?? {};
   return t => {
-    const from = tok.object.center, to = t.object.center, distance = tok.object.distanceTo(t.object), theirs = conditionsOn(t.actor);
+    const from = tok.object.center, to = t.object.center, distance = Math.min(...[tok, ...partsOf(tok)].filter(x => x.object).map(x => x.object.distanceTo(t.object))), theirs = conditionsOn(t.actor);
     const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: !blocked("sight", from, to), heard: !blocked("sound", from, to), light: lightOn(to, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
     /* Point Out (0.30.0, design review 15): a creature an ally pointed out is hidden to it at the square it believes, only while its own senses
        give it no square; `raw` is what its own senses say, and a believed square can be wrong (`wrong`, never sent to a thinker) */
@@ -4596,7 +4596,9 @@ function rx4Facts(a, x, tok, o, t, gate) {
 const RX3 = new Set(["retributive-strike", "liberating-step", "selfish-shield", "apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil", "anchoring-air", "unexpected-transposition", "body-of-air", "whispers-of-warning", "sacrifice-armor", "hidebound", "rebounding-barrier", "wooden-double", "drop-dead", "champions-sacrifice", "vanish-weapon", "shield-of-reckoning", "blazing-spirit", "calcifying-sand", "consume-power", "deflecting-wave", "preemptive-reconfiguration", "eat-fire", "scintillating-safeguard", "blood-vendetta", "warping-pull", "volcanic-escape", "pyrefowl-rebuke", "blinding-fury", "overselling-flourish"]);
 const BEFORE_RX = ["apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil", "anchoring-air", "unexpected-transposition", "body-of-air", "everdistant-defense"];
 /** Feet between two creatures, edge to edge, as reach and ranges are measured. */
-function feetBetween(a, b, scene) { const p = placeOf(a, scene), q = placeOf(b, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(a) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: heightUp(b) }, {}); }
+/** Feet between two creatures; for a troop, from the nearest of its tokens (0.67.0, EB-85). */
+function feetBetween(a, b, scene) { return Math.min(...[a, ...partsOf(a)].flatMap(x => [b, ...partsOf(b)].map(y => tokenFeet(x, y, scene)))); }
+function tokenFeet(a, b, scene) { const p = placeOf(a, scene), q = placeOf(b, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(a) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: heightUp(b) }, {}); }
 /** Is this character's familiar adjacent to it or in its space (Apparition Cloud's requirement)? */
 function familiarNear(actor, tok, scene) {
   try { return scene.tokens.some(f => f.actor?.type === "familiar" && (f.actor.master?.id ?? f.actor.system?.master?.id) === actor.id && !f.hidden && feetBetween(tok, f, scene) <= 5); } catch { return false; }
