@@ -11,6 +11,7 @@ import { apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow,
 import { describeKnows } from "../perceive.mjs";
 import { ID } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
+import { Held, isHeld, watchPress } from "./hold.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
 import { SAY_CAP, whoUnderstands } from "../speech.mjs";
 import { ORDER_CAPS, QUICK, orderWords } from "../orders.mjs";
@@ -109,12 +110,12 @@ function partyHtml(c) {
 }
 /** The party window's controls, bound on whichever window shows the rows. */
 function bindParty(root, c, app) {
-  root.querySelectorAll("[data-rdtoken] [data-rd]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); el.disabled = true; readyAct(c, el.closest("[data-rdtoken]").dataset.rdtoken, el.dataset.rd).catch(e => ui.notifications.error(e.message)); }));
+  root.querySelectorAll("[data-rdtoken] [data-rd]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); el.disabled = true; readyAct(c, el.closest("[data-rdtoken]").dataset.rdtoken, el.dataset.rd).catch(e => { ui.notifications.error(e.message); el.disabled = false; }); }));
   root.querySelectorAll("[data-barrier] [data-bar]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); el.disabled = true; removeBarrier(c, el.closest("[data-barrier]").dataset.barrier).catch(e => ui.notifications.error(e.message)); }));
   root.querySelectorAll(".leb-prr input[type=checkbox]").forEach(el => el.addEventListener("change", () => { el.disabled = true; setReactionUsed(c, el.closest("[data-rxtoken]").dataset.rxtoken, el.checked).catch(e => { ui.notifications.error(e.message); if (app.rendered) app.render(); }); }));
 }
 /** The Party reactions window (0.40.0, F-2): opened from the Monster Turns window's "Party reactions … · Open" line, redrawn with it. GM only. */
-export class PartyApp extends foundry.applications.api.ApplicationV2 {
+export class PartyApp extends Held(foundry.applications.api.ApplicationV2) {
   static DEFAULT_OPTIONS = { id: "leb-party", classes: ["leb-turns", "leb-party"], window: { title: "Party reactions", resizable: true }, position: { width: 360, height: "auto", left: 590, top: 60 } };
   constructor(turns, options) { super(options); this.turns = turns; }
   async _renderHTML() { const c = this.turns?.combat; return c ? pro(partyHtml(c)) : "<p>No fight on this scene.</p>"; }
@@ -207,8 +208,8 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
       /* the Change button (Rhea, 2026-11-09: "Note and step edits"): the steps still to come, each with what can be changed, and a note to Angel */
       const fp = planPrint(r), canChange = !changeProblem(r), pending = !!(r.ask || r.edit);
       /* a draft is for one plan as it stood: another plan, another step done, or an accepted change drops it; a refusal keeps it (she fixes and sends again) */
-      if (this._draft && (this._draft.id !== r.id || this._draft.fp !== fp)) this._draft = null;
-      const editing = canChange && !!this._draft;
+      if (this._draft?.fight === c.id && (this._draft.id !== r.id || this._draft.fp !== fp)) this._draft = null;   /* a look at another fight's map keeps it (0.67.2) */
+      const editing = canChange && this._draft?.id === r.id;
       const choices = [...(r.packet?.perceived ?? []), ...(r.packet?.allies ?? [])].map(x => x?.label).filter((l, i, a) => l && a.indexOf(l) === i);
       const editPanel = editing ? `<div class="leb-edit"><p><b>Change the plan</b> from ${pos ? "here on" : "the start"}. Each change is checked like Angel's plans.</p>${(r.plan?.steps ?? []).slice(pos).map((raw, k) => { const e = this._draft.edits[k] ?? {}, parts = editableParts(raw), val = f => e[f] !== undefined ? e[f] : raw[f];
         const sel = f => `<select data-f="${f}">${choices.map(l => `<option value="${esc(l)}" ${val(f) === l ? "selected" : ""}>${esc(nameOf(l) ?? l)} (${esc(l)})</option>`).join("")}${choices.includes(val(f)) ? "" : `<option value="${esc(val(f))}" selected>${esc(val(f))}</option>`}</select>`;
@@ -461,12 +462,13 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
   /** While she types in the Change panel, a redraw waits (the field would be replaced mid-word); it happens when the panel loses focus. In a notebook
       fold-out the same goes for its box and buttons, but not for the fold-out's own title: a click that opens or closes it leaves focus on that
       `<summary>`, and counting it held every redraw until she clicked elsewhere (0.29.1, bug B-2: a ready plan showed as "Waiting for a plan"). */
-  _typing() { if (this._pressing) return true; const a = document.activeElement; return !!a && !!this.element?.contains(a) && ((!!a.closest?.(".leb-edit") && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(a.type)))) || (!!a.closest?.(".leb-nb") && a.tagName !== "SUMMARY") || (!!a.closest?.(".leb-ob") && a.tagName === "INPUT" && a.type === "text") || (!!a.closest?.(".leb-sy") && a.tagName === "INPUT" && a.type === "text")); }
+  _typing() { if (isHeld(this)) return true;   /* a press anywhere in the window, or an open list (0.67.2) */ const a = document.activeElement; return !!a && !!this.element?.contains(a) && ((!!a.closest?.(".leb-edit") && (a.tagName === "TEXTAREA" || a.tagName === "SELECT" || (a.tagName === "INPUT" && !["checkbox", "radio", "button"].includes(a.type)))) || (!!a.closest?.(".leb-nb") && a.tagName !== "SUMMARY") || (!!a.closest?.(".leb-ob") && a.tagName === "INPUT" && a.type === "text") || (!!a.closest?.(".leb-sy") && a.tagName === "INPUT" && a.type === "text")); }
+  _onFirstRender(context, options) { watchPress(this, () => { if (this._deferred && this.rendered && !this._typing()) { this._deferred = false; this.render(); } }); return super._onFirstRender?.(context, options); }
   render(...args) { if (this.rendered && this._typing()) { this._deferred = true; return this; } return super.render(...args); }
   async _onClose(options) { const party = this._party; this._party = null; party?.close(); this._pressing = false; this._endPick?.(); this._draft = null; this._deferred = false; this._nbDraft = {}; this._nbPrev = {}; this._order = null; this._speak = null; return super._onClose?.(options); }   /* the window object is reused when reopened: a draft must not come back with it */
   /** The Change panel's buttons. Sending never waits for Angel: the card follows the request as usual. */
   async _change(a, c, id, r, el) {
-    if (a === "change") { this._draft = { id, fp: planPrint(r), edits: [], note: "" }; return this.render(); }
+    if (a === "change") { this._draft = { id, fight: c.id, fp: planPrint(r), edits: [], note: "" }; return this.render(); }
     if (a === "cancel") { this._draft = null; return this.render(); }
     if (a === "cancelchange") return cancelChange(c, id).catch(e => ui.notifications.error(e.message));
     const d = this._draft; if (!d || d.id !== id || this._sending) return;
@@ -519,7 +521,7 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
         sceneOf(c).updateEmbeddedDocuments("Token", ids.map(id => ({ _id: id, [`flags.${ID}.${el.name}`]: el.checked }))).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); }); });
     root.querySelectorAll("[data-request] [data-do]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); const id = el.closest("[data-request]").dataset.request, a = el.dataset.do; const r = c.getFlag(ID, "turns")?.requests?.[id];
       if (["change", "useedit", "sendnote", "confirmnote", "cancel", "cancelchange"].includes(a)) return this._change(a, c, id, r, el);
-      if (a === "readycont") { el.disabled = true; notePress(c, id, "Continue"); return readyAct(c, null, "done", "", id).catch(e => ui.notifications.error(e.message)); }   /* after a readied action (0.35.0) */
+      if (a === "readycont") { el.disabled = true; notePress(c, id, "Continue"); return readyAct(c, null, "done", "", id).catch(e => { ui.notifications.error(e.message); el.disabled = false; }); }   /* after a readied action (0.35.0) */
       if (a === "askagain") { el.disabled = true; notePress(c, id, "Ask Angel again"); return askAgain(c, id).catch(e => { if (/isn't waiting on refused plans/.test(e.message)) ui.notifications.info("Angel is already being asked again."); else ui.notifications.error(e.message); el.disabled = false; }); }   /* a second GM's press is no error (review 10) */   /* 0.50.0 */
       if (a === "wake") { el.disabled = true; return wakeAngel(c, id).catch(e => { ui.notifications.error(e.message); el.disabled = false; }); }   /* the API route (0.31.0): the bridge's worker sees it within seconds */
       if (a === "reactdo" || a === "reactskip") { el.disabled = true; notePress(c, id, a === "reactdo" ? "Do it" : "Skip"); return (a === "reactdo" ? doReaction(c, id) : skipReaction(c, id)).catch(e => ui.notifications.error(e.message)); }   /* a monster's reaction (0.21.0) */
@@ -542,10 +544,6 @@ export class TurnsApp extends foundry.applications.api.ApplicationV2 {
     /* 0.57.0 (EB-53): a notebook's draft and open fold-outs belong to one fight; a new fight on the same scene starts clean */
     if (this._nbFight !== c?.id) { this._nbFight = c?.id; this._nbOpen = new Set(); this._nbDraft = {}; this._nbPrev = {}; }
     this._nbOpen ??= new Set(); this._nbDraft ??= {}; this._nbPrev ??= {};
-    /* a press on a fold-out's title holds a redraw until the release, so the click that opens or closes it isn't lost (0.29.1 review 6); the title
-       itself no longer holds redraws once the click is done (bug B-2) */
-    root.querySelectorAll("details.leb-nb > summary").forEach(sm => sm.addEventListener("pointerdown", () => { this._pressing = true;
-      window.addEventListener("pointerup", () => setTimeout(() => { this._pressing = false; if (this._deferred && !this._typing() && this.rendered) { this._deferred = false; this.render(); } }, 0), { once: true }); }));
     root.querySelectorAll("details.leb-nb").forEach(d => d.addEventListener("toggle", () => { if (d.open) this._nbOpen.add(d.dataset.nb); else this._nbOpen.delete(d.dataset.nb); }));
     root.querySelectorAll(".leb-nb [data-nbadd]").forEach(el => { const tid = el.closest("[data-nb]").dataset.nb;
       el.addEventListener("input", () => { this._nbDraft[tid] = el.value; delete this._nbPrev[tid]; });

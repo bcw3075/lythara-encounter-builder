@@ -57,14 +57,14 @@ function wire(el) {
   el.addEventListener("pointerdown", ev => { if (ev.button !== 0 || ev.target.closest?.("input")) return;   /* the trigger box takes its own clicks */
     from = { x: ev.clientX, y: ev.clientY, left: el.offsetLeft, top: el.offsetTop, moved: false, row: ev.target.closest?.("button[data-token]") ?? null, act: ev.target.closest?.("button[data-act]") ?? null }; el.setPointerCapture?.(ev.pointerId); });
   /* the trigger, sent when it is left or Enter is pressed; a redraw held back while typing happens then */
-  el.addEventListener("change", ev => { const box = ev.target.closest?.("[data-rtoken]"), combat = box && game.combats.get(box.dataset.combat); if (combat && ev.target.tagName === "INPUT") readyAct(combat, box.dataset.rtoken, "text", ev.target.value).catch(e => console.warn(`${ID} | ready`, e)); });
+  el.addEventListener("change", ev => { const box = ev.target.closest?.("[data-rtoken]"), combat = box && game.combats.get(box.dataset.combat); if (combat && ev.target.tagName === "INPUT") readyAct(combat, box.dataset.rtoken, "text", ev.target.value).catch(e => ui.notifications.error(e.message)); });
   el.addEventListener("keydown", ev => { if (ev.key === "Enter" && ev.target.tagName === "INPUT") ev.target.blur(); });
   el.addEventListener("focusout", () => setTimeout(() => { if (el.dataset.later) drawChip(); }, 0));
   el.addEventListener("pointermove", ev => { if (!from) return; const dx = ev.clientX - from.x, dy = ev.clientY - from.y;
     if (!from.moved && Math.hypot(dx, dy) < DRAG_PX) return; from.moved = true; el.classList.add("leb-drag"); place(el, { left: from.left + dx, top: from.top + dy }); });
   const end = ev => { if (!from) return; const f = from; from = null; el.classList.remove("leb-drag"); el.releasePointerCapture?.(ev.pointerId);
     if (f.moved) { game.settings.set(ID, SETTING, { left: el.offsetLeft, top: el.offsetTop }).catch(e => console.warn(`${ID} | chip`, e)); return; }
-    if (f.act) { const box = f.act.closest("[data-rtoken]"), combat = box && game.combats.get(box.dataset.combat); if (combat) { f.act.disabled = true; readyAct(combat, box.dataset.rtoken, f.act.dataset.act).catch(e => ui.notifications.error(e.message)); } return; }
+    if (f.act) { const box = f.act.closest("[data-rtoken]"), combat = box && game.combats.get(box.dataset.combat); if (combat) { f.act.disabled = true; readyAct(combat, box.dataset.rtoken, f.act.dataset.act).catch(e => { ui.notifications.error(e.message); f.act.disabled = false; }); } return; }
     const b = f.row; if (!b || b.dataset.off) return;
     const combat = game.combats.get(b.dataset.combat); if (combat) setReactionUsed(combat, b.dataset.token, b.dataset.used !== "1").catch(e => ui.notifications.error(e.message)); };
   el.addEventListener("pointerup", end); el.addEventListener("pointercancel", ev => { from = null; el.classList.remove("leb-drag"); el.releasePointerCapture?.(ev.pointerId); });

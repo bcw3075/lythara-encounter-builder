@@ -65,7 +65,8 @@ Hooks.once("init", () => {
 function openMinds(scene = canvas.scene) { if (!scene || !game.user.isGM) return null; let app = mindsApps.get(scene.id); if (!app) { app = new MindsApp(scene); mindsApps.set(scene.id, app); } app.render(true); return app; }
 const redrawMinds = scene => { const app = scene && mindsApps.get(scene.id); if (app?.rendered && !app.dirty) app.render(); };
 const onLibraryPage = page => { if (!page?.parent?.getFlag?.(ID, "mindsLibrary")) return; dropLibraryCache(); redrawLibrary(); for (const app of mindsApps.values()) if (app.rendered && !app.dirty) app.render(); };
-function openBuild() { const scene = canvas.scene; if (!scene) return; apps.get(scene.id)?.close?.(); const app = new BuildApp(scene); apps.set(scene.id, app); app.render(true); }
+/* pressed again while the window is open, it comes to the front: it used to be made anew, and an encounter not placed yet was gone (0.67.2) */
+function openBuild() { const scene = canvas.scene; if (!scene) return; const old = apps.get(scene.id); if (old?.rendered) { if (!old.previewing) { old.maximize?.(); old.bringToFront?.(); } return; } const app = new BuildApp(scene); apps.set(scene.id, app); app.render(true); }
 const guard = fn => () => { const s = canvas.scene; if (!s) return; fn(s).catch(e => { ui.notifications.error(e.message); console.error(e); }); };
 Hooks.on("getSceneControlButtons", controls => {
   if (!game.user.isGM) return;
@@ -77,7 +78,7 @@ Hooks.on("getSceneControlButtons", controls => {
       turns: { name: "turns", title: "Monster Turns", icon: "fa-solid fa-list-check", button: true, order: 3.5, onChange: () => { turnsApp ??= new TurnsApp(); turnsApp.render(true); } },
       minds: { name: "minds", title: "Monster Minds", icon: "fa-solid fa-brain", button: true, order: 3.7, onChange: () => { openMinds(); } },
       library: { name: "library", title: "Minds Library", icon: "fa-solid fa-book", button: true, order: 3.8, onChange: () => { openLibrary(); } },
-      journal: { name: "journal", title: "Open this build's journal", icon: "fa-solid fa-book-open", button: true, order: 4, onChange: () => { const id = canvas.scene?.getFlag(ID, "build")?.entry; const e = id && game.journal.get(id); if (e) e.sheet.render(true); else ui.notifications.info("This map has no build."); } },
+      journal: { name: "journal", title: "Open this build's journal", icon: "fa-solid fa-book-open", button: true, order: 4, onChange: () => { const id = canvas.scene?.getFlag(ID, "build")?.entry; const e = id && game.journal.get(id); if (e) e.sheet.render(true); else ui.notifications.info(canvas.scene?.getFlag(ID, "build") ? "This build's journal has been deleted." : "This map has no build."); } },
       clear: { name: "clear", title: "Clear this build", icon: "fa-solid fa-trash", button: true, order: 5, onChange: guard(askClear) }
     } };
 });
@@ -119,7 +120,7 @@ Hooks.on("updateItem", (item, change) => { onItemHands(item, change); noteChange
 Hooks.on("deleteItem", item => { onConditionGone(item); noteChange(item); });
 /* the start of a turn settles (0.23.0): the runner notes every change to a creature in a fight, and reads a monster only once they have stopped */
 Hooks.on("createItem", item => { onConditionGained(item); noteChange(item); });
-Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change) redrawTurns(); } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } try { onFallen(actor, change); } catch (e) { console.warn(`${ID} | falling strike`, e); } });
+Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change || foundry.utils.hasProperty(change, "system.attributes.hp")) redrawTurns();   /* 0 HP strikes a name through; a heal takes the line away (0.67.2) */ } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } try { onFallen(actor, change); } catch (e) { console.warn(`${ID} | falling strike`, e); } });
 Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, change); try { onMemoryUpdate(message, change); } catch (e) { console.warn(`${ID} | notebook`, e); } });
 Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combatant, change, options); });
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });

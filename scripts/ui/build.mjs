@@ -4,6 +4,7 @@ import { START_HINT, START_LABEL } from "../start.mjs";
 import { rowRemoved } from "../bands.mjs";
 import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
+import { Held, keepField } from "./hold.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
@@ -15,7 +16,7 @@ const STYLE = `.leb-build .window-content{overflow:hidden!important;padding:0;di
 const ensureStyle = () => { if (!document.getElementById("leb-style")) { const s = document.createElement("style"); s.id = "leb-style"; s.textContent = STYLE; document.head.append(s); } };
 const options = (list, cur, label = v => v) => list.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label(v))}</option>`).join("");
 
-export class BuildApp extends foundry.applications.api.ApplicationV2 {
+export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
   static DEFAULT_OPTIONS = { id: "leb-build", classes: ["leb-build"], window: { title: "Build Encounter", resizable: true }, position: { width: 760, height: 760, top: 20 } };
   constructor(scene) { super(); this.scene = scene; this.results = []; this.message = ""; this.draft = ""; this.loadBrief(); this.takeAnswer(); }
   /* Ask Angel (0.43.0, F-7): an answer with a brief that this GM asked for and hasn't taken yet fills the window; the GM's own lines stay */
@@ -97,6 +98,8 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
   }
   askBox() {
     const a = this.scene.getFlag(ID, "askAngel"), msgs = a?.messages ?? [], asked = this.askOpen();
+    /* an ask that failed or lapsed says "Send again to retry", so its words are back in the box, once (0.67.2) */
+    if (a && !asked && (a.answer?.error || !a.answer) && this.refilled !== a.seq) { this.refilled = a.seq; if (!this.draft.trim()) this.draft = msgs.findLast(m => m.who === "gm")?.text ?? ""; }
     const MODEL = { sonnet: "Sonnet", opus: "Opus", fable: "Fable" }, log = msgs.map(m => m.who === "gm" ? `<p class="leb-me"><b>You:</b> ${esc(m.text)}</p>`
       : `<p class="leb-angel"><b>Angel:</b> ${esc(m.text)}${m.model || Number.isFinite(m.cost) ? ` <i>(${esc([m.model ? MODEL[Object.keys(MODEL).find(k => m.model.includes(k))] ?? m.model : "", costWords(m.cost)].filter(Boolean).join(", "))})</i>` : ""}</p>`).join("");
     return `<fieldset class="leb-ask"><legend>Ask Angel</legend>${log ? `<div class="leb-ask-log">${log}</div>` : `<p>Say what you want, for example "a random encounter on this road at night, Moderate" or "build what the notes say is here". She reads this map's journal notes first.</p>`}
@@ -104,7 +107,10 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
       <textarea name="askText" placeholder="Tell Angel what to build or change" ${asked ? "disabled" : ""}>${esc(this.draft)}</textarea>
       <div class="leb-ask-send"><button type="button" data-action="askSend" ${asked ? "disabled" : ""}><i class="fa-solid fa-paper-plane"></i> Send to Angel</button>${msgs.length ? `<button type="button" class="leb-small" data-action="askClear" title="Start a new conversation"><i class="fa-solid fa-broom"></i> New conversation</button>` : ""}</div></fieldset>`;
   }
-  _replaceHTML(html, content) { const top = content.querySelector(".leb-scroll")?.scrollTop ?? 0; content.innerHTML = html; const box = content.querySelector(".leb-scroll"); if (box) box.scrollTop = top; }
+  _replaceHTML(html, content) { const top = content.querySelector(".leb-scroll")?.scrollTop ?? 0, search = document.activeElement?.name === "search" && content.contains(document.activeElement);
+    keepField(content, () => { content.innerHTML = html; });   /* 0.67.2: a redraw no longer takes the box in use away */
+    const box = content.querySelector(".leb-scroll"), found = search && content.querySelector(".leb-results"); if (box) box.scrollTop = top; if (found) found.innerHTML = this.resultsHtml(); }
+  resultsHtml() { return this.results.map((r, k) => `<button type="button" data-action="addResult" data-k="${k}">${esc(r.name)}, level ${r.level}, ${esc(r.size)}: ${esc(r.pack)}</button>`).join(""); }
   /* whatever the form holds goes into the brief at once, so a re-render loses nothing */
   readForm(el) {
     const n = el.name, row = el.closest("[data-row]")?.dataset.row ?? el.dataset.row, c = row === undefined ? null : this.brief.creatures[+row];
@@ -114,14 +120,18 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
   }
   _onRender() {
     const root = this.element; this.formStale = false;   /* the window shows its brief again */
+    const redraw = () => setTimeout(() => { if (this.rendered) this.render(); }, 0);   /* a box's change comes before Tab has moved on: drawn at once, the box Tab was going to would be gone (0.67.2) */
     root.querySelectorAll("input,select,textarea").forEach(el => el.addEventListener("change", async ev => {
       if (el.name === "search" || el.name === "askText") return;
-      if (el.name === "manual") { await setManualTreasure(this.brief.partyLevel, el.value); return this.render(); }
+      if (el.tagName !== "SELECT") el.defaultValue = el.value;   /* read now: the redraw shows it as the brief took it */
+      if (el.name === "manual") { await setManualTreasure(this.brief.partyLevel, el.value); return redraw(); }
       this.readForm(el);
       /* rows that now match another become one (F-5): the brief changes shape, so the open notes are forgotten */
-      if (["adjust", "role", "state", "run", "notes"].includes(el.name) && this.merge(+(el.closest("[data-row]")?.dataset.row ?? el.dataset.row))) return this.render();
-      if (["count", "adjust", "state", "partyLevel", "claimedXP"].includes(el.name)) this.render();
+      if (["adjust", "role", "state", "run", "notes"].includes(el.name) && this.merge(+(el.closest("[data-row]")?.dataset.row ?? el.dataset.row))) return redraw();
+      if (["count", "adjust", "state", "partyLevel", "claimedXP"].includes(el.name)) redraw();
     }));
+    /* words go into the brief as they are typed (0.67.2): a redraw for any other reason used to put the old ones back */
+    root.querySelectorAll("textarea:not([name=askText]),input[type=text]:not([name=search])").forEach(el => el.addEventListener("input", () => this.readForm(el)));
     root.querySelectorAll("details.leb-notes").forEach(d => d.addEventListener("toggle", () => { const k = +d.dataset.row; if (d.open) this.openNotes.add(k); else this.openNotes.delete(k); }));
     /* drag a creature in from the Actors sidebar or a compendium (F-5) */
     const zone = root.querySelector(".leb-creatures");
@@ -133,7 +143,7 @@ export class BuildApp extends foundry.applications.api.ApplicationV2 {
     const log = root.querySelector(".leb-ask-log"); if (log) log.scrollTop = log.scrollHeight;
     const box = root.querySelector("[name=search]"); let timer = null, seq = 0;
     box?.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(async () => { const mine = ++seq, list = await findCreatures(box.value).catch(() => []); if (mine !== seq) return; this.results = list;
-      root.querySelector(".leb-results").innerHTML = list.map((r, k) => `<button type="button" data-action="addResult" data-k="${k}">${esc(r.name)}, level ${r.level}, ${esc(r.size)}: ${esc(r.pack)}</button>`).join(""); this.bindActions(); }, 250); });
+      const out = root.querySelector(".leb-results"); if (out) out.innerHTML = this.resultsHtml(); this.bindActions(); }, 250); });
     this.bindActions();
   }
   bindActions() { this.element.querySelectorAll("[data-action]").forEach(el => { if (el.dataset.bound) return; el.dataset.bound = "1"; el.addEventListener("click", ev => { ev.preventDefault(); this.act(el).catch(e => { ui.notifications.error(e.message); console.error(e); }); }); }); }

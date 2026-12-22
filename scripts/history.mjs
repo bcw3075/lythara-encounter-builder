@@ -172,10 +172,10 @@ function partHTML(p, esc, { links }) {
 }
 /** The notebooks as they stand (0.25.0), for the end of the window and of the journal page: every creature's, the ones the GM played included.
     books: [{ name, mind, sent: [text], unused: [text], crossed: [text], side }], already in names. */
-export function notebooksHTML(books = [], esc, { fold = true } = {}) {
+export function notebooksHTML(books = [], esc, { fold = true, open = () => false } = {}) {
   const list = (title, xs, cls = "") => xs?.length ? `<p class="leb-h-by">${title}</p><ul class="${cls}">${xs.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "";
   const one = b => { const body = `${list("Uses:", b.sent)}${b.side ? `<p class="leb-h-by">${esc(b.side)}</p>` : ""}${list("Saw it, makes nothing of it:", b.unused, "leb-h-grey")}${list("Crossed out by the GM:", b.crossed, "leb-h-grey")}`;
-    return fold ? `<details class="leb-h-turn"><summary><b>${esc(b.name)}</b> <span class="leb-h-by">· ${esc(b.mind)}</span></summary>${body || "<p><em>Nothing.</em></p>"}</details>` : `<h3>${esc(b.name)} (${esc(b.mind)})</h3>${body || "<p><em>Nothing.</em></p>"}`; };
+    return fold ? `<details class="leb-h-turn" data-key="nb:${esc(b.id ?? b.name)}"${open(`nb:${b.id ?? b.name}`) ? " open" : ""}><summary><b>${esc(b.name)}</b> <span class="leb-h-by">· ${esc(b.mind)}</span></summary>${body || "<p><em>Nothing.</em></p>"}</details>` : `<h3>${esc(b.name)} (${esc(b.mind)})</h3>${body || "<p><em>Nothing.</em></p>"}`; };
   const kept = books.filter(b => b.sent?.length || b.unused?.length || b.crossed?.length);
   return kept.length ? `${fold ? `<section class="leb-h-round"><h3>What they remember now</h3>` : "<h2>What they remembered at the end</h2>"}${kept.map(one).join("")}${fold ? "</section>" : ""}` : "";
 }

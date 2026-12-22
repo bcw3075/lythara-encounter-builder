@@ -37,6 +37,11 @@ export function runnerProblem() {
   const u = runner(); if (!u) return `There's no account called ${runnerName()}, so monster turns wait. Change it in the module's settings, or play this turn yourself.`;
   return u.active ? null : `${u.name} is offline, so monster turns wait. They carry on when it's back, or play this turn yourself.`;
 }
+/** A press another page has to carry out reaches nobody while the runner is away: say so, or the button looks broken (0.67.2). */
+function reachRunner() {
+  const u = runner(); if (u?.active && game.socket?.connected !== false) return;
+  throw new Error(!u || !u.active ? `${u?.name ?? runnerName()} is offline, so that press reached nobody. ${game.user.isGM ? "Press again when it's back." : "Tell the GM, and press again when it's back."}` : "This page has lost its connection to the server, so that press reached nobody. Press again when it's back.");
+}
 const turns = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
 /** Is this combatant the creature of `actor`? By id, never by object (0.56.0, EB-23): an unlinked token's actor is a new object from one hook to
     the next. A token's own actor by the token's id; a linked actor by its id. */
@@ -4847,7 +4852,7 @@ const writeUsed = (combat, tokenId, v) => saveTurns(combat, { [`rx.${tokenId}`]:
 /** Tick or clear a box by hand: a GM for anyone, a player for a character they own (the runner writes it for them). */
 export async function setReactionUsed(combat, tokenId, used) {
   const t = sceneOf(combat)?.tokens.get(tokenId); if (!t?.actor || !combat.started) return;
-  if (!game.user.isGM) { if (!t.actor.testUserPermission(game.user, "OWNER")) return; return emitSocket({ t: "rx", combat: combat.id, token: tokenId, used: !!used }); }
+  if (!game.user.isGM) { if (!t.actor.testUserPermission(game.user, "OWNER")) return; reachRunner(); return emitSocket({ t: "rx", combat: combat.id, token: tokenId, used: !!used }); }
   await writeUsed(combat, tokenId, used ? { by: "hand", user: game.user.name } : null);
 }
 /** The module's own tick: a reaction it saw used. Never over a box already ticked. */
@@ -4892,7 +4897,7 @@ export async function readyAct(combat, tokenId, op, text = "", requestId = null)
   if (!["text", "now", "done", "clear"].includes(op)) return;
   if (op === "clear" && !game.user.isGM) return;
   if (isRunner()) return readyNowOn(combat, tokenId, op, text, game.user, requestId);
-  emitSocket({ t: "ready", combat: combat.id, token: tokenId, op, text: op === "text" ? cleanTrigger(text) : "", request: requestId });
+  reachRunner(); emitSocket({ t: "ready", combat: combat.id, token: tokenId, op, text: op === "text" ? cleanTrigger(text) : "", request: requestId });
 }
 /* Ready presses run one after another per fight (0.39.6, B-10: two Now! in the same instant each read `readied`, then each wrote it back with only
    their own token, and one was lost). A failed press never stops the line. */
@@ -5483,13 +5488,13 @@ function emitSocket(data) { try { game.socket.emit(SOCKET, data); } catch (e) { 
 /** A player's answer to "Two Steps, or a Stride?": to the runner by socket (the runner's own page answers directly). */
 export function answerStepsQuestion(key, answer) {
   if (isRunner()) return answerSteps(key, answer, game.user.name);
-  emitSocket({ t: "stepsAnswer", key, answer });
+  reachRunner(); emitSocket({ t: "stepsAnswer", key, answer });
 }
 /** An answer to one reaction row: a player's goes to the runner by socket; a GM writes it on the request. */
 export async function answerReaction(combatId, requestId, key, row, answer) {
   const combat = game.combats.get(combatId), rx = combat && request(combat, requestId)?.react; if (!rx || rx.key !== key) return;
   if (game.user.isGM) return save(combat, requestId, { [`react.answers.${row}`]: answer });
-  emitSocket({ t: "answer", combat: combatId, request: requestId, key, row, answer });
+  reachRunner(); emitSocket({ t: "answer", combat: combatId, request: requestId, key, row, answer });
 }
 /** The GM's Continue: everyone not yet answered is skipped and the turn goes on. */
 export async function continueReactions(combat, requestId) { if (!game.user.isGM) return; const rx = request(combat, requestId)?.react; if (rx) await save(combat, requestId, { "react.cont": true }); }

@@ -5,6 +5,8 @@ import { esc } from "../journal.mjs";
 import { ID, findCreatures } from "../builder.mjs";
 import { CAPS, LAYER_WORDS, LIBRARY_LINES, LINES, LINE_LABEL, PICKS, SUGGEST, assemble, cleanLine, libraryChanges, lineWarnings, lineWords, peopleKey } from "../minds.mjs";
 import { BAND_CAPS, FALL_BACK, NATURE, NATURE_LABEL, NATURE_PICKS, NATURE_SUGGEST, NATURE_LAYER_WORDS, bandId, cleanPart, natureWords } from "../bands.mjs";
+import { Held } from "./hold.mjs";
+import { gridSquares } from "../place.mjs";
 import { bandViews, joinBand, removeBand, setBand } from "../bandlib.mjs";
 import { partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRelink, partySet, pronounOf, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindRows, partyPeople, rowActor, rowProfile, setLines } from "../library.mjs";
 import { PARTY_CAPS, PARTY_HINT, PARTY_LABEL, PARTY_LINES, lineTag } from "../party.mjs";
@@ -61,7 +63,7 @@ export const openLibrary = (sel = null) => { if (!game.user.isGM) return null;  
 export const redrawLibrary = () => { if (libraryApp?.rendered) libraryApp.render(); };
 
 /* ---------- Monster Minds: one scene ---------- */
-export class MindsApp extends ApplicationV2 {
+export class MindsApp extends Held(ApplicationV2) {
   static DEFAULT_OPTIONS = { id: "leb-minds", classes: ["leb-minds"], window: { title: "Monster Minds", resizable: true }, position: { width: 940, height: 680, top: 30 } };
   constructor(scene) { super({ id: `leb-minds-${scene.id}` }); this.scene = scene; this.sel = null;   /* one window per scene, each with its own id: a shared id let the second scene's window take the first's element, which then stayed "rendered" off screen (0.39.10) */
     this.draft = {}; this.bdraft = {}; this.message = ""; }
@@ -245,9 +247,11 @@ export class MindsApp extends ApplicationV2 {
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
     const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const p = ev.getLocalPosition(stage), dim = canvas.scene.dimensions;
-      this.bdraft["p.to"] = "spot"; this.bdraft["p.x"] = String(Math.floor((p.x - dim.sceneX) / dim.size)); this.bdraft["p.y"] = String(Math.floor((p.y - dim.sceneY) / dim.size)); stop(); };
+      const x = Math.floor((p.x - dim.sceneX) / dim.size), y = Math.floor((p.y - dim.sceneY) / dim.size), [w, h] = gridSquares(dim);
+      if (!(x >= 0 && y >= 0 && x < w && y < h)) { ui.notifications.warn("That's off the map: click a square on it."); return; }   /* as Pick on Monster Turns (0.67.2) */
+      this.bdraft["p.to"] = "spot"; this.bdraft["p.x"] = String(x); this.bdraft["p.y"] = String(y); stop(); };
     const key = ev => { if (ev.key === "Escape") { ev.stopPropagation(); stop(); } };
-    const torn = () => { end(); };
+    const torn = () => { end(); if (this.rendered) this.maximize(); };   /* a new map ends the pick and brings the window back */
     stage.on("pointerdown", on); document.addEventListener("keydown", key, true); Hooks.on("canvasTearDown", torn); this._endPick = end;
   }
   async close(options) { this._endPick?.(); return super.close(options); }
@@ -262,7 +266,7 @@ export class MindsApp extends ApplicationV2 {
     if (a === "pickSpot") return this.pickSpot();
     if (a === "saveBand" || a === "bandToLibrary") { const change = this.bandChange(v);
       if (Object.keys(change).length) await setBand(scene, v.band.key, change, { by: "gm" }); else if (a === "saveBand") { this.bdraft = {}; this.message = "Nothing was changed."; return this.render(); }
-      this.bdraft = {}; if (a === "saveBand") { this.message = "Saved."; return this.render(); } }
+      this.bdraft = {}; if (a === "saveBand") { this.message = "Saved."; return this.render(); } if (Object.keys(change).length) this.message = "Saved for this encounter."; }
     if (a === "renameBand") { const data = await input(`Rename: ${v.band.name}`, `<div class="form-group"><label>Name</label><input type="text" name="name" maxlength="${BAND_CAPS.name}" value="${esc(v.band.name)}"></div>`); if (!data?.name?.trim()) return;
       await setBand(scene, v.band.key, { name: data.name }, { by: "gm" }); this.message = "Renamed."; return this.render(); }
     if (a === "removeBand") { if (!await DialogV2.confirm({ window: { title: "Remove band" }, content: `<p>Remove <b>${esc(v.band.name)}</b> from this map? Its nature and plan here are thrown away; its ${v.members} monster${v.members === 1 ? "" : "s"} stay and belong to no band.</p>`, rejectClose: false })) return;
@@ -273,8 +277,8 @@ export class MindsApp extends ApplicationV2 {
       const people = partyPeople(scene), named = keys.filter(k => lineWarnings(here[k].text, people).names.length);
       const data = await input(`Save nature to library: ${now.band.name}`, `<p>These lines would go to a <b>kind of group</b> in the Minds Library, to start other bands from. The leader and the plan stay with this encounter. Untick any to keep here only.</p>
         <div class="form-group"><label>Kind of group</label><input type="text" name="name" maxlength="${CAPS.name}" value="${esc(entry?.name ?? now.band.name)}"></div>
-        ${keys.map(k => `<label class="lm-line"><input type="checkbox" name="line_${k}" ${named.includes(k) ? "disabled" : "checked"}> <b>${esc(NATURE_LABEL[k])}:</b> ${entry?.nature?.[k] ? `<span class="lm-old">${esc(natureWords(k, entry.nature[k]))}</span> → ` : ""}${esc(natureWords(k, here[k]))}${named.includes(k) ? " <em>(names a party member: reword it first)</em>" : ""}</label>`).join("")}`, "Save to library"); if (!data?.name?.trim()) return;
-      const take = keys.filter(k => data[`line_${k}`]); if (!take.length) return;
+        ${keys.map(k => `<label class="lm-line"><input type="checkbox" name="line_${k}" ${named.includes(k) ? "disabled" : "checked"}> <b>${esc(NATURE_LABEL[k])}:</b> ${entry?.nature?.[k] ? `<span class="lm-old">${esc(natureWords(k, entry.nature[k]))}</span> → ` : ""}${esc(natureWords(k, here[k]))}${named.includes(k) ? " <em>(names a party member: reword it first)</em>" : ""}</label>`).join("")}`, "Save to library"); if (!data?.name?.trim()) return this.render();
+      const take = keys.filter(k => data[`line_${k}`]); if (!take.length) return this.render();
       const put = await libraryPut({ type: "band", ...(entry && entry.name === data.name.trim() ? { key: entry.key } : {}), name: data.name, nature: Object.fromEntries(take.map(k => [k, here[k]])) }, { by: "gm", keepBy: true });
       await setBand(scene, now.band.key, { lib: put.entry.key, nature: Object.fromEntries(take.map(k => [k, null])) }, { by: "gm" });   /* they come from the library now */
       this.message = `Saved ${take.length} line${take.length === 1 ? "" : "s"} to the library as ${put.entry.name}.`; return this.render(); }
@@ -312,14 +316,14 @@ export class MindsApp extends ApplicationV2 {
       if (tok) await dropOwn(scene, tok); else await setLines(scene, ref, Object.fromEntries(LINES.map(k => [k, null])), { by: "gm" });
       this.sel = refKey(row.ref); this.draft = {}; this.message = "It follows its kind again."; return this.render(); }
     if (a === "toLibrary") {
-      if (this.dirty) { await setLines(scene, ref, this.changes(), { by: "gm" }); this.draft = {}; }
+      if (this.dirty) { await setLines(scene, ref, this.changes(), { by: "gm" }); this.draft = {}; this.message = "Saved for this encounter."; }
       const profile = await rowProfile(scene, row, ref), kind = profile.kind, here = profile.layers.find(l => l.from === "encounter")?.lines ?? {}, entry = libraryGet(kind.key), list = libraryChanges(here, entry?.lines ?? {});
       if (!list.length) { this.message = "Nothing written for this encounter differs from the library (what it knows about its enemies is never kept there)."; return this.render(); }
       const peoples = libraryEntries().filter(e => e.type === "people"), named = list.filter(c => lineWarnings(here[c.key]?.text, partyPeople(scene)).names.length).map(c => c.key);
       const data = await input(`Save to library: ${kind.kindName}`, `<p>These lines would go to <b>${esc(entry?.name ?? kind.kindName)}</b> in the library and be used in every encounter. Untick any to keep for this encounter only.</p>
         ${list.map(c => `<label class="lm-line"><input type="checkbox" name="line_${c.key}" ${named.includes(c.key) ? "disabled" : "checked"}> <b>${esc(LINE_LABEL[c.key])}:</b> ${c.from ? `<span class="lm-old">${esc(c.from)}</span> → ` : ""}${esc(c.to)}${named.includes(c.key) ? " <em>(names a party member: reword it first)</em>" : ""}</label>`).join("")}
-        ${entry ? "" : `<div class="form-group"><label>Its people or family</label><select name="people"><option value="">(none)</option>${peoples.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select></div>`}`, "Save to library"); if (!data) return;
-      const keys = list.map(c => c.key).filter(k => data[`line_${k}`]); if (!keys.length) return;
+        ${entry ? "" : `<div class="form-group"><label>Its people or family</label><select name="people"><option value="">(none)</option>${peoples.map(p => `<option value="${esc(p.key)}">${esc(p.name)}</option>`).join("")}</select></div>`}`, "Save to library"); if (!data) return this.render();   /* the lines are saved here even so (0.67.2) */
+      const keys = list.map(c => c.key).filter(k => data[`line_${k}`]); if (!keys.length) return this.render();
       await libraryPut({ type: "kind", key: kind.key, name: entry?.name ?? kind.kindName, ...(entry ? {} : { people: data.people || null }), lines: Object.fromEntries(keys.map(k => [k, here[k]])) }, { by: "gm", keepBy: true });   /* the lines move as they are: Angel's stay Angel's */
       await setLines(scene, ref, Object.fromEntries(keys.map(k => [k, null])), { by: "gm" });   /* they come from the library now */
       this.message = `Saved ${keys.length} line${keys.length === 1 ? "" : "s"} to the library.`; return this.render(); }
@@ -328,7 +332,7 @@ export class MindsApp extends ApplicationV2 {
 
 /* ---------- the Minds Library ---------- */
 const NO_PEOPLE = "(no people)", GROUPS = "(groups)", PARTY_NEW = "party-new:", PEOPLES = "(peoples)";
-export class LibraryApp extends ApplicationV2 {
+export class LibraryApp extends Held(ApplicationV2) {
   static DEFAULT_OPTIONS = { id: "leb-minds-library", classes: ["leb-minds"], window: { title: "Minds Library", resizable: true }, position: { width: 980, height: 640, top: 50 } };
   constructor() { super(); this.sel = null; this.search = ""; this.message = ""; }
   async _renderHTML() {
@@ -343,11 +347,11 @@ export class LibraryApp extends ApplicationV2 {
     const groups = [...peoples.map(p => ({ key: p.key, name: p.name, people: p, kinds: of(p.key) })), ...(orphans.length ? [{ key: NO_PEOPLE, name: "Kinds with no people", people: null, kinds: orphans }] : [])].filter(g => !q || (g.people && hit(g.people)) || g.kinds.some(hit));
     const groupsAll = all.filter(e => e.type === "band").sort((a, b) => a.name.localeCompare(b.name));
     /* "Show the monster peoples" asks for this view even when it is empty (review 19), so it never falls through to the first party page */
-    if (this.sel !== GROUPS && !groups.some(g => g.key === this.sel)) this.sel = groups[0]?.key ?? (groupsAll.length ? GROUPS : this.sel === PEOPLES ? PEOPLES : pages[0]?.key ?? null);
+    if (this.sel !== GROUPS && !groups.some(g => g.key === this.sel)) this.sel = groups[0]?.key ?? (groupsAll.length && !q ? GROUPS : this.sel === PEOPLES || q ? PEOPLES : pages[0]?.key ?? null);   /* a search with no match stays here and says so (0.67.2) */
     if (this.sel?.startsWith?.("party:")) return this.partyPage(partySide, pages);
     const g = groups.find(x => x.key === this.sel) ?? null;
     const side = `<input type="search" class="lm-search" placeholder="Search…" value="${esc(this.search)}">${partySide}<h4>Monster peoples and families</h4>${groups.map(x => `<div class="lm-it${x.key === this.sel ? " on" : ""}" data-sel="${esc(x.key)}">${esc(x.name)} <small>${x.kinds.length} kind${x.kinds.length === 1 ? "" : "s"}</small></div>`).join("") || `<div class="lm-later">${q ? "Nothing matches." : "Nothing saved yet."}</div>`}<h4>Kinds of group</h4><div class="lm-it${this.sel === GROUPS ? " on" : ""}" data-sel="${GROUPS}">All kinds of group <small>${groupsAll.length}</small></div>`;
-    let main = `<p>The library is empty. Save a kind from Monster Minds with <b>Save to library…</b>, or start with <b>New people…</b> below.</p>`;
+    let main = q && !g ? `<p>Nothing in the library matches “${esc(this.search.trim())}”. Clear the search box to see everything again.</p>` : `<p>The library is empty. Save a kind from Monster Minds with <b>Save to library…</b>, or start with <b>New people…</b> below.</p>`;
     if (g) {
       const cols = [...(g.people ? [g.people] : []), ...g.kinds], cell = (e, k) => { const l = e.lines[k], base = e.type === "kind" && g.people ? g.people.lines[k] : null;
         const words = l ? (l.blank ? "<em>blank on purpose</em>" : esc(lineWords(k, l))) : base && !base.blank ? `<span class="lm-same">same</span>` : `<span class="lm-same">—</span>`;
@@ -412,7 +416,7 @@ export class LibraryApp extends ApplicationV2 {
   _onRender() {
     const root = this.element, on = (sel, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); Promise.resolve(fn(el)).catch(e => { ui.notifications.error(e.message); console.error(e); }); }));
     on("[data-sel]", el => { this.sel = el.dataset.sel; this.message = ""; this.render(); });
-    const box = root.querySelector(".lm-search"); box?.addEventListener("change", () => { this.search = box.value; this.render(); });
+    const box = root.querySelector(".lm-search"); box?.addEventListener("change", () => { this.search = box.value; if (this.search.trim() && this.sel !== GROUPS) this.sel = PEOPLES; this.render(); });   /* a search from a party page shows what it found (0.67.2) */
     on("[data-edit]", el => this.editCell(el.dataset.edit, el.dataset.line)); on("[data-pline]", el => this.editParty(el.dataset.pline)); on("[data-relinkto]", el => this.relink(el.dataset.relinkto));
     on("[data-make]", async el => { if (!el.dataset.make) return; const r = await partyEnsure(el.dataset.make); this.sel = r.entry.key; this.message = `${r.entry.name}'s page is made.`; this.render(); });
     on("[data-answer]", async el => { const id = el.closest("[data-sid]")?.dataset.sid; await partyAnswer(this.sel, id, el.dataset.answer); this.message = el.dataset.answer === "accept" ? "Accepted." : "Kept yours."; this.render(); }); on("[data-nature]", el => this.editNature(el.dataset.nature, el.dataset.line)); on("[data-rename]", el => this.rename(el.dataset.rename)); on("[data-remove]", el => this.remove(el.dataset.remove));

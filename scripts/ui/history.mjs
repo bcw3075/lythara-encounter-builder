@@ -1,6 +1,7 @@
 /* The Monster Turns history (Rhea, 2026-11-08): its own window, opened from Monster Turns. Each round, each monster's turn (foldable), Angel's whole plan
    and reason, then each action as it happened with its own reason and full detail, filling in live. Save to journal keeps it: one closed folder,
    "Monster Turns history", one entry per game night (the date), one page per fight. At End Encounter a GM is asked Save or Discard. GM only. */
+import { Held } from "./hold.mjs";
 import { ID, tidOf, whole } from "../builder.mjs";
 import { esc } from "../journal.mjs";
 import { SPEECH_LOG } from "../speech.mjs";
@@ -84,7 +85,7 @@ function notebooks(combat) {
   const labels = combat.getFlag(ID, "turns")?.labels ?? {}, n = namer(labels, Object.fromEntries(sceneOf(combat)?.tokens.map(t => [t.id, t.name]) ?? []));
   return Object.keys(combat.getFlag(ID, "notebook") ?? {}).map(id => { const tok = sceneOf(combat)?.tokens.get(id), nb = tok ? notebookOf(combat, id) : null; if (!nb) return null;
     const words = x => `${n.named(x.text)}${x.sure === false ? " (unsure)" : ""}${x.by === "gm" ? " (the GM's line)" : ""}`;
-    return { name: tok.name, mind: MINDS[nb.mind]?.label ?? nb.mind, sent: [...nb.remembers.map(words), ...nb.allies.map(x => `Ally: ${n.named(x.text)}`)], unused: nb.unused.map(words), crossed: nb.crossed.map(words), side: nb.side }; }).filter(Boolean);
+    return { id, name: tok.name, mind: MINDS[nb.mind]?.label ?? nb.mind, sent: [...nb.remembers.map(words), ...nb.allies.map(x => `Ally: ${n.named(x.text)}`)], unused: nb.unused.map(words), crossed: nb.crossed.map(words), side: nb.side }; }).filter(Boolean);
 }
 /** What the saved page was made from: many writes don't move a request's `since` (saves, notes, presses), and the server clock restarts with the server,
     so a time can't say whether anything changed (found by the review). A short hash of the requests can. */
@@ -136,7 +137,7 @@ async function askOnEnd(combat, { history = true, offers = [] } = {}) {
 }
 
 /* ---------- the window ---------- */
-export class HistoryApp extends foundry.applications.api.ApplicationV2 {
+export class HistoryApp extends Held(foundry.applications.api.ApplicationV2) {
   static DEFAULT_OPTIONS = { id: "leb-history", classes: ["leb-history"], window: { title: "Monster Turns history", resizable: true }, position: { width: 480, height: 600, left: 520, top: 60 } };
   folds = new Map();   /* turn key → open or not, as the GM left it; untouched turns follow the default (the current round open) */
   get combat() { return sceneOf(game.combat)?.id === canvas.scene?.id ? game.combat : game.combats.find(c => sceneOf(c)?.id === canvas.scene?.id) ?? null; }
@@ -147,7 +148,7 @@ export class HistoryApp extends foundry.applications.api.ApplicationV2 {
     const rds = rounds(c), last = rds.at(-1)?.round;
     const open = (key, t) => this.folds.has(key) ? this.folds.get(key) : t.current || rds.find(r => r.turns.includes(t))?.round === last;
     const saved = c.getFlag(ID, "turns")?.historySaved;
-    return `<div class="leb-h-top"><span>${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>${(() => { const w = apiUseWords(c.getFlag(ID, "turns") ?? {}); return w ? `<p class="leb-h-api">${esc(w)}</p>` : ""; })()}${historyHTML(rds, esc, { open })}${notebooksHTML(notebooks(c), esc)}`;
+    return `<div class="leb-h-top"><span>${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>${(() => { const w = apiUseWords(c.getFlag(ID, "turns") ?? {}); return w ? `<p class="leb-h-api">${esc(w)}</p>` : ""; })()}${historyHTML(rds, esc, { open })}${notebooksHTML(notebooks(c), esc, { open: key => !!this.folds.get(key) })}`;
   }
   _replaceHTML(html, content) {
     const atEnd = content.scrollHeight - content.scrollTop - content.clientHeight < 40, top = content.scrollTop;

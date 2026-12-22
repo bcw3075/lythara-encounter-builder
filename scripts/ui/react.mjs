@@ -86,7 +86,7 @@ async function askSteps(data) {
     content: `${q.lines.map(l => `<p>${esc(l)}</p>`).join("")}${data.until ? `<p class="leb-count">No answer in <b>${left()}</b> s: the GM decides.</p>` : `<p class="leb-count">If you don't answer, the GM decides.</p>`}`,
     /* no default button: an Enter or Space meant for something else must not answer it (review 3) */
     buttons: [{ action: "steps", label: q.steps, icon: "fa-solid fa-shoe-prints" }, { action: "stride", label: q.stride, icon: "fa-solid fa-person-running" }],
-    submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) await answerStepsQuestion(data.key, result); } });
+    submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); } } });
   dlg.addEventListener?.("close", () => { answered = true; if (open.get(k)?.dlg === dlg) open.delete(k); });   /* closing it sends nothing: the GM decides */
   open.set(k, { dlg, rows: [], quiet: () => { answered = true; } }); await dlg.render({ force: true });
   if (data.until) { const tick = setInterval(() => { const n = left(), b = dlg.element?.querySelector(".leb-count b"); if (b) b.textContent = n; if (!dlg.rendered || n <= 0) { clearInterval(tick); if (dlg.rendered && !answered) { answered = true; open.delete(k); dlg.close(); } } }, 500); }
