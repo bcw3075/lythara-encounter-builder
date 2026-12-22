@@ -160,7 +160,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (bu-13) {live} The Build window by real clicks as AI: the purpose box, the headers, "Normal" not cut off, Starts with Unaware and its hint; adding the same creature twice (search, then a drag from the Actors sidebar and one from a compendium) gives one row with a count of 2 or 3; split one off, change its Starts, it stays apart; set it back, the rows merge; the notes fold open and shut and keep what was typed; a dropped character is refused in words; a Preview and Place it from that brief.
 - (bu-8) {live} A build from a brief with the same creature in three rows and a hidden ranged row at a camp: the tokens are numbered 1 to 3, the lookout stands within 10 squares of the camp, its token is flagged `startHidden` with initiative on Stealth, and holds its shortbow (`carryType` held) with its dogslicer worn.
 - (bu-15) {live} A scene whose brief still says level 1 (no `partyLevelSet`) with the level 5 party active: the window opens on 5; type 3: the note shows, a reopen keeps 3; type 5: the note goes.
-- (bd-c1) {unit} `carriesTreasure` and a swim-only creature's start: a pond, no water, a pond too small.
+- (bu-16) {unit} `carriesTreasure` and a swim-only creature's start: a pond, no water, a pond too small.
 
 ## Traps
 - `scene.tokens` and the like are collections: `.map` and `.filter` work, `.flatMap` doesn't. Use `.contents`.
