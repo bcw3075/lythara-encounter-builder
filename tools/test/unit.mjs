@@ -33,7 +33,7 @@ import { verticalGap, aimCandidates, bestAims } from "../../scripts/area.mjs";
 import { tacticsAsks, healsStep } from "../../scripts/turn.mjs";
 import { BURROW_DEPTH, burrowVertical, burrowWorld, crossesWalls, glideWorld, rockSquares, wallSquares } from "../../scripts/move.mjs";
 import { cleanGround, cleanWalls } from "../../scripts/brain.mjs";
-import { STARTS, armedAt, deriveStart, mainWeapon, noiseDC, startWords } from "../../scripts/start.mjs";
+import { STARTS, armedAt, deriveStart, firstStrikeWeapon, mainWeapon, noiseDC, startWords } from "../../scripts/start.mjs";
 import { MIN_ROOM, ROOM_PROMPT, cleanRoomAnswer, offersRooms, roomAsk, roomList, roomRects, suggestRoom } from "../../scripts/room.mjs";
 import { STATES, mergeRows, splitRow } from "../../scripts/brief.mjs";
 import { MONSTER_REACTIONS, fallingStrike, fallingPick, readCard, cardTrigger, equipTrigger, moveTrigger, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
@@ -2478,6 +2478,8 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("sa-1 the four starts, in the Build window's order, the same in the brief", STARTS.join() === "alert,hidden,unaware,asleep" && STATES.join() === STARTS.join() && armedAt("alert") && armedAt("hidden") && !armedAt("unaware") && !armedAt("asleep"));
   check("sa-2 a start read from a monster placed by hand", deriveStart({ unconscious: true, hp: 5 }) === "asleep" && deriveStart({ unconscious: true, hp: 0 }) === "alert" && deriveStart({ unconscious: true, dying: true, hp: 0 }) === "alert" && deriveStart({ startHidden: true }) === "hidden" && deriveStart({}) === "alert");
   const ws = [{ id: "bow", ranged: true }, { id: "club", ranged: false }, { id: "axe", ranged: false, twoHands: true }];
+  { const jav = { name: "Javelin", sort: 600000, flags: { pf2e: { linkedWeapon: "jav" } } }, star = { name: "Morningstar", sort: 500000, flags: { pf2e: { linkedWeapon: "star" } } }, byName = [{ item: jav }, { item: star }];
+    check("sa-3 the first Strike is the stat block's, not the first by name (EB-86)", firstStrikeWeapon([jav, star], byName) === "star" && firstStrikeWeapon([], byName) === "jav" && firstStrikeWeapon([{ sort: 1, flags: {} }, jav], []) === "jav" && firstStrikeWeapon() === null, firstStrikeWeapon([jav, star], byName)); }
   check("sa-3 the main weapon: a ranged row its bow, a melee row its first melee Strike, one placed by hand its first Strike of any kind", mainWeapon(ws, { role: "ranged", firstStrike: "club" }).id === "bow" && mainWeapon(ws, { role: "brute", firstStrike: "axe" }).id === "axe" && mainWeapon(ws, { role: "brute", firstStrike: "bow" }).id === "club" && mainWeapon(ws, { firstStrike: "bow" }).id === "bow" && mainWeapon([], { role: "brute" }) === null && mainWeapon([{ id: "club", ranged: false }], { role: "ranged" }).id === "club");
   const she = { they: "she", them: "her", their: "her", plural: false }, they = { they: "they", them: "them", their: "their", plural: true };
   const un = startWords("unaware", she), sl = startWords("asleep", they, { asleepNow: true }), wk = startWords("asleep", she, { woke: 2 });

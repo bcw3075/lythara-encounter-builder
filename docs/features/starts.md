@@ -17,7 +17,7 @@ How a monster starts a fight (F-3): Alert, Hidden, Unaware or Asleep; what it ho
   - The wake check is public (no whispered cards, the module's rule) and rolled once a turn, kept on the fight (the fight's `wakes` (turns flag)), so a reload reads the same roll.
   - Still asleep, its turn passes by itself as a yielded one does (`passTurn` with `asleep`); awake, the turn goes on as any.
   - An ally waking it with an Interact goes through the Interact card for the GM to apply (the module can't carry an Interact out); the prompt tells the thinker it can.
-  - The "main weapon" of a monster placed by hand is the weapon of the first Strike on its stat block; of a built row, a ranged row's first ranged weapon, else its first Strike's weapon if melee, else its first melee weapon. A shield stays in the other hand of a one-handed melee weapon; a bow or a two-handed weapon gets both hands.
+  - The "main weapon" of a monster placed by hand is the weapon of the first Strike on its stat block (by the Strikes' own order, `firstStrikeWeapon`: PF2e's list of a creature's Strikes is by name, 0.67.0, EB-86); of a built row, a ranged row's first ranged weapon, else its first Strike's weapon if melee, else its first melee weapon. A shield stays in the other hand of a one-handed melee weapon; a bow or a two-handed weapon gets both hands.
   - A start set in Monster Minds is applied at once (gear, Unconscious on or off, the build's hidden start on or off) and can't be changed once its fight has started.
 
 ## How it works

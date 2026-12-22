@@ -32,6 +32,13 @@ export function mainWeapon(weapons = [], { role = null, firstStrike = null } = {
   return weapons.find(w => !w.ranged) ?? first ?? weapons[0];
 }
 
+/** The weapon of the first Strike on a stat block, or null (0.67.0, EB-86, seen live). PF2e lists an NPC's `system.actions` by name, not in the block's
+    order (a javelin before a morningstar: 465 creatures with a melee weapon first would have started with a ranged one out, their shields put away),
+    so the block's own order is the Strikes' `sort`. */
+export function firstStrikeWeapon(strikes = [], actions = []) {
+  const linked = i => i?.type === "weapon" ? i.id : i?.flags?.pf2e?.linkedWeapon ?? null;
+  return [...strikes].sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0)).map(linked).find(Boolean) ?? actions.map(a => linked(a.item)).find(Boolean) ?? null;
+}
 /** What the thinker is told of how the fight found it (its mind's "started" line), in the "they" form with pronoun markers turned by `pro`.
     woke: the round it woke in, or null. */
 export function startWords(state, forms, { woke = null, asleepNow = false } = {}) {
@@ -65,7 +72,7 @@ export async function readyGear(actor, state, role = null) {
   if (!actor?.items) return;
   const held = () => actor.items.filter(i => i.isOfType?.("physical") && i.system.equipped?.carryType === "held");
   const ws = (actor.itemTypes?.weapon ?? []).filter(w => w.system.equipped?.carryType !== "dropped");
-  const firstStrike = (actor.system?.actions ?? []).map(a => a.item?.type === "weapon" ? a.item.id : a.item?.flags?.pf2e?.linkedWeapon ?? null).find(Boolean) ?? null;
+  const firstStrike = firstStrikeWeapon(actor.itemTypes?.melee, actor.system?.actions);
   const pick = armedAt(state) ? mainWeapon(ws.map(w => ({ id: w.id, ranged: !!w.isRanged, twoHands: w.system.usage?.value === "held-in-two-hands" })), { role, firstStrike }) : null;
   const want = pick ? actor.items.get(pick.id) : null;
   /* a shield stays in the other hand of a one-handed melee weapon; a bow or a two-handed weapon needs both hands (review, 0.33.2) */
