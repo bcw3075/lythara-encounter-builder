@@ -81,7 +81,7 @@ export function commandTag(cmd, round, isTurn = false, forms = IT) {
   const o = outcomeOf(cmd.degree);
   if (o === "obeys") return { kind: "ok", text: `commanded: ${commandWords(cmd, forms)}` };
   if (o === "nothing") return { kind: "bad", text: isTurn && !cmd.own ? "command failed · turn passed" : cmd.own ? "command failed · yours to play" : "command failed" };
-  return { kind: "warn", text: cmd.angel ? "command critically failed · Angel plans it" : "command critically failed · your choice" };
+  return { kind: "warn", text: cmd.angel ? "command critically failed · Angel plans it" : cmd.own ? "command critically failed · yours to play" : "command critically failed · your choice" };
 }
 /** The band log's line for a command (History), in labels. e: { k: "command", by, tok, r, degree, words, total, dc }. */
 export function commandLogWords(e, { nameOf = id => id, named = s => s, formsOf = () => IT } = {}) {

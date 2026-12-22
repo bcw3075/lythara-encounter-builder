@@ -2,7 +2,7 @@
    carries of it. The rules are pure, in bands.mjs. A scene's bands live in its brief (so a Rebuild keeps them) or, on a scene with no brief, in the
    scene's `bands` flag; a build row belongs to the band its `band` names, and a monster the build didn't place to the band its token's `band` flag
    names (design review 4: read through the brief, never from a token's copy). Everything here writes as a GM only. */
-import { ID, whole } from "./builder.mjs";
+import { ID, isLead, partsOf, whole } from "./builder.mjs";
 import { builtRef, briefOf, kindFacts, libraryGet, mindLayers, partyPeople, writeBrief } from "./library.mjs";
 import { assemble } from "./minds.mjs";
 import { PLANNED, applyBand, bandForPacket, bandId, cleanBand, cleanBands, guessLeader, heirLeads, leaderFell, natureOf, nextInLine, shiftSpots } from "./bands.mjs";
@@ -22,13 +22,23 @@ export function bandKeyOf(scene, tok) {
 }
 export const bandOf = (scene, tok) => { const key = bandKeyOf(scene, tok); return key ? bandsOf(scene).find(b => b.key === key) ?? null : null; };
 /** A band's monsters on the scene, in the build's order, then those the build didn't place. One that got away is still a member. */
-export const membersOf = (scene, key) => key ? (scene?.tokens.contents ?? []).filter(t => bandKeyOf(scene, t) === key) : [];
+export const membersOf = (scene, key) => key ? (scene?.tokens.contents ?? []).filter(t => isLead(t) && bandKeyOf(scene, t) === key) : [];   /* a troop is one member, not one a token (0.67.2) */
+/** Is this member the one a mark names? A troop by any of its tokens. */
+const isToken = (t, id) => t.id === id || partsOf(t).some(x => x.id === id);
 /** A monster's Discipline as its mind stands (its pick; Loose when a line of words has no pick under it). */
 export function disciplineOf(scene, tok, combat = null) { return assemble(mindLayers(scene, tok, combat)).lines.discipline?.pick ?? "loose"; }
-/** The languages on a creature's sheet (their slugs): the ones it understands. Telepathy isn't told apart. */
-export const langsOf = actor => [...(actor?.system?.details?.languages?.value ?? [])];
+/** The languages on a creature's sheet (their slugs): the ones it understands. Telepathy isn't told apart. With an empty list, what its text says
+    (0.67.2: "one spoken by its creator (typically Common)" on 90 stat blocks read as no language at all). */
+export const langsOf = actor => { const l = actor?.system?.details?.languages ?? {}, list = [...(l.value ?? [])]; return list.length ? list : textLangs(l.details, Object.keys(globalThis.CONFIG?.PF2E?.languages ?? {})); };
+/** Languages named only in words: the ones named ("such as Jistkan"), else Common for one it had from people or for speech everyone follows; a telepathy,
+    a scent or the voice of nature is no language. */
+export function textLangs(details = "", known = []) {
+  const t = String(details ?? "").toLowerCase(); if (!t.trim()) return [];
+  const named = ["common", ...known].filter((k, i, a) => a.indexOf(k) === i && new RegExp(`\\b${k.replace(/-/g, "[ -]")}\\b`).test(t)); if (named.length) return named;
+  return /\b(spoken|creator|languages?|true ?spee?ch|true ?script|tongues)\b|^all\b/.test(t) ? ["common"] : [];
+}
 /** A stat block's "can't speak any language" (0.57.0, EB-50): PF2e keeps it as text beside the list (`details`), the list then naming what it understands. */
-export const cantSpeak = actor => { const l = actor?.system?.details?.languages ?? {}; const m = /\b(?:can['’]?t|cannot|can not)\s+speak\b\s*(\S*)/i.exec(`${l.details ?? ""} ${l.custom ?? ""}`); return !!m && !/^[A-Z]/.test(m[1].replace(/^any$/i, "")); };   /* "can't speak Common" names one language, not every one (0.57.0 review) */
+export const cantSpeak = actor => { const l = actor?.system?.details?.languages ?? {}; const m = /\b(?:can['’]?t|cannot|can not)\s+speak\b\s*(\S*)/i.exec(`${l.details ?? ""} ${l.custom ?? ""}`); return (!!m && !/^[A-Z]/.test(m[1].replace(/^any$/i, ""))) || /\b(?:no voice|speechless)\b/i.test(`${l.details ?? ""}`); };   /* "can't speak Common" names one language, not every one (0.57.0 review) */
 /** The languages it can speak in: none when its stat block says it can't speak, for speech, yields in words and orders (0.57.0, EB-50). */
 export const spokenLangsOf = actor => cantSpeak(actor) ? [] : langsOf(actor);
 const speaks = actor => spokenLangsOf(actor).length > 0;
@@ -42,7 +52,7 @@ const fact = (scene, t, combat) => ({ id: t.id, level: t.actor?.level ?? 0, spea
 export function leaderOf(scene, band, combat = null, { standing = null } = {}) {
   if (!band) return { tok: null, guessed: false, gone: false }; const members = membersOf(scene, band.key), mark = band.leader;
   const base = () => {
-    if (mark) { const tok = mark.token ? members.find(t => t.id === mark.token) : members.find(t => { const r = builtRef(scene, t); return r?.row === mark.row && r.n === mark.n; }); return { tok: tok ?? null, guessed: false, gone: !tok }; }
+    if (mark) { const tok = mark.token ? members.find(t => isToken(t, mark.token)) : members.find(t => { const r = builtRef(scene, t); return r?.row === mark.row && r.n === mark.n; }); return { tok: tok ?? null, guessed: false, gone: !tok }; }
     const id = guessLeader(members.map(t => fact(scene, t, combat))); return { tok: id ? scene.tokens.get(id) : null, guessed: true, gone: false };
   };
   /* the one who took over in this fight (0.28.0: "Next in line takes over", acted on by the module) leads for as long as its token is there, and
@@ -58,7 +68,7 @@ export function leaderOf(scene, band, combat = null, { standing = null } = {}) {
 }
 /** A band's named second (0.28.0), or null. */
 export function secondOf(scene, band) { const mark = band?.second; if (!mark) return null; const members = membersOf(scene, band.key);
-  return (mark.token ? members.find(t => t.id === mark.token) : members.find(t => { const r = builtRef(scene, t); return r?.row === mark.row && r.n === mark.n; })) ?? null; }
+  return (mark.token ? members.find(t => isToken(t, mark.token)) : members.find(t => { const r = builtRef(scene, t); return r?.row === mark.row && r.n === mark.n; })) ?? null; }
 /** The kinds of creature in a band, each with the id an order names its job by (orders.mjs `jobKey`: "r2" for a build row, "k0" for a kind the
     build didn't place, by its place among those), its name and its monsters. */
 export function jobGroups(scene, band) {
@@ -140,7 +150,7 @@ export async function joinBand(scene, ref, key) {
     /* a leader mark or a job that pointed at this row in the band it leaves goes with it */
     for (const b of brief.bands) if (b.key === was && was !== id) { if (b.leader?.row === ref.row) b.leader = null; if (b.second?.row === ref.row) b.second = null; b.plan.jobs = b.plan.jobs.filter(j => j.row !== ref.row); }
     await writeBrief(scene, brief); return id; }
-  const toks = ref?.token ? [scene.tokens.get(ref.token)].filter(Boolean) : typeof ref?.kind === "string" ? scene.tokens.contents.filter(t => isMonster(t) && !builtRef(scene, t) && kindFacts(t.actor)?.key === ref.kind) : [];
+  const toks = ref?.token ? [scene.tokens.get(ref.token)].filter(Boolean).flatMap(t => [t, ...partsOf(t)]) : typeof ref?.kind === "string" ? scene.tokens.contents.filter(t => isMonster(t) && !builtRef(scene, t) && kindFacts(t.actor)?.key === ref.kind) : [];
   if (!toks.length) throw new Error("Which monsters? Give a row, a kind or a token.");
   if (toks.some(t => builtRef(scene, t))) throw new Error("That monster was placed by the build: put its row into the band instead.");
   const left = new Map(toks.map(t => [t.id, bandKeyOf(scene, t)]).filter(([, was]) => was && was !== id));

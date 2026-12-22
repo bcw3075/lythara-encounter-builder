@@ -28,7 +28,12 @@ export function severity(amount, max) { const part = max > 0 ? amount / max : 1;
 export const lineKey = (at, n = 0, salt = "") => `${Math.max(0, Math.floor(at)).toString(36).padStart(9, "0")}${n.toString(36).padStart(2, "0")}${salt}`;
 
 const DAMAGE_WORDS = { vitality: "vitality (healing magic)", void: "void (death magic)", untyped: "an attack" };
-export const damageWord = type => { const t = String(type ?? "").toLowerCase().replace(/[^a-z-]/g, ""); return t ? (DAMAGE_WORDS[t] ?? t) : null; };
+/** A damage type as words. A card names a weakness, resistance or immunity by its label ("Physical 5 (except adamantine)", "Cold Iron"), not its slug:
+    the bracket and the number go, the spaces stay (0.67.2: "Coldiron", "Alldamage"). */
+export const damageWord = type => { const t = String(type ?? "").toLowerCase().replace(/\([^)]*\)?/g, " ").replace(/[^a-z' -]/g, " ").replace(/-/g, " ").replace(/\s+/g, " ").trim(); return t ? (DAMAGE_WORDS[t] ?? t) : null; };
+/** Not something a kind of attack does or doesn't do to it: a resistance to all damage is a reaction's or a spell's (0.51.2), and an immunity to critical
+    hits or precision takes only the extra off a hit that still hurt. */
+const NOT_A_KIND = ["all damage", "critical hits", "precision", "precision damage"];
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 
 /** What a spell visibly did, without its name: its damage or element traits and its area ("fire, in a 15-foot cone"). */
@@ -53,7 +58,7 @@ export function witnessLines(event, witnesses = [], stamp = {}) {
     const a = w.actor ?? {}, t = w.target ?? {}, who = whoWords(a.state, a.label);
     if (event.kind === "gap") { put(w, { k: "gap" }); continue; }
     if (event.kind === "damage") {
-      const iwr = (event.iwr ?? []).filter(x => damageWord(x.type));
+      const iwr = (event.iwr ?? []).filter(x => damageWord(x.type) && x.adjustment !== 0);   /* 0: named on the card but it changed nothing (a resistance the attack ignored; 0.67.2) */
       if (w.isTarget && event.amount > 0) put(w, event.sure === false ? { k: "hurt", s: severity(event.amount, event.max), sure: 0 } : event.persistent ? { k: "hurt", s: severity(event.amount, event.max), p: damageWord(event.persistent) ?? "lasting" } : { k: "hurt", a: event.actor ? who : null, s: severity(event.amount, event.max), ...(event.actor ? {} : { sure: 0 }) });
       /* its own attack came to nothing: something it tried that failed */
       /* only when the card shows why (an immunity or a resistance took all of it; a shield taking it all is no failure of the attack), and without
@@ -61,7 +66,7 @@ export function witnessLines(event, witnesses = [], stamp = {}) {
       if (w.isActor && !w.isTarget && event.amount <= 0 && iwr.length && sees(t)) put(w, { k: "nothing", t: t.label });
       /* a weakness, resistance or immunity it saw applied to an enemy (Rhea's exception, review 3: words only, from an outcome it perceived) */
       /* not a resistance to all damage: on a card that is a reaction's or a spell's (Retributive Strike, Glimpse, Shield), not what the enemy is, and it read "Alldamage did little to E1" (0.51.2 live test) */
-      if (!w.isTarget && w.targetIs === "enemy" && sees(t)) for (const x of iwr.filter(x => String(x.type ?? "").toLowerCase() !== "all-damage")) { const k = x.category === "weakness" ? "weak" : x.category === "resistance" ? "resist" : x.category === "immunity" ? "immune" : null; if (k) put(w, { k, t: t.label, d: damageWord(x.type) }); }
+      if (!w.isTarget && w.targetIs === "enemy" && sees(t)) for (const x of iwr.filter(x => !NOT_A_KIND.includes(damageWord(x.type)))) { const k = x.category === "weakness" ? "weak" : x.category === "resistance" ? "resist" : x.category === "immunity" ? "immune" : null; if (k) put(w, { k, t: t.label, d: damageWord(x.type) }); }
       continue;
     }
     if (event.kind === "heal") { if (!w.isActor && w.actorIs === "enemy" && (w.isTarget || sees(t))) put(w, { k: "heal", a: who, ...(w.isTarget ? {} : { t: t.label }) }); continue; }

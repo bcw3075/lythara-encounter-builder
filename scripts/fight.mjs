@@ -14,7 +14,7 @@ import { natureOf } from "./bands.mjs";
 import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOutcome, dropperOf, holdWords, fromPending, hearing, labelsIn, logWords, orderLanguage, orderWords, ordersForPacket, roundLine, shiftHeard, toPending } from "./orders.mjs";
 import { namer } from "./history.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
-import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel } from "./builder.mjs";
+import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
@@ -738,23 +738,11 @@ async function packOff(tok, on = false, rules = null) {
   for (const { it, r } of rules) { const domain = r.domain ?? "all";   /* review 1: PF2e's own default domain */
     if (!!a.rollOptions?.[domain]?.[r.option] !== on) await watched(() => a.toggleRollOption(domain, r.option, it.id, on)); }
 }
-/* 0.67.0 (EB-85, seen live): PF2e puts a troop on the map as several tokens (its segments: four 2 by 2 squares for a full one), each its own token
-   document with one shared Hit Point pool. They are one creature: never its own allies, never in its way, never caught by its own area. */
-const partsOf = tok => Array.from(tok?.segments ?? []);
-/** The one token that stands for a troop wherever creatures are listed, counted, saved or hurt (0.67.1, EB-87): the one its combatant plays, else the
-    first on the scene, which is the one its combatant would play. */
-function leadOf(t) {
-  const parts = partsOf(t); if (!parts.length) return t;
-  const ids = new Set([t.id, ...parts.map(x => x.id)]);
-  for (const c of [...game.combats].sort((a, b) => b.started - a.started)) for (const x of c.combatants) { const id = tidOf(x); if (id && ids.has(id)) return t.parent.tokens.get(id); }
-  return t.parent.tokens.find(x => ids.has(x.id)) ?? t;
-}
 /** Put a creature in the fight, a troop as PF2e itself does. */
 async function joinFight(combat, tok) {
   const troop = tok.flags?.pf2e?.troop?.id, sceneId = sceneOf(combat).id;
   return (await combat.createEmbeddedDocuments("Combatant", [troop ? { sceneId, hidden: tok.hidden, flags: { pf2e: { troop } } } : { tokenId: tok.id, actorId: tok.actorId, sceneId }]))[0] ?? null;
 }
-const isLead = t => leadOf(t) === t;
 const isPart = (tok, t) => t.id !== tok.id && partsOf(tok).some(x => x.id === t.id);
 function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !isPart(tok, t) && isLead(t) && t.actor?.isOfType?.("creature") && t.actor.isAllyOf?.(tok.actor)); }
 /** The allies a thinker is told of: those the GM hasn't hidden, and a burrowed one (hidden only because it is below ground) unless the GM had hidden it
@@ -4372,6 +4360,10 @@ async function afterExtend(combat, requestId, side, tok, { shifted = shiftFor(si
   /* a held order's square moves with the ground too (0.29.1, found with bug B-1). A pending order from the GM's box is left as it is: it may have
      been picked on the grown map, and it is given within seconds (review 5) */
   if (dx || dy) for (const [id, st] of Object.entries(ordersOf(combat).heard ?? {})) { const moved = shiftHeard(st, dx, dy); if (moved) change[`orders.heard.${id}`] = whole(moved); }
+  /* where an animal was told to go, and where a creature believes a pointed-out one is, are squares too (0.67.2) */
+  if (dx || dy) { const moved = at => Array.isArray(at) && at.length === 2 ? [at[0] + dx, at[1] + dy] : null;
+    for (const [id, c] of Object.entries(turns(combat).commands ?? {})) { const at = moved(c?.to); if (at) change[`commands.${id}.to`] = at; }
+    for (const [who, held] of Object.entries(turns(combat).pointed ?? {})) for (const [id, b] of Object.entries(held ?? {})) { const at = moved(b?.square); if (at) change[`pointed.${who}.${id}.square`] = at; } }
   /* a climber's tree is a square on its token (bug B-1, 0.29.1): unshifted, the next turn change found it "no longer up its tree" and took its flag and
      Off-Guard away. Shifted before the request stops being `extending`, so a reload in between resumes here; marked with the request, so a resume
      never shifts it twice (review 4) */
@@ -4400,6 +4392,15 @@ export async function bringBack(combat, tokenId) {
   /* one of a band that was let go as a whole is back: the others stop at the edge and ask again */
   const band = bandKeyOf(sceneOf(combat), tok); if (band && turns(combat).bandGo?.[band]) await saveTurns(combat, { [`bandGo.${band}`]: null });
   return { name: tok.name, initiative: c?.initiative ?? null };
+}
+/** A creature put (back) into a fight has not got away (0.67.2): the mark of an escape, from this fight or an old one, read it as fled for the whole of
+    the new fight. Bring back clears it itself; this is the GM's own way in, the tracker. */
+export async function clearEscape(combatant) {
+  if (!isRunner()) return; const t = combatant?.token; if (!t?.parent) return;
+  const marked = [t, ...partsOf(t)].filter(x => x.getFlag(ID, "escaped")); if (!marked.length) return;
+  const here = marked.some(x => x.getFlag(ID, "escaped")?.combat === combatant.parent?.id);
+  await t.parent.updateEmbeddedDocuments("Token", marked.map(x => ({ _id: x.id, [`flags.${ID}.escaped`]: gone() })));
+  const rec = here ? escapeRecord(combatant.parent, t.id) : null; if (rec) await saveTurns(combatant.parent, { [`escaped.${rec[0]}.returned`]: { round: combatant.parent.round, at: Date.now() } });
 }
 /** Keep the current turn through an initiative change made on this page. Workbench moves a PC at 0 HP to just ahead of whoever's turn it is, from the
     page that applied the damage: the runner's. PF2e then tries to keep the turn, but that page's copy has already shifted, so its turn update often
@@ -6545,14 +6546,14 @@ function noteDropped(combat, tok, striker) {
 export function onMemoryCard(message) {
   if (!isRunner()) return;
   const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, combat = fightOn(message.speaker?.scene); if (!combat) return;
-  const scene = sceneOf(combat), speaker = scene.tokens.get(message.speaker?.token) ?? null;
+  const scene = sceneOf(combat), lead = t => t ? leadOf(t) : null, speaker = lead(scene.tokens.get(message.speaker?.token));   /* a troop's card can speak from any of its tokens; the notebook and the fight know its one (0.67.2) */
   if (ctx.type === "damage-taken") {
     if (!speaker?.actor) return; cardAt.set(speaker.id, performance.now());
     const applied = f.appliedDamage ?? null, origin = f.origin ?? null, lasting = origin?.type === "condition";
     let iwr = []; try { const m = /data-applications="([^"]*)"/.exec(message.content ?? ""); if (m) iwr = JSON.parse(m[1].replace(/&quot;/g, '"').replace(/&amp;/g, "&")); } catch { iwr = []; }
     if (!Array.isArray(iwr)) iwr = [];
     /* who did it: the card's origin; a card with none while this page is carrying out a monster's step is that monster's own hit */
-    const actor = lasting ? null : origin?.actor ? tokenByUuid(scene, origin.actor) : boxes.last()?.tokenId && boxes.last().tokenId !== speaker.id && message.author?.id === game.user.id ? scene.tokens.get(boxes.last().tokenId) ?? null : null;   /* only a card this page posted itself (review 4) */
+    const actor = lead(lasting ? null : origin?.actor ? tokenByUuid(scene, origin.actor) : boxes.last()?.tokenId && boxes.last().tokenId !== speaker.id && message.author?.id === game.user.id ? scene.tokens.get(boxes.last().tokenId) ?? null : null);   /* only a card this page posted itself (review 4) */
     noteDropped(combat, speaker, applied?.isHealing ? null : actor);
     /* struck after it yielded (0.29.0, R3-7): only an enemy's blow ends it, never healing, lasting damage or a card that names nobody */
     if (yieldOf(speaker) && breaksYield({ healing: !!applied?.isHealing, lasting, enemy: !!actor?.actor && !!speaker.actor.isEnemyOf?.(actor.actor) })) endYield(combat, speaker, "struck", actor.id).catch(e => console.warn(`${ID} | yield`, e));
@@ -6571,7 +6572,7 @@ export function onMemoryCard(message) {
     return;
   }
   if (ctx.type === "attack-roll" && ctx.target?.token && ctx.outcome in DEGREE) {
-    const actor = scene.tokens.get(ctx.token ?? message.speaker?.token) ?? speaker, target = tokenByUuid(scene, ctx.target.token);
+    const actor = lead(scene.tokens.get(ctx.token ?? message.speaker?.token)) ?? speaker, target = lead(tokenByUuid(scene, ctx.target.token));
     if (actor && target && (keepsBook(actor) || combat.combatants.some(c => c.token && keepsBook(c.token) && c.token.actor?.isAllyOf?.(actor.actor)))) noteEvent(combat, { kind: "attack", degree: DEGREE[ctx.outcome] }, actor, target);
   }
 }
@@ -6580,17 +6581,17 @@ export function onMemoryCard(message) {
 export function onMemoryUpdate(message, change) {
   if (!isRunner()) return;
   const variants = change?.flags?.[TOOLBELT]?.targetHelper?.saveVariants; if (!variants || typeof variants !== "object") return;
-  const combat = fightOn(message.speaker?.scene), caster = sceneOf(combat)?.tokens.get(message.speaker?.token); if (!caster || !keepsBook(caster)) return;
+  const combat = fightOn(message.speaker?.scene), from = sceneOf(combat)?.tokens.get(message.speaker?.token), caster = from ? leadOf(from) : null; if (!caster || !keepsBook(caster)) return;
   for (const v of Object.values(variants)) for (const [tid, sv] of Object.entries(v?.saves ?? {})) { const target = sceneOf(combat).tokens.get(tid);
     if (target && (sv?.success === "success" || sv?.success === "criticalSuccess")) noteEvent(combat, { kind: "saved", item: message.item?.name ?? null }, caster, target); }
 }
 /** An HP drop: if no damage-taken card comes for that creature, nobody knows what did it (HP typed by hand): "something hurt it, unsure what". */
 export function onMemoryHp(actor, change, options) {
-  if (!isRunner() || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return;
+  if (!isRunner() || options?.fromTroop || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return;   /* fromTroop: PF2e passing one blow on to the troop's other tokens (0.67.2) */
   const combat = startedFight(c => c.combatants.some(ofActor(actor))), tok = combat?.combatants.find(ofActor(actor))?.token; if (!tok || !keepsBook(tok)) return;
   /* how much: PF2e's own figure when the update carries one (a card's damage, and a linked actor's hand edit), else against the HP this page last
      saw for it (an unlinked token's hand edit carries none: seen live in 0.25.0's test) */
-  const now = hpNow(tok), was = hpSeen.get(tok.id); hpSeen.set(tok.id, now);
+  const now = hpNow({ actor }), was = hpSeen.get(tok.id);   /* the actor that was hit: a troop's other tokens follow a moment later */ hpSeen.set(tok.id, now);
   const taken = Number(options?.damageTaken) > 0 ? Number(options.damageTaken) : was != null ? was - now : 0; if (taken <= 0) return;
   const at = performance.now();
   setTimeout(() => { if ((cardAt.get(tok.id) ?? -1e9) >= at - 500 || !game.combats.get(combat.id)?.started || !awake(tok)) return;
@@ -7443,7 +7444,7 @@ function turnedPacket(combat, tok, labelOf) {
   const mayName = l => { const id = Object.keys(labels).find(k => labels[k] === l); return !!id && labelOf(id) === l; };
   const st = ordersOf(combat).heard?.[tok.id];
   if (band && st) for (const o of [st.goal, ...Object.values(st.jobs ?? {})]) { if (!o?.o) continue;
-    const w = orderWords(o.o, { fallBack: fallBackWords(planOf(scene, band, combat).fallBack) }).replace(/\b[EM]\d{1,3}\b/g, l => mayName(l) ? l : pro("a creature {they} {hasn't|haven't} seen", P(tok, combat))); if (w) heard.push(`${pro("An order {they} heard", P(tok, combat))} in round ${o.r}: ${w}`); }
+    const w = orderWords(o.o, { ally: !!o.o.ally, fallBack: fallBackWords(planOf(scene, band, combat).fallBack) }).replace(/\b[EM]\d{1,3}\b/g, l => mayName(l) ? l : pro("a creature {they} {hasn't|haven't} seen", P(tok, combat))); if (w) heard.push(`${pro("An order {they} heard", P(tok, combat))} in round ${o.r}: ${w}`); }
   return changedForPacket(e, { bandName: band?.name ?? "", heard, forms: P(tok, combat) });
 }
 /** For any GM's page: each monster's side tag and card. [{ id, name, tag, party (it fights for the party now), owned, lines (the card's words,

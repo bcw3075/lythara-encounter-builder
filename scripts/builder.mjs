@@ -15,6 +15,19 @@ export const gone = () => foundry.data.operators.ForcedDeletion.create();
 /** The token a combatant plays (0.67.1, EB-88): PF2e adds a troop to a fight as a combatant with no token of its own, only the troop's id, and its
     `token` is then the troop's first. Never read `tokenId` off a combatant: it is null for a troop. */
 export const tidOf = c => c?.tokenId ?? c?.token?.id ?? null;
+/* 0.67.0 (EB-85, seen live): PF2e puts a troop on the map as several tokens (its segments: four 2 by 2 squares for a full one), each its own token
+   document with one shared Hit Point pool. They are one creature: never its own allies, never in its way, never caught by its own area. */
+/** A troop's other tokens. Here since 0.67.2, so a band can count a troop as one member too. */
+export const partsOf = tok => Array.from(tok?.segments ?? []);
+/** The one token that stands for a troop wherever creatures are listed, counted, saved or hurt (0.67.1, EB-87): the one its combatant plays, else the
+    first on the scene, which is the one its combatant would play. */
+export function leadOf(t) {
+  const parts = partsOf(t); if (!parts.length) return t;
+  const ids = new Set([t.id, ...parts.map(x => x.id)]);
+  for (const c of [...game.combats].sort((a, b) => b.started - a.started)) for (const x of c.combatants) { const id = tidOf(x); if (id && ids.has(id)) return t.parent.tokens.get(id); }
+  return t.parent.tokens.find(x => ids.has(x.id)) ?? t;
+}
+export const isLead = t => leadOf(t) === t;
 /** A whole value in an update, replacing what is stored instead of merging into it (0.60.0): the form v14 wants (`==key` warns in 14.371). Not an object: the value itself. A fresh one per write. */
 export const whole = v => v && typeof v === "object" ? foundry.data.operators.ForcedReplacement.create(v) : v;
 const SURVEY = "lythara-survey-sheet", READ_SCHEMA = 1, FOLDER = "Encounter Builder";

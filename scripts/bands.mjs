@@ -114,7 +114,10 @@ export function applyBand(current, change = {}, { by = "gm", force = false, now 
     if (name !== b.name) { if (hers({ by: b.nameBy })) skipped.push("name"); else { b.name = name; b.nameBy = who(by); } } }
   if ("lib" in change) { const lib = typeof change.lib === "string" && change.lib.startsWith("band:") ? change.lib : null;
     if (lib !== b.lib) { if (b.lib && hers({ by: b.libBy })) skipped.push("lib"); else { b.lib = lib; if (lib) b.libBy = who(by); else delete b.libBy; } } }
-  if ("leader" in change) { if (hers(b.leader)) skipped.push("leader"); else { const l = cleanRef(change.leader, { rows, single: true }); b.leader = l ? { ...l, by } : null; } }
+  if ("leader" in change) { const l = cleanRef(change.leader, { rows, single: true });
+    /* 0.67.2: a band's second is never its leader, so Angel's leader on the GM's second would quietly take the second away (as `keepGmBands`) */
+    const onHerSecond = !!l && hers(b.second) && refKey(l) === refKey(b.second) && (l.n ?? null) === (b.second.n ?? null);
+    if (hers(b.leader) || onHerSecond) skipped.push("leader"); else { b.leader = l ? { ...l, by } : null; } }
   if ("second" in change) { if (hers(b.second)) skipped.push("second"); else { const l = cleanRef(change.second, { rows, single: true }); b.second = l ? { ...l, by } : null; } }
   for (const k of NATURE) { if (!(k in (change.nature ?? {}))) continue; if (hers(b.nature[k])) { skipped.push(k); continue; }
     const v = change.nature[k], l = v === null ? null : cleanPart(typeof v === "string" ? { text: v, by } : { ...v, by }, { by, picks: NATURE_PICKS[k] ?? null }); if (l) b.nature[k] = stamp(l); else delete b.nature[k]; }

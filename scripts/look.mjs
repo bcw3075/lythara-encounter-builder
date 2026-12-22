@@ -11,7 +11,7 @@ export const LOOK_ID = "look";
 /** The profile lines a suggestion may change (the Pronoun line is the creature's own, never the fight's). */
 export const LOOK_LINES = ["goesFor", "fightsBy", "givesUp", "discipline", "mind", "knows", "notes"];
 export const LOOK_MAX = 8, WHY_MAX = 200, LOOK_TRIES = 2;
-const LABEL = /^M\d{1,3}$/;
+const LABEL = /^[EM]\d{1,3}$/;   /* an enemy of the party is M, but a monster fighting for it is E (0.67.2: its suggestion refused the whole answer) */
 const PICK_OF = { mind: MINDS, discipline: DISCIPLINES };
 const bad = reason => ({ ok: false, reason });
 
