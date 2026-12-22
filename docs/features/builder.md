@@ -52,7 +52,7 @@ Building an encounter from a brief: read the map, place monsters, treasure and j
 - **First a strict pass:** a creature that doesn't start alert avoids every square the party can see. If nothing fits, a second pass allows them and warns.
 - **A guard stays by what it guards** (within `GUARD_REACH` squares), in view or not, and the warning says so. Otherwise a camp in plain sight sent its guard to the far side of the map.
 - **`MOOD_WINDOW`** sets the walking distance from the entry: first contact by about round 2. These are starting points to judge on samples.
-- **Never** in a wall, on a token, on a footprint that doesn't fit, in deep water without a swim speed, or within 15 ft of walking from the entry (except inside a chosen room nobody can walk into, where every square has no way in).
+- **Never** in a wall, on a token, on a footprint that doesn't fit, in deep water without a swim speed, or within 15 ft of walking from the entry (except inside a chosen room nobody can walk into, where every square has no way in, and a swim-only creature whose only deep water is that close or cut off: it starts there and the warning says so, 0.67.0).
 **The numbers**
 - **XP is PF2e's `calculateXP`.** Before placing, levels come from `adjustedLevel`; after placing, from the real tokens. If the rating changes the report says so.
 - **Party level is never taken silently from the Party actor,** which reports a level no member has. `suggestedLevel` is the sheets' most common level, and the window shows the sheets and asks.
@@ -160,7 +160,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (bu-13) {live} The Build window by real clicks as AI: the purpose box, the headers, "Normal" not cut off, Starts with Unaware and its hint; adding the same creature twice (search, then a drag from the Actors sidebar and one from a compendium) gives one row with a count of 2 or 3; split one off, change its Starts, it stays apart; set it back, the rows merge; the notes fold open and shut and keep what was typed; a dropped character is refused in words; a Preview and Place it from that brief.
 - (bu-8) {live} A build from a brief with the same creature in three rows and a hidden ranged row at a camp: the tokens are numbered 1 to 3, the lookout stands within 10 squares of the camp, its token is flagged `startHidden` with initiative on Stealth, and holds its shortbow (`carryType` held) with its dogslicer worn.
 - (bu-15) {live} A scene whose brief still says level 1 (no `partyLevelSet`) with the level 5 party active: the window opens on 5; type 3: the note shows, a reopen keeps 3; type 5: the note goes.
-- (bu-16) {unit} `carriesTreasure` and a swim-only creature's start: a pond, no water, a pond too small.
+- (bu-16) {unit} `carriesTreasure` and a swim-only creature's start: a pond, no water, a pond too small, the only water right by the party.
 
 ## Traps
 - `scene.tokens` and the like are collections: `.map` and `.filter` work, `.flatMap` doesn't. Use `.contents`.
