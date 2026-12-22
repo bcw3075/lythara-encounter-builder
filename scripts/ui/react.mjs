@@ -27,13 +27,16 @@ export function onReactionPrompt(data) {
 }
 /** At this page's start (0.61.0, EB-47): a question still waiting on this player, missed by a reload or a dropped connection, opens again. */
 export function reopenAsks() { if (game.user.isGM) return; for (const data of openAsksFor(game.user.id)) onReactionPrompt(data); }
+/** Does the fight still wait on the question of window `k`? */
+const stillAsked = k => openAsksFor(game.user.id).some(d => k.startsWith(`${d.request}.${d.key}.`));
 /** The second half of a reaction the player makes on their own sheet: what to do, and Done. */
 async function waitDone(row, k, send) {
   const D = foundry.applications.api.DialogV2; let finished = false;
+  const back = () => setTimeout(() => { if (!open.has(k) && stillAsked(k)) waitDone(row, k, send).catch(e => console.warn("reaction prompt", e)); }, 100);   /* Done reached nobody (0.67.2) */
   const done = new D({ window: { title: row.reaction }, classes: ["leb-rx"], position: { width: 360 }, content: `<p>${row.makes ? "Target it and make an attack roll or spell attack roll now (PF2e HUD or your sheet): the module reads it" : KNOWN_SPELL(row) ? `Cast ${esc(row.reaction)} now from your sheet` : `Make your ${esc(row.reaction)} now (PF2e HUD or your sheet)`}, then press Done.${row.cast?.monster && row.gate === "cast" ? ` ${esc(row.cast.monster)}'s turn waits.` : ""}</p>`,
-    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: async () => { finished = true; open.delete(k); if (!await send(row.id, "done")) setTimeout(() => waitDone(row, k, send).catch(e => console.warn("reaction prompt", e)), 100); } });
+    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: async () => { finished = true; open.delete(k); if (!await send(row.id, "done")) back(); } });
   /* closing this window counts as Done; the runner closing it sends nothing */
-  done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done"); } });
+  done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done").then(ok => { if (!ok) back(); }); } });
   open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await done.render({ force: true });
 }
 async function show(data, group, rows) {
@@ -43,7 +46,7 @@ async function show(data, group, rows) {
   const left = () => data.until ? Math.max(0, Math.ceil((data.until - game.time.serverTime) / 1000)) : null;
   /* out: did it reach anyone? quiet: nobody pressed anything (the window was closed), so nobody is told */
   const send = async (row, answer, quietly = false) => { try { await answerReaction(data.combat, data.request, data.key, row, answer); return true; } catch (e) { if (!quietly) ui.notifications.error(e.message); return false; } };
-  const again = () => setTimeout(() => { open.delete(k); if (!data.until || left() > 0) show(data, group, rows).catch(e => console.warn("reaction prompt", e)); }, 100);   /* the press reached nobody (0.67.2): the question is asked again, as that message says */
+  const again = () => setTimeout(() => { open.delete(k); if ((!data.until || left() > 0) && stillAsked(k)) show(data, group, rows).catch(e => console.warn("reaction prompt", e)); }, 100);   /* the press reached nobody (0.67.2): the question is asked again, as that message says */
   let answered = false; const quiet = () => { answered = true; };
   const D = foundry.applications.api.DialogV2;
   /* React was pressed before a reload (0.67.2): the window comes back at its second half, waiting for Done */

@@ -25,7 +25,7 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
     if (!b || a.answer.applied || a.user !== game.user.id || this.previewing) return false;   /* not under a running Preview: taken when it ends (review 6) */
     const level = this.brief.partyLevel, set = this.brief.partyLevelSet, next = cleanBrief(mergeBrief(this.brief, b, { by: "angel" }).brief);
     if (next.partyLevel === null) { next.partyLevel = level; next.partyLevelSet = set; } else next.partyLevelSet = next.partyLevel !== suggestedLevel();   /* review 2: Angel echoing the sheets' own level doesn't pin it */   /* Angel names a level only when the GM asked for one (0.46.0) */
-    this.brief = next; this.formStale = true; this.openNotes?.clear(); this.message = "Angel filled this in: check it, then Preview."; markApplied(this.scene, next).catch(e => console.warn(`${ID} | ask`, e)); return true;
+    this.brief = next; this.formStale = true; this.openNotes?.clear(); this.message = "Angel filled this in: check it, then Preview."; this.ownBrief = JSON.stringify(next); markApplied(this.scene, next).catch(e => console.warn(`${ID} | ask`, e)); return true;
   }
   _onFirstRender(context, options) { super._onFirstRender?.(context, options);
     this.askHook = (scene, change) => { if (scene.id !== this.scene.id || !foundry.utils.hasProperty(change, `flags.${ID}`)) return; const f = change.flags[ID]; if (!Object.keys(f).some(k => k.endsWith("askAngel"))) return;
@@ -39,10 +39,12 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
   /** The toolbar's button pressed with the window already open (0.67.2): it comes to the front with what is in it. A brief sent to the map since then
       (from a chat, on a map with a build: that one isn't taken on its own) is offered, never loaded over her rows unasked. */
   async again() {
-    if (this.previewing) return; await this.maximize?.(); this.bringToFront?.(); if (!this.isNewer()) return;
-    const yes = await foundry.applications.api.DialogV2.confirm({ window: { title: "Build Encounter" }, content: "<p>A newer brief has been sent to this map. Load it? It replaces what is in this window.</p>", rejectClose: false });
+    if (this.previewing) return; await this.maximize?.(); this.bringToFront?.(); if (this.offering || !this.isNewer()) return;
+    this.offering = true; let yes = null; try { yes = await foundry.applications.api.DialogV2.confirm({ window: { title: "Build Encounter" }, content: "<p>A newer brief has been sent to this map. Load it? It replaces what is in this window.</p>", rejectClose: false }); } finally { this.offering = false; }
     if (yes && this.rendered) { this.newer = false; this.openNotes?.clear(); this.loadBrief(); this.render(); } else if (yes === false) { this.loadedFrom = JSON.stringify(this.scene.getFlag(ID, "brief") ?? null); this.newer = false; }
   }
+  /** A brief arrived on a map with a build: news, unless this window wrote it itself (Angel's answer, taken). */
+  heard(stored) { if (this.ownBrief && JSON.stringify(cleanBrief(stored ?? {})) === JSON.stringify(cleanBrief(JSON.parse(this.ownBrief)))) { this.ownBrief = null; this.loadedFrom = JSON.stringify(stored ?? null); } else this.newer = true; }
   isNewer() { return this.newer || JSON.stringify(this.scene.getFlag(ID, "brief") ?? null) !== this.loadedFrom; }
   /** Is an ask waiting for its answer (unanswered and not yet lapsed)? */
   askOpen() { return askLive(this.scene.getFlag(ID, "askAngel"), game.time.serverTime, launchId()); }   /* the server's clock starts again at a restart: an older ask then reads as in the future, and lapses */

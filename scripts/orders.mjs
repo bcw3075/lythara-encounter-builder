@@ -6,13 +6,13 @@
    Pure: no Foundry globals, so the unit tests run it in Node. Rhea's decisions and the review's lines are in docs/features/orders.md. */
 import { PLANNED, nextInLine } from "./bands.mjs";
 import { cutWords } from "./minds.mjs";
-import { SPEECH_LOG, literal, speechLogWords } from "./speech.mjs";
+import { SAY_CAP, SPEECH_LOG, literal, speechLogWords } from "./speech.mjs";
 import { COMMAND_LOG, commandLogWords } from "./command.mjs";
 import { SIDE_LOG, sideLogWords } from "./sides.mjs";
 import { IT, pro } from "./pronoun.mjs";
 
 export const ORDER_PARTS = ["objective", "job", "fallBack", "yield"];   /* "yield" (0.29.0, R3-7): the leader tells its band to give themselves up */
-export const ORDER_CAPS = { say: 160, text: 120, jobs: 4, toldOf: 6, send: 900 };
+export const ORDER_CAPS = { say: SAY_CAP, text: 120, jobs: 4, toldOf: 6, send: 900 };
 /** Her quick buttons on the Give orders box (R3-5), and the fourth for one kind's job in her own words. */
 export const QUICK = { fallBack: "Fall back", on: "Everyone on that one", hold: "Hold here", other: "Something else…" };
 const LABEL = /^[EM]\d{1,3}$/, str = v => String(v ?? "").replace(/\s+/g, " ").trim();

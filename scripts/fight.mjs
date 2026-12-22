@@ -1071,19 +1071,22 @@ function turnEnded(combat, prev) {
 /* ---------- turns that passed while the runner's page was away (0.67.2, EB-90) ----------
    A page that reloads across a turn change never hears it, and nothing the change sets off happened: the creature now up kept its reaction spent for the
    whole round, a flier hung in the air, a player back from away stayed Angel's. `turns.handled` is the last turn whose change the runner handled. */
-const noteHandled = combat => { const cid = combat.combatant?.id; if (cid && combat.started) saveTurns(combat, { handled: { cid, round: combat.round, at: Date.now() } }).catch(e => console.warn(`${ID} | handled`, e)); };
+/** at: a box ticked after it was ticked while the runner was away; turn: its place in the order, which tells Previous turn from a Delay. */
+const handledNow = combat => ({ cid: combat.combatant.id, round: combat.round, turn: combat.turn ?? null, at: Date.now() });
+const noteHandled = combat => { const cid = combat.combatant?.id; if (cid && combat.started) saveTurns(combat, { handled: handledNow(combat) }).catch(e => console.warn(`${ID} | handled`, e)); };
 async function missedTurns(combat) {
   const was = turns(combat).handled, now = { cid: combat.combatant?.id ?? null, round: combat.round };
   const order = combat.turns ?? [], from = order.findIndex(c => c.id === was?.cid), at = order.findIndex(c => c.id === now.cid);
-  /* earlier in the same round is Previous turn, and no turn ended by it */
-  if (was?.cid && now.cid && turnShift(was, now, was.round === now.round && at >= 0 && at < from ? -1 : 0) === "forward") {
+  /* earlier in the same round is Previous turn, and no turn ended by it; not when the creature that was up has moved in the order since (a Delay) */
+  if (was?.cid && now.cid && turnShift(was, now, was.round === now.round && at >= 0 && at < from && (was.turn ?? from) === from ? -1 : 0) === "forward") {
     const change = {}, tid = tidOf(combat.combatants.get(was.cid)), passed = [];
     for (const c of turnsBegun(order.map(c => c.id), was, now)) { const t = tidOf(combat.combatants.get(c)), k = order.findIndex(x => x.id === c), round = was.round === now.round || k < at ? now.round : now.round - 1; if (t) passed.push([t, round]);
-      const box = turns(combat).rx?.[t], late = box?.by === "hand" && box.round === round && box.at > (was.at ?? Infinity);   /* ticked by a GM while the runner was away, in the round that turn fell in: used since */
+      const box = turns(combat).rx?.[t], late = box?.by === "hand" && (box.round > round || (box.round === round && box.at > (was.at ?? Infinity)));   /* ticked by a GM while the runner was away, in the round that turn fell in: used since */
       for (const k of ["reacted", "rx", "ready"]) if (t && turns(combat)[k]?.[t] && !(k === "rx" && late)) change[`${k}.${t}`] = null;
       for (const [on, x] of Object.entries(turns(combat).cloaks ?? {})) if (x && x.by === t) change[`cloaks.${on}`] = null; }
     if (Object.keys(change).length) await saveTurns(combat, change);
     /* what a whole turn that passed would have ended: effects to its start or its end, and a round of its barrier */
+    if (now.round - was.round > 1 || (now.round - was.round === 1 && at > from && from >= 0)) passed.unshift([tidOf(combat.combatant), now.round - 1]);   /* more than a round away: the creature now up had a whole turn too */
     for (const [t, round] of passed) try { await dropRxEffects(combat, ["own"], t); await endOwnTurnFx(combat, null, t); await endOwnTurnFx(combat, t, null); await tickBarriers(combat, t, round); } catch (e) { console.warn(`${ID} | missed turn`, e); }
     await closeLeftWaiting(combat).catch(e => console.warn(`${ID} | left waiting`, e));
     await turnEnded(combat, { combatantId: was.cid, tokenId: tid ?? null, round: was.round, turn: from < 0 ? null : from });
@@ -1694,6 +1697,8 @@ async function judgeNow(combat, requestId) {
   /* unticked while the plan was being checked, or the untick's save landed under the hand-in (0.29.1 review 1): hers, as an untick on the turn is */
   if (tok && !tok.getFlag(ID, "run") && !r.reaction) { await save(combat, requestId, { state: "manual", plan: whole(clean.plan), steps: c.steps, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; }
   if (await closeIfMovedOn(combat, requestId)) return { state: "gone", reason: "That turn has moved on." };   /* 0.53.0 (EB-34): the turn moved on while it was checked */
+  /* a Hold carried over from the plan before (0.67.2): held as any, with its word on the card */
+  if (request(combat, requestId)?.hold && !r.reaction) { await save(combat, requestId, { state: "held", hold: false, plan: whole(clean.plan), steps: c.steps, verdict: null, note: joinNote(combat, requestId, "Held before this new plan: press Do it to carry on.") }); return { state: "ready", steps: c.steps }; }
   await save(combat, requestId, { state: "ready", plan: whole(clean.plan), steps: c.steps, verdict: null });
   /* 0.30.0, B-4: an untick whose echo landed after the read above and before that save was acted on by nobody (F-1's handler leaves a `submitted`
      request alone, and the read had already passed): the plan sat `ready`, Do it on the card, for a monster she had taken over. Read the tick again. */
@@ -6471,7 +6476,7 @@ const keepsBook = tok => runnable(tok) && !tok.actor?.hasPlayerOwner;
 const awake = tok => !!tok?.actor && !tok.getFlag(ID, "escaped") && !isDeadNow(tok.actor) && !["unconscious", "dying"].some(c => tok.actor.hasCondition?.(c));
 /** When a monster's last turn began, for "its allies' deeds since its last turn": during its own turn the turn before this one, otherwise this one. */
 const deedsSince = (combat, tokenId) => { const m = turns(combat).nbTurn?.[tokenId] ?? [0, 0]; return tidOf(combat.combatant) === tokenId ? (m[0] ?? 0) : (m[1] ?? 0); };
-async function markTurn(combat) { hpBaseline(combat); const id = tidOf(combat.combatant); if (!id || !combat.started) return; const was = turns(combat).nbTurn?.[id] ?? [0, 0]; await saveTurns(combat, { [`nbTurn.${id}`]: [was[1] ?? 0, Date.now()], handled: { cid: combat.combatant.id, round: combat.round } }); }   /* handled: `missedTurns` */
+async function markTurn(combat) { hpBaseline(combat); const id = tidOf(combat.combatant); if (!id || !combat.started) return; const was = turns(combat).nbTurn?.[id] ?? [0, 0]; await saveTurns(combat, { [`nbTurn.${id}`]: [was[1] ?? 0, Date.now()], handled: handledNow(combat) }); }   /* handled: `missedTurns` */
 /** Its side's tally: itself and its allies in this fight, counted as standing, down, or fled (an escaped monster no longer in the tracker). */
 function sideOf(combat, tok) {
   /* a GM-hidden ally isn't counted (it never reaches the thinker; a burrowed one is there), and one asleep isn't down: the builder puts Unconscious on a monster built asleep
