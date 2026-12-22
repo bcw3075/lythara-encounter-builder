@@ -118,6 +118,20 @@ export function squaresNear(aim, me) {
   for (let x = Math.floor(aim.origin[0]) - r; x <= Math.ceil(aim.origin[0]) + r; x++) for (let y = Math.floor(aim.origin[1]) - r; y <= Math.ceil(aim.origin[1]) + r; y++) if (x >= 0 && y >= 0) out.push([x, y]);
   return out;
 }
+/** Where a troop's other tokens go when it moves (0.67.1): each as far and the same way as the one that moved (`by`); one with no room there takes
+    the nearest free place that shares an edge with one of its tokens already placed; none: left out of the answer.
+    parts: [{ id, size, at }]; fits(x, y, n): the map's own word. Pure; a Map of id to [x, y]. */
+export function formUp({ lead, size = 1, parts = [], by = [0, 0], fits }) {
+  const placed = [{ at: lead, size }], out = new Map(), late = [];
+  const clear = (x, y, n) => placed.every(p => x + n <= p.at[0] || p.at[0] + p.size <= x || y + n <= p.at[1] || p.at[1] + p.size <= y);
+  const over = (a, n, b, m) => Math.min(a + n, b + m) - Math.max(a, b), touches = (x, y, n) => placed.some(p => ((x + n === p.at[0] || p.at[0] + p.size === x) && over(y, n, p.at[1], p.size) > 0) || ((y + n === p.at[1] || p.at[1] + p.size === y) && over(x, n, p.at[0], p.size) > 0));
+  const put = (t, x, y) => { placed.push({ at: [x, y], size: t.size }); out.set(t.id, [x, y]); };
+  for (const t of parts) { const x = t.at[0] + by[0], y = t.at[1] + by[1]; if (fits(x, y, t.size) && clear(x, y, t.size)) put(t, x, y); else late.push(t); }
+  for (const t of late) { const want = [t.at[0] + by[0], t.at[1] + by[1]], cands = [];
+    for (const p of placed) for (let x = p.at[0] - t.size; x <= p.at[0] + p.size; x++) for (let y = p.at[1] - t.size; y <= p.at[1] + p.size; y++) if (touches(x, y, t.size) && clear(x, y, t.size) && fits(x, y, t.size)) cands.push([x, y]);
+    cands.sort((a, b) => Math.hypot(a[0] - want[0], a[1] - want[1]) - Math.hypot(b[0] - want[0], b[1] - want[1])); if (cands[0]) put(t, ...cands[0]); }
+  return out;
+}
 /** The squares a creature occupies. */
 export const squaresOf = (square, size = 1) => { const out = []; for (let i = 0; i < size; i++) for (let j = 0; j < size; j++) out.push([square[0] + i, square[1] + j]); return out; };
 

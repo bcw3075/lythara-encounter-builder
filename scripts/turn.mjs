@@ -227,11 +227,13 @@ function checkPlanIt(plan, ctx) {
   let freeHands = Math.max(0, (ctx.hands ?? 2) - [...handsOf.values()].reduce((s, n) => s + n, 0));   /* draw (0.33.2): hands free now, by what it holds */
   const upTree = word => `{they} {is|are} ${Math.round(hereElev)} ft up the tree at [${tree.at[0]}, ${tree.at[1]}], so {they} can't ${word} there: a Climb (a "climb" step) with "height": 0 gets {them} down${ctx.flySpeed > 0 ? `, or {they} can Fly off` : ""}.`;
   /* distances from where each creature really stands (pos, fractional off the grid), as PF2e and the packet measure them; after a move, from the square it moved to */
-  const distanceTo = (t, reach) => { const p = t.pos ?? t.square; return herePos && p ? distanceBetween({ x: herePos[0], y: herePos[1], size: ctx.me.span ?? ctx.me.size ?? 1, elev: hereElev, depth: ctx.me.depth }, { x: p[0], y: p[1], size: t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1, elev: t.elev, depth: t.depth }, { reach }) : t.distance; };
+  /* a troop is measured from, and to, the nearest of its tokens (0.67.1): `parts`, squares away from the one the plan names */
+  const spots = (at, parts) => [at, ...(parts ?? []).map(([a, b]) => [at[0] + a, at[1] + b])];
+  const distanceTo = (t, reach) => { const p = t.pos ?? t.square; return herePos && p ? Math.min(...spots(herePos, ctx.me.parts).flatMap(h => spots(p, t.parts).map(q => distanceBetween({ x: h[0], y: h[1], size: ctx.me.span ?? ctx.me.size ?? 1, elev: hereElev, depth: ctx.me.depth }, { x: q[0], y: q[1], size: t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1, elev: t.elev, depth: t.depth }, { reach })))) : t.distance; };
   /* 0.55.0 (EB-9): a wall that blocks movement between where it stands then and the creature it aims at (no line of effect). Not for an earth barrier
      (a Strike at one is a Strike at the wall itself), itself, or while it is below ground. */
   const walled = t => { if (typeof ctx.effect !== "function" || !t || t.slab || t.self || below || !herePos) return false; const p = t.pos ?? t.square; if (!p) return false;
-    return !ctx.effect(herePos, ctx.me?.span ?? ctx.me?.size ?? 1, p, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1); };
+    return !spots(herePos, ctx.me?.parts).some(h => spots(p, t.parts).some(q => ctx.effect(h, ctx.me?.span ?? ctx.me?.size ?? 1, q, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1))); };
   const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
   for (const [n, step] of plan.steps.entries()) {
     const at = `Step ${n + 1}`;

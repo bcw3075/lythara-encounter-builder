@@ -879,6 +879,8 @@ Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run
 | EB-84 | Low | Slice E, begun: a game paused while a finished Auto turn waited on a player's question (up to 2 minutes) still had its turn ended | fixed, read only: needs the live world to see |
 | EB-85 | High | Seen live: a troop (163 creatures) is several tokens in PF2e, and the runner took the others for its allies: its area reached from one token only, its own cone could hurt it, and a move left the rest behind | fixed; Form Up not done |
 | EB-86 | Medium | Seen live: a monster placed by hand got out its first weapon by name, not by its stat block (a javelin, its shield and morningstar put away; 465 creatures) | fixed |
+| EB-87 | High | A troop on another side, or an ally one, was listed as up to four creatures, and a monster's area over it asked a save and dealt its damage once per token | fixed in 0.67.1 |
+| EB-88 | High | A troop added with PF2e's own Toggle Combat has a combatant with no token id, so the runner didn't recognise its turn, its ticks or its place in the order | fixed in 0.67.1 |
 | EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
 
 Not checked: how the module behaves around these in slices C to G (building, party reactions, the turn loop, minds and speech, windows).

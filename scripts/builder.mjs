@@ -12,6 +12,9 @@ import { roomList, roomRects, suggestRoom } from "./room.mjs";
 export const ID = "lythara-encounter-builder";
 /** A key's deletion in an update: one way for the whole module (0.57.0, EB-25), the form v14 wants (`-=key` warns there). A fresh one per write. */
 export const gone = () => foundry.data.operators.ForcedDeletion.create();
+/** The token a combatant plays (0.67.1, EB-88): PF2e adds a troop to a fight as a combatant with no token of its own, only the troop's id, and its
+    `token` is then the troop's first. Never read `tokenId` off a combatant: it is null for a troop. */
+export const tidOf = c => c?.tokenId ?? c?.token?.id ?? null;
 /** A whole value in an update, replacing what is stored instead of merging into it (0.60.0): the form v14 wants (`==key` warns in 14.371). Not an object: the value itself. A fresh one per write. */
 export const whole = v => v && typeof v === "object" ? foundry.data.operators.ForcedReplacement.create(v) : v;
 const SURVEY = "lythara-survey-sheet", READ_SCHEMA = 1, FOLDER = "Encounter Builder";
