@@ -128,5 +128,10 @@ for (const hold of [true, false]) { const w = world({ extra: { withPackets: f =>
     w.combat.combatants = [{ token: { id: "th", name: "Hero", actor: a } }]; w.game.modules ??= new Map(); return w.f.partyReactors(w.combat)[0]?.cant ?? null; };
   const got = [hero(9), hero(0), hero(9, "unconscious"), hero(9, "stunned"), hero(9, "confused"), hero(9, "paralyzed"), hero(9, "slowed")].map(says);
   check("lp-38 a character at 0 HP, unconscious, stunned, confused or paralyzed is never shown as ready to react", got[0] === null && got.slice(1, 6).every(Boolean) && got[6] === null, JSON.stringify(got)); }
+/* EB-133 (seen live): the creature a spell was aimed at is deleted while the saves wait */
+for (const [n, area, log, want] of [["lp-39 an area already cast goes on for the others it caught", { aim: "E1" }, { castStarted: true, cast: { message: "m1" } }, "area,step 1"], ["lp-40 a spell at that one creature is over, and the turn goes on", null, { castStarted: true, cast: { message: "m1" } }, "step 1"], ["lp-41 a spell not begun stops the turn", { aim: "E1" }, {}, ""]]) {
+  const ran = [], w = world({ auto: true, requests: { r: { state: "saves", combatantId: "m", tokenId: "tm", round: 1, turn: 0, pos: 0, log: { 0: log }, labels: { E1: "tgone" }, steps: [{ do: "spell", item: "s", itemName: "Breathe Fire", target: "E1", targetName: "E1", area }, { do: "x" }] } }, extra: { tokenIdOf: (c, r, l) => r.labels[l], wrongBelief: () => false, runArea: async () => { ran.push("area"); return "next"; }, runSpell: async () => { ran.push("spell"); return "next"; } } });
+  await w.f.doIt(w.combat, "r"); await sleep(120); const did = [...ran, ...w.log.filter(x => x !== "nextTurn")].join();
+  check(n, did === want && (want ? w.req().state === "done" : w.req().state === "stopped" && /aimed at is gone/.test(w.req().note)), `${did} ${w.req().state} ${w.req().note}`); }
 export { world, check, sleep, good, bad };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { console.log(`turn loop: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0); }

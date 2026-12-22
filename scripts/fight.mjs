@@ -4123,13 +4123,19 @@ async function runTurn(combat, requestId) {
       if (revealsBefore(step)) await comeOut(combat, requestId, tok, actWords(step)).catch(e => console.warn(`${ID} | out of hiding`, e));
     }
     let work = null, blind = false;
+    /* the creature it was aimed at left the map (0.67.2, EB-133, seen live: a spell's first target was deleted while the saves waited, and every Do it stopped
+       again): nothing begun, the turn stops and says so; an area already cast goes on for the others it caught; any other action already made is over */
+    const begun = () => { const l = request(combat, requestId).log?.[i] ?? {}; return !!(l.castStarted || l.cast || l.attack); };
+    const goneName = /^[EM]\d+$/.test(step.targetName ?? "E1") ? "The creature it was aimed at" : step.targetName;   /* a label has no name left to show once its token is gone */
+    const lost = () => save(combat, requestId, { state: "stopped", note: `${goneName} is gone from the map.` });
+    const over = async () => { await addNote(combat, requestId, `${goneName} is gone from the map, so nothing more of ${step.itemName ?? "that action"} is carried out.`); return "next"; };
     const slab = step.do === "strike" ? barrierByLabel(combat, step.target) : null;
     if (slab || (step.do === "strike" && request(combat, requestId).log?.[i]?.slab)) work = () => runSlabStrike(combat, requestId, i, step, tok, slab);   /* a Strike at an earth barrier (0.35.0); one done before a reload counts as done */
     else if (step.do === "strike" && step.target?.startsWith?.("B") && !r.labels?.[step.target]) return save(combat, requestId, { state: "stopped", note: `The earth barrier ${tok.name} meant to strike is gone.` });
     else if (step.do === "strike") {
-      const target = sceneOf(combat).tokens.get(r.labels[step.target]); if (!target) return save(combat, requestId, { state: "stopped", note: `${step.targetName} is gone.` });
+      const target = sceneOf(combat).tokens.get(r.labels[step.target]); if (!target && !begun()) return lost();
       /* a creature it knows only from a pointed-out square that is wrong (0.30.0): the blow goes at the empty square */
-      blind = wrongBelief(combat, tok, target); work = blind ? () => runBlindMiss(combat, requestId, i, step, tok, target) : () => runStrike(combat, requestId, i, step, tok, target);
+      blind = !!target && wrongBelief(combat, tok, target); work = !target ? over : blind ? () => runBlindMiss(combat, requestId, i, step, tok, target) : () => runStrike(combat, requestId, i, step, tok, target);
     } else if (step.do in STEALTH_WORD) work = () => runStealth(combat, requestId, i, step, tok);   /* before moves: a Sneak is a move too */
     else if (isMove(step)) work = () => runMove(combat, requestId, i, step, tok);
     else if (step.do in POSTURES) work = () => runPosture(combat, requestId, i, step.do, tok);
@@ -4145,13 +4151,13 @@ async function runTurn(combat, requestId) {
     else if (step.do === "delay") work = () => runDelay(combat, requestId, i, step, tok);
     else if (step.do === "sustain") work = () => runSustain(combat, requestId, i, step, tok);
     else if (step.do === "ability") {
-      const target = step.target ? sceneOf(combat).tokens.get(tokenIdOf(combat, r, step.target)) : null; if (step.target && !target) return save(combat, requestId, { state: "stopped", note: `${step.targetName} is gone.` });   /* 0.30.0 (B-5): an ally's label too */
+      const target = step.target ? sceneOf(combat).tokens.get(tokenIdOf(combat, r, step.target)) : null; if (step.target && !target && !begun()) return lost();   /* 0.30.0 (B-5): an ally's label too */
       if (target && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName} goes at nothing there. Its action is yours to rule on: play the rest yourself.`) });
-      work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
+      work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
     } else if (step.do === "spell") {
-      const tid = step.target ? tokenIdOf(combat, r, step.target) : null, target = tid ? sceneOf(combat).tokens.get(tid) : null; if (step.target && !target) return save(combat, requestId, { state: "stopped", note: `${step.targetName} is gone.` });
+      const tid = step.target ? tokenIdOf(combat, r, step.target) : null, target = tid ? sceneOf(combat).tokens.get(tid) : null; if (step.target && !target && !begun()) return lost();
       if (target && !step.area?.aim && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName ?? "{their} spell"} goes at nothing there. {Their} action is yours to rule on: play the rest yourself.`) });
-      work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : () => runSpell(combat, requestId, i, step, tok, target);
+      work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : () => runSpell(combat, requestId, i, step, tok, target);
     }
     if (request(combat, requestId).log?.[i]?.disrupted || request(combat, requestId).log?.[i]?.countered) work = null;   /* countered (0.36.0) as disrupted */   /* disrupted before a reload: the action is spent, never done after all */
     /* player reactions before the action (0.20.0): a manipulate action, a ranged attack, an attack at a character; once per step, before it begins */

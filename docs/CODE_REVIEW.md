@@ -924,6 +924,8 @@ Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run
 | EB-129 | Medium | 25 smaller faults in these fixes, found by two reviews of them before release (see the record) | fixed in 0.67.2 |
 | EB-130 | Medium | The reaction chip and window said "ready" for a character who is unconscious, stunned or confused | fixed in 0.67.2 |
 | EB-131 | Low | End Encounter pressed twice opened the save question twice | fixed in 0.67.2 |
+| EB-132 | Low | Notes said "press Do it" when the button was labelled "Next step" | fixed in 0.67.2 |
+| EB-133 | Medium | An area already cast stopped for good when the creature it was aimed at left the map while saves waited; the others never took the damage | fixed in 0.67.2 |
 | EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
 
 Slices C to G were checked in 0.67.1 and 0.67.2 (`docs/changes/0.67.2.md` says what was run and what was not).
