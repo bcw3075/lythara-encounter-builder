@@ -27,6 +27,15 @@ export function onReactionPrompt(data) {
 }
 /** At this page's start (0.61.0, EB-47): a question still waiting on this player, missed by a reload or a dropped connection, opens again. */
 export function reopenAsks() { if (game.user.isGM) return; for (const data of openAsksFor(game.user.id)) onReactionPrompt(data); }
+/** The second half of a reaction the player makes on their own sheet: what to do, and Done. */
+async function waitDone(row, k, send) {
+  const D = foundry.applications.api.DialogV2; let finished = false;
+  const done = new D({ window: { title: row.reaction }, classes: ["leb-rx"], position: { width: 360 }, content: `<p>${row.makes ? "Target it and make an attack roll or spell attack roll now (PF2e HUD or your sheet): the module reads it" : KNOWN_SPELL(row) ? `Cast ${esc(row.reaction)} now from your sheet` : `Make your ${esc(row.reaction)} now (PF2e HUD or your sheet)`}, then press Done.${row.cast?.monster && row.gate === "cast" ? ` ${esc(row.cast.monster)}'s turn waits.` : ""}</p>`,
+    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: () => { finished = true; open.delete(k); return send(row.id, "done"); } });
+  /* closing this window counts as Done; the runner closing it sends nothing */
+  done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done"); } });
+  open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await done.render({ force: true });
+}
 async function show(data, group, rows) {
   const k = `${data.request}.${data.key}.${group}`; if (open.has(k)) return;
   if (!document.getElementById("leb-rx-style")) document.head.insertAdjacentHTML("beforeend", `<style id="leb-rx-style">${STYLE}</style>`);
@@ -35,6 +44,8 @@ async function show(data, group, rows) {
   const send = (row, answer) => answerReaction(data.combat, data.request, data.key, row, answer).catch(e => ui.notifications.error(e.message));
   let answered = false; const quiet = () => { answered = true; };
   const D = foundry.applications.api.DialogV2;
+  /* React was pressed before a reload (0.67.2): the window comes back at its second half, waiting for Done */
+  const using = rows.find(r => r.pressed); if (using) return waitDone(using, k, send);
   /* a group: what each row is about, then one question with a button for each */
   const say = r => String(r.words ?? "").replace(/\s*React with .*$/, "").replace(/\s*Counterspell\? .*$/, "");
   const body = mixed ? [...new Set(rows.map(say))].map(w => `<p>${esc(w)}</p>`).join("") + "<p>You have one reaction. Use one?</p>" + rows.map(r => `<p><b>${esc(r.reaction)}</b>${r.detail ?? r.numbers ? `: ${esc(r.detail ?? r.numbers)}` : ""}</p>`).join("")
@@ -50,12 +61,7 @@ async function show(data, group, rows) {
       const row = many ? rows[Number(String(result).split(":")[1])] ?? x : x;
       if (!makesItself(row.slug, row)) return send(row.id, "done");
       await send(row.id, "react");
-      let finished = false;
-      const done = new D({ window: { title: row.reaction }, classes: ["leb-rx"], position: { width: 360 }, content: `<p>${row.makes ? "Target it and make an attack roll or spell attack roll now (PF2e HUD or your sheet): the module reads it" : KNOWN_SPELL(row) ? `Cast ${esc(row.reaction)} now from your sheet` : `Make your ${esc(row.reaction)} now (PF2e HUD or your sheet)`}, then press Done.${row.cast?.monster && row.gate === "cast" ? ` ${esc(row.cast.monster)}'s turn waits.` : ""}</p>`,
-        buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: () => { finished = true; open.delete(k); return send(row.id, "done"); } });
-      /* closing this window counts as Done; the runner closing it sends nothing */
-      done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done"); } });
-      open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await done.render({ force: true }); } });
+      await waitDone(row, k, send); } });
   /* closing the question without a button is a Pass */
   ask.addEventListener?.("close", () => { if (open.get(k)?.dlg === ask) open.delete(k); if (!answered) { answered = true; for (const id of ids) send(id, "pass"); } });
   /* a second window open at the same time (a champion's pick of ally beside the player's own question) steps down and right, so none hides another

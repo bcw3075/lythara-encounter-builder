@@ -18,7 +18,7 @@ import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel } f
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
-import { AC_ROWS, TRADITION_SKILL, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -2229,7 +2229,7 @@ async function runStrike(combat, id, i, step, tok, target) {
         /* Interposing Earth's barrier outlives a miss: since 0.35.0 it stands on the map as a wall with its picture (Rhea, q-36) */
         if (raised.earth && degree < 2) await raiseBarrier(combat, id, i, target, tok, raised.earth.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); return addNote(combat, id, `${target.name}'s earth barrier should stand between ${target.name} and ${tok.name} for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`); });
       } else if (now === "damage") {
-        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
+        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
         if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
         const degree = get().attack.degree; aimAt(target); await record({ damageStarted: true });
         if (degree === 3) await critRecharge(combat, id, tok).catch(e => unkept(combat, id, e, `what ${tok.name}'s critical hit recharged: check its text`));
@@ -2893,7 +2893,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         await record({ attack: { message: message?.id ?? null, degree: mirror.degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } });
       } else if (now === "damage" && step.mode === "blast") {
         const deg = get().attack.degree;
-        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !!step.melee, strike: false, damageTypes: [step.damageType], kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
+        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !!step.melee, strike: false, magic: true, damageTypes: [step.damageType], kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
         if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
         aimAt(target); await record({ damageStarted: true });
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await blastDo(actor, step, eb => eb.damage({ element: step.element, damageType: step.damageType, melee: step.melee, actionCost: step.blastActions ?? 1, outcome: deg === 3 ? "criticalSuccess" : "success", event: clickWith("showDamageDialogs") })); return card; });
@@ -3604,7 +3604,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) });
       } else if (now === "damage") {
         /* a spell attack's hit (0.27.0): Shield Block against its physical damage, asked before the damage as for a Strike */
-        if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
+        if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, magic: true, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
           if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue; }   /* review 1 (0.37.0): Whisper of Warning can make it a miss */
         aimAt(target); await record({ damageStarted: true });
         /* the damage at the rank it was cast at (PF2e reads that from the card's button, which a script has none of) */
@@ -3612,7 +3612,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         await record({ damage: { message: message.id } });
         if (step.mode === "heal" && !applySetting()) await addNote(combat, id, `Apply ${step.itemName}'s healing to ${target.name} from its card (select only ${target.name}'s token first: PF2e's buttons act on the selected tokens).`);
         else if (applySetting()) await markApplied(message);
-        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic: true }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply" && step.mode === "heal") {
         /* healing (0.46.0): a negative amount, which PF2e's applyDamage takes as healing received (its healing bonuses apply) */
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
@@ -3624,15 +3624,15 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (dying) await addNote(combat, id, `${target.name} was dying: check Dying and Wounded now that ${target.name} is back above 0 HP.`);
       } else if (now === "apply") {
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
-        const mult = spellMultiplier(step, get()), hit = Math.floor(roll.total * mult), hg = await harmGate(combat, id, i, tok, [{ target, hit, types: typesOf(roll), attack: step.mode === "attack", strike: false }]);   /* Glimpse of Redemption (0.27.0) */
+        const mult = spellMultiplier(step, get()), hit = Math.floor(roll.total * mult), hg = await harmGate(combat, id, i, tok, [{ target, hit, types: typesOf(roll), attack: step.mode === "attack", strike: false, magic: true }]);   /* Glimpse of Redemption (0.27.0) */
         if (hg === "manual") return "next"; if (hg === "held" || hg === "gone" || hg === "stopped") return hg;
         const hm = harmFor(combat, id, i, target, hit);
         await record({ applying: true }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock, hm)), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock || hm.spellBlock, hm)), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
-        await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock });
+        await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock || hm.spellBlock });
         if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
       }
     } finally { closeBox(pending); }
@@ -3880,7 +3880,7 @@ async function runArea(combat, id, i, step, tok) {
           mends.length ? `Apply the same amount as healing to ${listWords(mends.map(t => scene.tokens.get(t)?.name ?? "someone"))}.` : null].filter(Boolean).join(" ");
         await save(combat, id, { log: { [i]: { damage: { message: message.id } } }, ...(off ? { note: joinNote(combat, id, off) } : {}) });
         if (applySetting()) await markApplied(message);
-        else if (Object.keys(hurt).length) { const hb = await harmByHand(combat, id, i, tok, Object.entries(hurt).map(([x, m]) => ({ target: scene.tokens.get(x), hit: Math.floor((message.rolls?.[0]?.total ?? 0) * m), types: typesOf(message.rolls?.[0]), attack: false, strike: false })).filter(h => h.target)); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        else if (Object.keys(hurt).length) { const hb = await harmByHand(combat, id, i, tok, Object.entries(hurt).map(([x, m]) => ({ target: scene.tokens.get(x), hit: Math.floor((message.rolls?.[0]?.total ?? 0) * m), types: typesOf(message.rolls?.[0]), attack: false, strike: false, magic: isMagical(spell) })).filter(h => h.target)); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "mend") {
         /* Heal or Harm with 3 actions (0.47.0, P-2): the same roll as healing to each creature of the kind it heals (the roll already holds the caster's healing bonuses) */
         const rec = get(), t = (rec.mends ?? []).find(x => !rec.mended?.[x]), target = scene.tokens.get(t), roll = game.messages.get(rec.damage.message)?.rolls?.[0]; if (!roll) return "ask";
@@ -3894,14 +3894,14 @@ async function runArea(combat, id, i, step, tok) {
         const message = game.messages.get(rec.damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
         if (!target) { await record({ applied: { [t]: true } }); continue; }   /* removed from the map: nothing to apply to */
         /* the party's reactions to the damage (0.27.0): one question for everyone it hurts, before any of it is applied (a champion picks which ally) */
-        const hg = await harmGate(combat, id, i, tok, Object.entries(hurt).map(([x, m]) => ({ target: scene.tokens.get(x), hit: Math.floor(roll.total * m), types: typesOf(roll), attack: false, strike: false })).filter(h => h.target));
+        const hg = await harmGate(combat, id, i, tok, Object.entries(hurt).map(([x, m]) => ({ target: scene.tokens.get(x), hit: Math.floor(roll.total * m), types: typesOf(roll), attack: false, strike: false, magic: isMagical(spell) })).filter(h => h.target));
         if (hg === "manual") return "next"; if (hg === "held" || hg === "gone" || hg === "stopped") return hg;
         const hit = Math.floor(roll.total * hurt[t]), hm = harmFor(combat, id, i, target, hit);
         await record({ applying: { [t]: true } }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, hurt[t], false, hm)), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, hurt[t], hm.spellBlock, hm)), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });
-        await afterHarm(combat, id, i, tok, target, { hit, was, dealt });
+        await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: hm.spellBlock });
         /* its own area hurting itself (a deliberate burst it stands in) isn't news to the look before its next action: the record and the baseline in one save */
         const own = t === tok.id && request(combat, id).seen ? { [`requests.${id}.seen.me.hp`]: (tok.actor.hitPoints?.value ?? 0) + (tok.actor.hitPoints?.temp ?? 0) } : {};
         await saveTurns(combat, { [`requests.${id}.log.${i}.applied.${t}`]: true, [`requests.${id}.log.${i}.hp.${t}`]: [was, hpNow(target)], [`requests.${id}.log.${i}.dealt.${t}`]: dealt, ...own });
@@ -4621,7 +4621,7 @@ function reactorsFor(combat, tok, gate, o = {}) {
     const sh = a.attributes?.shield, ally = !!o.target?.actor && o.target.id !== t.id && !!a.isAllyOf?.(o.target.actor);
     const who = { inReach: !cantAttack(a) && (o.anyReach || dist <= reach), isTarget: o.target?.id === t.id, isAlly: ally, shieldRaised: !!sh?.raised && !sh?.broken, hasShield: !!sh?.itemId && !sh?.broken && (sh?.ac ?? 0) > 0,
       /* Moments A to C (0.37.0) */
-      dist, isAllyOfTarget: ally, distTarget: o.target && o.target.id !== t.id ? feetBetween(t, o.target, scene) : 0, offGuard: !!a.hasCondition?.("off-guard"),
+      dist, isAllyOfTarget: ally, distTarget: o.target && o.target.id !== t.id ? feetBetween(t, o.target, scene) : 0, offGuard: !!a.hasCondition?.("off-guard") || !!o.offGuard, encumbered: !!a.hasCondition?.("encumbered"), spellShield: !!spellShieldOf(a),   /* o.offGuard: against this attack only, by flanking (0.67.2) */
       canBleed: !(a.attributes?.immunities ?? []).some(m => m.type === "bleed"), familiarNear: familiarNear(a, t, scene),
       /* Moments D and F (0.38.0) */
       targetLiving: o.target?.actor ? (o.target.actor.modeOfBeing ?? "living") === "living" : null, wounded: (Number(a.getCondition?.("wounded")?.value ?? a.attributes?.wounded?.value) || 0) > 0, alsoSaves: (o.savers ?? []).includes(t.id),
@@ -4636,7 +4636,7 @@ function reactorsFor(combat, tok, gate, o = {}) {
       if (x.slug === "shield-of-reckoning" && !a.items.some(it => it.slug === "glimpse-of-redemption")) continue;   /* its champion's reaction must be one the module runs (review, 0.37.0) */   /* Sacrifice Armor needs armor that isn't broken */
       /* 0.46.0 (the live test: she looked for Counterspell and found only Recognize Spell): a Counterspell it can't use for want of the same spell is said on the card */
       if (gate === "cast" && row.counter === "same" && cf && !w.hasSame && !spent && (canSense || !row.sees)) o.skipped?.push({ name: t.name, reaction: x.name, why: w.knowsIt ? `no unspent ${o.cast?.name ?? "copy of that spell"} left to counter with` : `${o.cast?.name ?? "that spell"} isn't ${x.slug.endsWith("spontaneous") ? "in their repertoire" : "prepared"}, and Counterspell needs the same spell`, token: t.id, pos: p.pos, span: p.span, elev: heightUp(t), reach });
-      if (!fits(x.slug, gate, w, { melee: !!o.melee, damageTypes: o.damageTypes ?? [], ranged: !!o.ranged, strike: o.strike, degree: o.degree, close: !!o.close, attack: o.attack, ...(o.cast ?? {}),
+      if (!fits(x.slug, gate, w, { melee: !!o.melee, damageTypes: o.damageTypes ?? [], ranged: !!o.ranged, strike: o.strike, degree: o.degree, close: !!o.close, attack: o.attack, magic: !!o.magic, ...(o.cast ?? {}),
         drops: !!o.drops, dies: !!o.dies, death: !!o.death, isSpell: !!o.isSpell, traits: o.traits ?? [], savers: (o.savers ?? []).length, saveStat: o.saveStat ?? null, cond: o.cond ?? null, foeTraits: o.foeTraits ?? [] })) continue;
       if (spent) { o.skipped?.push({ name: t.name, reaction: x.name, why: spent, token: t.id, pos: p.pos, span: p.span, elev: heightUp(t), reach }); continue; }
       /* Prophet's Luck (0.38.0): the player predicts, so it is two rows, one a button each */
@@ -4738,6 +4738,10 @@ function rx5Facts(a, x, tok, o, t, gate, w) {
 /** The damage types of a damage roll, the biggest first (persistent damage left out). */
 const typesOf = roll => (roll?.instances ?? []).filter(x => !x.persistent).sort((a, b) => (b.total ?? 0) - (a.total ?? 0)).map(x => x.type).filter((t, k, l) => t && l.indexOf(t) === k);
 /** A Strike's facts for the damage rows: melee, and "close" (unarmed or a melee weapon without reach: Calcifying Sand). */
+/** Is this item a spell or magical (react.mjs `magicalTraits`)? */
+const isMagical = item => !!item && (!!item.isOfType?.("spell") || !!item.isMagical || magicalTraits(item.system?.traits?.value ?? []));
+/** Was the target off-guard against this very attack (flanked, or by the attacker's own effect)? PF2e puts it on the attack card's options, not on the creature. */
+const caughtOut = rec => (game.messages.get(rec?.attack?.message)?.flags?.pf2e?.context?.options ?? []).includes("target:condition:off-guard");
 function strikeFacts(strike) { const it = strike?.item, melee = !!it && !it.isRanged, tr = [...(it?.system?.traits?.value ?? [])]; return { melee, close: melee && !tr.some(x => /^reach/.test(x)), attack: true, strike: true }; }
 /** A spell effect from PF2e's compendium on a creature, or the module's own (rules), marked to be taken off by the module: "step" when the step ends,
     "turn" when the turn moves on, "own" when that creature's own turn begins (so "until the start of its next turn" is exact). */
@@ -4763,6 +4767,15 @@ async function dropRxEffects(combat, ends, ownerId = null) {
     const ids = (a.itemTypes?.effect ?? []).filter(e => { const w = e.getFlag?.(ID, "rxEnd"); return w && ((ends.includes(w) && (w !== "own" || tidOf(c) === ownerId)) || (w === "byTurn" && ends.includes("own") && ownerId && e.getFlag(ID, "rxBy") === ownerId)); }).map(e => e.id);
     if (ids.length) await a.deleteEmbeddedDocuments("Item", ids).catch(e => console.warn(`${ID} | effects`, e)); }
 }
+/** The fight is over, or a creature left it (0.67.2): no turn of it will come to take these off, so they go now. gone: that creature ({ id: its token's,
+    actor }); without one, everyone's. "fight" ones stay: they last past the fight until the GM ends them (Blood Vendetta's weakness). */
+export async function dropFightFx(combat, gone = null) {
+  if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
+  const seen = new Set();
+  for (const t of [...(combat?.combatants ?? []).map(c => c.token), gone]) { const a = t?.actor; if (!a || seen.has(a.uuid)) continue; seen.add(a.uuid);
+    const ids = (a.itemTypes?.effect ?? []).filter(e => { const w = e.getFlag?.(ID, "rxEnd"); return w && w !== "fight" && (!gone || t.id === gone.id || (w === "byTurn" && e.getFlag(ID, "rxBy") === gone.id)); }).map(e => e.id);
+    if (ids.length) await a.deleteEmbeddedDocuments("Item", ids).catch(e => console.warn(`${ID} | effects`, e)); }
+}
 /** "Until the end of its next turn" (Calcifying Sand, Consume Power): an effect is armed when its holder's turn begins and taken off when that turn
     ends, so one made during the holder's own turn lasts through its next one. ended: the token whose turn just ended; begins: the one starting. */
 async function endOwnTurnFx(combat, ended, begins) {
@@ -4779,13 +4792,14 @@ async function monsterSave(tok, stat, dc, label) {
 }
 /** Damage back at the attacker (Rebounding Barrier, Blazing Spirit, Blood Vendetta, Volcanic Escape, Pyrefowl Rebuke): rolled for everyone with the
     reason, a basic save first when there is one, and applied by PF2e. formula: a damage formula with its types ({1d6[fire],1[persistent,fire]}). */
-async function hitBack(tok, formula, { by, why, save = null, dc = null, mult = null } = {}) {
-  let m = mult ?? 1;
-  if (save) { const d = await monsterSave(tok, save, dc, `${why} (basic ${save === "reflex" ? "Reflex" : save})`); if (d == null) return `roll ${tok.name}'s basic ${save} save against DC ${dc} and apply ${formula} yourself`; m = SAVE_MULT[d]; }
+async function hitBack(tok, formula, { by, why, save = null, dc = null, mult = null, onCrit = null } = {}) {
+  let m = mult ?? 1, worst = false;
+  if (save) { const d = await monsterSave(tok, save, dc, `${why} (basic ${save === "reflex" ? "Reflex" : save})`); if (d == null) return `roll ${tok.name}'s basic ${save} save against DC ${dc} and apply ${formula} yourself`; m = SAVE_MULT[d]; worst = d === 0; }
   if (!(m > 0)) return null;
   const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), roll = await new DamageRoll(formula).evaluate(), dmg = m === 1 ? roll : roll.alter(m, 0);
   await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: by }), flavor: `<p>${esc(`${why}: ${enemyName(tok).replace(/^t/, "T")} takes ${m === 2 ? "double " : m === 0.5 ? "half " : ""}this damage.`)}</p>` }));
   await tok.actor.applyDamage({ damage: dmg, token: tok });
+  if (worst) await onCrit?.();   /* what a critical failure adds to the damage (0.67.2) */
   return null;
 }
 /** Who is asked and has a reaction box (Rhea, 2026-11-11, PR-11): a character, or an ordinary NPC fighting on the party's side; never a minion. */
@@ -4911,12 +4925,12 @@ async function readyNowRun(combat, tokenId, op, text, from, requestId = null) {
   await save(combat, r.id, { readied: whole({ ...rd, tokens: [...rd.tokens, tokenId], names: [...rd.names, t.name], at: Date.now() }) });
 }
 /** While a readied action is being taken (Now! pressed), the step waits where it is. Returns "ok" once everyone readied pressed Done (or she pressed
-    Continue), "manual" (Play it myself) or "gone" (the turn moved on). moved: it waits in the middle of a move. */
+    Continue), "manual" (Play it myself), "held" (Hold) or "gone" (the turn moved on). moved: it waits in the middle of a move. */
 async function waitReadied(combat, id, moved = false) {
   if (moved && request(combat, id)?.readied?.tokens?.length && !request(combat, id).readied.moved) await save(combat, id, { "readied.moved": true });   /* 0.56.0 (EB-47): never a half record */
   for (;;) {
     const n = request(combat, id); if (!n?.readied?.tokens?.length) return "ok";
-    if (n.state === "manual") return "manual"; if (turnMovedOn(combat, n)) return "gone";
+    if (n.state === "manual") return "manual"; if (turnMovedOn(combat, n)) return "gone"; if (n.hold) return "held";   /* Hold ends this wait as anywhere (0.67.2); the readied action still has its Done, and Do it waits for it */
     await new Promise(r => setTimeout(r, 250));
   }
 }
@@ -4991,7 +5005,7 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
       for (const rid of spentRows(asked, rx.answers ?? {})) { await save(combat, id, { [`react.answers.${rid}`]: "continue" }); emitSocket({ t: "close", combat: combat.id, request: id, key, row: rid }); }
       if (until && clock() >= until) for (const x of asked) if (x.to === "player" && !rx.answers?.[x.id]) await save(combat, id, { [`react.answers.${x.id}`]: "timeout" });
       if (finished(asked.map(x => ({ answer: request(combat, id)?.react?.answers?.[x.id] })))) break;
-      if (downNow(tok)) { await skip(n, "continue"); break; }
+      if (downNow(tok) && !n.reaction?.falling) { await skip(n, "continue"); break; }   /* a Strike as it falls is made at 0 HP: the window closed as it opened (0.67.2) */
     }
     settled = true;
   } finally { rxWatch.delete(watchKey);
@@ -5018,8 +5032,10 @@ const downNow = tok => !!tok.actor?.isDead || (tok.actor?.hitPoints?.value ?? 1)
 export function openAsksFor(userId) {
   const out = [];
   for (const combat of game.combats.filter(c => c.started)) for (const [id, r] of Object.entries(turns(combat).requests ?? {})) {
-    const rx = r?.react; if (r?.state !== "running" || !rx?.key || rx.cont || !Array.isArray(rx.list) || (rx.until && game.time.serverTime >= rx.until) || r.gates?.[rx.step]?.[rx.key]?.done) continue;   /* only a question a running step still waits on (review 3) */
-    const list = rx.list.filter(x => x.to === "player" && (x.users ?? []).includes(userId) && !rx.answers?.[x.id]); if (list.length) out.push({ t: "ask", combat: combat.id, request: id, key: rx.key, until: rx.until ?? null, list });
+    const rx = r?.react; if (r?.state !== "running" || !rx?.key || rx.cont || !Array.isArray(rx.list) || r.gates?.[rx.step]?.[rx.key]?.done) continue;   /* only a question a running step still waits on (review 3) */
+    /* a row the player pressed React on waits for its Done, with no countdown (0.67.2: a reload there left the turn waiting for the GM's Continue) */
+    const late = rx.until && game.time.serverTime >= rx.until, mine = rx.list.filter(x => x.to === "player" && (x.users ?? []).includes(userId)), using = new Set(mine.filter(x => rx.answers?.[x.id] === "react").map(x => x.token));
+    const list = mine.filter(x => rx.answers?.[x.id] === "react" || (!rx.answers?.[x.id] && !late && (x.free || !using.has(x.token)))).map(x => rx.answers?.[x.id] === "react" ? { ...x, pressed: true } : x); if (list.length) out.push({ t: "ask", combat: combat.id, request: id, key: rx.key, until: rx.until ?? null, list });
   }
   return out;
 }
@@ -5055,20 +5071,22 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
     await addNote(combat, id, line); return ok; };
   for (const x of used) { const a = scene.tokens.get(x.token)?.actor; if (!a) continue;
     try {
-      if (result === "countered" && (x.slug.startsWith("counterspell") || ["nullify", "shadow-siphon"].includes(x.slug))) { await addNote(combat, id, `${x.name}'s ${x.reaction} wasn't needed: the spell was already countered (nothing spent).`); continue; }
+      if (result === "countered" && (x.slug.startsWith("counterspell") || ["nullify", "shadow-siphon"].includes(x.slug))) { const second = scene.tokens.get(x.token); await addNote(combat, id, `${x.name}'s ${x.reaction} wasn't needed: the spell was already countered, so no spell of ${pro("{theirs}", P(second, combat))} was spent.`);
+        await refund(combat, id, second, x.reaction, `${x.name}'s reaction is back.`); continue; }   /* 0.67.2: its box stayed ticked */
       if (x.slug.startsWith("counterspell")) {
         const e = a.spellcasting?.get(x.copy?.entryId), sp = e?.spells?.get(x.copy?.spellId);
         let spent = false; try { spent = !!(e && sp && await e.consume(sp, x.copy.rank, x.copy.slot)); } catch (err) { console.warn(`${ID} | counterspell slot`, err); }
         if (!spent) await addNote(combat, id, `I couldn't spend ${x.name}'s ${cast.name} for Counterspell: spend it yourself.`);
         if (await roll(x, x.mod, x.dc, x.copy?.rank ?? cast.rank, "Counterspell")) result = "countered";
       } else if (x.slug === "nullify") {
+        if (x.spell) await castReaction(combat, id, x);   /* here, not as the question closed (0.67.2) */
         const hp = await new Roll(`${Math.max(1, cast.rank)}d8`).evaluate(), now = a.hitPoints?.value ?? 0, left = Math.max(0, now - hp.total);
         await a.update({ "system.attributes.hp.value": left });
         const line = `${x.name} uses Nullify on ${String(cast.monster).replace(/^A creature$/, "a creature")}'s ${cast.name}: it is counteracted automatically, and the feedback costs ${x.name} ${hp.total} HP (${cast.rank}d8).`;
         await watched(() => hp.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: scene.tokens.get(x.token) }), flavor: `<p>${esc(line)}</p>` }));
         await addNote(combat, id, line); result = "countered";
         if (left === 0) await addNote(combat, id, `${x.name} is at 0 HP from Nullify: apply Dying as for any drop to 0 (it is HP lost, so the module didn't).`);   /* review 8 */
-      } else if (x.slug === "shadow-siphon") { if (await roll(x, x.mod, x.dc, x.myRank, "Shadow Siphon")) siphon = true; }
+      } else if (x.slug === "shadow-siphon") { if (x.spell) await castReaction(combat, id, x); if (await roll(x, x.mod, x.dc, x.myRank, "Shadow Siphon")) siphon = true; }
       else if (x.slug === "recognize-spell") {
         const r = await new Roll(`1d20 + ${Number(x.mod) || 0}`).evaluate(), nat = r.dice[0]?.results?.[0]?.result ?? 10;
         const degree = recognizeDegree(degreeAgainst(r.total, nat, x.rdc), { prof: x.prof, rank: cast.rank, rarity: x.rarity }), words = recognizeWords(degree, cast.name, cast.rank);
@@ -5423,6 +5441,7 @@ export function onSocket(data, senderId) {
     if (!from.isGM && !game.actors.get(x.actor)?.testUserPermission(from, "OWNER")) return;   /* only the player who owns that character */
     if (!["react", "done", "pass"].includes(data.answer)) return;
     if (["done", "pass", "timeout", "continue"].includes(rx.answers?.[x.id])) return;
+    if (rx.answers?.[x.id] === "react" && data.answer !== "done") return;   /* being used: another owner's Pass, or their window running out, doesn't take it back (0.67.2) */
     save(combat, data.request, { [`react.answers.${x.id}`]: data.answer }).catch(e => console.warn(`${ID} | reaction`, e));
     return;
   }
@@ -5522,7 +5541,7 @@ const damageTypesOf = strike => { const it = strike?.item; return [...Object.val
     attack's own DC plus what the shield adds over the circumstance bonus the target had (review finding 5). */
 async function hitGate(combat, id, i, step, tok, target, what, get) {
   const rec = get(); if (rec.reacted || !target?.actor) return null;
-  const skipped = [], list = reactorsFor(combat, tok, "hit", { target, melee: !!what.melee, damageTypes: what.damageTypes ?? [], strike: what.strike !== false, degree: rec.attack?.degree, skipped }).filter(x => !(request(combat, id)?.reaction && KNOWN[x.slug]?.stops)), again = askedBefore(combat, id, i, "hit"); if (!again) await noteSkipped(combat, id, skipped); if (!list.length && !again) return null;
+  const skipped = [], list = reactorsFor(combat, tok, "hit", { target, melee: !!what.melee, damageTypes: what.damageTypes ?? [], strike: what.strike !== false, magic: !!what.magic, degree: rec.attack?.degree, skipped }).filter(x => !(request(combat, id)?.reaction && KNOWN[x.slug]?.stops)), again = askedBefore(combat, id, i, "hit"); if (!again) await noteSkipped(combat, id, skipped); if (!list.length && !again) return null;
   const res = await askReactions(combat, id, i, "hit", "hit", tok, list, what.kind ?? ""); if (typeof res === "string") return res;
   const used = slug => res.list.some(x => x.answer === "done" && x.slug === slug), change = { reacted: true };
   let degree = rec.attack.degree;
@@ -5579,8 +5598,10 @@ async function sayToAll(target, words) {
 async function harmGate(combat, id, i, tok, hits) {
   const rec = () => request(combat, id).log?.[i] ?? {}, open = hits.filter(h => h.target?.actor && h.hit > 0 && !rec().harm?.[h.target.id]?.asked); if (!open.length) return null;
   const skipped = [], list = [];
-  for (const h of open) for (const x of reactorsFor(combat, tok, "harm", { target: h.target, damageTypes: h.types ?? [], melee: !!h.melee, close: !!h.close, attack: h.attack, strike: h.strike, skipped, ...dropFacts(combat, id, i, h.target, h.hit) })) {
+  for (const h of open) for (const x of reactorsFor(combat, tok, "harm", { target: h.target, damageTypes: h.types ?? [], melee: !!h.melee, close: !!h.close, attack: h.attack, strike: h.strike, magic: !!h.magic, offGuard: caughtOut(rec()), skipped, ...dropFacts(combat, id, i, h.target, h.hit) })) {
     if (x.slug === "scintillating-safeguard" && list.some(y => y.slug === x.slug && y.token === x.token)) continue;   /* one row: it shields everyone in range it can (up to 5) */
+    /* the Shield spell against a spell that made no attack roll (0.67.2): its own words, since "your ally" and the aura are a champion's */
+    if (x.slug === "shield-block") Object.assign(x, blockWords(moverName(tok), tok.name, h.target.name, h.hit));
     const g = harmGroup(x, h.target.id); list.push({ ...x, id: `${x.id}:${h.target.id}`, ally: h.target.id, kind: `${h.target.name} (${h.hit} damage)`, ...(g ? { group: g } : {}), label: h.target.name }); }   /* 0.37.1: a reactor's own rows share its one window */
   const again = askedBefore(combat, id, i, "harm"); if (!again) await noteSkipped(combat, id, skipped);
   const change = Object.fromEntries(open.map(h => [h.target.id, { asked: true }]));
@@ -5601,6 +5622,7 @@ async function harmGate(combat, id, i, tok, hits) {
       const who = used.slug === "scintillating-safeguard" ? open.filter(h => h.target.id === used.token || (r && !h.target.actor?.isEnemyOf?.(r.actor) && feetBetween(r, h.target, sceneOf(combat)) <= 30)).sort((x, y) => (y.target.id === used.token) - (x.target.id === used.token)).slice(0, 5).map(h => h.target.id) : [used.ally];   /* the caster's side, the caster first (review 12) */
       for (const t of who) change[t] = { ...(change[t] ?? { asked: true }), rx: [...(change[t]?.rx ?? []), whole({ slug: used.slug, by: used.name, token: used.token, reaction: used.reaction, level: used.level, rank: used.rank, dc: used.dc ?? null, resist: used.resist ? { ...used.resist, by: `${used.reaction} (${used.name})` } : null })] };
     }
+    for (const used of res.list.filter(x => x.answer === "done" && x.slug === "shield-block")) change[used.ally] = { ...(change[used.ally] ?? { asked: true }), spellBlock: true };
     /* Moment D (0.38.0): Martyr's Intervention and Breath of Life are kept on the creature's share and carried out as its damage lands (`dropGuard`);
        Love's Sacrifice and Word of Revision stop the turn before the damage for her ruling */
     let stop = false;
@@ -5698,7 +5720,7 @@ function harmFor(combat, id, i, target, hit = 0) {
   /* 0.61.0 (EB-47): resistances come off before the shield's Hardness, as PF2e applies a Shield Block after IWR, so the shield isn't charged for damage the ally resists */
   const kept = h.reckon && g?.choice !== "repent" ? resistedOf(hit, h.reckon.types ?? [], [...actorResists(target.actor), ...resists, ...(g?.choice === "refuse" && g.resist ? [{ type: "all-damage", value: g.resist }] : [])]) : 0;   /* the refused Glimpse's resistance too (review 2) */
   const sac = g?.choice !== "repent" ? mine.sacrifice?.less ?? 0 : 0, block = h.reckon && g?.choice !== "repent" ? Math.min(h.reckon.hardness ?? 0, Math.max(0, hit - kept - el - sac)) : 0;
-  return { repent: g?.choice === "repent", resist: g?.choice === "refuse" ? g.resist ?? 0 : 0, less: Math.min(Math.max(0, hit), el + sac + block), earth: el, sacrifice: sac, block, resisted: kept, resists };
+  return { repent: g?.choice === "repent", spellBlock: !!h.spellBlock, resist: g?.choice === "refuse" ? g.resist ?? 0 : 0, less: Math.min(Math.max(0, hit), el + sac + block), earth: el, sacrifice: sac, block, resisted: kept, resists };
 }
 /** A drain spell (DRAIN_SPELLS: Vampiric Touch and the like) gives its caster temporary HP from the damage a creature took: the larger of what it has
     and the best gain of the step, since they never add up (0.51.2, dl-1; at a real table the GM added them by hand). Each creature's gain is logged
@@ -5788,7 +5810,8 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
       else if (r.slug === "eat-fire") await rxEffect(a, { uuid: SPELL_FX.eatFire, level: r.rank, end: "turn", by: r.token });   /* the rest of this turn */
       else if (r.slug === "consume-power" && taken != null && taken < hit) { await rxEffect(a, { uuid: SPELL_FX.consume, end: "ownEnd", by: r.token }); await addNote(combat, id, `${r.by}'s Consume Power prevented damage: +${Math.floor((r.level ?? 1) / 2)} status to the damage of ${pro("{their}", P(by, combat))} next metal impulse before the end of ${pro("{their}", P(by, combat))} next turn.`); }
       else if (r.slug === "volcanic-escape") { const n = await hitBack(tok, `${volcanicDice(r.level)}[fire]`, { by, why: `Volcanic Escape (${r.by})`, save: "reflex", dc: r.dc }); if (n) todo.push(n); }
-      else if (r.slug === "pyrefowl-rebuke") { const n = await hitBack(tok, `${pyrefowlDice(r.rank)}[fire]`, { by, why: `Pyrefowl Rebuke (${r.by})`, save: "reflex", dc: r.dc }); if (n) todo.push(n); }
+      else if (r.slug === "pyrefowl-rebuke") { const n = await hitBack(tok, `${pyrefowlDice(r.rank)}[fire]`, { by, why: `Pyrefowl Rebuke (${r.by})`, save: "reflex", dc: r.dc,
+        onCrit: async () => { await conditionFx(tok.actor, "Dazzled", "Pyrefowl Rebuke (dazzled)", "ownEnd"); await sayToAll(tok, pro(`Pyrefowl Rebuke (${r.by}): ${enemyName(tok).replace(/^t/, "T")} critically failed {their} save and {is|are} dazzled until the end of {their} next turn, and ${r.by}'s flight doesn't provoke {their} reactions.`, P(tok, combat))); } }); if (n) todo.push(n); }
       else if (["blinding-fury", "overselling-flourish"].includes(r.slug)) todo.push(`rule on ${r.by}'s ${r.reaction} with ${pro("{their}", P(by, combat))} player (the save and what it does)`);
     } catch (e) { console.error(`${ID} | reaction`, e); todo.push(`finish ${r.by}'s ${r.reaction} yourself (${e.message})`); }
   }
@@ -5804,7 +5827,8 @@ async function harmByHand(combat, id, i, tok, hits) {
   try { const hg = await harmGate(combat, id, i, tok, hits);
     /* the damage is already rolled and the step doesn't come back here, so a question cut short is the GM's to finish (review 3) */
     if (typeof hg === "string" && hg !== "stopped") { if (hg !== "manual") await addNote(combat, id, "The reactions to this damage weren't finished: ask them yourself before you apply it."); return hg; }   /* "stopped" (0.38.0): her instructions for the other rows are still given (review 3) */
-    for (const h of hits) if (h.target) { const d = request(combat, id).log?.[i]?.harm?.[h.target.id]?.drop;   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
+    for (const h of hits) if (h.target) { const mine = request(combat, id).log?.[i]?.harm?.[h.target.id], d = mine?.drop;
+      if (mine?.spellBlock) await addNote(combat, id, `${h.target.name} used Shield Block: apply the damage with the card's Shield Block option.`);   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
       if (d) await addNote(combat, id, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
       await afterHarm(combat, id, i, tok, h.target, { hit: h.hit, byHand: true }); }
     if (hg === "stopped") return "stopped"; }
@@ -5941,7 +5965,7 @@ export function monsterBlock(actor, args = {}) {
   const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
   const types = (args.damage?.instances ?? []).map(x => x.type), physical = types.some(t => PHYSICAL.includes(t));
   /* 0.65.0: a Shield spell blocks any spell or magical effect too, physical or not */
-  const magic = !!spellShield && !!item && enemy && (item.isOfType?.("spell") || (item.system?.traits?.value ?? []).includes("magical"));
+  const magic = !!spellShield && isMagical(item) && enemy;
   if (!((attack && physical) || magic)) return false;
   const spend = why => { const rec = spentReaction(combat, tok, "block", { block: why }), n = blocking.get(key) ?? 0; blocking.set(key, n + 1);
     return saveTurns(combat, { [`reacted.${tok.id}`]: rec }).catch(e => console.warn(`${ID} | shield block`, e)).finally(() => { const k = (blocking.get(key) ?? 1) - 1; k > 0 ? blocking.set(key, k) : blocking.delete(key); }); };

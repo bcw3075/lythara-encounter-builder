@@ -18,9 +18,9 @@ const PHYS = ["bludgeoning", "piercing", "slashing"], PHYSICAL = PHYS;
 export const KNOWN = {
   "reactive-strike": { name: "Reactive Strike", gates: ["move", "stay", "manipulate", "ranged"], reach: true },
   "attack-of-opportunity": { name: "Reactive Strike", gates: ["move", "stay", "manipulate", "ranged"], reach: true },
-  "shield-block": { name: "Shield Block", gates: ["hit"], target: true, needs: "raised", physical: true },
+  "shield-block": { name: "Shield Block", gates: ["hit", "harm"], target: true, needs: "raised", physical: true },   /* "harm" (0.67.2): the Shield spell's, against a spell or magical effect that hits by a save or by itself */
   "reactive-shield": { name: "Reactive Shield", gates: ["hit"], target: true, needs: "shield", melee: true },
-  "nimble-dodge": { name: "Nimble Dodge", gates: ["attack"], target: true, ac: 2 },
+  "nimble-dodge": { name: "Nimble Dodge", gates: ["attack"], target: true, ac: 2, unburdened: true },
   /* The party's own (0.27.0), each checked on Archives of Nethys 2026-11-11.
      Glimpse of Redemption (Player Core 2 pg. 93): an enemy damages your ally, and both are in your champion's aura; the enemy repents (the ally is
        unharmed) or refuses (the ally resists all of that damage by 2 + your level, then the enemy is enfeebled 2 until the end of its next turn).
@@ -54,8 +54,8 @@ export const KNOWN = {
   "counterspell-prepared": { name: "Counterspell", gates: ["cast"], sees: true, counter: "same", entries: "prepared" },
   "counterspell-spontaneous": { name: "Counterspell", gates: ["cast"], sees: true, counter: "same", entries: "spontaneous" },
   "recognize-spell": { name: "Recognize Spell", gates: ["cast"], sees: true, recognize: true },
-  "nullify": { name: "Nullify", gates: ["cast"], spell: true, sees: true, range: 120, maxRank: 9, counter: "auto" },
-  "shadow-siphon": { name: "Shadow Siphon", gates: ["cast"], spell: true, range: 60, damaging: true, counter: "siphon" },
+  "nullify": { name: "Nullify", gates: ["cast"], spell: true, sees: true, range: 120, maxRank: 9, counter: "auto", deferCast: true },   /* cast only once it is needed (0.67.2: a second counterer's slot was spent for nothing) */
+  "shadow-siphon": { name: "Shadow Siphon", gates: ["cast"], spell: true, range: 60, damaging: true, counter: "siphon", deferCast: true },
   "mimic-spell": { name: "Mimic Spell", gates: ["cast"], spell: true, sees: true, range: 120, tradition: true, pause: true },
   "spell-riposte": { name: "Spell Riposte", gates: ["cast"], spell: true, target: true, pause: true },
   "redirect-teleportation": { name: "Redirect Teleportation", gates: ["cast"], sees: true, range: 60, teleport: true, pause: true },
@@ -166,7 +166,7 @@ export const KNOWN = {
   "prophets-luck": { name: "Prophet's Luck", gates: ["save"], spell: true, guard: 60, prophet: true },
   "keep-up-appearances": { name: "Keep Up Appearances", gates: ["saved"], target: true, traitsAny: ["emotion"], affected: true, pause: true },
   "know-oneself": { name: "Know Oneself", gates: ["saved"], target: true, traitsAny: ["emotion"], critFail: true, freq: 86400 },
-  "schadenfreude": { name: "Schadenfreude", gates: ["saved"], spell: true, target: true, critFail: true, foeSave: "will" },
+  "schadenfreude": { name: "Schadenfreude", gates: ["saved"], spell: true, target: true, critFail: true, foeSave: "will", range: 30 },
   /* Moments G, H and I (0.39.0; the full reactions pass, release 5). Read from PF2e's compendium in PF2 Test on 2026-11-17 (Rhea: "Compendium first"),
      all four found there, none legacy.
      G, a monster moves near someone:
@@ -268,7 +268,11 @@ export function fits(slug, gate, who = {}, what = {}) {
   if (row.needs === "raised" && !who.shieldRaised) return false;
   if (row.needs === "shield" && (!who.hasShield || who.shieldRaised)) return false;   /* already raised: nothing to gain */
   if (row.melee && !what.melee) return false;
-  if (row.physical && (what.damageTypes?.length ? !what.damageTypes.some(t => PHYSICAL.includes(t)) : false)) return false;   /* unknown types: offer it */
+  /* the Shield spell blocks any spell or magical effect, physical or not, attack or not (its text; 0.67.2: the party's, as monsterBlock does for a monster's) */
+  const spellBlock = slug === "shield-block" && !!who.spellShield && !!what.magic;
+  if (slug === "shield-block" && gate === "harm" && !(spellBlock && what.attack === false)) return false;   /* an attack asked at its hit */
+  if (row.unburdened && who.encumbered) return false;   /* Nimble Dodge: "You are not encumbered" (0.67.2) */
+  if (row.physical && !spellBlock && (what.damageTypes?.length ? !what.damageTypes.some(t => PHYSICAL.includes(t)) : false)) return false;   /* unknown types: offer it */
   /* a monster casting (0.36.0): who: { hasSame (a copy it can spend), knowsIt, dist (ft to the caster), tradition, spellRank }; what: the cast
      { rank, tradition, damaging, teleport } */
   if (row.counter === "same" && !who.hasSame) return false;
@@ -416,6 +420,11 @@ export function gateWords(gate, who, { kind = "", reaction = "", whom = "" } = {
     cast: `${who} is casting ${kind || "a spell"}`, save: `${who}'s ${kind || "spell"} calls for a save`, saved: `A save against ${who}'s ${kind || "spell"} went badly` };
   return `${W[gate] ?? who}. React with ${reaction}?`;
 }
+/** A spell or magical effect, by its type or its traits (what the Shield spell can block, 0.67.2): a dragon's breath has a tradition's trait (arcane), not
+    "magical", and an impulse is magical by its own rule. */
+export const magicalTraits = (traits = []) => traits.some(t => ["magical", "arcane", "divine", "occult", "primal", "impulse"].includes(t));
+/** Shield Block with the Shield spell, against a spell that hits by a save or by itself (0.67.2): the player's sentence, then her card's. */
+export const blockWords = (who, monster, name, hit) => ({ words: `${who}'s magic is about to do ${hit} damage to you. React with Shield Block (your Shield spell blocks any magic, then ends)?`, gmWords: `${monster}'s magic is about to do ${hit} damage to ${name}. React with Shield Block (the Shield spell blocks any magic, then ends)?` });
 /** What a reaction asked on the card or the prompt resolved to, from the answers: "react" (and the reactor finished: "done"), "pass", "timeout",
     "continue" (the GM went on). A list is finished when no one is left to answer. */
 export function finished(list = []) { return list.every(x => ["done", "pass", "timeout", "continue"].includes(x.answer)); }
