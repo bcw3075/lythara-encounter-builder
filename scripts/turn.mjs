@@ -8,6 +8,7 @@ import { cleanSay } from "./speech.mjs";
 import { DEAF_FLAT, cleanCommand, commandWords } from "./command.mjs";
 import { pointResult } from "./pointout.mjs";
 import { IT, pro } from "./pronoun.mjs";
+import { LONG_WAIT } from "./wording.mjs";
 /** What each step kind costs. An ability's cost is its own (0 for a free action); 1 here is only the fallback. */
 export const COSTS = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, release: 0, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, ability: 1, spell: 1, hide: 1, sneak: 1, seek: 1, flee: 1, interact: 1, delay: 0, order: 0, say: 0, "command-animal": 1, "point-out": 1, sustain: 1, none: 0 };
 /* Interact and Delay (0.12.0). Interact (https://2e.aonprd.com/Actions.aspx?ID=2296): 1 action, manipulate; the module can't know what a monster does
@@ -193,12 +194,6 @@ export function plainSquares(text) {
 /** A plan that does nothing at all: every step "none" (0.39.11). Do it ends such a turn, Auto or not (Rhea, live test 2026-11-23: "technically it
     should have ended the turn for me"), and the card says so: there is nothing for her to see or apply. */
 export const idlePlan = steps => Array.isArray(steps) && steps.length > 0 && steps.every(s => s?.do === "none");
-/** 0.47.1 (F10): an ability whose text says it can't be used again for some rounds (a breath weapon: "can't use Fireball Breath again for 1d6 rounds").
-    The dice, from the text, or null. */
-export const rechargeDice = html => {
-  /* review 2: PF2e writes the dice as an inline roll ("again for [[/gmr 1d4 #Recharge Breath Weapon]]{1d4 rounds}") and names as links: read their labels */
-  const text = String(html ?? "").replace(/\[\[[^\]]*\]\]\{([^}]*)\}/g, "$1").replace(/\[\[\/\w+\s+([^\]#\s]+)[^\]]*\]\]/g, "$1").replace(/@\w+\[(?:[^\[\]]|\[[^\]]*\])*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ");
-  const m = /can(?:'|’)?t use [^.]{0,80}? again for (\d+d\d+|\d+) rounds?/i.exec(text); return m ? m[1] : null; };
 /** The closed door a plan names (0.47.1, F1): the known door whose segment is nearest the one given (the packet clips walls to its box), within a square. */
 export function doorNamed(doors, seg) {
   const mid = c => [(c[0] + c[2]) / 2, (c[1] + c[3]) / 2], m = mid(seg); let best = null, bd = Infinity;
@@ -223,6 +218,7 @@ function checkPlanIt(plan, ctx) {
   if (ctx?.yielded) return { ok: false, reason: "{They} {has|have} yielded and {stands|stand} down: {they} {takes|take} no actions until the GM answers {their} yield." };   /* 0.29.0, design review 3 */
   /* 0.56.0 (EB-45): the legality gate stands alone: a step kind is one of its own (never an inherited name), and the turn's actions are a number */
   if (!ctx || typeof ctx.actions !== "number" || Number.isNaN(ctx.actions)) return { ok: false, reason: "I can't tell how many actions {they} {has|have} this turn." };
+  const usedNow = new Set();   /* the abilities this plan has used so far (0.67.0) */
   let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
   const gives = new Set(), sustainedNow = new Set();   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
@@ -289,13 +285,13 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords });
+      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
       const cost = r.step.mode === "hold" ? 1 : r.cost ?? abilityCost(ab);
       if (cost > left) return { ok: false, reason: `${at}: no actions left${cost > 1 ? ` (${ab.name} takes ${cost})` : ""}.` };
-      left -= cost; if (ab.usesLeft != null) uses[ab.id] = (ab.id in uses ? uses[ab.id] : ab.usesLeft) - 1;
+      left -= cost; usedNow.add(ab.id); if (ab.usesLeft != null) uses[ab.id] = (ab.id in uses ? uses[ab.id] : ab.usesLeft) - 1;
       steps.push({ ...r.step, actions: cost });
       if (r.step.mapCounts) attacks++;
       if (r.step.attack) took = tookProne = false;
@@ -852,20 +848,6 @@ export function spellActions(time = "") {
   const span = t.match(/^([1-3])\s*(?:to|or)\s*([1-3])$/); if (span) return { min: +span[1], max: +span[2] };
   return { min: null, max: null };
 }
-/** A spell's range in feet from PF2e's text: "30 feet" is 30, "touch" is reach (touch: true), anything else ("", "planetary", "see text") is null. */
-export function spellRange(range = "") {
-  const t = String(range).trim().toLowerCase();
-  if (t === "touch") return { range: 0, touch: true };
-  const m = t.match(/^(\d+)\s*(?:feet|foot|ft\.?)$/); return { range: m ? +m[1] : null, touch: false };
-}
-/** How many creatures a spell targets, from PF2e's target text: "1 creature" 1, "up to 3 creatures" 3; 0 for none, "you", or only objects. */
-export function spellTargets(target = "") {
-  const t = String(target).trim().toLowerCase();
-  if (!t || t === "you" || (/object|item|weapon|armor|corpse|square/.test(t) && !/creature|ally|allies|enemy|enemies/.test(t))) return 0;   /* "1 animal", "1 humanoid" target creatures too */
-  /* 0.58.0 (EB-54): "1 or 2 creatures" is up to 2, not 1 */
-  const or = t.match(/(\d+)\s+or\s+(\d+)/); if (or) return Math.max(1, +or[1], +or[2]);
-  const n = t.match(/(\d+)/); return n ? Math.max(1, +n[1]) : 1;
-}
 /** Actions an ability takes: its own count, 0 for a free action. */
 export const abilityCost = ab => ab.kind === "free" ? 0 : Number.isInteger(ab.cost) && ab.cost > 0 ? ab.cost : 1;
 const sizeRank = c => SIZES.indexOf(c);
@@ -890,7 +872,11 @@ function checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled, wall
     (mode "area"); any other is placed and its card is the GM's (mode "card"). */
 function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, elev }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` }), A = ab.areaAb, isAttack = (ab.traits ?? []).includes("attack");
-  const r = ctx.areaOf({ area: A.area }, { at: step.at, toward: step.toward }, { square: here, size: ctx.me?.size ?? 1, elev }, t ? { square: t.square, size: t.size ?? 1 } : null);
+  /* 0.67.0: a troop's attack takes 1 to 3 actions, and its damage goes by how many ("actions") */
+  const most = A.byActions?.length ?? 0;
+  if (most && step.actions == null) return no(`${ab.name} takes 1 to ${most} actions: say how many with "actions".`);
+  if (most && !(step.actions >= 1 && step.actions <= most)) return no(`${ab.name} takes 1 to ${most} actions, not ${step.actions}.`);
+  const r = ctx.areaOf({ area: A.area, spares: A.spares ?? null }, { at: step.at, toward: step.toward }, { square: here, size: ctx.me?.size ?? 1, elev }, t ? { square: t.square, size: t.size ?? 1 } : null);
   if (!r.ok) return no(`${ab.name}: ${r.reason}`);
   if (r.aim.type === "burst") {
     const c = r.aim.corner, n = ctx.me?.size ?? 1;
@@ -900,7 +886,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
   const mode = A.save?.basic && A.damaging && ctx.saveRows ? "area" : "card";
-  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: A.damageAt ?? 0,
+  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0,
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
 /** 0.65.0 (the Darkmoon Vale game, item 4: Battle Medicine rolled with the wrong creature's Medicine, and no immunity): the Treat Wounds DC a healer
@@ -931,7 +917,8 @@ export const medicineResult = (degree, bonus = 0) => degree === 3 ? { heal: `4d8
 function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
-  if (ab.rechargeRound) return no(`${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
+  if (ab.rechargeRound) return no(ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
+  if (ab.waits && ab.usedNow) return no(`${ab.name} is in this plan already, and {they} can't use it again so soon.`);   /* 0.67.0: the wait starts at its first use */
   const traits = ab.traits ?? [];
   if (!ab.followUp) {
     if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);

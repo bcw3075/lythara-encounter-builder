@@ -1,13 +1,14 @@
 ---
 feature: strike-damage
 files: []
-functions: [fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions]
+functions: [fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions, fight.mjs:strikeRiders]
 dependsOn: [turn-loop, card-ui, ammunition]
 since: 0.10.0
 ---
 Strikes from a plan, targeting on the runner's account, automatic damage with the undo card, what players see on a damage card (test D1).
 
 ## Decisions
+- **What a Strike does beyond damage is said (0.67.0, `strikeRiders`):** a hit whose attack effects have rules the module doesn't play (Paralysis, Drain Life: 863 kinds in PF2e's bestiaries) puts the effect's name and text in the GM's note. Grab and its like stay follow-ups, and poisons and diseases stay the Conditions Manager's.
 - **"Down" not "Dead"** for a creature at 0 HP that isn't dead (Rhea).
 - Damage applied automatically with an undo card, protected by D1.
 - **On a monster's damage card with automatic damage on, players get no apply buttons:** Target Helper's row is taken off and PF2e's four buttons are hidden from them, because they can only apply again. GMs keep PF2e's. With automatic damage off, nothing is hidden. A player's own cards aren't touched.
@@ -70,6 +71,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (sd-11) {live,shared:turn-loop,shared:card-ui,shared:spells,shared:areas} Also check no Target Helper row and the `autoApplied` flag on each damage card with automatic damage on, neither with it off.
 - (sd-mi1) {live,player} 0.64.0: a Runner monster Strikes (and casts a spell attack) at Test Hero with Mirror Image up, dice fixed: a hit on an image does no damage and takes one image off, a hit on the creature deals damage, a critical hit on an image deals success damage, a miss takes an image off; the line is on the attack card and Test Player sees it; with the Conditions Manager's Mirror Image setting off, the attack goes as rolled.
 - (sd-pack) {live} A wolf with two allies in reach of the target: the damage card carries Pack Attack's extra die; with one ally in reach it doesn't.
+- (sd-w1) {live} A creature whose Strike carries an effect with a save (a ghoul's Paralysis) hits: the GM's note names it and quotes its text; a miss says nothing.
 
 ## Traps
 - Undo at 0 HP leaves Wounded, Prone, Off-Guard and the moved initiative; the card says so.
