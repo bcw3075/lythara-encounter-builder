@@ -736,7 +736,11 @@ async function packOff(tok, on = false, rules = null) {
   for (const { it, r } of rules) { const domain = r.domain ?? "all";   /* review 1: PF2e's own default domain */
     if (!!a.rollOptions?.[domain]?.[r.option] !== on) await watched(() => a.toggleRollOption(domain, r.option, it.id, on)); }
 }
-function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature") && t.actor.isAllyOf?.(tok.actor)); }
+/* 0.67.0 (EB-85, seen live): PF2e puts a troop on the map as several tokens (its segments: four 2 by 2 squares for a full one), each its own token
+   document with one shared Hit Point pool. They are one creature: never its own allies, never in its way, never caught by its own area. */
+const partsOf = tok => Array.from(tok?.segments ?? []);
+const isPart = (tok, t) => t.id !== tok.id && partsOf(tok).some(x => x.id === t.id);
+function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && t.actor.isAllyOf?.(tok.actor)); }
 /** The allies a thinker is told of: those the GM hasn't hidden, and a burrowed one (hidden only because it is below ground) unless the GM had hidden it
     before it went down (0.16.0 review). The packet and a Delay use the same list. */
 const knownAllies = (scene, tok) => alliesOf(scene, tok).filter(a => !a.hidden || (isBelow(a) && !a.getFlag(ID, "burrowed")?.wasHidden));
@@ -1488,7 +1492,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
   const who = new Map();
-  for (const t of scene.tokens) { if (t.id === tok.id || !t.actor?.isOfType?.("creature") || (known && !known.has(t.id))) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(t.id))) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (who.get(`${i},${j}`) !== "enemy") who.set(`${i},${j}`, rel); }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null,
@@ -2200,6 +2204,23 @@ async function runStrike(combat, id, i, step, tok, target) {
     2026-11-07), so a Crawl's charged cost reads 10 ft; the rules distance, which checkPlan uses, is 5 ft. Never sent twice: a move begun before a reload
     counts as done only if the monster is where it was going. Afterwards the monster's own square in `seen` moves with it, so the look before the next
     action doesn't take its own Stride for a change; anything else (an HP change from a reaction, someone now out of sight) still counts. */
+/** A move, with a troop's other tokens brought along (0.67.0, EB-85). */
+async function runMove(combat, id, i, step, tok) {
+  const scene = sceneOf(combat), was = squareOf(tok, scene), out = await runStride(combat, id, i, step, tok);
+  await bringParts(combat, id, tok, was).catch(e => unkept(combat, id, e, `${tok.name}'s tokens together: move the others beside the one that moved`));
+  return out;
+}
+/** A troop moves as one: its other tokens go as far and the same way as the one that moved. One that has no room there (off the map, a wall, water it
+    can't swim in, a creature) stays, and the GM is told. */
+async function bringParts(combat, id, tok, was) {
+  const scene = sceneOf(combat), parts = partsOf(tok); if (!parts.length) return;
+  const now = squareOf(tok, scene), dx = now[0] - was[0], dy = now[1] - was[1]; if (!dx && !dy) return;
+  const mine = new Set([tok.id, ...parts.map(t => t.id)]), { model } = await readMap(scene, { except: mine }), walls = solidWalls(scene), px = scene.grid.size, swim = !!tok.actor?.system?.movement?.speeds?.swim, go = [], stay = [];
+  for (const t of parts) { const [x, y] = squareOf(t, scene), to = [x + dx, y + dy], n = sizeOf(t);
+    if (model.fits(to[0], to[1], n, { swim }) && effectBetween(now, sizeOf(tok), to, n, walls)) go.push({ _id: t.id, x: t.x + dx * px, y: t.y + dy * px, elevation: tok.elevation }); else stay.push(t); }
+  if (go.length) await watched(() => scene.updateEmbeddedDocuments("Token", go, { teleport: true }));
+  if (stay.length) await addNote(combat, id, `${stay.length} of ${tok.name}'s ${parts.length + 1} tokens had no room to come along: put ${stay.length === 1 ? "it" : "them"} beside the others.`);
+}
 async function runStride(combat, id, i, step, tok) {
   const scene = sceneOf(combat), record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
   /* the step's record, the baseline's square and any note go in one save: a reload between two saves would leave the step done with the old square,
@@ -2242,7 +2263,7 @@ async function runStride(combat, id, i, step, tok) {
   const swum = step.do === "swim" ? { swum: true } : {};   /* an automatic success (a swim Speed, calm water) or a rolled one */
   /* someone it didn't know was there, on the way: the move ends before their space, as the rules say. The thinker is asked again without being told why. */
   const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set();
-  for (const t of scene.tokens) if (t.id !== tok.id && t.actor?.isOfType?.("creature") && !known.has(t.id) && !t.getFlag(ID, "escaped") && !isBelow(t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
+  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(t.id) && !t.getFlag(ID, "escaped") && !isBelow(t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
   /* a Burrow passes under everyone: only the square it comes up on can be taken (then it stays below, one square short) */
   const endKeys = dig && !step.below ? new Set(footprintAt(step.to, sizeOf(tok)).map(([a, b]) => `${a},${b}`)) : null;
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));
@@ -2974,7 +2995,7 @@ async function runStealth(combat, id, i, step, tok) {
     if (now === "next") return "next";
     if (now === "gm") return "gm";
     if (now === "ask") { await addNote(combat, id, `${tok.name}'s ${word} card may not have been posted.`); return "ask"; }
-    if (now === "move") { const moved = await runStride(combat, id, i, step, tok); if (moved !== "next") return moved; continue; }
+    if (now === "move") { const moved = await runMove(combat, id, i, step, tok); if (moved !== "next") return moved; continue; }
     if (!stepGate(`${kind}-${now}`, id)) return "stopped";
     if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
     const msgId = get().card?.message, message = msgId ? game.messages.get(msgId) : null;
@@ -3564,7 +3585,7 @@ function shapePx(shape, scene, tok) {
 function coverCreatures(scene, tok, from) {
   const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY;
   const points = t => t.getContainmentTestPoints({ x: t.x, y: t.y, elevation: t.elevation, width: t.width, height: t.height, depth: t.depth, shape: t.shape }).map(p => [(p.x - X) / g, (p.y - Y) / g]);
-  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
+  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t) && !isPart(tok, t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
 }
 function coverage(scene, tok, aim, from, fixed = {}) {
   const shape = shapePx(shapeOf(aim, from), scene, tok), doc = new foundry.documents.RegionDocument({ name: "area", shapes: [shape], levels: [] }, { parent: scene });
@@ -3577,7 +3598,16 @@ function coverage(scene, tok, aim, from, fixed = {}) {
   const walls = fixed.walls ?? solidWalls(scene), insideAt = ([x, y]) => doc.polygonTree.testPoint({ x: X + x * g, y: Y + y * g }, 0.75);
   /* height (0.13.0): a burst starts on the ground at its corner; a cone, line or emanation at the caster's height */
   const casterElev = Number(from.elev ?? tok.elevation) || 0, originElev = aim.type === "burst" ? 0 : aim.type === "emanation" ? spanOf(tok, casterElev) : casterElev;
-  return { shape, covered, reachable: burstReachable(aim, walls), ids: caughtBy(aim, covered, creatures, walls, tok.id, insideAt, originElev) };
+  const ids = caughtBy(aim, covered, creatures, walls, tok.id, insideAt, originElev);
+  /* 0.67.0 (EB-85): a troop's emanation spreads from every one of its tokens */
+  if (aim.type === "emanation" && !fixed.part) for (const at of partSquares(scene, tok, from)) { const more = coverage(scene, tok, aimArea({ type: "emanation", size: aim.size }, {}, at).aim, at, { ...fixed, creatures, walls, part: true });
+    for (const id of more.ids) if (!ids.includes(id)) ids.push(id); }
+  return { shape, covered, reachable: burstReachable(aim, walls), ids };
+}
+/** Where a troop's other tokens stand when the one the runner moves stands at `from`: they come along with it (`bringParts`). */
+function partSquares(scene, tok, from) {
+  const at = squareOf(tok, scene), dx = from.square[0] - at[0], dy = from.square[1] - at[1];
+  return partsOf(tok).map(t => { const [x, y] = squareOf(t, scene); return { ...from, square: [x + dx, y + dy], size: sizeOf(t) }; });
 }
 /** The plan check's view of an area: who it catches, as labels the monster may know. Allies the GM hid, and creatures it doesn't perceive, are caught but
     never named to the thinker; their token ids go on the step for the GM's card only. now: what `sense` gave. */
@@ -3605,9 +3635,10 @@ const areaFlag = (combat, id, i) => r => { const a = r.flags?.[ID]?.area; return
 /** PF2e's own Region for the cast, found again if it already exists (safe after a reload). */
 async function placeArea(combat, id, i, step, tok, spell, message) {
   const scene = sceneOf(combat), had = scene.regions.find(areaFlag(combat, id, i)); if (had) return had;
-  const from = { square: squareOf(tok, scene), size: sizeOf(tok) }, shape = shapePx(shapeOf(step.area.aim, from), scene, tok);
+  const from = { square: squareOf(tok, scene), size: sizeOf(tok) }, shape = shapePx(shapeOf(step.area.aim, from), scene, tok), aim = step.area.aim;
+  const shapes = [shape, ...(aim.type === "emanation" ? partSquares(scene, tok, from).map(at => shapePx(shapeOf(aimArea({ type: "emanation", size: aim.size }, {}, at).aim, at), scene, tok)) : [])];
   const origin = { name: spell.name, slug: spell.slug, traits: foundry.utils.deepClone(spell.system.traits?.value ?? []), ...(spell.getOriginData?.() ?? {}) };
-  const [made] = await scene.createEmbeddedDocuments("Region", [{ name: spell.name, shapes: [shape], levels: canvas.level ? [canvas.level.id] : [], color: game.user.color.toString(),
+  const [made] = await scene.createEmbeddedDocuments("Region", [{ name: spell.name, shapes, levels: canvas.level ? [canvas.level.id] : [], color: game.user.color.toString(),
     highlightMode: "coverage", displayMeasurements: true, visibility: CONST.REGION_VISIBILITY.ALWAYS,
     /* 0.66.2: as PF2e's own `placeRegionFromItem` makes it. Visioner (8.15.7, TemplateManager.registerTemplate) works out the cover a creature in an area
        gets on its save only for a Region with `displayMeasurements` on and `highlightMode` "coverage"; with it off, no trunk gave cover to any save */
@@ -3995,7 +4026,7 @@ async function runTurn(combat, requestId) {
       /* a creature it knows only from a pointed-out square that is wrong (0.30.0): the blow goes at the empty square */
       blind = wrongBelief(combat, tok, target); work = blind ? () => runBlindMiss(combat, requestId, i, step, tok, target) : () => runStrike(combat, requestId, i, step, tok, target);
     } else if (step.do in STEALTH_WORD) work = () => runStealth(combat, requestId, i, step, tok);   /* before moves: a Sneak is a move too */
-    else if (isMove(step)) work = () => runStride(combat, requestId, i, step, tok);
+    else if (isMove(step)) work = () => runMove(combat, requestId, i, step, tok);
     else if (step.do in POSTURES) work = () => runPosture(combat, requestId, i, step.do, tok);
     else if (step.do === "take-cover") work = () => runTakeCover(combat, requestId, i, tok);
     else if (step.do === "interact") work = () => runInteract(combat, requestId, i, step, tok);

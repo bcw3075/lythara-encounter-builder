@@ -877,6 +877,7 @@ Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run
 | EB-82 | Low | Slice C: a creature that can only swim was placed on dry land with no word | fixed: deep water first, or said |
 | EB-83 | Low | Slice C: a swim-only creature was left off the map when the only deep water was within 15 ft of the party's way in or cut off from it | fixed: it starts there, and says so (15,037 creatures on 1,500 made-up maps: none stacked, off the map, or lost without a word) |
 | EB-84 | Low | Slice E, begun: a game paused while a finished Auto turn waited on a player's question (up to 2 minutes) still had its turn ended | fixed, read only: needs the live world to see |
+| EB-85 | High | Seen live: a troop (163 creatures) is several tokens in PF2e, and the runner took the others for its allies: its area reached from one token only, its own cone could hurt it, and a move left the rest behind | fixed; Form Up not done |
 | EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
 
 Not checked: how the module behaves around these in slices C to G (building, party reactions, the turn loop, minds and speech, windows).

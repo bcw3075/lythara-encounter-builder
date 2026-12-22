@@ -71,7 +71,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (sd-11) {live,shared:turn-loop,shared:card-ui,shared:spells,shared:areas} Also check no Target Helper row and the `autoApplied` flag on each damage card with automatic damage on, neither with it off.
 - (sd-mi1) {live,player} 0.64.0: a Runner monster Strikes (and casts a spell attack) at Test Hero with Mirror Image up, dice fixed: a hit on an image does no damage and takes one image off, a hit on the creature deals damage, a critical hit on an image deals success damage, a miss takes an image off; the line is on the attack card and Test Player sees it; with the Conditions Manager's Mirror Image setting off, the attack goes as rolled.
 - (sd-pack) {live} A wolf with two allies in reach of the target: the damage card carries Pack Attack's extra die; with one ally in reach it doesn't.
-- (sd-w1) {live} A creature whose Strike carries an effect with a save (a ghoul's Paralysis) hits: the GM's note names it and quotes its text; a miss says nothing.
+- (sd-w1) {live} A creature whose Strike carries an effect with a save (a ghoul's Paralysis) hits: the GM's note names it, for the GM to apply from the sheet; a miss says nothing.
 
 ## Traps
 - Undo at 0 HP leaves Wounded, Prone, Off-Guard and the moved initiative; the card says so.
