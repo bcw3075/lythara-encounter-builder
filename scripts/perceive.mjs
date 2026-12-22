@@ -1,7 +1,7 @@
 /* What a monster can perceive, and the packet a thinker gets for its turn. Pure: no Foundry globals. The glue in fight.mjs gathers live values on the
    runner, with the fight scene open. Rules: Perception and Detection https://2e.aonprd.com/Rules.aspx?ID=2400, Light https://2e.aonprd.com/Rules.aspx?ID=2401.
    Monsters act only on this, so nothing here may carry a player's numbers: see packetOf. */
-export const PACKET_SCHEMA = 21;   /* 21 since 0.66.0: "bestAims" on a harmful area spell or area ability (the aims from where it stands that catch the most foes and no friend);  20 since 0.65.0: Battle Medicine ("medicine") and healing consumables ("heals", id "use-<slug>") among the abilities, an ally's "bmImmune";  19 since 0.49.0: Retch and Escape among the abilities ("retch", "escape"); 18 since 0.48.0: an ability's own "area" and Raise a Shield ("shield"), formulas worked out and "basic" kept in its text; 17 since 0.47.1: "door" on a closed door in ground.walls, "k" rock with cover on a burrower's ground; 16 since 0.47.0: a spell's "vital" (Heal, Harm and their kin by actions) and "effect" (a buff the module puts on), "being" on allies and perceived creatures (undead, construct); 15 since 0.46.1: ground.walls (thin walls between squares); 14 since 0.46.0: a spell's "heals" and "missiles", an ability's "blast" and "effect"; 13 since 0.45.0: a party member's own profile in "mind" ("profile": "party", F-9); 12 since 0.44.0: flank (flanking squares, their danger, its own back: F-10); 11 since 0.41.0: mind.started (how the fight found it, F-3); 10 since 0.35.0: barriers (earth slabs on the map);  9 since 0.33.2: a Strike with a worn or stowed weapon is "sheathed"; 8 since 0.30.1: mind.pronoun */
+export const PACKET_SCHEMA = 22;   /* 22 since 0.67.0: an ability's "area" can say "actions" (a troop's attack, 1 to 3) and "catches" (foes only), and more abilities are "recharging"; 21 since 0.66.0: "bestAims" on a harmful area spell or area ability (the aims from where it stands that catch the most foes and no friend);  20 since 0.65.0: Battle Medicine ("medicine") and healing consumables ("heals", id "use-<slug>") among the abilities, an ally's "bmImmune";  19 since 0.49.0: Retch and Escape among the abilities ("retch", "escape"); 18 since 0.48.0: an ability's own "area" and Raise a Shield ("shield"), formulas worked out and "basic" kept in its text; 17 since 0.47.1: "door" on a closed door in ground.walls, "k" rock with cover on a burrower's ground; 16 since 0.47.0: a spell's "vital" (Heal, Harm and their kin by actions) and "effect" (a buff the module puts on), "being" on allies and perceived creatures (undead, construct); 15 since 0.46.1: ground.walls (thin walls between squares); 14 since 0.46.0: a spell's "heals" and "missiles", an ability's "blast" and "effect"; 13 since 0.45.0: a party member's own profile in "mind" ("profile": "party", F-9); 12 since 0.44.0: flank (flanking squares, their danger, its own back: F-10); 11 since 0.41.0: mind.started (how the fight found it, F-3); 10 since 0.35.0: barriers (earth slabs on the map);  9 since 0.33.2: a Strike with a worn or stowed weapon is "sheathed"; 8 since 0.30.1: mind.pronoun */
 const ORDER = ["observed", "concealed", "hidden", "undetected", "unnoticed"];
 /** The less perceptible of two states. */
 export const worse = (a, b) => ORDER[Math.max(ORDER.indexOf(a), ORDER.indexOf(b))];
@@ -87,8 +87,9 @@ export const visibleConditions = slugs => [...new Set(slugs)].filter(s => VISIBL
 /** Plain arithmetic in a formula worked out (0.48.0, the 2026-11-25 playtest's F6: an impulse's damage showed "(floor((@actor.level -1)/2)+1)d6"):
     `@actor.level` (and the item's level or rank) becomes the number, then each innermost bracket of numbers alone, with floor, ceil, round, max or min
     in front, becomes its value, so "(floor((5 -1)/2)+1)d6" reads "3d6". Dice and anything not known stay as they are. No eval: a small parser. */
-export function workOut(formula, { level = null } = {}) {
+export function workOut(formula, { level = null, rank = null } = {}) {
   let s = String(formula ?? "");
+  if (Number.isFinite(rank)) s = s.replace(/@item\.(?:level|rank)\b/g, String(rank));
   if (Number.isFinite(level)) s = s.replace(/@(?:actor|item)\.(?:level|rank)\b/g, String(level));
   const num = /^\s*[-+*/\d.\s,()]*$/;
   for (let n = 0; n < 20; n++) {
@@ -111,15 +112,21 @@ function arith(e) {
   return k === toks.length && Number.isFinite(v) ? v : null;
 }
 /** Ability text from PF2e's markup as plain words. Unknown @ links keep their label. `localize` turns @Localize keys into text. level: the creature's,
-    for formulas that use it (0.48.0). A save keeps "basic" (0.48.0: "DC 22 basic reflex"). */
-export function plainText(html, localize = k => k, { level = null } = {}) {
+    for formulas that use it (0.48.0); rank: a spell's (0.67.0). A save keeps "basic" (0.48.0: "DC 22 basic reflex"). */
+export function plainText(html, localize = k => k, { level = null, rank = null } = {}) {
   const LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`;
   let s = String(html ?? "");
   s = s.replace(new RegExp(`@Localize${LINK}`, "g"), (_, k) => localize(k));
+  /* 0.67.0: inline rolls ("[[/gmr 1d4 #Recharge]]{1d4 rounds}", "[[/act grapple]]", "[[/r 2d6]]") as their label, their action or their dice; an embedded
+     item's own text isn't here to read, so its link goes */
+  s = s.replace(/\[\[((?:(?!\[\[).)*?)\]\](?!\])(?:\{([^}]*)\})?/g, (_, roll, label) => { if (label) return label;
+    const [, cmd, rest] = /^\/(\w+)\s+([^#]*)/.exec(roll) ?? [, "", roll.split("#")[0]];
+    return cmd === "act" ? rest.trim().split(/\s/)[0].replace(/-/g, " ") : workOut(rest.trim(), { level, rank }).replace(/\[([^\]]*)\]/g, " $1"); });
+  s = s.replace(new RegExp(`@Embed${LINK}(?:\\{[^}]*\\})?`, "g"), "");
   s = s.replace(new RegExp(`@(\\w+)${LINK}\\{([^}]*)\\}`, "g"), "$3");
   s = s.replace(new RegExp(`@Check${LINK}`, "g"), (_, a) => { const [type, ...rest] = a.split("|"), dc = rest.find(r => r.startsWith("dc:")); return `${dc && /^dc:\d+$/.test(dc) ? `DC ${dc.slice(3)} ` : ""}${rest.includes("basic") || rest.includes("basic:true") ? "basic " : ""}${type.replace(/^type:/, "")}`; });
   /* the formula worked out, its options dropped ("|options:area-damage"), a type that names a choice said so */
-  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, " $1").replace(/@actor\.level/g, "level"));
+  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level, rank }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, " $1").replace(/@actor\.level/g, "level"));
   s = s.replace(new RegExp(`@Template${LINK}`, "g"), (_, a) => a.split("|").map(p => p.split(":").pop()).join(" "));
   s = s.replace(new RegExp(`@UUID${LINK}`, "g"), (_, a) => a.split(".").pop());
   s = s.replace(/<\/(p|li|h\d|div|section)>|<br\s*\/?>|<hr\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");

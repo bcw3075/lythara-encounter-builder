@@ -442,8 +442,9 @@ export function answerWords(list = [], names = {}) {
    isn't sure a trigger happened it always comes to her card, even for an Auto monster. Reactive Strike (Rage of Elements pg. 233; Player Core, checked
    on Archives of Nethys 2026-11-09): a creature within reach uses a manipulate action or a move action, makes a ranged attack, or leaves a square
    during a move action it is using. Each function says what the module saw and how sure it is: { gate, sure, kind, why }. */
-/** The reactions the module runs for a monster: Reactive Strike under either slug. A monster's other reactions are listed for the GM, never run. */
-export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity"];
+/** The reactions the module runs for a monster: Reactive Strike under either slug, and its two kin whose text is "as Attack of Opportunity, but only if"
+    (0.67.0: always offered as not certain, with that text). A monster's other reactions are listed for the GM, never run. */
+export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity", "coiled-opportunity", "aquatic-opportunity"];
 /* Foundry's movement actions that are move actions leaving squares (PF2e 8.7.0 names them Stride, Crawl, Climb, Swim, Fly, Burrow, Leap). Teleports
    (blink, displace) aren't move actions that leave squares. There is no "step": a one-square walk can be a Step, which triggers nothing. */
 const MOVE_ACTIONS = ["walk", "crawl", "climb", "swim", "fly", "burrow", "jump"], TELEPORTS = ["blink", "displace"];
@@ -492,9 +493,11 @@ export function readCard(html = "", options = [], traits = []) {
     { step: true } (a Step: the next one-square move is no trigger), or { gate, sure, kind, why }. */
 export function cardTrigger(card = {}) {
   const traits = card.traits ?? [], name = card.name || "an action";
+  /* 0.67.0: a concentrate action sets off only a monster whose own text says so (a balor, a mummy pharaoh): the runner offers it to those alone */
+  const focused = traits.includes("concentrate") ? { gate: "concentrate", sure: true, kind: `${card.spell ? "cast" : "used"} ${name} (a concentrate action)` } : null;
   if (card.type === "attack-roll") return card.ranged ? { gate: "ranged", sure: true, kind: "made a ranged attack" } : null;
   if (card.type && !["spell-cast", "skill-check", "perception-check"].includes(card.type)) return null;   /* damage, saves and the like follow an action already seen */
-  if (card.spell) return traits.includes("manipulate") ? { gate: "manipulate", sure: true, kind: `cast ${name} (manipulate)` } : null;   /* only by its own traits (Rhea) */
+  if (card.spell) return traits.includes("manipulate") ? { gate: "manipulate", sure: true, kind: `cast ${name} (manipulate)` } : focused;   /* only by its own traits (Rhea) */
   if (card.consumable) return HAND_CONSUMABLES.includes(card.consumable) || traits.includes("manipulate") ? { gate: "manipulate", sure: true, kind: `used ${name} (an Interact)` }
     : { gate: "manipulate", sure: false, kind: `used ${name}`, why: `It used ${name}: if activating it was a manipulate action, this triggers.` };
   if (card.slug === "step") return { step: true };
@@ -503,7 +506,7 @@ export function cardTrigger(card = {}) {
   if (traits.includes("manipulate")) return { gate: "manipulate", sure: true, kind: `used ${name} (manipulate)` };
   if (traits.includes("move")) { if (Object.hasOwn(STAYS, card.slug ?? "")) return { gate: "stay", sure: true, kind: STAYS[card.slug] };
     return MOVERS.includes(card.slug) ? null : { gate: "stay", sure: true, kind: `used ${name} (a move action)` }; }
-  return null;
+  return focused;
 }
 /** An item changing hands with no card (PF2e posts none for drawing, stowing or picking up). before/after: { carry, hands }. Letting go (dropped, or
     fewer hands on something still held) is a Release and triggers nothing. Something coming into a hand on its own turn (drawn, picked up, a second
