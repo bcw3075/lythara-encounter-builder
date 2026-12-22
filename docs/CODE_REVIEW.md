@@ -608,7 +608,7 @@ Found by the second pass (see "Second pass" near the top). The ids carry on from
 
 - **Status:** fixed in 0.58.0 (2026-12-12), each read first: `runStride`'s and the climb's waits fit inside their own limit and stop when the stage gives up (`watched(work, ms)`, `over()`); `watched` closes only prompts on an error; `judge`'s catch answers with what was saved; `onTurnChange` and `passAfter` stop when the fight is gone; `runRemember` says on the card when a notebook edit wasn't taken in; `ammoOf` never goes below 0; `movedOn` treats the same creature shifted as not moved on; "1 or 2 creatures" is 2; a Strike with no target is refused as such; Hide and Sneak are off the manipulate row; `ctx.strikes ?? []`; a burst is a sphere (`burstNear`); a homebrew reaction is known by its name. Not faults: `waitForEvent` gives a repeated call the same event by design (a dropped call loses nothing), and the flank helper's two Strides help allies even with no Strike left (kept). Unit-checked. Record: `docs/changes/0.58.0.md`.
 - The turn runner: `runStride`'s wait is capped by `STEP_MS` (`fight.mjs:1915`); `watched` doesn't stop its work after a timeout (`:1745`) and closes every window on an error (`:1746`); `passAfter` (`:6117-6127`); `runRemember` (`:6334-6335`); `judge`'s catch tells the caller the wrong state when the error came after the save (`:1372`); `waitForEvent` (`:1554`) with two thinkers on one generation; `onTurnChange` (`:762-811`) doesn't test that the fight still exists after its awaits; `ammoOf` (`:206`) can return a negative count; `movedOn` (`turn.mjs:997`) compares turn indices and can read "moved on" after a same-creature shift (harmless today, see EB-35).
-- The plan check: `spellTargets` reads "1 or 2 creatures" as 1 (`turn.mjs:824-828`); a Strike with no target is refused as not knowing of `"undefined"` (`:581`); Hide and Sneak are listed under the manipulate and concentrate words (`:1007`); the flank helper plans two Strides (`flank.mjs:82`); `turn.mjs:576` reads `ctx.strikes` without the `?? []` the other reads have.
+- The plan check: `spellTargets` reads "1 or 2 creatures" as 1 (fixed in 0.67.0; `turn.mjs:824-828`); a Strike with no target is refused as not knowing of `"undefined"` (`:581`); Hide and Sneak are listed under the manipulate and concentrate words (`:1007`); the flank helper plans two Strides (`flank.mjs:82`); `turn.mjs:576` reads `ctx.strikes` without the `?? []` the other reads have.
 - Areas: `verticalGap` treats an area as a cylinder, so a burst can catch a creature high above it (`area.mjs:127`, `:139-142`).
 - Homebrew: `react.mjs:247` has no alias for a reaction whose name is spelled differently from the table's.
 
@@ -854,3 +854,25 @@ An earlier review of the same release was stopped before it could check its own 
 
 - Checked: each lead against `scripts/fight.mjs`, `turn.mjs`, `area.mjs` and `prompt.mjs` at `9241b3d`, by reading.
 - Not checked: nothing was run in Foundry or in the unit tests for these cases.
+
+## Bug check, slice A (2026-12-22): a monster's stat block, read and used
+
+Every creature (6,570), ability (32,493) and spell (1,862) of PF2e 8.7.2 was run through the readers, then two fresh reviewers read the code. All below are fixed in 0.67.0 unless they say otherwise; the record is `docs/changes/0.67.0.md`.
+
+| Id | Severity | What | Status |
+|---|---|---|---|
+| EB-68 | High | An area ability's conditions and other effects were never said, only its damage applied | fixed: quoted to the GM |
+| EB-69 | High | A Strike's own effects (Paralysis, Drain Life) were never said | fixed: quoted to the GM |
+| EB-70 | High | An area for foes only, living only or "non-X" caught the monster's own side | fixed |
+| EB-71 | High | Waits worded any way but one were missed, and a frequency only in the text was never kept | fixed |
+| EB-72 | Medium | A troop's attack always used the first damage line, whatever the actions; its volley never shrank; its melee was a card | fixed |
+| EB-73 | Medium | The wrong damage link (a healing or side one) was taken for an area; a burst's range was unread | fixed |
+| EB-74 | Medium | Raw markup in the text the thinker reads (4,200 abilities, 155 spells) | fixed |
+| EB-75 | Medium | "Reactive Strike (Jaws Only)" struck with anything; conditions in a reaction's text were ignored; "As Reactive Strike" variants were never offered | fixed |
+| EB-76 | Medium | Extra reactions (marilith, hydra, champion) were never used, or used for the wrong thing | fixed |
+| EB-77 | Medium | A dragon's critical hit never recharged its breath | fixed |
+| EB-78 | Low | Spell ranges and target counts misread in some wordings | fixed |
+| EB-79 | Medium | A recharge or sustain that failed to save was only in the console | fixed: said to the GM |
+| EB-80 | Low | A line's width is not read (placed 5 ft wide); a wait of a day lasts one fight only | open |
+
+Not checked: how the module behaves around these in slices C to G (building, party reactions, the turn loop, minds and speech, windows).
