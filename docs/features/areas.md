@@ -52,6 +52,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (ar-w2) {live} An ability that catches foes only, used with an ally of the monster in its area: no row and no damage for the ally, the GM's note names it; an ability with a condition on a failed save: the damage lands and the note quotes the rest.
 - (ar-w3) {live} A troop's volley planned with 2 actions: the damage of its 2-action line; at a third of its Hit Points or less the smaller burst.
 - (ar-w4) {live} A troop's own area: its emanation catches a foe beside any of its tokens, its cone never catches its own tokens.
+- (ar-w5) {live} A monster's area over two tokens of another side's troop: one save row, one save, its Hit Points lowered once; the packet lists that troop once.
 
 ## Traps
 - **Toolbelt's Template Helper opens its "target the tokens in this area?" dialog for any spell area its own user creates,** by code too (its `createRegion` hook checks PF2e's `isEffectArea`), so a Region the runner makes left that dialog on the Bridge's page (0.7.0). It skips a Region with its own `flags.pf2e-toolbelt.targetHelper.skip` (0.7.1).

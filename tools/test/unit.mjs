@@ -29,7 +29,7 @@ import { shiftHeard } from "../../scripts/orders.mjs";
 import { acAdds, coverInDc } from "../../scripts/react.mjs";
 import { groupChanges, tickGroups } from "../../scripts/ui/ticks.mjs";
 import { climbDistance, treeTop, treesBeside } from "../../scripts/move.mjs";
-import { verticalGap, aimCandidates, bestAims } from "../../scripts/area.mjs";
+import { verticalGap, aimCandidates, bestAims, formUp } from "../../scripts/area.mjs";
 import { tacticsAsks, healsStep } from "../../scripts/turn.mjs";
 import { BURROW_DEPTH, burrowVertical, burrowWorld, crossesWalls, glideWorld, rockSquares, wallSquares } from "../../scripts/move.mjs";
 import { cleanGround, cleanWalls } from "../../scripts/brain.mjs";
@@ -72,6 +72,19 @@ check("pl-1 a stored party level follows the sheets unless a GM set it", cleanBr
 const jb = cleanBrief({ beat: "b", why: "<script>", creatures: [{ name: "Wolf", tactics: "Bite @Check[perception|dc:15]" }], journal: { truth: "secret truth", locals: "they say", learn: "you find" } }), pages = journalPages(jb, { threat: { rating: "moderate", xp: 80, size: 4, level: 1 }, setup: ["Wolf: beast"], treasure: ["5 gp"] }), byName = n => pages.find(p => p.name === n)?.content ?? "";
 check("escaped", !byName("Overview").includes("<script>") && byName("Overview").includes("&lt;script&gt;")); check("no Tactics page (0.24.0)", !pages.some(p => p.name === "Tactics")); check("a row's tactics become its notes", jb.creatures[0].mind.notes?.text === "Bite @Check[perception|dc:15]" && jb.creatures[0].mind.notes.by === "gm" && !("tactics" in jb.creatures[0]) && jb.minds === 2); check("truth is secret", /<section class="secret">.*secret truth.*<\/section>/s.test(byName("What can be learned"))); check("locals not secret", !/<section class="secret">[^]*they say[^]*<\/section>/.test(byName("What can be learned")));
 const bare = journalPages(cleanBrief({ creatures: [{ name: "Wolf" }] }), {}); check("no made-up story", bare.length === 2 && !bare.some(p => p.name === "What can be learned") && !/Why here/.test(bare[0].content)); check("esc", esc(`a<"&`) === "a&lt;&quot;&amp;");
+
+/* ---- a troop is one creature (0.67.1) ---- */
+{ const quad = [{ id: "b", size: 2, at: [2, 0] }, { id: "c", size: 2, at: [0, 2] }, { id: "d", size: 2, at: [2, 2] }], all = () => true, put = (by, fits, lead = [0 + by[0], 0 + by[1]]) => Object.fromEntries(formUp({ lead, size: 2, parts: quad, by, fits }));
+  check("mv-26 a troop with room moves as it stood", JSON.stringify(put([5, 1], all)) === JSON.stringify({ b: [7, 1], c: [5, 3], d: [7, 3] }), JSON.stringify(put([5, 1], all)));
+  const wall = put([5, 0], x => x < 7), sq = Object.values(wall).flatMap(([x, y]) => [`${x},${y}`]);
+  check("mv-26 with a wall on one side it forms up elsewhere, whole and not on top of itself", Object.keys(wall).length === 3 && new Set([...sq, "5,0"]).size === 4 && Object.values(wall).every(([x]) => x < 7), JSON.stringify(wall));
+  { const spots = formUp({ lead: [1, 0], size: 2, parts: quad, by: [1, 0], fits: (x, y) => (x === 3 && y === 0) || (x === 1 && y === 2) }), took = [[1, 0], ...spots.values(), ...quad.filter(t => !spots.has(t.id)).map(t => t.at)];
+    check("mv-26 one that stays is never stood on", took.every((p, i) => took.every((q, j) => i === j || Math.abs(p[0] - q[0]) >= 2 || Math.abs(p[1] - q[1]) >= 2)), JSON.stringify(took)); }
+  check("mv-26 nowhere to stand: it stays", Object.keys(put([5, 0], () => false)).length === 0);
+  const far = { actions: 3, me: { square: [0, 0], size: 2, parts: [[2, 0], [4, 0]] }, strikes: [{ id: "jaws", name: "Jaws", reach: 5 }], targets: { E1: { name: "Hero", square: [6, 0], size: 1 } } }, plan = c => checkPlan({ steps: [{ do: "strike", item: "jaws", target: "E1" }] }, c);
+  check("mv-27 a troop reaches from its nearest token", plan(far).ok, plan(far).reason);
+  check("mv-27 without its others the same target is too far", /out of reach/.test(plan({ ...far, me: { ...far.me, parts: undefined } }).reason ?? ""));
+  check("mv-27 a target troop is reached at its nearest token", plan({ ...far, me: { square: [0, 0], size: 1 }, targets: { E1: { name: "Throng", square: [6, 0], size: 2, parts: [[-2, 0], [-5, 0]] } } }).ok); }
 
 /* ---- a turn ---- */
 const tctx = { actions: 3, strikes: [{ id: "jaws", name: "Jaws", reach: 5 }, { id: "bow", name: "Bow", reach: 5, ranged: true, maxRange: 60 }], targets: { E1: { name: "Hero", distance: 5 }, E2: { name: "Far", distance: 70 } } };

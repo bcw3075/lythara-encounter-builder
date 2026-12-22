@@ -1,7 +1,7 @@
 /* Lythara Encounter Builder: the party record in Foundry (0.45.0, F-9, 9-1). On the runner's page only: at every turn change it closes the turn that
    ended (what that party member's chat cards show, where they moved and ended, what they spent) and opens the next one, and keeps what party members
    did on others' turns (a reaction, a free action). Kept on the Combat (flag `partyLog`), saved with the History; party.mjs has the rules. */
-import { ID, whole } from "./builder.mjs";
+import { ID, tidOf, whole } from "./builder.mjs";
 import { learnableActor } from "./library.mjs";
 import { RECORD_SCHEMA, cardAct, cleanTurn, feetMoved, recordByMember, spentBetween, standing } from "./party.mjs";
 
@@ -17,11 +17,11 @@ const actorIdOf = actor => actor?.isToken ? (actor.token?.baseActor?.id ?? actor
 const heard = new Map(); const pageSince = Date.now();
 /** createChatMessage (main.mjs): keep the ids of cards a token in a running fight speaks, until the turn they belong to is closed. */
 export function onPartyCard(message) {
-  try { if (!isRunner()) return; const t = message?.speaker?.token; if (!t || !game.combats.some(c => c.started && c.combatants.some(x => x.tokenId === t))) return;
+  try { if (!isRunner()) return; const t = message?.speaker?.token; if (!t || !game.combats.some(c => c.started && c.combatants.some(x => tidOf(x) === t))) return;
     const list = heard.get(t) ?? []; list.push(message.id); heard.set(t, list.slice(-60)); } catch (e) { console.warn(`${ID} | party record`, e); }
 }
 /** The cards heard from this fight's tokens, taken out of the list (another fight's stay). */
-function takeHeard(combat) { const out = new Map(); for (const c of combat.combatants) { const ids = heard.get(c.tokenId); if (ids) { out.set(c.tokenId, ids); heard.delete(c.tokenId); } } return out; }
+function takeHeard(combat) { const out = new Map(); for (const c of combat.combatants) { const ids = heard.get(tidOf(c)); if (ids) { out.set(tidOf(c), ids); heard.delete(tidOf(c)); } } return out; }
 /** What one card shows, in the shape `cardAct` reads. Only roll and action cards: the card's own words, and plain chat, are never read. */
 function cardFacts(m) {
   const f = m.flags?.pf2e ?? {}, c = f.context ?? {}, o = f.origin ?? {}, item = (() => { try { return m.item ?? null; } catch (e) { return null; } })();
@@ -67,7 +67,7 @@ function closeTurn(combat, open, ids) {
 }
 /** What party members other than the turn's own did on it (a reaction, a free action): one record each, filed under the round the turn was in. */
 function offTurns(combat, cards, round, at, prefix) {
-  const out = {}; for (const [tokenId, ids] of cards) { const c = combat.combatants.find(x => x.tokenId === tokenId), a = c?.actor; if (!a || !learnable(a)) continue;
+  const out = {}; for (const [tokenId, ids] of cards) { const c = combat.combatants.find(x => tidOf(x) === tokenId), a = c?.actor; if (!a || !learnable(a)) continue;
     const t = cleanTurn({ at, round, actorId: actorIdOf(a), name: c.token?.name ?? a.name, own: false, angel: !!c.token?.getFlag?.(ID, "run"), acts: actsOf(ids) });
     if (t) out[`${prefix}-${tokenId}`] = t; }
   return out;
@@ -102,7 +102,7 @@ async function partyTurn(combat) {
 export function partyRecordOf(combat) {
   const log = combat?.getFlag(ID, "partyLog") ?? {}, turns = Object.values(log.turns ?? {}), open = log.open;
   if (open?.at) { const since = (open.at ?? 0) - 1000, cards = new Map();
-    for (const m of game.messages.contents) { const t = m.speaker?.token; if (!t || (m.timestamp ?? 0) < since || !combat.combatants.some(c => c.tokenId === t)) continue; cards.set(t, [...(cards.get(t) ?? []), m.id]); }
+    for (const m of game.messages.contents) { const t = m.speaker?.token; if (!t || (m.timestamp ?? 0) < since || !combat.combatants.some(c => tidOf(c) === t)) continue; cards.set(t, [...(cards.get(t) ?? []), m.id]); }
     if (open.tokenId) { const t = closeTurn(combat, open, cards.get(open.tokenId) ?? []); cards.delete(open.tokenId); if (t) turns.push(t); }
     turns.push(...Object.values(offTurns(combat, cards, open.round ?? combat.round, Date.now(), "last"))); }
   return { schema: RECORD_SCHEMA, members: recordByMember(turns.sort((x, y) => (x.at ?? 0) - (y.at ?? 0))) };
