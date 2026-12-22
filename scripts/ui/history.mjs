@@ -94,12 +94,15 @@ function signature(requests, books = null, bandLog = null, partyLog = null) { co
 /* ---------- End Encounter: Save or Discard (Rhea, 2026-11-08) ---------- */
 /** preDeleteCombat: for a GM ending a fight that has unsaved history, stop the delete, ask, then delete again marked as asked. The runner's page and
     anything already asked are left alone (nobody can click on the runner's page). Returns false only to cancel this one delete, as a pre-hook must; otherwise nothing. */
+const asking = new Set();   /* fights whose question is open on this page (0.67.2): End Encounter pressed again opened a second one on top */
 export function onPreDeleteCombat(combat, options, userId) {
   if (userId !== game.user.id || !game.user.isGM || options?.[ID]?.asked || game.user.name === runnerName()) return;
+  if (asking.has(combat.id)) return false;
   /* release 4 (0.33.0, R4-2): a monster that got away offers what it saw, so the question also comes when the history is already saved */
   const offers = (() => { try { return escapeOffers(combat); } catch (e) { console.warn(`${ID} | escape offers`, e); return []; } })(), history = unsaved(combat);
   if (!history && !offers.some(o => !o.hers)) return;   /* nothing to save and nothing to answer */
-  askOnEnd(combat, { history, offers }).catch(e => { ui.notifications.error(e.message); console.error(e); });
+  asking.add(combat.id);
+  askOnEnd(combat, { history, offers }).catch(e => { ui.notifications.error(e.message); console.error(e); }).finally(() => asking.delete(combat.id));
   return false;
 }
 const ESC_STYLE = `.leb-endq .leb-eo{border:1px solid #4f78b8;background:#2f446822;border-radius:3px;padding:4px 6px;margin:6px 0}.leb-endq .leb-eo p{margin:2px 0}.leb-endq .leb-eo .leb-el{display:flex;gap:6px;align-items:center;margin:3px 0}.leb-endq .leb-eo .leb-el span{flex:1}.leb-endq .leb-eo .leb-el button{flex:0 0 auto;width:auto;line-height:20px;padding:0 6px}.leb-endq .leb-hint{opacity:.75;font-size:12px}.leb-endq .leb-done{font-weight:bold}`;

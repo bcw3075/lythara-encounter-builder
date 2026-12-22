@@ -1528,6 +1528,14 @@ function cantAct(actor) {
   for (const c of ["paralyzed", "petrified", "unconscious"]) if (actor.hasCondition?.(c)) return `{they} {is|are} ${c} and can't act.`;
   return null;
 }
+/** Why it can't use a reaction, or null (0.67.2): no actions at all, 0 HP, Stunned or Confused (Player Core). One rule for the question to the party,
+    a monster's own reaction and the boxes that say "ready", so they can't disagree. */
+function cantReact(actor) {
+  if ((actor?.hitPoints?.value ?? 1) <= 0) return "{they} {is|are} at 0 HP.";
+  const why = cantAct(actor); if (why) return why;
+  for (const c of ["stunned", "confused"]) if (actor.hasCondition?.(c)) return `{they} {is|are} ${c} and can't use reactions.`;
+  return null;
+}
 /** Why it can't attack, or null. Rules: Restrained (Player Core) bars actions with the attack or manipulate trait except to Escape or Force Open. */
 function cantAttack(actor) { return actor.hasCondition?.("restrained") ? "{they} {is|are} restrained, so {they} can't attack." : null; }
 /** Why it can't use any move action (Stride, Step, Crawl, Stand, Drop Prone), or null. Rules: Immobilized bars every action with the move trait, and Grabbed and
@@ -4630,7 +4638,7 @@ function reactorsFor(combat, tok, gate, o = {}) {
   for (const c of combat.combatants) {
     const t = c.token, a = t?.actor;
     if (!t || t.id === tok.id || !reactsLikeParty(a) || !a.isEnemyOf?.(tok.actor) || t.hidden || t.getFlag(ID, "escaped") || isBelow(t)) continue;
-    if (cantAct(a) || ["stunned", "confused"].some(k => a.hasCondition?.(k)) || (a.hitPoints?.value ?? 1) <= 0) continue;
+    if (cantReact(a)) continue;
     /* no reaction to use (0.27.0; Rhea, PR-6 and PR-11): its box is ticked, or it is Delaying (PF2e HUD's hourglass; Player Core pg. 416) */
     const spent = reactionUsed(combat, t.id) || turns(combat).reacted?.[t.id] ? "used" : game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed ? "delaying" : null;   /* `reacted`: its own Reactive Strike, when the module runs it too (review 12) */
     const reach = a.getReach?.({ action: "attack" }) ?? 5, p = placeOf(t, scene), sees = perceivesNow(t, tok);
@@ -4857,7 +4865,7 @@ export function partyReactors(combat) {
   const out = []; if (!combat?.started) return out;
   for (const c of combat.combatants) { const t = c.token, a = t?.actor; if (!t || !a || c.defeated || a.alliance !== "party" || !reactsLikeParty(a)) continue;
     const ready = turns(combat).ready?.[t.id] ?? null, waiting = Object.entries(turns(combat).requests ?? {}).find(([, r]) => r?.readied?.tokens?.includes(t.id) && r.round === combat.round)?.[0] ?? null;
-    out.push({ id: t.id, name: t.name, used: reactionUsed(combat, t.id), delaying: !!(game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed), mine: !game.user.isGM && !!a.testUserPermission?.(game.user, "OWNER"), ready, waiting }); }
+    out.push({ id: t.id, name: t.name, used: reactionUsed(combat, t.id), delaying: !!(game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed), cant: cantReact(a), mine: !game.user.isGM && !!a.testUserPermission?.(game.user, "OWNER"), ready, waiting }); }
   return out;
 }
 const writeUsed = (combat, tokenId, v) => saveTurns(combat, { [`rx.${tokenId}`]: v ? whole({ round: combat.round, at: Date.now(), ...v }) : null });
@@ -6040,7 +6048,7 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
     const t = c.token, a = t?.actor;
     if (modulesTurn && a && onParty(a)) continue;
     if (!t || t.id === by.id || c.defeated || t.hidden || !a?.isOfType?.("npc") || !a.isEnemyOf?.(by.actor) || t.getFlag(ID, "escaped") || stoodDown(t) || isBelow(t) || isDown(a)) continue;   /* a GM-hidden monster stays hidden (review finding 6) */   /* one that has yielded takes no reactions (0.29.0, design review 3) */
-    if (cantAct(a) || cantAttack(a) || ["stunned", "confused"].some(k => a.hasCondition?.(k))) continue;
+    if (cantReact(a) || cantAttack(a)) continue;
     if (!reactionLeft(combat, t, "strike") || t0.rx?.[t.id] || open.has(t.id) || offering.has(t.id)) continue;   /* `rx`: a party-side creature's reaction box (0.27.0, review 12) */   /* `offering`: two triggers in the same moment make one offer (review finding 3) */
     if (!["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).some(isReactive)) continue;
     /* what the monster perceives, as its turns work it out (sight, light, its senses, then Visioner's record): Visioner alone answers "observed"

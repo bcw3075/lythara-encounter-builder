@@ -8,6 +8,7 @@ since: 0.10.0
 The Monster Turns history window: the fight by round and turn, each step in full detail, saving to a journal.
 
 ## Decisions
+- **One question per fight (0.67.2, EB-131):** End Encounter pressed again while "Monster Turns history" is open no longer opens a second one on top; closing it lets it be asked again.
 - **A notebook fold stays as the GM left it (0.67.2, EB-120)** through redraws, as the turns do.
 - **No map squares in the History (0.39.11):** a plan's reason, its steps, their whys and their results go through the namer's `plain` (names for labels, then `plainSquares`), as on the card; refusals, notes and what changed keep `named`.
 - **The history window (Rhea, 2026-11-08):** its own window (History on Monster Turns), the whole encounter, grouped by round, turns foldable, live; Angel's whole plan and reason, then each action with its own `why` as it happens; full detail (totals vs AC/DC, degrees, damage, HP before and after, saves, refusals, re-plans, stalls, her presses) with links to the cards; monsters she plays get one line. **Saving is hers:** Save to journal, and Save / Discard at End Encounter; one closed folder "Monster Turns history", one entry per game night (date), one page per fight (saving again replaces it). GM only, never sent to the thinker (no `api.fight.history`).

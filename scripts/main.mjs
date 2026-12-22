@@ -26,6 +26,9 @@ const openHistory = () => { if (!game.user.isGM) return; historyApp ??= new Hist
 const renderTurns = () => { if (!turnsApp?.rendered || turnsTimer) return; turnsTimer = setTimeout(() => { turnsTimer = null; if (turnsApp?.rendered) turnsApp.render(); }, 100); };
 const redrawTurns = () => { renderTurns(); redrawHistory(); redrawChip(); };
 /* the player's reaction chip (0.27.0): drawn again whenever a fight, its creatures or its reaction boxes change; never on a GM's page */
+/** A condition that stops reactions came or went (0.67.2): the chip and the party's boxes say so at once, on every page. */
+const STOPS_REACTING = ["paralyzed", "petrified", "unconscious", "stunned", "confused"];
+const onConditionShown = item => { if (item?.type === "condition" && STOPS_REACTING.includes(item.slug) && game.combats.some(c => c.started && c.combatants.some(x => x.actor?.uuid === item.parent?.uuid))) redrawTurns(); };
 const redrawChip = () => { try { drawChip(); } catch (e) { console.warn(`${ID} | chip`, e); } };
 Hooks.once("init", () => {
   game.settings.register(ID, "partySize", { name: "Party size for balance", hint: "How many PCs threat is worked out for. The campaign's rules say how many; PF2e's Low budget differs from the published one away from 4.", scope: "world", config: true, type: Number, default: 4 });
@@ -118,9 +121,9 @@ Hooks.on("createChatMessage", message => { onCreateMessage(message); onPartyCard
 /* monsters reacting on players' turns (0.21.0): the runner watches moves, cards, items changing hands and Prone coming off. Block bodies: no handler returns anything. */
 Hooks.on("moveToken", (doc, movement) => { onTokenMoved(doc, movement); try { dropBeliefs(doc); } catch (e) { console.warn(`${ID} | point out`, e); } });
 Hooks.on("updateItem", (item, change) => { onItemHands(item, change); noteChange(item); });
-Hooks.on("deleteItem", item => { onConditionGone(item); noteChange(item); });
+Hooks.on("deleteItem", item => { onConditionGone(item); noteChange(item); onConditionShown(item); });
 /* the start of a turn settles (0.23.0): the runner notes every change to a creature in a fight, and reads a monster only once they have stopped */
-Hooks.on("createItem", item => { onConditionGained(item); noteChange(item); });
+Hooks.on("createItem", item => { onConditionGained(item); noteChange(item); onConditionShown(item); });
 Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change || foundry.utils.hasProperty(change, "system.attributes.hp")) redrawTurns();   /* 0 HP strikes a name through; a heal takes the line away (0.67.2) */ } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } try { onFallen(actor, change); } catch (e) { console.warn(`${ID} | falling strike`, e); } });
 Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, change); try { onMemoryUpdate(message, change); } catch (e) { console.warn(`${ID} | notebook`, e); } });
 Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combatant, change, options); });
