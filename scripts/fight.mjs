@@ -1071,14 +1071,20 @@ function turnEnded(combat, prev) {
 /* ---------- turns that passed while the runner's page was away (0.67.2, EB-90) ----------
    A page that reloads across a turn change never hears it, and nothing the change sets off happened: the creature now up kept its reaction spent for the
    whole round, a flier hung in the air, a player back from away stayed Angel's. `turns.handled` is the last turn whose change the runner handled. */
-const noteHandled = combat => { const cid = combat.combatant?.id; if (cid && combat.started) saveTurns(combat, { handled: { cid, round: combat.round } }).catch(e => console.warn(`${ID} | handled`, e)); };
+const noteHandled = combat => { const cid = combat.combatant?.id; if (cid && combat.started) saveTurns(combat, { handled: { cid, round: combat.round, at: Date.now() } }).catch(e => console.warn(`${ID} | handled`, e)); };
 async function missedTurns(combat) {
   const was = turns(combat).handled, now = { cid: combat.combatant?.id ?? null, round: combat.round };
-  if (was?.cid && now.cid && turnShift(was, now) === "forward") {
-    const order = combat.turns ?? [], from = order.findIndex(c => c.id === was.cid), change = {}, tid = tidOf(combat.combatants.get(was.cid));
-    for (const c of turnsBegun(order.map(c => c.id), was, now)) { const t = tidOf(combat.combatants.get(c)); for (const k of ["reacted", "rx", "ready"]) if (t && turns(combat)[k]?.[t]) change[`${k}.${t}`] = null;
+  const order = combat.turns ?? [], from = order.findIndex(c => c.id === was?.cid), at = order.findIndex(c => c.id === now.cid);
+  /* earlier in the same round is Previous turn, and no turn ended by it */
+  if (was?.cid && now.cid && turnShift(was, now, was.round === now.round && at >= 0 && at < from ? -1 : 0) === "forward") {
+    const change = {}, tid = tidOf(combat.combatants.get(was.cid)), passed = [];
+    for (const c of turnsBegun(order.map(c => c.id), was, now)) { const t = tidOf(combat.combatants.get(c)), k = order.findIndex(x => x.id === c), round = was.round === now.round || k < at ? now.round : now.round - 1; if (t) passed.push([t, round]);
+      const box = turns(combat).rx?.[t], late = box?.by === "hand" && box.round === round && box.at > (was.at ?? Infinity);   /* ticked by a GM while the runner was away, in the round that turn fell in: used since */
+      for (const k of ["reacted", "rx", "ready"]) if (t && turns(combat)[k]?.[t] && !(k === "rx" && late)) change[`${k}.${t}`] = null;
       for (const [on, x] of Object.entries(turns(combat).cloaks ?? {})) if (x && x.by === t) change[`cloaks.${on}`] = null; }
     if (Object.keys(change).length) await saveTurns(combat, change);
+    /* what a whole turn that passed would have ended: effects to its start or its end, and a round of its barrier */
+    for (const [t, round] of passed) try { await dropRxEffects(combat, ["own"], t); await endOwnTurnFx(combat, null, t); await endOwnTurnFx(combat, t, null); await tickBarriers(combat, t, round); } catch (e) { console.warn(`${ID} | missed turn`, e); }
     await closeLeftWaiting(combat).catch(e => console.warn(`${ID} | left waiting`, e));
     await turnEnded(combat, { combatantId: was.cid, tokenId: tid ?? null, round: was.round, turn: from < 0 ? null : from });
   }
@@ -4260,7 +4266,7 @@ async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   if (turnMovedOn(combat, r)) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${why} The turn moved on, so the rest wasn't planned.`].filter(Boolean).join(" ") });
   const id = foundry.utils.randomID(8);
   await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.replanned`]: id,
-    [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), ...(r.began ? { began: r.began } : {}), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id },
+    [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), ...(r.began ? { began: r.began } : {}), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id, ...(request(combat, r.id)?.hold ? { hold: true } : {}) },   /* 0.67.2: a Hold pressed during the step that led here holds the new plan too: it waits for Do it */
     ...eventChange("replan", id, 0), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
   });
 }
@@ -4777,8 +4783,9 @@ async function dropRxEffects(combat, ends, ownerId = null) {
     actor }); without one, everyone's. "fight" ones stay: they last past the fight until the GM ends them (Blood Vendetta's weakness). */
 export async function dropFightFx(combat, gone = null) {
   if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
-  const seen = new Set();
-  for (const t of [...(combat?.combatants ?? []).map(c => c.token), gone]) { const a = t?.actor; if (!a || seen.has(a.uuid)) continue; seen.add(a.uuid);
+  if (!combat?.started) return;   /* an encounter that never ran made none */
+  const seen = new Set(), elsewhere = a => game.combats.some(c => c.id !== combat.id && c.started && c.combatants.some(x => x.token?.actor?.uuid === a.uuid));   /* in another fight: its turns there end them */
+  for (const t of [...(combat?.combatants ?? []).map(c => c.token), gone]) { const a = t?.actor; if (!a || seen.has(a.uuid) || elsewhere(a)) continue; seen.add(a.uuid);
     const ids = (a.itemTypes?.effect ?? []).filter(e => { const w = e.getFlag?.(ID, "rxEnd"); return w && w !== "fight" && (!gone || t.id === gone.id || (w === "byTurn" && e.getFlag(ID, "rxBy") === gone.id)); }).map(e => e.id);
     if (ids.length) await a.deleteEmbeddedDocuments("Item", ids).catch(e => console.warn(`${ID} | effects`, e)); }
 }
@@ -4936,7 +4943,10 @@ async function waitReadied(combat, id, moved = false) {
   if (moved && request(combat, id)?.readied?.tokens?.length && !request(combat, id).readied.moved) await save(combat, id, { "readied.moved": true });   /* 0.56.0 (EB-47): never a half record */
   for (;;) {
     const n = request(combat, id); if (!n?.readied?.tokens?.length) return "ok";
-    if (n.state === "manual") return "manual"; if (turnMovedOn(combat, n)) return "gone"; if (n.hold) return "held";   /* Hold ends this wait as anywhere (0.67.2); the readied action still has its Done, and Do it waits for it */
+    if (n.state === "manual") return "manual"; if (turnMovedOn(combat, n)) return "gone";
+    /* Hold ends this wait as anywhere (0.67.2); the readied action still has its Done, and Do it waits for it. Not in the middle of a move, which can't
+       be taken up again: there it goes on after Done, and Hold stops the turn before its next step */
+    if (n.hold && !moved) return "held";
     await new Promise(r => setTimeout(r, 250));
   }
 }
@@ -5377,14 +5387,14 @@ async function sweepBarriers() {
   }
 }
 /** At the start of a caster's turn one round comes off; at none left the barrier goes (a duration in rounds counts down at its caster's turns). */
-async function tickBarriers(combat) {
-  const now = tidOf(combat.combatant); if (!now) return;
+async function tickBarriers(combat, whose = null, round = combat.round) {   /* whose: a turn that passed while the runner was away (0.67.2) */
+  const now = whose ?? tidOf(combat.combatant); if (!now) return;
   /* a caster with no turn of its own any more (removed from the fight or defeated): its rounds come off at the start of each round instead (review 14) */
   const turnless = b => !combat.combatants.some(c => tidOf(c) === b.caster && !c.defeated);
-  for (const b of barriersOf(combat).filter(x => x.caster === now || (turnless(x) && combat.turn === 0))) {
-    if (b.ticked === `${combat.round}`) continue;   /* once a turn, whatever redraws */
+  for (const b of barriersOf(combat).filter(x => x.caster === now || (!whose && turnless(x) && combat.turn === 0))) {
+    if (b.ticked === `${round}`) continue;   /* once a turn, whatever redraws */
     const left = b.left - 1; if (left <= 0) { await dropBarrier(combat, b.key, "its 3 rounds are over"); continue; }
-    const nb = await putBarrier(combat, b.key, { left, ticked: `${combat.round}` }); if (nb) await showBarrier(combat, nb);
+    const nb = await putBarrier(combat, b.key, { left, ticked: `${round}` }); if (nb) await showBarrier(combat, nb);
   }
 }
 /** A monster's Strike at a barrier (0.35.0): rolled against the barrier's AC with no creature targeted; on a hit its damage less the Hardness comes

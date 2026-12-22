@@ -2130,6 +2130,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       check("history: the same fight with no band log reads as before", historyOf(t5, { round: 1, turn: 0, order: [] }, who2, { name: () => null, card: () => null }).length === 1); }
     /* ---------- speech to the party and yielding (0.29.0, tier 3c; sy-1) ---------- */
     { const Sp = await import("../../scripts/speech.mjs");
+      { const long = `Lay down your arms, ${"and we will let you walk away from here ".repeat(5)}`.trim().slice(0, 230), kept = cleanPlan({ steps: [{ do: "say", intent: "threat", say: long }] }).plan.steps[0]; check("say: a line as long as the prompt allows is said whole (0.67.2)", Sp.cleanSay(kept).say.words === long, Sp.cleanSay(kept).say.words); }
       check("say: cleaned to an intent and one sentence; a yield may have no words", Sp.cleanSay({ intent: "threat", say: "  Turn   back! " }).say.words === "Turn back!" && Sp.cleanSay({ intent: "yield" }).ok && Sp.cleanSay({ intent: "yield" }).say.words === "" && /needs "say"/.test(Sp.cleanSay({ intent: "bargain" }).reason) && /needs "intent"/.test(Sp.cleanSay({ intent: "insult", say: "x" }).reason) && Sp.cleanSay({ intent: "threat", say: "x".repeat(400) }).say.words.length <= Sp.SAY_CAP + 1);
       check("say: a label in a sentence is nobody's name", Sp.cleanSay({ intent: "threat", say: "Kill E2 and M13 first!" }).say.words === "Kill that one and that one first!" && Sp.spoken("the EM1 gate") === "the EM1 gate");
       const sf = Sp.speechFor({ langs: ["goblin"], round: 3 });

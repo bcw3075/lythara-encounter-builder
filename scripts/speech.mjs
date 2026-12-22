@@ -7,7 +7,7 @@ import { cutWords } from "./minds.mjs";
 import { IT, pro } from "./pronoun.mjs";
 
 export const SAY_INTENTS = ["yield", "bargain", "threat"];
-export const SAY_CAP = 160;
+export const SAY_CAP = 240;   /* the one limit for anything said aloud: a plan's line, an order's, the Speak box (0.67.2: a line the prompt allowed at 240 was cut again at 160) */
 const str = v => String(v ?? "").replace(/\s+/g, " ").trim(), esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 /** Words someone typed, kept from every pronoun pass (a window's net turns its whole page, 0.32.0 review 2): a zero-width space after each "{"
     so no marker can match; it shows as nothing. */

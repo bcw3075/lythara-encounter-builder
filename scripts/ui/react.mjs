@@ -31,7 +31,7 @@ export function reopenAsks() { if (game.user.isGM) return; for (const data of op
 async function waitDone(row, k, send) {
   const D = foundry.applications.api.DialogV2; let finished = false;
   const done = new D({ window: { title: row.reaction }, classes: ["leb-rx"], position: { width: 360 }, content: `<p>${row.makes ? "Target it and make an attack roll or spell attack roll now (PF2e HUD or your sheet): the module reads it" : KNOWN_SPELL(row) ? `Cast ${esc(row.reaction)} now from your sheet` : `Make your ${esc(row.reaction)} now (PF2e HUD or your sheet)`}, then press Done.${row.cast?.monster && row.gate === "cast" ? ` ${esc(row.cast.monster)}'s turn waits.` : ""}</p>`,
-    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: () => { finished = true; open.delete(k); return send(row.id, "done"); } });
+    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", default: true }], submit: async () => { finished = true; open.delete(k); if (!await send(row.id, "done")) setTimeout(() => waitDone(row, k, send).catch(e => console.warn("reaction prompt", e)), 100); } });
   /* closing this window counts as Done; the runner closing it sends nothing */
   done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done"); } });
   open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await done.render({ force: true });
@@ -41,7 +41,9 @@ async function show(data, group, rows) {
   if (!document.getElementById("leb-rx-style")) document.head.insertAdjacentHTML("beforeend", `<style id="leb-rx-style">${STYLE}</style>`);
   const x = rows[0], many = rows.length > 1, ids = rows.map(r => r.id), mixed = many && !x.group;
   const left = () => data.until ? Math.max(0, Math.ceil((data.until - game.time.serverTime) / 1000)) : null;
-  const send = (row, answer) => answerReaction(data.combat, data.request, data.key, row, answer).catch(e => ui.notifications.error(e.message));
+  /* out: did it reach anyone? quiet: nobody pressed anything (the window was closed), so nobody is told */
+  const send = async (row, answer, quietly = false) => { try { await answerReaction(data.combat, data.request, data.key, row, answer); return true; } catch (e) { if (!quietly) ui.notifications.error(e.message); return false; } };
+  const again = () => setTimeout(() => { open.delete(k); if (!data.until || left() > 0) show(data, group, rows).catch(e => console.warn("reaction prompt", e)); }, 100);   /* the press reached nobody (0.67.2): the question is asked again, as that message says */
   let answered = false; const quiet = () => { answered = true; };
   const D = foundry.applications.api.DialogV2;
   /* React was pressed before a reload (0.67.2): the window comes back at its second half, waiting for Done */
@@ -57,13 +59,13 @@ async function show(data, group, rows) {
     content: `${body}${data.until ? `<p class="leb-count">${x.labels ? `${esc(x.labels.pass)} in` : "It passes in"} <b>${left()}</b> s.</p>` : ""}`,
     buttons,
     submit: async result => { answered = true;
-      if (result === "pass") { for (const id of ids) await send(id, "pass"); return; }
+      if (result === "pass") { let all = true; for (const id of ids) if (all) all = await send(id, "pass"); if (!all) again(); return; }
       const row = many ? rows[Number(String(result).split(":")[1])] ?? x : x;
-      if (!makesItself(row.slug, row)) return send(row.id, "done");
-      await send(row.id, "react");
+      if (!makesItself(row.slug, row)) { if (!await send(row.id, "done")) again(); return; }
+      if (!await send(row.id, "react")) return again();
       await waitDone(row, k, send); } });
   /* closing the question without a button is a Pass */
-  ask.addEventListener?.("close", () => { if (open.get(k)?.dlg === ask) open.delete(k); if (!answered) { answered = true; for (const id of ids) send(id, "pass"); } });
+  ask.addEventListener?.("close", () => { if (open.get(k)?.dlg === ask) open.delete(k); if (!answered) { answered = true; for (const id of ids) send(id, "pass", true); } });
   /* a second window open at the same time (a champion's pick of ally beside the player's own question) steps down and right, so none hides another
      (0.37.1, seen live 2026-11-17: two windows opened on the same spot and the lower one couldn't be seen or clicked). Its place is counted before
      its render: the windows of one question start together, so counting rendered ones afterwards would move them all alike (review 1). */
@@ -86,7 +88,7 @@ async function askSteps(data) {
     content: `${q.lines.map(l => `<p>${esc(l)}</p>`).join("")}${data.until ? `<p class="leb-count">No answer in <b>${left()}</b> s: the GM decides.</p>` : `<p class="leb-count">If you don't answer, the GM decides.</p>`}`,
     /* no default button: an Enter or Space meant for something else must not answer it (review 3) */
     buttons: [{ action: "steps", label: q.steps, icon: "fa-solid fa-shoe-prints" }, { action: "stride", label: q.stride, icon: "fa-solid fa-person-running" }],
-    submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); } } });
+    submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); setTimeout(() => { if (!data.until || left() > 0) askSteps(data).catch(() => {}); }, 100); } } });
   dlg.addEventListener?.("close", () => { answered = true; if (open.get(k)?.dlg === dlg) open.delete(k); });   /* closing it sends nothing: the GM decides */
   open.set(k, { dlg, rows: [], quiet: () => { answered = true; } }); await dlg.render({ force: true });
   if (data.until) { const tick = setInterval(() => { const n = left(), b = dlg.element?.querySelector(".leb-count b"); if (b) b.textContent = n; if (!dlg.rendered || n <= 0) { clearInterval(tick); if (dlg.rendered && !answered) { answered = true; open.delete(k); dlg.close(); } } }, 500); }

@@ -346,12 +346,13 @@ export class LibraryApp extends Held(ApplicationV2) {
     const of = key => kinds.filter(k => (k.people ?? null) === key), orphans = kinds.filter(k => !k.people || !peoples.some(p => p.key === k.people));
     const groups = [...peoples.map(p => ({ key: p.key, name: p.name, people: p, kinds: of(p.key) })), ...(orphans.length ? [{ key: NO_PEOPLE, name: "Kinds with no people", people: null, kinds: orphans }] : [])].filter(g => !q || (g.people && hit(g.people)) || g.kinds.some(hit));
     const groupsAll = all.filter(e => e.type === "band").sort((a, b) => a.name.localeCompare(b.name));
+    const hitGroup = e => e.name.toLowerCase().includes(q) || NATURE.some(k => e.nature?.[k] && natureWords(k, e.nature[k]).toLowerCase().includes(q));
     /* "Show the monster peoples" asks for this view even when it is empty (review 19), so it never falls through to the first party page */
-    if (this.sel !== GROUPS && !groups.some(g => g.key === this.sel)) this.sel = groups[0]?.key ?? (groupsAll.length && !q ? GROUPS : this.sel === PEOPLES || q ? PEOPLES : pages[0]?.key ?? null);   /* a search with no match stays here and says so (0.67.2) */
+    if (this.sel !== GROUPS && !groups.some(g => g.key === this.sel)) this.sel = groups[0]?.key ?? ((q ? groupsAll.some(hitGroup) : groupsAll.length) ? GROUPS : this.sel === PEOPLES || q ? PEOPLES : pages[0]?.key ?? null);   /* a search with no match stays here and says so (0.67.2) */
     if (this.sel?.startsWith?.("party:")) return this.partyPage(partySide, pages);
     const g = groups.find(x => x.key === this.sel) ?? null;
     const side = `<input type="search" class="lm-search" placeholder="Search…" value="${esc(this.search)}">${partySide}<h4>Monster peoples and families</h4>${groups.map(x => `<div class="lm-it${x.key === this.sel ? " on" : ""}" data-sel="${esc(x.key)}">${esc(x.name)} <small>${x.kinds.length} kind${x.kinds.length === 1 ? "" : "s"}</small></div>`).join("") || `<div class="lm-later">${q ? "Nothing matches." : "Nothing saved yet."}</div>`}<h4>Kinds of group</h4><div class="lm-it${this.sel === GROUPS ? " on" : ""}" data-sel="${GROUPS}">All kinds of group <small>${groupsAll.length}</small></div>`;
-    let main = q && !g ? `<p>Nothing in the library matches “${esc(this.search.trim())}”. Clear the search box to see everything again.</p>` : `<p>The library is empty. Save a kind from Monster Minds with <b>Save to library…</b>, or start with <b>New people…</b> below.</p>`;
+    let main = q && !g ? `<p>No monster people, kind or kind of group matches “${esc(this.search.trim())}”. Clear the search box to see everything again.</p>` : `<p>The library is empty. Save a kind from Monster Minds with <b>Save to library…</b>, or start with <b>New people…</b> below.</p>`;
     if (g) {
       const cols = [...(g.people ? [g.people] : []), ...g.kinds], cell = (e, k) => { const l = e.lines[k], base = e.type === "kind" && g.people ? g.people.lines[k] : null;
         const words = l ? (l.blank ? "<em>blank on purpose</em>" : esc(lineWords(k, l))) : base && !base.blank ? `<span class="lm-same">same</span>` : `<span class="lm-same">—</span>`;
@@ -416,7 +417,7 @@ export class LibraryApp extends Held(ApplicationV2) {
   _onRender() {
     const root = this.element, on = (sel, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); ev.stopPropagation(); Promise.resolve(fn(el)).catch(e => { ui.notifications.error(e.message); console.error(e); }); }));
     on("[data-sel]", el => { this.sel = el.dataset.sel; this.message = ""; this.render(); });
-    const box = root.querySelector(".lm-search"); box?.addEventListener("change", () => { this.search = box.value; if (this.search.trim() && this.sel !== GROUPS) this.sel = PEOPLES; this.render(); });   /* a search from a party page shows what it found (0.67.2) */
+    const box = root.querySelector(".lm-search"); box?.addEventListener("change", () => { this.search = box.value; if (this.search.trim() && /^party/.test(this.sel ?? "")) this.sel = PEOPLES; this.render(); });   /* a search from a party page shows what it found (0.67.2) */
     on("[data-edit]", el => this.editCell(el.dataset.edit, el.dataset.line)); on("[data-pline]", el => this.editParty(el.dataset.pline)); on("[data-relinkto]", el => this.relink(el.dataset.relinkto));
     on("[data-make]", async el => { if (!el.dataset.make) return; const r = await partyEnsure(el.dataset.make); this.sel = r.entry.key; this.message = `${r.entry.name}'s page is made.`; this.render(); });
     on("[data-answer]", async el => { const id = el.closest("[data-sid]")?.dataset.sid; await partyAnswer(this.sel, id, el.dataset.answer); this.message = el.dataset.answer === "accept" ? "Accepted." : "Kept yours."; this.render(); }); on("[data-nature]", el => this.editNature(el.dataset.nature, el.dataset.line)); on("[data-rename]", el => this.rename(el.dataset.rename)); on("[data-remove]", el => this.remove(el.dataset.remove));

@@ -66,7 +66,7 @@ function openMinds(scene = canvas.scene) { if (!scene || !game.user.isGM) return
 const redrawMinds = scene => { const app = scene && mindsApps.get(scene.id); if (app?.rendered && !app.dirty) app.render(); };
 const onLibraryPage = page => { if (!page?.parent?.getFlag?.(ID, "mindsLibrary")) return; dropLibraryCache(); redrawLibrary(); for (const app of mindsApps.values()) if (app.rendered && !app.dirty) app.render(); };
 /* pressed again while the window is open, it comes to the front: it used to be made anew, and an encounter not placed yet was gone (0.67.2) */
-function openBuild() { const scene = canvas.scene; if (!scene) return; const old = apps.get(scene.id); if (old?.rendered) { if (!old.previewing) { old.maximize?.(); old.bringToFront?.(); } return; } const app = new BuildApp(scene); apps.set(scene.id, app); app.render(true); }
+function openBuild() { const scene = canvas.scene; if (!scene) return; const old = apps.get(scene.id); if (old?.rendered) { old.again().catch(e => ui.notifications.error(e.message)); return; } const app = new BuildApp(scene); apps.set(scene.id, app); app.render(true); }
 const guard = fn => () => { const s = canvas.scene; if (!s) return; fn(s).catch(e => { ui.notifications.error(e.message); console.error(e); }); };
 Hooks.on("getSceneControlButtons", controls => {
   if (!game.user.isGM) return;
@@ -97,6 +97,7 @@ Hooks.on("updateScene", (scene, change) => { if (!foundry.utils.hasProperty(chan
   /* an open Build window holds its own copy of the brief: minds saved meanwhile go into it, or its next Build would write the old ones back (0.24.0 review 4) */
   /* P-1 (0.39.11): a Monster Minds write before any build is taken in the same way, never loaded whole: loading wiped the window's unsaved rows */
   const app = apps.get(scene.id), fromMinds = foundry.utils.hasProperty(change, `flags.${ID}.mindsWrite`);
+  if (app?.rendered && !fromMinds && foundry.utils.hasProperty(change, `flags.${ID}.brief`) && scene.getFlag(ID, "build")) app.newer = true;   /* offered when the button is pressed again */
   if (app?.rendered && (scene.getFlag(ID, "build") || fromMinds)) { app.takeMinds(scene.getFlag(ID, "brief")); app.render(); } });
 Hooks.on("updateScene", (scene, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}.brief`) && !foundry.utils.hasProperty(change, `flags.${ID}.mindsWrite`) && !scene.getFlag(ID, "build")) { const app = apps.get(scene.id); if (app?.rendered) { app.loadBrief(); app.render(); } } });
 /* the party landing beside a hidden monster is worth a word; nothing moves on its own */

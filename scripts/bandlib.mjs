@@ -18,7 +18,7 @@ const inBrief = (scene, key) => !!briefOf(scene)?.bands.some(b => b.key === key)
 /** The key of the band a monster belongs to, or "". A creature on the party's side belongs to none. */
 export function bandKeyOf(scene, tok) {
   if (!isMonster(tok)) return ""; const ref = builtRef(scene, tok);
-  return ref ? briefOf(scene)?.creatures[ref.row]?.band ?? "" : bandId(tok.getFlag(ID, "band"));
+  return ref ? briefOf(scene)?.creatures[ref.row]?.band ?? "" : bandId(tok.getFlag(ID, "band") || partsOf(tok).map(t => t.getFlag(ID, "band")).find(Boolean));   /* a troop put in a band before 0.67.2 had it on one token */
 }
 export const bandOf = (scene, tok) => { const key = bandKeyOf(scene, tok); return key ? bandsOf(scene).find(b => b.key === key) ?? null : null; };
 /** A band's monsters on the scene, in the build's order, then those the build didn't place. One that got away is still a member. */

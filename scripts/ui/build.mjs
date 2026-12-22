@@ -4,7 +4,7 @@ import { START_HINT, START_LABEL } from "../start.mjs";
 import { rowRemoved } from "../bands.mjs";
 import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
-import { Held, keepField } from "./hold.mjs";
+import { Held, keepField, letGo } from "./hold.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
@@ -36,6 +36,14 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
       this.takeAnswer(); this.render(); };
     Hooks.on("updateScene", this.askHook);
     this.askTimer = setInterval(() => { const el = this.element?.querySelector(".leb-ask-status"); if (!el) return; const was = this.askOpen(); el.innerHTML = this.askStatus(); if (was && !this.askOpen()) this.render(); }, 5000); }
+  /** The toolbar's button pressed with the window already open (0.67.2): it comes to the front with what is in it. A brief sent to the map since then
+      (from a chat, on a map with a build: that one isn't taken on its own) is offered, never loaded over her rows unasked. */
+  async again() {
+    if (this.previewing) return; await this.maximize?.(); this.bringToFront?.(); if (!this.isNewer()) return;
+    const yes = await foundry.applications.api.DialogV2.confirm({ window: { title: "Build Encounter" }, content: "<p>A newer brief has been sent to this map. Load it? It replaces what is in this window.</p>", rejectClose: false });
+    if (yes && this.rendered) { this.newer = false; this.openNotes?.clear(); this.loadBrief(); this.render(); } else if (yes === false) { this.loadedFrom = JSON.stringify(this.scene.getFlag(ID, "brief") ?? null); this.newer = false; }
+  }
+  isNewer() { return this.newer || JSON.stringify(this.scene.getFlag(ID, "brief") ?? null) !== this.loadedFrom; }
   /** Is an ask waiting for its answer (unanswered and not yet lapsed)? */
   askOpen() { return askLive(this.scene.getFlag(ID, "askAngel"), game.time.serverTime, launchId()); }   /* the server's clock starts again at a restart: an older ask then reads as in the future, and lapses */
   _onClose(options) { super._onClose?.(options); if (this.askHook) Hooks.off("updateScene", this.askHook); clearInterval(this.askTimer); }
@@ -50,18 +58,18 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
   }
   loadBrief() {
     const stored = this.scene.getFlag(ID, "brief");
-    this.brief = cleanBrief(stored ?? { mood: "ambush" }); if (!this.brief.partyLevelSet) this.brief.partyLevel = suggestedLevel(); this.fromChat = !!stored;   /* 0.46.0: the sheets' level unless a GM set one */
+    this.loadedFrom = JSON.stringify(stored ?? null); this.brief = cleanBrief(stored ?? { mood: "ambush" }); if (!this.brief.partyLevelSet) this.brief.partyLevel = suggestedLevel(); this.fromChat = !!stored;   /* 0.46.0: the sheets' level unless a GM set one */
     this.rowInfo = new Map();
   }
   /* the minds as the scene now has them, for rows that are still the same creature at the same place (the notes box shows them) */
-  takeMinds(stored) { const rows = cleanBrief(stored ?? {}).creatures; this.brief.creatures.forEach((c, i) => { const s = rows[i]; if (s && s.uuid === c.uuid) { c.mind = s.mind; c.own = s.own; } });
+  takeMinds(stored) { if (!this.newer) this.loadedFrom = JSON.stringify(stored ?? null); const rows = cleanBrief(stored ?? {}).creatures; this.brief.creatures.forEach((c, i) => { const s = rows[i]; if (s && s.uuid === c.uuid) { c.mind = s.mind; c.own = s.own; } });
     /* bands (0.26.0): the scene's are taken whole, and each row that is still the scene's takes its band; a mark or a job pointing at a row that isn't
        in the band any more is dropped when the brief is cleaned (0.26.0 review 5: all-or-nothing lost a band edit made while a row was being added) */
     this.brief.creatures.forEach((c, i) => { const s = rows[i]; if (s && s.uuid === c.uuid) c.band = s.band; }); this.brief.bands = cleanBrief(stored ?? {}).bands; }
   async rowFacts() { for (const c of this.brief.creatures) if (c.uuid && !this.rowInfo.has(c.uuid)) { const a = await fromUuid(c.uuid); if (a) { this.rowInfo.set(c.uuid, { level: a.level, name: a.name }); c.name ||= a.name; } } }
   threat() { const levels = this.brief.creatures.flatMap(c => { const i = this.rowInfo.get(c.uuid); return i ? Array(c.count).fill(adjustedLevel(i.level, c.adjust)) : []; }); return levels.length ? threatOf(levels, this.brief.partyLevel, this.brief.claimedXP) : null; }
   async _renderHTML() {
-    await this.rowFacts(); ensureStyle();
+    await this.rowFacts(); await letGo(this); ensureStyle();
     const b = this.brief, t = this.threat(), lv = b.partyLevel, line = ledgerFor(lv), gp = t ? treasureFor(lv, t.rating) : 0, built = this.scene.getFlag(ID, "build"), sizeNote = partySizeNote(partySize());
     /* one row per creature (0.41.0, F-5; Rhea's sample): headers you can see, Strength (Weak / Normal / Elite), Starts with Unaware (F-3), the notes folded
        under the row; a row of several can split one off to set it apart */
@@ -99,7 +107,7 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
   askBox() {
     const a = this.scene.getFlag(ID, "askAngel"), msgs = a?.messages ?? [], asked = this.askOpen();
     /* an ask that failed or lapsed says "Send again to retry", so its words are back in the box, once (0.67.2) */
-    if (a && !asked && (a.answer?.error || !a.answer) && this.refilled !== a.seq) { this.refilled = a.seq; if (!this.draft.trim()) this.draft = msgs.findLast(m => m.who === "gm")?.text ?? ""; }
+    if (a && !asked && a.user === game.user.id && (a.answer?.error || !a.answer) && this.refilled !== a.seq) { this.refilled = a.seq; if (!this.draft.trim()) this.draft = msgs.findLast(m => m.who === "gm")?.text ?? ""; }
     const MODEL = { sonnet: "Sonnet", opus: "Opus", fable: "Fable" }, log = msgs.map(m => m.who === "gm" ? `<p class="leb-me"><b>You:</b> ${esc(m.text)}</p>`
       : `<p class="leb-angel"><b>Angel:</b> ${esc(m.text)}${m.model || Number.isFinite(m.cost) ? ` <i>(${esc([m.model ? MODEL[Object.keys(MODEL).find(k => m.model.includes(k))] ?? m.model : "", costWords(m.cost)].filter(Boolean).join(", "))})</i>` : ""}</p>`).join("");
     return `<fieldset class="leb-ask"><legend>Ask Angel</legend>${log ? `<div class="leb-ask-log">${log}</div>` : `<p>Say what you want, for example "a random encounter on this road at night, Moderate" or "build what the notes say is here". She reads this map's journal notes first.</p>`}
@@ -107,7 +115,7 @@ export class BuildApp extends Held(foundry.applications.api.ApplicationV2) {
       <textarea name="askText" placeholder="Tell Angel what to build or change" ${asked ? "disabled" : ""}>${esc(this.draft)}</textarea>
       <div class="leb-ask-send"><button type="button" data-action="askSend" ${asked ? "disabled" : ""}><i class="fa-solid fa-paper-plane"></i> Send to Angel</button>${msgs.length ? `<button type="button" class="leb-small" data-action="askClear" title="Start a new conversation"><i class="fa-solid fa-broom"></i> New conversation</button>` : ""}</div></fieldset>`;
   }
-  _replaceHTML(html, content) { const top = content.querySelector(".leb-scroll")?.scrollTop ?? 0, search = document.activeElement?.name === "search" && content.contains(document.activeElement);
+  _replaceHTML(html, content) { const top = content.querySelector(".leb-scroll")?.scrollTop ?? 0, search = content.ownerDocument.activeElement?.name === "search" && content.contains(content.ownerDocument.activeElement);
     keepField(content, () => { content.innerHTML = html; });   /* 0.67.2: a redraw no longer takes the box in use away */
     const box = content.querySelector(".leb-scroll"), found = search && content.querySelector(".leb-results"); if (box) box.scrollTop = top; if (found) found.innerHTML = this.resultsHtml(); }
   resultsHtml() { return this.results.map((r, k) => `<button type="button" data-action="addResult" data-k="${k}">${esc(r.name)}, level ${r.level}, ${esc(r.size)}: ${esc(r.pack)}</button>`).join(""); }

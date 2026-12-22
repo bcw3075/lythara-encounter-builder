@@ -5,6 +5,7 @@ import { COSTS, describeChanges } from "./turn.mjs";
 import { PACKET_SCHEMA } from "./perceive.mjs";
 import { formsFromWords } from "./pronoun.mjs";
 import { cutWords } from "./minds.mjs";
+import { SAY_CAP } from "./speech.mjs";
 import { PROMPT_VERSION, promptText } from "./prompt.mjs";
 
 export const PLAN_SCHEMA = 1;
@@ -15,7 +16,7 @@ const LABEL = /^[EM]\d{1,3}$/, SLAB = /^B\d{1,3}$/, ITEM = /^[\w-]{1,80}$/, BY =
 
 /** A short line of text from outside: no control characters, capped. */
 /** The most a creature says aloud in one line; a longer one ends at a whole word (0.67.2). The prompt says so. */
-export const SAY_MAX = 240;
+export { SAY_CAP as SAY_MAX } from "./speech.mjs";
 export const text = (v, max) => typeof v === "string" ? v.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/ {2,}/g, " ").trim().slice(0, max) : "";
 const bad = reason => ({ ok: false, reason });
 /** A plan handed in as text (0.47.1, F12): plain JSON, or JSON in a code fence or with a few words around it (the API route's answers sometimes come so);
@@ -82,7 +83,7 @@ export function cleanPlan(raw) {
     if (s.part != null) { if (!["objective", "job", "fallBack", "yield"].includes(s.part)) return bad(`${at}: "part" is "objective", "job", "fallBack" or "yield".`); out.part = s.part; }
     if (s.job != null) { if (typeof s.job !== "string" || !/^[rk]\d{1,3}$/.test(s.job)) return bad(`${at}: "job" is the id of a kind in "orders.give.jobs", like "r0".`); out.job = s.job; }
     if (s.intent != null) { if (!["yield", "bargain", "threat"].includes(s.intent)) return bad(`${at}: "intent" is "yield", "bargain" or "threat".`); out.intent = s.intent; }   /* a `say` step (0.29.0) */
-    if (s.say != null) { if (typeof s.say !== "string") return bad(`${at}: "say" is one sentence of text.`); const w = cutWords(text(s.say, 1000), SAY_MAX); if (w) out.say = w; }
+    if (s.say != null) { if (typeof s.say !== "string") return bad(`${at}: "say" is one sentence of text.`); const w = cutWords(text(s.say, 1000), SAY_CAP); if (w) out.say = w; }
     /* Command an Animal (0.30.0): the instruction, and the creature the animal is set on ("target" is the animal, "to" the square of a "go") */
     if (s.instruction != null) { if (!["attack", "go", "stay"].includes(s.instruction)) return bad(`${at}: "instruction" is "attack", "go" or "stay".`); out.instruction = s.instruction; }
     if (s.foe != null) { if (typeof s.foe !== "string" || !LABEL.test(s.foe)) return bad(`${at}: "foe" isn't a label like E1.`); out.foe = s.foe; }
