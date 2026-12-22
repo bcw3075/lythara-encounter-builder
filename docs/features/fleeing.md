@@ -8,6 +8,7 @@ since: 0.11.0
 Monsters fleeing off the map edge: the `flee` step, the GM's choice at the edge (Extend map or Let it get away), escaped tokens and Bring back.
 
 ## Decisions
+- **A troop leaves, and comes back, whole (0.67.1):** all its tokens are hidden or shown in one write, and `joinFight` puts it back in the fight with a combatant for the troop, as PF2e does.
 - **The map's edge in whole squares (0.61.0, EB-52):** the edge a flee must reach is the last whole column or row (`gridSquares`); a part square left at the right or bottom isn't the edge.
 - **Only monsters flee in a plan (0.18.0):** a party member the GM plays, or an NPC on the party's side, is refused a flee step (`checkPlan`'s `party`, checked before the route, so the refusal names this reason and not the distance: seen in the 0.18.0 live test); hiding it and "XP not earned" are for monsters. Its retreat is the GM's call.
 Designed with Rhea one question at a time on 2026-11-08; she chose the recommended option every time. Ten decisions:

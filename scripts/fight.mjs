@@ -746,13 +746,13 @@ const partsOf = tok => Array.from(tok?.segments ?? []);
 function leadOf(t) {
   const parts = partsOf(t); if (!parts.length) return t;
   const ids = new Set([t.id, ...parts.map(x => x.id)]);
-  for (const c of game.combats) for (const x of c.combatants) { const id = tidOf(x); if (id && ids.has(id)) return t.parent.tokens.get(id); }
+  for (const c of [...game.combats].sort((a, b) => b.started - a.started)) for (const x of c.combatants) { const id = tidOf(x); if (id && ids.has(id)) return t.parent.tokens.get(id); }
   return t.parent.tokens.find(x => ids.has(x.id)) ?? t;
 }
 /** Put a creature in the fight, a troop as PF2e itself does. */
 async function joinFight(combat, tok) {
-  if (partsOf(tok).length) return (await tok.constructor.createCombatants([tok], { combat }))?.[0] ?? null;
-  return (await combat.createEmbeddedDocuments("Combatant", [{ tokenId: tok.id, actorId: tok.actorId, sceneId: sceneOf(combat).id }]))[0] ?? null;
+  const troop = tok.flags?.pf2e?.troop?.id, sceneId = sceneOf(combat).id;
+  return (await combat.createEmbeddedDocuments("Combatant", [troop ? { sceneId, hidden: tok.hidden, flags: { pf2e: { troop } } } : { tokenId: tok.id, actorId: tok.actorId, sceneId }]))[0] ?? null;
 }
 const isLead = t => leadOf(t) === t;
 const isPart = (tok, t) => t.id !== tok.id && partsOf(tok).some(x => x.id === t.id);
@@ -1415,7 +1415,7 @@ async function setBelowOne(tok, down) {
 }
 /** At each turn change: a token flagged as burrowed that the GM brought up to the surface (or above) by hand is above ground again: shown, flag gone. */
 async function settleBurrowers(combat) {
-  for (const tok of sceneOf(combat)?.tokens ?? []) if (tok.getFlag(ID, "burrowed") && !isBelow(tok)) await setBelow(tok, false).catch(e => console.warn(`${ID} | burrowing`, e));
+  for (const tok of sceneOf(combat)?.tokens ?? []) if (tok.getFlag(ID, "burrowed") && !isBelow(tok) && isLead(tok)) await setBelow(tok, false).catch(e => console.warn(`${ID} | burrowing`, e));
 }
 /* The picture Angel judges a map's ground from (0.16.0): the scene's own background with the grid and every square numbered, in a small panel on this page
    (the runner's), which the thinker looks at (on the chat route, the bridge's ui_look on the runner with selector #lythara-encounter-builder-ground). */
@@ -2223,17 +2223,14 @@ async function runStrike(combat, id, i, step, tok, target) {
     2026-11-07), so a Crawl's charged cost reads 10 ft; the rules distance, which checkPlan uses, is 5 ft. Never sent twice: a move begun before a reload
     counts as done only if the monster is where it was going. Afterwards the monster's own square in `seen` moves with it, so the look before the next
     action doesn't take its own Stride for a change; anything else (an HP change from a reaction, someone now out of sight) still counts. */
-/** A move, with a troop's other tokens brought along (0.67.0, EB-85). Where it began is written down first (0.67.1), so a reload or a move that
-    fails half way still brings them. */
+/** A move, with a troop's other tokens brought along (0.67.0, EB-85). Where each of them began is written down first (0.67.1), so a reload or
+    a move that fails half way still brings them, and a second run moves none of them twice. */
 async function runMove(combat, id, i, step, tok) {
   if (!partsOf(tok).length) return runStride(combat, id, i, step, tok);
   const scene = sceneOf(combat); let was = request(combat, id).log?.[i]?.troopFrom;
-  if (!was) { was = { at: squareOf(tok, scene), elev: Number(tok.elevation) || 0 }; await save(combat, id, { log: { [i]: { troopFrom: whole(was) } } }); }
+  if (!was) { was = { at: squareOf(tok, scene), elev: Number(tok.elevation) || 0, parts: Object.fromEntries(partsOf(tok).map(t => [t.id, squareOf(t, scene)])) }; await save(combat, id, { log: { [i]: { troopFrom: whole(was) } } }); }
   try { return await runStride(combat, id, i, step, tok); }
-  finally {
-    await bringParts(combat, id, tok, was).catch(e => unkept(combat, id, e, `${tok.name}'s tokens together: move the others beside the one that moved`));
-    await save(combat, id, { log: { [i]: { troopFrom: { at: squareOf(tok, scene), elev: Number(tok.elevation) || 0 } } } }).catch(e => console.warn(`${ID} | troop`, e));   /* brought: a second run brings them only as far as it moves on */
-  }
+  finally { await bringParts(combat, id, tok, was).catch(e => unkept(combat, id, e, `${tok.name}'s tokens together: move the others beside the one that moved`)); }
 }
 /** A troop moves as one: its other tokens go as far and the same way as the one that moved, up and down too. One that has no room there (off the map,
     a wall, water it can't swim in, a creature, one of its own that stayed) goes to the nearest free place beside the others; with none, it stays and
@@ -2242,10 +2239,10 @@ async function bringParts(combat, id, tok, was) {
   const scene = sceneOf(combat), parts = partsOf(tok); if (!parts.length) return;
   const now = squareOf(tok, scene), dx = now[0] - was.at[0], dy = now[1] - was.at[1], elev = Number(tok.elevation) || 0; if (!dx && !dy && elev === was.elev) return;
   const { model } = await readMap(scene, { except: new Set([tok.id, ...parts.map(t => t.id)]) }), walls = solidWalls(scene), px = scene.grid.size, swim = !!tok.actor?.system?.movement?.speeds?.swim;
-  const spots = formUp({ lead: now, size: sizeOf(tok), parts: parts.map(t => ({ id: t.id, size: sizeOf(t), at: squareOf(t, scene) })), by: [dx, dy],
+  const spots = formUp({ lead: now, size: sizeOf(tok), parts: parts.map(t => ({ id: t.id, size: sizeOf(t), at: was.parts?.[t.id] ?? squareOf(t, scene), now: squareOf(t, scene) })), by: [dx, dy],
     fits: (x, y, n) => model.fits(x, y, n, { swim }) && effectBetween(now, sizeOf(tok), [x, y], n, walls) });
-  const go = parts.filter(t => spots.get(t.id)).map(t => { const [x, y] = squareOf(t, scene), [a, b] = spots.get(t.id); return { _id: t.id, x: t.x + (a - x) * px, y: t.y + (b - y) * px, elevation: elev }; }), stay = parts.length - go.length;
-  if (go.length) await watched(() => scene.updateEmbeddedDocuments("Token", go, { teleport: true }));
+  const go = parts.map(t => { const [x, y] = squareOf(t, scene), [a, b] = spots.get(t.id) ?? [x, y]; return { _id: t.id, x: t.x + (a - x) * px, y: t.y + (b - y) * px, elevation: elev }; }), stay = parts.length - spots.size;
+  await watched(() => scene.updateEmbeddedDocuments("Token", go, { teleport: true }));
   if (stay) await addNote(combat, id, `${stay} of ${tok.name}'s ${parts.length + 1} tokens had no room to come along: put ${stay === 1 ? "it" : "them"} beside the others.`);
 }
 async function runStride(combat, id, i, step, tok) {
@@ -3447,23 +3444,26 @@ async function rollSaveOnCard(message, target) {
 const SAVE_WORD = s => s[0].toUpperCase() + s.slice(1);
 /** A token taken off the map while a turn waits for its save (0.57.0, EB-46): the runner carries on at once, as a save landing would: a single
     target's step then stops with "is gone", an area's goes on without that row. Before, the request stayed in "saves" and the runner stayed busy. */
-/** The token a troop is known by once the one just removed is gone, or null (not a troop, or none left). */
-function heirOf(tok) {
-  const troop = tok?.flags?.pf2e?.troop?.id, left = troop ? tok.parent?.tokens.find(t => t.id !== tok.id && t.flags?.pf2e?.troop?.id === troop) : null;
-  return left ? leadOf(left) : null;
+/** A troop loses a token at each threshold and the GM picks which (0.67.1). When it is the one a fight knows the troop by (its turn, label, memory and
+    save row are all under that token's id), it takes another's place and that other one goes instead: the map looks the same and the fight loses
+    nothing. False stops the removal asked for. Removing the whole troop still works: with no other left after a moment, this one goes too. Runs on
+    the page that removes it. */
+export function onPreTokenGone(tok, options = {}) {
+  if (options[ID]?.troopDone || !tok?.parent || !partsOf(tok).length || !game.combats.some(c => c.combatants.some(x => tidOf(x) === tok.id))) return true;
+  setTimeout(() => giveUpPart(tok).catch(e => { console.error(`${ID} | troop`, e); ui.notifications.error(`${tok.name}'s token wasn't removed: ${e.message}`); }), PART_WAIT);
+  return false;
 }
-/** A troop loses a token at each threshold and the GM picks which (0.67.1): when it is the one the fight knows the troop by, everything kept under its
-    id (its turns, label, memory, Auto) goes over to the next one, with the module's flags. */
-async function passLead(combat, was, now) {
-  const flag = combat.getFlag(ID, "turns"), text = flag ? JSON.stringify(flag) : ""; if (!text.includes(was.id)) return;
-  await combat.update({ [`flags.${ID}.turns`]: whole(JSON.parse(text.replaceAll(was.id, now.id))) }, { [ID]: { quiet: true } });
-  const own = was.flags?.[ID]; if (own && Object.keys(own).length && !Object.keys(now.flags?.[ID] ?? {}).length) await now.update({ [`flags.${ID}`]: foundry.utils.deepClone(own) });
+const PART_WAIT = 400;   /* the others of one removal are gone by then */
+async function giveUpPart(tok) {
+  const scene = tok.parent, now = scene.tokens.get(tok.id), other = partsOf(now)[0]; if (!now) return;
+  if (!other) { await now.delete({ [ID]: { troopDone: true } }); return; }
+  const { x, y, elevation } = other;
+  await other.delete({ [ID]: { troopDone: true } });
+  await scene.updateEmbeddedDocuments("Token", [{ _id: now.id, x, y, elevation }], { teleport: true });
 }
 export function onTokenGone(tok) {
   if (!isRunner() || !tok?.id) return;
-  const heir = heirOf(tok);
   for (const combat of game.combats.filter(c => c.started && sceneOf(c)?.id === tok.parent?.id)) {
-    if (heir) passLead(combat, tok, heir).catch(e => console.warn(`${ID} | troop`, e));
     const r = currentRequest(combat);
     if (r?.state === "saves" && !running.has(r.id) && Object.values(r.log ?? {}).some(l => (l?.waiting ?? []).includes(tok.id))) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));
   }
@@ -4251,7 +4251,7 @@ export async function letGo(combat, requestId, { withBand = false } = {}) {
   const xp = escapeXP(tok), name = tok.name, at = Date.now(), xpWords = xp != null ? ` (${xp} XP not earned)` : "";
   await saveTurns(combat, { [`escaped.${requestId}`]: whole({ tokenId: tok.id, name, xp, round: combat.round, at, combatantId: r.combatantId }) });
   await save(combat, requestId, { state: "done", extend: null, escaped: { name, xp, at }, note: [r.note, `${name} got away${withBand ? " with {their} band (you let the whole band go)" : ""}${xpWords}.`].filter(Boolean).join(" ") });
-  for (const t of [...partsOf(tok), tok]) await t.update({ hidden: true, [`flags.${ID}.escaped`]: { round: combat.round, at, xp, combat: combat.id } });   /* a troop leaves whole (0.67.1) */
+  await tok.parent.updateEmbeddedDocuments("Token", [tok, ...partsOf(tok)].map(t => ({ _id: t.id, hidden: true, [`flags.${ID}.escaped`]: { round: combat.round, at, xp, combat: combat.id } })));   /* a troop leaves whole (0.67.1) */
   /* deleting the current combatant is enough: core's Combatant._preDeleteOperation hands the turn to the next survivor with turn events
      (14.370). Calling nextTurn first and then deleting skipped the next creature's turn (seen live 2026-11-08: round 1 → 2, Test Hero's turn lost). */
   if (combatant) await combat.deleteEmbeddedDocuments("Combatant", [combatant.id]);
@@ -4343,7 +4343,7 @@ export async function bringBack(combat, tokenId) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const tok = sceneOf(combat)?.tokens.get(tokenId); if (!tok?.getFlag(ID, "escaped")) throw new Error("That monster hasn't escaped.");
   if (combat.combatants.some(c => tidOf(c) === tok.id)) throw new Error("It is already in the fight.");
-  for (const t of [...partsOf(tok), tok]) await t.update({ hidden: false, [`flags.${ID}.escaped`]: gone() });
+  await tok.parent.updateEmbeddedDocuments("Token", [tok, ...partsOf(tok)].map(t => ({ _id: t.id, hidden: false, [`flags.${ID}.escaped`]: gone() })));
   const c = await joinFight(combat, tok);
   if (c) await combat.rollInitiative([c.id], { skipDialog: true });   /* PF2e's roll dialog would wait for ever on a page nobody watches (seen live 2026-11-08) */
   const rec = escapeRecord(combat, tok.id); if (rec) await saveTurns(combat, { [`escaped.${rec[0]}.returned`]: { round: combat.round, at: Date.now() } });
@@ -5440,10 +5440,10 @@ export function trackLine(combat) {
 }
 /** `routeGates` for every token of a mover: a troop leaves a square in a creature's reach as soon as any of its tokens does, so its gate is the earliest
     any of them gives (0.67.1). One token: `routeGates` as it is. */
-function troopGates(tok, path, mover, list) {
-  const parts = partOffsets(tok, tok.parent).parts ?? []; if (!parts.length) return routeGates(path, mover, list);
+function troopGates(tok, path, mover, list, gates = routeGates) {
+  const parts = partOffsets(tok, tok.parent).parts ?? []; if (!parts.length) return gates(path, mover, list);
   const first = new Map();
-  for (const [a, b] of [[0, 0], ...parts]) for (const g of routeGates(path.map(([x, y, ...z]) => [x + a, y + b, ...z]), mover, list)) for (const id of g.ids) first.set(id, Math.min(first.get(id) ?? Infinity, g.k));
+  for (const [a, b] of [[0, 0], ...parts]) for (const g of gates(path.map(([x, y, ...z]) => [x + a, y + b, ...z]), mover, list)) for (const id of g.ids) first.set(id, Math.min(first.get(id) ?? Infinity, g.k));
   const by = new Map(); for (const [id, k] of first) by.set(k, [...(by.get(k) ?? []), id]);
   return [...by].sort((a, b) => a[0] - b[0]).map(([k, ids]) => ({ k, ids }));
 }
@@ -5461,7 +5461,7 @@ function moveGates(combat, tok, step, route) {
   /* the zone rows (0.39.0, Moment G): Zephyr Slip as it enters a space within 5 feet, Everdistant Defense before it moves through the aura. A
      creature asked at an earlier square who used its reaction there isn't asked again (`runStride` drops a ticked box at each gate). */
   const zoned = step.do === "burrow" ? [] : all.filter(x => !KNOWN[x.slug]?.reach && (KNOWN[x.slug]?.zone || KNOWN[x.slug]?.myAura));   /* a Burrow's first waypoint goes down in place, so its route squares and waypoints don't line up (0.39.0 review 5) */
-  for (const g of zoneGates(path, mover, zoned.map(x => ({ id: x.id, pos: x.pos, span: x.span, elev: x.elev, ft: KNOWN[x.slug].zone ?? x.auraFt, enter: !!KNOWN[x.slug].zone })))) for (const x of zoned) if (g.ids.includes(x.id)) put(g.k, x);
+  for (const g of troopGates(tok, path, mover, zoned.map(x => ({ id: x.id, pos: x.pos, span: x.span, elev: x.elev, ft: KNOWN[x.slug].zone ?? x.auraFt, enter: !!KNOWN[x.slug].zone })), zoneGates)) for (const x of zoned) if (g.ids.includes(x.id)) put(g.k, x);
   for (const [k, list] of [...at].sort((a, b) => a[0] - b[0])) out.push({ k, list });
   return out;
 }

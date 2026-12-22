@@ -78,6 +78,8 @@ const bare = journalPages(cleanBrief({ creatures: [{ name: "Wolf" }] }), {}); ch
   check("mv-26 a troop with room moves as it stood", JSON.stringify(put([5, 1], all)) === JSON.stringify({ b: [7, 1], c: [5, 3], d: [7, 3] }), JSON.stringify(put([5, 1], all)));
   const wall = put([5, 0], x => x < 7), sq = Object.values(wall).flatMap(([x, y]) => [`${x},${y}`]);
   check("mv-26 with a wall on one side it forms up elsewhere, whole and not on top of itself", Object.keys(wall).length === 3 && new Set([...sq, "5,0"]).size === 4 && Object.values(wall).every(([x]) => x < 7), JSON.stringify(wall));
+  { const spots = formUp({ lead: [1, 0], size: 2, parts: quad, by: [1, 0], fits: (x, y) => (x === 3 && y === 0) || (x === 1 && y === 2) }), took = [[1, 0], ...spots.values(), ...quad.filter(t => !spots.has(t.id)).map(t => t.at)];
+    check("mv-26 one that stays is never stood on", took.every((p, i) => took.every((q, j) => i === j || Math.abs(p[0] - q[0]) >= 2 || Math.abs(p[1] - q[1]) >= 2)), JSON.stringify(took)); }
   check("mv-26 nowhere to stand: it stays", Object.keys(put([5, 0], () => false)).length === 0);
   const far = { actions: 3, me: { square: [0, 0], size: 2, parts: [[2, 0], [4, 0]] }, strikes: [{ id: "jaws", name: "Jaws", reach: 5 }], targets: { E1: { name: "Hero", square: [6, 0], size: 1 } } }, plan = c => checkPlan({ steps: [{ do: "strike", item: "jaws", target: "E1" }] }, c);
   check("mv-27 a troop reaches from its nearest token", plan(far).ok, plan(far).reason);
