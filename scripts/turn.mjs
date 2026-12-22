@@ -1695,6 +1695,15 @@ export function turnShift(last, now, direction = 0) {
   if (direction === -1 || (last && Number.isFinite(last.round) && Number.isFinite(now.round) && now.round < last.round)) return "back";
   return "forward";
 }
+/** The creatures whose turn began after `was` and before `now` (both { cid, round }), in no special order: the turns a page that was away missed, without
+    the one that is up now (0.67.2). order: the tracker's combatant ids. A creature gone from the order counts from the round's start. */
+export function turnsBegun(order = [], was = {}, now = {}) {
+  const a = order.indexOf(was.cid), b = order.indexOf(now.cid), rounds = (now.round ?? 0) - (was.round ?? 0);
+  if (rounds < 0 || b < 0 || (rounds === 0 && b <= a)) return [];
+  if (rounds === 0) return order.slice(a + 1, b);
+  if (rounds > 1) return order.filter((_, k) => k !== b);
+  return order.filter((_, k) => k !== b && (k > a || k < b));
+}
 /** How many ms the runner still waits before it reads the monster. since: when the turn change arrived; lastChange: the last change to a creature
     (null: none seen); now: the same clock; begun: PF2e's turn start has reached this page (the combatant's `roundOfLastTurn` flag is this round's,
     which PF2e writes at every turn start): until it has, quiet means nothing, because a far-off GM page's work may not have started arriving
