@@ -169,8 +169,11 @@ for (const [name, [file, cx, cy]] of Object.entries(spots)) {
   { const rock = rockSquares(rd, 40, 40), n = rock.reduce((x, v) => x + v, 0), crag = rd.grids.terrain.filter(t => t === 8).length;   /* Burrow (0.16.0): rock on real maps */
     rocksSeen[name] = n; check(`${name}: rock covers the crag at least`, n >= crag && n <= 1600, `${n} rock, ${crag} crag`); }
   /* a lookout (0.33.2, the live test: a hidden archer set 34 squares from the camp it watched): near the camp and out toward the way in */
+  /* its own rule (place.mjs): out of the party's view up to twice its reach away when nothing nearer is out of view; the Survey Sheet's 0.19.0 woods, with
+     many thin trees and few thick ones, are the first map here where that happens (0.67.2) */
+  const hiddenNear = Array.from({ length: 1600 }, (_, k) => k).some(k => !model.exposure[k] && model.fits(k % 40, Math.floor(k / 40)) && Math.hypot(k % 40 - 20, Math.floor(k / 40) - 20) <= 12);
   for (const seed of [3, 7]) { const lk = layout(model, [{ key: "g-0", group: 0, n: 1, role: "guard", state: "alert", anchor: "camp", label: "G" }, { key: "b-0", group: 1, n: 1, role: "brute", state: "alert", label: "B" }, { key: "l-0", group: 2, n: 1, role: "ranged", state: "hidden", label: "L" }], { seed, mood: "ambush", extraAnchors: [{ kind: "camp", at: [20, 20] }] }), L = lk.placed.find(p => p.key === "l-0");
-    check(`${name}: a lookout keeps near the camp (seed ${seed})`, L && Math.hypot(L.i - 20, L.j - 20) <= 12, L && `${L.i},${L.j}`); }
+    check(`${name}: a lookout keeps near the camp (seed ${seed})`, L && Math.hypot(L.i - 20, L.j - 20) <= (hiddenNear || model.exposure[model.idx(L.i, L.j)] ? 12 : 20), L && `${L.i},${L.j}`); }
   /* the party already near the camp, so little near it is out of their view (0.33.2, test build 3) */
   { const near = buildModel({ cols: 40, rows: 40, walls, costs: rd.grids.cost, occupied: new Array(1600).fill(false), entrySquares: [[20, 27], [21, 27]], entrySource: "read", read: rd });
     const lk = layout(near, [{ key: "g-0", group: 0, n: 1, role: "guard", state: "alert", anchor: "camp", label: "G" }, { key: "l-0", group: 1, n: 1, role: "ranged", state: "hidden", label: "L" }], { seed: 5, mood: "lair", extraAnchors: [{ kind: "camp", at: [20, 20] }] }), L = lk.placed.find(p => p.key === "l-0");
