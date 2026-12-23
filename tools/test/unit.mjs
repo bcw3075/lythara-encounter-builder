@@ -3416,6 +3416,9 @@ await group("0.61.0", async () => {
   const V = { width: 1000, height: 760 }, W = { left: 100, top: 60, width: 400, height: 300 };
   check("0.68.0: a window opens where it was, and steps aside for one on the same spot", openSpot(W, [], V).left === 100 && openSpot(W, [{ left: 105, top: 60 }], V).left === 136 && openSpot(W, [{ left: 105, top: 60 }], V).top === 96 && openSpot(W, [{ left: 100, top: 60 }, { left: 136, top: 96 }], V).left === 172 && openSpot(W, [{ left: 600, top: 60 }], V).left === 100);
   check("0.68.0: a question's two buttons are named for what they do", JSON.stringify(verbs("Clear it")) === '{"yes":{"label":"Clear it"},"no":{"label":"Cancel"}}' && verbs("Leave", "Stay").no.label === "Stay");
+  { const src = f => fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), "utf8");
+    check("0.68.0: every window a player's page opens by itself leaves the keyboard alone", !/\.render\(\{ force: true \}\)/.test(src("ui/react.mjs")));
+    const hints = [...src("main.mjs").matchAll(/(?:name|hint): "([^"]*)"/g)].map(m => m[1]); check("0.68.0: no setting names a button or tool that is gone", hints.length > 10 && !hints.some(h => /\b(?:Do it|Next step|Continue|Encounters)\b/.test(h)), hints.find(h => /\b(?:Do it|Next step|Continue|Encounters)\b/.test(h))); }
   { const old = globalThis.document, chat = { isConnected: true, focus() { doc.activeElement = chat; } }, first = { on: true, removeAttribute() { first.on = false; }, blur() { doc.activeElement = doc.body; } }, doc = { body: {}, activeElement: chat };
     const dlg = { element: { querySelectorAll: () => first.on ? [first] : [], contains: x => x === first }, async render() { doc.activeElement = first; } };
     globalThis.document = doc; await renderUnready(dlg); const kept = doc.activeElement === chat && !first.on; doc.activeElement = doc.body; first.on = true; await renderUnready(dlg);

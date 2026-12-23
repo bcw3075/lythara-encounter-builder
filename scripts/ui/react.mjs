@@ -62,7 +62,7 @@ async function waitDone(row, k, send) {
     buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", class: "bright", default: true }], submit: async () => { finished = true; open.delete(k); if (!await send(row.id, "done")) back(); } });
   /* closing this window counts as Done; the runner closing it sends nothing */
   done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done").then(ok => { if (!ok) back(); }); } });
-  open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await done.render({ force: true }); dress(done, {}, "Close: counts as Done");
+  open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await renderUnready(done); dress(done, {}, "Close: counts as Done");
 }
 async function show(data, group, rows) {
   const k = `${data.request}.${data.key}.${group}`; if (open.has(k)) return;
@@ -83,15 +83,16 @@ async function show(data, group, rows) {
   const q = many ? x.group ? `React with ${x.reaction}? Choose one.` : "You can react once. Pick one, or pass." : x.lines?.length ? x.lines[0] : parts[0].what || `${x.reaction}?`;
   const body = many ? shared ? `<p>${esc(shared)}</p>` : "" : x.lines?.length ? `${x.lines.slice(1).map(l => `<p>${esc(l)}</p>`).join("")}${x.labels && data.until ? `<p class="hint">No answer: ${esc(x.labels.pass)}.</p>` : ""}` : parts[0].effect ? `<p>${esc(parts[0].effect)}</p>` : "";
   const two = (name, lines) => `<span class="leb-l"><b>${esc(name)}</b>${lines.filter(Boolean).map(l => `<small>${esc(l)}</small>`).join("")}</span>`, own = r => makesItself(r.slug, r) ? yourself(r) : "";
-  const buttons = many ? [...rows.map((r, n) => ({ action: `react:${n}`, label: r.reaction, icon: "fa-solid fa-bolt", class: "leb-use" })), { action: "pass", label: "Pass" }]   /* no ready answer: an Enter meant for the chat must neither spend the reaction nor pass it */
+  const buttons = many ? [...rows.map((r, n) => ({ action: `react:${n}`, label: r.reaction, icon: "fa-solid fa-bolt", class: "leb-use" })), { action: "pass", label: "Pass" }]   
     : x.labels ? [{ action: "react", label: x.labels.react }, { action: "pass", label: x.labels.pass, default: true }]
     : [{ action: "react", label: x.reaction, icon: "fa-solid fa-bolt", class: "bright", default: true }, { action: "pass", label: "Pass" }];
+  /* none of them is the ready answer to an Enter: these windows open by themselves, over whatever the player is typing (`renderUnready`) */
   const more = many ? Object.fromEntries(rows.map((r, n) => [`react:${n}`, two(x.group ? `${r.reaction}: ${r.label ?? r.name}` : r.reaction, [shared ? "" : parts[n].what, [parts[n].effect, own(r) ? `${own(r)[0].toUpperCase()}${own(r).slice(1)}.` : ""].filter(Boolean).join(" ")])]))
     : !x.labels && own(x) ? { react: two(x.reaction, [own(x)]) } : {};
   const ask = new D({ window: { title: `Your reaction: ${x.name ?? x.reaction}`, icon: "fa-solid fa-bolt" }, classes: ["leb-ui", "leb-rx", ...(many ? ["leb-many"] : [])], position: { width: x.lines?.length || many ? 460 : 440 },
     content: `${data.until ? BAR : ""}<div class="leb-ask"><p class="leb-q">${esc(q)}</p>${count}</div>${body}`,
     buttons,
-    submit: async result => { answered = true;
+    submit: async result => { if (answered) return; answered = true;   /* one press: this window stays up until the next one is drawn */
       if (result === "pass") { let all = true; for (const id of ids) if (all) all = await send(id, "pass"); if (!all) again(); return; }
       const row = many ? rows[Number(String(result).split(":")[1])] ?? x : x;
       if (!makesItself(row.slug, row)) { if (!await send(row.id, "done")) again(); return; }
@@ -103,7 +104,7 @@ async function show(data, group, rows) {
      (0.37.1, seen live 2026-11-17: two windows opened on the same spot and the lower one couldn't be seen or clicked). Its place is counted before
      its render: the windows of one question start together, so counting rendered ones afterwards would move them all alike (review 1). */
   const under = [...open.values()].filter(w => w.dlg !== ask).length;
-  open.set(k, { dlg: ask, rows: ids, quiet }); await (many ? renderUnready(ask) : ask.render({ force: true })); dress(ask, more, `Close: ${x.labels ? x.labels.pass : "Pass"}`);
+  open.set(k, { dlg: ask, rows: ids, quiet }); await renderUnready(ask); dress(ask, more, `Close: ${x.labels ? x.labels.pass : "Pass"}`);
   if (under) { const p = ask.position ?? {}; ask.setPosition({ top: (Number(p.top) || 0) + 40 * under, left: (Number(p.left) || 0) + 40 * under }); }
   if (data.until) runClock(ask, data.until, total, () => { if (!answered) { answered = true; open.delete(k); ask.close(); } });
 }
@@ -133,6 +134,6 @@ const KNOWN_SPELL = row => !!row.spell;
 async function told(data) {
   style();
   const D = foundry.applications.api.DialogV2;
-  await new D({ window: { title: data.title ?? "Reaction", icon: "fa-solid fa-bolt" }, classes: ["leb-ui", "leb-rx"], position: { width: 420 }, content: (data.lines ?? []).map(l => `<p>${esc(l)}</p>`).join(""),
-    buttons: [{ action: "ok", label: "OK", icon: "fa-solid fa-check", class: "bright", default: true }] }).render({ force: true });
+  await renderUnready(new D({ window: { title: data.title ?? "Reaction", icon: "fa-solid fa-bolt" }, classes: ["leb-ui", "leb-rx"], position: { width: 420 }, content: (data.lines ?? []).map(l => `<p>${esc(l)}</p>`).join(""),
+    buttons: [{ action: "ok", label: "OK", icon: "fa-solid fa-check", class: "bright", default: true }] }));
 }

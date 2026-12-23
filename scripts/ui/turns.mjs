@@ -7,7 +7,7 @@ import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
 const escW = s => esc(s).replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 import { countingDown, makesItself, offerWords, readyWords, readiedWords } from "../react.mjs";
-import { apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
+import { openWindows, isPrompt, monsterDown, apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { seesWords } from "../perceive.mjs";
 import { ID, tidOf } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
@@ -230,7 +230,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
         return `<div class="leb-er${e.remove ? " leb-out" : ""}" data-k="${k}"><div class="leb-et">${planTag(pos + k)}${esc(named(describeStep(r.steps[pos + k] ?? raw, formsFor(c, r.tokenId))))}</div><div class="leb-ef"><label><input type="checkbox" data-f="remove" ${e.remove ? "checked" : ""}> Leave out</label>${e.remove ? "" : fields}</div></div>`; }).join("")}
         <h3 class="leb-sec">Or tell Angel what you want</h3><p><textarea data-f="note" maxlength="${NOTE_MAX}" aria-label="A note to Angel" placeholder="For the rest of this turn; names are fine">${esc(this._draft.note ?? "")}</textarea></p>
         ${this._draft.preview ? (() => { const p = this._draft.preview, bad = [...p.unknown.map(n => pro(`${n} isn't someone ${tok?.name ?? "this monster"} perceives: take the name out, or the note would tell {them} they're there.`, formsFor(c, tok?.id))), ...p.ambiguous.map(n => `${n} could mean more than one creature: use that creature's label (shown in the target lists).`)];
-          return bad.length ? bad.map(w => `<p class="leb-warn">${esc(w)}</p>`).join("") : `<p class="leb-prev">Angel will get: “${esc(p.text)}”</p><div class="leb-btns"><button type="button" data-do="confirmnote"><i class="fa-solid fa-paper-plane"></i> Send this</button></div>`; })() : ""}
+          return `<div class="leb-shown">${bad.length ? bad.map(w => `<p class="leb-warn">${esc(w)}</p>`).join("") : `<p class="leb-prev">Angel will get: “${esc(p.text)}”</p><div class="leb-btns"><button type="button" data-do="confirmnote"><i class="fa-solid fa-paper-plane"></i> Send this</button></div>`}</div>`; })() : ""}
         </div>` : "";
       if (editing) editBar = `<div class="leb-foot leb-editbar" data-request="${r.id}"><button type="button" class="bright" data-do="useedit" title="Change the steps as set above"><i class="fa-solid fa-check"></i> Use my changes</button><button type="button" data-do="sendnote" ${String(this._draft.note ?? "").trim() ? `title="Angel plans again with your note"` : `disabled title="Write a note to Angel first, at the end of this list"`}><i class="fa-solid fa-paper-plane"></i> Send note to Angel</button><span class="leb-gap"></span><button type="button" data-do="cancel"><i class="fa-solid fa-xmark"></i> Cancel</button></div>`;
       /* a save the player rolls from their row on the spell's card; the GM can roll it for them */
@@ -249,7 +249,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       /* who planned it, and with which model; a pick the bridge didn't use (an older bridge sends Fable to Sonnet) says so */
       const pb = r.by?.by, pm = pb === "api" ? (r.by.model ?? null) : null, pick = tok && modelOf(tok, c).by === "gm" ? tok.getFlag(ID, "modelPick") : null, wrongModel = !!pick && !!pm && pm !== pick && !String(pm).includes(`-${pick}-`);
       state = `${pb === "api" || pb === "chat" ? `Angel's plan${pm ? ` (${modelName(pm)}${pick && !wrongModel ? ", your pick" : ""})` : pb === "chat" ? " (chat)" : ""}, ` : pb === "gm" ? "Your plan, " : r.plan ? "A plan, " : ""}${words}`; state = `${state[0].toUpperCase()}${state.slice(1)} · round ${r.round ?? c.round}`;
-      main = `<div class="leb-main" data-request="${r.id}"><button type="button" class="bright" data-do="doit" ${b.can ? `title="${key ? `Key: ${esc(key)}` : ""}"` : `disabled title="${esc(b.why)}"`}><i class="fa-solid ${b.busy ? "fa-spinner fa-spin" : b.done ? "fa-check" : "fa-play"}"></i> ${esc(b.label)}${key ? `<kbd class="leb-key">${esc(key)}</kbd>` : ""}</button>`
+      main = `<div class="leb-main" data-request="${r.id}" data-pos="${pos}"><button type="button" class="bright" data-do="doit" ${b.can ? `title="${key ? `Key: ${esc(key)}` : ""}"` : `disabled title="${esc(b.why)}"`}><i class="fa-solid ${b.busy ? "fa-spinner fa-spin" : b.done ? "fa-check" : "fa-play"}"></i> ${esc(b.label)}${key ? `<kbd class="leb-key">${esc(key)}</kbd>` : ""}</button>`
         + `<button type="button" data-do="change" class="${editing ? "leb-sel" : ""}" ${canChange && !editing ? `title="Change the plan, or tell Angel what you want"` : `disabled title="${esc(editing ? "The change is open below" : fin ? "The plan is done" : why ?? "")}"`}><i class="fa-solid fa-pen"></i> Change</button>`
         + `<button type="button" data-do="manual" ${fin ? `disabled title="The plan is done: the rest of the turn is yours"` : `title="Drop the plan: you play this turn and end it"`}><i class="fa-solid fa-user"></i> Play it myself</button></div>`;
       holdBtn = r.state === "running" ? `<span data-request="${r.id}"><button type="button" data-do="hold" title="Stop after the step that is running"><i class="fa-solid fa-hand"></i> Hold</button></span>` : "";
@@ -274,10 +274,12 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       const turn = t => pro(t, formsFor(c, r.tokenId)); ask = turn(ask); plan = turn(plan); rows = turn(rows); main = turn(main); }   /* all of this is about this creature: its markers become its own pronoun (0.30.1) */
     else { const mineToo = c.started ? monsterReactionsLeft(c) : []; if (mineToo.length) rows += row("fa-bolt", "Monster reactions", `<div title="The module doesn't carry these out: you do, when their moment comes">${listed(mineToo)}</div>`);
       /* whose turn it is when there is no plan: only a turn that is really the GM's says so */
-      const up = c.combatant?.token, who = up && playerChar(c.combatant.actor) && ownerOnline(c.combatant.actor), id = up?.id, cmd = id && cmds.get(id)?.isTurn ? cmds.get(id) : null;
-      const [words, why] = !c.started ? ["", "The fight hasn't started."] : !up ? ["Nobody's turn", "Nobody's turn is up."] : who ? ["A player's turn", "It's a player's turn."]
+      const up = c.combatant?.token, who = c.combatant && playerChar(c.combatant.actor) && ownerOnline(c.combatant.actor), id = up?.id, cmd = id && cmds.get(id)?.isTurn ? cmds.get(id) : null;
+      /* Angel's to start: ticked, one she can run, not taken with Play it myself, and not a character of the party who is down (its recovery check is the GM's) */
+      const angels = up && up.getFlag(ID, "run") && route !== "off" && runnable(up) && !(cmd && (cmd.degree === 1 || (cmd.degree < 1 && !cmd.angel))) && !tookTurn(c.getFlag(ID, "turns")?.requests, c.round, c.combatant.id) && !((partyMember(up.actor) || playerChar(up.actor)) && isDown(up.actor));
+      const [words, why] = !c.started ? ["", "The fight hasn't started."] : !c.combatant ? ["Nobody's turn", "Nobody's turn is up."] : who ? ["A player's turn", "It's a player's turn."]
         : standing.has(id) ? ["Yielded", "This turn passes by itself."] : cmd?.degree === 1 && !cmd.own ? ["Passes by itself", "This turn passes by itself."]
-        : up.getFlag(ID, "run") && route !== "off" && !(cmd && !cmd.angel) && !speakPreview(c, id) ? ["Waiting for Angel", "Angel hasn't started this turn yet."] : ["Yours to play", "You play this turn: End turn is at the foot."];
+        : angels && monsterDown(up.actor) ? ["Passes by itself", "This turn passes by itself."] : angels ? ["Waiting for Angel", "Angel hasn't started this turn yet."] : ["Yours to play", "You play this turn: End turn is at the foot."];
       const b = mainButton(null, { idle: why }); state = words && `${words} · round ${c.round}`; if (!c.started) name = "Not started yet";
       main = `<div class="leb-main"><button type="button" class="bright" disabled title="${esc(b.why)}"><i class="fa-solid fa-play"></i> ${esc(b.label)}</button><button type="button" disabled title="${esc(b.why)}"><i class="fa-solid fa-pen"></i> Change</button><button type="button" disabled title="${esc(b.why)}"><i class="fa-solid fa-user"></i> Play it myself</button></div>`;
       const left = lastNote(c), whose = left && c.combatants.get(left.combatantId)?.name; if (left) ask = `<div class="leb-ask"><div class="leb-box leb-box-note">${whose ? `<b>${esc(whose)}'s turn:</b> ` : ""}${esc(noteWords(said(left.note), null))}</div></div>`; }
@@ -451,7 +453,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     const d = this._order; if (!d || !canvas.ready) return; this._endPick?.();
     const stage = canvas.stage; this.minimize(); ui.notifications.info("Click the square to hold (right-click or Escape to cancel).");
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
-    const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
+    const stop = () => { end(); if (this.rendered) this.maximize().then(() => this.render()); };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const pt = ev.getLocalPosition(stage), dim = canvas.scene.dimensions, sq = [Math.floor((pt.x - dim.sceneX) / dim.size), Math.floor((pt.y - dim.sceneY) / dim.size)];
       if (sq[0] < 0 || sq[1] < 0 || sq[0] >= gridSquares(dim)[0] || sq[1] >= gridSquares(dim)[1]) return ui.notifications.warn("Click a square inside the map.");
       d.at = sq; stop(); };
@@ -501,7 +503,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     const d = this._draft; if (!d || !canvas.ready) return; this._endPick?.();
     const stage = canvas.stage; this.minimize(); ui.notifications.info("Click a square on the map (right-click or Escape to cancel).");
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
-    const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
+    const stop = () => { end(); if (this.rendered) this.maximize().then(() => this.render()); };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const p = ev.getLocalPosition(stage), dim = canvas.scene.dimensions;
       const sq = [Math.floor((p.x - dim.sceneX) / dim.size), Math.floor((p.y - dim.sceneY) / dim.size)];
       /* 0.57.0 (EB-29): a click off the map's squares (the padding round it) gives no square */
@@ -518,16 +520,19 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
   _onFirstRender(context, options) { watchPress(this, () => { if (this._deferred && this.rendered && !this._typing()) { this._deferred = false; this.render(); } }); return super._onFirstRender?.(context, options); }
   render(...args) { if (this.rendered && this._typing()) { this._deferred = true; return this; } return super.render(...args); }
   async _onClose(options) { const party = this._party, who = this._who; this._party = this._who = null; party?.close(); who?.close(); clearInterval(this._clock); this._pressing = false; this._endPick?.(); this._draft = null; this._deferred = false; this._nbDraft = {}; this._nbPrev = {}; this._order = null; this._speak = null; return super._onClose?.(options); }   /* the window object is reused when reopened: a draft must not come back with it */
+  /** What Angel will get, or what is wrong with the note, is drawn under its box, below what the window shows: bring it and its button into view. */
+  async _showNote() { this._deferred = false; await super.render();   /* now, not once the press is over: this runs inside it, and a held redraw would come after the scroll */
+    this.element?.querySelector(".leb-edit .leb-shown")?.scrollIntoView({ block: "nearest" }); }
   /** The Change panel's buttons. Sending never waits for Angel: the card follows the request as usual. */
   async _change(a, c, id, r, el) {
     if (a === "change") { this._draft = { id, fight: c.id, fp: planPrint(r), edits: [], note: "" }; return this.render(); }
     if (a === "cancel") { this._draft = null; return this.render(); }
     if (a === "cancelchange") return cancelChange(c, id).catch(e => ui.notifications.error(e.message));
     const d = this._draft; if (!d || d.id !== id || this._sending) return;
-    if (a === "sendnote") { if (!String(d.note ?? "").trim()) return ui.notifications.warn("Write what you want Angel to do first."); d.preview = previewNote(c, id, d.note); return this.render(); }
+    if (a === "sendnote") { if (!String(d.note ?? "").trim()) return ui.notifications.warn("Write what you want Angel to do first."); d.preview = previewNote(c, id, d.note); return this._showNote(); }
     this._sending = true; el.disabled = true;   /* one send: a redraw before the save lands brings the button back */
     try {
-      if (a === "confirmnote") { if (!d.preview) { d.preview = previewNote(c, id, d.note); return super.render(); }   /* the note was changed after its preview (0.33.1, review): she sees it again before it goes */
+      if (a === "confirmnote") { if (!d.preview) { d.preview = previewNote(c, id, d.note); return this._showNote(); }   /* the note was changed after its preview (0.33.1, review): she sees it again before it goes */
         await askAngel(c, id, d.note, d.fp); notePress(c, id, "Send note to Angel"); }
       else { const raw = (r?.plan?.steps ?? []).slice(r?.pos ?? 0), steps = applyEdits(raw, d.edits);
         const half = raw.findIndex((s, k) => Object.values(d.edits[k] ?? {}).includes(null)); if (half >= 0) { const l = stepLabels(r?.plan?.steps ?? r?.steps ?? [], r?.spent, { reaction: !!r?.reaction })[(r?.pos ?? 0) + half]; return ui.notifications.warn(`${l || `Step ${(r?.pos ?? 0) + half + 1}`}: a square needs both numbers.`); }
@@ -563,8 +568,11 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       (a === "accept" ? acceptYield(c, tid) : a === "back" ? backInFight(c, tid) : refuseYield(c, tid, { own: a === "own" })).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); }));
   }
   /** The key for the main button (0.68.0): true when the press did something, so Foundry looks no further. */
-  pressMain() { const asks = [...foundry.applications.instances.values()].some(a => a instanceof foundry.applications.api.DialogV2 && a.rendered);   /* a question on the screen is answered first */
-    const b = this.rendered && !this.minimized && !asks ? this.element.querySelector('.leb-main [data-do="doit"]') : null; if (!b || b.disabled) return false; b.click(); return true; }
+  pressMain() { const asks = openWindows().some(a => isPrompt(a) && a.rendered);   /* a question on the screen, ours or PF2e's, is answered first */
+    const b = this.rendered && !this.minimized && !asks ? this.element.querySelector('.leb-main [data-do="doit"]') : null; if (!b || b.disabled) return false;
+    /* a redraw before the first press is saved draws the button lit again: the same step is asked for once */
+    const { request, pos } = b.closest(".leb-main").dataset, step = `${request} ${pos}`; if (this._sent?.step === step && Date.now() - this._sent.at < 1500) return true;
+    this._sent = { step, at: Date.now() }; b.click(); return true; }
   _onRender() {
     const root = this.element, c = this.combat;
     /* the light goes grey on its own two minutes after the last ask, with nothing else changing */

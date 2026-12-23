@@ -195,7 +195,7 @@ export function stallOf(req, { now, auto = false, machineMs = STALL_MS.machine }
 export const stallLive = (ev, req) => !!req?.stall && req.stall.since === ev.since && req.since === ev.since && !["done", "manual", "held"].includes(req.state);
 /** What it's waiting on, in words for the card and the thinker. */
 export function stallWords(stall) {
-  const what = { gm: "waiting for you to play the turn", requested: "waiting for Angel's plan", submitted: "checking the plan", running: "an action has been running", saves: "waiting for a save", reacting: "waiting for a reaction", choosing: "waiting for the monster's answer to Glimpse of Redemption (Repent or Refuse on your card)", stopped: "stopped, waiting for you", ready: "waiting for you (a card to apply, then Next step)", fled: "at the map's edge, waiting for you (Extend map or Let it get away)", extending: "the map has been extending" }[stall?.state] ?? "not moving";
+  const what = { gm: "waiting for you to play the turn", requested: "waiting for Angel's plan", submitted: "checking the plan", running: "an action has been running", saves: "waiting for a save", reacting: "waiting for a reaction", choosing: "waiting for the monster's answer to Glimpse of Redemption (Repent or Refuse on your card)", stopped: "stopped, waiting for you", ready: "waiting for you (a card to apply, then the main button)", fled: "at the map's edge, waiting for you (Extend map or Let it get away)", extending: "the map has been extending" }[stall?.state] ?? "not moving";
   const m = Math.floor((stall?.waited ?? 0) / 60000), sec = Math.round((stall?.waited ?? 0) / 1000);
   return `Stalled: ${what}, for ${m >= 1 ? `${m} minute${m === 1 ? "" : "s"}` : `${sec} seconds`}.`;
 }

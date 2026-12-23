@@ -83,10 +83,12 @@ export const Placed = Base => class extends Base {
 };
 /** The two buttons of a yes-or-no question, named for what they do (DialogV2.confirm's `yes` and `no`). */
 export const verbs = (yes, no = "Cancel") => ({ yes: { label: yes }, no: { label: no } });
-/** Draw a question with no ready answer and leave the keyboard where it was: with no default button Foundry's DialogV2 readies the first one and puts
-    the focus on it, so an Enter meant for the chat pressed it (seen live 2026-12-22). */
-export async function renderUnready(dlg) {
-  const was = document.activeElement; await dlg.render({ force: true });
-  dlg.element?.querySelectorAll("[autofocus]").forEach(b => b.removeAttribute("autofocus"));
-  if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true }); else if (dlg.element?.contains(document.activeElement)) document.activeElement.blur();
+/** The keyboard as it is now, to hand back once a window that opened by itself is drawn: Foundry's DialogV2 puts the focus on its default button (the
+    first one when none is named), so an Enter meant for the chat pressed it (seen live 2026-12-22). Call the answer with the window's element. */
+export function keepKeyboard() {
+  const now = document.activeElement, was = now?.closest?.(".application.dialog") ? document.body : now;   /* a window about to close can't have it back */
+  return el => { el?.querySelectorAll("[autofocus]").forEach(b => b.removeAttribute("autofocus")); if (!el?.contains(document.activeElement)) return;
+    if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true }); else document.activeElement.blur(); };
 }
+/** Draw a window nobody on this page asked for, and leave the keyboard where it was. */
+export async function renderUnready(dlg) { const back = keepKeyboard(); await dlg.render({ force: true }); back(dlg.element); }

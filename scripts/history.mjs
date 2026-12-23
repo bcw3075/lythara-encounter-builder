@@ -3,7 +3,7 @@
    Combat flag every time, so nothing extra is kept while the fight runs; numbers on chat cards are read through `look`, and the record keeps what a
    card can't say (HP before and after). GM only: never sent to the thinker. Pure: no Foundry globals. */
 import { IT, pro } from "./pronoun.mjs";
-import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, plainSquares } from "./turn.mjs";
+import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { apiTotal, apiTotalWords, byWords } from "./route.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
@@ -107,7 +107,7 @@ function partOf(id, r, look, n) {
   else if (r.extended) lines.push({ kind: "note", text: pro(`You extended the map to the ${r.extended}; the monster kept {their} turn.`, f) });
   else if (r.state === "fled") lines.push({ kind: "note", text: "At the map's edge, waiting for you." });
   if (r.handedOff) lines.push({ kind: "note", text: `The API couldn't plan this turn (${n.named(r.handedOff.reason ?? "")}): handed on to the chat, or to you.` });   /* 0.31.0 */
-  if (r.note && !r.escaped) lines.push({ kind: "note", text: n.named(r.note) });
+  if (r.note && !r.escaped) lines.push({ kind: "note", text: noteWords(n.named(r.note), null) });
   if (r.why && !r.parent && !r.replanned) lines.push({ kind: "end", text: `The turn ended: ${n.named(describeChanges(r.why, n.nameOf, undefined, f))}` });
   const end = r.state === "manual" ? "You played the rest yourself." : r.gaveUp ? `Angel gave up: ${n.named(r.verdict ?? "")}` : r.replanned ? "Asked again (below)." : /^Couldn't do/.test(r.verdict ?? "") ? `${n.named(r.verdict)} You played the turn.` : null;
   if (end) lines.push({ kind: "end", text: end });

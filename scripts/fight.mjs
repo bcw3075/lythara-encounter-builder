@@ -2171,8 +2171,8 @@ const waitForAny = (box, types) => waitCard(box, types, STEP_MS);
 const clickWith = key => new MouseEvent("click", { shiftKey: !!game.user.settings?.[key] });   /* PF2e flips the dialog on Shift */
 /* Nobody can click a window on the runner's page, and a roll waits for its dialog for ever. So a stage gets a time limit, and a dialog ends it at once:
    closing it lets the roll give up, and the record says the stage may not have finished, so it goes to Rhea and nothing is repeated. */
-const openWindows = () => [...foundry.applications.instances.values(), ...Object.values(ui.windows)];
-const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /dialog|prompt/i.test(a.constructor?.name ?? "");
+export const openWindows = () => [...foundry.applications.instances.values(), ...Object.values(ui.windows)];
+export const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /dialog|prompt/i.test(a.constructor?.name ?? "");
 /* 0.58.0 (EB-54): a stage can be given a longer limit (a move waits for its token, then its animation); the work is handed `over()`, true once the
    stage has given up, so a loop inside it stops instead of running on unseen; and only prompts that opened during the stage are closed on an
    error, never another kind of window (a sheet) */
@@ -3369,7 +3369,7 @@ function passesStill(combat, tok, why) { return why === "command" ? commandPasse
 /** A monster that is down and not merely asleep (0.49.0): dying, or at 0 HP. Not "unconscious at 0 HP": a recovery check that ends dying takes PF2e's
     unconscious off with it for a moment before the Conditions Manager puts it back, and a turn read in that gap was asked for a plan (live test). A dead
     one isn't asked either (it has no turn to take). */
-function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (!!actor.hasCondition?.("dying") || (actor.hitPoints?.value ?? 1) <= 0); }
+export function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (!!actor.hasCondition?.("dying") || (actor.hitPoints?.value ?? 1) <= 0); }
 const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` : "no Perception check";
 /** A fight has made noise once an attack, damage or a spell has been rolled since it was made. */
 function fightNoisy(combat) {

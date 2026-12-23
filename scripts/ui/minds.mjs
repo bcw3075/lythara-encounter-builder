@@ -245,7 +245,7 @@ export class MindsApp extends Placed(Held(ApplicationV2)) {
     if (!canvas.ready || canvas.scene?.id !== this.scene.id) return ui.notifications.warn("Open this map first: the square is picked on it."); this._endPick?.();
     const stage = canvas.stage; this.minimize(); ui.notifications.info("Click the rally spot on the map (right-click or Escape to cancel).");
     const end = () => { stage.off("pointerdown", on); document.removeEventListener("keydown", key, true); Hooks.off("canvasTearDown", torn); this._endPick = null; };
-    const stop = () => { end(); if (this.rendered) { this.maximize(); this.render(); } };
+    const stop = () => { end(); if (this.rendered) this.maximize().then(() => this.render()); };
     const on = ev => { if (ev.button === 2) return stop(); if (ev.button !== 0) return; const p = ev.getLocalPosition(stage), dim = canvas.scene.dimensions;
       const x = Math.floor((p.x - dim.sceneX) / dim.size), y = Math.floor((p.y - dim.sceneY) / dim.size), [w, h] = gridSquares(dim);
       if (!(x >= 0 && y >= 0 && x < w && y < h)) { ui.notifications.warn("That's off the map: click a square on it."); return; }   /* as Pick on Monster Turns (0.67.2) */

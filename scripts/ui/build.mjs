@@ -5,7 +5,7 @@ import { rowRemoved } from "../bands.mjs";
 import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
 import { Held, keepField, letGo } from "./hold.mjs";
-import { Placed, addStyle, verbs } from "./frame.mjs";
+import { Placed, addStyle, keepKeyboard, verbs } from "./frame.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
@@ -237,7 +237,8 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
   /* a fresh id for each dialog (live test build 2: a dialog opened again at once under the id of the one just closing never showed, and the
      Preview hung), and this Preview's own, so Angel's answer closes only its dialog (review 7) */
   let dialogId = null, shown = 0;
-  const wake = () => { interrupted = true; if (dialogId) foundry.applications.instances.get(dialogId)?.close(); };
+  let byItself = false;   /* the next window opens with no press of hers */
+  const wake = () => { interrupted = byItself = true; if (dialogId) foundry.applications.instances.get(dialogId)?.close(); };
   const hook = Hooks.on("updateScene", s => {
     if (s.id !== scene.id || ask == null || angel) return; const a = s.getFlag(ID, "roomAsk"); if (a?.seq !== ask || !a.answer) return;
     angel = a.answer; clearTimeout(timer);
@@ -263,7 +264,9 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
         { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }];
       if (interrupted || room !== made) continue;   /* Angel's answer came while this layout was drawn (review 3) */
       dialogId = `${PREVIEW_DIALOG}-${scene.id}-${++shown}`;
-      const choice = await foundry.applications.api.DialogV2.wait({ id: dialogId, window: { title }, position: { width: 440, left: 110, top: 60 }, modal: false, rejectClose: false, content: describe(prep, moving, roomWords(prep, ask, angel)), buttons });
+      /* opened again by itself (Angel's room came): the keyboard stays where she is typing, so an Enter there never places the build */
+      const back = byItself ? keepKeyboard() : null; byItself = false;
+      const choice = await foundry.applications.api.DialogV2.wait({ id: dialogId, ...(back ? { render: (ev, d) => { const el = d?.element ?? d; back(el); setTimeout(() => back(el), 0); } } : {}), window: { title }, position: { width: 440, left: 110, top: 60 }, modal: false, rejectClose: false, content: describe(prep, moving, roomWords(prep, ask, angel)), buttons });
       if (interrupted && choice == null) continue;   /* Angel's pick came, or the wait ran out: the same layout's seed, drawn again */
       if (choice === "again") { seed += 1; continue; }
       if (choice === "pick") { const n = await pickRoom(prep); if (n != null) { room = { n, by: "gm", why: "You clicked it on the map." }; gmChose = true; } continue; }
