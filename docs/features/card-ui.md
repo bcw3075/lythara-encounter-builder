@@ -97,5 +97,5 @@ Record every id below in the release's change record when this feature, or a fea
 - **A fold-out's own title takes focus (0.29.1, bug B-2, seen in Rhea's browser 2026-11-12):** a click that opens or closes a `<details>` leaves `document.activeElement` on its `<summary>`. `_typing()` counted any focus inside `.leb-nb` as typing, so every redraw waited until she clicked elsewhere: a ready plan showed as "Waiting for a plan". The notebook's box and buttons still hold a redraw (the press-and-release trap above); its `<summary>` holds one only while the mouse is down on it (`_pressing`, released on `pointerup`), so the opening click isn't lost either (0.29.1 review 6).
 
 ## Open items
-(none recorded yet)
+- Seen live in 0.68.0, older than it: when a re-asked plan is left half done with the tracker's own arrow, the next turn's left-over note is the first plan's (`latestNote` reads only finished requests). Words only; not changed, because a note on the first part can also say what's still to apply.
 - From the 0.33.1 review, not changed: the card works out who holds a turn without the request's thinker stamp, so for a few seconds after the API says hello it can say the API thinks while the chat that took the turn keeps it.
