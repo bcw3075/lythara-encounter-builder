@@ -1,7 +1,7 @@
 ---
 feature: floors
 files: [scripts/level.mjs]
-functions: [fight.mjs:inView, fight.mjs:wallHit, fight.mjs:judgedFlag, fight.mjs:barriersNear, fight.mjs:floorHeld, fight.mjs:holdFloor, fight.mjs:changedFloor]
+functions: [fight.mjs:inView, fight.mjs:wallHit, fight.mjs:judgedFlag, fight.mjs:barriersNear, fight.mjs:openScene, fight.mjs:floorHeld, fight.mjs:takeFloor, fight.mjs:holdFloor, fight.mjs:followTurn, fight.mjs:changedFloor]
 dependsOn: [distances]
 since: 0.68.2
 ---
@@ -18,7 +18,7 @@ A building's floors (Foundry's scene levels): a monster's turn reads the walls, 
 - Heights: `heightUp` is above the token's own floor (flying, falling, "on the ground"); `elevUp` is on the scene's own scale, for distances; `heightFrom(tok, me)` is what the plan is checked with, from the ground of the acting monster's floor.
 - `wallHit(type, a, b, level)` is the only caller of Foundry's wall test and always gets the floor. Without one Foundry uses the floor the page is looking at.
 - The runner's page is turned to the acting monster's floor before its turn is read (`ensureScene`), because lights, Visioner's cover and a token's drawn object exist only for the floor in view (`inView`).
-- One floor in view at a time: whoever turned the page to its floor (a check, a run, a packet: `holdFloor`) keeps it until done, and another floor's work waits (`floorHeld`, up to two minutes). A read from outside (`perceived`, `checkOnly`) is refused instead. On everyone else's turn the page turns to that creature's floor, so the monsters there go on noticing.
+- One floor in view at a time: whoever turned the page to its floor (a check, a run, a packet: `holdFloor`) keeps it until done, and another floor's work waits (`floorHeld`; after two minutes a turn takes the view, since every stage of a step opens its own floor again). Reads from outside (`perceived`, `checkOnly`) and the fight-start look give up instead of taking it. Otherwise the page follows whoever's turn it is (`followTurn`), so the monsters on that floor go on noticing.
 - A move that ends on another floor (stairs, a hand move) offers no reactions: the walk to the stairs was its own move (`changedFloor`).
 - What Angel judged about a map without readable ground or walls is kept for each floor (`judgedFlag`).
 
@@ -42,5 +42,6 @@ Record every id below in the release's change record when this feature, or a fea
 - A monster on the ground isn't told of someone up on a wall walk (Foundry shows nothing upwards).
 - A monster on a wall walk notices the yard's comings and goings only while the page looks at its floor (on its own turns, and on those of others up there); on its own turn it perceives everything afresh.
 - Taking Cover in the yard sets no cover against someone up on the wall walk: Visioner needs both drawn.
+- One movement that both walks away from a monster and ends on another floor asks for no reaction (stairs walk first and change floor in a second movement).
 - A burst's corner is at the height of the caster's floor.
 - Build Encounter still refuses a scene with several floors.

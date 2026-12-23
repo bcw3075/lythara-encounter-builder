@@ -93,10 +93,22 @@ function stepGate(stage, id) { return Hooks.call(`${ID}.step`, stage, id) !== fa
 /* ---------- the fight's scene ---------- */
 /** The runner needs the fight on its canvas: reach, distance and targets all use it, and Visioner answers "observed" for tokens it can't find. Anyone
     activating another scene pulls this page along, so it's checked before everything that uses the canvas. */
-async function ensureScene(combat, tok = null, { wait = FLOOR_MS } = {}) {   /* tok: the one acting, whose own floor has to be the one in view (0.68.2) */
-  if (levelOf(tok)) { const t0 = Date.now(); while (floorHeld(combat, tok)) { if (Date.now() - t0 >= wait) { if (!wait) return false; console.warn(`${ID} | the floor in view was held for too long`); break; } await sleep(200); } }
+async function ensureScene(combat, tok = null, { wait = FLOOR_MS, steal = true } = {}) {   /* tok: the one acting, whose own floor has to be the one in view (0.68.2) */
+  if (!levelOf(tok)) return openScene(combat, tok);
+  const release = takeFloor(tok);   /* counted as at work while it waits and turns the page */
+  try {
+    if (!(floorClaims.get(tok.id) === combat.id && onFightScene(combat) && inView(tok))) {
+      const t0 = Date.now(); while (floorHeld(combat, tok)) { if (Date.now() - t0 < wait) { await sleep(200); continue; }
+        if (!steal) return false;
+        console.warn(`${ID} | the floor in view was held for ${FLOOR_MS / 1000} s; ${tok.id} takes it`); for (const id of [...floorClaims.keys()]) if (id !== tok.id && !sameFloor(sceneOf(combat).tokens.get(id) ?? tok, tok)) floorClaims.delete(id); }
+    }
+    floorClaims.set(tok.id, combat.id);   /* before the page turns, so nobody else starts on it meanwhile (review 2) */
+    const open = await openScene(combat, tok); if (!open) floorClaims.delete(tok.id); return open;
+  } finally { release(); }
+}
+async function openScene(combat, tok) {
   for (let tries = 0; tries < 3; tries++) {   /* a view can lose to an activation already on its way, so look again */
-    if (onFightScene(combat) && inView(tok)) { if (levelOf(tok)) floorClaims.add(tok.id); return true; }
+    if (onFightScene(combat) && inView(tok)) return true;
     const lv = levelOf(tok);
     try { await within(lv ? sceneOf(combat).view({ level: lv.id }) : sceneOf(combat).view(), SCENE_MS, "Opening the fight map took too long."); } catch (e) { console.error(`${ID} | scene`, e); return false; }
     await new Promise(r => setTimeout(r, 500));
@@ -104,20 +116,29 @@ async function ensureScene(combat, tok = null, { wait = FLOOR_MS } = {}) {   /* 
   return onFightScene(combat) && inView(tok);
 }
 /* One floor in view at a time (0.68.2, review 1): whoever turned the page to its floor keeps it until its check, its run or its packet is done, so a fight
-   over two floors never has the view pulled away in the middle of a step. Only the one that has the view is ever waited for. */
-const FLOOR_MS = 120000, floorClaims = new Set(), floorJobs = new Map();
+   over two floors never has the view pulled away in the middle of a step. Only the one that has the view is ever waited for; a turn that waited for two
+   minutes takes it (each stage of a step opens its own floor again), anything that can do without (`steal: false`) gives up instead. */
+const FLOOR_MS = 120000, floorClaims = new Map(), floorJobs = new Map();
 function floorHeld(combat, tok) {
-  const mine = levelOf(tok), scene = sceneOf(combat), at = turns(combat).requests ?? {};
-  for (const id of [...floorClaims]) { const t = scene?.tokens.get(id);
-    if (!t || !(floorJobs.get(id) > 0 || [...judging, ...running].some(x => at[x]?.tokenId === id))) { floorClaims.delete(id); continue; }
-    if (id !== tok.id && levelOf(t)?.id !== mine.id) return true; }
+  const mine = levelOf(tok), scene = sceneOf(combat);
+  for (const [id, fight] of [...floorClaims]) { const at = turns(game.combats.get(fight) ?? combat).requests ?? {};
+    if (!(floorJobs.get(id) > 0 || [...judging, ...running].some(x => at[x]?.tokenId === id))) { floorClaims.delete(id); continue; }
+    const t = scene?.tokens.get(id); if (t && id !== tok.id && levelOf(t)?.id !== mine.id) return true; }
   return false;
 }
+/** Marks a token as at work on its floor until the function it returns is called. */
+function takeFloor(tok) {
+  if (!levelOf(tok)) return () => {};
+  let open = true; floorJobs.set(tok.id, (floorJobs.get(tok.id) ?? 0) + 1);
+  return () => { if (!open) return; open = false; const n = floorJobs.get(tok.id) - 1; if (n > 0) floorJobs.set(tok.id, n); else floorJobs.delete(tok.id); };
+}
 /** Keeps a token's floor in view while `fn` runs (a packet, a check): `fn` turns to it with `ensureScene` first. */
-async function holdFloor(tok, fn) {
-  if (!levelOf(tok)) return fn();
-  floorJobs.set(tok.id, (floorJobs.get(tok.id) ?? 0) + 1);
-  try { return await fn(); } finally { const n = floorJobs.get(tok.id) - 1; if (n > 0) floorJobs.set(tok.id, n); else floorJobs.delete(tok.id); }
+async function holdFloor(tok, fn) { const release = takeFloor(tok); try { return await fn(); } finally { release(); } }
+/** The page goes to the floor of whoever's turn it is, once nobody works on another: the others on it go on noticing (0.68.2, review 5). */
+async function followTurn(combat) {
+  const tok = isRunner() && combat?.started ? combat.combatant?.token : null; if (!levelOf(tok)) return;
+  const now = () => game.combats.get(combat.id)?.combatant?.token?.id === tok.id;
+  for (let t = 0; t < 60 && now(); t++) { if (await ensureScene(combat, tok, { wait: 0, steal: false })) return; await sleep(1000); }
 }
 /** Is this token's own floor the one this page is looking at? Its light, its cover (Visioner's) and its creatures are drawn only then. */
 const inView = tok => { const lv = levelOf(tok); return !lv || canvas.level?.id === lv.id; };
@@ -927,7 +948,7 @@ export async function perceived(tokenId, combat = game.combat) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const tok = sceneOf(combat)?.tokens.get(tokenId); if (!tok) throw new Error("That token isn't in this fight's scene.");
   return holdFloor(tok, async () => {
-  if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 0 });   /* its own floor in view, never taken from a turn at work (0.68.2) */
+  if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 15000, steal: false });   /* its own floor in view, never taken from a turn at work (0.68.2) */
   if (!onFightScene(combat) || !inView(tok) || !tok.object) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell.");
   const p = await buildPacket(combat, tok, {}, { dry: true }); p.release(); return p.packet; });   /* writes nothing: no hold, no picture (0.54.0, EB-8; 0.59.0, EB-49) */
 }
@@ -962,7 +983,7 @@ async function onTurnChange(combat) {
   if (fightGone() || combat.combatant?.id !== combatant?.id) return;
   if (cmd && outcomeOf(cmd.degree) === "nothing") return cmd.own ? undefined : passTurn(combat, combatant, tok, "command");   /* taken with Play it myself: hers, and Angel isn't asked */
   if (cmd && outcomeOf(cmd.degree) === "gm" && !cmd.angel) return;
-  if (!tok?.getFlag(ID, "run") || !runnable(tok)) { if (levelOf(tok)) await ensureScene(combat, tok, { wait: 0 }); return; }   /* the others on its floor go on noticing: the view follows whoever's turn it is (0.68.2, review 5) */
+  if (!tok?.getFlag(ID, "run") || !runnable(tok)) { followTurn(combat).catch(e => console.warn(`${ID} | floor`, e)); return; }
   if ((partyMember(tok.actor) || playerChar(tok.actor)) && isDown(tok.actor)) return;   /* dying or unconscious: its turn (the recovery check) is the GM's, and every plan would be refused (0.18.0 review) */
   /* 0.49.0 (cm-7): a monster that is down (dying, or knocked out at 0 HP: the Conditions Manager's dying rules and its recovery check) can't act:
      after its turn's start (the recovery check) the module passes the turn */
@@ -1136,6 +1157,7 @@ async function fallIfAloft(combat, prev) {
   const before = request(combat, lastId)?.note ?? null, kept = w => [before, w].filter(Boolean).join(" ");   /* the turn's own note stays (0.33.1, review) */
   /* first, so a second turn change can't make it fall twice; the note says what is under way in case a reload cuts it short */
   await save(combat, lastId, { fell: { from: fall }, note: kept(`${tok.name} didn't Fly this round and is falling ${fall} ft. If {they} still {shows|show} in the air, move {them} to the ground and check {their} HP.`) });
+  const release = takeFloor(tok); try {
   if (!(await ensureScene(combat, tok) && tok.object)) { await save(combat, lastId, { note: kept(`${tok.name} didn't Fly this round and falls ${fall} ft. I couldn't open the map, so move {them} down yourself${what === "fall" ? `; {they} may Arrest the Fall (DC 15), or else {they} {takes|take} ${Math.floor(fall / 2)} bludgeoning damage and {lands|land} prone` : ""}.`) }); return; }
   if (what === "drop") { await watched(() => tok.update({ elevation: baseOf(tok) })); await save(combat, lastId, { fell: { from: fall, dead: true }, note: kept(`${tok.name}'s body fell ${fall} ft to the ground.`) }); return; }
   const actor = tok.actor, stats = [actor.skills?.acrobatics, actor.saves?.reflex].filter(Boolean).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0));
@@ -1150,6 +1172,7 @@ async function fallIfAloft(combat, prev) {
   if (dmg > 0) words += `, took ${dmg} bludgeoning damage and landed prone.`;
   else words += saved ? `; {they} Arrested the Fall and took no damage.` : `${fall <= 5 ? " (no damage from 5 ft or less)" : ""}.`;
   await save(combat, lastId, { fell: { from: fall, saved, damage: saved ? 0 : dmg }, note: kept(words) });
+  } finally { release(); }
 }
 /** Falling damage (Player Core, Falling, Rules ID 2352): a fall of more than 5 ft deals bludgeoning damage of half the distance (at most 750), and a
     creature that takes any lands prone. It is the monster's own, so it is applied whatever the monster-damage setting says. Returns the damage taken.
@@ -1267,13 +1290,13 @@ async function catchUp(combat, opts = {}) {
       : `${game.user.name}'s page reloaded during this turn. Check the chat and HP, then Do it carries on from where it stopped.` });
     /* a reload after the extension was recorded and before the new ask (0.33.1, review): the squares are already moved, so it only asks again */
     if (r?.state === "extending" && !r.extending && r.extended && !running.has(r.id)) { const tok = sceneOf(combat)?.tokens.get(r.tokenId);
-      if (tok && await ensureScene(combat, tok)) await replan(combat, { ...r, id: r.id }, r.pos ?? r.steps?.length ?? 0, [{ who: "me", what: "extended", side: r.extended }], tok, { counted: false }).catch(e => console.error(`${ID} | extend`, e)); }
+      if (tok) await holdFloor(tok, async () => { if (await ensureScene(combat, tok)) await replan(combat, { ...r, id: r.id }, r.pos ?? r.steps?.length ?? 0, [{ who: "me", what: "extended", side: r.extended }], tok, { counted: false }).catch(e => console.error(`${ID} | extend`, e)); }); }
     /* a reload while the map was extending: whether or not it grew, asking again from a fresh packet is right (the monster can flee to the same edge again) */
     if (r?.state === "extending" && r.extending && !running.has(r.id)) { const tok = sceneOf(combat)?.tokens.get(r.tokenId);
       /* the Survey Sheet's job ran on this page and went with it (0.25.0, seen live: the map hadn't grown, and the card said it had): only a map
          that did grow is treated as extended; otherwise the buttons come back, which is safe because the job is gone with the page */
       const [cols, rows] = mapSquares(sceneOf(combat)), grew = !Array.isArray(r.extendFrom) || cols > r.extendFrom[0] || rows > r.extendFrom[1];
-      if (tok && grew && await ensureScene(combat, tok)) await afterExtend(combat, r.id, r.extending, tok, { history: tok.movementHistory?.length ?? 0 }).catch(e => console.error(`${ID} | extend`, e));
+      if (tok && grew) await holdFloor(tok, async () => { if (await ensureScene(combat, tok)) await afterExtend(combat, r.id, r.extending, tok, { history: tok.movementHistory?.length ?? 0 }).catch(e => console.error(`${ID} | extend`, e)); });
       else if (tok && !grew) await save(combat, r.id, { state: "fled", extending: null, extendFrom: null, note: `${game.user.name}'s page reloaded while the map was being extended, and the map didn't grow. Extend it again, or let it get away.` }); }
     noteGap(combat);   /* fight memory (0.25.0): what happened while this page was away isn't in any notebook, and the notebooks say so */
     /* a Delay cut off by the reload after its turn ended and before its place moved (0.12.0): the request isn't current any more, so it is closed here */
@@ -2103,7 +2126,7 @@ export async function checkOnly(combat, requestId, plan) {
   if (isChoice(plan)) { const c = cleanChoice(plan); return c.ok ? { ok: true, choice: c.choice } : c; }
   const tok = sceneOf(combat)?.tokens.get(r.tokenId) ?? null;
   return holdFloor(tok, async () => {
-  { if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 0 });
+  { if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 15000, steal: false });
     if (!onFightScene(combat) || !inView(tok)) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell."); }
   const clean = cleanPlan(plan); if (!clean.ok) return { ok: false, reason: clean.reason };
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps) }));
@@ -3336,9 +3359,9 @@ async function hiddenAtStart(combat) {
   startingHidden.add(combat.id);
   if (!toks.length) return saveTurns(combat, { hidStart: true }).finally(() => startingHidden.delete(combat.id));
   try {
-    const said = [];
-    for (const { c, t } of toks) {
-      if (!await ensureScene(combat, t)) { said.push(`${t.name}: the fight map couldn't be opened on its floor, so it is still hidden by you`); continue; }
+    const said = []; let failed = false;
+    for (const { c, t } of toks) await holdFloor(t, async () => {
+      if (!await ensureScene(combat, t)) { failed = true; return; }   /* the others go on; this one is tried again at the next change of the fight (0.68.2) */
       const init = Number.isFinite(c.initiative) ? c.initiative : null, from = [];
       /* the d20 of its initiative roll, for the natural 20 and 1 (a degree up or down, as for any check) */
       const die = game.messages.contents.findLast(m => m.flags?.core?.initiativeRoll && m.speaker?.token === t.id)?.rolls?.[0]?.dice?.[0]?.total ?? null;
@@ -3354,8 +3377,8 @@ async function hiddenAtStart(combat) {
         else if (state !== "observed") await vis.setVisibility(o.id, t.id, state);
         from.push(`${o.name} ${state}`); }
       await t.update({ hidden: false });
-      said.push(`${t.name} (Stealth ${init ?? "not rolled"}): ${from.join(", ") || "nobody to hide from"}`); }
-    await saveTurns(combat, { hidStart: true, hidStartWords: said.join("; ") });
+      said.push(`${t.name} (Stealth ${init ?? "not rolled"}): ${from.join(", ") || "nobody to hide from"}`); });
+    if (said.length || !failed) await saveTurns(combat, { ...(failed ? {} : { hidStart: true }), hidStartWords: [turns(combat).hidStartWords, ...said].filter(Boolean).join("; ") });
   } finally { startingHidden.delete(combat.id); }
 }
 const startingHidden = new Set();
@@ -4099,7 +4122,8 @@ function turnMovedOn(combat, r) {
 async function runTurn(combat, requestId) {
   const r = request(combat, requestId); if (!RESUMABLE.includes(r?.state)) throw new Error("That turn isn't ready.");
   const took = r.tookAt ?? null;   /* her last Play it myself as this run read the turn: a newer one stops the run (found live in 0.33.1's test builds) */
-  if (!await ensureScene(combat, sceneOf(combat)?.tokens.get(r.tokenId))) return save(combat, requestId, { state: "stopped", go: false, note: cantOpen() });
+  const late = turnMovedOn(combat, r); if (!await ensureScene(combat, sceneOf(combat)?.tokens.get(r.tokenId))) return save(combat, requestId, { state: "stopped", go: false, note: cantOpen() });
+  if (!late && turnMovedOn(combat, r)) return save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, "The turn moved on while the fight map was opening, so the plan wasn't started.") });
   { const n = request(combat, requestId); if ((n?.state === "manual" && r.state !== "manual") || (n?.tookAt ?? null) !== took) return; }   /* pressed while the map opened: hers */
   /* pressing Do it means go, whatever was held. A note about why it stopped goes; one from an earlier step (a PC at 0 HP) stays with the turn. */
   await save(combat, requestId, { state: "running", go: false, hold: false, gmWait: false, changeVerdict: null, ...(r.state === "held" || r.state === "stopped" ? { note: null } : r.note && withoutAsks(r.note) !== r.note ? { note: withoutAsks(r.note) } : {}) });   /* her instructions for the step before go once the next runs (B-9) */
@@ -6171,7 +6195,7 @@ export async function doReaction(combat, id) {
     for (let t = 0; t < 600 && running.size; t++) await sleep(200);
     /* 0.54.0 (EB-6): still busy after 2 minutes (a step waiting on a person): the reaction never runs on top of it. The offer stays for Do it. */
     if (running.size) { queued.delete(id); return save(combat, id, { go: false, note: joinNote(combat, id, "Something else was still being carried out after 2 minutes, so this waited. Press Do it again once it's done.") }); }
-    queued.delete(id); running.add(id); try { await runReaction(combat, id); } finally { running.delete(id); stopAiming(); }
+    queued.delete(id); running.add(id); try { await runReaction(combat, id); } finally { running.delete(id); stopAiming(); followTurn(combat).catch(e => console.warn(`${ID} | floor`, e)); }
   });
   try { await mine; } finally { queued.delete(id); }
 }
@@ -6202,6 +6226,7 @@ async function runReaction(combat, id) {
   const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
   if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor) || ["stunned", "confused"].some(k => tok.actor.hasCondition?.(k))) return end(`${tok.name} can't react now.`);   /* stunned or confused since the offer too, as monsterReactors asks (0.60.0, EB-47) */
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
+  if (levelOf(tok) && request(combat, id)?.state !== "ready") return;   /* the offer lapsed while another floor was in view (0.68.2) */
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id }, { by: r.reaction.by, on: `${combat.round}.${combat.turn}`, item: r.steps?.[0]?.item ?? null }) });
   if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
@@ -6280,7 +6305,7 @@ const changedFloor = (doc, movement) => { const now = levelOf(doc)?.id, from = m
 export function onTokenMoved(doc, movement) {
   if (!isRunner() || !movement || ["undo", "config", "paste"].includes(movement.method)) return;
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
-  if (changedFloor(doc, movement)) return;   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
+  if (changedFloor(doc, movement)) { stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]); if (route.length < 2) return;
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
@@ -6918,11 +6943,11 @@ async function runPending(combat) {
   if (!isRunner()) return;
   for (const [key, p] of Object.entries(ordersOf(combat).pending ?? {})) {
     const lock = `${combat.id}.${key}`; if (!p || pendingNow.has(lock)) continue; pendingNow.add(lock);
-    try {
+    let release = null; try {
       const refuse = why => saveTurns(combat, { [`orders.pending.${key}`]: gone(), [`orders.refused.${key}`]: whole({ why, round: combat.round, at: Date.now() }) });
       const lead = sceneOf(combat).tokens.get(p.from); if (!lead) { await refuse("its leader is gone"); continue; }
       if (p.round !== combat.round) { await refuse("the round moved on before it was given"); continue; }
-      if (!await ensureScene(combat, lead)) { await refuse(cantOpen()); continue; }
+      release = takeFloor(lead); if (!await ensureScene(combat, lead)) { await refuse(cantOpen()); continue; }
       await booked(async () => { try {   /* labels are given out one writer at a time (as for the notebooks); the queue swallows an error, so it is caught here and told to the box */
         await packetsDone();
         const { labels, fresh } = labelsFor(combat, lead), target = p.targetId ? sceneOf(combat).tokens.get(p.targetId) : null;
@@ -6938,7 +6963,7 @@ async function runPending(combat) {
         if (msg) await saveTurns(combat, { [`orders.log.${out.key}.msg`]: msg });
       } catch (e) { console.error(`${ID} | order`, e); await refuse(`something went wrong (${e.message})`).catch(() => {}); } });
     } catch (e) { console.error(`${ID} | order`, e); await saveTurns(combat, { [`orders.pending.${key}`]: gone(), [`orders.refused.${key}`]: whole({ why: e.message, round: combat.round, at: Date.now() }) }).catch(() => {}); }
-    finally { pendingNow.delete(lock); }
+    finally { release?.(); pendingNow.delete(lock); }
   }
 }
 /** For the cards (any GM's page): what a creature's card says about orders. For the leader of a band: who would hear an order now. For a member:
@@ -7156,14 +7181,14 @@ async function runSpeech(combat) {
   for (const [tokenId, p] of Object.entries(turns(combat).speech?.pending ?? {})) {
     const lock = `${combat.id}.${tokenId}`; if (!p || speakingNow.has(lock)) continue; speakingNow.add(lock);
     const refuse = why => saveTurns(combat, { [`speech.pending.${tokenId}`]: gone(), [`speech.refused.${tokenId}`]: whole({ why, round: combat.round, at: Date.now() }) });
-    try {
+    let release = null; try {
       const tok = sceneOf(combat).tokens.get(tokenId); if (!tok) { await refuse("its token is gone"); continue; }
       if (p.round !== combat.round || tidOf(combat.combatant) !== tok.id) { await refuse("the turn moved on before it was said"); continue; }
       const cid = combat.combatant.id;   /* whose turn a yield ends: read before anything waits (review 1) */
       /* a yield cut off after its token mark (a reload): this press marked it, so it carries on from there (review 3) */
       const y0 = tok.getFlag(ID, "yielded"), resumed = p.yield && yieldOf(tok)?.combat === combat.id && y0?.round === p.round && (y0?.at ?? 0) >= (p.ts ?? Infinity) - 30000;   /* p.ts is the pressing page's clock, y0.at the runner's: 30 s of leeway (0.33.1, review); her box can't press over a yield already standing */
       const ctx = speechCtx(combat, tok), gate = p.yield ? ctx.yield : ctx.say; if (!gate.ok && !resumed) { await refuse(gate.why); continue; }
-      if (!await ensureScene(combat, tok)) { await refuse(cantOpen()); continue; }
+      release = takeFloor(tok); if (!await ensureScene(combat, tok)) { await refuse(cantOpen()); continue; }
       const words = p.words && (ctx.say.ok || resumed) ? String(p.words) : "", lang = words ? (spokenLangsOf(tok.actor).includes(p.lang) ? p.lang : speechLanguage(spokenLangsOf(tok.actor))) : null, ln = lang ? langName(lang) : null;
       /* giving itself up shows it, as a planned yield does (0.29.0 review 10); speaking keeps it hidden */
       let shown = ""; if (p.yield && !resumed) shown = await showYielder(combat, tok).catch(e => { console.warn(`${ID} | out of hiding`, e); return ""; });
@@ -7177,7 +7202,7 @@ async function runSpeech(combat) {
       if (msg) await saveTurns(combat, { [`orders.log.${key}.msg`]: msg });
       if (p.yield) endYieldTurn(combat, tok, cid);
     } catch (e) { console.error(`${ID} | speech`, e); await refuse(`something went wrong (${e.message})`).catch(() => {}); }
-    finally { speakingNow.delete(lock); }
+    finally { release?.(); speakingNow.delete(lock); }
   }
 }
 /** A yield from her box brings it out of hiding (Visioner), as any action but Hide, Sneak or Step does; out: a line for her, or "". */
@@ -7564,7 +7589,7 @@ async function startLook(combat) {
     if (!await ensureScene(combat, toks[0])) return void await saveTurns(combat, { look: whole({ state: "failed", at: Date.now(), reason: `${game.user.name} couldn't open the fight map` }) });
     const monsters = {}, packets = {};
     for (const tok of toks) await holdFloor(tok, async () => {
-      if (!await ensureScene(combat, tok) || !tok.object) return;   /* each on its own floor (0.68.2) */
+      if (!await ensureScene(combat, tok, { wait: 30000, steal: false }) || !tok.object) return;   /* each on its own floor (0.68.2) */
       await withPackets(async () => {
         const built = await buildPacket(combat, tok);
         await saveTurns(combat, packetExtras(combat, tok, built));   /* its labels and what it perceives now, as a turn's packet keeps them */
@@ -7576,7 +7601,7 @@ async function startLook(combat) {
     const ev = eventChange("look", LOOK_ID, 0), seq = Object.values(ev)[0].seq;
     await saveTurns(combat, { look: whole({ state: "asked", seq, at: Date.now(), since: clock(), monsters, packets, tries: 0 }), ...ev });
   } catch (e) { console.error(`${ID} | look`, e); await saveTurns(combat, { look: whole({ state: "failed", at: Date.now(), reason: text(e.message, 120) }) }).catch(() => {}); }
-  finally { lookStarting.delete(combat.id); }
+  finally { lookStarting.delete(combat.id); followTurn(combat).catch(e => console.warn(`${ID} | floor`, e)); }
 }
 /** label → kind key, for telling two suggestions about one kind apart from two about two kinds. */
 const lookKinds = l => Object.fromEntries(Object.entries(l?.monsters ?? {}).map(([label, m]) => [label, m.kind ?? m.kindName ?? label]));
