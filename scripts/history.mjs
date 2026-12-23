@@ -55,7 +55,7 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
     text = rec.skipped ? `not given: ${rec.skipped}` : join([flat, c ? `Nature ${c.total} vs Will DC ${c.dc}: ${CHECK_OUTCOMES[c.degree] ?? "unknown"}` : rec.started ? "check started, no result recorded" : "", c ? (c.degree >= 2 ? `${target ?? "the animal"} must do it on its next turn` : c.degree === 1 ? `${target ?? "the animal"} does nothing on its next turn` : `${target ?? "the animal"} does something else on its next turn: the GM's choice`) : ""]); }
   else if (step.do === "point-out") { tag(rec.posted?.message); const who = id => look.name?.(id) ?? "a creature", p = rec.pointed;   /* 0.30.0: what each ally got from it; a wrong square is the GM's to know */
     text = rec.skipped ? `not pointed out: ${rec.skipped}` : join([flat, p ? (p.list ?? []).filter(x => x.how !== "knows").map(x => x.how === "understood" ? `${who(x.id)} understood (hidden at ${sq(x.square)})` : x.how === "roll" ? `${who(x.id)} Perception ${x.total} vs Stealth DC ${x.dc}: ${x.ok ? `success (hidden at ${sq(x.square)})` : `failure (believes ${sq(x.square)}, wrong: it is at ${sq(p.real)})`}` : `${who(x.id)} couldn't see {them} point`).join("; ") || "none of {their} allies had lost it" : rec.started ? "started, not confirmed" : ""]); }
-  else if (step.do === "interact") { tag(rec.posted?.message); text = join([flat, rec.posted ? "its card posted for you to apply" : rec.started ? "card started, not confirmed" : ""]); }
+  else if (step.do === "interact") { tag(rec.posted?.message); text = join([flat, rec.opened ? "opened the door" : rec.posted ? "its card posted for you to apply" : rec.started ? "card started, not confirmed" : ""]); }
   else if (step.do === "delay") text = rec.moved ? `turn ended; back in the order right after ${n.nameOf(step.after) ?? step.after}` : rec.ended ? "turn ended; {their} place in the order may not have moved (check the tracker)" : "";
   else if (step.do === "hide" || step.do === "seek") { tag(rec.card?.message); const c = card(rec.card?.message); text = join([c?.total != null ? `secret roll ${c.total}` : "", rec.applied === "applied" ? "Visioner applied the result" : rec.applied === "none" ? "Visioner changed nothing" : rec.gm ? "left to you on its card" : ""]); }
   else if (step.do === "ability") {
@@ -109,7 +109,7 @@ function partOf(id, r, look, n) {
   if (r.handedOff) lines.push({ kind: "note", text: `The API couldn't plan this turn (${n.named(r.handedOff.reason ?? "")}): handed on to the chat, or to you.` });   /* 0.31.0 */
   if (r.note && !r.escaped) lines.push({ kind: "note", text: noteWords(n.named(r.note), null) });
   if (r.why && !r.parent && !r.replanned) lines.push({ kind: "end", text: `The turn ended: ${n.named(describeChanges(r.why, n.nameOf, undefined, f))}` });
-  const end = r.state === "manual" ? "You played the rest yourself." : r.gaveUp ? `Angel gave up: ${n.named(r.verdict ?? "")}` : r.replanned ? "Asked again (below)." : /^Couldn't do/.test(r.verdict ?? "") ? `${n.named(r.verdict)} You played the turn.` : null;
+  const end = r.state === "manual" ? r.endedBy ? "You ended the turn." : "You played the rest yourself." : r.gaveUp ? `Angel gave up: ${n.named(r.verdict ?? "")}` : r.replanned ? "Asked again (below)." : /^Couldn't do/.test(r.verdict ?? "") ? `${n.named(r.verdict)} You played the turn.` : null;
   if (end) lines.push({ kind: "end", text: end });
   return { id, at: r.at ?? 0, by: byWords(r.by),   /* the route, the model's short name, and on the API its seconds and cost (0.31.0) */ reason: plan?.reason ? (n.plain ?? n.named)(plan.reason) : null,
     asked: r.why && r.parent ? n.named(describeChanges(r.why, n.nameOf, undefined, f)) : null, plan: steps.map((s, i) => ({ text: (n.plain ?? n.named)(describeStep(s, f)), why: plan?.steps?.[i]?.why ? (n.plain ?? n.named)(plan.steps[i].why) : null })),
@@ -127,7 +127,7 @@ export function apiUseWords(t = {}) { return apiTotalWords(apiTotal(Object.value
     Monsters with no request in a round that has passed them were played by the GM (one line each), so the rounds read in order. */
 export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [], forms = {}) {   /* forms: tokenId → its own pronoun (0.30.1) */
   const n = namer(t.labels ?? {}, names, forms), reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round));
-  const order = fight.order ?? [], at = id => { const i = order.findIndex(c => c.id === id); return i < 0 ? 999 : i; };
+  const order = fight.order ?? [], at = (id, r) => { const i = order.findIndex(c => c.id === id); return i >= 0 ? i : Number.isFinite(r?.turn) ? r.turn - 0.5 : 999; };   /* 0.69.0 (F19): one that left the fight since keeps its place in the order */
   const rounds = new Map();
   for (const [id, r] of reqs) {
     const turns = rounds.get(r.round) ?? new Map(); rounds.set(r.round, turns);
@@ -138,7 +138,7 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
     if (r.reaction) { const key = `${r.round}.react.${id}`, on = order.find(x => x.id === r.turnOf)?.name ?? "another creature";
       turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: ${r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n)], idx: at(r.turnOf) + 0.4 }); continue; }
     const key = `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`;
-    const turn = turns.get(key) ?? { key, combatantId: r.combatantId, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}${r.afterDelay ? " (back after delaying)" : ""}`, angel: true, parts: [], idx: r.delayed && Number.isFinite(r.turn) ? r.turn : at(r.combatantId) + (r.afterDelay ? 0.5 : 0), delayedOn: !!r.delayed };   /* the turn it delayed on sits where it was then, not where it is now */
+    const turn = turns.get(key) ?? { key, combatantId: r.combatantId, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}${r.afterDelay ? " (back after delaying)" : ""}`, angel: true, parts: [], idx: r.delayed && Number.isFinite(r.turn) ? r.turn : at(r.combatantId, r) + (r.afterDelay ? 0.5 : 0), delayedOn: !!r.delayed };   /* the turn it delayed on sits where it was then, not where it is now */
     turn.parts.push(partOf(id, r, look, n)); turns.set(key, turn);
   }
   /* a monster brought back (Rhea, 2026-11-08): one line in the round it returned, under its name; the escape line stays with the turn it fled on */

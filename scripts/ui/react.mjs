@@ -81,13 +81,14 @@ async function show(data, group, rows) {
   const parts = rows.map(r => promptParts(r)), shared = many && parts.every(p => p.what === parts[0].what) ? parts[0].what : null, total = totalOf(left());
   const count = data.until ? `<span class="leb-count">${x.labels ? "" : "auto-pass in "}<b>${left()} s</b></span>` : "";
   const q = many ? x.group ? `React with ${x.reaction}? Choose one.` : "You can react once. Pick one, or pass." : x.lines?.length ? x.lines[0] : parts[0].what || `${x.reaction}?`;
-  const body = many ? shared ? `<p>${esc(shared)}</p>` : "" : x.lines?.length ? `${x.lines.slice(1).map(l => `<p>${esc(l)}</p>`).join("")}${x.labels && data.until ? `<p class="hint">No answer: ${esc(x.labels.pass)}.</p>` : ""}` : parts[0].effect ? `<p>${esc(parts[0].effect)}</p>` : "";
+  const does = many && x.group ? parts[0].effect : "";   /* 0.69.0 (F7): one choice of ally: what it does is said once, above */
+  const body = many ? does ? `${shared ? `<p>${esc(shared)}</p>` : ""}<p>${esc(does)}</p>` : shared ? `<p>${esc(shared)}</p>` : "" : x.lines?.length ? `${x.lines.slice(1).map(l => `<p>${esc(l)}</p>`).join("")}${x.labels && data.until ? `<p class="hint">No answer: ${esc(x.labels.pass)}.</p>` : ""}` : parts[0].effect ? `<p>${esc(parts[0].effect)}</p>` : "";
   const two = (name, lines) => `<span class="leb-l"><b>${esc(name)}</b>${lines.filter(Boolean).map(l => `<small>${esc(l)}</small>`).join("")}</span>`, own = r => makesItself(r.slug, r) ? yourself(r) : "";
   const buttons = many ? [...rows.map((r, n) => ({ action: `react:${n}`, label: r.reaction, icon: "fa-solid fa-bolt", class: "leb-use" })), { action: "pass", label: "Pass" }]   
     : x.labels ? [{ action: "react", label: x.labels.react }, { action: "pass", label: x.labels.pass, default: true }]
     : [{ action: "pass", label: "Pass" }, { action: "react", label: x.reaction, icon: "fa-solid fa-bolt", class: "bright", default: true }];
   /* none of them is the ready answer to an Enter: these windows open by themselves, over whatever the player is typing (`renderUnready`) */
-  const more = many ? Object.fromEntries(rows.map((r, n) => [`react:${n}`, two(x.group ? `${r.reaction}: ${r.label ?? r.name}` : r.reaction, [shared ? "" : parts[n].what, [parts[n].effect, own(r) ? `${own(r)[0].toUpperCase()}${own(r).slice(1)}.` : ""].filter(Boolean).join(" ")])]))
+  const more = many ? Object.fromEntries(rows.map((r, n) => [`react:${n}`, two(x.group ? `${r.reaction}: ${r.label ?? r.name}` : r.reaction, [shared ? "" : parts[n].what, [does ? "" : parts[n].effect, own(r) ? `${own(r)[0].toUpperCase()}${own(r).slice(1)}.` : ""].filter(Boolean).join(" ")])]))
     : !x.labels && own(x) ? { react: two(x.reaction, [own(x)]) } : {};
   const ask = new D({ window: { title: `Your reaction: ${x.name ?? x.reaction}`, icon: "fa-solid fa-bolt" }, classes: ["leb-ui", "leb-rx", ...(many ? ["leb-many"] : [])], position: { width: x.lines?.length || many ? 460 : 440 },
     content: `${data.until ? BAR : ""}<div class="leb-ask"><p class="leb-q">${esc(q)}</p>${count}</div>${body}`,

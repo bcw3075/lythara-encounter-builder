@@ -195,7 +195,7 @@ export function stallOf(req, { now, auto = false, machineMs = STALL_MS.machine }
 export const stallLive = (ev, req) => !!req?.stall && req.stall.since === ev.since && req.since === ev.since && !["done", "manual", "held"].includes(req.state);
 /** What it's waiting on, in words for the card and the thinker. */
 export function stallWords(stall) {
-  const what = { gm: "waiting for you to play the turn", requested: "waiting for Angel's plan", submitted: "checking the plan", running: "an action has been running", saves: "waiting for a save", reacting: "waiting for a reaction", choosing: "waiting for the monster's answer to Glimpse of Redemption (Repent or Refuse on your card)", stopped: "stopped, waiting for you", ready: "waiting for you (a card to apply, then the main button)", fled: "at the map's edge, waiting for you (Extend map or Let it get away)", extending: "the map has been extending" }[stall?.state] ?? "not moving";
+  const what = { gm: "waiting for you to play the turn", requested: "waiting for Angel's plan", submitted: "checking the plan", running: "an action has been running", saves: "waiting for a save", reacting: "waiting for a reaction", choosing: "waiting for the monster's answer to Glimpse of Redemption (Repent or Refuse on your card)", stopped: "stopped, waiting for you", ready: "waiting for you (a card to apply, then the main button)", fled: "at the map's edge, waiting for you (Extend map or Let them get away)", extending: "the map has been extending" }[stall?.state] ?? "not moving";
   const m = Math.floor((stall?.waited ?? 0) / 60000), sec = Math.round((stall?.waited ?? 0) / 1000);
   return `Stalled: ${what}, for ${m >= 1 ? `${m} minute${m === 1 ? "" : "s"}` : `${sec} seconds`}.`;
 }
@@ -213,11 +213,13 @@ export function eventOut(ev, req) {
 }
 
 /* ---------- who is listening ---------- */
+/* 0.69.0 (F11 of the dress rehearsal): two pages' readings of the server's clock differ by a few seconds, and "ahead of now" by that much is still now */
+const SKEW_MS = 10000;
 /** The light on the Monster Turns window: a thinker asked for an event within the last two minutes. Times are Foundry's server clock, which every
     browser shares; it starts again at every world launch, so a time is only good for the launch it was written in (`launch`, kept beside it since
     0.23.0): a time kept from an earlier launch turned the light on by itself for two minutes once the new launch's clock reached it (seen 2026-11-10).
-    A time ahead of now counts as not listening either way. With no `launch` given the launch isn't compared. */
-export const listening = (brain, now, launch) => !!brain?.at && (launch === undefined || (brain.launch ?? "") === launch) && now >= brain.at && now - brain.at < LISTEN_MS;
+    A time ahead of now, by more than two pages' clocks can differ, counts as not listening either way. With no `launch` given the launch isn't compared. */
+export const listening = (brain, now, launch) => !!brain?.at && (launch === undefined || (brain.launch ?? "") === launch) && now >= brain.at - SKEW_MS && now - brain.at < LISTEN_MS;
 /** 0.65.0 (the Darkmoon Vale game, 2026-12-12: "she kept having to wake up angel"): the light as one page sees it. The bridge renews every 60 s,
     but a lagging page can get a beat late, miss it across a reconnect, or hold a server clock that has drifted, and then the card offered Wake Angel
     while the bridge was fine. So the card's light is on when any of three says so: the server clock (`server`, the old test), a beat this page

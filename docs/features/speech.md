@@ -18,7 +18,7 @@ Rhea, 2026-11-11 (the design and its review against the code are in the project'
 6. **She was shown sample pictures before any code** (the chat line as a player who knows the language, as one who doesn't, and a hidden monster's with her own view; a yield's sign; a yielded row with Accepted and Fight on; a Prisoners list) and answered: "They look good".
 
 From the design review, kept as built:
-- **A yielded monster's turn is passed by the module (review 3):** one request that says so, nothing asked of the thinker; it takes no reactions; any plan for it is refused; its packet word for others is `yielded`; Accepted closes its open requests, as Let it get away does.
+- **A yielded monster's turn is passed by the module (review 3):** one request that says so, nothing asked of the thinker; it takes no reactions; any plan for it is refused; its packet word for others is `yielded`; Accepted closes its open requests, as Let them get away does.
 - **Only an enemy's blow ends a yield (review 3):** healing, lasting damage, and damage from its own side or from nobody a card names leave it standing down.
 - **The chat line stores the safe text (review 11):** the message's own content is what a player without the language reads; the words are in its flag, and each browser's render hook shows them to a GM and to a player who understands. The line is forced public. Labels in a sentence are never turned into party names the monster doesn't know: a label said aloud reads "that one".
 - **A yield reads without the language (review 11):** a line of what the monster does goes with it, for everyone.

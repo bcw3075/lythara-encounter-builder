@@ -7,6 +7,7 @@ import { onReactionPrompt, reopenAsks } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
 import { addStyle, registerPlaces } from "./ui/frame.mjs";
 import { onTurnDing, registerDing } from "./ui/ding.mjs";
+import { refreshSaves } from "./ui/saves.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
@@ -99,7 +100,7 @@ Hooks.on("getSceneControlButtons", controls => {
 Hooks.on("lythara-survey-sheet.encounterDrawn", scene => { markDrawn(scene); });
 Hooks.on("canvasReady", c => { markReady(c.scene?.id); redrawTurns(); });
 /* a party member's ticks last one fight (0.18.0): the runner clears them when the fight is deleted */
-Hooks.on("deleteCombat", combat => { onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); dropFightFx(combat).catch(e => console.warn(`${ID} | effects`, e)); try { redrawTurns(); } catch (e) { console.warn(`${ID} | redraw`, e); } });   /* its earth barriers go with it (0.35.0) */
+Hooks.on("deleteCombat", combat => { try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); } onCombatGone(combat); untickParty(combat).catch(e => console.warn(`${ID} | untick`, e)); clearBarriers(combat).catch(e => console.warn(`${ID} | barrier`, e)); dropFightFx(combat).catch(e => console.warn(`${ID} | effects`, e)); try { redrawTurns(); } catch (e) { console.warn(`${ID} | redraw`, e); } });   /* its earth barriers go with it (0.35.0) */
 for (const h of ["createCombat", "createCombatant", "updateCombatant", "deleteCombatant", "deleteToken"]) Hooks.on(h, () => { redrawTurns(); });
 /* a reaction's effect counted in turns goes with the creature that leaves the fight (0.67.2) */
 Hooks.on("deleteCombatant", c => { if (c.parent) dropFightFx(c.parent, { id: tidOf(c), actor: c.actor }).catch(e => console.warn(`${ID} | effects`, e)); });
@@ -134,7 +135,7 @@ Hooks.on("deleteItem", item => { onConditionGone(item); noteChange(item); onCond
 /* the start of a turn settles (0.23.0): the runner notes every change to a creature in a fight, and reads a monster only once they have stopped */
 Hooks.on("createItem", item => { onConditionGained(item); noteChange(item); onConditionShown(item); });
 Hooks.on("updateActor", (actor, change, options) => { noteChange(actor); try { onSideChange(actor, change); if ("ownership" in change || "==ownership" in change || foundry.utils.hasProperty(change, "system.attributes.hp")) redrawTurns();   /* 0 HP strikes a name through; a heal takes the line away (0.67.2) */ } catch (e) { console.warn(`${ID} | sides`, e); } try { onMemoryHp(actor, change, options); } catch (e) { console.warn(`${ID} | notebook`, e); } try { wakeOnHarm(actor, change); } catch (e) { console.warn(`${ID} | waking`, e); } try { onFallen(actor, change); } catch (e) { console.warn(`${ID} | falling strike`, e); } });
-Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, change); try { onMemoryUpdate(message, change); } catch (e) { console.warn(`${ID} | notebook`, e); } });
+Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, change); try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); } try { onMemoryUpdate(message, change); } catch (e) { console.warn(`${ID} | notebook`, e); } });
 Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combatant, change, options); });
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });
 Hooks.on("renderChatMessageHTML", (message, html) => { onRenderMessage(message, html); try { maskUnseen(message, html); } catch (e) { console.warn(`${ID} | unseen`, e); } try { onRenderOrder(message, html); onRenderSay(message, html); } catch (e) { console.warn(`${ID} | order line`, e); } });
@@ -147,6 +148,7 @@ Hooks.on("updateCombat", (combat, change, options) => {
   const part = (name, f) => { try { f(); } catch (e) { console.warn(`${ID} | ${name}`, e); } };
   part("chip", () => { redrawChip(); });
   part("ding", () => { onTurnDing(combat, change); });
+  part("save window", () => { refreshSaves(); });   /* a player's own save the turn waits on (0.69.0) */
   part("windows", () => { if (ours || turned) redrawHistory(); if (turnsApp?.rendered && (ours || turned)) renderTurns(); });
   part("turn", () => { onCombatUpdate(combat, change, options); });
   part("party record", () => { if (turned) onPartyTurn(combat, options); });
@@ -176,7 +178,8 @@ Hooks.on("deleteJournalEntry", entry => { if (entry.getFlag(ID, "mindsLibrary"))
 for (const h of ["createToken", "deleteToken"]) Hooks.on(h, tok => { redrawMinds(tok.parent); });
 Hooks.on("preDeleteToken", (tok, opts) => { try { return onPreTokenGone(tok, opts); } catch (e) { console.warn(`${ID} | troop`, e); } });   /* the token a fight knows a troop by (0.67.1) */
 Hooks.on("deleteToken", tok => { try { onTokenGone(tok); } catch (e) { console.warn(`${ID} | save wait`, e); } });   /* a save's wait ends when its creature leaves the map (0.57.0, EB-46) */
-Hooks.on("userConnected", (user, connected) => { redrawTurns(); playerBack(user, connected).catch(e => console.warn(`${ID} | back`, e)); });   /* a player back: their characters are theirs again (0.40.0, F-2) */
+Hooks.on("deleteChatMessage", () => { try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); } });
+Hooks.on("userConnected", (user, connected) => { redrawTurns(); try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); } playerBack(user, connected).catch(e => console.warn(`${ID} | back`, e)); });   /* a player back: their characters are theirs again (0.40.0, F-2) */
 /* the history: opened from Monster Turns; at End Encounter a GM is asked Save or Discard. This pre-hook returns false only to cancel that one delete
    (it then deletes again once asked); otherwise it returns nothing, like every other handler here but `activateNote`'s. */
 Hooks.on(`${ID}.openHistory`, () => { openHistory(); });
@@ -191,6 +194,7 @@ Hooks.once("ready", () => {
   watchStalls();
   game.socket.on(`module.${ID}`, (data, senderId) => { onSocket(data, senderId); });
   redrawChip();
+  try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); }
   try { reopenAsks(); } catch (e) { console.warn(`${ID} | reaction prompt`, e); }   /* a player back mid-question gets the window again (0.61.0, EB-47) */
   game.modules.get(ID).api = { readMap, summary, findCreatures, submitBrief, prepare, place, build, clear, nextToParty, room: { pending: roomPending, show: showRoomPicture, answer: answerRoom },
     /* Ask Angel (0.43.0, F-7): the bridge's API worker reads the oldest unanswered ask with `ask.pending(skip)`, calls `ask.tool(sceneId, name, input)` for

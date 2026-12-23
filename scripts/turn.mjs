@@ -48,7 +48,7 @@ export const SWIM_DC = 15;
 export const CLIMB_DC = 15;
 /* Fleeing off the map (Rhea, 2026-11-08): a `flee` step is a Stride that must end on the outermost ring of squares, the map's edge, and must be the plan's
    last step. Once the monster stands there the turn stops and the GM chooses on the card: Extend map (the monster keeps its turn and is asked again
-   from a fresh packet) or Let it get away (it leaves the fight; its token stays, hidden and flagged). Ending an ordinary Stride on the ring triggers nothing. */
+   from a fresh packet) or Let them get away (it leaves the fight; its token stays, hidden and flagged). Ending an ordinary Stride on the ring triggers nothing. */
 export const SIDES = ["north", "east", "south", "west"];
 /** Which edges of a cols × rows map a creature of `size` squares touches when its top-left square is `square`: [] when none. */
 export function edgeSides(square, size = 1, cols = 0, rows = 0) {
@@ -211,7 +211,17 @@ export function doorInReach(c, [x, y], size = 1, reach = 5) {
 }
 export function checkPlan(plan, ctx) {
   /* every reason is written about the monster with markers (pronoun.mjs) and comes out in its own pronoun: ctx.pro, "it" when none is given */
-  const r = checkPlanIt(plan, ctx); return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
+  const { clip, ...r } = shortened(plan, ctx, checkPlanIt(plan, ctx)); return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
+}
+/** 0.69.0 (F9 of the dress rehearsal, and the 2026-12-01 live fight, whose ghast was refused twice for it): a Stride one square too long goes as far as
+    it can along its own way (`short` in the answer names the plan's step), when every step after it still works from there and the square asked for wasn't one it would hide or Take Cover at; the step
+    keeps the square asked for (`wanted`). Otherwise the refusal stands. Only where the caller says so (`ctx.clip`): never for the GM's own edit. */
+function shortened(plan, ctx, r) {
+  if (r.ok || !ctx?.clip || !r.clip) return r;
+  const { n, to, wanted } = r.clip, size = ctx.me?.size ?? 1;
+  if (ctx.nearCover?.(wanted, size) && !ctx.nearCover(to, size)) return r;
+  const again = checkPlanIt({ ...plan, steps: plan.steps.map((s, k) => k === n ? { ...s, to: [...to], wanted: [...wanted] } : s) }, { ...ctx, clip: false });
+  return again.ok ? { ...again, short: { n, to: [...to], wanted: [...wanted] } } : r;
 }
 function checkPlanIt(plan, ctx) {
   if (!plan || !Array.isArray(plan.steps)) return { ok: false, reason: "The plan has no steps." };
@@ -410,10 +420,10 @@ function checkPlanIt(plan, ctx) {
       /* Rules: Hide needs cover, greater cover or concealment from the creatures it hides from. Visioner checks each creature when it applies the result; this
          only turns down a Hide with nothing at all to hide behind, from what the monster knows: standard cover from a creature it sees, Taking Cover, its
          own concealment, or dim light or darkness where it stands. Cover from a square it isn't on yet can't be read, so after a move only a wall or a thick
-         trunk next to it, or the light there, counts. */
+         trunk next to it, or the light there, counts; the same goes when it sees no foe at all (0.69.0, F6: cover from one it can't see can't be read either). */
       const light = herePos && ctx.lightAt ? ctx.lightAt(herePos) : "bright", size = ctx.me?.size ?? 1;
       const from = moved ? [] : Object.entries(ctx.coverFrom ?? {}).filter(([, l]) => l === "standard" || l === "greater").map(([k]) => k);
-      const why = from.length ? "cover" : took ? "taking-cover" : ctx.concealed ? "concealed" : light !== "bright" ? light : moved && here && ctx.nearCover?.(here, size) ? "near" : null;
+      const why = from.length ? "cover" : took ? "taking-cover" : ctx.concealed ? "concealed" : light !== "bright" ? light : (moved || ctx.noneSeen) && here && ctx.nearCover?.(here, size) ? "near" : null;
       if (!why) return { ok: false, reason: `${at}: Hide needs cover or concealment: standard cover from a creature {they} {sees|see}, Taking Cover, being concealed, or dim light or darkness where {they} {stands|stand} (it's bright there)${moved ? `; after a move in the same plan only a wall or trunk next to {their} new square, or the light there, counts` : ""}.` };
       steps.push({ do: "hide", why, ...(why === "cover" ? { from } : {}) }); last = { do: "hide" }; continue;
     }
@@ -586,7 +596,8 @@ function checkPlanIt(plan, ctx) {
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
       if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? way.within(limit) : null;   /* 0.50.0: where it does get to along that way */
         const farthest = near ? ` The farthest {they} can get that way is [${near.square[0]}, ${near.square[1]}] (${near.cost} ft).` : "";
-        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.`) + farthest }; }
+        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.`) + farthest,
+          ...(step.do === "stride" && near && way.cost - limit <= STEP_FT && !same(near.square, here) ? { clip: { n: plan.steps.indexOf(step), to: near.square, wanted: step.to } } : {}) }; }
       let sides = null;
       if (step.do === "flee") {
         if (!ctx.edgeAt) return { ok: false, reason: `${at}: I can't tell where this map ends, so {they} can't flee off it here.` };
@@ -597,9 +608,9 @@ function checkPlanIt(plan, ctx) {
          and it doesn't set off reactions to moving. Not into difficult terrain, and not with a Speed under 10 feet: the Step's own rules. */
       if (step.do === "stride" && way.cost === STEP_FT && ctx.speed >= 2 * STEP_FT) {
         const st = ctx.route(here, step.to, routes, { step: true, kind: "step" });
-        if (st.ok && st.cost <= STEP_FT) { steps.push({ do: "step", from: [...here], to: [...step.to], route: st.route, cost: st.cost, fromStride: true }); routes.push(st.route); here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: "step" }; continue; }
+        if (st.ok && st.cost <= STEP_FT) { steps.push({ do: "step", from: [...here], to: [...step.to], route: st.route, cost: st.cost, fromStride: true, ...(step.wanted ? { wanted: step.wanted } : {}) }); routes.push(st.route); here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: "step" }; continue; }
       }
-      steps.push({ do: step.do, from: [...here], to: [...step.to], route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
+      steps.push({ do: step.do, from: [...here], to: [...step.to], ...(step.wanted ? { wanted: step.wanted } : {}), route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
       if (step.do === "flee") fled = true;
       here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: step.do }; continue;
     }
@@ -1177,14 +1188,24 @@ export function changesSince(was, now) {
   for (const [label, w] of Object.entries(was.others)) {
     const n = now.others[label];
     if (!n) { out.push({ who: label, what: "gone" }); continue; }
-    if (w.down != null && n.down != null && w.down !== n.down) out.push({ who: label, what: n.down ? "down" : "up" });   /* unknown (hidden) on either side: nothing to tell */
+    if (w.down != null && n.down != null && w.down !== n.down) out.push({ who: label, what: n.down ? "down" : "up", ...(n.down && n.square ? { at: n.square } : {}) });   /* unknown (hidden) on either side: nothing to tell */
     if (w.state !== n.state) out.push({ who: label, what: "state", now: n.state });
     if (!same(w.square, n.square)) out.push({ who: label, what: "moved" });
   }
   return out;
 }
+/** Of what changed, what the rest of the plan rests on (0.69.0, F10 of the dress rehearsal; Rhea's own list, 2026-11-06: a reaction against it, the
+    target down, gone, no longer perceived or out of reach, its own conditions or actions, it or the target moved). A foe that went down, or is seen
+    better or worse, and that no step still to come names changes nothing that is left, nor does a spell someone cast when no attack is left. Everything
+    about the monster itself, everyone who moved, left or got up, a fallen friend and a heal still count. steps: the checked steps still to come. */
+export function mattersNow(changes = [], steps = []) {
+  const left = JSON.stringify(steps ?? []), named = l => new RegExp(`\\b${l}\\b`).test(left), attacks = (steps ?? []).some(s => ["strike", "spell", "ability", "sustain", "command-animal"].includes(s?.do));
+  const beside = at => Array.isArray(at) && (steps ?? []).some(s => Array.isArray(s?.to) && Math.max(Math.abs(s.to[0] - at[0]), Math.abs(s.to[1] - at[1])) <= 2);   /* a move still to come that ends by it was made because of it */
+  return changes.filter(c => c.what === "sawCast" ? attacks : ["down", "state"].includes(c.what) && /^E\d+$/.test(c.who) ? named(c.who) || beside(c.at) : true);
+}
 /** A change in plain words. Labels stay labels unless nameOf says otherwise, so the same words can go to the thinker; `self` is how the monster is named. */
-export function describeChange(c, nameOf = l => l, self = "It", forms = IT) {
+const LABELS = l => l;   /* the thinker's words: labels stay labels */
+export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
   if (c.who === "plan") return String(c.reason ?? "").replace(/^Step \d+: /, "");
   if (c.who === "gm" && c.what === "notebook") return pro("The GM changed what {they} {remembers|remember}: read {their} notebook afresh.", forms);   /* her notebook edit (0.25.0) */
   if (c.what === "sawHeal" || c.what === "sawCast") { const w = String(nameOf(c.who) ?? c.who ?? "Someone"); return pro(`${w[0].toUpperCase()}${w.slice(1)} ${c.what === "sawHeal" ? "healed one of their own side" : "cast a spell"}: {their} notebook has it.`, forms); }   /* fight memory (0.25.0) */
@@ -1199,7 +1220,7 @@ export function describeChange(c, nameOf = l => l, self = "It", forms = IT) {
     case "extended": return say(`The map was extended to the ${c.side ?? "edge"}: there is more ground that way now, and ${it ? "{they} {keeps|keep} {their} turn" : `${who} keeps {their} turn`}.${c.side === "north" || c.side === "west" ? " Every square's number shifted by the new strip, so read positions afresh from this packet." : ""}`);
     case "noClimb": return say(`${who} failed {their} Athletics check to Climb and made no progress${c.height ? ` (still ${c.height} ft up)` : " (still on the ground)"}.`);
     case "sought": return say(`${who} finished Seeking: what {they} {perceives|perceive} now shows what {they} found.`);
-    case "opened": return say(`${who} opened the door: "ground.walls" shows it gone now.`);
+    case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
     case "noShot": return say(`${who} couldn't shoot {their} ${c.item ?? "weapon"}${c.why ? ` (${c.why})` : ""}; ${c.spent ? "the action is spent ({their} flat check was rolled)" : "the action isn't spent"}.`);
@@ -1216,6 +1237,18 @@ export function describeChange(c, nameOf = l => l, self = "It", forms = IT) {
   }
 }
 export const describeChanges = (list = [], nameOf, self, forms) => list.map(c => describeChange(c, nameOf, self, forms)).join(" ");
+
+/** The saves a turn waits on that are this user's to roll (0.69.0, F14 of the dress rehearsal): [{ key, request, step, token, message, stat, by }] from the
+    fight's requests. mine(tokenId): is that creature this user's; up: { round, combatantId } now, so a turn that moved on asks nothing. */
+export function savesWaiting(requests = {}, mine = () => false, up = null) {
+  const out = [];
+  for (const [id, r] of Object.entries(requests ?? {})) {
+    if (!r || !["saves", "running"].includes(r.state) || (up && (r.round !== up.round || (r.reaction ? r.turnOf : r.combatantId) !== up.combatantId))) continue;
+    const i = r.pos ?? 0, rec = r.log?.[i], step = r.steps?.[i], message = rec?.cast?.message; if (!message || !Array.isArray(rec.waiting)) continue;
+    for (const token of rec.waiting) if (mine(token)) out.push({ key: `${id}.${i}.${token}`, request: id, step: i, token, message, by: step?.do === "spell" ? "spell" : "ability", waits: r.state === "saves" });
+  }
+  return out;
+}
 
 /* ---------- the Change button (Rhea, 2026-11-09: "Note and step edits") ---------- */
 export const NOTE_MAX = 300, CHANGEABLE = ["ready", "held", "stopped"];

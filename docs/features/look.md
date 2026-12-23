@@ -8,6 +8,7 @@ since: 0.33.0
 The fight-start look and an escaped monster's lines (monster minds release 4): when a fight starts Angel looks at it from what the monsters perceive and suggests changes to their minds, each waiting for the GM's Accept or Keep and lasting this fight only; at End Encounter a monster that got away offers a few sure lines about its enemies for its own "Knows about its enemies".
 
 ## Decisions
+- **Nothing left to answer is one line (0.69.0, F2):** a look that was missed, failed, found nothing or is fully answered is a single line with an X (its tooltip has the detail), so it no longer pushes the plan down until dismissed.
 - **Labels in a look (0.67.2, EB-113):** a monster's own label (M3) is accepted where a look names a creature, as E2 is.
 Rhea, 2026-11-10 (the design doc's decisions 4 and 5) and 2026-11-12 (R4-1 to R4-4, an Opus design chat; the samples are in the private repo, under its plan folder):
 1. **Who writes a profile: both** (decision 4). It is written when the encounter is built; "when the fight starts, Angel takes a look at the current situation and suggests any updates to take any changes or old assumptions into account."

@@ -71,7 +71,10 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
     return [w.ax + t0 * dx, w.ay + t0 * dy, w.ax + t1 * dx, w.ay + t1 * dy]; };
   /* 0.47.1 (F1): a plain closed door (w.closed, not locked or secret) stops a Stride or Step just as a wall does (Foundry's move collision), though the
      builder lets the party walk through it: listed too, marked "door", so the thinker knows an Interact opens it. Locked and secret doors stay plain walls. */
-  const wallsIn = (x0, y0, x1, y1) => walls.filter(w => w.move || w.closed).map(w => ({ w, c: clip(w, x0, y0, x1 + 1, y1 + 1) })).filter(({ c }) => c && Math.hypot(c[2] - c[0], c[3] - c[1]) > .01).map(({ w, c }) => [...c.map(v => Math.round(v * 100) / 100), ...(w.dir ? ["oneway"] : []), ...(w.closed ? ["door"] : [])]);
+  /* 0.69.0 (F1 of the dress rehearsal): a one-way piece lying wholly inside squares the rows already show as blocked (a trunk's outline: a forest sent 100
+     to 130 of them with every packet) tells nothing more, so it is left out */
+  const inBlocked = w => !!w.dir && !w.closed && Array.from({ length: Math.ceil(Math.hypot(w.bx - w.ax, w.by - w.ay) * 4) + 2 }, (_, k, n = Math.ceil(Math.hypot(w.bx - w.ax, w.by - w.ay) * 4) + 1) => .01 + .98 * k / n).every(t => { const x = Math.floor(w.ax + (w.bx - w.ax) * t), y = Math.floor(w.ay + (w.by - w.ay) * t); return inMap(x, y) && !!blocked[idx(x, y)]; });
+  const wallsIn = (x0, y0, x1, y1) => walls.filter(w => (w.move || w.closed) && !inBlocked(w)).map(w => ({ w, c: clip(w, x0, y0, x1 + 1, y1 + 1) })).filter(({ c }) => c && Math.hypot(c[2] - c[0], c[3] - c[1]) > .01).map(({ w, c }) => [...c.map(v => Math.round(v * 100) / 100), ...(w.dir ? ["oneway"] : []), ...(w.closed ? ["door"] : [])]);
   return { cols, rows, idx, inMap, centre, sees, walkBlocked, isWater, costs, occupied, blocked, cover, exposure, approach, fits, roomOf, rooms, anchors: anchorsOf(read), partial: !read, entry: { squares: entrySquares, source: entrySource, edge: entryEdge }, wallCount: walls.length, wallsIn };
 }
 /* a few squares around where the party starts, so "in view" isn't judged from one point */

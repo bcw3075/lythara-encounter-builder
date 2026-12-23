@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **The light allows for two clocks (0.69.0, F11):** a beat up to 10 s ahead of this page's reading of the server clock counts as now. Two pages differ by a few seconds, and the card said nobody was listening while Angel was.
 - **Prompt 55 (0.67.2, EB-111):** a spoken line is at most 240 characters; `cleanPlan` cuts at a word (`SAY_CAP`, speech.mjs).
 - **Prompt 54, packet schema 22 (0.67.0):** an ability's "actions" when its damage depends on them (a troop's attack), "catches: foes only" and the like, and what "recharging" says for one that is over for this fight. Every ability's and spell's text now reaches the thinker as plain words.
 - **Prompt 52, packet schema 21 (0.66.0, the Darkmoon Vale game of 2026-12-12):** count every step's actions against "actionsLeft" before sending (the King planned Mirror Image and two Strikes at 3:17 and 3:39 PM); a creature that can heal heals a friend at half HP or less first; a caster spends its slot spells while the fight hangs on them; a Cunning or tactician mind doesn't stand flanked; each of the three is asked once and answered by "noHeal", "noSpell" or "stay" (`cleanPlan` keeps them, 160 characters each); "bestAims" on a harmful area is the aim to use unless it moves first.

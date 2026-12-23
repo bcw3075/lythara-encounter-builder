@@ -8,6 +8,8 @@ since: 0.25.0
 Fight memory: a notebook per monster for the fight (who hurt it, what it tried that failed, who heals and casts, what it worked out), its allies' deeds this round and its side's tally, the Remembers fold-out and the GM's own lines. Monster minds release 2 of 4.
 
 ## Decisions
+- **An ally's casting is a deed (0.69.0, F17):** "cast Breathe Fire on E1" is told to its friends; before, only Strikes, abilities and plain actions were.
+- **A spell seen cast asks again only while an attack is left (0.69.0, F10):** `mattersNow` in turn-loop.md.
 - **What a card is called is what the reader is fed (0.67.2, EB-105, EB-106).** Damage notes were read from PF2e's slugs in the tests but its cards show labels ("Cold Iron", "Physical (except silver)"), so `damageWord` reads the labels and leaves out what is no kind of damage. A troop writes one notebook, its lead's, whichever of its tokens was hit or struck, and a blow PF2e passes on to its other tokens is noted once.
 
 Rhea, 2026-11-11 (each answered "A" to a question with three choices; the design and its independent review are in the project's design doc):
