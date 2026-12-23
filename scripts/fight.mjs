@@ -19,7 +19,7 @@ import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, is
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
-import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -2232,15 +2232,21 @@ export const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /
 /* 0.58.0 (EB-54): a stage can be given a longer limit (a move waits for its token, then its animation); the work is handed `over()`, true once the
    stage has given up, so a loop inside it stops instead of running on unseen; and only prompts that opened during the stage are closed on an
    error, never another kind of window (a sheet) */
+/* 0.68.2: Foundry asks "Do you want to move … to the upper floor?" on the page that made a move when it touches stairs (a Change Level region; a
+   teleporter asks the same way), and the move waits for the answer. The plan is for this floor, so a move this module made is answered "Don't move" at
+   once and walks on. Anybody else's move keeps its question, and no question of this kind stops a step. */
+const ownMoves = new Set();
+export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && game.scenes.get(id.scene)?.tokens.get(id.token); if (tok && ownMoves.has(tok.movement?.id)) app.close(); }
 async function watched(work, ms = STEP_MS) {
   const before = new Set(openWindows()), fresh = () => openWindows().filter(a => !before.has(a));
+  const stops = a => isPrompt(a) && !regionAskFor(a.id);
   let poll, timer, gaveUp = false;
   const stop = new Promise((_, rej) => {
-    poll = setInterval(() => { const p = fresh().find(isPrompt); if (p) rej(new Error(`The window "${p.title ?? p.constructor.name}" opened on ${game.user.name}'s page, where nobody can click it.`)); }, 250);
+    poll = setInterval(() => { const p = fresh().find(stops); if (p) rej(new Error(`The window "${p.title ?? p.constructor.name}" opened on ${game.user.name}'s page, where nobody can click it.`)); }, 250);
     timer = setTimeout(() => rej(new Error(`This took over ${Math.round(ms / 1000)} seconds.`)), ms);
   });
   try { return await Promise.race([work({ over: () => gaveUp }), stop]); }
-  catch (e) { gaveUp = true; for (const a of fresh().filter(isPrompt)) { try { await a.close?.(); } catch { /* already closing (0.56.0, EB-25) */ } } throw e; }
+  catch (e) { gaveUp = true; for (const a of fresh().filter(stops)) { try { await a.close?.(); } catch { /* already closing (0.56.0, EB-25) */ } } throw e; }
   finally { clearInterval(poll); clearTimeout(timer); }
 }
 /* Real targets, on the runner's own account: hers are never touched. Workbench's "Please target" and Toolbelt's Target Helper rows both read them. */
@@ -2429,13 +2435,18 @@ async function runStride(combat, id, i, step, tok) {
     if (stopped()) { await finish({ started: true, moved: { to: squareOf(tok, scene), cost: 0 } }); return "next"; } }
   await record({ started: true, ...swum });
   if (dig && !isBelow(tok)) await setBelow(tok, true);
+  let inParts = false;
   const go = wps => (async () => { try { return await watched(async ({ over }) => {
-    let got = null; const hook = Hooks.on("moveToken", (doc, mv) => { if (doc.id === tok.id) got = { cost: mv.passed?.cost ?? null, x: mv.destination?.x, y: mv.destination?.y, elevation: mv.destination?.elevation }; });
+    /* a move over the edge of a region can come in parts (stairs do that), and each part is priced as a move of its own, rounded up: a step walked in
+       parts to where it was going costs what the plan said, and one that ended elsewhere the sum (0.68.2) */
+    let got = null, parts = 0; const hook = Hooks.on("moveToken", (doc, mv) => { if (doc.id !== tok.id) return; parts++; ownMoves.add(mv.id);
+      got = { cost: mv.passed?.cost == null ? got?.cost ?? null : (got?.cost ?? 0) + mv.passed.cost, x: mv.destination?.x, y: mv.destination?.y, elevation: mv.destination?.elevation }; });
     try {
       /* a glider passes through earthen walls, which Foundry would stop it at: its route already keeps to what it may cross (0.17.0) */
       if (dig && glidesThroughRock(tok.actor)) await scene.moveTokens({ [tok.id]: { waypoints: wps, constrainOptions: { ignoreWalls: true } } }); else await tok.move(wps);
       for (let t = 0; t < STEP_MS && !over() && !(got && tok.x === got.x && tok.y === got.y && (got.elevation == null || tok.elevation === got.elevation)); t += 100) await new Promise(res => setTimeout(res, 100));   /* the hook comes before the update lands */
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The move's animation didn't finish.").catch(() => {});   /* cover and sight are read from where the token is drawn */
+      if (parts > 1) inParts = true;
       return got;
     } finally { Hooks.off("moveToken", hook); }
   }, STEP_MS + 12000); } finally { if (dig) await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
@@ -2456,7 +2467,8 @@ async function runStride(combat, id, i, step, tok) {
     if (stopped()) { held = true; break; }   /* it can't go on: it stops where it is */
   }
   if (!held && from < waypoints.length) { const ga = await goAll(waypoints.slice(from)); if (ga === "gone") { await finish({ moved: { to: squareOf(tok, scene), cost: charged?.cost ?? null } }); return "gone"; } }
-  await finish({ moved: { to: squareOf(tok, scene), cost: charged?.cost ?? null } });
+  const cost = inParts && step.cost != null && same(squareOf(tok, scene), step.to) ? step.cost : charged?.cost ?? null;
+  await finish({ moved: { to: squareOf(tok, scene), cost } });
   if (dig && surfaceTaken) await addNote(combat, id, `${tok.name} couldn't come up at square ${step.to[0]}, ${step.to[1]}: something is there. {They} {stays|stay} below ground.`);
   if (fly && tok.getFlag(ID, "climbing")) await setClimbing(tok, null).catch(e => console.warn(`${ID} | climbing`, e));   /* it flew off its tree: not holding on any more */
   return "next";
@@ -6301,22 +6313,27 @@ async function turnReactions(combat, ended = null) {
 /** What everyone in the fight holds now, for items changing hands (read on every turn change; an item never seen is not guessed at). */
 function noteCarried(combat) { for (const c of combat.combatants) for (const it of c.actor?.items ?? []) if (it.system?.equipped && !carried.has(it.uuid)) carried.set(it.uuid, { carry: it.system.equipped.carryType, hands: it.system.equipped.handsHeld ?? 0 }); }
 /** A token moved (the runner's `moveToken` hook): a move action out of a monster's reach. */
+const walks = new Map();
 const changedFloor = (doc, movement) => { const now = levelOf(doc)?.id, from = movement.origin?.level; return !!now && !!from && from !== now; };
 export function onTokenMoved(doc, movement) {
   if (!isRunner() || !movement || ["undo", "config", "paste"].includes(movement.method)) return;
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
   if (changedFloor(doc, movement)) { stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
-  const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]); if (route.length < 2) return;
+  const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]);
+  /* 0.68.2: a walk over the edge of stairs comes in parts, each a move of its own. It is judged as the whole walk it is part of (a 25 ft Stride whose
+     first part is one square isn't a Step), and each part offers what its own squares leave. */
+  const walk = wholeWalk(walks, movement, clock()), full = walk.first ? squaresAlong([sq(movement.origin), ...way.map(sq), ...(movement.pending?.waypoints ?? []).map(sq)]) : walk.full; walk.full = full;
+  if (route.length < 2) return;
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
   /* PF2e's "travel" is walking out of an encounter, and a token keeps its last move's action: a creature's first drag in a fight after moving
      outside one comes as "travel" (B-10, seen live 2026-11-16 on 0.33.2: a real Stride read as Not certain). In a fight it is a walk. */
-  const raw = way.find(w => w.action)?.action ?? doc.movementAction ?? "walk", action = raw === "travel" ? "walk" : raw, at = stepCards.get(doc.actor.id), stepped = !!at && clock() - at < CARD_MS; if (stepped) stepCards.delete(doc.actor.id);
-  const sAt = strideCards.get(doc.actor.id), strode = !!sAt && clock() - sAt < CARD_MS; if (strode) strideCards.delete(doc.actor.id);
+  const raw = way.find(w => w.action)?.action ?? doc.movementAction ?? "walk", action = raw === "travel" ? "walk" : raw, at = stepCards.get(doc.actor.id), stepped = walk.stepped ??= !!at && clock() - at < CARD_MS; if (stepped) stepCards.delete(doc.actor.id);
+  const sAt = strideCards.get(doc.actor.id), strode = walk.strode ??= !!sAt && clock() - sAt < CARD_MS; if (strode) strideCards.delete(doc.actor.id);
   /* a Step can't go into difficult terrain or be made with a Speed under 10 ft (q-33): read for a walk of up to three squares only */
-  const short = action === "walk" && route.length <= 4, elev = elevAt(doc, movement.origin?.elevation);
-  const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, route, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
-  let trig = moveTrigger({ action, squares: route.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
+  const short = action === "walk" && full.length <= 4, elev = elevAt(doc, movement.origin?.elevation);
+  const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, full, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
+  let trig = moveTrigger({ action, squares: full.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
   if (trig?.sure && movement.method === "api") trig = { ...trig, sure: false, why: "It was moved by a script or another module, which may not be its own move action." };
   if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(e => console.error(`${ID} | reactions`, e));
 }

@@ -472,6 +472,17 @@ export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity"];
 /* Foundry's movement actions that are move actions leaving squares (PF2e 8.7.0 names them Stride, Crawl, Climb, Swim, Fly, Burrow, Leap). Teleports
    (blink, displace) aren't move actions that leave squares. There is no "step": a one-square walk can be a Step, which triggers nothing. */
 const MOVE_ACTIONS = ["walk", "crawl", "climb", "swim", "fly", "burrow", "jump"], TELEPORTS = ["blink", "displace"];
+/** Which walk a movement belongs to (0.68.2). Foundry breaks a move that crosses the edge of stairs into several, each naming the ones before it in
+    `chain`. walks: first movement's id → what was read of the whole walk; kept until its last part (or two minutes, for one that never went on). */
+export function wholeWalk(walks, movement, now = 0) {
+  for (const [k, w] of walks) if (now - w.at > 120000) walks.delete(k);
+  const id = movement.chain?.[0] ?? movement.id, had = movement.chain?.length ? walks.get(id) : null, walk = had ?? { at: now };
+  walk.first = !had;
+  if (movement.pending?.waypoints?.length) walks.set(id, walk); else walks.delete(id);
+  return walk;
+}
+/** The scene and token a region's question on moving is about ("Change Level", a teleporter's "Teleport?"), from its window id, or null (0.68.2). */
+export function regionAskFor(id) { const m = /^dialog-Scene\.(\w+)\.Region\.\w+\.RegionBehavior\.\w+-(\w+)$/.exec(String(id ?? "")); return m ? { scene: m[1], token: m[2] } : null; }
 /** A token move as a trigger. action: Foundry's movement action; squares: how many squares it left; ownTurn: it is the mover's turn; stepped: the mover
     posted a Step card just before; strode: a Stride card just before; difficult: a square it entered is difficult terrain; landSpeed: its land Speed
     in feet (null when unknown); keyboard: moved by the movement keys; script: moved by a script or another module. Returns null (no trigger) or { gate: "move", sure, kind, why } (and `steps`: how many Steps it could have been).

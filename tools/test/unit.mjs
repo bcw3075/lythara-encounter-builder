@@ -38,7 +38,7 @@ import { cleanGround, cleanWalls } from "../../scripts/brain.mjs";
 import { STARTS, armedAt, deriveStart, firstStrikeWeapon, mainWeapon, noiseDC, startWords } from "../../scripts/start.mjs";
 import { MIN_ROOM, ROOM_PROMPT, cleanRoomAnswer, offersRooms, roomAsk, roomList, roomRects, suggestRoom } from "../../scripts/room.mjs";
 import { STATES, mergeRows, splitRow } from "../../scripts/brief.mjs";
-import { MONSTER_REACTIONS, fallingStrike, fallingPick, meanDamage, readCard, cardTrigger, equipTrigger, moveTrigger, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
+import { MONSTER_REACTIONS, fallingStrike, fallingPick, meanDamage, readCard, cardTrigger, equipTrigger, moveTrigger, wholeWalk, regionAskFor, offerWords, proneOffTrigger, stepsQuestion, stepsAnswerWords, reactionStrike, squaresAlong, KNOWN, countingDown, untilFor, answerWords, degreeAgainst, finished, fits, gateWords, reactionsOf, routeGates, triggerOf } from "../../scripts/react.mjs";
 import { dingFor } from "../../scripts/ui/ding.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url)), DATA = path.join(HERE, "data"), OUT = path.join(HERE, "out"), REPO = process.env.SURVEY_REPO ?? path.resolve(HERE, "../../../lythara-survey-sheet");
 let bad = 0, good = 0, lastCheck = "(none yet)"; const check = (name, ok, extra = "") => { lastCheck = name; if (ok) good++; else { bad++; console.log("FAIL", name, extra); } };
@@ -1523,6 +1523,18 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("rx: answer words", answerWords([{ token: "a", reaction: "Reactive Strike", answer: "done" }, { token: "b", reaction: "Shield Block", answer: "timeout" }], { a: "Valeros", b: "Kyra" }).join("|") === "Valeros used Reactive Strike|Kyra didn't answer in time (Shield Block passed)");
   /* monsters reacting on players' turns (0.21.0) */
   check("mrx: the module runs Reactive Strike under both slugs, nothing else", MONSTER_REACTIONS.includes("reactive-strike") && MONSTER_REACTIONS.includes("attack-of-opportunity") && !MONSTER_REACTIONS.includes("shield-block"));
+  { /* 0.68.2: a walk over the edge of stairs comes in parts */
+    const walks = new Map(), part = (id, chain, more) => ({ id, chain, pending: { waypoints: more ? [{}] : [] } });
+    const a = wholeWalk(walks, part("a", [], true), 1000); const first = a.first; a.full = [1, 2, 3, 4, 5];
+    const b = wholeWalk(walks, part("b", ["a"], true), 1500), again = b.first, c = wholeWalk(walks, part("c", ["a", "b"], false), 2000);
+    check("mrx: the parts of one walk are read as the whole walk, and forgotten at its end", first && again === false && b === a && c === a && c.full.length === 5 && walks.size === 0);
+    const lone = wholeWalk(walks, part("d", [], false), 2000);
+    check("mrx: a walk in one part is its own, and a part whose start wasn't seen counts as one", lone.first && walks.size === 0 && wholeWalk(walks, part("f", ["e"], false), 2000).first);
+    wholeWalk(walks, part("g", [], true), 1000); wholeWalk(walks, part("h", [], false), 200000);
+    check("mrx: a walk that never went on is forgotten after two minutes", walks.size === 0);
+    const q = regionAskFor("dialog-Scene.Dv1.Region.g2e.RegionBehavior.gMr-8TX");
+    check("mrx: a region's question names its scene and token; another window is none", q?.scene === "Dv1" && q.token === "8TX" && regionAskFor("dialog-12") === null && regionAskFor(undefined) === null);
+  }
   check("mrx: a Stride of 20 ft or more on its own turn is sure", moveTrigger({ action: "walk", squares: 4, ownTurn: true })?.sure === true && moveTrigger({ action: "walk", squares: 4 }).gate === "move");
   check("mrx: one walked square on its own turn is a Step, no trigger (q-33)", moveTrigger({ action: "walk", squares: 1 }) === null && moveTrigger({ action: "walk", squares: 1, landSpeed: 25 }) === null && moveTrigger({ action: "walk", squares: 1, stepped: true }) === null);
   check("mrx: one square where a Step can't go is a sure Stride (q-33)", moveTrigger({ action: "walk", squares: 1, difficult: true })?.sure === true && /^strode into difficult terrain/.test(moveTrigger({ action: "walk", squares: 1, difficult: true }).kind) && moveTrigger({ action: "walk", squares: 1, landSpeed: 5 })?.sure === true && /under 10/.test(moveTrigger({ action: "walk", squares: 1, landSpeed: 5 }).kind) && moveTrigger({ action: "walk", squares: 1, strode: true })?.sure === true && moveTrigger({ action: "walk", squares: 1, landSpeed: 10 }) === null);

@@ -1,7 +1,7 @@
 ---
 feature: floors
 files: [scripts/level.mjs]
-functions: [fight.mjs:inView, fight.mjs:wallHit, fight.mjs:judgedFlag, fight.mjs:barriersNear, fight.mjs:openScene, fight.mjs:floorHeld, fight.mjs:takeFloor, fight.mjs:holdFloor, fight.mjs:followTurn, fight.mjs:changedFloor]
+functions: [fight.mjs:onRegionAsk, fight.mjs:inView, fight.mjs:wallHit, fight.mjs:judgedFlag, fight.mjs:barriersNear, fight.mjs:openScene, fight.mjs:floorHeld, fight.mjs:takeFloor, fight.mjs:holdFloor, fight.mjs:followTurn, fight.mjs:changedFloor]
 dependsOn: [distances]
 since: 0.68.2
 ---
@@ -20,6 +20,7 @@ A building's floors (Foundry's scene levels): a monster's turn reads the walls, 
 - The runner's page is turned to the acting monster's floor before its turn is read (`ensureScene`), because lights, Visioner's cover and a token's drawn object exist only for the floor in view (`inView`).
 - One floor in view at a time: whoever turned the page to its floor (a check, a run, a packet: `holdFloor`) keeps it until done, and another floor's work waits (`floorHeld`; after two minutes a turn takes the view, since every stage of a step opens its own floor again). Reads from outside (`perceived`, `checkOnly`) and the fight-start look give up instead of taking it. Otherwise the page follows whoever's turn it is (`followTurn`), so the monsters on that floor go on noticing.
 - A move that ends on another floor (stairs, a hand move) offers no reactions: the walk to the stairs was its own move (`changedFloor`).
+- **Stairs under a walk.** Foundry stops a move at the edge of a Change Level region, asks its question on the page that made the move, and goes on in a second movement (a third at the far edge). A move this module made is answered "Don't move" at once (`onRegionAsk`, by the movement's id) and walks on; anybody else's keeps its question, and no such question stops a step (`regionAskFor` in `watched`). A player's walk in parts is judged as the whole walk (`wholeWalk`): the first square of a 25 ft Stride isn't a Step. Foundry prices each part rounded up, so a step that arrived costs what the plan said.
 - What Angel judged about a map without readable ground or walls is kept for each floor (`judgedFlag`).
 
 ## Checks
@@ -31,8 +32,11 @@ Record every id below in the release's change record when this feature, or a fea
 - (flo-5) {live} a castle: from the wall walk the yard's creature is in the packet with a height below 0 and can be shot; one under a roof isn't
 - (flo-6) {live,player} a player on a building's upper floor: their reaction is asked for on their own floor only
 - (flo-7) {live} a map with one level plays as before
+- (flo-8) {live,shared:moves} a monster's Stride over a staircase that isn't its goal: no question is left open on the runner's page, it arrives on its own floor, and the card's cost is the plan's
+- (flo-9) {live,player,shared:reactions} a player's Stride out of a monster's reach that crosses a staircase, answered "Don't move": one offer of the reaction, as a sure Stride
 
 ## Traps
+- **Stairs break one move into several `moveToken` calls**, each with the earlier ones' ids in `chain`: never read one call as the whole move.
 - **Elevation is counted from the scene's zero, not the floor's.** Someone standing on an upper floor reads 10 or 20: never compare `elevation` with 0; use `heightUp`.
 - **`testCollision` with no `level` asks the floor in view,** which on the runner's page may be another one.
 - **A token has a drawn object only while the floor in view shows it,** so `t.object` is no test of being on the map.
