@@ -131,6 +131,8 @@ async function askOnEnd(combat, { history = true, offers = [] } = {}) {
     content: `${top}${offers.map(offerHTML).join("")}${tail}`,
     buttons: history ? [{ action: "discard", label: "Discard", icon: "fa-solid fa-trash" }, { action: "save", label: "Save to journal", icon: "fa-solid fa-book", class: "bright", default: true }] : [{ action: "end", label: "End encounter", icon: "fa-solid fa-flag-checkered", class: "bright", default: true }],
     render: (event, dialog) => { const root = dialog.element ?? event?.target?.element; if (!root) return;
+      /* 0.68.1, seen live: PF2e's own End Encounter question gives the keyboard back to the page as it closes, after this one opened, and Enter did nothing */
+      setTimeout(() => { if (root.isConnected && document.activeElement === document.body) root.querySelector("button[autofocus]")?.focus(); }, 600);
       root.querySelectorAll("[data-eo]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); const box = b.closest("[data-offer]"), i = +box.dataset.offer, a = b.dataset.eo;
         if (a.endsWith("all")) { offers[i].lines.forEach((_, j) => { if (!answers.has(`${i}.${j}`)) mark(root, i, j, a.startsWith("accept") ? "accept" : "keep"); }); b.closest(".leb-el")?.remove(); }
         else mark(root, i, +b.closest("[data-line]").dataset.line, a); })); },
