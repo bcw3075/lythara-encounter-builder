@@ -18,7 +18,7 @@ import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, is
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
-import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -5957,7 +5957,7 @@ function strikeRiders(actor, strike) {
 }
 /** A monster's melee Strikes for reactionStrike, and its longest melee reach. */
 function meleeOf(actor) {
-  const list = strikesWithIds(actor).filter(({ strike: a }) => !droppedWeapon(actor, a)).map(({ id, strike: a }) => ({ id, name: a.label, ranged: !!a.item?.isRanged, reach: actor.getReach?.({ action: "attack", weapon: a.item }) ?? 5, mod: strikeMods((a.variants ?? []).map(v => v.label))[0] ?? 0 })).filter(s => !s.ranged);
+  const list = strikesWithIds(actor).filter(({ strike: a }) => !droppedWeapon(actor, a)).map(({ id, strike: a }) => ({ id, name: a.label, ranged: !!a.item?.isRanged, reach: actor.getReach?.({ action: "attack", weapon: a.item }) ?? 5, mod: strikeMods((a.variants ?? []).map(v => v.label))[0] ?? 0, dmg: Object.values(a.item?.system?.damageRolls ?? {}).reduce((n, d) => n + meanDamage(d?.damage), 0) })).filter(s => !s.ranged);
   return { list, reach: Math.max(0, ...list.map(s => s.reach)) };
 }
 /** A monster's Shield Block on a player's blow (0.48.0; the 2026-11-25 playtest's F9). PF2e's `applyDamage` is wrapped (libWrapper, from main.mjs): on the
@@ -6068,7 +6068,7 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
     const all = meleeOf(a), keep = limitStrikes(all.list, limit.only ?? []), melee = keep.matched ? { list: keep.strikes, reach: Math.max(0, ...keep.strikes.map(s => s.reach)) } : all; if (!melee.list.length) continue;
     const each = ["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).map(i => oneEach(i.system?.description?.value)).find(Boolean) ?? null;
     const heads = usedReactions(combat, t).strike && extrasOf(a).some(e => e?.heads) ? "one extra reaction for each head beyond the first: count the heads it has left" : null;
-    const unsure = [limit.unsure, heads, keep.matched ? null : `it reacts only with its ${listWords(limit.only)}`].filter(Boolean).join(" ") || null;
+    const unsure = [limit.unsure, heads, keep.matched ? null : `only with ${listWords(limit.only)}`].filter(Boolean).join(" ") || null;
     out.push({ c, t, a, melee, state, unsure, each, says: limit.says ?? null });
   }
   return out;
@@ -6078,14 +6078,14 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
 async function offerReaction(combat, m, by, trig, from = null) {
   /* 0.67.0: with extra reactions it can strike again in the same turn, but never twice at one action; a Stride dragged in pieces looks like several */
   const struck = turns(combat).reacted?.[m.t.id]?.struck ?? [];
-  if (struck.some(x => x.by === by.id && x.on === `${combat.round}.${combat.turn}`)) trig = { ...trig, sure: false, why: [trig.why, `It has reacted to ${by.name} this turn already: only if this is another action.`].filter(Boolean).join(" ") };
-  if (m.unsure) trig = { ...trig, sure: false, why: [trig.why, `Its own text: "${m.unsure}"`].filter(Boolean).join(" ") };
+  if (struck.some(x => x.by === by.id && x.on === `${combat.round}.${combat.turn}`)) trig = { ...trig, sure: false, why: [trig.why, `Already reacted to ${by.name} this turn: only if this is another action.`].filter(Boolean).join(" ") };
+  if (m.unsure) trig = { ...trig, sure: false, why: [trig.why, `The reaction's own text: "${m.unsure}"`].filter(Boolean).join(" ") };
   const scene = sceneOf(combat), me = placeOf(m.t, scene), there = from ? { pos: from.at, span: sizeOf(by) } : placeOf(by, scene);
   const dist = Math.min(...[me, ...partsOf(m.t).map(x => placeOf(x, scene))].map(p => distanceBetween({ x: there.pos[0], y: there.pos[1], size: there.span, elev: from?.elev ?? heightUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(m.t) }, { reach: m.melee.reach })));   /* a troop reaches from any of its tokens (0.67.1) */
   /* "a different head for each reaction" (a chimera): one it hasn't used this round first; none left makes the offer not certain */
   const fresh = m.each && struck.length ? m.melee.list.filter(s => !struck.some(x => x.item === s.id)) : m.melee.list;
   const pick = reactionStrike(fresh, dist) ?? reactionStrike(m.melee.list, dist); if (!pick) return null;
-  if (m.each && struck.some(x => x.item === pick.id) && m.melee.list.length > 1) trig = { ...trig, sure: false, why: [trig.why, `It must use a different ${m.each} for each reaction, and it has used its ${pick.name}.`].filter(Boolean).join(" ") };
+  if (m.each && struck.some(x => x.item === pick.id) && m.melee.list.length > 1) trig = { ...trig, sure: false, why: [trig.why, `Each reaction needs a different ${m.each}, and ${pick.name} has been used.`].filter(Boolean).join(" ") };
   const state = m.state ?? "observed";
   const id = foundry.utils.randomID(8), auto = !!trig.sure && !!m.t.getFlag(ID, "run") && !!m.t.getFlag(ID, "auto");
   const step = { do: "strike", item: pick.id, itemName: pick.name, target: "T", targetName: by.name, variant: ownTurnAttacks(combat, m.t), flat: flatDC(state) };   /* a reaction takes the multiple attack penalty only on its own turn (0.59.0, EB-47) */

@@ -482,14 +482,14 @@ const MOVE_ACTIONS = ["walk", "crawl", "climb", "swim", "fly", "burrow", "jump"]
 export function moveTrigger({ action = "walk", squares = 0, ownTurn = true, stepped = false, strode = false, difficult = false, landSpeed = null, keyboard = false, script = false } = {}) {
   if (!(squares > 0) || TELEPORTS.includes(action)) return null;
   if (squares === 1 && action === "walk" && stepped) return null;
-  if (!MOVE_ACTIONS.includes(action)) return { gate: "move", sure: false, kind: "moved", why: `Its move was made as "${action}", which may not be a move action.` };
-  if (!ownTurn) return { gate: "move", sure: false, kind: "moved", why: "It moved outside its own turn: being pushed or pulled doesn't trigger this." };
+  if (!MOVE_ACTIONS.includes(action)) return { gate: "move", sure: false, kind: "moved", why: `The move was made as "${action}", which may not be a move action.` };
+  if (!ownTurn) return { gate: "move", sure: false, kind: "moved", why: "That was outside the mover's own turn: being pushed or pulled doesn't trigger this." };
   const canStep = action === "walk" && !strode && !difficult && !(landSpeed != null && landSpeed < 10);
   /* the movement keys move one square a press, so a Stride by keys is a row of one-square moves: those stay the GM's to judge, as before q-33 */
-  if (canStep && squares <= 3 && script) return { gate: "move", sure: false, kind: `moved ${squares * 5} feet`, why: "It was moved by a script or another module, which may not be its own move action." };   /* never the player's to answer for */
-  if (canStep && squares === 1 && keyboard) return { gate: "move", sure: false, kind: "moved one square", why: "It moved one square with the movement keys: a Step doesn't trigger this, a Stride does." };
+  if (canStep && squares <= 3 && script) return { gate: "move", sure: false, kind: `moved ${squares * 5} feet`, why: "A script or another module made the move, which may not be a move action." };   /* never the player's to answer for */
+  if (canStep && squares === 1 && keyboard) return { gate: "move", sure: false, kind: "moved one square", why: "One square with the movement keys: a Step doesn't trigger this, a Stride does." };
   if (canStep && squares === 1) return null;   /* a Step */
-  if (canStep && squares <= 3) return { gate: "move", sure: false, kind: `moved ${squares * 5} feet`, steps: squares, why: `It moved ${squares * 5} feet: ${STEPS_WORDS[squares]} Steps don't trigger this, a Stride does.` };
+  if (canStep && squares <= 3) return { gate: "move", sure: false, kind: `moved ${squares * 5} feet`, steps: squares, why: `${squares === 2 ? "Two" : "Three"} Steps don't trigger this, a Stride does.` };
   const kind = action !== "walk" || squares > 3 ? "left a square" : strode ? "strode" : difficult ? "strode into difficult terrain (a Step can't go there)" : landSpeed != null && landSpeed < 10 ? "strode (with a Speed under 10 feet it can't Step)" : "left a square";
   return { gate: "move", sure: true, kind };
 }
@@ -523,7 +523,7 @@ export function cardTrigger(card = {}) {
   if (card.type && !["spell-cast", "skill-check", "perception-check"].includes(card.type)) return null;   /* damage, saves and the like follow an action already seen */
   if (card.spell) return traits.includes("manipulate") ? { gate: "manipulate", sure: true, kind: `cast ${name} (manipulate)` } : focused;   /* only by its own traits (Rhea) */
   if (card.consumable) return HAND_CONSUMABLES.includes(card.consumable) || traits.includes("manipulate") ? { gate: "manipulate", sure: true, kind: `used ${name} (an Interact)` }
-    : { gate: "manipulate", sure: false, kind: `used ${name}`, why: `It used ${name}: if activating it was a manipulate action, this triggers.` };
+    : { gate: "manipulate", sure: false, kind: `used ${name}`, why: `If activating ${name} was a manipulate action, this triggers.` };
   if (card.slug === "step") return { step: true };
   if (card.slug === "stride") return { stride: true };   /* the move itself is the trigger; the card says it wasn't Steps (q-33) */
   if (card.slug === "release") return null;   /* Release has the manipulate trait and triggers nothing (Player Core pg. 417) */
@@ -542,7 +542,7 @@ export function equipTrigger(before = {}, after = {}, name = "an item", ownTurn 
   if (a.carry === "dropped" || (a.carry === "held" && b.carry === "held" && a.hands < b.hands)) return null;
   const did = a.carry === "held" && b.carry !== "held" ? "drew or picked up" : b.carry === "held" && a.carry !== "held" ? "put away" : a.carry === "held" ? "changed its grip on" : "moved";
   if (ownTurn && a.carry === "held" && (b.carry !== "held" || a.hands > b.hands)) return { gate: "manipulate", sure: true, kind: `${did} ${name} (an Interact)` };
-  return { gate: "manipulate", sure: false, kind: `${did} ${name}`, why: `It ${did} ${name} with no action card: that is an Interact (manipulate) if it was done as an action.` };
+  return { gate: "manipulate", sure: false, kind: `${did} ${name}`, why: `No action card came with it: that is an Interact (manipulate) if done as an action.` };
 }
 /** Prone coming off with no Stand card: on its own turn that is a Stand, a move action (Rhea, 2026-11-15, q-33). Outside its turn it is no trigger
     (the condition was taken off, nothing was done). */
@@ -584,16 +584,19 @@ export function reckonWords({ by = "", block = 0, resisted = 0, over = 0, shield
   const state = left === null ? "" : left === 0 ? `, destroying the ${shield.name}` : `, leaving the ${shield.name} at ${left} HP${th && left <= th ? " and broken" : ""}`;
   return `Shield of Reckoning (${by}): ${resisted > 0 ? `after resistances take off ${resisted} in all, ` : ""}the shield blocks ${block}${over > 0 ? ` and takes ${over}${state}` : ""}`;
 }
-/** Which melee Strike a monster reacts with: the best attack among those that reach. strikes: [{ id, name, ranged, reach, mod }]; dist in feet. */
+/** The average of a damage formula's dice and numbers ("1d10 + 4" is 9.5); anything else in it counts for nothing. */
+export const meanDamage = formula => [...String(formula ?? "").matchAll(/(-?)\s*(\d+)(?:d(\d+))?/g)].reduce((sum, [, minus, n, die]) => sum + (minus ? -1 : 1) * (die ? +n * (+die + 1) / 2 : +n), 0);
+/** Which melee Strike a monster reacts with: the best attack among those that reach, and of equal ones the harder hit (0.68.1: an orc holding a greatclub
+    was offered its fist, as good to hit and first in the list). strikes: [{ id, name, ranged, reach, mod, dmg }]; dist in feet; dmg: average damage. */
 export function reactionStrike(strikes = [], dist = 5) {
-  return strikes.filter(s => !s.ranged && (s.reach ?? 5) >= dist).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0))[0] ?? null;
+  return strikes.filter(s => !s.ranged && (s.reach ?? 5) >= dist).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0) || (b.dmg ?? 0) - (a.dmg ?? 0))[0] ?? null;
 }
 /** The line on the GM's card. o: { monster, target, strike, kind, sure, why, falling, rider } (falling: the name of a strike as it falls, 0.52.0) */
 export function offerWords(o = {}) {
   const who = o.target ?? "a creature";
   if (o.falling && o.none) return `${o.monster ?? "A monster"} fell to 0 HP (${o.falling}).`;   /* nothing to offer: the request's note says why (review 1) */
-  if (o.falling) return `${o.monster ?? "A monster"} fell to 0 HP and can use ${o.falling}: a Strike${o.strike ? ` (${o.strike})` : ""} at ${who} before it is destroyed.${o.rider ? ` A hit also gives ${o.rider}: put that on ${who}.` : ""}${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
-  return `${o.monster ?? "A monster"} can make a Reactive Strike${o.strike ? ` (${o.strike})` : ""} at ${who}: ${who} ${o.kind ?? "acted"} in its reach.${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
+  if (o.falling) return `${o.monster ?? "A monster"} fell to 0 HP and can use ${o.falling}: a Strike${o.strike ? ` (${o.strike})` : ""} at ${who} before being destroyed.${o.rider ? ` A hit also gives ${o.rider}: put that on ${who}.` : ""}${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
+  return `${o.monster ?? "A monster"} can make a Reactive Strike${o.strike ? ` (${o.strike})` : ""} at ${who}: ${who} ${o.kind ?? "acted"} within reach.${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
 }
 /* ---------- a Strike as it falls (0.52.0; the 2026-12-05 game review, finding 1) ----------
    A wight's Final Spite fired at a real table (its reaction card was posted) and nobody made its Strike: the module ran only Reactive Strike for
@@ -623,7 +626,7 @@ export function fallingStrike(items = []) {
     if (/\bRequirements?\b/i.test(text)) why.push("it has a requirement to check");
     const more = trig.match(/(?:reduced to 0 (?:Hit Points|HP)|would die)[^,;]*?[,;]?\s*(?:and|while|if|by)\s+([^.]+)/i)?.[1]; if (more) why.push(`its trigger also needs: ${more.trim()}`);
     if (/\bcasts?\b/i.test(eff)) why.push("it may cast a spell instead of striking");
-    if (/\brandom\b/i.test(eff)) why.push("it strikes a random creature in its reach: pick one");
+    if (/\brandom\b/i.test(eff)) why.push("the Strike is at a random creature within reach: pick one");
     if (/\breload|critical hit/i.test(eff)) why.push("it reloads and treats a hit as a critical hit");
     if (/avoids being knocked out|remains at 1/i.test(eff)) why.push("it stays at 1 HP instead of falling: set its HP");
     const rider = eff.match(/hit by this Strike is also ([^.]+)/i)?.[1]?.trim() ?? null;

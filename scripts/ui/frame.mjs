@@ -58,11 +58,15 @@ export function oneButton(root) {
 let listening = false;
 /** A first place for a question window (a DialogV2's `position`), stepped aside like the windows'. about: how tall it will be, roughly; it fits its words. */
 export const askSpot = (want, about = 300) => ({ ...want, ...openSpot({ ...want, height: about }, corners(null), { width: window.innerWidth, height: window.innerHeight }) });
+/** Where a window that belongs to another opens: at its right side, else at its left, else null (its own first place). by: { left, top, width }. */
+export const besideSpot = (by, width, view) => !by || !num(by.left) || !num(by.width) ? null : by.left + by.width + width <= view.width ? { left: by.left + by.width, top: by.top } : by.left >= width ? { left: by.left - width, top: by.top } : null;
 /** An ApplicationV2 window that opens where this browser last had it (its key is its class's `PLACE`, or its id), and never exactly over another window. */
 export const Placed = Base => class extends Base {
   get placeKey() { return this.constructor.PLACE ?? this.id; }
   /** Nothing to show but a line or two: the window is then as tall as its words, and takes its own height back afterwards (`fitHeight` after a redraw). */
   get short() { return false; }
+  /** The window this one belongs beside while it has no place of its own (0.68.1: Monster Turns made wider had Party reactions over its close button). */
+  get beside() { return null; }
   get ownHeight() { const own = this.constructor.DEFAULT_OPTIONS.position?.height, saved = game.settings.get(ID, PLACES)?.[this.placeKey]?.height, h = num(saved) && own !== "auto" ? saved : own;
     return num(h) ? Math.min(h, window.innerHeight - 78) : "auto"; }
   fitHeight() { if (this.minimized || !this._placed || this._short === this.short) return; this._short = this.short; this.setPosition({ height: this._short ? "auto" : this.ownHeight }); }
@@ -73,9 +77,10 @@ export const Placed = Base => class extends Base {
     const view = { width: window.innerWidth, height: window.innerHeight }, most = view.height - 78, side = num(saved.left) ? 0 : document.getElementById("sidebar")?.offsetWidth ?? 0;   /* 78: Foundry lets a window be as tall as the page less one and a half hotbars */
     const width = Math.min(pick("width") ?? 400, view.width), height = own.height === "auto" || this.short ? "auto" : pick("height");   /* a window that fits its content keeps doing so: Foundry sizes it again at every redraw */
     this.element.style.width = `${width}px`;
+    const near = num(saved.left) || num(saved.top) ? null : besideSpot(this.beside, width, { width: view.width - (width + side <= view.width ? side : 0) });
     const tall = num(height) ? Math.min(height, most) : this.element.getBoundingClientRect().height;
     /* Foundry sets the position it was given once this is over, so it is given this one */
-    options.position = { ...(options.position ?? {}), width, height: num(height) ? tall : "auto", ...openSpot({ width, height: tall, left: pick("left"), top: pick("top") }, corners(this), width + side <= view.width ? { ...view, width: view.width - side } : view) };
+    options.position = { ...(options.position ?? {}), width, height: num(height) ? tall : "auto", ...openSpot({ width, height: tall, left: near?.left ?? pick("left"), top: near?.top ?? pick("top") }, corners(this), width + side <= view.width ? { ...view, width: view.width - side } : view) };
     this._at = null; this._due = null; this._placed = true; this._short = this.short;
     /* only her own hand moves or sizes a window for good: Foundry also sets a position when a list grows or the browser shrinks */
     const el = this.element; el.addEventListener("pointerdown", ev => { if (!ev.target.closest?.(".window-header,.window-resize-handle")) return; this._hand = true; const win = el.ownerDocument.defaultView ?? window;   /* a window moved out to a browser window of its own is let go there */

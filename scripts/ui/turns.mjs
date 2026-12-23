@@ -121,6 +121,7 @@ const mainKey = () => { try { const b = game.keybindings.get(ID, "mainStep")?.[0
 /** The small windows that belong to Monster Turns: drawn again with it, closed with it, GM only. */
 class SideApp extends Placed(Held(foundry.applications.api.ApplicationV2)) {
   constructor(turns, options) { super(options); this.turns = turns; }
+  get beside() { const t = this.turns; return t?.rendered && !t.minimized && t.element?.ownerDocument === document ? t.position : null; }
   async _renderHTML() { addStyle("leb-turns-style", STYLE); const c = this.turns?.combat; return c ? pro(this.body(c)) : "<p>No fight on this scene.</p>"; }
   _replaceHTML(html, content) { const top = content.scrollTop; content.innerHTML = html; content.scrollTop = top; }
   _onRender() { const c = this.turns?.combat; if (c) this.bind(this.element, c); }
