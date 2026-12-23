@@ -59,7 +59,7 @@ async function waitDone(row, k, send) {
   const D = foundry.applications.api.DialogV2; let finished = false;
   const back = () => setTimeout(() => { if (!open.has(k) && stillAsked(k)) waitDone(row, k, send).catch(e => console.warn("reaction prompt", e)); }, 100);   /* Done reached nobody (0.67.2) */
   const done = new D({ window: { title: `Your reaction: ${row.reaction}`, icon: "fa-solid fa-bolt" }, classes: ["leb-ui", "leb-rx"], position: { width: 420 }, content: `<p>${row.makes ? "Target it and make an attack roll or spell attack roll now (PF2e HUD or your sheet): the module reads it" : KNOWN_SPELL(row) ? `Cast ${esc(row.reaction)} now from your sheet` : `Make your ${esc(row.reaction)} now (PF2e HUD or your sheet)`}, then press Done.${row.cast?.monster && row.gate === "cast" ? ` ${esc(row.cast.monster)}'s turn waits.` : ""}</p>`,
-    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", class: "bright", default: true }], submit: async () => { finished = true; open.delete(k); if (!await send(row.id, "done")) back(); } });
+    buttons: [{ action: "done", label: "Done", icon: "fa-solid fa-check", class: "bright", default: true }], submit: async () => { if (finished) return; finished = true; open.delete(k); if (!await send(row.id, "done")) back(); } });
   /* closing this window counts as Done; the runner closing it sends nothing */
   done.addEventListener?.("close", () => { if (!finished) { finished = true; open.delete(k); send(row.id, "done").then(ok => { if (!ok) back(); }); } });
   open.set(k, { dlg: done, rows: [row.id], quiet: () => { finished = true; } }); await renderUnready(done); dress(done, {}, "Close: counts as Done");
@@ -123,7 +123,7 @@ async function askSteps(data) {
     content: `${data.until ? BAR : ""}<div class="leb-ask"><p class="leb-q">${esc(say)}</p>${data.until ? `<span class="leb-count"><b>${left()} s</b></span>` : ""}</div>${q.lines.slice(0, -1).map(l => `<p>${esc(l)}</p>`).join("")}<p class="hint">No answer: the GM decides.</p>`,
     /* no default button: an Enter or Space meant for something else must not answer it (review 3) */
     buttons: [{ action: "steps", label: q.steps, icon: "fa-solid fa-shoe-prints" }, { action: "stride", label: q.stride, icon: "fa-solid fa-person-running" }],
-    submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); setTimeout(() => { if (!data.until || left() > 0) askSteps(data).catch(() => {}); }, 100); } } });
+    submit: async result => { if (answered) return; answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); setTimeout(() => { if (!data.until || left() > 0) askSteps(data).catch(() => {}); }, 100); } } });
   dlg.addEventListener?.("close", () => { answered = true; if (open.get(k)?.dlg === dlg) open.delete(k); });   /* closing it sends nothing: the GM decides */
   open.set(k, { dlg, rows: [], quiet: () => { answered = true; } }); await renderUnready(dlg); dress(dlg, {}, "Close: the GM decides");
   if (data.until) runClock(dlg, data.until, total, () => { if (!answered) { answered = true; open.delete(k); dlg.close(); } });

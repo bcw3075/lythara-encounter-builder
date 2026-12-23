@@ -86,7 +86,7 @@ export const verbs = (yes, no = "Cancel") => ({ yes: { label: yes }, no: { label
 /** The keyboard as it is now, to hand back once a window that opened by itself is drawn: Foundry's DialogV2 puts the focus on its default button (the
     first one when none is named), so an Enter meant for the chat pressed it (seen live 2026-12-22). Call the answer with the window's element. */
 export function keepKeyboard() {
-  const now = document.activeElement, was = now?.closest?.(".application.dialog") ? document.body : now;   /* a window about to close can't have it back */
+  const now = document.activeElement, was = now?.tagName === "BUTTON" && now.closest(".application.dialog") ? document.body : now;   /* a question just answered is about to close: its button can't have it back; a box being typed in can */
   return el => { el?.querySelectorAll("[autofocus]").forEach(b => b.removeAttribute("autofocus")); if (!el?.contains(document.activeElement)) return;
     if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true }); else document.activeElement.blur(); };
 }

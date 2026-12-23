@@ -3419,7 +3419,7 @@ await group("0.61.0", async () => {
   { const src = f => fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), "utf8");
     check("0.68.0: every window a player's page opens by itself leaves the keyboard alone", !/\.render\(\{ force: true \}\)/.test(src("ui/react.mjs")));
     const hints = [...src("main.mjs").matchAll(/(?:name|hint): "([^"]*)"/g)].map(m => m[1]); check("0.68.0: no setting names a button or tool that is gone", hints.length > 10 && !hints.some(h => /\b(?:Do it|Next step|Continue|Encounters)\b/.test(h)), hints.find(h => /\b(?:Do it|Next step|Continue|Encounters)\b/.test(h))); }
-  { const old = globalThis.document, chat = { isConnected: true, focus() { doc.activeElement = chat; } }, first = { on: true, removeAttribute() { first.on = false; }, blur() { doc.activeElement = doc.body; } }, doc = { body: {}, activeElement: chat };
+  { const old = globalThis.document, chat = { tagName: "TEXTAREA", closest: () => ({}), isConnected: true, focus() { doc.activeElement = chat; } }, first = { on: true, removeAttribute() { first.on = false; }, blur() { doc.activeElement = doc.body; } }, doc = { body: {}, activeElement: chat };
     const dlg = { element: { querySelectorAll: () => first.on ? [first] : [], contains: x => x === first }, async render() { doc.activeElement = first; } };
     globalThis.document = doc; await renderUnready(dlg); const kept = doc.activeElement === chat && !first.on; doc.activeElement = doc.body; first.on = true; await renderUnready(dlg);
     check("0.68.0: a question with no ready answer leaves the keyboard where it was", kept && doc.activeElement === doc.body && !first.on); globalThis.document = old; }
