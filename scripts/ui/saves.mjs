@@ -21,11 +21,12 @@ export function refreshSaves() {
   if (game.user.isGM) return;
   const now = new Map(mySaves().filter(x => !x.done && !x.gone).map(x => [x.key, x]));
   for (const [k, dlg] of open) if (!now.has(k)) { open.delete(k); seen.delete(k);   /* closed here, not by the player: a turn held between two saves asks again */ dlg.close().catch(() => {}); }
+  for (const k of seen) if (!now.has(k)) seen.delete(k);   /* closed with its X and then no longer asked (a held turn): asked again, it opens at once */
   for (const [k, x] of now) if (x.waits && !seen.has(k)) { seen.add(k); show(k, x).catch(e => console.warn(`${ID} | save window`, e)); }
 }
 async function show(k, x) {
   addStyle("leb-save-style", STYLE);
-  const w = saveWords(x), under = open.size;
+  const w = saveWords(x), taken = new Set([...open.values()].map(d => d.lebSlot)); let under = 0; while (taken.has(under)) under++;   /* the first free place, so one that comes back never lies on another */
   const dlg = new foundry.applications.api.DialogV2({ window: { title: w.title, icon: "fa-solid fa-dice-d20" }, classes: ["leb-ui", "leb-save"], position: { width: 400 }, form: { closeOnSubmit: false },
     content: `<p class="leb-q">${esc(w.question)}</p><p>${esc(w.body)}</p>`,
     buttons: [{ action: "roll", label: w.button, icon: "fa-solid fa-dice-d20", class: "bright", default: true }],
@@ -37,7 +38,8 @@ async function show(k, x) {
       if (!await pressMySave(x.message, x.token)) ui.notifications.warn(`Roll ${x.name}'s save from their row on the card in the chat, or ask the GM to roll it.`); } });
   const shut = dlg.close.bind(dlg); dlg.close = (o = {}) => o.closeKey ? Promise.resolve(dlg) : shut(o);   /* Escape, pressed to drop a target or a ruler, isn't an answer */
   dlg.addEventListener?.("close", () => { if (open.get(k) !== dlg) return; open.delete(k); setTimeout(() => { seen.delete(k); refreshSaves(); }, AGAIN); });   /* closed by the player: once more if it is still owed */
-  open.set(k, dlg); await renderUnready(dlg);
-  if (!open.has(k)) return void dlg.close().catch(() => {});   /* the save came in while it was drawn */
+  dlg.lebSlot = under; open.set(k, dlg); await renderUnready(dlg);
+  dlg.element?.addEventListener("keydown", e => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); } }, { capture: true });   /* the same when the keyboard is in the window */
+  if (open.get(k) !== dlg) return void dlg.close().catch(() => {});   /* the save came in while it was drawn */
   if (under) { const p = dlg.position ?? {}; dlg.setPosition({ top: (Number(p.top) || 0) + 40 * under, left: (Number(p.left) || 0) + 40 * under }); }
 }

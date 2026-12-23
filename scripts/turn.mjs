@@ -215,7 +215,7 @@ export function checkPlan(plan, ctx) {
 }
 /** 0.69.0 (F9 of the dress rehearsal, and the 2026-12-01 live fight, whose ghast was refused twice for it): a Stride one square too long goes as far as
     it can along its own way (`short` in the answer names the plan's step), when every step after it still works from there and the square asked for wasn't one it would hide or Take Cover at; the step
-    keeps the square asked for (`wanted`). Otherwise the refusal stands. Only where the caller says so (`ctx.clip`): never for the GM's own edit. */
+    keeps the square asked for (`wanted`). Otherwise the refusal stands. Only where the caller says so (`ctx.clip`): never when the GM's Change is checked, only at the look before the step. */
 function shortened(plan, ctx, r) {
   if (r.ok || !ctx?.clip || !r.clip) return r;
   const { n, to, wanted } = r.clip, size = ctx.me?.size ?? 1;
@@ -1129,7 +1129,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "swim") { const got = rec.moved?.to; return { do: "swim", to: step.to, result: rec.swim && rec.swim.degree < 2 ? `no progress ({they} failed {their} Athletics check to Swim${rec.swim.degree === 0 ? " badly" : ""})` : !got && !rec.swum ? "unknown" : !got || same(got, step.to) ? (same(step.from ?? step.to, step.to) ? "trod water" : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
   if (step.do === "fly") { const got = rec.moved?.to, at = rec.moved?.elev; return { do: "fly", to: step.to, height: step.height, result: !got ? "unknown" : same(got, step.to) && (at == null || at === step.height) ? "arrived" : `stopped at [${got[0]}, ${got[1]}]${at != null ? `, ${at} ft up` : ""}` }; }
   if (step.do === "burrow") { const got = rec.moved?.to, b = rec.moved?.below; return { do: "burrow", to: step.to, ...(step.below ? {} : { up: true }), result: !got ? "unknown" : same(got, step.to) && (b == null || b === step.below) ? (step.below ? "arrived, below ground" : "arrived, at the surface") : `stopped at [${got[0]}, ${got[1]}]${b == null ? "" : b ? ", below ground" : ", at the surface"}` }; }
-  if (isMove(step)) { const got = rec.moved?.to; return { do: step.do, to: step.to, result: !got ? "unknown" : same(got, step.to) ? (step.do === "flee" ? "reached the map's edge" : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
+  if (isMove(step)) { const got = rec.moved?.to; return { do: step.do, to: step.to, result: !got ? "unknown" : same(got, step.to) ? (step.do === "flee" ? "reached the map's edge" : step.wanted ? `arrived, one square short of [${step.wanted[0]}, ${step.wanted[1]}]: that was further than {their} Speed` : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
   if (Object.hasOwn(POSTURES, step.do)) return { do: step.do, result: rec.changed || rec.stood ? (step.do === "stand" ? "stood" : "dropped") : "unknown" };
   if (step.do === "take-cover") return { do: "take-cover", result: rec.covered ? "took cover" : "unknown" };
   if (step.do === "climb") return { do: "climb", height: step.height, result: climbResultIt(step, rec) };
@@ -1209,7 +1209,7 @@ export function mattersNow(changes = [], steps = []) {
 const LABELS = l => l;   /* the thinker's words: labels stay labels */
 export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
   if (c.who === "plan") return String(c.reason ?? "").replace(/^Step \d+: /, "");
-  if (c.who === "gm" && c.what === "notebook") return pro("The GM changed what {they} {remembers|remember}: read {their} notebook afresh.", forms);   /* her notebook edit (0.25.0) */
+  if (c.who === "gm" && c.what === "notebook") return pro(`The GM changed what {they} {remembers|remember}${nameOf === LABELS ? ": read {their} notebook afresh" : ""}.`, forms);   /* her notebook edit (0.25.0) */
   if (c.what === "sawHeal" || c.what === "sawCast") { const w = String(nameOf(c.who) ?? c.who ?? "Someone"); return pro(`${w[0].toUpperCase()}${w.slice(1)} ${c.what === "sawHeal" ? "healed one of their own side" : "cast a spell"}: {their} notebook has it.`, forms); }   /* fight memory (0.25.0) */
   if (c.who === "gm") return `The GM asks for the rest of this turn: "${c.text ?? ""}"`;   /* the Change button's note (0.19.0), already in labels */
   /* the monster itself is written by its pronoun (0.30.1) unless the caller names it; another creature keeps "it", since its pronoun isn't known here */
@@ -1219,14 +1219,14 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
   switch (c.what) {
     case "moved": return say(`${who} moved.`);
     case "stopped": return say(`${who} ${was} stopped at [${c.at?.[0]}, ${c.at?.[1]}], short of where {they} {was|were} going.`);
-    case "extended": return say(`The map was extended to the ${c.side ?? "edge"}: there is more ground that way now, and ${it ? "{they} {keeps|keep} {their} turn" : `${who} keeps {their} turn`}.${c.side === "north" || c.side === "west" ? " Every square's number shifted by the new strip, so read positions afresh from this packet." : ""}`);
+    case "extended": return say(`The map was extended to the ${c.side ?? "edge"}: there is more ground that way now, and ${it ? "{they} {keeps|keep} {their} turn" : `${who} keeps {their} turn`}.${nameOf === LABELS && (c.side === "north" || c.side === "west") ? " Every square's number shifted by the new strip, so read positions afresh from this packet." : ""}`);
     case "noClimb": return say(`${who} failed {their} Athletics check to Climb and made no progress${c.height ? ` (still ${c.height} ft up)` : " (still on the ground)"}.`);
     case "sought": return say(`${who} finished Seeking: what {they} {perceives|perceive} now shows what {they} found.`);
     case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
     case "noShot": return say(`${who} couldn't shoot {their} ${c.item ?? "weapon"}${c.why ? ` (${c.why})` : ""}; ${c.spent ? "the action is spent ({their} flat check was rolled)" : "the action isn't spent"}.`);
-    case "barrier": return "An earth barrier rose or fell on the map: \"barriers\" in the packet shows the slabs standing now.";   /* 0.35.0 */
+    case "barrier": return `An earth barrier rose or fell on the map${nameOf === LABELS ? `: "barriers" in the packet shows the slabs standing now` : ""}.`;   /* 0.35.0 */
     case "hurt": return say(`${who} ${was} hurt.`);
     case "healed": return say(`${who} regained HP.`);
     case "actions": return say(`${its} actions this turn are now ${c.now}.`);
@@ -1238,6 +1238,8 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
     default: return say(`${who} changed.`);
   }
 }
+/** A Glimpse of Redemption whose damage the module didn't get to do. g: { by, reaction, ally, resist, choice, guilt (Weight of Guilt) } */
+export const glimpseLeftWords = g => `${g.by} used ${g.reaction ?? "Glimpse of Redemption"} for ${g.ally}, and the damage wasn't done here. ${g.choice === "refuse" ? "The monster refused" : "If the monster repents, there is no damage; if not"}: ${g.ally} has resistance ${g.resist ?? "2 + level"} to all of it, and the monster is Enfeebled 2${g.guilt ? " or Stupefied 2 (the champion's choice)" : ""} until the end of the monster's next turn.`;
 export const describeChanges = (list = [], nameOf, self, forms) => list.map(c => describeChange(c, nameOf, self, forms)).join(" ");
 
 /** The saves a turn waits on that are this user's to roll (0.69.0, F14 of the dress rehearsal): [{ key, request, step, token, message, stat, by }] from the
