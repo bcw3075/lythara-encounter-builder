@@ -469,7 +469,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     const n = namer(c.getFlag(ID, "turns")?.labels ?? {}, Object.fromEntries(sceneOf(c)?.tokens.map(t => [t.id, t.name]) ?? [])), w = s => escW(n.named(s));
     const dismiss = `<div class="leb-btns"><button type="button" data-lookdo="dismiss"><i class="fa-solid fa-xmark"></i> Dismiss</button></div>`;
     const end = lookEndWords(l);
-    if (end) return `<div class="leb-card leb-look"><b>Fight-start look</b>: ${l.state === "off" ? "off" : l.state === "missed" ? "didn't happen" : "couldn't be made"}<p>${escW(end)}</p>${dismiss}</div>`;
+    if (end) return `<div class="leb-card leb-look"><b>Fight-start look</b><p>${escW(end)}</p>${dismiss}</div>`;
     if (l.state === "asked") return "";   /* the head line says so (0.68.0) */
     const items = Object.entries(l.items ?? {}), open = openItems(l);
     const box = ([i, x]) => `<div class="leb-box leb-box-info" data-look="${esc(i)}"><div><b>${escW(x.to === "kind" ? x.kindName : x.name)}</b> · ${esc(lookWho(x))} · line “${esc(lineName(x.line))}” <span class="leb-tag leb-tag-ok">Angel's</span></div>`

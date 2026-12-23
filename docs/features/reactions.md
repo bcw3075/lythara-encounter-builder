@@ -215,6 +215,7 @@ Player reactions during a monster's turn: Reactive Strike, Shield Block, Reactiv
 - (r-77) {live} A monster with "(Jaws Only)" or the like: the offer names that Strike. One with extra reactions (a marilith) reacts to two different creatures in one round, and a plain one is refused the second.
 
 ## Traps
+- **A question with no default button still readies its first one** (0.68.0, seen live 2026-12-22): Foundry's DialogV2 puts the keyboard on it, so an Enter meant for the chat spent the reaction. Such a question is drawn by `renderUnready` (`ui/frame.mjs`), which hands the keyboard back to where it was.
 - **The plan cleaner checks a target's form before the plan check** (0.35.0, found live): `cleanPlan` (brain.mjs) lets only E and M labels through, and a Strike's B label for an earth barrier; anything new a plan may name needs it there too, with a unit test through `cleanPlan` (the barrier's Strike passed every `checkPlan` test and was refused in play).
 - **Her buttons through the socket** (0.35.0, found live): Continue from a GM page that isn't the runner names the turn, not a character; the socket handler takes it before the character check meant for players' buttons.
 - **A token keeps the movement action of its last move** (Foundry 14.370, PF2e 8.7.0, seen live 2026-11-16): moved outside an encounter its action is PF2e's "travel", and the first real drag after the fight starts still comes as "travel" in `moveToken`'s waypoints; a script's move with no action sets it back to the inferred "walk". Read "travel" as a walk for a creature in a fight.

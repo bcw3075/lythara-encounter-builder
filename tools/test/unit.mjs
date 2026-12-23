@@ -26,7 +26,7 @@ import { CLIMB_DC, climbResult, nextClimb } from "../../scripts/turn.mjs";
 import { endsCover as endsCover2 } from "../../scripts/turn.mjs";
 import { mainButton, noteWords, stepLabels, untouched } from "../../scripts/turn.mjs";
 import { countShare, promptParts } from "../../scripts/react.mjs";
-import { changedPlace, openSpot, verbs } from "../../scripts/ui/frame.mjs";
+import { changedPlace, openSpot, renderUnready, verbs } from "../../scripts/ui/frame.mjs";
 import { shiftHeard } from "../../scripts/orders.mjs";
 import { acAdds, coverInDc } from "../../scripts/react.mjs";
 import { groupChanges, tickGroups } from "../../scripts/ui/ticks.mjs";
@@ -3416,6 +3416,10 @@ await group("0.61.0", async () => {
   const V = { width: 1000, height: 760 }, W = { left: 100, top: 60, width: 400, height: 300 };
   check("0.68.0: a window opens where it was, and steps aside for one on the same spot", openSpot(W, [], V).left === 100 && openSpot(W, [{ left: 105, top: 60 }], V).left === 136 && openSpot(W, [{ left: 105, top: 60 }], V).top === 96 && openSpot(W, [{ left: 100, top: 60 }, { left: 136, top: 96 }], V).left === 172 && openSpot(W, [{ left: 600, top: 60 }], V).left === 100);
   check("0.68.0: a question's two buttons are named for what they do", JSON.stringify(verbs("Clear it")) === '{"yes":{"label":"Clear it"},"no":{"label":"Cancel"}}' && verbs("Leave", "Stay").no.label === "Stay");
+  { const old = globalThis.document, chat = { isConnected: true, focus() { doc.activeElement = chat; } }, first = { on: true, removeAttribute() { first.on = false; }, blur() { doc.activeElement = doc.body; } }, doc = { body: {}, activeElement: chat };
+    const dlg = { element: { querySelectorAll: () => first.on ? [first] : [], contains: x => x === first }, async render() { doc.activeElement = first; } };
+    globalThis.document = doc; await renderUnready(dlg); const kept = doc.activeElement === chat && !first.on; doc.activeElement = doc.body; first.on = true; await renderUnready(dlg);
+    check("0.68.0: a question with no ready answer leaves the keyboard where it was", kept && doc.activeElement === doc.body && !first.on); globalThis.document = old; }
   check("0.68.0: a place off the screen comes back onto it, and a full screen never loops", (o => o.left === 600 && o.top === 460)(openSpot({ ...W, left: 4000, top: 3000 }, [], V)) && openSpot({ left: 0, top: 0, width: 1000, height: 760 }, [{ left: 0, top: 0 }], V).left === 0 && openSpot({ left: 590, top: 450, width: 400, height: 300 }, [{ left: 590, top: 450 }], V).left <= 600);
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

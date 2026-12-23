@@ -8,7 +8,7 @@ import { esc } from "../journal.mjs";
 import { answerReaction, answerStepsQuestion, openAsksFor } from "../fight.mjs";
 import { KNOWN, countShare, makesItself, promptParts, stepsQuestion } from "../react.mjs";
 import { ID } from "../builder.mjs";
-import { addStyle } from "./frame.mjs";
+import { addStyle, renderUnready } from "./frame.mjs";
 
 const open = new Map();
 /* 0.68.0 (EBW-3): the time is a bar under the title and one number; one reaction is a filled button and Pass beside it, two or more are one outlined
@@ -103,7 +103,7 @@ async function show(data, group, rows) {
      (0.37.1, seen live 2026-11-17: two windows opened on the same spot and the lower one couldn't be seen or clicked). Its place is counted before
      its render: the windows of one question start together, so counting rendered ones afterwards would move them all alike (review 1). */
   const under = [...open.values()].filter(w => w.dlg !== ask).length;
-  open.set(k, { dlg: ask, rows: ids, quiet }); await ask.render({ force: true }); dress(ask, more, `Close: ${x.labels ? x.labels.pass : "Pass"}`);
+  open.set(k, { dlg: ask, rows: ids, quiet }); await (many ? renderUnready(ask) : ask.render({ force: true })); dress(ask, more, `Close: ${x.labels ? x.labels.pass : "Pass"}`);
   if (under) { const p = ask.position ?? {}; ask.setPosition({ top: (Number(p.top) || 0) + 40 * under, left: (Number(p.left) || 0) + 40 * under }); }
   if (data.until) runClock(ask, data.until, total, () => { if (!answered) { answered = true; open.delete(k); ask.close(); } });
 }
@@ -124,7 +124,7 @@ async function askSteps(data) {
     buttons: [{ action: "steps", label: q.steps, icon: "fa-solid fa-shoe-prints" }, { action: "stride", label: q.stride, icon: "fa-solid fa-person-running" }],
     submit: async result => { answered = true; open.delete(k); if (["steps", "stride"].includes(result)) try { await answerStepsQuestion(data.key, result); } catch (e) { ui.notifications.error(e.message); setTimeout(() => { if (!data.until || left() > 0) askSteps(data).catch(() => {}); }, 100); } } });
   dlg.addEventListener?.("close", () => { answered = true; if (open.get(k)?.dlg === dlg) open.delete(k); });   /* closing it sends nothing: the GM decides */
-  open.set(k, { dlg, rows: [], quiet: () => { answered = true; } }); await dlg.render({ force: true }); dress(dlg, {}, "Close: the GM decides");
+  open.set(k, { dlg, rows: [], quiet: () => { answered = true; } }); await renderUnready(dlg); dress(dlg, {}, "Close: the GM decides");
   if (data.until) runClock(dlg, data.until, total, () => { if (!answered) { answered = true; open.delete(k); dlg.close(); } });
 }
 

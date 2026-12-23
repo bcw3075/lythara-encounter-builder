@@ -83,3 +83,10 @@ export const Placed = Base => class extends Base {
 };
 /** The two buttons of a yes-or-no question, named for what they do (DialogV2.confirm's `yes` and `no`). */
 export const verbs = (yes, no = "Cancel") => ({ yes: { label: yes }, no: { label: no } });
+/** Draw a question with no ready answer and leave the keyboard where it was: with no default button Foundry's DialogV2 readies the first one and puts
+    the focus on it, so an Enter meant for the chat pressed it (seen live 2026-12-22). */
+export async function renderUnready(dlg) {
+  const was = document.activeElement; await dlg.render({ force: true });
+  dlg.element?.querySelectorAll("[autofocus]").forEach(b => b.removeAttribute("autofocus"));
+  if (was?.isConnected && was !== document.body) was.focus({ preventScroll: true }); else if (dlg.element?.contains(document.activeElement)) document.activeElement.blur();
+}
