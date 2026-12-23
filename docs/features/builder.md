@@ -147,7 +147,7 @@ One JournalEntry per build, in a mod-owned folder, default ownership none, linke
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
-- (bu-1) {live} Fights group: Build (search, rows, threat line), Preview, Try another layout, Cancel, Place; Re-place; Journal; Clear with Yes.
+- (bu-1) {live} Fights group: Build (search, rows, threat line), Preview, Try another layout, Cancel, Place; Re-place; Journal; Clear with Clear it.
 - (bu-2) {unit} The threat equals `calculateXP` on the real tokens.
 - (bu-3) {live} A brief through `api.submitBrief` from the bridge shows in an open window.
 - (bu-4) {live} Rebuild and Clear leave a hand-placed token and note alone.

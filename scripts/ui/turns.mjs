@@ -12,7 +12,7 @@ import { seesWords } from "../perceive.mjs";
 import { ID, tidOf } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
 import { Held, isHeld, watchPress } from "./hold.mjs";
-import { Placed, addStyle } from "./frame.mjs";
+import { Placed, addStyle, verbs } from "./frame.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
 import { SAY_CAP, whoUnderstands } from "../speech.mjs";
 import { ORDER_CAPS, QUICK, orderWords } from "../orders.mjs";
@@ -52,7 +52,7 @@ const STYLE = `.leb-turns .window-content{padding:0}.leb-party .window-content,.
 .leb-fight .leb-prr{display:flex;gap:.5rem;align-items:center;margin:.125rem 0}.leb-fight .leb-prr input{flex:0 0 auto}.leb-fight .leb-prx{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.125rem 0 .375rem 1.75rem}.leb-fight .leb-prx button{width:auto;flex:0 0 auto}.leb-fight .leb-rd{font-weight:bold;flex:1 1 8rem;min-width:0}.leb-fight .leb-prx[data-rdtoken]{flex-wrap:nowrap}
 .leb-who .leb-o{display:grid;grid-template-columns:minmax(0,1fr) 3.25rem 3.25rem;gap:.375rem;align-items:center;padding:.125rem .375rem;min-height:1.75rem;border-left:3px solid transparent}.leb-who .leb-order.leb-m .leb-o{grid-template-columns:minmax(0,1fr) 3.25rem 3.25rem 7rem}
 .leb-who .leb-o>input,.leb-who .leb-o>span.leb-c{justify-self:center;margin:0}.leb-who .leb-o select{width:100%}.leb-who .leb-order{margin-top:.75rem}
-.leb-who .leb-o.leb-oh2{color:var(--color-form-hint);border-bottom:1px solid var(--leb-line)}.leb-who .leb-o.leb-now{border-left-color:var(--color-warm-1);background:var(--leb-next);font-weight:bold}
+.leb-who .leb-o.leb-oh2{color:var(--color-form-hint);border-bottom:1px solid var(--leb-line)}.leb-who .leb-o.leb-now{border-left-color:var(--color-warm-1);background:var(--leb-next)}.leb-who .leb-o.leb-now>span{font-weight:bold}
 .leb-who .leb-o.leb-gone>span:first-child{text-decoration:line-through;color:var(--color-form-hint)}.leb-who .leb-order .leb-o.leb-pl{grid-template-columns:1fr;color:var(--color-form-hint)}.leb-who .leb-o.leb-grp1{border-top:1px solid var(--leb-line);margin-top:.375rem;padding-top:.375rem}
 .leb-who .leb-o.leb-several{color:var(--color-form-hint)}.leb-who .leb-o select{font-weight:normal}.leb-who .leb-o select.leb-pick{font-weight:bold}.leb-who .leb-order .leb-o.leb-y{grid-template-columns:minmax(0,1fr) auto auto}.leb-who .leb-o.leb-y button{width:auto;white-space:nowrap}`;
 /** What a monster has left of what a step spent (0.46.0; Rhea at the live test: "when a power or use is used, the amount they have left should be
@@ -145,7 +145,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
   get combat() { return sceneOf(game.combat)?.id === canvas.scene?.id ? game.combat : game.combats.find(c => sceneOf(c)?.id === canvas.scene?.id) ?? null; }
   async _renderHTML() {
     addStyle("leb-turns-style", STYLE);
-    const c = this.combat; if (!c) return `<div class="leb-body"><p>No fight on this scene.</p></div>`;
+    const c = this.combat; if (!c) return `<div class="leb-body"><p>No fight on this scene.</p><p class="hint">Add its creatures to Foundry's Combat Tracker, and their turns show here.</p></div>`;
     const { standing, yieldBtn, cmds, sides } = this._info(c);
     const yieldCards = [...standing.values()].map(y => { const said = y.words ? `“${escW(y.words)}” (round ${y.round}${y.lang ? `, in ${esc(y.lang)}` : ""})` : null;   /* her own words are never read for markers */
       return pro(`<div class="leb-card leb-yc" data-ytoken="${esc(y.id)}"><p><b>${esc(y.name)}</b> has yielded: {they} {stands|stand} down, {takes|take} no hostile actions, and {their} turns pass on their own.</p><p class="leb-mine">`, formsFor(c, y.id)) + (said ?? pro(`{They} gave {themself} up without words (round ${y.round}).`, formsFor(c, y.id))) + pro(`</p><p class="leb-mine"><b>Accepted:</b> out of the fight, left on the map as a prisoner. <b>Fight on:</b> the party refuses; {they} {goes|go} back to {their} own mind ({fights|fight} or {runs|run}). If an enemy strikes {them} first, {they} {does|do} that anyway.</p><div class="leb-btns">${yieldBtn("accept")}${yieldBtn("fighton")}${yieldBtn("own")}</div></div>`, formsFor(c, y.id)); }).join("");
@@ -257,7 +257,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       const askBtns = [wakeBtn, againBtn, r.state === "fled" ? (r.extend ? "" : (r.fled?.sides ?? []).filter(x => SIDES.includes(x)).map(x => { const no = extendProblem(sceneOf(c), x) ?? problem; return `<button type="button" data-do="extend" data-side="${x}" ${no ? `disabled title="${esc(no)}"` : ""}><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Extend map ${x}</button>`; }).join("")) + (bandStillFighting(c, r.tokenId) ? `<button type="button" data-do="letgo" title="This monster leaves the fight. The next of the band to reach the edge asks again."><i class="fa-solid fa-person-running"></i> ${BAND_GO.one}</button><button type="button" data-do="letband" title="This monster leaves the fight, and so does every other member of the band that reaches the map's edge, without stopping."><i class="fa-solid fa-people-group"></i> ${BAND_GO.all}</button>` : `<button type="button" data-do="letgo"><i class="fa-solid fa-person-running"></i> Let it get away</button>`) : ""].join("");
       const cmd = cmds.get(r.tokenId);
       ask = [stalled, waiting, reacting, readyBox,
-        r.changeVerdict && CHANGEABLE.includes(r.state) ? bar(esc(said(r.changeVerdict))) : "", refusedBox, r.verdict ? bar(esc(said(r.verdict))) : "", handed, deaf,
+        r.changeVerdict && CHANGEABLE.includes(r.state) ? bar(esc(said(r.changeVerdict))) : "", refusedBox, r.verdict ? r.state === "requested" && (r.tries ?? 0) > 0 && (r.tries ?? 0) < MAX_TRIES && !r.gaveUp ? bar(`<span title="${esc(said(r.verdict))}">That plan broke a rule, so Angel is making another. <i class="fa-solid fa-circle-info"></i></span>`, "note") : bar(esc(said(r.verdict))) : "", handed, deaf,
         game.paused && tok?.getFlag(ID, "auto") && ["ready", "running", "done"].includes(r.state) ? bar("The game is paused: Auto waits until you unpause.") : "",
         note ? bar(esc(noteWords(said(note), b.can ? b.label : null)), "note") : "",
         edgeWords ? bar(edgeWords) : "", r.state === "fled" ? (r.fled?.sides ?? []).map(x => extendProblem(sceneOf(c), x)).filter(Boolean).map(w => bar(esc(w))).join("") : "",
@@ -267,7 +267,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       plan = `<div class="leb-plan" data-request="${r.id}">${r.why && !fin ? `<p>${esc(named(describeChanges(r.why, nameOf, tok?.name ?? "It", formsFor(c, r.tokenId))))}</p>` : ""}${done ? `<p><i class="fa-solid fa-check leb-ok"></i> <b>Done before this plan:</b> ${esc(plainSquares(done))}.</p>` : ""}`
         + `${wrongModel ? `<p class="leb-mine">You picked ${esc(MODEL_WORDS[pick] ?? pick)}, but the bridge used ${esc(modelName(pm))}.</p>` : ""}${r.mindHeld?.length ? bar(`Left out of what Angel was told about {their} mind: ${esc(r.mindHeld.map(k => LINE_LABEL[k] ?? HELD_LABEL[k.replace(/^band\./, "")] ?? k).join(", "))} (a name there is someone {they} {doesn't|don't} perceive, or fits more than one {they} {does|do}). Monster Minds shows the line.`) : ""}`
         + `${cmd?.isTurn && cmd.degree >= 2 ? bar(`Commanded by ${esc(cmd.by)}: <b>${esc(cmd.words)}</b>. {They} {obeys|obey}: this turn goes to that.`, "ok") : cmd?.isTurn && cmd.angel ? bar(`{Their} handler's command critically failed (${esc(cmd.by)}, Nature ${cmd.total} vs Will DC ${cmd.dc}): Angel plans something else for {them}, not “${esc(cmd.words)}”.`) : ""}`
-        + `${r.plan?.reason ? `<p class="leb-why">${esc(named(r.plan.reason))}</p>` : ""}${editing ? editPanel : steps}${thinks && !r.steps ? `<p class="leb-mine">The plan appears here.</p>` : ""}${orderLine}</div>`;
+        + `${r.plan?.reason && (r.steps || r.state !== "requested") ? `<p class="leb-why">${esc(named(r.plan.reason))}</p>` : ""}${editing ? editPanel : steps}${thinks && !r.steps ? `<p class="leb-mine">The plan appears here.</p>` : ""}${orderLine}</div>`;
       rows = `${sees ? row("fa-eye", "Sees", esc(sees)) : ""}`;
       const mineToo = monsterReactionsLeft(c); if (mineToo.length) rows += row("fa-bolt", "Monster reactions", `<div title="The module doesn't carry these out: you do, when their moment comes">${listed(mineToo)}</div>`);
       if (others.length) rows += row("fa-hand", "Players not asked", `<div title="Players' reactions the module doesn't know, so it asks nobody about them: they have to say so themselves">${listed(others)}</div>`);
@@ -575,7 +575,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     /* End turn (0.40.0, F-1): as the tracker's Next turn; with plan steps left she is asked first */
     root.querySelector("[data-end]")?.addEventListener("click", async ev => { ev.preventDefault(); const el = ev.currentTarget, st = endTurnState(c); if (!st.can) { ui.notifications.warn(st.why); return; }
       const at = { round: c.round, combatantId: c.combatant?.id ?? null, left: st.left };
-      if (st.left) { const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "End turn" }, content: `<p>${st.left} step${st.left === 1 ? "" : "s"} left. End anyway?</p>`, rejectClose: false }); if (!ok) return; }
+      if (st.left) { const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "End turn" }, ...verbs("End turn", "Keep going"), content: `<p>${st.left} step${st.left === 1 ? "" : "s"} left. End anyway?</p>`, rejectClose: false }); if (!ok) return; }
       el.disabled = true; endTurn(c, at).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });
     /* the party reactions window (0.40.0, F-2) */
     root.querySelector("[data-party]")?.addEventListener("click", ev => { ev.preventDefault(); this._party ??= new PartyApp(this); Promise.resolve(this._party.render(true)).finally(() => { if (this.rendered) this.render(); }); });

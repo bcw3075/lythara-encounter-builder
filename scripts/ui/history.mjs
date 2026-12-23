@@ -147,7 +147,7 @@ async function askOnEnd(combat, { history = true, offers = [] } = {}) {
 
 /* ---------- the window ---------- */
 export class HistoryApp extends Placed(Held(foundry.applications.api.ApplicationV2)) {
-  static DEFAULT_OPTIONS = { id: "leb-history", classes: ["leb-ui", "leb-history"], window: { title: "Monster Turns history", icon: "fa-solid fa-clock-rotate-left", resizable: true }, position: { width: 480, height: 600, left: 520, top: 60 } };
+  static DEFAULT_OPTIONS = { id: "leb-history", classes: ["leb-ui", "leb-history"], window: { title: "Monster Turns history", icon: "fa-solid fa-clock-rotate-left", resizable: true }, position: { width: 480, height: 600, left: 590, top: 60 } };
   folds = new Map();   /* turn key → open or not, as the GM left it; untouched turns follow the default (the current round open) */
   get combat() { return sceneOf(game.combat)?.id === canvas.scene?.id ? game.combat : game.combats.find(c => sceneOf(c)?.id === canvas.scene?.id) ?? null; }
   async _renderHTML() {

@@ -6,7 +6,7 @@ import { ID, findCreatures } from "../builder.mjs";
 import { CAPS, LAYER_WORDS, LIBRARY_LINES, LINES, LINE_LABEL, PICKS, SUGGEST, assemble, cleanLine, libraryChanges, lineWarnings, lineWords, peopleKey } from "../minds.mjs";
 import { BAND_CAPS, FALL_BACK, NATURE, NATURE_LABEL, NATURE_PICKS, NATURE_SUGGEST, NATURE_LAYER_WORDS, bandId, cleanPart, natureWords } from "../bands.mjs";
 import { Held } from "./hold.mjs";
-import { Placed, addStyle } from "./frame.mjs";
+import { Placed, addStyle, verbs } from "./frame.mjs";
 import { gridSquares } from "../place.mjs";
 import { bandKeyOf, bandViews, joinBand, removeBand, setBand } from "../bandlib.mjs";
 import { partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRelink, partySet, pronounOf, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindRows, partyPeople, rowActor, rowProfile, setLines } from "../library.mjs";
@@ -53,7 +53,9 @@ const warnHtml = (text, people, library = false) => { const w = lineWarnings(tex
   for (const n of w.names) out.push(library ? `“${esc(n)}” in this line is a party member's name. Library text is used in every encounter, so it should name nobody.` : `“${esc(n)}” in this line is a party member's name. A monster only gets a line like this while it perceives that creature. Reword it?`);
   if (w.stats) out.push("This reads like a number off a character sheet. A monster couldn't know it.");
   return out.map(x => `<div class="lm-warn">⚠ ${x}</div>`).join(""); };
-const input = (title, content, ok = "Save", width = 520) => DialogV2.input({ window: { title }, classes: ["leb-ui", "lm-dialog"], position: { width }, content, ok: { label: ok }, rejectClose: false });
+/* DialogV2 takes a box's grey hint and its length limit off when it cleans the content (14.371, seen live 2026-12-23), so they are put back once it shows */
+const boxes = (from, to) => { const t = document.createElement("template"); t.innerHTML = from; for (const b of t.content.querySelectorAll("textarea[name],input[name]")) for (const k of ["placeholder", "maxlength"]) if (b.hasAttribute(k)) to.querySelector(`[name="${b.name}"]`)?.setAttribute(k, b.getAttribute(k)); };
+const input = (title, content, ok = "Save", width = 520) => DialogV2.input({ window: { title }, classes: ["leb-ui", "lm-dialog"], position: { width }, content, ok: { label: ok }, rejectClose: false, render: (ev, d) => boxes(content, d?.element ?? d) });
 let libraryApp = null;
 export const openLibrary = (sel = null) => { if (!game.user.isGM) return null;   /* GM only (9-8): a player page never draws it, even from the console */
   libraryApp ??= new LibraryApp(); if (typeof sel === "string" && sel) { libraryApp.sel = sel; libraryApp.message = ""; } libraryApp.render(true); return libraryApp; };
@@ -165,7 +167,7 @@ export class MindsApp extends Placed(Held(ApplicationV2)) {
   _onRender() {
     const root = this.element;
     root.querySelectorAll("[data-sel]").forEach(el => el.addEventListener("click", async () => { if (el.dataset.sel === this.sel) return;
-      if (this.dirty && !await DialogV2.confirm({ window: { title: "Monster Minds" }, content: "<p>Leave without saving the lines you changed?</p>", rejectClose: false })) return;
+      if (this.dirty && !await DialogV2.confirm({ window: { title: "Monster Minds" }, content: "<p>Leave without saving the lines you changed?</p>", ...verbs("Leave", "Stay"), rejectClose: false })) return;
       this.sel = el.dataset.sel; this.draft = {}; this.bdraft = {}; this.message = ""; this.render(); }));
     root.querySelectorAll("[data-action]").forEach(el => { if (el.dataset.bound) return; el.dataset.bound = "1"; el.addEventListener("click", ev => { ev.preventDefault(); this.act(el.dataset.action).catch(e => { ui.notifications.error(e.message); console.error(e); }); }); });
     if (root.querySelector(".lm-band")) return this.bindBand(root);
@@ -256,7 +258,7 @@ export class MindsApp extends Placed(Held(ApplicationV2)) {
   async actBand(a) {
     const scene = this.scene, v = bandViews(scene).find(x => `band:${x.band.key}` === this.sel) ?? null;
     if (a === "newBand") {
-      if (this.dirty && !await DialogV2.confirm({ window: { title: "Monster Minds" }, content: "<p>Leave without saving the lines you changed?</p>", rejectClose: false })) return;
+      if (this.dirty && !await DialogV2.confirm({ window: { title: "Monster Minds" }, content: "<p>Leave without saving the lines you changed?</p>", ...verbs("Leave", "Stay"), rejectClose: false })) return;
       const data = await input("New band", `<p>A band is a group of monsters that fight as one: it has a leader, a nature and a plan. Put kinds of monster into it from their own pages afterwards.</p><div class="form-group"><label>Name</label><input type="text" name="name" maxlength="${BAND_CAPS.name}" autofocus></div>`, "Create"); const name = data?.name?.trim(); if (!name) return;
       if (!bandId(name)) return ui.notifications.warn("A band's name needs a letter or a number in it."); if (bandViews(scene).some(x => x.band.key === bandId(name))) return ui.notifications.warn("This map already has a band of that name.");
       const r = await setBand(scene, name, { name }, { by: "gm" }); this.draft = {}; this.bdraft = {}; this.sel = `band:${r.band.key}`; this.message = `${r.band.name} made. Put monsters into it from their own pages (Band).`; return this.render(); }
@@ -267,7 +269,7 @@ export class MindsApp extends Placed(Held(ApplicationV2)) {
       this.bdraft = {}; if (a === "saveBand") { this.message = "Saved."; return this.render(); } if (Object.keys(change).length) this.message = "Saved for this encounter."; }
     if (a === "renameBand") { const data = await input(`Rename: ${v.band.name}`, `<div class="form-group"><label>Name</label><input type="text" name="name" maxlength="${BAND_CAPS.name}" value="${esc(v.band.name)}"></div>`); if (!data?.name?.trim()) return;
       await setBand(scene, v.band.key, { name: data.name }, { by: "gm" }); this.message = "Renamed."; return this.render(); }
-    if (a === "removeBand") { if (!await DialogV2.confirm({ window: { title: "Remove band" }, content: `<p>Remove <b>${esc(v.band.name)}</b> from this map? Its nature and plan here are thrown away; its ${v.members} monster${v.members === 1 ? "" : "s"} stay and belong to no band.</p>`, rejectClose: false })) return;
+    if (a === "removeBand") { if (!await DialogV2.confirm({ window: { title: "Remove band" }, ...verbs("Remove it", "Keep it"), content: `<p>Remove <b>${esc(v.band.name)}</b> from this map? Its nature and plan here are thrown away; its ${v.members} monster${v.members === 1 ? "" : "s"} stay and belong to no band.</p>`, rejectClose: false })) return;
       await removeBand(scene, v.band.key); this.sel = null; this.bdraft = {}; this.message = `${v.band.name} removed.`; return this.render(); }
     if (a === "bandToLibrary") {
       const now = bandViews(scene).find(x => x.band.key === v.band.key), here = now.band.nature, entry = now.band.lib ? libraryGet(now.band.lib) : null, keys = NATURE.filter(k => here[k] && natureWords(k, here[k]) !== natureWords(k, entry?.nature?.[k]));
@@ -310,7 +312,7 @@ export class MindsApp extends Placed(Held(ApplicationV2)) {
       const tok = scene.tokens.get(data.tok); await giveOwn(scene, tok); this.draft = {}; this.message = `${tok.name} has its own profile now.`;
       const rows = mindRows(scene), mine = rows.flatMap(r => r.own).find(o => o.token === tok.id); if (mine) this.sel = refKey(mine.ref); return this.render(); }
     if (a === "dropOwn") { const tok = ref.token ? scene.tokens.get(ref.token) : scene.tokens.contents.find(t => { const m = String(t.getFlag(ID, "key") ?? "").match(/^c(\d+)-(\d+)$/); return m && +m[1] === ref.row && +m[2] === ref.n && t.getFlag(ID, "built") === scene.getFlag(ID, "build")?.id; });
-      if (!await DialogV2.confirm({ window: { title: "Follow its kind again" }, content: "<p>Its own profile is thrown away and it follows its kind's again.</p>", rejectClose: false })) return;
+      if (!await DialogV2.confirm({ window: { title: "Follow its kind again" }, ...verbs("Throw it away", "Keep its own"), content: "<p>Its own profile is thrown away and it follows its kind's again.</p>", rejectClose: false })) return;
       if (tok) await dropOwn(scene, tok); else await setLines(scene, ref, Object.fromEntries(LINES.map(k => [k, null])), { by: "gm" });
       this.sel = refKey(row.ref); this.draft = {}; this.message = "It follows its kind again."; return this.render(); }
     if (a === "toLibrary") {
@@ -428,7 +430,7 @@ export class LibraryApp extends Placed(Held(ApplicationV2)) {
       ${e.type === "kind" ? `<label class="lm-line"><input type="checkbox" name="same"> Same as its people (take this kind's own line away)</label><label class="lm-line"><input type="checkbox" name="blank"${l.blank ? " checked" : ""}> Blank on purpose (don't use its people's line either)</label>` : `<label class="lm-line"><input type="checkbox" name="same"> Take this line away</label>`}`); if (!data) return;
     const line = data.same ? null : data.blank ? { blank: true } : cleanLine(k, { text: data.text, pick: data.pick || undefined });
     /* a party member's name in library text: asked, not refused, since a name can also be an everyday word; the packet's own gate still holds the line back from any monster that doesn't perceive them */
-    if (line && !line.blank) { const w = lineWarnings(line.text, partyPeople(canvas.scene)); if (w.names.length && !await DialogV2.confirm({ window: { title: "A party member's name" }, content: `<p>“${esc(w.names[0])}” is a party member's name, or part of one. Library text is used in every encounter, so it should name nobody; a monster is only told a line like this while it perceives that creature.</p><p>Save it anyway?</p>`, rejectClose: false })) return; }
+    if (line && !line.blank) { const w = lineWarnings(line.text, partyPeople(canvas.scene)); if (w.names.length && !await DialogV2.confirm({ window: { title: "A party member's name" }, ...verbs("Save it", "Don't save"), content: `<p>“${esc(w.names[0])}” is a party member's name, or part of one. Library text is used in every encounter, so it should name nobody; a monster is only told a line like this while it perceives that creature.</p><p>Save it anyway?</p>`, rejectClose: false })) return; }
     await libraryPut({ ...e, lines: { [k]: line } }, { by: "gm" }); this.message = "Saved."; this.render();
   }
   /* a kind of group's line (0.26.0) */
@@ -438,7 +440,7 @@ export class LibraryApp extends Placed(Held(ApplicationV2)) {
       <textarea name="text" maxlength="${BAND_CAPS.line}" placeholder="${picks ? "or your own words" : "your own words"}">${esc(l.text ?? "")}</textarea>${(NATURE_SUGGEST[k] ?? []).length ? `<p class="lm-old">For example: ${NATURE_SUGGEST[k].map(esc).join("; ")}.</p>` : ""}
       <label class="lm-line"><input type="checkbox" name="same"> Take this line away</label>`); if (!data) return;
     const line = data.same ? null : cleanPart({ text: data.text, pick: data.pick || undefined }, { picks: picks ?? null });
-    if (line) { const w = lineWarnings(line.text, partyPeople(canvas.scene)); if (w.names.length && !await DialogV2.confirm({ window: { title: "A party member's name" }, content: `<p>“${esc(w.names[0])}” is a party member's name, or part of one. Library text is used in every encounter, so it should name nobody.</p><p>Save it anyway?</p>`, rejectClose: false })) return; }
+    if (line) { const w = lineWarnings(line.text, partyPeople(canvas.scene)); if (w.names.length && !await DialogV2.confirm({ window: { title: "A party member's name" }, ...verbs("Save it", "Don't save"), content: `<p>“${esc(w.names[0])}” is a party member's name, or part of one. Library text is used in every encounter, so it should name nobody.</p><p>Save it anyway?</p>`, rejectClose: false })) return; }
     await libraryPut({ type: "band", key: e.key, nature: { [k]: line ? { text: line.text, ...(line.pick ? { pick: line.pick } : {}) } : null } }, { by: "gm" }); this.message = "Saved."; this.render();
   }
   async newGroup() {
@@ -453,7 +455,7 @@ export class LibraryApp extends Placed(Held(ApplicationV2)) {
   }
   async remove(key) {
     const e = libraryGet(key); if (!e) return; const n = e.type === "people" ? libraryEntries().filter(x => x.people === key).length : 0;
-    if (!await DialogV2.confirm({ window: { title: "Remove from the library" }, content: `<p>Remove <b>${esc(e.name)}</b> from the Minds Library? This can't be undone.${n ? ` Its ${n} kind${n === 1 ? "" : "s"} stay, with no people.` : ""}</p>`, rejectClose: false })) return;
+    if (!await DialogV2.confirm({ window: { title: "Remove from the library" }, ...verbs("Remove it", "Keep it"), content: `<p>Remove <b>${esc(e.name)}</b> from the Minds Library? This can't be undone.${n ? ` Its ${n} kind${n === 1 ? "" : "s"} stay, with no people.` : ""}</p>`, rejectClose: false })) return;
     await libraryRemove(key); this.message = `${e.name} removed.`; this.render();
   }
   async newPeople() {

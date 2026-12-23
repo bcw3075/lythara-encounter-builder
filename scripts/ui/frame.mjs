@@ -76,5 +76,10 @@ export const Placed = Base => class extends Base {
     const mine = changedPlace(was ?? {}, at), all = game.settings.get(ID, PLACES) ?? {};
     if (mine) game.settings.set(ID, PLACES, { ...all, [this.placeKey]: { ...all[this.placeKey], ...mine } }).catch(e => console.warn(`${ID} | window place`, e));
   }
+  /* Foundry puts a window minimized a moment ago back at its title bar's height when it is opened again in the same frame (14.371, seen live 2026-12-23: a
+     Preview the map refused at once left the Build window as a bare title bar), so a frame goes by first */
+  async maximize() { if (this.minimized) await new Promise(res => { requestAnimationFrame(res); setTimeout(res, 100); }); return super.maximize(); }
   async _onClose(options) { this._keepPlace(); this._placed = false; return super._onClose?.(options); }
 };
+/** The two buttons of a yes-or-no question, named for what they do (DialogV2.confirm's `yes` and `no`). */
+export const verbs = (yes, no = "Cancel") => ({ yes: { label: yes }, no: { label: no } });

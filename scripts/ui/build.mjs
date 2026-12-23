@@ -5,7 +5,7 @@ import { rowRemoved } from "../bands.mjs";
 import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
 import { Held, keepField, letGo } from "./hold.mjs";
-import { Placed, addStyle } from "./frame.mjs";
+import { Placed, addStyle, verbs } from "./frame.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
@@ -48,7 +48,7 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
       (from a chat, on a map with a build: that one isn't taken on its own) is offered, never loaded over her rows unasked. */
   async again() {
     if (this.previewing) return; await this.maximize?.(); this.bringToFront?.(); if (this.offering || !this.isNewer()) return;
-    this.offering = true; let yes = null; try { yes = await foundry.applications.api.DialogV2.confirm({ window: { title: "Build Encounter" }, content: "<p>A newer brief has been sent to this map. Load it? It replaces what is in this window.</p>", rejectClose: false }); } finally { this.offering = false; }
+    this.offering = true; let yes = null; try { yes = await foundry.applications.api.DialogV2.confirm({ window: { title: "Build Encounter" }, ...verbs("Load it", "Keep this one"), content: "<p>A newer brief has been sent to this map. Load it? It replaces what is in this window.</p>", rejectClose: false }); } finally { this.offering = false; }
     if (yes && this.rendered) { this.newer = false; this.openNotes?.clear(); this.loadBrief(); this.render(); } else if (yes === false) { this.loadedFrom = JSON.stringify(this.scene.getFlag(ID, "brief") ?? null); this.newer = false; }
   }
   /** A brief arrived on a map with a build: news, unless this window wrote it itself (Angel's answer, taken). */
@@ -198,8 +198,8 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
   }
 }
 function describe(prep, moving, roomLine = "") {
-  const w = prep.warnings.length ? `<ul>${prep.warnings.map(x => `<li>${esc(x)}</li>`).join("")}</ul>` : "", p = prep.plan.placed;
-  return `<p><b>${esc(prep.threat.rating)}</b>, ${prep.threat.xp} XP for ${prep.threat.size} PCs of level ${prep.threat.level}. ${p.length} creatures.${moving ? "" : ` Treasure: ${prep.treasure.value} gp.`} Layout ${prep.seed}.</p>${roomLine}${prep.treasure.note && !moving ? `<p>${esc(prep.treasure.note)}</p>` : ""}${w}<p>The coloured squares are visible to GMs only.</p>`;
+  const w = prep.warnings.map(x => `<p>${esc(x)}</p>`).join(""), p = prep.plan.placed, t = String(prep.threat.rating);
+  return `<p><b>${esc(t.charAt(0).toUpperCase() + t.slice(1))} threat</b>, ${prep.threat.xp} XP for ${prep.threat.size} PCs of level ${prep.threat.level}. ${p.length} creature${p.length === 1 ? "" : "s"}.${moving ? "" : ` Treasure: ${prep.treasure.value} gp.`} Layout ${prep.seed}.</p>${roomLine}${prep.treasure.note && !moving ? `<p>${esc(prep.treasure.note)}</p>` : ""}${w}<p>The coloured squares are visible to GMs only.</p>`;
 }
 /* the room lines of the Preview (0.42.0, F-6): which room and why, and where Angel's look stands */
 function roomWords(prep, ask, angel) {
@@ -280,6 +280,6 @@ export async function askReplace(scene) {
 }
 export async function askClear(scene) {
   if (!scene.getFlag(ID, "build")) return ui.notifications.info("This map has no build to clear.");
-  const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Clear this build" }, content: "<p>Remove the creatures, treasure, journal and notes this build made? Anything placed by hand stays.</p>" }).catch(() => false);
+  const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "Clear this build" }, ...verbs("Clear it", "Keep it"), content: "<p>Remove the creatures, treasure, journal and notes this build made? Anything placed by hand stays.</p>" }).catch(() => false);
   if (ok) { const r = await clear(scene); ui.notifications.info(`Removed ${r.removed} placed things.`); }
 }
