@@ -13,6 +13,7 @@ import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBan
 import { natureOf } from "./bands.mjs";
 import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOutcome, dropperOf, holdWords, fromPending, hearing, labelsIn, logWords, orderLanguage, orderWords, ordersForPacket, roundLine, shiftHeard, toPending } from "./orders.mjs";
 import { namer } from "./history.mjs";
+import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
@@ -92,14 +93,17 @@ function stepGate(stage, id) { return Hooks.call(`${ID}.step`, stage, id) !== fa
 /* ---------- the fight's scene ---------- */
 /** The runner needs the fight on its canvas: reach, distance and targets all use it, and Visioner answers "observed" for tokens it can't find. Anyone
     activating another scene pulls this page along, so it's checked before everything that uses the canvas. */
-async function ensureScene(combat) {
+async function ensureScene(combat, tok = null) {   /* tok: the one acting, whose own floor has to be the one in view (0.68.2) */
   for (let tries = 0; tries < 3; tries++) {   /* a view can lose to an activation already on its way, so look again */
-    if (canvas.scene?.id === sceneOf(combat)?.id && canvas.ready) return true;
-    try { await within(sceneOf(combat).view(), SCENE_MS, "Opening the fight map took too long."); } catch (e) { console.error(`${ID} | scene`, e); return false; }
+    if (onFightScene(combat) && inView(tok)) return true;
+    const lv = levelOf(tok);
+    try { await within(lv ? sceneOf(combat).view({ level: lv.id }) : sceneOf(combat).view(), SCENE_MS, "Opening the fight map took too long."); } catch (e) { console.error(`${ID} | scene`, e); return false; }
     await new Promise(r => setTimeout(r, 500));
   }
-  return canvas.scene?.id === sceneOf(combat)?.id && canvas.ready;
+  return onFightScene(combat) && inView(tok);
 }
+/** Is this token's own floor the one this page is looking at? Its light, its cover (Visioner's) and its creatures are drawn only then. */
+const inView = tok => { const lv = levelOf(tok); return !lv || canvas.level?.id === lv.id; };
 const within = (work, ms, words) => { let timer; return Promise.race([work, new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(words)), ms); })]).finally(() => clearTimeout(timer)); };
 
 /* ---------- what a monster perceives ---------- */
@@ -126,25 +130,26 @@ const offGrid = (tok, scene) => { const { pos } = placeOf(tok, scene); return !N
 /** How many squares a side a token covers: 1 for Medium and smaller, 2 for Large... */
 const sizeOf = tok => Math.max(1, Math.round(tok.width ?? 1));
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
-function lightOn(point, scene) {
-  const fx = canvas.effects, sources = [];
+function lightOn(point, scene) {   /* point: with its elevation, so a cellar the map darkens reads as dark and the room over it doesn't (0.68.2) */
+  const fx = canvas.effects, sources = [], dark = Number(fx.getDarknessLevel?.({ x: point.x, y: point.y, elevation: point.elevation ?? 0 }));
   for (const s of fx.darknessSources ?? []) if (s.active && s.shape?.contains?.(point.x, point.y)) sources.push({ darkness: true });
   for (const s of fx.lightSources ?? []) { if (!s.active || s instanceof foundry.canvas.sources.GlobalLightSource || !s.shape?.contains?.(point.x, point.y)) continue; sources.push({ reach: Math.hypot(point.x - s.x, point.y - s.y) <= (s.data?.bright ?? 0) ? "bright" : "dim" }); }
-  return lightAt({ sceneLevel: scene.lightLevel, sources });
+  return lightAt({ sceneLevel: Number.isFinite(dark) ? 1 - dark : scene.lightLevel, sources });
 }
-function enemiesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && t.object && t.actor.isEnemyOf?.(tok.actor)); }
+function enemiesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && t.object && t.actor.isEnemyOf?.(tok.actor) && seesFloor(tok, t)); }
 /** How one monster perceives any one creature on the fight's map, enemy or not (0.25.0: fight memory asks it of allies and of whoever did a thing).
     Returns a function of the other token. Needs the fight on this page's canvas. */
 function senser(combat, tok, memory = {}) {
-  const scene = sceneOf(combat), me = tok.actor, conds = conditionsOn(me), blocked = (type, a, b) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type });
+  const scene = sceneOf(combat), me = tok.actor, conds = conditionsOn(me), level = levelOf(tok), blocked = (type, a, b) => wallHit(type, a, b, level);   /* its own floor's walls (0.68.2) */
   const vis = game.modules.get(VISIONER)?.active ? game.modules.get(VISIONER).api : null, avs = !!vis && !!game.settings.get(VISIONER, "autoVisibilityEnabled") && scene.tokenVision !== false;   /* 0.55.0 (EB-40): with token vision off Visioner stores "observed" for every pair, so its word is not taken there */
   const senses = sensesOf([...(me.perception?.senses ?? [])], { deafened: conds.includes("deafened") }), below = isBelow(tok);   /* burrowed: only tremorsense reaches it (0.16.0) */
   const beliefs = turns(combat).pointed?.[tok.id] ?? {};
   return t => {
+    if (!seesFloor(tok, t)) return { id: t.id, token: t, state: "unnoticed", by: null, looks: false, raw: "unnoticed", distance: Infinity, square: squareOf(t, scene) };   /* on another floor, or under its roof (0.68.2) */
     /* a troop senses from, and is sensed at, every one of its tokens (0.67.0, 0.67.1) */
     const pairs = [tok, ...partsOf(tok)].filter(x => x.object).flatMap(x => [t, ...partsOf(t)].filter(y => y.object).map(y => [x.object, y.object])), open = type => pairs.some(([x, y]) => !blocked(type, x.center, y.center));
     const to = t.object.center, distance = Math.min(...pairs.map(([x, y]) => x.distanceTo(y))), theirs = conditionsOn(t.actor);
-    const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: open("sight"), heard: open("sound"), light: lightOn(to, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
+    const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: open("sight"), heard: open("sound"), light: lightOn({ x: to.x, y: to.y, elevation: Number(t.elevation) || 0 }, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
     /* Point Out (0.30.0, design review 15): a creature an ally pointed out is hidden to it at the square it believes, only while its own senses
        give it no square; `raw` is what its own senses say, and a believed square can be wrong (`wrong`, never sent to a thinker) */
     const seen = withBelief(own, beliefs[t.id] ?? null);
@@ -152,6 +157,9 @@ function senser(combat, tok, memory = {}) {
     return { id: t.id, token: t, state: own.state, by: own.by, looks: !!own.looks, raw: own.state, distance, square: squareOf(t, scene) };
   };
 }
+/** Does a wall stop movement, sight or sound between two points? level: the floor whose walls count; without it Foundry asks the floor this page is
+    looking at. */
+const wallHit = (type, a, b, level = null) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type, ...(level ? { level } : {}) });
 /** Every creature against this monster, with how it stands to each. Needs the fight on this page's canvas. */
 function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).map(one); }
 const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthStatusData"), game.i18n.localize("pf2e-hud.health-status.default"));
@@ -167,9 +175,9 @@ function gearOf(actor, people = null) {
   return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(show);
 }
 /** 0.47.1 (F1): the scene's plain closed doors (not locked, not secret), as { id, c: [ax, ay, bx, by] } in square corners, for an Interact that opens one. */
-function closedDoors(scene) {
+function closedDoors(scene, lv = null) {
   const d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, r = v => Math.round(v * 100) / 100;
-  return scene.walls.filter(w => w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE)
+  return wallsOn(scene, lv).filter(w => w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE)
     .map(w => ({ id: w.id, c: [r((w.c[0] - ox) / px), r((w.c[1] - oy) / px), r((w.c[2] - ox) / px), r((w.c[3] - oy) / px)] }));
 }
 /** 0.47.1 (F5): quickened by Haste and nothing else, with no Strike or Stride done yet this turn: its extra action is only for a Strike or a Stride. */
@@ -677,7 +685,7 @@ function vitalWords(s) {
     0.66.1 (EB-60): areas of the same shape, size and reach share one answer within a packet (`fixed.aims`). */
 function aimsFor(combat, tok, area, { range = null, touch = false, spares = null } = {}, labels, others, fixed = {}) {
   if (!placeable(area)) return null;
-  const scene = sceneOf(combat), me = { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 };
+  const scene = sceneOf(combat), me = { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev };
   const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, key = `${area.type}:${area.size}:${reach}:${JSON.stringify(spares)}`;
   fixed.aims ??= new Map(); if (fixed.aims.has(key)) return fixed.aims.get(key)?.map(x => ({ ...x })) ?? null;
   const target = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token) && !(o.looks && isDeadNow(o.token.actor)));
@@ -685,7 +693,7 @@ function aimsFor(combat, tok, area, { range = null, touch = false, spares = null
   const foes = target.filter(o => !fallen.has(o.id)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
   if (!foes.length) { fixed.aims.set(key, null); return null; }
   const friends = new Set([tok, ...alliesOf(scene, tok)].filter(t => !sparedBy(spares, tok, t)).map(t => t.id)), foeLabel = new Map(target.map(o => [o.id, labels[o.id]]));
-  const walls = fixed.walls ?? solidWalls(scene), tried = [];
+  const walls = fixed.walls ?? solidWalls(scene, levelOf(tok)), tried = [];
   fixed.creatures ??= coverCreatures(scene, tok, me);   /* review 3: the walls and the creatures once a packet, not once a candidate */
   /* EB-64: a pointed-out foe where it is believed to be (its square and the height it was pointed out at), as the plan check does for a hidden target */
   const pointed = new Map(target.filter(o => o.pointed).map(o => [o.id, o]));
@@ -749,7 +757,8 @@ async function joinFight(combat, tok) {
   return (await combat.createEmbeddedDocuments("Combatant", [troop ? { sceneId, hidden: tok.hidden, flags: { pf2e: { troop } } } : { tokenId: tok.id, actorId: tok.actorId, sceneId }]))[0] ?? null;
 }
 const isPart = (tok, t) => t.id !== tok.id && partsOf(tok).some(x => x.id === t.id);
-function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !isPart(tok, t) && isLead(t) && t.actor?.isOfType?.("creature") && t.actor.isAllyOf?.(tok.actor)); }
+function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !== tok.id && !isPart(tok, t) && isLead(t) && t.actor?.isOfType?.("creature") && t.actor.isAllyOf?.(tok.actor) && floorsMeet(tok, t)); }
+/* 0.68.2: an ally on a floor that doesn't meet this one isn't there for the turn: not named, healed or flanked with */
 /** The allies a thinker is told of: those the GM hasn't hidden, and a burrowed one (hidden only because it is below ground) unless the GM had hidden it
     before it went down (0.16.0 review). The packet and a Delay use the same list. */
 const knownAllies = (scene, tok) => alliesOf(scene, tok).filter(a => !a.hidden || (isBelow(a) && !a.getFlag(ID, "burrowed")?.wasHidden));
@@ -771,7 +780,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   let gearPeople = null;   /* 0.55.0 (EBS-15): the party's names, read once when a creature's gear is shown. Gear, conditions and how hurt it looks go only for
      a creature sight reaches (`looks`: sight, or Visioner's state, which is sight); one found only by a precise sense that isn't sight gives its place */
   const fresh = { ...assignLabels(labels, known.map(o => o.id), "E"), ...assignLabels(labels, [tok.id, ...allies.map(a => a.id)], "M") }; Object.assign(labels, fresh);
-  const { model, read } = await readMap(scene), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
+  const lv = levelOf(tok), { model, read } = await readMap(scene, { level: lv }), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
   const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), conditions: (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
@@ -779,7 +788,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
   try { const t0 = Date.now();
-    const fixed = { walls: solidWalls(scene) }, one = (fn, what) => { try { fn(); } catch (e) { console.warn(`${ID} | best aims (${what})`, e); } };   /* review 10: one failing spell doesn't drop the rest */
+    const fixed = { walls: solidWalls(scene, lv) }, one = (fn, what) => { try { fn(); } catch (e) { console.warn(`${ID} | best aims (${what})`, e); } };   /* review 10: one failing spell doesn't drop the rest */
     if (you.spells) book.forEach((s, k) => one(() => { if (s.area && (s.damaging || s.save) && !s.vital && s.ranks.some(x => x.pool == null || (Number(x.left) || 0) >= (x.cost ?? 1))) { const b = aimsFor(combat, tok, s.area, { range: s.range, touch: s.touch, spares: s.spares ?? null }, labels, others, fixed); if (b?.length) you.spells[k].bestAims = b; } }, s.name));
     /* review 4: only an area ability that harms (damage or a save), as for spells */
     if (Array.isArray(you.abilities)) for (const x of abilityList(a, turn.began ?? null)) one(() => { if (!x.areaAb || !(x.areaAb.damaging || x.areaAb.save) || x.usesLeft === 0 || x.rechargeRound) return; const b = aimsFor(combat, tok, x.areaAb.area, { range: x.areaAb.range ?? null, spares: x.areaAb.spares ?? null }, labels, others, fixed), row = you.abilities.find(y => y.id === x.id); if (b?.length && row) row.bestAims = b; }, x.name);
@@ -798,13 +807,13 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const burrows = burrowSpeedOf(a) > 0, glides = burrows && glidesThroughRock(a), isDeep = burrows ? deepWater(scene, model) : null, soil = burrows ? soilOf(scene, model, read, isDeep, glides ? glideBounds(scene, model) : null) : null;
   if (burrows) {
     /* a glider needs no soil judged (rock is no bar to it), but it needs to know which of the map's own walls are stone (0.17.0) */
-    const below = isBelow(tok), judge = !glides && !read && !groundJudged(scene), judgeWalls = glides && plainWalls(scene).length > 0 && !wallsJudged(scene);
-    const shown = (judge || judgeWalls) && isRunner() && !opts.dry ? await showGroundPicture(scene).catch(e => { console.warn(`${ID} | ground picture`, e); return false; }) : false;
+    const below = isBelow(tok), judge = !glides && !read && !groundJudged(scene, lv), judgeWalls = glides && plainWalls(scene, lv).length > 0 && !wallsJudged(scene, lv);
+    const shown = (judge || judgeWalls) && isRunner() && !opts.dry ? await showGroundPicture(scene, lv).catch(e => { console.warn(`${ID} | ground picture`, e); return false; }) : false;
     const picture = { size: mapSquares(scene), picture: shown ? `a picture of the whole map with numbered squares is on the runner's page, element #${GROUND_EL}` : "no picture could be drawn: judge from the ground map, or answer \"none\"" };   /* 0.55.0 (EBS-5): the scene's name is campaign text, so it isn't sent */
     you.burrow = { below, soilHere: footprintAt(square, sizeOf(tok)).every(([i, j]) => soil(i, j)),
       ground: glides ? "it glides through rock and earth alike (\"r\" on the ground map is no bar to it); only deep water, trees, doors and walls that aren't stone stop it, and it comes up only onto open floor"
         : read ? "known: the module read this map (\"r\" on the ground map is rock)" : judge ? "not judged yet: everywhere counts as rock" : "judged: soil is where the GM's soil areas are (\"r\" on the ground map is rock)",
-      ...(glides ? { glides: true, walls: !plainWalls(scene).length ? "known: the map's own walls (stone features pass, trunks don't)" : judgeWalls ? "not judged yet: every wall stops it" : "judged: walls inside the GM's stone-walls areas are stone; others stop it" } : {}),
+      ...(glides ? { glides: true, walls: !plainWalls(scene, lv).length ? "known: the map's own walls (stone features pass, trunks don't)" : judgeWalls ? "not judged yet: every wall stops it" : "judged: walls inside the GM's stone-walls areas are stone; others stop it" } : {}),
       ...(judge ? { judgeGround: picture } : {}), ...(judgeWalls ? { judgeWalls: picture } : {}) };
   }
   const cover = visionerApi();
@@ -812,12 +821,12 @@ async function packetBody(combat, tok, turn, opts = {}) {
   if (!fleeAllowed(combat)) you.noFlee = true;   /* 0.50.0: the GM's "Monsters may flee" is off for this fight */
   /* already Taking Cover: the cover it has now comes from that, so it isn't listed as cover to Take Cover from (it can't take it again until it moves or attacks) */
   const taking = takingCover(tok), coverList = cover ? others.filter(o => SEES.includes(o.state) && labels[o.id] && STANDARD.includes(coverOf(cover, o.token, tok))).map(o => labels[o.id]) : [];
-  you.takeCover = { taking, ...(taking ? { why: "Taking Cover now: the standard cover in stealth.standardCoverFrom comes from that, and Taking Cover ends on moving off this square or attacking." } : {}), nextToCover: nearCoverFor(scene)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
+  you.takeCover = { taking, ...(taking ? { why: "Taking Cover now: the standard cover in stealth.standardCoverFrom comes from that, and Taking Cover ends on moving off this square or attacking." } : {}), nextToCover: nearCoverFor(scene, lv)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
   /* what it knows of its own stealth (Rhea, 2026-11-07, B): what it last tried and whether it is still hiding, the light where it stands, its own
      concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
   const found = tried ? foundBy(tok, tried).map(fid => labels[fid]).filter(Boolean) : [];
-  you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, ...(found.length ? { foundBy: found } : {}), light: lightOn(tok.object.center, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
+  you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, ...(found.length ? { foundBy: found } : {}), light: lightOn({ x: tok.object.center.x, y: tok.object.center.y, elevation: Number(tok.elevation) || 0 }, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
   /* its mind (0.24.0): the profile from its layers, with party names turned into the labels of those it perceives or knows as allies and any line
      naming someone else held back (the same gate as the GM's note); `mindHeld` goes with the request so the GM can be told why a line was left out */
   const nameable = new Set([tok.id, ...allies.map(x => x.id), ...others.filter(o => canTarget(o.state)).map(o => o.id)]), minded = mindOf(scene, tok, combat, id => nameable.has(id) ? labels[id] ?? null : null);
@@ -837,14 +846,14 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const cmd = commandNow(combat, tok), command = cmd && (cmd.degree >= 2 || cmd.angel) ? commandForPacket(cmd, { from: nameable.has(cmd.by) ? labels[cmd.by] ?? null : null, sees: !cmd.foe || others.some(o => labels[o.id] === cmd.foe && canTarget(o.state)), forms: P(tok, combat) }) : null;
   const turned = turnedPacket(combat, tok, id => nameable.has(id) ? labels[id] ?? null : null); if (turned) you.changedSides = turned;
   /* earth barriers (0.35.0): what it sees of each slab on the map, its caster by label only when it perceives them */
-  const barriers = a.hasCondition?.("blinded") ? [] : barriersOf(combat, scene.id).map(b => ({ label: b.label, squares: b.squares, by: nameable.has(b.caster) ? labels[b.caster] ?? null : null, ac: b.ac, hardness: b.hardness, hp: `${Math.max(0, b.hp)}/${b.max}` }));
+  const barriers = a.hasCondition?.("blinded") ? [] : barriersNear(combat, tok).map(b => ({ label: b.label, squares: b.squares, by: nameable.has(b.caster) ? labels[b.caster] ?? null : null, ac: b.ac, hardness: b.hardness, hp: `${Math.max(0, b.hp)}/${b.max}` }));
   /* how the fight found it (0.41.0, F-3: "fully integrated with the monster minds"): one line of its mind, the same bytes all fight until it wakes */
   if (!onParty(a)) { const st = startOf(combat, tok), w = startWords(st, P(tok, combat), { woke: turns(combat).woke?.[tok.id] ?? null, asleepNow: st === "asleep" && asleepNow(a) }); if (w) minded.mind = { ...(minded.mind ?? {}), started: w }; }
   /* flanking (0.44.0, F-10): the squares that flank a foe with an ally, how dangerous each is, and its own back; by its mind */
   const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
-  const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
-    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightUp(x) ? { height: heightUp(x) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
-    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightUp(o.token), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
+  const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
+    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
@@ -856,7 +865,7 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   if (game.pf2e?.settings?.automation?.flanking === false) return null;
   const scene = sceneOf(combat), a = tok.actor; if (heightUp(tok) > 0 || isBelow(tok)) return null;
   const mindPick = minded.mind?.pick?.mind ?? minded.assembled?.lines?.mind?.pick ?? null, use = flankUse(mindPick, onParty(a) && !minded.assembled?.lines?.discipline ? null : discipline);
-  const flat = t => heightUp(t) === 0 && !isBelow(t), fl = x => x?.attributes?.flanking ?? {}, reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; }, held = x => ["paralyzed", "petrified", "restrained"].some(c => x.hasCondition?.(c));
+  const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), fl = x => x?.attributes?.flanking ?? {}, reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; }, held = x => ["paralyzed", "petrified", "restrained"].some(c => x.hasCondition?.(c));
   const foes = others.filter(o => canTarget(o.state) && labels[o.id] && flat(o.token) && !stoodDown(o.token)).map(o => { const x = o.token.actor, seen = SEES.includes(o.state) && !o.pointed;
     /* a foe it only hears (hidden, or pointed out) shows nothing: an ordinary reach, able, and no guess from a weapon it can't see (review 4) */
     return { label: labels[o.id], square: o.square, size: sizeOf(o.token), reach: seen ? reachOf(x) : 5, able: !seen || (!isDown(x) && !held(x)), seen, flankable: !(seen && isDeadNow(x)),   /* 0.66.0 live test: no square to flank a foe already dead */
@@ -900,7 +909,8 @@ async function noteWhatTheySense(combat) {
 export async function perceived(tokenId, combat = game.combat) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const tok = sceneOf(combat)?.tokens.get(tokenId); if (!tok) throw new Error("That token isn't in this fight's scene.");
-  if (!onFightScene(combat) || !tok.object) throw new Error("This page doesn't have the fight's map open, so it can't tell.");
+  if (isRunner()) await ensureScene(combat, tok);   /* its own floor in view (0.68.2) */
+  if (!onFightScene(combat) || !inView(tok) || !tok.object) throw new Error("This page doesn't have the fight's map open, so it can't tell.");
   const p = await buildPacket(combat, tok, {}, { dry: true }); p.release(); return p.packet;   /* writes nothing: no hold, no picture (0.54.0, EB-8; 0.59.0, EB-49) */
 }
 
@@ -956,7 +966,7 @@ async function onTurnChange(combat) {
     if (afterDelay && combatant.flags?.[HUD]?.delayed && game.modules.get(HUD)?.active) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
-    const opened = await ensureScene(combat);
+    const opened = await ensureScene(combat, tok);
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
     const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: Date.now(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
@@ -1108,15 +1118,15 @@ async function fallIfAloft(combat, prev) {
   const before = request(combat, lastId)?.note ?? null, kept = w => [before, w].filter(Boolean).join(" ");   /* the turn's own note stays (0.33.1, review) */
   /* first, so a second turn change can't make it fall twice; the note says what is under way in case a reload cuts it short */
   await save(combat, lastId, { fell: { from: fall }, note: kept(`${tok.name} didn't Fly this round and is falling ${fall} ft. If {they} still {shows|show} in the air, move {them} to the ground and check {their} HP.`) });
-  if (!(await ensureScene(combat) && tok.object)) { await save(combat, lastId, { note: kept(`${tok.name} didn't Fly this round and falls ${fall} ft. I couldn't open the map, so move {them} down yourself${what === "fall" ? `; {they} may Arrest the Fall (DC 15), or else {they} {takes|take} ${Math.floor(fall / 2)} bludgeoning damage and {lands|land} prone` : ""}.`) }); return; }
-  if (what === "drop") { await watched(() => tok.update({ elevation: 0 })); await save(combat, lastId, { fell: { from: fall, dead: true }, note: kept(`${tok.name}'s body fell ${fall} ft to the ground.`) }); return; }
+  if (!(await ensureScene(combat, tok) && tok.object)) { await save(combat, lastId, { note: kept(`${tok.name} didn't Fly this round and falls ${fall} ft. I couldn't open the map, so move {them} down yourself${what === "fall" ? `; {they} may Arrest the Fall (DC 15), or else {they} {takes|take} ${Math.floor(fall / 2)} bludgeoning damage and {lands|land} prone` : ""}.`) }); return; }
+  if (what === "drop") { await watched(() => tok.update({ elevation: baseOf(tok) })); await save(combat, lastId, { fell: { from: fall, dead: true }, note: kept(`${tok.name}'s body fell ${fall} ft to the ground.`) }); return; }
   const actor = tok.actor, stats = [actor.skills?.acrobatics, actor.saves?.reflex].filter(Boolean).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0));
   let saved = false;
   if (stats[0] && !cantAct(actor)) {   /* Arrest a Fall is a reaction: not while it can't act. Reactions used earlier aren't tracked yet. */
     const roll = await watched(() => stats[0].roll({ dc: { value: 15 }, skipDialog: true, label: "Arrest a Fall", extraRollOptions: ["action:arrest-a-fall"], token: tok, rollMode: "publicroll" }));
     saved = (roll?.degreeOfSuccess ?? 0) >= 2;
   }
-  await watched(() => tok.update({ elevation: 0 }));
+  await watched(() => tok.update({ elevation: baseOf(tok) }));
   let words = `${tok.name} didn't Fly this round, so {they} fell ${fall} ft`;
   const dmg = saved ? 0 : await fallDamage(tok, fall);
   if (dmg > 0) words += `, took ${dmg} bludgeoning damage and landed prone.`;
@@ -1148,7 +1158,7 @@ async function sinkNote(combat, prev) {
 /** The deep water under a token now ("calm", "flowing" or null), read from the scene's own documents (no canvas needed). */
 async function stillInWater(combat, tok) {
   const scene = sceneOf(combat); if (heightUp(tok) > 0) return null;
-  const { model, read } = await readMap(scene); return waterUnder(squareOf(tok, scene), sizeOf(tok), waterKinds(deepWater(scene, model), read));
+  const { model, read } = await readMap(scene, { level: levelOf(tok) }); return waterUnder(squareOf(tok, scene), sizeOf(tok), waterKinds(deepWater(scene, model), read));
 }
 /** The turn moved on while a monster's spell waited for a save: that request ends, and the note tells the GM what's left on the card. */
 async function leaveWaiting(combat) {
@@ -1239,13 +1249,13 @@ async function catchUp(combat, opts = {}) {
       : `${game.user.name}'s page reloaded during this turn. Check the chat and HP, then Do it carries on from where it stopped.` });
     /* a reload after the extension was recorded and before the new ask (0.33.1, review): the squares are already moved, so it only asks again */
     if (r?.state === "extending" && !r.extending && r.extended && !running.has(r.id)) { const tok = sceneOf(combat)?.tokens.get(r.tokenId);
-      if (tok && await ensureScene(combat)) await replan(combat, { ...r, id: r.id }, r.pos ?? r.steps?.length ?? 0, [{ who: "me", what: "extended", side: r.extended }], tok, { counted: false }).catch(e => console.error(`${ID} | extend`, e)); }
+      if (tok && await ensureScene(combat, tok)) await replan(combat, { ...r, id: r.id }, r.pos ?? r.steps?.length ?? 0, [{ who: "me", what: "extended", side: r.extended }], tok, { counted: false }).catch(e => console.error(`${ID} | extend`, e)); }
     /* a reload while the map was extending: whether or not it grew, asking again from a fresh packet is right (the monster can flee to the same edge again) */
     if (r?.state === "extending" && r.extending && !running.has(r.id)) { const tok = sceneOf(combat)?.tokens.get(r.tokenId);
       /* the Survey Sheet's job ran on this page and went with it (0.25.0, seen live: the map hadn't grown, and the card said it had): only a map
          that did grow is treated as extended; otherwise the buttons come back, which is safe because the job is gone with the page */
       const [cols, rows] = mapSquares(sceneOf(combat)), grew = !Array.isArray(r.extendFrom) || cols > r.extendFrom[0] || rows > r.extendFrom[1];
-      if (tok && grew && await ensureScene(combat)) await afterExtend(combat, r.id, r.extending, tok, { history: tok.movementHistory?.length ?? 0 }).catch(e => console.error(`${ID} | extend`, e));
+      if (tok && grew && await ensureScene(combat, tok)) await afterExtend(combat, r.id, r.extending, tok, { history: tok.movementHistory?.length ?? 0 }).catch(e => console.error(`${ID} | extend`, e));
       else if (tok && !grew) await save(combat, r.id, { state: "fled", extending: null, extendFrom: null, note: `${game.user.name}'s page reloaded while the map was being extended, and the map didn't grow. Extend it again, or let it get away.` }); }
     noteGap(combat);   /* fight memory (0.25.0): what happened while this page was away isn't in any notebook, and the notebooks say so */
     /* a Delay cut off by the reload after its turn ended and before its place moved (0.12.0): the request isn't current any more, so it is closed here */
@@ -1273,10 +1283,10 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
-  const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersOf(combat, scene.id)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
+  const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersNear(combat, tok)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
   /* moves are worked out only for a plan that has a Stride, Step or Crawl, so trouble there can't stop a plan of Strikes */
   const speed = landSpeed(actor), flySpeed = flySpeedOf(actor), swimSpeed = swimSpeedOf(actor), burrowSpeed = burrowSpeedOf(actor); let route = null;
   if (moves) { try { route = await mover(combat, tok, speed, knownTo(combat, tok, [...now.values()]), flySpeed, swimSpeed, burrowSpeed); } catch (e) { console.error(`${ID} | moves`, e); const why = `I couldn't work out moves here (${e.message}).`; route = () => ({ ok: false, reason: why }); } }
@@ -1284,20 +1294,20 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const vis = visionerApi(), coverFrom = {};
   if (vis) for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && SEES.includes(o.state)) { const l = coverOf(vis, o.token, tok); if (STANDARD.includes(l)) coverFrom[label] = l; } }
   return { pro: P(tok, combat),   /* its own pronoun, for every reason `checkPlan` gives (0.30.1) */
-    actions: Math.max(0, actionsOf(actor, combat) - (req.spent ?? 0) - used.actions), hasteOnly: hasteOnly(actor, req, prior), doors: closedDoors(scene), interactReach: actor.getReach?.({ action: "interact" }) ?? 5, attacksBefore: (req.attacks ?? 0) + used.attacks, strikes, targets, slabs,
+    actions: Math.max(0, actionsOf(actor, combat) - (req.spent ?? 0) - used.actions), hasteOnly: hasteOnly(actor, req, prior), doors: closedDoors(scene, levelOf(tok)), interactReach: actor.getReach?.({ action: "interact" }) ?? 5, attacksBefore: (req.attacks ?? 0) + used.attacks, strikes, targets, slabs,
     me: { ...partOffsets(tok, scene), square: squareOf(tok, scene), ...placeOf(tok, scene), size: sizeOf(tok), ...heightOf(tok), cat: actor.size ?? null }, speed, flySpeed, swimSpeed, flownBefore: flownThisRound([req, ...Object.values(turns(combat).requests ?? {}).filter(r => r !== req && !r.reaction && r.combatantId === req.combatantId && r.round === req.round)]), waterAt: route?.waterAt, waterIn: route?.waterIn,
     /* Climb and Release (0.15.0): its climb Speed, the trees beside a square, the tree it is up now, what it holds */
     /* Burrow (0.16.0): its burrow Speed, whether it is under the ground now, soil under a footprint, a creature it knows of where it would come up */
     burrowSpeed, below: isBelow(tok), soilAt: route?.soilAt ?? null, occupiedAt: route?.occupiedAt ?? null, glides: glidesThroughRock(actor), surfaceAt: route?.surfaceAt ?? null,
     climbSpeed: climbSpeedOf(actor), treesAt: route?.trees ? sq => treesBeside(sq, sizeOf(tok), route.trees) : null, onTree: treeUp(tok, scene), holding: holding.map(({ id, name, hands }) => ({ id, name, hands })),
     cantAct: cantAct(actor), cantMove: cantMove(actor), cantAttack: cantAttack(actor), prone: !!actor.hasCondition?.("prone"), route,
-    tookCover: takingCover(tok), coverFrom, nearCover: nearCoverFor(scene),
+    tookCover: takingCover(tok), coverFrom, nearCover: nearCoverFor(scene, levelOf(tok)),
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
     grabbed: !!actor.hasCondition?.("grabbed"), fresh: !(req.spent ?? 0) && !used.actions && !(req.done?.length) && !before, order: turnOrder(combat, tok, req),
     /* flee: the map's edges as the scene stands now (an extended map has new bounds), never a stored size */
     edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), mapSize: mapSquares(scene), party: onParty(actor), noFlee: !fleeAllowed(combat),
     /* Hide: the light at a square (where it stands, or will after a move) and its own concealment */
-    lightAt: sq => { const px = scene.grid.size, d = scene.dimensions, n = sizeOf(tok); return lightOn({ x: d.sceneX + (sq[0] + n / 2) * px, y: d.sceneY + (sq[1] + n / 2) * px }, scene); }, concealed: !!actor.hasCondition?.("concealed"),
+    lightAt: sq => { const px = scene.grid.size, d = scene.dimensions, n = sizeOf(tok); return lightOn({ x: d.sceneX + (sq[0] + n / 2) * px, y: d.sceneY + (sq[1] + n / 2) * px, elevation: Number(tok.elevation) || 0 }, scene); }, concealed: !!actor.hasCondition?.("concealed"),
     /* abilities, and its last action before this plan (a Grab or Knockdown needs it): the step just done, or the last thing done before a re-plan */
     allyLabels: Object.keys(alliesByLabel(combat, tok)),   /* only for words: a Strike at an ally is refused as one (0.19.0) */
     allies: alliesByLabel(combat, tok),   /* always, since 0.30.0 (B-5): an ability may be aimed at a friend, as a spell may */
@@ -1310,7 +1320,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     sustaining: sustainingOf(combat, tok),   /* 0.46.0: the spells it is sustaining */
     round: combat.round ?? 0, saveRows: targetHelperOn(), cmSaves: cmDoes("spellSaves"), areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
     /* 0.55.0 (EB-9): line of effect from a footprint at a to one at b (squares, maybe fractional off the grid), by the same solid walls an area's is */
-    effect: (() => { let walls = null; return (a, an, b, bn) => effectBetween(a, an, b, bn, walls ??= solidWalls(scene)); })(),
+    effect: (() => { let walls = null; return (a, an, b, bn) => effectBetween(a, an, b, bn, walls ??= solidWalls(scene, levelOf(tok))); })(),
     ...(spells ? { spells: await spellBook(actor), reach: actor.getReach?.({ action: "interact" }) ?? 5 } : {}) };   /* touch: the creature's own reach, not a weapon's */
 }
 /** What a creature is to Heal and Harm (0.46.0, moved here in 0.47.0): { undead: true }, { notLiving: true } for a construct that isn't living, or nothing
@@ -1324,7 +1334,7 @@ export function beingFlags(actor) {
 /** Its allies the GM hasn't hidden, and itself, by label, for a spell aimed at a friend. */
 function alliesByLabel(combat, tok) {
   const labels = turns(combat).labels ?? {}, scene = sceneOf(combat), out = {};
-  for (const t of [tok, ...alliesOf(scene, tok).filter(a => !a.hidden)]) { const l = labels[t.id]; if (l) out[l] = { name: l, square: squareOf(t, scene), ...placeOf(t, scene), size: sizeOf(t), ...heightOf(t), flat: 0, ally: true, ...(t === tok ? { self: true } : {}), ...beingFlags(t.actor), ...(t.actor && isDeadNow(t.actor) ? { dead: true } : {}), ...(t.actor?.hitPoints?.max && t.actor.hitPoints.value >= t.actor.hitPoints.max ? { unhurt: true } : {}), ...(bmImmune(t.actor, tok.actor) ? { bmImmune: true } : {}), ...(t.actor?.hasCondition?.("sickened") ? { sickened: true } : {}), ...((t.actor?.attributes?.immunities ?? []).length ? { immune: t.actor.attributes.immunities.map(x => x.type) } : {}) }; }   /* review 6: Heal is for the living, and raises no dead   /* undead (0.46.0): healing would hurt them */
+  for (const t of [tok, ...alliesOf(scene, tok).filter(a => !a.hidden)]) { const l = labels[t.id]; if (l) out[l] = { name: l, square: squareOf(t, scene), ...placeOf(t, scene), size: sizeOf(t), ...heightOf(t, tok), flat: 0, ally: true, ...(t === tok ? { self: true } : {}), ...beingFlags(t.actor), ...(t.actor && isDeadNow(t.actor) ? { dead: true } : {}), ...(t.actor?.hitPoints?.max && t.actor.hitPoints.value >= t.actor.hitPoints.max ? { unhurt: true } : {}), ...(bmImmune(t.actor, tok.actor) ? { bmImmune: true } : {}), ...(t.actor?.hasCondition?.("sickened") ? { sickened: true } : {}), ...((t.actor?.attributes?.immunities ?? []).length ? { immune: t.actor.attributes.immunities.map(x => x.type) } : {}) }; }   /* review 6: Heal is for the living, and raises no dead   /* undead (0.46.0): healing would hurt them */
   return out;
 }
 /** For a Delay: for each creature the monster could name (what it perceived when asked, its allies and itself), whether its turn is still to come this
@@ -1343,12 +1353,12 @@ const tokenIdOf = (combat, r, label) => r.labels?.[label] ?? Object.entries(turn
 const targetHelperOn = () => { try { return !!game.modules.get(TOOLBELT)?.active && !!game.settings.get(TOOLBELT, "targetHelper.enabled"); } catch { return false; } };
 
 /* ---------- moving ---------- */
-/** How far above the ground a token is, in feet, for the packet (0 on the ground). */
-const heightUp = tok => Math.max(0, Math.round(Number(tok?.elevation) || 0));
+/* Heights (level.mjs): `heightUp` from the ground of a token's own floor; `elevUp` on the scene's scale, for distances between any two; `heightOf` and
+   `spanOf` from the ground of the floor the acting creature stands on, which is what a plan is checked with (0.68.2). */
 /** A token's height span in feet, for an area's vertical test: from its elevation up by its depth (squares of 5 ft). at: an elevation to use instead. */
-const spanOf = (tok, at = null) => { const elev = at != null ? Number(at) || 0 : Number(tok.elevation) || 0; return { elev, top: elev + (Number(tok.depth) || sizeOf(tok)) * 5 }; };
+const spanOf = (tok, at = null, me = tok) => { const elev = at != null ? Number(at) || 0 : heightOf(tok, me).elev; return { elev, top: elev + (Number(tok.depth) || sizeOf(tok)) * 5 }; };
 /** Height for distances: PF2e counts the vertical gap when two creatures stand at different elevations. */
-const heightOf = tok => ({ elev: Number(tok.elevation) || 0, depth: Number(tok.depth) || sizeOf(tok) });
+const heightOf = (tok, me = tok) => ({ elev: (Number(tok.elevation) || 0) - baseOf(me), depth: Number(tok.depth) || sizeOf(tok) });
 const hasMove = steps => (steps ?? []).some(s => isMove(s) || s?.do === "climb");   /* a Burrow is a move (0.16.0), so it gets the routes and the soil */   /* a Climb needs the map's trees, which come with the routes */
 const hasSpell = steps => (steps ?? []).some(s => s?.do === "spell" || s?.do === "sustain");   /* a Sustain may run an area again (0.46.0) */
 /** The creatures a monster knows are there: allies (not hidden by the GM), and those it perceives well enough to know their square. Only these shape
@@ -1361,7 +1371,7 @@ function knownTo(combat, tok, others) {
   /* only one it perceives (review of 0.33.1: a refusal never gives away a creature it can't perceive), and never for a creature that is on nobody's
      side itself (to it every creature would be a bystander) */
   if (tok.actor?.alliance) { let one = null;
-    for (const t of sceneOf(combat).tokens) if (t.id !== tok.id && !t.hidden && t.actor?.isOfType?.("creature") && !t.actor.alliance && !t.getFlag(ID, "escaped")) { one ??= senser(combat, tok, turns(combat).memory?.[tok.id] ?? {}); if (canTarget(one(t).state)) known.add(t.id); } }
+    for (const t of sceneOf(combat).tokens) if (t.id !== tok.id && !t.hidden && t.actor?.isOfType?.("creature") && !t.actor.alliance && !t.getFlag(ID, "escaped") && t.object && sameFloor(tok, t)) { one ??= senser(combat, tok, turns(combat).memory?.[tok.id] ?? {}); if (canTarget(one(t).state)) known.add(t.id); } }
   return known;
 }
 /* Foundry has no pathfinding, so move.mjs finds the route; Foundry's own measurement then says what it costs, because that is what a real move charges
@@ -1372,14 +1382,16 @@ const swimSpeedOf = actor => Number(actor.system.movement?.speeds?.swim?.value) 
 const climbSpeedOf = actor => Number(actor.system.movement?.speeds?.climb?.value) || 0;
 /* ---------- burrowing (0.16.0) ---------- */
 const burrowSpeedOf = actor => Number(actor?.system?.movement?.speeds?.burrow?.value) || 0;
-/** Is this token burrowed under the ground: the module's flag and its token below 0. A token the GM lifted back to 0 or above isn't, whatever its flag. */
-const isBelow = tok => !!tok?.getFlag?.(ID, "burrowed") && (Number(tok.elevation) || 0) < 0;
+/** Is this token burrowed under the ground: the module's flag and its token below its floor's ground. A token the GM lifted back to it or above isn't, whatever its flag. */
+const isBelow = tok => !!tok?.getFlag?.(ID, "burrowed") && (Number(tok.elevation) || 0) < baseOf(tok);
 /** Soil regions on a scene: Angel's judgment (flag `soil`) or any region the GM names "Soil..." (Rhea, 2026-11-08: Angel judges maps the module can't read; she
     can change the result). */
 const SOIL_NAME = /^soil\b/i;
-const soilRegions = scene => scene.regions.filter(r => r.getFlag(ID, "soil") || SOIL_NAME.test(r.name ?? ""));
+const soilRegions = (scene, lv = null) => regionsOn(scene, lv).filter(r => r.getFlag(ID, "soil") || SOIL_NAME.test(r.name ?? ""));
 /** Whether the ground of a scene the module can't read has been judged (the scene's flag, or soil regions the GM drew herself). */
-const groundJudged = scene => !!scene.getFlag(ID, "ground") || soilRegions(scene).length > 0;
+const groundJudged = (scene, lv = null) => !!judgedFlag(scene, "ground", lv) || soilRegions(scene, lv).length > 0;
+/** A judgment is kept once for a scene, and floor by floor on one with several (0.68.2: a cellar's earth says nothing of the floor over it). */
+const judgedFlag = (scene, key, lv) => lv ? scene.getFlag(ID, `${key}On`)?.[lv.id] : scene.getFlag(ID, key);
 /** Which squares a burrower can dig through, as (i, j) → boolean. A Survey Sheet encounter map: everything but rock (`rockSquares`: crag, outcrops, big
     boulders, standing stones, ruin walls, caves), solid things (trunks, walls through the square) and deep water. Any other scene: only inside soil
     regions; everywhere else counts as rock (and so does all of it until its ground is judged). */
@@ -1387,9 +1399,9 @@ function soilOf(scene, model, read, isDeep, glide = null) {
   const px = scene.grid.size, d = scene.dimensions, memo = new Map();
   if (glide) return (i, j) => model.inMap(i, j) && !isDeep(i, j) && !glide.hard(i, j);   /* Earth Glide: rock and earth alike (0.17.0) */
   if (read) { const rock = rockSquares(read, model.cols, model.rows); return (i, j) => model.inMap(i, j) && !rock[model.idx(i, j)] && !model.blocked[model.idx(i, j)] && !isDeep(i, j); }
-  const regs = soilRegions(scene);
+  const regs = soilRegions(scene, model.level), elevation = baseOfLevel(model.level);
   return (i, j) => { if (!model.inMap(i, j)) return false; const k = model.idx(i, j);
-    if (!memo.has(k)) memo.set(k, !model.blocked[k] && !isDeep(i, j) && regs.some(r => r.testPoint({ x: d.sceneX + (i + .5) * px, y: d.sceneY + (j + .5) * px, elevation: 0 }))); return memo.get(k); };
+    if (!memo.has(k)) memo.set(k, !model.blocked[k] && !isDeep(i, j) && regs.some(r => r.testPoint({ x: d.sceneX + (i + .5) * px, y: d.sceneY + (j + .5) * px, elevation }))); return memo.get(k); };
 }
 /* ---------- Earth Glide (0.17.0; Rhea, 2026-11-09: "Absolutely") ---------- */
 /* Monster Core's abilities that let a burrower through rock: Earth Glide ("can Burrow through any earthen matter, including rock"), Rock Tunneler
@@ -1400,28 +1412,28 @@ const glidesThroughRock = actor => burrowSpeedOf(actor) > 0 && !!actor?.items?.s
 /** Stone-walls regions: Angel's judgment (flag `stoneWalls`) or any region the GM names "Stone walls..." (Rhea, 2026-11-09: what the walls are made of is
     Angel's choice for each place; she can change it). */
 const STONE_NAME = /^stone walls?\b/i;
-const stoneRegions = scene => scene.regions.filter(r => r.getFlag(ID, "stoneWalls") || STONE_NAME.test(r.name ?? ""));
+const stoneRegions = (scene, lv = null) => regionsOn(scene, lv).filter(r => r.getFlag(ID, "stoneWalls") || STONE_NAME.test(r.name ?? ""));
 /** The walls whose material the map doesn't say: anything that stops movement and isn't a door or one of Survey Sheet's (its trunks are wood, its stones,
     ruin walls, outcrops and cave rock are stone). */
-const plainWalls = scene => scene.walls.filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !w.door && !w.flags?.[SURVEY]?.enc && !w.flags?.[ID]?.barrier);   /* an earth barrier (0.35.0) is no wall of the map's own */
+const plainWalls = (scene, lv = null) => wallsOn(scene, lv).filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !w.door && !w.flags?.[SURVEY]?.enc && !w.flags?.[ID]?.barrier);   /* an earth barrier (0.35.0) is no wall of the map's own */
 /** Whether the walls of a scene have been judged (the scene's flag, or stone-walls regions the GM drew herself). */
-const wallsJudged = scene => !!scene.getFlag(ID, "walls") || stoneRegions(scene).length > 0;
+const wallsJudged = (scene, lv = null) => !!judgedFlag(scene, "walls", lv) || stoneRegions(scene, lv).length > 0;
 /** wall -> whether a glider passes through it: Survey Sheet's features yes and its trunks no; a door never (a way through, wood or metal); any other
     wall when it lies in a stone-walls region (its middle, or a quarter square either side of it, so a wall along a region's edge counts), otherwise not:
     until a scene's walls are judged, they stop it. */
-function earthenWall(scene) {
-  const regs = stoneRegions(scene), q = scene.grid.size / 4;
+function earthenWall(scene, lv = null) {
+  const regs = stoneRegions(scene, lv), elevation = baseOfLevel(lv), q = scene.grid.size / 4;
   return w => { if (w.door) return false; const enc = w.flags?.[SURVEY]?.enc; if (enc) return enc === "feature"; if (!regs.length) return false;
     /* points along it (a long wall can run partly through a stone area: stone when most of it is, 0.17.0 review), each with a quarter square either side */
     const pts = [.1, .3, .5, .7, .9].map(t => [w.c[0] + (w.c[2] - w.c[0]) * t, w.c[1] + (w.c[3] - w.c[1]) * t]);
-    const inside = ([x, y]) => [[0, 0], [q, 0], [-q, 0], [0, q], [0, -q]].some(([dx, dy]) => regs.some(r => r.testPoint({ x: x + dx, y: y + dy, elevation: 0 })));
+    const inside = ([x, y]) => [[0, 0], [q, 0], [-q, 0], [0, q], [0, -q]].some(([dx, dy]) => regs.some(r => r.testPoint({ x: x + dx, y: y + dy, elevation })));
     return pts.filter(inside).length >= 3; };
 }
 /** What stops a glider on this scene: every wall that stops movement and isn't earthen (an open door doesn't stop anything), as the squares those walls
     pass through (`hard`) and the test between two squares (`wallBetween`, for a creature `size` squares across). */
 function glideBounds(scene, model) {
-  const d = scene.dimensions, px = scene.grid.size, earthen = earthenWall(scene), open = CONST.WALL_DOOR_STATES.OPEN;
-  const walls = scene.walls.filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !(w.door && w.ds === open) && !earthen(w))
+  const d = scene.dimensions, px = scene.grid.size, earthen = earthenWall(scene, model.level), open = CONST.WALL_DOOR_STATES.OPEN;
+  const walls = wallsOn(scene, model.level).filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !(w.door && w.ds === open) && !earthen(w))
     .map(w => ({ ax: (w.c[0] - d.sceneX) / px, ay: (w.c[1] - d.sceneY) / px, bx: (w.c[2] - d.sceneX) / px, by: (w.c[3] - d.sceneY) / px }));
   const hard = wallSquares(walls, model.cols, model.rows);
   return { hard: (i, j) => model.inMap(i, j) && !!hard[model.idx(i, j)], wallBetween: (a, b, size = 1) => crossesWalls(walls, a, b, size) };
@@ -1432,10 +1444,10 @@ function glideBounds(scene, model) {
     Returns (i, j) → boolean. */
 function openFloor(scene, model, isDeep) {
   const d = scene.dimensions, px = scene.grid.size;
-  const walls = scene.walls.filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !w.door)
+  const walls = wallsOn(scene, model.level).filter(w => w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !w.door)
     .map(w => ({ ax: (w.c[0] - d.sceneX) / px, ay: (w.c[1] - d.sceneY) / px, bx: (w.c[2] - d.sceneX) / px, by: (w.c[3] - d.sceneY) / px }));
   const ok = (i, j) => model.inMap(i, j) && !model.blocked[model.idx(i, j)] && !isDeep(i, j), seen = new Set(), todo = [];
-  for (const t of scene.tokens) { if (isBelow(t) || t.getFlag(ID, "escaped") || !t.actor?.isOfType?.("creature")) continue;
+  for (const t of scene.tokens) { if (isBelow(t) || t.getFlag(ID, "escaped") || !t.actor?.isOfType?.("creature") || (model.level && levelOf(t)?.id !== model.level.id)) continue;
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (ok(i, j) && !seen.has(`${i},${j}`)) { seen.add(`${i},${j}`); todo.push([i, j]); } }
   while (todo.length) { const [i, j] = todo.pop();
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b, k = `${x},${y}`; if (seen.has(k) || !ok(x, y) || crossesWalls(walls, [i, j], [x, y])) continue; seen.add(k); todo.push([x, y]); } }
@@ -1458,19 +1470,19 @@ async function settleBurrowers(combat) {
 /* The picture Angel judges a map's ground from (0.16.0): the scene's own background with the grid and every square numbered, in a small panel on this page
    (the runner's), which the thinker looks at (on the chat route, the bridge's ui_look on the runner with selector #lythara-encounter-builder-ground). */
 const GROUND_EL = `${ID}-ground`;
-async function showGroundPicture(scene) {
+async function showGroundPicture(scene, lv = null) {
   if (typeof document === "undefined") return false;
-  const src = scene.levels?.contents?.[0]?.background?.src ?? scene.background?.src ?? null, d = scene.dimensions, px = scene.grid.size;
+  const src = (lv ?? scene.levels?.contents?.[0])?.background?.src ?? scene.background?.src ?? null, d = scene.dimensions, px = scene.grid.size;
   const [cols, rows] = gridSquares(d, px), cell = Math.max(12, Math.min(32, Math.floor(1100 / Math.max(cols, rows)))), pad = 22;
   let el = document.getElementById(GROUND_EL);
-  if (el && el.dataset.scene === scene.id && el.dataset.src === String(src)) return true;
-  el?.remove(); el = document.createElement("div"); el.id = GROUND_EL; el.dataset.scene = scene.id; el.dataset.src = String(src);
+  if (el && el.dataset.scene === scene.id && el.dataset.src === String(src) && el.dataset.level === (lv?.id ?? "")) return true;
+  el?.remove(); el = document.createElement("div"); el.id = GROUND_EL; el.dataset.scene = scene.id; el.dataset.src = String(src); el.dataset.level = lv?.id ?? "";
   el.style.cssText = "position:fixed;left:8px;top:8px;z-index:100000;background:#fff;color:#000;padding:6px;border:2px solid #333;font:12px sans-serif;box-shadow:0 2px 12px #0008";
   const c = document.createElement("canvas"); c.width = pad + cols * cell; c.height = pad + rows * cell; const g = c.getContext("2d");
   g.fillStyle = "#ddd"; g.fillRect(0, 0, c.width, c.height);
   if (src) { const img = new Image(); img.src = src; await new Promise(res => { img.onload = res; img.onerror = res; setTimeout(res, 15000); }); if (img.naturalWidth) g.drawImage(img, pad, pad, cols * cell, rows * cell); }
   /* walls, so a corridor's edges read even on a plain picture */
-  g.strokeStyle = "#c00"; g.lineWidth = 2; for (const w of scene.walls) { g.beginPath(); g.moveTo(pad + (w.c[0] - d.sceneX) / px * cell, pad + (w.c[1] - d.sceneY) / px * cell); g.lineTo(pad + (w.c[2] - d.sceneX) / px * cell, pad + (w.c[3] - d.sceneY) / px * cell); g.stroke(); }
+  g.strokeStyle = "#c00"; g.lineWidth = 2; for (const w of wallsOn(scene, lv)) { g.beginPath(); g.moveTo(pad + (w.c[0] - d.sceneX) / px * cell, pad + (w.c[1] - d.sceneY) / px * cell); g.lineTo(pad + (w.c[2] - d.sceneX) / px * cell, pad + (w.c[3] - d.sceneY) / px * cell); g.stroke(); }
   g.strokeStyle = "#0006"; g.lineWidth = 1; for (let i = 0; i <= cols; i++) { g.beginPath(); g.moveTo(pad + i * cell, pad); g.lineTo(pad + i * cell, pad + rows * cell); g.stroke(); } for (let j = 0; j <= rows; j++) { g.beginPath(); g.moveTo(pad, pad + j * cell); g.lineTo(pad + cols * cell, pad + j * cell); g.stroke(); }
   g.fillStyle = "#000"; g.font = `${Math.min(11, cell - 2)}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
   const every = cell >= 18 ? 1 : 2; for (let i = 0; i < cols; i += every) g.fillText(String(i), pad + (i + .5) * cell, pad / 2); for (let j = 0; j < rows; j += every) g.fillText(String(j), pad / 2, pad + (j + .5) * cell);
@@ -1482,17 +1494,17 @@ async function showGroundPicture(scene) {
 const hideGroundPicture = () => { if (typeof document !== "undefined") document.getElementById(GROUND_EL)?.remove(); };
 /** Angel's judgment of a scene's ground, made real: GM-only soil regions (flag `soil`, named "Soil (Angel)"), and the scene's flag so it is asked once.
     ground: brain.mjs's cleanGround ({ soil: "all" | "none" | [[x0, y0, x1, y1]] }). The GM can reshape or delete the regions with the region tools. */
-const applyGround = (scene, ground, by = "Angel") => applyAreas(scene, ground.soil, { name: `Soil (${by})`, color: "#8b5a2b", flag: "soil", sceneFlag: "ground", by });
+const applyGround = (scene, ground, lv = null, by = "Angel") => applyAreas(scene, ground.soil, { lv, name: `Soil (${by})`, color: "#8b5a2b", flag: "soil", sceneFlag: "ground", by });
 /** Angel's judgment of which walls are stone, for a monster that glides through rock (0.17.0): a GM-only region "Stone walls (Angel)" (flag `stoneWalls`)
     over the squares whose walls are stone, and the scene's flag `walls` so it is asked once. walls: brain.mjs's cleanWalls. */
-const applyWalls = (scene, walls, by = "Angel") => applyAreas(scene, walls.stone, { name: `Stone walls (${by})`, color: "#7a7a7a", flag: "stoneWalls", sceneFlag: "walls", by });
+const applyWalls = (scene, walls, lv = null, by = "Angel") => applyAreas(scene, walls.stone, { lv, name: `Stone walls (${by})`, color: "#7a7a7a", flag: "stoneWalls", sceneFlag: "walls", by });
 /* areas: "all", "none" or rectangles of squares, made into one GM-only region with a rectangle each; returns how many rectangles */
-async function applyAreas(scene, areas, { name, color, flag, sceneFlag, by }) {
+async function applyAreas(scene, areas, { lv = null, name, color, flag, sceneFlag, by }) {
   const d = scene.dimensions, px = scene.grid.size, [cols, rows] = gridSquares(d, px);
   const rects = areas === "all" ? [[0, 0, cols - 1, rows - 1]] : areas === "none" ? [] : areas.map(([a, b, c, e]) => [Math.max(0, a), Math.max(0, b), Math.min(cols - 1, c), Math.min(rows - 1, e)]).filter(([a, b, c, e]) => a <= c && b <= e);
-  if (rects.length) await watched(() => scene.createEmbeddedDocuments("Region", [{ name, color, visibility: CONST.REGION_VISIBILITY.GAMEMASTER, levels: [],
+  if (rects.length) await watched(() => scene.createEmbeddedDocuments("Region", [{ name, color, visibility: CONST.REGION_VISIBILITY.GAMEMASTER, levels: levelIds(lv),
     shapes: rects.map(([a, b, c, e]) => ({ type: "rectangle", x: d.sceneX + a * px, y: d.sceneY + b * px, width: (c - a + 1) * px, height: (e - b + 1) * px, rotation: 0 })), flags: { [ID]: { [flag]: true } } }]));
-  await watched(() => scene.setFlag(ID, sceneFlag, { by, at: Date.now(), [sceneFlag === "ground" ? "soil" : "stone"]: areas === "all" || areas === "none" ? areas : rects.length }));
+  await watched(() => scene.setFlag(ID, lv ? `${sceneFlag}On.${lv.id}` : sceneFlag, { by, at: Date.now(), [sceneFlag === "ground" ? "soil" : "stone"]: areas === "all" || areas === "none" ? areas : rects.length }));
   hideGroundPicture();
   return rects.length;
 }
@@ -1553,15 +1565,15 @@ const DEEP = /deep water/i;   /* Survey Sheet's name for its greater-difficult w
     square (a Step or a Crawl, which kind names for the words). */
 async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed = 0, burrowSpeed = 0) {
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, ox = d.sceneX, oy = d.sceneY, size = sizeOf(tok);
-  const { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)) });   /* creatures are counted below, ally or enemy */
+  const level = levelOf(tok), { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)), level });   /* creatures are counted below, ally or enemy */
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
   const who = new Map();
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id))) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (who.get(`${i},${j}`) !== "enemy") who.set(`${i},${j}`, rel); }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null,
-    wall: (a, b) => !!CONFIG.Canvas.polygonBackends.move.testCollision(centre(a), centre(b), { mode: "any", type: "move" }) };
+    wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
   const measure = (squares, from = squares.length, kind = "stride") => squares.length < 2 ? 0 : tok.measureMovementPath(tok.object.createTerrainMovementPath(squares.map(([x, y], k) => ({ x: ox + x * px, y: oy + y * px, action: moveAction(tok, k >= from ? kind : "stride") }))), { cost: costFn }).cost;
@@ -1603,9 +1615,9 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     Returns a memoised (i, j) → boolean. */
 function deepWater(scene, model) {
   const px = scene.grid.size, d = scene.dimensions, ox = d.sceneX, oy = d.sceneY, at = new Map();
-  const deep = scene.regions.filter(r => DEEP.test(r.name ?? "") && r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled));
+  const elevation = baseOfLevel(model.level), deep = regionsOn(scene, model.level).filter(r => DEEP.test(r.name ?? "") && r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled));
   return (i, j) => { if (!model.inMap(i, j)) return false; const k = model.idx(i, j); if ((model.costs[k] ?? 0) < 2) return false;
-    if (!at.has(k)) at.set(k, deep.some(r => r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation: 0 }))); return at.get(k); };
+    if (!at.has(k)) at.set(k, deep.some(r => r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation }))); return at.get(k); };
 }
 /** Hand a plan in. Any GM may call this; the runner checks it. meta says who made it ({ by: "chat" | "api" | "gm", model, generation, usage }); a plan
     from an older chat's generation is ignored. The plan is stored as it came and cleaned by the runner, so tries are counted in one place. */
@@ -1661,19 +1673,20 @@ export async function judge(combat, requestId) {
   finally { judging.delete(requestId); }
 }
 async function judgeNow(combat, requestId) {
+  const tok = sceneOf(combat)?.tokens.get(request(combat, requestId)?.tokenId) ?? null;
   /* 0.55.0 (EBS-19): a verdict goes to the thinker, so it carries fixed words, never an account's name */
-  if (!await ensureScene(combat)) { console.warn(`${ID} | ${cantOpen()}`); const why = "The runner's page couldn't open the fight map. Play this turn yourself."; await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: why }); return { state: "requested", reason: why, triesLeft: 0 }; }   /* 0.67.2 (EB-93): out of tries, as for an error while checking, so the card has Ask Angel again and the wait counts as the GM's */
+  if (!await ensureScene(combat, tok)) { console.warn(`${ID} | ${cantOpen()}`); const why = "The runner's page couldn't open the fight map. Play this turn yourself."; await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: why }); return { state: "requested", reason: why, triesLeft: 0 }; }   /* 0.67.2 (EB-93): out of tries, as for an error while checking, so the card has Ask Angel again and the wait counts as the GM's */
   const r = request(combat, requestId), clean = cleanPlan(r.plan);
   if (!clean.ok) return reject(combat, requestId, clean.reason);
   /* the ground Angel judged, when its packet asked for it (0.16.0): made real before the check, so this plan's Burrow is judged on it. Once only: a later
      plan's ground is ignored, and the GM changes the regions herself. */
-  if (clean.plan.ground && r.packet?.you?.burrow?.judgeGround && !groundJudged(sceneOf(combat))) {
-    try { const n = await applyGround(sceneOf(combat), clean.plan.ground); await addNote(combat, requestId, `Angel judged this map's ground: ${clean.plan.ground.soil === "all" ? "all soil" : n ? `soil in ${n} area${n === 1 ? "" : "s"}` : "all rock"} (GM-only "Soil (Angel)" regions: reshape or delete them with the region tools).`); }
+  if (clean.plan.ground && r.packet?.you?.burrow?.judgeGround && !groundJudged(sceneOf(combat), levelOf(tok))) {
+    try { const n = await applyGround(sceneOf(combat), clean.plan.ground, levelOf(tok)); await addNote(combat, requestId, `Angel judged this map's ground: ${clean.plan.ground.soil === "all" ? "all soil" : n ? `soil in ${n} area${n === 1 ? "" : "s"}` : "all rock"} (GM-only "Soil (Angel)" regions: reshape or delete them with the region tools).`); }
     catch (e) { console.error(`${ID} | ground`, e); await addNote(combat, requestId, `I couldn't mark the ground Angel judged (${e.message}); everything counts as rock until you draw soil regions (name them "Soil").`); }
   }
   /* which walls are stone, for a monster that glides through rock (0.17.0): the same, once */
-  if (clean.plan.walls && r.packet?.you?.burrow?.judgeWalls && !wallsJudged(sceneOf(combat))) {
-    try { const n = await applyWalls(sceneOf(combat), clean.plan.walls); await addNote(combat, requestId, `Angel judged this map's walls: ${clean.plan.walls.stone === "all" ? "all stone" : n ? `stone in ${n} area${n === 1 ? "" : "s"}` : "none of them stone"} (a GM-only "Stone walls (Angel)" region: reshape or delete it with the region tools; doors are never stone).`); }
+  if (clean.plan.walls && r.packet?.you?.burrow?.judgeWalls && !wallsJudged(sceneOf(combat), levelOf(tok))) {
+    try { const n = await applyWalls(sceneOf(combat), clean.plan.walls, levelOf(tok)); await addNote(combat, requestId, `Angel judged this map's walls: ${clean.plan.walls.stone === "all" ? "all stone" : n ? `stone in ${n} area${n === 1 ? "" : "s"}` : "none of them stone"} (a GM-only "Stone walls (Angel)" region: reshape or delete it with the region tools; doors are never stone).`); }
     catch (e) { console.error(`${ID} | walls`, e); await addNote(combat, requestId, `I couldn't mark the walls Angel judged (${e.message}); every wall stops it until you draw a region named "Stone walls".`); }
   }
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps) }));
@@ -1699,7 +1712,6 @@ async function judgeNow(combat, requestId) {
   for (const [k, words] of Object.entries(TACTIC_NOTES)) { if (!standing.has(k) || r.reaction || (gmAsked && !clean.plan[k])) continue; const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : "Angel gave no reason"; await addNote(combat, requestId, `${words}: ${why}.`); }
   /* a flank was open and the plan doesn't take it (0.44.0, F-10): the card says why, in the thinker's words or by its mind */
   { const fn = r.flank && !r.reaction ? flankNote({ ...r.flank, block: r.packet?.flank ?? null, steps: clean.plan.steps, noFlank: clean.plan.noFlank ?? null }) : null; if (fn) await addNote(combat, requestId, fn); }
-  const tok = sceneOf(combat).tokens.get(r.tokenId);
   /* Play it myself pressed while the plan was being checked (0.33.1, review): her press stands; the plan is kept for the card */
   if (request(combat, requestId)?.state === "manual") { await save(combat, requestId, { plan: whole(clean.plan), steps: c.steps, verdict: null }); return { state: "manual", reason: "The GM took this turn over." }; }
   /* unticked while the plan was being checked, or the untick's save landed under the hand-in (0.29.1 review 1): hers, as an untick on the turn is */
@@ -2071,7 +2083,8 @@ export async function checkOnly(combat, requestId, plan) {
   if (requestId === LOOK_ID) { const c = cleanLook(plan, Object.keys(lookOf(combat)?.monsters ?? {}), lookKinds(lookOf(combat))); return c.ok ? { ok: true, suggestions: c.items.length } : c; }
   const r = request(combat, requestId); if (!r) throw new Error("No such request.");
   if (isChoice(plan)) { const c = cleanChoice(plan); return c.ok ? { ok: true, choice: c.choice } : c; }
-  if (!onFightScene(combat)) throw new Error("This page doesn't have the fight's map open, so it can't tell.");
+  { const tok = sceneOf(combat)?.tokens.get(r.tokenId) ?? null; if (isRunner()) await ensureScene(combat, tok);
+    if (!onFightScene(combat) || !inView(tok)) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell."); }
   const clean = cleanPlan(plan); if (!clean.ok) return { ok: false, reason: clean.reason };
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps) }));
   return c.ok ? { ...c, steps: forThinker(c.steps) } : c;
@@ -2212,7 +2225,7 @@ async function runStrike(combat, id, i, step, tok, target) {
     if (now === "next") return "next";
     if (now === "ask") return "ask";
     if (!stepGate(now, id)) return "stopped";
-    if (now !== "apply" && !(await ensureScene(combat) && tok.object && target.object)) throw new Error(cantOpen());   /* applying needs no canvas */
+    if (now !== "apply" && !(await ensureScene(combat, tok) && tok.object && target.object)) throw new Error(cantOpen());   /* applying needs no canvas */
     const pending = openBox(tok.id);
     try {
       if (now === "flat") {
@@ -2290,7 +2303,7 @@ async function runMove(combat, id, i, step, tok) {
 async function bringParts(combat, id, tok, was) {
   const scene = sceneOf(combat), parts = partsOf(tok); if (!parts.length) return;
   const now = squareOf(tok, scene), dx = now[0] - was.at[0], dy = now[1] - was.at[1], elev = Number(tok.elevation) || 0; if (!dx && !dy && elev === was.elev) return;
-  const { model } = await readMap(scene, { except: new Set([tok.id, ...parts.map(t => t.id)]) }), walls = solidWalls(scene), px = scene.grid.size, swim = !!tok.actor?.system?.movement?.speeds?.swim;
+  const { model } = await readMap(scene, { except: new Set([tok.id, ...parts.map(t => t.id)]), level: levelOf(tok) }), walls = solidWalls(scene, levelOf(tok)), px = scene.grid.size, swim = !!tok.actor?.system?.movement?.speeds?.swim;
   const spots = formUp({ lead: now, size: sizeOf(tok), parts: parts.map(t => ({ id: t.id, size: sizeOf(t), at: was.parts?.[t.id] ?? squareOf(t, scene), now: squareOf(t, scene) })), by: [dx, dy],
     fits: (x, y, n) => model.fits(x, y, n, { swim }) && effectBetween(now, sizeOf(tok), [x, y], n, walls) });
   const go = parts.map(t => { const [x, y] = squareOf(t, scene), [a, b] = spots.get(t.id) ?? [x, y]; return { _id: t.id, x: t.x + (a - x) * px, y: t.y + (b - y) * px, elevation: elev }; }), stay = parts.length - spots.size;
@@ -2321,7 +2334,7 @@ async function runStride(combat, id, i, step, tok) {
   if (now === "arrived") { if (dig && tok.getFlag(ID, "burrowed") && !isBelow(tok)) await setBelow(tok, false); await finish({ moved: { to: squareOf(tok, scene), cost: null } }); return "next"; }   /* a reload after it came up and before it was shown: show it now (0.16.0 review) */
   if (now === "ask") { await addNote(combat, id, `${tok.name} started a ${WORD[step.do] ?? "Stride"} and isn't where {they} {was|were} going.`); return "ask"; }
   if (!stepGate(step.do, id)) return "stopped";
-  if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+  if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
   /* a Swim in flowing water without a swim Speed: PF2e's own Swim (an Athletics check, its card in chat) at the step's DC, rolled once (a reload
      keeps the result); below a success it makes no progress, and the turn goes on to the look before the next step, which asks again */
   if (step.do === "swim" && step.dc) {
@@ -2339,7 +2352,7 @@ async function runStride(combat, id, i, step, tok) {
   const swum = step.do === "swim" ? { swum: true } : {};   /* an automatic success (a swim Speed, calm water) or a rolled one */
   /* someone it didn't know was there, on the way: the move ends before their space, as the rules say. The thinker is asked again without being told why. */
   const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set();
-  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
+  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
   /* a Burrow passes under everyone: only the square it comes up on can be taken (then it stays below, one square short) */
   const endKeys = dig && !step.below ? new Set(footprintAt(step.to, sizeOf(tok)).map(([a, b]) => `${a},${b}`)) : null;
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));
@@ -2352,9 +2365,9 @@ async function runStride(combat, id, i, step, tok) {
   if (route.length < 2 && !(fly && height !== up()) && !(dig && below !== isBelow(tok))) { await finish({ started: true, ...swum, moved: { to: squareOf(tok, scene), cost: 0 } }); return "next"; }   /* a hover, treading water, or cut short at once */
   const px = scene.grid.size, d = scene.dimensions, action = moveAction(tok, step.do), at = ([x, y]) => ({ x: d.sceneX + x * px, y: d.sceneY + y * px });
   /* a Burrow: down on its own square first, along the route at -5 ft, and up at the end; hidden before it goes down, shown again once it is up */
-  const deep = -BURROW_DEPTH, here0 = route[0] ?? squareOf(tok, scene);
-  const waypoints = fly ? flyWaypoints(route, up(), height).map(w => ({ ...at(w.square), elevation: w.elev, action }))
-    : dig ? [...(isBelow(tok) ? [] : [{ ...at(here0), elevation: deep, action }]), ...route.slice(1).map(sq => ({ ...at(sq), elevation: deep, action })), ...(below ? [] : [{ ...at(route.at(-1)), elevation: 0, action }])]
+  const ground = baseOf(tok), deep = ground - BURROW_DEPTH, here0 = route[0] ?? squareOf(tok, scene);
+  const waypoints = fly ? flyWaypoints(route, up(), height).map(w => ({ ...at(w.square), elevation: ground + w.elev, action }))
+    : dig ? [...(isBelow(tok) ? [] : [{ ...at(here0), elevation: deep, action }]), ...route.slice(1).map(sq => ({ ...at(sq), elevation: deep, action })), ...(below ? [] : [{ ...at(route.at(-1)), elevation: ground, action }])]
     : route.slice(1).map(sq => ({ ...at(sq), action }));
   /* player reactions along the way (0.20.0): asked before it leaves the first square in each reactor's reach. A Stride's (Crawl's, flee's) whole route;
      a Fly, Swim or Burrow only where it starts (open item: a flier passing through someone's reach later on its route isn't asked). */
@@ -2425,7 +2438,7 @@ async function settleClimbers(combat) {
     if (!tok.getFlag(ID, "climbing")) continue;
     try {
       const up = treeUp(tok, sceneOf(combat));
-      if (!up || !tok.actor || tok.actor.isDead) { if (up && tok.actor?.isDead) await watched(() => tok.update({ elevation: 0 })); await setClimbing(tok, null); continue; }   /* a dead climber's body drops, as a dead flier's does */
+      if (!up || !tok.actor || tok.actor.isDead) { if (up && tok.actor?.isDead) await watched(() => tok.update({ elevation: baseOf(tok) })); await setClimbing(tok, null); continue; }   /* a dead climber's body drops, as a dead flier's does */
       /* still up without a climb Speed and no longer off-guard (another cause it shared ended, or the GM removed it): off-guard again */
       if (!(climbSpeedOf(tok.actor) > 0) && !tok.actor.hasCondition?.("off-guard")) await setClimbing(tok, up, true);
     } catch (e) { console.warn(`${ID} | climbing`, e); }
@@ -2448,7 +2461,7 @@ async function runClimb(combat, id, i, step, tok) {
     if (now === "arrived") { const before = situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions.filter(c => c !== "off-guard" || !(step.height > 0 && !step.climbSpeed));   /* after a reload its own Off-Guard may already be on */ await setClimbing(tok, step.height > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed); await finish({ ...get(), moved: { elev: heightUp(tok) } }, before); return "next"; }
     if (now === "ask") { const f = get().falling; await addNote(combat, id, f ? `${tok.name} critically failed {their} Climb and was falling ${f.from} ft when the page reloaded: put {them} on the ground, and apply ${f.from > 5 ? `${Math.floor(f.from / 2)} bludgeoning damage and Prone` : f.from ? "no damage" : "Prone"} if that didn't happen.` : `${tok.name}'s Climb was under way when the page reloaded: check its card and height, then move {them} or press Next step.`); return "ask"; }
     if (!stepGate(now === "roll" ? "climb-roll" : "climb", id)) return "stopped";
-    if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+    if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
     if (now === "roll") {
       await record({ climbStarted: true });
       const res = await watched(() => game.pf2e.actions.get("climb").use({ actors: [actor], difficultyClass: { value: step.dc }, event: clickWith("showCheckDialogs") }));
@@ -2458,7 +2471,7 @@ async function runClimb(combat, id, i, step, tok) {
       if (climb.degree === 0) {
         /* a critical failure: it falls from the height it had; from the ground it lands prone (Player Core Climb), from higher by the falling rules */
         const from = heightUp(tok); await record({ climb, falling: { from } });
-        if (from > 0) await watched(() => tok.update({ elevation: 0 }));
+        if (from > 0) await watched(() => tok.update({ elevation: baseOf(tok) }));
         const dmg = await fallDamage(tok, from), prone = !actor.isDead && (dmg > 0 || from === 0);
         if (prone && !actor.hasCondition?.("prone")) await watched(() => actor.increaseCondition?.("prone"));
         await setClimbing(tok, null);
@@ -2471,8 +2484,9 @@ async function runClimb(combat, id, i, step, tok) {
     const before = situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions;
     await record({ started: true });
     await watched(async ({ over }) => {
-      await tok.move([{ x: tok.x, y: tok.y, elevation: step.height, action: "climb" }]);
-      for (let t = 0; t < STEP_MS && !over() && tok.elevation !== step.height; t += 100) await new Promise(res => setTimeout(res, 100));
+      const top = baseOf(tok) + step.height;
+      await tok.move([{ x: tok.x, y: tok.y, elevation: top, action: "climb" }]);
+      for (let t = 0; t < STEP_MS && !over() && tok.elevation !== top; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
     }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
     await setClimbing(tok, heightUp(tok) > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed);
@@ -2593,21 +2607,21 @@ function takingCover(tok) {
     from (CoverDetector, 8.14.17: one that blocks sight, or one set to give standard or greater cover). An open door doesn't count; neither does a wall set
     to give lesser cover or none, or no cover at all (Survey Sheet's thin trunks: Rhea's rule, under 3 ft across is lesser cover, too thin to hide behind).
     Known gap: an invisible wall round a map's edge blocks sight, so it counts too. */
-function coverSegs(scene) {
+function coverSegs(scene, lv = null) {
   const px = scene.grid.size, d = scene.dimensions, NONE = 0, open = CONST.WALL_DOOR_STATES?.OPEN ?? 1;
-  return scene.walls.contents.filter(w => { const f = w.flags?.[VISIONER] ?? {}; if (w.door && w.ds === open) return false;
+  return wallsOn(scene, lv).filter(w => { const f = w.flags?.[VISIONER] ?? {}; if (w.door && w.ds === open) return false;
       return STANDARD.includes(f.coverOverride) || (w.sight !== NONE && !["lesser", "none"].includes(f.coverOverride) && f.provideCover !== false); })
     .map(w => [(w.c[0] - d.sceneX) / px, (w.c[1] - d.sceneY) / px, (w.c[2] - d.sceneX) / px, (w.c[3] - d.sceneY) / px]);
 }
-function nearCoverFor(scene) {
+function nearCoverFor(scene, lv = null) {
   let segs = null;
-  return (square, size = 1) => { segs ??= coverSegs(scene); return !!square && featureNear(square, size, segs); };
+  return (square, size = 1) => { segs ??= coverSegs(scene, lv); return !!square && featureNear(square, size, segs); };
 }
 /** For the packet's ground map: the squares holding a wall Take Cover can use (a thick trunk, a solid wall), as takeCoverAt(x, y). A segment counts for a
     square it passes through the inside of (sampled every tenth of a square, within its middle 70%, the same margin as the map's own blocking), so a trunk ring marks the square it stands in. */
-function takeCoverSquares(scene) {
+function takeCoverSquares(scene, lv = null) {
   const at = new Set();
-  for (const [x1, y1, x2, y2] of coverSegs(scene)) { const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 10));
+  for (const [x1, y1, x2, y2] of coverSegs(scene, lv)) { const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) * 10));
     for (let k = 0; k <= n; k++) { const x = x1 + (x2 - x1) * k / n, y = y1 + (y2 - y1) * k / n, fx = x - Math.floor(x), fy = y - Math.floor(y); if (fx > NEAR_MARGIN && fx < 1 - NEAR_MARGIN && fy > NEAR_MARGIN && fy < 1 - NEAR_MARGIN) at.add(`${Math.floor(x)},${Math.floor(y)}`); } }
   return (x, y) => at.has(`${x},${y}`);
 }
@@ -2620,7 +2634,7 @@ async function addCoverEffect(actor, level) {
 }
 /** The creatures Take Cover counts against: every creature on the map that isn't its ally, whether it knows of them or not (cover is where it is), except
     tokens the GM has hidden: Visioner keeps no Take Cover record for those, so their cover would never end (Visioner skips them in its own Take Cover). */
-const coverSubjects = (scene, tok) => scene.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.object && isLead(t) && t.actor?.isOfType?.("creature") && !t.actor.isAllyOf?.(tok.actor));
+const coverSubjects = (scene, tok) => scene.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.object && isLead(t) && t.actor?.isOfType?.("creature") && !t.actor.isAllyOf?.(tok.actor) && floorsMeet(tok, t));
 async function takeCover(combat, tok) {
   const actor = tok.actor, prone = !!actor.hasCondition?.("prone"), vis = visionerApi();
   const out = await game.pf2e.actions.get("take-cover").use({ actors: [actor], effect: false });   /* its card, without PF2e's effect */
@@ -2726,7 +2740,7 @@ async function runTakeCover(combat, id, i, tok) {
   if (now === "already") { await record({ covered: { already: true } }); return "next"; }
   if (now === "ask") { await addNote(combat, id, `${tok.name} started to Take Cover before the page reloaded, so {their} cover may not have reached every creature${takingCover(tok) ? "" : " ({they} {isn't|aren't} Taking Cover now)"}.`); return "ask"; }
   if (!stepGate("take-cover", id)) return "stopped";
-  if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+  if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
   await record({ started: true });
   const got = await watched(() => takeCover(combat, tok));
   if (got.failed || (!got.nobody && !takingCover(tok))) { await save(combat, id, { log: { [i]: { tried: got } }, note: joinNote(combat, id, `${tok.name} used Take Cover, but ${got.failed ? `Visioner didn't set {their} cover against ${got.failed === 1 ? "one creature" : `${got.failed} creatures`}` : "{they} {isn't|aren't} Taking Cover"}.`) }); return "ask"; }
@@ -2776,7 +2790,7 @@ async function runAbility(combat, id, i, step, tok, target) {
     const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
-    if (!["effects", "apply", "selfcheck", "medicine", "medheal", "immune", "drink", "selfheal"].includes(now) && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
+    if (!["effects", "apply", "selfcheck", "medicine", "medheal", "immune", "drink", "selfheal"].includes(now) && !(await ensureScene(combat, tok) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* conditions and applying need no canvas */
     const pending = openBox(tok.id);
     try {
       if (now === "roll") {
@@ -3073,7 +3087,7 @@ async function runStealth(combat, id, i, step, tok) {
     if (now === "ask") { await addNote(combat, id, `${tok.name}'s ${word} card may not have been posted.`); return "ask"; }
     if (now === "move") { const moved = await runMove(combat, id, i, step, tok); if (moved !== "next") return moved; continue; }
     if (!stepGate(`${kind}-${now}`, id)) return "stopped";
-    if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+    if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
     const msgId = get().card?.message, message = msgId ? game.messages.get(msgId) : null;
     if (now === "roll") {
       await record({ rollStarted: true, seenBefore: kind === "hide" ? seenByFoes(tok) : 0 });
@@ -3218,11 +3232,11 @@ const seekReleased = new Map();
 /** Clear the stale overrides of every pair in which others see `tok` (and, with `both`, what `tok` sees of them); Visioner then reads each pair
     afresh. Answers what changed: [{ observer, target, why, was, now }]. Nothing with AVS off, or with the fight's map not open on this page. */
 async function honestHiding(tok, { both = false } = {}) {
-  if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id) return [];
+  if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id || !inView(tok)) return [];   /* Visioner reads the floor in view (0.68.2) */
   const p = await avsTools(); if (!p) return [];
   const out = [];
   for (const o of tok.parent.tokens.contents) {
-    if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature")) continue;
+    if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
@@ -3302,13 +3316,13 @@ async function hiddenAtStart(combat) {
   startingHidden.add(combat.id);
   if (!toks.length) return saveTurns(combat, { hidStart: true }).finally(() => startingHidden.delete(combat.id));
   try {
-    if (!await ensureScene(combat)) return;
     const said = [];
     for (const { c, t } of toks) {
+      if (!await ensureScene(combat, t)) return;
       const init = Number.isFinite(c.initiative) ? c.initiative : null, from = [];
       /* the d20 of its initiative roll, for the natural 20 and 1 (a degree up or down, as for any check) */
       const die = game.messages.contents.findLast(m => m.flags?.core?.initiativeRoll && m.speaker?.token === t.id)?.rolls?.[0]?.dice?.[0]?.total ?? null;
-      for (const o of scene.tokens.contents) { if (o.id === t.id || o.hidden || !isLead(o) || !o.actor?.isOfType?.("creature") || o.actor.isAllyOf?.(t.actor)) continue;
+      for (const o of scene.tokens.contents) { if (o.id === t.id || o.hidden || !isLead(o) || !o.actor?.isOfType?.("creature") || o.actor.isAllyOf?.(t.actor) || !floorsMeet(o, t)) continue;
         const dc = o.actor.perception?.dc?.value ?? o.actor.system?.perception?.dc ?? null;
         let deg = init == null || !Number.isFinite(dc) ? 1 : init >= dc + 10 ? 3 : init >= dc ? 2 : init > dc - 10 ? 1 : 0;
         if (init != null && die === 20) deg = Math.min(3, deg + 1); else if (init != null && die === 1) deg = Math.max(0, deg - 1);
@@ -3431,9 +3445,10 @@ function isActCard(message) {
 /** The ids of the players who can't see this token now (`markUnseen`; the choice is `whoCantSee`). */
 function unseenFrom(tok) {
   const players = game.users.filter(u => !u.isGM); if (!players.length) return [];
-  const eyesOf = u => tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && t.object && t.actor?.isOfType?.("creature") && t.actor.testUserPermission?.(u, "OWNER")).map(t => t.id);
+  const away = t => !seesFloor(t, tok);   /* eyes on another floor see nothing of it, drawn on this page or not (0.68.2) */
+  const eyesOf = u => tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && (t.object || away(t)) && t.actor?.isOfType?.("creature") && t.actor.testUserPermission?.(u, "OWNER")).map(t => t.id);
   if (tok.hidden) return whoCantSee(players.map(u => ({ id: u.id })), new Set(), false, true);
-  const from = new Set(hiddenFromWho(tok, { any: true }).map(t => t.id)); if (!from.size) return [];
+  const from = new Set([...hiddenFromWho(tok, { any: true }), ...tok.parent.tokens.contents.filter(away)].map(t => t.id)); if (!from.size) return [];
   return whoCantSee(players.map(u => ({ id: u.id, eyes: eyesOf(u) })), from, unseenByParty(tok));
 }
 /** In a player's browser a card marked `unseenBy` that player isn't drawn at all, unless it targets a creature that player owns (0.63.0 review 1: its save
@@ -3531,7 +3546,7 @@ async function awaitSave(combat, id, i, step, tok, target) {
     const asked = !!request(combat, id).rollFor?.[target.id], npc = !target.actor?.hasPlayerOwner, rolled = get().rollStarted ?? 0;
     if (asked || (!rolled && (npc || !ownerOnline(target.actor)))) {
       if (!stepGate("save", id)) return "stopped";
-      if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+      if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
       await saveTurns(combat, { [`requests.${id}.log.${i}.rollStarted`]: rolled + 1, [`requests.${id}.log.${i}.waiting`]: [target.id], ...(asked ? { [`requests.${id}.rollFor.${target.id}`]: null } : {}) });
       degree = await watched(() => rollSaveOnCard(card, target));
     }
@@ -3573,7 +3588,7 @@ async function runSpell(combat, id, i, step, tok, target) {
     if (now === "save" && (get().spared ?? []).includes(target?.id)) { await record({ save: { degree: null, spared: true } }); return "next"; }   /* Skeptic's Defense (0.38.0): it ignores the spell */
     if (now === "save") { const s = await awaitSave(combat, id, i, step, tok, target); if (s === "saved") continue; return s; }
     if (!stepGate(now, id)) return "stopped";
-    if (now !== "apply" && now !== "effect" && !(await ensureScene(combat) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* applying needs no canvas */
+    if (now !== "apply" && now !== "effect" && !(await ensureScene(combat, tok) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* applying needs no canvas */
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
@@ -3658,9 +3673,9 @@ async function runSpell(combat, id, i, step, tok, target) {
    square's centre (what the highlighted squares show), and line of effect is stopped only by solid walls, never trunks. */
 const SOLID_SIGHT = (CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES).NORMAL, SOLID_MOVE = CONST.WALL_MOVEMENT_TYPES.NORMAL;
 /** Solid walls, in squares: ones that block both movement and sight. Never Survey Sheet's trunks (they give cover to the save instead), never an open door. */
-function solidWalls(scene) {
+function solidWalls(scene, lv = null) {
   const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY;
-  return scene.walls.contents.filter(w => w.move === SOLID_MOVE && w.sight === SOLID_SIGHT && w.flags?.["lythara-survey-sheet"]?.enc !== "trunk" && !(w.door && w.ds === CONST.WALL_DOOR_STATES.OPEN))
+  return wallsOn(scene, lv).filter(w => w.move === SOLID_MOVE && w.sight === SOLID_SIGHT && w.flags?.["lythara-survey-sheet"]?.enc !== "trunk" && !(w.door && w.ds === CONST.WALL_DOOR_STATES.OPEN))
     .map(w => [[(w.c[0] - X) / g, (w.c[1] - Y) / g], [(w.c[2] - X) / g, (w.c[3] - Y) / g]]);
 }
 /** A shape in squares (area.mjs's shapeOf) as a Region shape in pixels. A token shape's width and height stay in squares. */
@@ -3678,7 +3693,7 @@ function shapePx(shape, scene, tok) {
 function coverCreatures(scene, tok, from) {
   const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY;
   const points = t => t.getContainmentTestPoints({ x: t.x, y: t.y, elevation: t.elevation, width: t.width, height: t.height, depth: t.depth, shape: t.shape }).map(p => [(p.x - X) / g, (p.y - Y) / g]);
-  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t) && !isPart(tok, t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
+  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t) && !isPart(tok, t) && floorsMeet(tok, t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null, tok), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
 }
 function coverage(scene, tok, aim, from, fixed = {}) {
   const shape = shapePx(shapeOf(aim, from), scene, tok), doc = new foundry.documents.RegionDocument({ name: "area", shapes: [shape], levels: [] }, { parent: scene });
@@ -3688,9 +3703,9 @@ function coverage(scene, tok, aim, from, fixed = {}) {
   /* a creature off the grid is tested where it really is, as Foundry tests a token against a placed Region (its containment test points), so the check
      and the area on the map agree; one on the grid by its squares, as before */
   const creatures = fixed.creatures ?? coverCreatures(scene, tok, from);
-  const walls = fixed.walls ?? solidWalls(scene), insideAt = ([x, y]) => doc.polygonTree.testPoint({ x: X + x * g, y: Y + y * g }, 0.75);
-  /* height (0.13.0): a burst starts on the ground at its corner; a cone, line or emanation at the caster's height */
-  const casterElev = Number(from.elev ?? tok.elevation) || 0, originElev = aim.type === "burst" ? 0 : aim.type === "emanation" ? spanOf(tok, casterElev) : casterElev;
+  const walls = fixed.walls ?? solidWalls(scene, levelOf(tok)), insideAt = ([x, y]) => doc.polygonTree.testPoint({ x: X + x * g, y: Y + y * g }, 0.75);
+  /* height (0.13.0), from the ground of the caster's floor: a burst starts on that ground at its corner; a cone, line or emanation at the caster's height */
+  const casterElev = Number(from.elev ?? heightOf(tok).elev) || 0, originElev = aim.type === "burst" ? 0 : aim.type === "emanation" ? spanOf(tok, casterElev) : casterElev;
   /* 0.67.1 (EB-87): a troop caught by any of its tokens is caught once: one save, one lot of damage */
   const ids = [...new Set(caughtBy(aim, covered, creatures, walls, tok.id, insideAt, originElev).map(id => { const t = scene.tokens.get(id); return t ? leadOf(t).id : id; }))].filter(id => id !== tok.id || !partsOf(tok).length);
   /* 0.67.0 (EB-85): a troop's emanation spreads from every one of its tokens */
@@ -3737,7 +3752,7 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
   const from = { square: squareOf(tok, scene), size: sizeOf(tok) }, shape = shapePx(shapeOf(step.area.aim, from), scene, tok), aim = step.area.aim;
   const shapes = [shape, ...(aim.type === "emanation" ? partSquares(scene, tok, from).map(at => shapePx(shapeOf(aimArea({ type: "emanation", size: aim.size }, {}, at).aim, at), scene, tok)) : [])];
   const origin = { name: spell.name, slug: spell.slug, traits: foundry.utils.deepClone(spell.system.traits?.value ?? []), ...(spell.getOriginData?.() ?? {}) };
-  const [made] = await scene.createEmbeddedDocuments("Region", [{ name: spell.name, shapes, levels: canvas.level ? [canvas.level.id] : [], color: game.user.color.toString(),
+  const [made] = await scene.createEmbeddedDocuments("Region", [{ name: spell.name, shapes, levels: levelOf(tok) ? levelIds(levelOf(tok)) : canvas.level ? [canvas.level.id] : [], color: game.user.color.toString(),
     highlightMode: "coverage", displayMeasurements: true, visibility: CONST.REGION_VISIBILITY.ALWAYS,
     /* 0.66.2: as PF2e's own `placeRegionFromItem` makes it. Visioner (8.15.7, TemplateManager.registerTemplate) works out the cover a creature in an area
        gets on its save only for a Region with `displayMeasurements` on and `highlightMode` "coverage"; with it off, no trunk gave cover to any save */
@@ -3781,7 +3796,7 @@ async function awaitAreaSaves(combat, id, i, step, tok) {
   const mine = missing().map(t => scene.tokens.get(t)).filter(t => t && (asked[t.id] || (!rolled && (!t.actor?.hasPlayerOwner || !ownerOnline(t.actor)))));
   if (mine.length) {
     if (!stepGate("save", id)) return "stopped";
-    if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+    if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
     /* a Roll it for them for a creature whose save already landed is cleared too, so it doesn't restart the run again and again */
     await saveTurns(combat, { [`requests.${id}.log.${i}.rollStarted`]: rolled + 1, [`requests.${id}.log.${i}.waiting`]: missing(), ...Object.fromEntries(Object.keys(asked).filter(t => asked[t] && (mine.some(x => x.id === t) || !missing().includes(t))).map(t => [`requests.${id}.rollFor.${t}`, null])) });
     await watched(() => rollSavesOnCard(card, mine));
@@ -3830,12 +3845,12 @@ async function runArea(combat, id, i, step, tok) {
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (now === "save") { const s = await awaitAreaSaves(combat, id, i, step, tok); if (s === "saved") continue; return s; }
     if (!stepGate(now, id)) return "stopped";
-    if (!["apply", "remove", "mend", "effect"].includes(now) && !(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());   /* applying and removing need no canvas */
+    if (!["apply", "remove", "mend", "effect"].includes(now) && !(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());   /* applying and removing need no canvas */
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
         /* who it catches from where it stands now; GM-hidden creatures get no row on a public card, so the GM resolves them */
-        const { ids } = coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 });
+        const { ids } = coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev });
         const spared = get().spared ?? [];
         /* 0.47.0 (P-2): Heal or Harm with 3 actions: only the kind it hurts saves (a row each); every creature of the kind it heals, friend or foe, itself too, is
            healed with no save (review 3: the 3-action version "targets all living and undead creatures", with no willing clause; check refuses a foe it would heal
@@ -4064,7 +4079,7 @@ function turnMovedOn(combat, r) {
 async function runTurn(combat, requestId) {
   const r = request(combat, requestId); if (!RESUMABLE.includes(r?.state)) throw new Error("That turn isn't ready.");
   const took = r.tookAt ?? null;   /* her last Play it myself as this run read the turn: a newer one stops the run (found live in 0.33.1's test builds) */
-  if (!await ensureScene(combat)) return save(combat, requestId, { state: "stopped", go: false, note: cantOpen() });
+  if (!await ensureScene(combat, sceneOf(combat)?.tokens.get(r.tokenId))) return save(combat, requestId, { state: "stopped", go: false, note: cantOpen() });
   { const n = request(combat, requestId); if ((n?.state === "manual" && r.state !== "manual") || (n?.tookAt ?? null) !== took) return; }   /* pressed while the map opened: hers */
   /* pressing Do it means go, whatever was held. A note about why it stopped goes; one from an earlier step (a PC at 0 HP) stays with the turn. */
   await save(combat, requestId, { state: "running", go: false, hold: false, gmWait: false, changeVerdict: null, ...(r.state === "held" || r.state === "stopped" ? { note: null } : r.note && withoutAsks(r.note) !== r.note ? { note: withoutAsks(r.note) } : {}) });   /* her instructions for the step before go once the next runs (B-9) */
@@ -4100,7 +4115,7 @@ async function runTurn(combat, requestId) {
       { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       /* 0.54.0 (EB-38): the look needs the fight's map on this page; another scene there is opened again, never read as "nothing changed" */
       if (!tok.object) {
-        if (!(await ensureScene(combat) && tok.object)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, tokGone() ? TOKEN_GONE : `${game.user.name} couldn't open the fight map before step ${i + 1}, so ${tok.name} couldn't look again. Press Do it to try again, or play the rest yourself.`) });
+        if (!(await ensureScene(combat, tok) && tok.object)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, tokGone() ? TOKEN_GONE : `${game.user.name} couldn't open the fight map before step ${i + 1}, so ${tok.name} couldn't look again. Press Do it to try again, or play the rest yourself.`) });
         /* review 5: the map took a while to open: a press or a turn change meanwhile wins, as at the top of the loop */
         const w = request(combat, requestId); if (!w || w.state === "manual" || (w.tookAt ?? null) !== took) return;
         if (w.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
@@ -4175,7 +4190,7 @@ async function runTurn(combat, requestId) {
       if (pre === "disrupted") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over, as for a counter: Interposing Earth's cover and the step's effects go (0.39.10) */
         await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent (any spell slot or use it costs is your call).`) }); work = null; }
     }
-    const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: heightUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
+    const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
       let result; try { result = await work(); } catch (e) { console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
       if (!["wait", "held", "stopped", "gm"].includes(result)) await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
@@ -4367,7 +4382,7 @@ async function runExtend(combat, requestId) {
       try { shifted = (await within(surveyApi().extendEncounter(sceneOf(combat), side, EXTEND_SQUARES), EXTEND_MS, EXTEND_LATE))?.shifted ?? null; }
       catch (e) { if (e.message !== EXTEND_LATE) throw e; console.warn(`${ID} | extend`, e.message); }
       /* the redraw: every client rebuilds its canvas; the packet needs this page's canvas back on the fight scene with the token drawn */
-      for (let t = 0; t < EXTEND_MS && !(await ensureScene(combat) && tok.object && !tok.object.destroyed); t += 500) await sleep(500);
+      for (let t = 0; t < EXTEND_MS && !(await ensureScene(combat, tok) && tok.object && !tok.object.destroyed); t += 500) await sleep(500);
       await sleep(SETTLE_MS);
     } catch (e) { console.error(`${ID} | extend`, e); return save(combat, requestId, { state: "fled", extending: null, note: `The map couldn't be extended (${e.message}).` }); }
     await afterExtend(combat, requestId, side, tok, { shifted: shifted ?? shiftFor(side), history });
@@ -4518,8 +4533,8 @@ async function runChange(combat, requestId) {
     const refuse = reason => save(combat, requestId, { ask: null, edit: null, go: false, changeVerdict: `Your ${what} wasn't used: ${reason}`, edits: { [Date.now()]: { user: c.user, pos: r.pos ?? 0, what, refused: String(reason ?? "") } } });   /* the history says why */   /* a Do it pressed meanwhile doesn't run the old plan */
     const why = changeProblem({ ...r, ask: null, edit: null, go: false }, P(sceneOf(combat).tokens.get(r.tokenId), combat)); if (why) return refuse(why);
     if (c.fp !== planPrint(r)) return refuse("the plan changed after you started. Look at it again.");
-    if (!await ensureScene(combat)) return refuse(cantOpen());
     const tok = sceneOf(combat).tokens.get(r.tokenId); if (!tok) return refuse("its token is gone.");
+    if (!await ensureScene(combat, tok)) return refuse(cantOpen());
     return r.ask ? await sendNote(combat, requestId, r, tok, refuse) : await useEdit(combat, requestId, r, tok, refuse);
   } finally { running.delete(requestId); }
 }
@@ -4625,7 +4640,7 @@ function castFacts(actor, x, cast, dist) {
 const answerersOf = actor => game.users.filter(u => u.active && !u.isGM && actor?.testUserPermission?.(u, "OWNER")).map(u => u.id);
 /** Does this creature perceive the monster now (observed or concealed)? Below ground or GM-hidden it doesn't; without Visioner, seen. */
 function perceivesNow(observer, tok) {
-  if (tok.hidden || isBelow(tok)) return false;
+  if (tok.hidden || isBelow(tok) || !seesFloor(observer, tok)) return false;
   const vis = visionerApi(); if (!vis) return true;
   try { return !HIDDEN.includes(vis.getVisibility(observer.id, tok.id) ?? "observed"); } catch { return true; }
 }
@@ -4640,15 +4655,15 @@ function circNow(actor, { noShield = false } = {}) {
     Nimble Dodge also need to perceive the monster (review finding 15: Shield Block and Reactive Shield don't). One row per reaction (`id`).
     o: { target, melee, damageTypes, at, elev (where it was, for reach), anyReach (route gates: reach is checked per square) } */
 function reactorsFor(combat, tok, gate, o = {}) {
-  const scene = sceneOf(combat), out = [], me = o.at ? { pos: o.at, span: sizeOf(tok) } : placeOf(tok, scene), myElev = o.elev ?? heightUp(tok);
+  const scene = sceneOf(combat), out = [], me = o.at ? { pos: o.at, span: sizeOf(tok) } : placeOf(tok, scene), myElev = o.elev ?? elevUp(tok);
   for (const c of combat.combatants) {
     const t = c.token, a = t?.actor;
-    if (!t || t.id === tok.id || !reactsLikeParty(a) || !a.isEnemyOf?.(tok.actor) || t.hidden || t.getFlag(ID, "escaped") || isBelow(t)) continue;
+    if (!t || t.id === tok.id || !reactsLikeParty(a) || !a.isEnemyOf?.(tok.actor) || t.hidden || t.getFlag(ID, "escaped") || isBelow(t) || !floorsMeet(t, tok)) continue;
     if (cantReact(a)) continue;
     /* no reaction to use (0.27.0; Rhea, PR-6 and PR-11): its box is ticked, or it is Delaying (PF2e HUD's hourglass; Player Core pg. 416) */
     const spent = reactionUsed(combat, t.id) || turns(combat).reacted?.[t.id] ? "used" : game.modules.get(HUD)?.active && c.flags?.[HUD]?.delayed ? "delaying" : null;   /* `reacted`: its own Reactive Strike, when the module runs it too (review 12) */
     const reach = a.getReach?.({ action: "attack" }) ?? 5, p = placeOf(t, scene), sees = perceivesNow(t, tok);
-    const dist = Math.min(...[[0, 0], ...(partOffsets(tok, scene).parts ?? [])].map(([a, b]) => distanceBetween({ x: me.pos[0] + a, y: me.pos[1] + b, size: me.span, elev: myElev }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(t) }, { reach })));
+    const dist = Math.min(...[[0, 0], ...(partOffsets(tok, scene).parts ?? [])].map(([a, b]) => distanceBetween({ x: me.pos[0] + a, y: me.pos[1] + b, size: me.span, elev: myElev }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(t) }, { reach })));
     const sh = a.attributes?.shield, ally = !!o.target?.actor && o.target.id !== t.id && !!a.isAllyOf?.(o.target.actor);
     const who = { inReach: !cantAttack(a) && (o.anyReach || dist <= reach), isTarget: o.target?.id === t.id, isAlly: ally, shieldRaised: !!sh?.raised && !sh?.broken, hasShield: !!sh?.itemId && !sh?.broken && (sh?.ac ?? 0) > 0,
       /* Moments A to C (0.37.0) */
@@ -4666,16 +4681,16 @@ function reactorsFor(combat, tok, gate, o = {}) {
       if (row.armor && !(a.wornArmor && !a.wornArmor.isBroken)) continue;
       if (x.slug === "shield-of-reckoning" && !a.items.some(it => it.slug === "glimpse-of-redemption")) continue;   /* its champion's reaction must be one the module runs (review, 0.37.0) */   /* Sacrifice Armor needs armor that isn't broken */
       /* 0.46.0 (the live test: she looked for Counterspell and found only Recognize Spell): a Counterspell it can't use for want of the same spell is said on the card */
-      if (gate === "cast" && row.counter === "same" && cf && !w.hasSame && !spent && (canSense || !row.sees)) o.skipped?.push({ name: t.name, reaction: x.name, why: w.knowsIt ? `no unspent ${o.cast?.name ?? "copy of that spell"} left to counter with` : `${o.cast?.name ?? "that spell"} isn't ${x.slug.endsWith("spontaneous") ? "in their repertoire" : "prepared"}, and Counterspell needs the same spell`, token: t.id, pos: p.pos, span: p.span, elev: heightUp(t), reach });
+      if (gate === "cast" && row.counter === "same" && cf && !w.hasSame && !spent && (canSense || !row.sees)) o.skipped?.push({ name: t.name, reaction: x.name, why: w.knowsIt ? `no unspent ${o.cast?.name ?? "copy of that spell"} left to counter with` : `${o.cast?.name ?? "that spell"} isn't ${x.slug.endsWith("spontaneous") ? "in their repertoire" : "prepared"}, and Counterspell needs the same spell`, token: t.id, pos: p.pos, span: p.span, elev: elevUp(t), reach });
       if (!fits(x.slug, gate, w, { melee: !!o.melee, damageTypes: o.damageTypes ?? [], ranged: !!o.ranged, strike: o.strike, degree: o.degree, close: !!o.close, attack: o.attack, magic: !!o.magic, ...(o.cast ?? {}),
         drops: !!o.drops, dies: !!o.dies, death: !!o.death, isSpell: !!o.isSpell, traits: o.traits ?? [], savers: (o.savers ?? []).length, saveStat: o.saveStat ?? null, cond: o.cond ?? null, foeTraits: o.foeTraits ?? [] })) continue;
-      if (spent) { o.skipped?.push({ name: t.name, reaction: x.name, why: spent, token: t.id, pos: p.pos, span: p.span, elev: heightUp(t), reach }); continue; }
+      if (spent) { o.skipped?.push({ name: t.name, reaction: x.name, why: spent, token: t.id, pos: p.pos, span: p.span, elev: elevUp(t), reach }); continue; }
       /* Prophet's Luck (0.38.0): the player predicts, so it is two rows, one a button each */
       if (x.slug === "prophets-luck") { for (const predict of ["success", "failure"]) { const r4 = { ...f4.row, predict }; r4.numbers = rx4Detail({ slug: x.slug, ...r4 }); r4.words = `${f4.row.words} (${r4.numbers})`;
-          out.push({ id: `${t.id}:${x.slug}:${predict}`, token: t.id, actor: a.id, name: t.name, reaction: `Prophet's Luck: ${predict === "success" ? "it succeeds" : "it fails"}`, slug: x.slug, gate, pos: p.pos, span: p.span, elev: heightUp(t), reach,
+          out.push({ id: `${t.id}:${x.slug}:${predict}`, token: t.id, actor: a.id, name: t.name, reaction: `Prophet's Luck: ${predict === "success" ? "it succeeds" : "it fails"}`, slug: x.slug, gate, pos: p.pos, span: p.span, elev: elevUp(t), reach,
             ...(o.kind ? { kind: o.kind } : {}), ...(x.spell ? { spell: x.spell } : {}), ...r4 }); }
         continue; }
-      out.push({ id: `${t.id}:${x.slug}`, token: t.id, actor: a.id, name: t.name, reaction: x.name, slug: x.slug, gate, pos: p.pos, span: p.span, elev: heightUp(t), reach,
+      out.push({ id: `${t.id}:${x.slug}`, token: t.id, actor: a.id, name: t.name, reaction: x.name, slug: x.slug, gate, pos: p.pos, span: p.span, elev: elevUp(t), reach,
         ...(o.kind ? { kind: o.kind } : {}), ...(x.spell ? { spell: x.spell } : {}), ...(cf?.row ?? {}), ...(row.aura === "champions-aura" ? { value: glimpseResistance(a.level), guilt: a.items.some(it => it.slug === "weight-of-guilt") } : {}),
         ...(RX3.has(x.slug) ? rx3Facts(a, x, tok, o, t) : {}), ...(f4?.row ?? {}), ...(RX5.has(x.slug) ? rx5Facts(a, x, tok, o, t, gate, w) : {}) }); }
   }
@@ -4726,7 +4741,7 @@ const BEFORE_RX = ["apparition-cloud", "cloud-dragons-cloak", "curse-of-recoil",
 /** Feet between two creatures, edge to edge, as reach and ranges are measured. */
 /** Feet between two creatures; for a troop, from the nearest of its tokens (0.67.0, EB-85). */
 function feetBetween(a, b, scene) { return Math.min(...[a, ...partsOf(a)].flatMap(x => [b, ...partsOf(b)].map(y => tokenFeet(x, y, scene)))); }
-function tokenFeet(a, b, scene) { const p = placeOf(a, scene), q = placeOf(b, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(a) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: heightUp(b) }, {}); }
+function tokenFeet(a, b, scene) { const p = placeOf(a, scene), q = placeOf(b, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(a) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: elevUp(b) }, {}); }
 /** Is this character's familiar adjacent to it or in its space (Apparition Cloud's requirement)? */
 function familiarNear(actor, tok, scene) {
   try { return scene.tokens.some(f => f.actor?.type === "familiar" && (f.actor.master?.id ?? f.actor.system?.master?.id) === actor.id && !f.hidden && feetBetween(tok, f, scene) <= 5); } catch { return false; }
@@ -4847,9 +4862,9 @@ function inAura(holder, slug, others) {
 function inAuraOf(holder, slug, others) {
   const aura = holder.auras?.get?.(slug) ?? null, radius = Number(aura?.radius ?? holder.actor?.auras?.get?.(slug)?.radius) || 0; if (!(radius > 0)) return false;
   const scene = holder.parent, p = placeOf(holder, scene);
-  return others.every(x => { if (!x) return false;
+  return others.every(x => { if (!x || !floorsMeet(holder, x)) return false;
     if (typeof aura?.containsToken === "function" && holder.object && x.object) { try { return !!aura.containsToken(x); } catch (e) { console.warn(`${ID} | aura`, e); } }
-    const q = placeOf(x, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(holder) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: heightUp(x) }, { reach: radius }) <= radius; });
+    const q = placeOf(x, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(holder) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: elevUp(x) }, { reach: radius }) <= radius; });
 }
 /** Was this gate of this step asked already (before a reload, a hold or a stop)? Then its stored answers stand and nobody is listed as "not asked". */
 const askedBefore = (combat, id, i, key) => !!request(combat, id)?.gates?.[i]?.[key];
@@ -5147,7 +5162,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
   if (w.ranged) add(reactorsFor(combat, tok, "ranged", { skipped }));
   if (w.attack && target) add(reactorsFor(combat, tok, "attack", { target, melee: !w.isRanged, ranged: !!w.isRanged, strike: true, skipped }));
   /* a damaging area with a Reflex save (0.27.0): each creature it will catch that can answer it (Interposing Earth), before the spell is cast */
-  if (w.area) { const scene = sceneOf(combat); let ids = []; try { ids = coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 }).ids; } catch (e) { console.warn(`${ID} | area reactions`, e); }
+  if (w.area) { const scene = sceneOf(combat); let ids = []; try { ids = coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev }).ids; } catch (e) { console.warn(`${ID} | area reactions`, e); }
     for (const t of ids) { const caught = scene.tokens.get(t); if (caught && !caught.hidden) add(reactorsFor(combat, tok, "area", { target: caught, kind: "spell", skipped }).map(x => ({ ...x, gmKind: step.itemName }))); } }   /* the players' window says "spell", her card its name (0.36.0, review 5) */
   /* a monster casting (0.36.0, Moment E): Counterspell, Recognize Spell, Nullify, Shadow Siphon and the Pause rows, in the same question */
   if (w.cast) add(reactorsFor(combat, tok, "cast", { target: step.area?.aim ? null : target, cast: w.cast, kind: w.cast.name, skipped }));
@@ -5222,7 +5237,7 @@ async function schadenUuid() { if (schadenCache) return schadenCache; const pk =
 /** The creatures a spell's save will be rolled by: an area's caught (not GM-hidden), or the target. */
 function saversOf(combat, tok, step, target) {
   const scene = sceneOf(combat);
-  if (step.area?.aim) { try { return coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: Number(tok.elevation) || 0 }).ids.map(t => scene.tokens.get(t)).filter(t => t && !t.hidden && t.id !== tok.id); } catch (e) { console.warn(`${ID} | savers`, e); return []; } }
+  if (step.area?.aim) { try { return coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev }).ids.map(t => scene.tokens.get(t)).filter(t => t && !t.hidden && t.id !== tok.id); } catch (e) { console.warn(`${ID} | savers`, e); return []; } }
   return target ? [target] : [];
 }
 /** Moment F before the roll, once answered (0.38.0), each carried out once (kept on the gate as `fsb`): Divine Grace and Inspiring Resilience as the
@@ -5340,6 +5355,8 @@ const SLAB_FILL = "#8b6a43", SLAB_EDGE = "#3b2a17";
 /** The barriers standing now (one cut half-made by a reload is left out; its parts go with the fight's end). */
 export const barriersOf = (combat, sceneId = null) => Object.entries(turns(combat)?.barriers ?? {}).filter(([, b]) => b && !b.raising && (!sceneId || b.scene === sceneId)).map(([key, b]) => ({ ...b, key }));
 const barrierByLabel = (combat, label) => label ? barriersOf(combat).find(b => b.label === label) ?? null : null;
+/** The barriers on this creature's own floor (0.68.2). */
+const barriersNear = (combat, tok) => barriersOf(combat, tok.parent?.id).filter(b => !b.level || !levelOf(tok) || b.level === levelOf(tok).id);
 const senseNone = () => (CONST.EDGE_SENSE_TYPES ?? CONST.WALL_SENSE_TYPES).NONE;
 /** The two pictures of a barrier: the slab on the edge and its label above it. */
 function barrierPics(scene, b) {
@@ -5348,9 +5365,9 @@ function barrierPics(scene, b) {
      sits above everything, one line wide. */
   const px = scene.grid.size, d = scene.dimensions, t = Math.max(8, Math.round(px * 0.16)), [ax, ay] = [d.sceneX + b.edge[0][0] * px, d.sceneY + b.edge[0][1] * px], upright = b.edge[0][0] === b.edge[1][0];
   const flags = { [ID]: { barrier: { combat: b.combat, key: b.key } } }, w = Math.round(px * 3.4), h = Math.round(px * 0.34);
-  const slab = { x: upright ? ax - t / 2 : ax, y: upright ? ay : ay - t / 2, elevation: 5, shape: { type: "r", width: upright ? t : px, height: upright ? px : t }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: SLAB_FILL, fillAlpha: 1, strokeWidth: 2, strokeColor: SLAB_EDGE, strokeAlpha: 1, locked: true, flags };
+  const slab = { x: upright ? ax - t / 2 : ax, y: upright ? ay : ay - t / 2, elevation: baseOfLevel(scene.levels?.get?.(b.level)) + 5, levels: b.level ? [b.level] : [], shape: { type: "r", width: upright ? t : px, height: upright ? px : t }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: SLAB_FILL, fillAlpha: 1, strokeWidth: 2, strokeColor: SLAB_EDGE, strokeAlpha: 1, locked: true, flags };
   const cx = upright ? ax : ax + px / 2, top = upright ? ay : ay - t / 2;
-  const text = { x: Math.round(cx - w / 2), y: Math.round(top - h - 6), elevation: 1000, shape: { type: "r", width: w, height: h }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#111111", fillAlpha: 0.75, strokeWidth: 0, text: barrierLabel(b), fontSize: Math.max(12, Math.round(px * 0.19)), textColor: "#ffffff", locked: true, flags };
+  const text = { x: Math.round(cx - w / 2), y: Math.round(top - h - 6), elevation: 1000, levels: b.level ? [b.level] : [], shape: { type: "r", width: w, height: h }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: "#111111", fillAlpha: 0.75, strokeWidth: 0, text: barrierLabel(b), fontSize: Math.max(12, Math.round(px * 0.19)), textColor: "#ffffff", locked: true, flags };
   return [slab, text];
 }
 /** Put the barrier on the map, once per caster and step (a reload never makes two), and say so on the card. caster: the token that cast it; source:
@@ -5360,11 +5377,11 @@ async function raiseBarrier(combat, id, i, caster, source, rank) {
   const scene = sceneOf(combat), key = `${id}-${i}-${caster.id}`; if (!scene || turns(combat).barriers?.[key]) return;
   const q = placeOf(source, scene), e = barrierEdge({ pos: squareOf(caster, scene), span: sizeOf(caster) }, { x: q.pos[0] + q.span / 2, y: q.pos[1] + q.span / 2 });   /* the grid square it mostly stands on: the wall goes on a grid line (review 9) */
   const st = barrierStats(rank), label = `B${Object.keys(turns(combat).barriers ?? {}).length + 1}`, px = scene.grid.size, d = scene.dimensions;
-  const b = { key, label, combat: combat.id, scene: scene.id, caster: caster.id, casterName: caster.name, source: source.id, side: e.side, edge: [e.a, e.b], squares: [e.near, e.far], ac: st.ac, hardness: st.hardness, hp: st.hp, max: st.hp, left: st.rounds, rank: Number(rank) || 1, round: combat.round,
+  const b = { key, label, combat: combat.id, scene: scene.id, ...(levelOf(caster) ? { level: levelOf(caster).id } : {}), caster: caster.id, casterName: caster.name, source: source.id, side: e.side, edge: [e.a, e.b], squares: [e.near, e.far], ac: st.ac, hardness: st.hardness, hp: st.hp, max: st.hp, left: st.rounds, rank: Number(rank) || 1, round: combat.round,
     ...(tidOf(combat.combatant) === caster.id ? { ticked: `${combat.round}` } : {}) };   /* raised on the caster's own turn: that turn's start has passed (review nit) */
   await saveTurns(combat, { [`barriers.${key}`]: whole({ ...b, raising: true }) });   /* marked first: a reload in the middle finds it and tidies up, never draws two */
   const flags = { [ID]: { barrier: { combat: combat.id, key } } }, none = senseNone();
-  const [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [d.sceneX + e.a[0] * px, d.sceneY + e.a[1] * px, d.sceneX + e.b[0] * px, d.sceneY + e.b[1] * px], move: CONST.WALL_MOVEMENT_TYPES.NORMAL, sight: none, light: none, sound: none, flags: { ...flags, [VISIONER]: { coverOverride: "standard", provideCover: true } } }]);
+  const [wall] = await scene.createEmbeddedDocuments("Wall", [{ c: [d.sceneX + e.a[0] * px, d.sceneY + e.a[1] * px, d.sceneX + e.b[0] * px, d.sceneY + e.b[1] * px], move: CONST.WALL_MOVEMENT_TYPES.NORMAL, sight: none, light: none, sound: none, levels: levelIds(levelOf(caster)), flags: { ...flags, [VISIONER]: { coverOverride: "standard", provideCover: true } } }]);
   const pics = await scene.createEmbeddedDocuments("Drawing", barrierPics(scene, b));
   await saveTurns(combat, { [`barriers.${key}`]: whole({ ...b, wall: wall?.id ?? null, pics: pics.map(x => x.id) }) });
   await addNote(combat, id, pro(barrierCardWords(caster.name, b), P(caster, combat)));
@@ -5427,7 +5444,7 @@ async function runSlabStrike(combat, id, i, step, tok, b) {
   if (get().started) { await addNote(combat, id, `${tok.name}'s ${step.itemName} at the earth barrier may already be in chat: check its cards and the barrier's HP, then press Next step.`); return "ask"; }
   if (ammo && !ammo.unreadable && (shotsFor(combat, tok, step.item, ammo) ?? 1) < 1) return "noShot";
   if (!stepGate("attack", id)) return "stopped";
-  if (!(await ensureScene(combat) && tok.object)) throw new Error(cantOpen());
+  if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
   stopAiming(); const pending = openBox(tok.id);
   let degree = 0, rolled = 0, attack = null;
   try {
@@ -5556,9 +5573,9 @@ function moveGates(combat, tok, step, route) {
   if (step.do === "step" || (step.do === "burrow" && isBelow(tok)) || (route?.length ?? 0) < 2) return [];
   const skipped = [], all = reactorsFor(combat, tok, "move", { anyReach: true, skipped }), path = ["fly", "swim", "burrow"].includes(step.do) ? route.slice(0, 2) : route;
   /* those whose reach the move leaves but who have no reaction to use: named on the card (0.27.0) */
-  const near = new Set(troopGates(tok, path, { size: sizeOf(tok), elev: heightUp(tok) }, skipped.map(x => ({ id: x.token, pos: x.pos, span: x.span, elev: x.elev, reach: x.reach }))).flatMap(g => g.ids));
+  const near = new Set(troopGates(tok, path, { size: sizeOf(tok), elev: elevUp(tok) }, skipped.map(x => ({ id: x.token, pos: x.pos, span: x.span, elev: x.elev, reach: x.reach }))).flatMap(g => g.ids));
   const out = []; out.skipped = skipped.filter(x => near.has(x.token)); if (!all.length) return out;
-  const mover = { size: sizeOf(tok), elev: heightUp(tok) }, at = new Map(), put = (k, x) => { if (!at.has(k)) at.set(k, []); at.get(k).push(x); };
+  const mover = { size: sizeOf(tok), elev: elevUp(tok) }, at = new Map(), put = (k, x) => { if (!at.has(k)) at.set(k, []); at.get(k).push(x); };
   /* Reactive Strike: where the mover leaves its reach, one per creature per move action */
   const one = new Map(); for (const x of all) if (KNOWN[x.slug]?.reach && !one.has(x.token)) one.set(x.token, x);
   for (const g of troopGates(tok, path, mover, [...one.values()].map(x => ({ id: x.token, pos: x.pos, span: x.span, elev: x.elev, reach: x.reach })))) for (const x of one.values()) if (g.ids.includes(x.token)) put(g.k, x);
@@ -6060,8 +6077,9 @@ function monsterReactors(combat, by, { concentrate = false } = {}) {
     /* what the monster perceives, as its turns work it out (sight, light, its senses, then Visioner's record): Visioner alone answers "observed"
        for a pair with no record (review finding 5). Off the fight map the runner can't tell, so Visioner's record is all there is. */
     let state = null;
+    if (!seesFloor(t, by)) continue;   /* on another floor: someone in the room under it is no trigger (0.68.2) */
     if (onFightScene(combat) && t.object && by.object) { try { state = sense(combat, t, t0.memory?.[t.id] ?? {}).find(o => o.id === by.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | reaction sight`, e); } }
-    if (state == null) { if (!perceivesNow(t, by)) continue; try { state = visionerApi()?.getVisibility(t.id, by.id) ?? "observed"; } catch { state = "observed"; } }
+    if (state == null) { if (!perceivesNow(t, by) || (levelOf(t) && onFightScene(combat) && wallHit("sight", t.getCenterPoint(), by.getCenterPoint(), levelOf(t)))) continue; try { state = visionerApi()?.getVisibility(t.id, by.id) ?? "observed"; } catch { state = "observed"; } }
     if (!["observed", "concealed"].includes(state)) continue;
     /* 0.67.0: "Reactive Strike (Jaws Only)" reacts with its jaws, at their reach; a condition in its text makes the offer not certain */
     const limit = reactiveOf(a); if (concentrate && !limit.concentrate) continue;
@@ -6081,7 +6099,7 @@ async function offerReaction(combat, m, by, trig, from = null) {
   if (struck.some(x => x.by === by.id && x.on === `${combat.round}.${combat.turn}`)) trig = { ...trig, sure: false, why: [trig.why, `Already reacted to ${by.name} this turn: only if this is another action.`].filter(Boolean).join(" ") };
   if (m.unsure) trig = { ...trig, sure: false, why: [trig.why, `The reaction's own text: "${m.unsure}"`].filter(Boolean).join(" ") };
   const scene = sceneOf(combat), me = placeOf(m.t, scene), there = from ? { pos: from.at, span: sizeOf(by) } : placeOf(by, scene);
-  const dist = Math.min(...[me, ...partsOf(m.t).map(x => placeOf(x, scene))].map(p => distanceBetween({ x: there.pos[0], y: there.pos[1], size: there.span, elev: from?.elev ?? heightUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(m.t) }, { reach: m.melee.reach })));   /* a troop reaches from any of its tokens (0.67.1) */
+  const dist = Math.min(...[me, ...partsOf(m.t).map(x => placeOf(x, scene))].map(p => distanceBetween({ x: there.pos[0], y: there.pos[1], size: there.span, elev: from?.elev ?? elevUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(m.t) }, { reach: m.melee.reach })));   /* a troop reaches from any of its tokens (0.67.1) */
   /* "a different head for each reaction" (a chimera): one it hasn't used this round first; none left makes the offer not certain */
   const fresh = m.each && struck.length ? m.melee.list.filter(s => !struck.some(x => x.item === s.id)) : m.melee.list;
   const pick = reactionStrike(fresh, dist) ?? reactionStrike(m.melee.list, dist); if (!pick) return null;
@@ -6111,8 +6129,8 @@ async function offerAll(combat, by, trig, route = null, elev = null, elevs = nul
   for (const m of monsterReactors(combat, by, { concentrate: trig.gate === "concentrate" })) {
     if (trig.cast === "concentrate" && reactiveOf(m.a).concentrate) continue;   /* asked already at this spell's cast card */
     const spots = [m.t, ...partsOf(m.t)].map(x => placeOf(x, scene)); let from = null;   /* a troop reaches from any of its tokens (0.67.1) */
-    if (route) { const g = routeGates(route, { size: sizeOf(by), elev: elev ?? heightUp(by), elevs }, spots.map(p => ({ id: m.t.id, pos: p.pos, span: p.span, elev: heightUp(m.t), reach: m.melee.reach })))[0]; if (!g) continue; from = { at: route[g.k], elev: elevs?.[g.k] ?? elev ?? heightUp(by) }; }
-    else if (spots.every(p => distanceBetween({ x: here.pos[0], y: here.pos[1], size: here.span, elev: heightUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(m.t) }, { reach: m.melee.reach }) > m.melee.reach)) continue;
+    if (route) { const g = routeGates(route, { size: sizeOf(by), elev: elev ?? elevUp(by), elevs }, spots.map(p => ({ id: m.t.id, pos: p.pos, span: p.span, elev: elevUp(m.t), reach: m.melee.reach })))[0]; if (!g) continue; from = { at: route[g.k], elev: elevs?.[g.k] ?? elev ?? elevUp(by) }; }
+    else if (spots.every(p => distanceBetween({ x: here.pos[0], y: here.pos[1], size: here.span, elev: elevUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(m.t) }, { reach: m.melee.reach }) > m.melee.reach)) continue;
     if (offering.has(m.t.id) || openReactions(combat).some(r => r.tokenId === m.t.id)) continue;   /* asked meanwhile by a second hook for the same action (an Interact card and its item update) while this loop awaited an earlier monster (0.39.10) */
     offering.add(m.t.id);
     try { const id = await offerReaction(combat, m, by, trig, from); if (id) made.push(id); } catch (e) { console.error(`${ID} | reaction offer`, e); } finally { offering.delete(m.t.id); }
@@ -6162,7 +6180,7 @@ async function runReaction(combat, id) {
   if (!reactionLeft(combat, tok, r.reaction.falling ? "other" : "strike") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
   const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
   if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor) || ["stunned", "confused"].some(k => tok.actor.hasCondition?.(k))) return end(`${tok.name} can't react now.`);   /* stunned or confused since the offer too, as monsterReactors asks (0.60.0, EB-47) */
-  if (!await ensureScene(combat)) return save(combat, id, { go: false, note: cantOpen() });
+  if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id }, { by: r.reaction.by, on: `${combat.round}.${combat.turn}`, item: r.steps?.[0]?.item ?? null }) });
   if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
@@ -6242,23 +6260,23 @@ export function onTokenMoved(doc, movement) {
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]); if (route.length < 2) return;
-  const hUp = w => w?.elevation == null ? null : heightUp({ elevation: w.elevation }), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
+  const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
   /* PF2e's "travel" is walking out of an encounter, and a token keeps its last move's action: a creature's first drag in a fight after moving
      outside one comes as "travel" (B-10, seen live 2026-11-16 on 0.33.2: a real Stride read as Not certain). In a fight it is a walk. */
   const raw = way.find(w => w.action)?.action ?? doc.movementAction ?? "walk", action = raw === "travel" ? "walk" : raw, at = stepCards.get(doc.actor.id), stepped = !!at && clock() - at < CARD_MS; if (stepped) stepCards.delete(doc.actor.id);
   const sAt = strideCards.get(doc.actor.id), strode = !!sAt && clock() - sAt < CARD_MS; if (strode) strideCards.delete(doc.actor.id);
   /* a Step can't go into difficult terrain or be made with a Speed under 10 ft (q-33): read for a walk of up to three squares only */
-  const short = action === "walk" && route.length <= 4, elev = heightUp({ elevation: movement.origin?.elevation });
-  const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, route, sizeOf(doc), movement.origin?.elevation ?? 0);
+  const short = action === "walk" && route.length <= 4, elev = elevAt(doc, movement.origin?.elevation);
+  const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, route, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
   let trig = moveTrigger({ action, squares: route.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
   if (trig?.sure && movement.method === "api") trig = { ...trig, sure: false, why: "It was moved by a script or another module, which may not be its own move action." };
   if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(e => console.error(`${ID} | reactions`, e));
 }
 /** Whether a move entered difficult terrain: any square its footprint enters (not the one it started on) lies in a region that makes walking cost
     more (PF2e's and Survey Sheet's `modifyMovementCost`), at the height it moved at. */
-function difficultIn(scene, route, size, elevation = 0) {
+function difficultIn(scene, route, size, elevation = 0, lv = null) {
   const px = scene.grid.size, d = scene.dimensions, start = new Set(footprintAt(route[0], size).map(p => p.join())), hard = [];
-  for (const r of scene.regions) if (r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled && (Number(b.system?.difficulties?.walk) || 1) > 1)) hard.push(r);
+  for (const r of regionsOn(scene, lv)) if (r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled && (Number(b.system?.difficulties?.walk) || 1) > 1)) hard.push(r);
   if (!hard.length) return false;
   for (const sq of route.slice(1)) for (const [i, j] of footprintAt(sq, size)) { if (start.has(`${i},${j}`)) continue;
     const pt = { x: d.sceneX + (i + .5) * px, y: d.sceneY + (j + .5) * px, elevation };
@@ -6449,12 +6467,12 @@ async function offerFalling(combat, c, t, f) {
   if (!strikes.length) return note(`${t.name} fell to 0 HP with ${f.name}, but has no Strike to make.`);
   const me = placeOf(t, scene), cands = [];
   for (const x of combat.combatants) { const o = x.token, oa = o?.actor;
-    if (!o || o.id === t.id || o.hidden || !oa?.isOfType?.("creature") || !oa.isEnemyOf?.(a) || isDeadNow(oa)) continue;
+    if (!o || o.id === t.id || o.hidden || !oa?.isOfType?.("creature") || !oa.isEnemyOf?.(a) || isDeadNow(oa) || !seesFloor(t, o)) continue;
     let state = null;
     if (onFightScene(combat) && t.object && o.object) { try { state = sense(combat, t, t0.memory?.[t.id] ?? {}).find(z => z.id === o.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | falling sight`, e); } }
     if (state == null) { try { state = visionerApi()?.getVisibility(t.id, o.id) ?? "observed"; } catch { state = "observed"; } }
     if (!["observed", "concealed"].includes(state)) continue;
-    const p = placeOf(o, scene), dist = distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: heightUp(o) }, { x: me.pos[0], y: me.pos[1], size: me.span, elev: heightUp(t) }, { reach: Math.max(5, ...strikes.map(s => s.reach)) });
+    const p = placeOf(o, scene), dist = distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(o) }, { x: me.pos[0], y: me.pos[1], size: me.span, elev: elevUp(t) }, { reach: Math.max(5, ...strikes.map(s => s.reach)) });
     const pick = fallingPick(strikes, dist, f); if (!pick) continue;
     cands.push({ o, pick, dist, state, now: tidOf(combat.combatant) === o.id }); }
   if (!cands.length) return note(`${t.name} fell to 0 HP with ${f.name}, but no enemy ${pro("{they} {perceives|perceive}", P(t, combat))} is in reach of a Strike.`);
@@ -6645,7 +6663,8 @@ function noteReactionAnswers(combat, tok, final) {
    `calls` and `pending`. */
 const ordersOf = combat => turns(combat).orders ?? {};
 const langName = slug => { const k = CONFIG.PF2E?.languages?.[slug]; return k ? game.i18n.localize(k) : String(slug ?? "").replace(/^./, c => c.toUpperCase()); };
-const soundBlocked = (a, b) => !!CONFIG.Canvas.polygonBackends.sound.testCollision(a, b, { mode: "any", type: "sound" });
+/** Does something stop a voice between two tokens drawn on this page: a wall of the floor between them, or that floor itself (0.68.2)? */
+const soundBlocked = (a, b) => !floorsMeet(a, b) || wallHit("sound", a.object.center, b.object.center, wallsBetween(a, b));
 /** The band log, oldest first: [{ key, ...entry }]. */
 export const bandLog = combat => Object.entries(ordersOf(combat).log ?? {}).filter(([, e]) => e && typeof e === "object").sort((a, b) => a[0] < b[0] ? -1 : 1).map(([key, e]) => ({ key, ...e }));
 /** A creature's band as an order sees it: whether it leads now, the others, those who follow orders and still stand, and the kinds. Null without a band. */
@@ -6678,7 +6697,7 @@ function hearersOf(combat, lead, f = orderFacts(combat, lead), named = []) {
   const foes = named.map(id => scene.tokens.get(id)).filter(x => x?.actor);
   const lang = orderLanguage(spokenLangsOf(lead.actor), f.followers.map(t => langsOf(t.actor)));
   const list = f.members.map(t => { const call = calls[t.id]?.round === combat.round ? calls[t.id].v : null, a = t.actor, discipline = disciplineOf(scene, t, combat);
-    const h = hearing({ member: { fallen: !!fallenWord(t), yielded: stoodDown(t), discipline, asleep: !!a?.hasCondition?.("unconscious"), deafened: !!a?.hasCondition?.("deafened"), below: isBelow(t), langs: langsOf(a), path: canTest && t.object ? !soundBlocked(lead.object.center, t.object.center) : null }, lang, call });
+    const h = hearing({ member: { fallen: !!fallenWord(t), yielded: stoodDown(t), discipline, asleep: !!a?.hasCondition?.("unconscious"), deafened: !!a?.hasCondition?.("deafened"), below: isBelow(t), langs: langsOf(a), path: !floorsMeet(lead, t) ? false : canTest && t.object ? !soundBlocked(lead, t) : null }, lang, call });
     const unseen = h.hears ? foes.filter(x => x.id !== t.id && !memory[t.id]?.[x.id] && !!a && !x.actor.isAllyOf?.(a)).map(x => x.name) : [];
     return { id: t.id, name: t.name, ...h, called: call != null, listens: PLANNED.includes(discipline) && !fellWord(t), unseen }; });
   return { lang, canTest, list };
@@ -6880,7 +6899,7 @@ async function runPending(combat) {
       const refuse = why => saveTurns(combat, { [`orders.pending.${key}`]: gone(), [`orders.refused.${key}`]: whole({ why, round: combat.round, at: Date.now() }) });
       const lead = sceneOf(combat).tokens.get(p.from); if (!lead) { await refuse("its leader is gone"); continue; }
       if (p.round !== combat.round) { await refuse("the round moved on before it was given"); continue; }
-      if (!await ensureScene(combat)) { await refuse(cantOpen()); continue; }
+      if (!await ensureScene(combat, lead)) { await refuse(cantOpen()); continue; }
       await booked(async () => { try {   /* labels are given out one writer at a time (as for the notebooks); the queue swallows an error, so it is caught here and told to the box */
         await packetsDone();
         const { labels, fresh } = labelsFor(combat, lead), target = p.targetId ? sceneOf(combat).tokens.get(p.targetId) : null;
@@ -7121,7 +7140,7 @@ async function runSpeech(combat) {
       /* a yield cut off after its token mark (a reload): this press marked it, so it carries on from there (review 3) */
       const y0 = tok.getFlag(ID, "yielded"), resumed = p.yield && yieldOf(tok)?.combat === combat.id && y0?.round === p.round && (y0?.at ?? 0) >= (p.ts ?? Infinity) - 30000;   /* p.ts is the pressing page's clock, y0.at the runner's: 30 s of leeway (0.33.1, review); her box can't press over a yield already standing */
       const ctx = speechCtx(combat, tok), gate = p.yield ? ctx.yield : ctx.say; if (!gate.ok && !resumed) { await refuse(gate.why); continue; }
-      if (!await ensureScene(combat)) { await refuse(cantOpen()); continue; }
+      if (!await ensureScene(combat, tok)) { await refuse(cantOpen()); continue; }
       const words = p.words && (ctx.say.ok || resumed) ? String(p.words) : "", lang = words ? (spokenLangsOf(tok.actor).includes(p.lang) ? p.lang : speechLanguage(spokenLangsOf(tok.actor))) : null, ln = lang ? langName(lang) : null;
       /* giving itself up shows it, as a planned yield does (0.29.0 review 10); speaking keeps it hidden */
       let shown = ""; if (p.yield && !resumed) shown = await showYielder(combat, tok).catch(e => { console.warn(`${ID} | out of hiding`, e); return ""; });
@@ -7232,7 +7251,7 @@ async function runRemember(combat, requestId) {
     const tok = sceneOf(combat).tokens.get(r.tokenId);
     await save(combat, requestId, { nbEdit: null });
     /* a step already begun is finished by hand, as for a Change. 0.58.0 (EB-54): the edit was dropped without a word; the card now says so */
-    if (!tok || changeProblem({ ...r, go: false }) || !await ensureScene(combat)) { const r2 = request(combat, requestId); if (r2 && !String(r2.note ?? "").includes("Your notebook edit is saved")) await save(combat, requestId, { note: joinNote(combat, requestId, "Your notebook edit is saved, but this turn's plan wasn't thought through again with it (the token is gone, a step has begun, or the map couldn't open).") }); return; }
+    if (!tok || changeProblem({ ...r, go: false }) || !await ensureScene(combat, tok)) { const r2 = request(combat, requestId); if (r2 && !String(r2.note ?? "").includes("Your notebook edit is saved")) await save(combat, requestId, { note: joinNote(combat, requestId, "Your notebook edit is saved, but this turn's plan wasn't thought through again with it (the token is gone, a step has begun, or the map couldn't open).") }); return; }
     await rethinkGm(combat, requestId, r.pos ?? 0, tok);
   } finally { running.delete(requestId); }
 }
@@ -7247,7 +7266,7 @@ function commandCtx(combat, tok) {
   const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, cmds = turns(combat).commands ?? {}, animals = {}, below = isBelow(tok);
   for (const a of knownAllies(scene, tok)) { const l = labels[a.id]; if (!l) continue; const act = a.actor, c = cmds[a.id];
     animals[l] = { name: l, pro: P(a, combat), ...canCommand({ handlerBelow: below, forms: P(tok, combat), animal: { pro: P(a, combat), ally: true, played: runnable(a), inFight: combat.combatants.some(c => tidOf(c) === a.id && !c.defeated), traits: traitsOf(act), fallen: !!fallenWord(a), yielded: stoodDown(a), asleep: !!act?.hasCondition?.("unconscious"), deafened: !!act?.hasCondition?.("deafened"), below: isBelow(a),
-      path: tok.object && a.object && onFightScene(combat) ? !soundBlocked(tok.object.center, a.object.center) : null, pending: !!c && !c.used } }) }; }
+      path: tok.object && a.object && onFightScene(combat) ? !soundBlocked(tok, a) : null, pending: !!c && !c.used } }) }; }
   if (labels[tok.id]) animals[labels[tok.id]] = { name: labels[tok.id], ...canCommand({ animal: { self: true }, forms: P(tok, combat) }) };
   return { animals, deafened: !!tok.actor?.hasCondition?.("deafened") };
 }
@@ -7357,7 +7376,7 @@ function pointHearers(combat, tok, target) {
   for (const a of alliesOf(scene, tok)) { if (!a.object || !runnable(a) || fellWord(a)) continue;
     const one = senser(combat, a, memory[a.id] ?? {}), act = a.actor, me = one(tok), it = one(target);
     list.push({ id: a.id, name: a.name, pro: P(a, combat), ...(a.hidden ? { hidden: true } : {}), how: allyGets({ asleep: !!act.hasCondition?.("unconscious"), knows: canTarget(it.state), seesPointer: SEES.includes(me.state),
-      hears: !act.hasCondition?.("deafened") && !isBelow(a) && !soundBlocked(tok.object.center, a.object.center), sharesLanguage: langsOf(act).some(l => mine.includes(l)) }) }); }
+      hears: !act.hasCondition?.("deafened") && !isBelow(a) && !soundBlocked(tok, a), sharesLanguage: langsOf(act).some(l => mine.includes(l)) }) }); }
   return { list, lang: mine.length ? langName(speechLanguage(mine)) : null };
 }
 /** The `point-out` step: the grabbed flat check of a manipulate action, then the gesture. Each ally that had lost the creature gets what it
@@ -7370,7 +7389,7 @@ async function runPointOut(combat, id, i, step, tok) {
     const now = nextPoint(get(), { flat: step.flat ?? 0 });
     if (now === "next" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
-    if (!target || !await ensureScene(combat) || !target.object || !tok.object) { await save(combat, id, { log: { [i]: { skipped: target ? "the map couldn't be opened" : "that creature is gone" } } }); return "next"; }
+    if (!target || !await ensureScene(combat, tok) || !target.object || !tok.object) { await save(combat, id, { log: { [i]: { skipped: target ? "the map couldn't be opened" : "that creature is gone" } } }); return "next"; }
     const pending = openBox(tok.id);
     try {
       if (now === "flat") {
@@ -7389,7 +7408,7 @@ async function runPointOut(combat, id, i, step, tok) {
         for (const x of list) {
           let total = null, die = null; if (x.how === "roll") { const r = await new Roll("1d20").evaluate(); die = r.total; total = r.total + (scene.tokens.get(x.id)?.actor?.perception?.mod ?? 0); }
           const res = allyResult(x.id, x.how, { real, total, die, dc, wrongAt: x.how === "roll" ? wrongSquare(real, mapSquares(scene), () => CONFIG.Dice.randomUniform(), taken) : null }); out.push(res);
-          if (res.square) change[`pointed.${x.id}.${target.id}`] = whole({ square: res.square, height: heightUp(target), round: combat.round, by: tok.id, ...(res.wrong ? { wrong: true } : {}) });   /* the height as pointed out, right square or wrong: what it is told must not differ between the two (review 3) */
+          if (res.square) change[`pointed.${x.id}.${target.id}`] = whole({ square: res.square, height: heightFrom(target, scene.tokens.get(x.id) ?? tok), round: combat.round, by: tok.id, ...(res.wrong ? { wrong: true } : {}) });   /* the height as pointed out, right square or wrong: what it is told must not differ between the two (review 3) */
         }
         /* the action shows like any other: one plain public card, unless the GM has hidden the pointer (the line would give it away) */
         let message = null;
@@ -7519,10 +7538,10 @@ async function startLook(combat) {
     if (!game.combats.has(combat.id) || lookOf(combat) || combat.round > 1) return;
     const toks = lookTokens(combat); if (!toks.length) return;
     if (fightRoute(combat) === "off") return void await saveTurns(combat, { look: whole({ state: "off", at: Date.now() }) });
-    if (!await ensureScene(combat)) return void await saveTurns(combat, { look: whole({ state: "failed", at: Date.now(), reason: `${game.user.name} couldn't open the fight map` }) });
+    if (!await ensureScene(combat, toks[0])) return void await saveTurns(combat, { look: whole({ state: "failed", at: Date.now(), reason: `${game.user.name} couldn't open the fight map` }) });
     const monsters = {}, packets = {};
     for (const tok of toks) {
-      if (!tok.object) continue;
+      if (!await ensureScene(combat, tok) || !tok.object) continue;   /* each on its own floor (0.68.2) */
       await withPackets(async () => {
         const built = await buildPacket(combat, tok);
         await saveTurns(combat, packetExtras(combat, tok, built));   /* its labels and what it perceives now, as a turn's packet keeps them */

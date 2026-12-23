@@ -8,6 +8,7 @@ import { journalPages, paragraphs } from "./journal.mjs";
 import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
 import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
+import { baseOfLevel, levelOf, regionsOn, wallsOn } from "./level.mjs";
 
 export const ID = "lythara-encounter-builder";
 /** A key's deletion in an update: one way for the whole module (0.57.0, EB-25), the form v14 wants (`-=key` warns there). A fresh one per write. */
@@ -58,8 +59,9 @@ async function surveyRead(scene) {
 }
 function footprint(t, ox, oy, px) { const i = Math.round((t.x - ox) / px), j = Math.round((t.y - oy) / px), n = Math.max(1, Math.ceil(t.width)), m = Math.max(1, Math.ceil(t.height)), out = []; for (let a = 0; a < n; a++) for (let b = 0; b < m; b++) out.push([i + a, j + b]); return out; }
 function partyTokens(scene) { const ids = new Set(game.actors.party?.members.map(m => m.id) ?? []); return scene.tokens.filter(t => ids.has(t.actorId)); }
-/** The per-square model from the scene's documents and the read. except: token ids that don't count as in the way. */
-export async function readMap(scene, { except = new Set() } = {}) {
+/** The per-square model from the scene's documents and the read. except: token ids that don't count as in the way. level: only this floor of the scene
+    (its walls, its ground and the creatures on it; `model.level` keeps it), null for all of them (0.68.2). */
+export async function readMap(scene, { except = new Set(), level = null } = {}) {
   gmOnly(); if (!isSquare(scene)) throw new Error("The builder needs a square grid.");
   const { read, why } = await surveyRead(scene), d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, [cols, rows] = gridSquares(d, px);   /* whole squares only (0.61.0, EB-52) */
   const WS = CONST.EDGE_SENSE_TYPES, open = CONST.WALL_DOOR_STATES.OPEN;
@@ -67,21 +69,22 @@ export async function readMap(scene, { except = new Set() } = {}) {
      it (0.39.11: closed doors read as solid walls left every room behind one unreachable, so ambush and lair layouts fell back to the party's own
      room and patrol and standoff had almost nowhere to vary); locked, it is a wall */
   /* an open door stays in the list as no wall at all (it stops nothing and hides nothing) only so that it still bounds a room (0.42.0, F-6) */
-  const walls = scene.walls.map(w => { const opened = !!w.door && w.ds === open; return { ax: (w.c[0] - ox) / px, ay: (w.c[1] - oy) / px, bx: (w.c[2] - ox) / px, by: (w.c[3] - oy) / px, move: !opened && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !(w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED), sight: opened || w.sight === WS.NONE ? 0 : w.sight === WS.LIMITED ? 1 : 2, dir: w.dir ?? 0, door: !!w.door, closed: w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE };   /* closed (0.47.1, F1): a plain closed door, listed in the packet's walls as a door */ });
+  const regions = regionsOn(scene, level), elevation = baseOfLevel(level), walls = wallsOn(scene, level).map(w => { const opened = !!w.door && w.ds === open; return { ax: (w.c[0] - ox) / px, ay: (w.c[1] - oy) / px, bx: (w.c[2] - ox) / px, by: (w.c[3] - oy) / px, move: !opened && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE && !(w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED), sight: opened || w.sight === WS.NONE ? 0 : w.sight === WS.LIMITED ? 1 : 2, dir: w.dir ?? 0, door: !!w.door, closed: w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE };   /* closed (0.47.1, F1): a plain closed door, listed in the packet's walls as a door */ });
   const costs = new Array(cols * rows).fill(0);
-  for (const r of scene.regions) for (const b of r.behaviors) { if (b.type !== "modifyMovementCost" || b.disabled) continue; const walk = Number(b.system?.difficulties?.walk) || 1, c = Math.max(0, Math.min(2, walk - 1)); if (!c) continue;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (costs[j * cols + i] < c && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation: 0 })) costs[j * cols + i] = c; }
+  for (const r of regions) for (const b of r.behaviors) { if (b.type !== "modifyMovementCost" || b.disabled) continue; const walk = Number(b.system?.difficulties?.walk) || 1, c = Math.max(0, Math.min(2, walk - 1)); if (!c) continue;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (costs[j * cols + i] < c && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation })) costs[j * cols + i] = c; }
   /* 0.57.0 (EB-19): deep water by its region's name, as the fight side tells it (fight.mjs `DEEP`); other greater difficult ground is only slow */
   const water = new Array(cols * rows).fill(false);
-  for (const r of scene.regions) { if (!/deep water/i.test(r.name ?? "") || !r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled)) continue;
-    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (!water[j * cols + i] && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation: 0 })) water[j * cols + i] = true; }
+  for (const r of regions) { if (!/deep water/i.test(r.name ?? "") || !r.behaviors.some(b => b.type === "modifyMovementCost" && !b.disabled)) continue;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (!water[j * cols + i] && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation })) water[j * cols + i] = true; }
   const occupied = new Array(cols * rows).fill(false);
-  for (const t of scene.tokens) { if (except.has(t.id)) continue; for (const [i, j] of footprint(t, ox, oy, px)) if (i >= 0 && j >= 0 && i < cols && j < rows) occupied[j * cols + i] = true; }
+  for (const t of scene.tokens) { if (except.has(t.id) || (level && levelOf(t)?.id !== level.id)) continue; for (const [i, j] of footprint(t, ox, oy, px)) if (i >= 0 && j >= 0 && i < cols && j < rows) occupied[j * cols + i] = true; }
   const party = partyTokens(scene), partySquares = party.map(t => footprint(t, ox, oy, px)[0]);
   /* 0.54.0 (EB-14): a party token past the map's edge, or the default square on a map of two rows, counts from the nearest square on the map */
   const onMap = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
   const entrySource = party.length ? "tokens" : read ? "read" : "default", entrySquares = (party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]]).map(onMap);
   const model = buildModel({ cols, rows, walls, costs, occupied, entrySquares, entrySource, entryEdge: read?.entry?.edge ?? "south", read, water });
+  model.level = level;
   return { read, why, model, px, ox, oy };
 }
 export async function summary(scene) { const { read, why, model } = await readMap(scene); return { why, ...summarise(model, read) }; }
