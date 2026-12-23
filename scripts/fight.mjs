@@ -5977,7 +5977,9 @@ async function harmByHand(combat, id, i, tok, hits) {
 /** The turn was taken over, or moved on, with a Glimpse of Redemption used and its damage not done: `afterHarm` never says it, so the card does (0.69.0, Fable's second
     review). A held turn says nothing: it comes back to the same question. */
 async function glimpseLeft(combat, id, out, used, ally, choice = null) {
-  if (out !== "held") await addNote(combat, id, glimpseLeftWords({ by: used.name, reaction: used.reaction, ally: ally.name, resist: used.value, choice, guilt: !!used.guilt }));
+  if (out === "held") return;
+  const words = glimpseLeftWords({ by: used.name, reaction: used.reaction, ally: ally.name, resist: used.value, choice, guilt: !!used.guilt });
+  await save(combat, id, { note: joinNote(combat, id, words), leftNote: words });   /* a turn played by hand shows no other note */
 }
 async function glimpseChoice(combat, id, i, tok, ally, used) {
   const had = request(combat, id).log?.[i]?.choices?.[ally.id]; if (had?.choice) return had;
