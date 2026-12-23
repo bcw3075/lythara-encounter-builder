@@ -1732,8 +1732,8 @@ async function judgeNow(combat, requestId) {
   }
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps), clip: true }));
   if (!c.ok) return reject(combat, requestId, c.reason);
-  /* 0.69.0 (F9): a Stride that was one square too long is kept as it goes, so the looks to come and the GM's Change start from the same square */
-  if (c.short) { Object.assign(clean.plan.steps[c.short.n], { to: c.short.to, wanted: c.short.wanted }); await addNote(combat, requestId, pro("A Stride was one square too long, so it goes as far as {their} Speed does.", tok ? P(tok, combat) : IT)); }
+  /* 0.69.0 (F9): a Stride that was one square too long is kept as it goes, so the looks to come and the GM's Change start from the same square; the step's own row says it */
+  if (c.short) { Object.assign(clean.plan.steps[c.short.n], { to: c.short.to, wanted: c.short.wanted }); }
   /* actions left unused with no word why (0.39.11, the live test): asked once to use them or say why; that ask uses up no try, so it never hands a turn
      to the GM. A plan that still leaves them, or says why, goes ahead and the card says so. */
   /* 0.46.0 (live test finding 23: two plans skipped an open flank with no reason): an open flank not taken and no "noFlank" is part of the same one ask */
@@ -2839,7 +2839,8 @@ async function settleCover(combat, id, upto, tok, from = request(combat, id)?.co
    choice on a critical failure, to the GM. Any other ability goes through PF2e's own use (its card, a frequency use, a self-effect button) and the GM applies
    it from the card: the turn waits for Next step. Grab can also keep hold of a creature it has grabbed or restrained: its card, nothing to roll. */
 const DEGREE = { criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 };
-const joinNote = (combat, id, words) => [request(combat, id).note, words].filter(Boolean).join(" ");
+const HARM_SAYS = new Set(["glimpse-of-redemption", "weight-of-guilt"]);   /* their own line after the damage says who, what was chosen and what it did (0.69.0, Fable's review) */
+const joinNote = (combat, id, words) => [request(combat, id).note, words].filter(Boolean).join("\n");   /* a line each on her card (0.69.0) */
 const addNote = (combat, id, words) => save(combat, id, { note: joinNote(combat, id, words) });
 async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
@@ -3577,7 +3578,7 @@ export function mySaves() {
     /* one player is asked for each creature: the one it is the character of, else the first owner who is online (the runner waits for any owner) */
     const mine = id => { const a = scene.tokens.get(id)?.actor, base = scene.tokens.get(id)?.baseActor ?? a; if (!a) return false;
       const own = game.users.filter(u => !u.isGM && u.active && a.testUserPermission(u, "OWNER")); return (own.find(u => u.character?.id === base.id) ?? own.sort((x, y) => x.id < y.id ? -1 : 1)[0])?.id === me.id; };
-    for (const x of savesWaiting(turns(combat).requests, mine, { round: combat.round, combatantId: combat.combatant?.id })) out.push({ ...x, combat: combat.id, name: scene.tokens.get(x.token).name, ...saveOnCard(x.message, x.token) }); }
+    for (const x of savesWaiting(turns(combat).requests, mine, { round: combat.round, combatantId: combat.combatant?.id })) if (scene.tokens.get(x.token)) out.push({ ...x, combat: combat.id, name: scene.tokens.get(x.token).name, ...saveOnCard(x.message, x.token) }); }
   return out;
 }
 /** Roll a creature's save on the card through Toolbelt's own button, with the user's dialog rule (Shift flips it, as for Strikes), and wait for the result. */
@@ -4365,20 +4366,21 @@ async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   if (request(combat, r.id)?.state === "manual") return;   /* Play it myself pressed while it looked again (0.33.1) */
   /* counted: false for the re-ask after a Seek, which is part of the plan, not something that went wrong, so it doesn't use up MAX_REPLANS */
   const used = spentBy(r.steps.slice(0, i)), spent = (r.spent ?? 0) + used.actions, attacks = (r.attacks ?? 0) + used.attacks, replans = (r.replans ?? 0) + (counted ? 1 : 0);
-  const done = [...(r.done ?? []), ...r.steps.slice(0, i).map((s, k) => doneStep(s, r.log?.[k], P(tok, combat)))], why = describeChanges(changes, undefined, undefined, P(tok, combat)), at = `requests.${r.id}`;
+  const done = [...(r.done ?? []), ...r.steps.slice(0, i).map((s, k) => doneStep(s, r.log?.[k], P(tok, combat)))], why = describeChanges(changes, undefined, undefined, P(tok, combat)), at = `requests.${r.id}`,
+    whyGm = describeChanges(changes, l => sceneOf(combat)?.tokens.get(r.labels?.[l])?.name ?? l, undefined, P(tok, combat));   /* her card and the history: names, and nothing of the packet's own words (0.69.0) */
   /* with no actions left the turn ends, unless an Improved Grab or the like can still follow the Strike that just hit (a free action) */
   const freeNext = () => { const l = lastAction({ done: done.at(-1) ?? null, strikes: strikesWithIds(tok.actor).map(({ id, strike: a }) => ({ id, effects: [...(a.item?.system?.attackEffects?.value ?? [])] })) });
     return l?.do === "strike" && l.hit === true && abilityList(tok.actor).some(a => a.followUp && a.kind === "free" && l.effects.includes(a.effect)); };
-  if (actionsOf(tok.actor, combat) - spent <= 0 && !freeNext()) { await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${why} No actions left, so the turn ends here.`].filter(Boolean).join(" ") }); return endAfter(combat, r.id); }   /* keep a note from its steps (out of hiding, 0 HP) */
-  if (replans > MAX_REPLANS) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${why} That would be re-plan ${replans} this turn, so play the rest yourself.`].filter(Boolean).join(" ") });
+  if (actionsOf(tok.actor, combat) - spent <= 0 && !freeNext()) { await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${whyGm} No actions left, so the turn ends here.`].filter(Boolean).join(" ") }); return endAfter(combat, r.id); }   /* keep a note from its steps (out of hiding, 0 HP) */
+  if (replans > MAX_REPLANS) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${whyGm} That would be re-plan ${replans} this turn, so play the rest yourself.`].filter(Boolean).join(" ") });
   /* one packet at a time with the fight-start look's (0.33.0 review 2): two built at once could give one label to two creatures */
   return withPackets(async () => {
   let built; try { built = await buildPacket(combat, tok, { spent, attacks, done, note: `Asked again mid-turn: ${why}`, began: r.began ?? null }); }
-  catch (e) { console.error(`${ID} | packet`, e); return save(combat, r.id, { state: "stopped", note: `Something changed (${why}) and I couldn't work out what ${tok.name} perceives now (${e.message}). Play the rest yourself.` }); }
+  catch (e) { console.error(`${ID} | packet`, e); return save(combat, r.id, { state: "stopped", note: `Something changed (${whyGm}) and I couldn't work out what ${tok.name} perceives now (${e.message}). Play the rest yourself.` }); }
   if (!game.combats.has(combat.id)) return;   /* 0.59.0 (u-210): the fight was deleted while the packet was built */
   if (request(combat, r.id)?.state === "manual") return;   /* Play it myself pressed while the packet was built (0.33.1, review): no new ask */
   /* 0.67.2 (EB-92): the turn moved on while the packet was built: nothing is asked for a turn that is over */
-  if (turnMovedOn(combat, r)) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${why} The turn moved on, so the rest wasn't planned.`].filter(Boolean).join(" ") });
+  if (turnMovedOn(combat, r)) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${whyGm} The turn moved on, so the rest wasn't planned.`].filter(Boolean).join(" ") });
   const id = foundry.utils.randomID(8);
   await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.replanned`]: id,
     [`requests.${id}`]: { state: "requested", combatantId: r.combatantId, tokenId: r.tokenId, round: r.round, turn: r.turn, at: Date.now(), since: clock(), ...(r.began ? { began: r.began } : {}), log: {}, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, spent, attacks, done, replans, why: changes, parent: r.id, ...(request(combat, r.id)?.hold ? { hold: true } : {}) },   /* 0.67.2: a Hold pressed during the step that led here holds the new plan too: it waits for Do it */
@@ -5147,11 +5149,11 @@ async function askReactions(combat, id, i, key, gate, tok, list, kind = "", gmKi
   const answers = request(combat, id)?.react?.answers ?? {}, final = asked.map(x => ({ ...strip(x), answer: answers[x.id] ?? "continue" }));
   await save(combat, id, { react: null, since: clock(), gates: { [i]: { [key]: whole({ done: true, list: final, rolls }) } } });
   /* 0.46.0 (the live test: "nothing happened", though Recognize Spell and Glimpse of Redemption had worked): who used what stays on the card */
-  { const used = final.filter(x => x.answer === "done"); if (used.length && (out !== "done" || used.every(x => x.free))) await addNote(combat, id, `Reactions: ${answerWords(used).join("; ")}.`); }   /* 0.69.0 (F5): said once, here or in the line below */
+  { const used = final.filter(x => x.answer === "done" && !HARM_SAYS.has(x.slug)); if (used.length && (out !== "done" || used.every(x => x.free))) await addNote(combat, id, `Reactions: ${answerWords(used).join("; ")}.`); }   /* 0.69.0 (F5): said once, here or in the line below */
   noteReactionAnswers(combat, tok, final);   /* fight memory (0.25.0): who strikes at a move, who blocks */
   emitSocket({ t: "close", combat: combat.id, request: id, key });
   if (out !== "done") return out;
-  if (final.some(x => x.answer === "done" && !x.free)) await addNote(combat, id, `Reactions: ${answerWords(final.filter(x => (!x.free || x.answer === "done") && !(x.answer === "continue" && (x.group || final.some(y => y !== x && y.token === x.token && y.answer === "done" && !y.free))))).join("; ")}.`);   /* not a champion's rows for the allies it didn't pick */
+  if (final.some(x => x.answer === "done" && !x.free && !HARM_SAYS.has(x.slug))) await addNote(combat, id, `Reactions: ${answerWords(final.filter(x => !HARM_SAYS.has(x.slug) && (!x.free || x.answer === "done") && !(x.answer === "continue" && (x.group || final.some(y => y !== x && y.token === x.token && y.answer === "done" && !y.free))))).join("; ")}.`);   /* not a champion's rows for the allies it didn't pick */
   /* a reaction spell is cast for real: its slot is spent and its card shows (0.27.0) */
   for (const x of final) if (x.answer === "done" && x.spell && !KNOWN[x.slug]?.pause && !KNOWN[x.slug]?.deferCast) await castReaction(combat, id, x);   /* a Pause row's spell is the player's to cast (0.36.0); Martyr's Intervention and Breath of Life only once they are needed (0.38.0) */
   return { done: true, list: final, rolls, held };

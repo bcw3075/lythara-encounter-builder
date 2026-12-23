@@ -107,7 +107,7 @@ function partOf(id, r, look, n) {
   else if (r.extended) lines.push({ kind: "note", text: pro(`You extended the map to the ${r.extended}; the monster kept {their} turn.`, f) });
   else if (r.state === "fled") lines.push({ kind: "note", text: "At the map's edge, waiting for you." });
   if (r.handedOff) lines.push({ kind: "note", text: `The API couldn't plan this turn (${n.named(r.handedOff.reason ?? "")}): handed on to the chat, or to you.` });   /* 0.31.0 */
-  if (r.note && !r.escaped) lines.push({ kind: "note", text: noteWords(n.named(r.note), null) });
+  if (r.note && !r.escaped) lines.push({ kind: "note", text: noteWords(n.named(r.note), null).replace(/\n/g, " ") });
   if (r.why && !r.parent && !r.replanned) lines.push({ kind: "end", text: `The turn ended: ${n.named(describeChanges(r.why, n.nameOf, undefined, f))}` });
   const end = r.state === "manual" ? r.endedBy ? "You ended the turn." : "You played the rest yourself." : r.gaveUp ? `Angel gave up: ${n.named(r.verdict ?? "")}` : r.replanned ? "Asked again (below)." : /^Couldn't do/.test(r.verdict ?? "") ? `${n.named(r.verdict)} You played the turn.` : null;
   if (end) lines.push({ kind: "end", text: end });

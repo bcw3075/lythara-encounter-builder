@@ -1200,7 +1200,9 @@ export function changesSince(was, now) {
     about the monster itself, everyone who moved, left or got up, a fallen friend and a heal still count. steps: the checked steps still to come. */
 export function mattersNow(changes = [], steps = []) {
   const left = JSON.stringify(steps ?? []), named = l => new RegExp(`\\b${l}\\b`).test(left), attacks = (steps ?? []).some(s => ["strike", "spell", "ability", "sustain", "command-animal"].includes(s?.do));
-  const beside = at => Array.isArray(at) && (steps ?? []).some(s => Array.isArray(s?.to) && Math.max(Math.abs(s.to[0] - at[0]), Math.abs(s.to[1] - at[1])) <= 2);   /* a move still to come that ends by it was made because of it */
+  const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  const beside = at => Array.isArray(at) && (steps ?? []).some(s => Array.isArray(s?.to) && Math.max(Math.abs(s.to[0] - at[0]), Math.abs(s.to[1] - at[1])) <= 2
+    && (!Array.isArray(s.from) || far(s.to, at) < far(s.from, at)));   /* a move still to come that goes up to it was made because of it; one that leaves it wasn't */
   return changes.filter(c => c.what === "sawCast" ? attacks : ["down", "state"].includes(c.what) && /^E\d+$/.test(c.who) ? named(c.who) || beside(c.at) : true);
 }
 /** A change in plain words. Labels stay labels unless nameOf says otherwise, so the same words can go to the thinker; `self` is how the monster is named. */
@@ -1285,7 +1287,7 @@ export function applyEdits(raw = [], edits = []) {
     const e = edits[i] ?? {}; if (e.remove) return;
     const parts = editableParts(s), next = { ...s }; let changed = false;
     for (const k of parts) if (e[k] !== undefined && JSON.stringify(e[k]) !== JSON.stringify(s[k])) { next[k] = Array.isArray(e[k]) ? [...e[k]] : e[k]; changed = true; }
-    if (changed) next.why = "changed by the GM";
+    if (changed) next.why = "changed by the GM"; if (changed && next.wanted && JSON.stringify(next.to) !== JSON.stringify(s.to)) delete next.wanted;
     out.push(next);
   });
   return out;
@@ -1406,7 +1408,7 @@ function describeStepIt(s) {
   if (s.do === "burrow") { const across = s.from && !same(s.from, s.to), way = across ? headingOf(s.from, s.to) : "";
     return `Burrows ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}${across ? `, to square ${s.to[0]}, ${s.to[1]}` : ""}${s.fromBelow && !s.below ? ", coming up to the surface" : !s.fromBelow && s.below ? (across ? ", under the ground (hidden from everyone)" : ", down under the ground where {they} {stands|stand} (hidden from everyone)") : s.below ? ", under the ground" : ", dipping under and coming up"}.`; }
   if (s.do === "flee" && s.inPlace) return `Flees off the ${listWords(s.sides ?? [])} edge of the map from where {they} {stands|stand} (square ${s.to[0]}, ${s.to[1]}): you decide whether {they} {gets|get} away or the map grows.`;
-  if (isMove(s)) { const way = s.from ? headingOf(s.from, s.to) : ""; return `${WORD[s.do]}s ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}${s.ground != null && s.ground < (s.cost ?? 0) ? `, reduced to ${s.ground} ft by difficult terrain` : ""}, to square ${s.to[0]}, ${s.to[1]}${s.do === "sneak" ? " (a secret Stealth check; Visioner applies the result)" : s.do === "flee" ? ` at the ${listWords(s.sides ?? [])} edge of the map: you decide whether {they} {gets|get} away or the map grows` : ""}.`; }
+  if (isMove(s)) { const way = s.from ? headingOf(s.from, s.to) : ""; return `${WORD[s.do]}s ${s.cost ?? "?"} ft${way ? ` ${way}` : ""}${s.ground != null && s.ground < (s.cost ?? 0) ? `, reduced to ${s.ground} ft by difficult terrain` : ""}, to square ${s.to[0]}, ${s.to[1]}${s.wanted ? ", one square short of where {they} wanted to be" : ""}${s.do === "sneak" ? " (a secret Stealth check; Visioner applies the result)" : s.do === "flee" ? ` at the ${listWords(s.sides ?? [])} edge of the map: you decide whether {they} {gets|get} away or the map grows` : ""}.`; }
   if (s.do === "hide") return `Hides (a secret Stealth check against each creature {they} {has|have} cover or concealment from; Visioner applies the result).`;
   if (s.do === "seek") return s.aim?.type === "burst" ? `Seeks in a ${s.aim.size}-foot burst from the corner [${s.aim.corner[0]}, ${s.aim.corner[1]}] (a secret Perception check; Visioner applies the result).` : `Seeks in a ${s.aim?.size ?? SEEK.cone}-foot cone toward square ${s.aim?.toward?.[0]}, ${s.aim?.toward?.[1]} (a secret Perception check; Visioner applies the result).`;
   if (s.do === "stand") return "Stands up.";
@@ -1700,7 +1702,7 @@ export function latestNote(requests = {}) {
   const fin = Object.values(requests).filter(r => ["done", "manual"].includes(r.state) && !r.reaction).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const last = fin.at(-1); if (last?.state !== "done") return null;
   const notes = []; for (let r = last, n = 0; r && n < 10; r = r.parent ? requests[r.parent] : null, n++) { const n = withoutAsks(r.note); if (n) notes.unshift(n); }
-  return notes.length ? { ...last, note: notes.join(" ") } : null;
+  return notes.length ? { ...last, note: notes.join("\n") } : null;
 }
 /** The roll options PF2e's own damage button gives a target, from the damage card's context. */
 export function damageOptions(options = []) {
