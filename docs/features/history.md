@@ -8,6 +8,7 @@ since: 0.10.0
 The Monster Turns history window: the fight by round and turn, each step in full detail, saving to a journal.
 
 ## Decisions
+- **Round 2 (0.68.1, R-1):** in the question at End Encounter Discard comes first and the filled Save to journal last.
 - **The History and the end question (0.68.0, EBW-8).** Warning lines use the warning colour both themes can show. Save to journal moved from the top to the foot, which stays on screen. The question at End Encounter is titled "Save this fight's history?", and what an escaped monster saw is asked in one line ("Should they remember what they saw?") with Accept and Leave it out ("Keep" before, from her R4-4 sample: beside "Accept" it read as keeping the new line).
 - **One question per fight (0.67.2, EB-131):** End Encounter pressed again while "Monster Turns history" is open no longer opens a second one on top; closing it lets it be asked again.
 - **A notebook fold stays as the GM left it (0.67.2, EB-120)** through redraws, as the turns do.

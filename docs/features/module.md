@@ -8,6 +8,7 @@ since: 0.10.0
 The module's glue: settings, the "Fights" left-bar group, hooks and the `api` (`main.mjs`).
 
 ## Decisions
+- **Pictures that differ (0.68.1, R-EB-5):** the dragon is the group's; Build an encounter is a hammer, Minds Library a book with a skull, This build's journal an open book. A unit check refuses two alike.
 - **The left bar's "Fights" group (0.68.0, TB-4; Rhea, 2026-12-22, 5:36 PM: "A: two buttons, Fights and Maps").** Our fight tools share one group named Fights, ordered by how often each is pressed: Select tokens 1, Monster Turns 2, Build an encounter 5, Re-place the build 6, This build's journal 7, Monster Minds 8, Minds Library 9, and Clear this build at 20 with a gap before it. Orders 3 and 4 are Timers and Recall Knowledge, which those modules add themselves when they are on. The group's key is still this module's, so the others find it. Select tokens carries `interaction` and `control`, so tokens can be selected and targeted while the group is open. The clear tool's key is `clearBuild`: Foundry's own groups have a `clear`.
 - **The key N (0.68.0; Angel's choice, changeable in Configure Controls):** presses Monster Turns' main button, GMs only.
 - **Window places (0.68.0):** the client setting `windowPlaces`, not shown in the settings window (card-ui.md).

@@ -187,7 +187,6 @@ export function applyNature(current = {}, incoming = {}, { by = "gm", force = fa
 /** Where a band's nature is read from, most specific first (design review 5): what was agreed in this fight (nothing writes it before tier 3b), this
     encounter's band, the kind of group in the library it starts from, and the brief's own words for what the monsters want. */
 export const NATURE_LAYERS = ["fight", "encounter", "library", "brief"];
-export const NATURE_LAYER_WORDS = { fight: "this fight", encounter: "this encounter", library: "library", brief: "the brief" };
 /** One nature from its layers: for each line the most specific layer that says anything wins, whole. layers: [{ from, name, nature }]. */
 export function natureOf(layers = []) {
   const by = new Map(); for (const l of layers ?? []) if (l && NATURE_LAYERS.includes(l.from) && l.nature) by.set(l.from, l);

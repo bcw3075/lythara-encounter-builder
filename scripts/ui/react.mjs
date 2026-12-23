@@ -85,7 +85,7 @@ async function show(data, group, rows) {
   const two = (name, lines) => `<span class="leb-l"><b>${esc(name)}</b>${lines.filter(Boolean).map(l => `<small>${esc(l)}</small>`).join("")}</span>`, own = r => makesItself(r.slug, r) ? yourself(r) : "";
   const buttons = many ? [...rows.map((r, n) => ({ action: `react:${n}`, label: r.reaction, icon: "fa-solid fa-bolt", class: "leb-use" })), { action: "pass", label: "Pass" }]   
     : x.labels ? [{ action: "react", label: x.labels.react }, { action: "pass", label: x.labels.pass, default: true }]
-    : [{ action: "react", label: x.reaction, icon: "fa-solid fa-bolt", class: "bright", default: true }, { action: "pass", label: "Pass" }];
+    : [{ action: "pass", label: "Pass" }, { action: "react", label: x.reaction, icon: "fa-solid fa-bolt", class: "bright", default: true }];
   /* none of them is the ready answer to an Enter: these windows open by themselves, over whatever the player is typing (`renderUnready`) */
   const more = many ? Object.fromEntries(rows.map((r, n) => [`react:${n}`, two(x.group ? `${r.reaction}: ${r.label ?? r.name}` : r.reaction, [shared ? "" : parts[n].what, [parts[n].effect, own(r) ? `${own(r)[0].toUpperCase()}${own(r).slice(1)}.` : ""].filter(Boolean).join(" ")])]))
     : !x.labels && own(x) ? { react: two(x.reaction, [own(x)]) } : {};

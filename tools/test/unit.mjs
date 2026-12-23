@@ -26,7 +26,7 @@ import { CLIMB_DC, climbResult, nextClimb } from "../../scripts/turn.mjs";
 import { endsCover as endsCover2 } from "../../scripts/turn.mjs";
 import { mainButton, noteWords, stepLabels, untouched } from "../../scripts/turn.mjs";
 import { countShare, promptParts } from "../../scripts/react.mjs";
-import { changedPlace, openSpot, renderUnready, verbs } from "../../scripts/ui/frame.mjs";
+import { NEAR, STEP, changedPlace, oneButton, openSpot, renderUnready, verbs } from "../../scripts/ui/frame.mjs";
 import { shiftHeard } from "../../scripts/orders.mjs";
 import { acAdds, coverInDc } from "../../scripts/react.mjs";
 import { groupChanges, tickGroups } from "../../scripts/ui/ticks.mjs";
@@ -3423,6 +3423,15 @@ await group("0.61.0", async () => {
     const dlg = { element: { querySelectorAll: () => first.on ? [first] : [], contains: x => x === first }, async render() { doc.activeElement = first; } };
     globalThis.document = doc; await renderUnready(dlg); const kept = doc.activeElement === chat && !first.on; doc.activeElement = doc.body; first.on = true; await renderUnready(dlg);
     check("0.68.0: a question with no ready answer leaves the keyboard where it was", kept && doc.activeElement === doc.body && !first.on); globalThis.document = old; }
+  check("0.68.1: only a corner within 12 px counts as the same spot", NEAR === 12 && STEP === 36 && openSpot(W, [{ left: 112, top: 72 }], V).left === 136 && openSpot(W, [{ left: 113, top: 60 }], V).left === 100 && openSpot(W, [{ left: 100, top: 47 }], V).top === 60);
+  { let on = null; const root = { addEventListener: (t, f) => { on = f; } }, el = (o = {}) => { const e = { isConnected: true, ...o, closest: q => q === "button,a" ? e.text ? null : e : q === ".leb-ui" ? e : e.box ? e : null }; return e; };
+    const press = (target, detail, timeStamp) => { let stopped = false; on({ detail, target, timeStamp, preventDefault() {}, stopImmediatePropagation() { stopped = true; } }); return stopped; }; oneButton(root);
+    const x = el(), y = el(), gone = el({ isConnected: false }), cell = el({ text: true }), box = el({ box: true });
+    check("0.68.1: the second click of a double-click never lands on another row's button or on a cell", !press(x, 1, 0) && press(y, 2, 150) && !press(gone, 1, 1000) && press(cell, 2, 1150) && press(y, 2, 1200));
+    check("0.68.1: quick presses go on working, and a box is left alone", !press(gone, 1, 2000) && press(y, 2, 2200) && !press(y, 3, 2400) && !press(y, 4, 2500) && !press(gone, 1, 3000) && !press(box, 2, 3100) && !press(y, 0, 3150)); }
+  { const src = f => fs.readFileSync(new URL(`../../scripts/${f}`, import.meta.url), "utf8"), ui = ["build", "minds", "turns", "history", "react"].map(f => [f, src(`ui/${f}.mjs`)]);
+    check("0.68.1: one heading and one hint style: no heading without the shared look, no hint of a window's own", ui.every(([, t]) => ![...t.matchAll(/<h[34]([^>]*)>/g)].some(m => !/leb-sec/.test(m[1])) && !/lm-hint|leb-hint|lm-old/.test(t)));
+    const tools = [...src("main.mjs").matchAll(/icon: "fa-solid (fa-[a-z-]+)"/g)].map(m => m[1]); check("0.68.1: no two of our toolbar buttons share a picture, the group's own included", tools.length >= 9 && new Set(tools).size === tools.length, tools.join(" ")); }
   check("0.68.0: a place off the screen comes back onto it, and a full screen never loops", (o => o.left === 600 && o.top === 460)(openSpot({ ...W, left: 4000, top: 3000 }, [], V)) && openSpot({ left: 0, top: 0, width: 1000, height: 760 }, [{ left: 0, top: 0 }], V).left === 0 && openSpot({ left: 590, top: 450, width: 400, height: 300 }, [{ left: 590, top: 450 }], V).left <= 600);
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

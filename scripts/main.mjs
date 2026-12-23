@@ -84,12 +84,12 @@ Hooks.on("getSceneControlButtons", controls => {
   controls[CONTROL] = { name: CONTROL, title: "Fights", icon: "fa-solid fa-dragon", layer: "tokens", order: (controls.notes?.order ?? 10) + .6, activeTool: "select",
     tools: {
       select: { name: "select", title: "Select tokens", icon: "fa-solid fa-expand", order: 1, interaction: true, control: true },
-      turns: { name: "turns", title: "Monster Turns", icon: "fa-solid fa-list-check", button: true, order: 2, onChange: () => { turnsApp ??= new TurnsApp(); turnsApp.render(true); } },
-      build: { name: "build", title: "Build an encounter", icon: "fa-solid fa-dragon", button: true, order: 5, onChange: () => openBuild() },
+      turns: { name: "turns", title: "Monster Turns", icon: "fa-solid fa-list-check", button: true, order: 2, onChange: () => { turnsApp ??= Object.assign(new TurnsApp(), { onBuild: openBuild }); turnsApp.render(true); } },
+      build: { name: "build", title: "Build an encounter", icon: "fa-solid fa-hammer", button: true, order: 5, onChange: () => openBuild() },
       replace: { name: "replace", title: "Re-place the build", icon: "fa-solid fa-people-arrows", button: true, order: 6, onChange: guard(askReplace) },
       journal: { name: "journal", title: "This build's journal", icon: "fa-solid fa-book-open", button: true, order: 7, onChange: () => { const id = canvas.scene?.getFlag(ID, "build")?.entry; const e = id && game.journal.get(id); if (e) e.sheet.render(true); else ui.notifications.info(canvas.scene?.getFlag(ID, "build") ? "This build's journal has been deleted." : "This map has no build."); } },
       minds: { name: "minds", title: "Monster Minds", icon: "fa-solid fa-chess-knight", button: true, order: 8, onChange: () => { openMinds(); } },
-      library: { name: "library", title: "Minds Library", icon: "fa-solid fa-book", button: true, order: 9, onChange: () => { openLibrary(); } },
+      library: { name: "library", title: "Minds Library", icon: "fa-solid fa-book-skull", button: true, order: 9, onChange: () => { openLibrary(); } },
       clearBuild: { name: "clearBuild", title: "Clear this build", icon: "fa-solid fa-trash", button: true, order: 20, onChange: guard(askClear) }
     } };
 });

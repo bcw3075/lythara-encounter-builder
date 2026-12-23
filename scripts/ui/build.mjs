@@ -5,7 +5,7 @@ import { rowRemoved } from "../bands.mjs";
 import { adjustedLevel, partySizeNote, treasureFor, treasureSizeNote } from "../budget.mjs";
 import { esc } from "../journal.mjs";
 import { Held, keepField, letGo } from "./hold.mjs";
-import { Placed, addStyle, keepKeyboard, verbs } from "./frame.mjs";
+import { Placed, addStyle, askSpot, keepKeyboard, verbs } from "./frame.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
@@ -14,18 +14,17 @@ import { ROOM_WAIT_S, offersRooms } from "../room.mjs";
 import { ID, ROOM_BY, applyReplace, clear, clearPreview, findCreatures, ledgerFor, partyLevels, partySize, place, prepare, prepareReplace, setManualTreasure, showPreview, suggestedLevel, threatOf } from "../builder.mjs";
 
 const STYLE = `.leb-build .window-content{padding:0}.leb-build form.leb-form{display:flex;flex-direction:column;flex:1;min-height:0;gap:0}.leb-build .leb-scroll{flex:1;min-height:0;overflow-y:auto;padding:.5rem 1rem .75rem}
-.leb-build .leb-sec:first-child{margin-top:.25rem}.leb-build .form-group{margin:.375rem 0}.leb-build .leb-wide{gap:.125rem}.leb-build .leb-wide>*{flex:0 0 100%}.leb-build .leb-wide>label{line-height:1.5}.leb-build section>.form-group>input[type=number]{flex:0 0 5.5rem}.leb-build textarea{width:100%;min-height:2.75rem;resize:vertical}
+.leb-build .leb-sec:first-child{margin-top:.25rem}.leb-build .form-group{margin:.375rem 0}.leb-build section>.form-group>input[type=number]{flex:0 0 5.5rem}.leb-build textarea{width:100%;min-height:2.75rem;resize:vertical}
 .leb-build .leb-row,.leb-build .leb-head{display:grid;grid-template-columns:minmax(7.5rem,1fr) 4.25rem 6.25rem 6.75rem 6.5rem 3rem 1.5rem 1.5rem;gap:.375rem;align-items:center;margin-bottom:.125rem}.leb-build .leb-head{color:var(--color-form-hint)}.leb-build .leb-row select,.leb-build .leb-row input[type=number]{width:100%}.leb-build .leb-row input[type=checkbox]{justify-self:center}.leb-build .leb-row a{text-align:center}.leb-build .leb-row b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .leb-build details.leb-notes{margin:0 0 .5rem .75rem}.leb-build details.leb-notes summary{cursor:var(--cursor-pointer);color:var(--color-form-hint)}
-.leb-build .leb-creatures.leb-drop{outline:2px dashed var(--color-warm-1);outline-offset:.25rem}.leb-build .leb-num,.leb-build .leb-threat{font-weight:bold}.leb-build .leb-threat{text-align:right}.leb-build .leb-ask>label{display:block;margin-top:.5rem;font-weight:bold}
+.leb-build .leb-creatures.leb-drop{outline:2px dashed var(--color-warm-1);outline-offset:.25rem}.leb-build .leb-num,.leb-build .leb-threat{font-weight:bold}
 .leb-build .leb-results{max-height:10rem;overflow-y:auto;margin-top:.25rem}.leb-build .leb-results button{display:block;width:100%;height:auto;min-height:1.75rem;text-align:left;margin-bottom:.125rem}
-.leb-build .leb-two{display:grid;grid-template-columns:1fr 1fr;gap:0 1.5rem}
-.leb-build .leb-ask-log{max-height:12rem;overflow-y:auto;margin:0 0 .375rem}.leb-build .leb-ask-log p{margin:0 0 .25rem}.leb-build .leb-ask-log i{color:var(--color-form-hint)}.leb-build .leb-ask-send{display:flex;gap:.5rem;margin-top:.375rem}.leb-build .leb-ask-send button{width:auto;flex:0 0 auto}.leb-build .leb-ask-status:empty{display:none}.leb-build .leb-bar,.leb-build .leb-ask-status:has(.leb-warn){border-left:3px solid var(--leb-warn);padding:.125rem 0 .125rem .625rem;margin:.375rem 0}`;
+.leb-build .leb-ask-log{max-height:12rem;overflow-y:auto;margin:0 0 .375rem}.leb-build .leb-ask-log p{margin:0 0 .25rem}.leb-build .leb-ask-log i{color:var(--color-form-hint)}.leb-build .leb-ask-send{display:flex;gap:.5rem;margin-top:.375rem;justify-content:flex-end}.leb-build .leb-ask-send button{width:auto;flex:0 0 auto}.leb-build .leb-ask-status:empty{display:none}.leb-build .leb-bar,.leb-build .leb-ask-status:has(.leb-warn){border-left:3px solid var(--leb-warn);padding:.125rem 0 .125rem .625rem;margin:.375rem 0}`;
 const ensureStyle = () => addStyle("leb-style", STYLE);
 const options = (list, cur, label = v => v) => list.map(v => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(label(v))}</option>`).join("");
 
 export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2)) {
-  static DEFAULT_OPTIONS = { id: "leb-build", classes: ["leb-ui", "leb-build"], window: { title: "Build Encounter", icon: "fa-solid fa-dragon", resizable: true }, position: { width: 760, height: 760, top: 20 } };
+  static DEFAULT_OPTIONS = { id: "leb-build", classes: ["leb-ui", "leb-build"], window: { title: "Build Encounter", icon: "fa-solid fa-hammer", resizable: true }, position: { width: 760, height: 760, left: 610, top: 100 } };
   constructor(scene) { super(); this.scene = scene; this.results = []; this.message = ""; this.draft = ""; this.loadBrief(); this.takeAnswer(); }
   /* Ask Angel (0.43.0, F-7): an answer with a brief that this GM asked for and hasn't taken yet fills the window; the GM's own lines stay */
   takeAnswer() {
@@ -102,14 +101,14 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
         ${t?.claimNote ? `<p class="leb-warn">${esc(t.claimNote)}</p>` : ""}
         <div class="form-group"><label for="leb-f-claimedXP">XP written in the notes (optional)</label><input type="number" id="leb-f-claimedXP" name="claimedXP" value="${b.claimedXP ?? ""}"></div></section>
       <h3 class="leb-sec">The encounter</h3><section>
-        <div class="leb-two"><div class="form-group"><label for="leb-f-name">Name</label><input type="text" id="leb-f-name" name="name" value="${esc(b.name)}"></div><div class="form-group"><label for="leb-f-mood">Mood</label><select id="leb-f-mood" name="mood">${options(MOODS, b.mood)}</select></div></div>
-        ${[["why", "Why are they here?"], ["want", "What do they want?"], ["doing", "What were they doing?"], ["retreat", "How do they retreat?"]].map(([k, q]) => `<div class="form-group leb-wide"><label for="leb-f-${k}">${q}</label><textarea id="leb-f-${k}" name="${k}">${esc(b[k])}</textarea></div>`).join("")}</section>
+        <div class="form-group"><label for="leb-f-name">Name</label><input type="text" id="leb-f-name" name="name" value="${esc(b.name)}"></div><div class="form-group"><label for="leb-f-mood">Mood</label><select id="leb-f-mood" name="mood">${options(MOODS, b.mood, cap)}</select></div>
+        ${[["why", "Why are they here?"], ["want", "What do they want?"], ["doing", "What were they doing?"], ["retreat", "How do they retreat?"]].map(([k, q]) => `<div class="form-group"><label for="leb-f-${k}">${q}</label><textarea id="leb-f-${k}" name="${k}">${esc(b[k])}</textarea></div>`).join("")}</section>
       <h3 class="leb-sec">Treasure</h3><section>
         <div class="form-group"><label for="leb-f-treasureMode">Source</label><select id="leb-f-treasureMode" name="treasureMode">${b.treasure.length ? `<option value="list"${b.treasureMode === "list" ? " selected" : ""}>The brief's list (${b.treasure.length})</option>` : ""}<option value="table"${b.treasureMode === "table" ? " selected" : ""}>Treasure by Encounter: ${gp} gp</option><option value="none"${b.treasureMode === "none" ? " selected" : ""}>None</option></select></div>
         <p>Level ${lv}: ${line.placed} gp placed by builds and ${line.manual} gp added by hand, of ${line.total} gp for the level. <span class="${line.left < gp ? "leb-warn" : ""}">${Math.max(0, line.left)} gp left.</span></p>
         <div class="form-group"><label for="leb-f-manual">Added by hand at this level (gp)</label><input type="number" id="leb-f-manual" name="manual" min="0" value="${line.manual}"></div>
         ${treasureSizeNote(partySize(), lv) ? `<p class="leb-warn">${esc(treasureSizeNote(partySize(), lv))}</p>` : ""}</section>
-      </div><div class="leb-foot"><button type="button" data-action="askAngel" title="Go to the box where you tell Angel what you want"><i class="fa-solid fa-comments"></i> Ask Angel</button><span class="leb-gap leb-threat">${t ? `Threat: ${esc(t.rating)}, ${t.xp} XP for ${t.size} PCs of level ${t.level}` : "Threat: add a creature"}</span><button type="button" class="bright" data-action="preview" title="Shows where they would stand. Place it then puts them on the map with their notes and treasure."><i class="fa-solid fa-eye"></i> Preview</button></div>
+      </div><div class="leb-foot"><span class="leb-gap leb-threat">${t ? `Threat: ${esc(t.rating)}, ${t.xp} XP for ${t.size} PCs of level ${t.level}` : "Threat: add a creature"}</span><button type="button" class="bright" data-action="preview" title="Shows where they would stand. Place it then puts them on the map with their notes and treasure."><i class="fa-solid fa-eye"></i> Preview</button></div>
     </form>`;
   }
   askBox() {
@@ -119,8 +118,8 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
     const MODEL = { sonnet: "Sonnet", opus: "Opus", fable: "Fable" }, log = msgs.map(m => m.who === "gm" ? `<p class="leb-me"><b>You:</b> ${esc(m.text)}</p>`
       : `<p class="leb-angel"><b>Angel:</b> ${esc(m.text)}${m.model || Number.isFinite(m.cost) ? ` <i>(${esc([m.model ? MODEL[Object.keys(MODEL).find(k => m.model.includes(k))] ?? m.model : "", costWords(m.cost)].filter(Boolean).join(", "))})</i>` : ""}</p>`).join("");
     return `<h3 class="leb-sec">Ask Angel</h3><section class="leb-ask">${log ? `<div class="leb-ask-log">${log}</div>` : `<p class="hint">She fills in this window for you, and reads this map's journal notes first. For example: "a random encounter on this road at night, Moderate", or "build what the notes say is here".</p>`}
-      <label for="leb-ask-text">What to build or change</label><textarea id="leb-ask-text" name="askText" ${asked ? "disabled" : ""}>${esc(this.draft)}</textarea>
-      <div class="leb-ask-send"><button type="button" data-action="askSend" ${asked ? "disabled" : ""}><i class="fa-solid fa-paper-plane"></i> Send to Angel</button>${msgs.length ? `<button type="button" class="leb-small" data-action="askClear" title="Start a new conversation"><i class="fa-solid fa-broom"></i> New conversation</button>` : ""}</div><p class="leb-ask-status">${this.askStatus()}</p></section>`;
+      <div class="form-group"><label for="leb-ask-text">What to build or change</label><textarea id="leb-ask-text" name="askText" ${asked ? "disabled" : ""}>${esc(this.draft)}</textarea></div>
+      <div class="leb-ask-send">${msgs.length ? `<button type="button" class="leb-small" data-action="askClear" title="Start a new conversation"><i class="fa-solid fa-broom"></i> New conversation</button>` : ""}<button type="button" data-action="askSend" ${asked ? "disabled" : ""}><i class="fa-solid fa-paper-plane"></i> Send to Angel</button></div><p class="leb-ask-status">${this.askStatus()}</p></section>`;
   }
   _replaceHTML(html, content) { const top = content.querySelector(".leb-scroll")?.scrollTop ?? 0, search = content.ownerDocument.activeElement?.name === "search" && content.contains(content.ownerDocument.activeElement);
     keepField(content, () => { content.innerHTML = html; });   /* 0.67.2: a redraw no longer takes the box in use away */
@@ -186,7 +185,6 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
     if (a === "addResult") { const r = this.results[+el.dataset.k]; if (r) { this.addCreature(r); this.results = []; this.render(); } }
     else if (a === "removeRow") { const g = +el.closest("[data-row]").dataset.row; this.brief.creatures.splice(g, 1); this.brief.bands = rowRemoved(this.brief.bands, g); this.openNotes?.clear(); this.render(); }
     else if (a === "splitRow") { const g = +el.closest("[data-row]").dataset.row, r = splitRow(this.brief.creatures, this.brief.bands, g); this.brief.creatures = r.creatures; this.brief.bands = r.bands; this.openNotes?.clear(); this.render(); }
-    else if (a === "askAngel") { const t = this.element.querySelector("[name=askText]"); t?.scrollIntoView({ block: "center" }); t?.focus(); }
     else if (a === "askSend") { if (!el || el.disabled) return; const words = (this.element.querySelector("[name=askText]")?.value ?? this.draft).trim(); if (!words) return ui.notifications.warn("Type what you'd like Angel to build first.");
       el.disabled = true; try { await askBuild(this.scene, words, this.brief); } catch (e) { el.disabled = false; throw e; } this.draft = ""; this.message = ""; this.render(); }
     else if (a === "askClear") { await clearAsk(this.scene); this.draft = ""; this.render(); }
@@ -257,16 +255,16 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
         timer = setTimeout(() => { if (!angel) { angel = { timeout: true }; wake(); } }, ROOM_WAIT_S * 1000);
       }
       const rooms = !moving && offersRooms(prep.rooms ?? []);
-      const buttons = [{ action: "place", label: "Place it", icon: "fa-solid fa-check", default: true }, { action: "again", label: "Try another layout", icon: "fa-solid fa-shuffle" },
+      const buttons = [{ action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }, { action: "again", label: "Try another layout", icon: "fa-solid fa-shuffle" },
         ...(rooms ? [{ action: "pick", label: "Pick another room", icon: "fa-solid fa-hand-pointer" }] : []),
         ...(rooms && angel?.n && room?.by !== "angel" ? [{ action: "angelRoom", label: `Use Angel's room ${angel.n}`, icon: "fa-solid fa-wand-magic-sparkles" }] : []),
         ...(rooms && room ? [{ action: "whole", label: "Use the whole map", icon: "fa-solid fa-expand" }] : []),
-        { action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }];
+        { action: "place", label: "Place it", icon: "fa-solid fa-check", class: "bright", default: true }];
       if (interrupted || room !== made) continue;   /* Angel's answer came while this layout was drawn (review 3) */
       dialogId = `${PREVIEW_DIALOG}-${scene.id}-${++shown}`;
       /* opened again by itself (Angel's room came): the keyboard stays where she is typing, so an Enter there never places the build */
       const back = byItself ? keepKeyboard() : null; byItself = false;
-      const choice = await foundry.applications.api.DialogV2.wait({ id: dialogId, ...(back ? { render: (ev, d) => { const el = d?.element ?? d; back(el); setTimeout(() => back(el), 0); } } : {}), window: { title }, position: { width: 440, left: 110, top: 60 }, modal: false, rejectClose: false, content: describe(prep, moving, roomWords(prep, ask, angel)), buttons });
+      const choice = await foundry.applications.api.DialogV2.wait({ id: dialogId, ...(back ? { render: (ev, d) => { const el = d?.element ?? d; back(el); setTimeout(() => back(el), 0); } } : {}), window: { title }, classes: ["leb-ui"], position: askSpot({ width: 440, left: 110, top: 60 }), modal: false, rejectClose: false, content: describe(prep, moving, roomWords(prep, ask, angel)), buttons });
       if (interrupted && choice == null) continue;   /* Angel's pick came, or the wait ran out: the same layout's seed, drawn again */
       if (choice === "again") { seed += 1; continue; }
       if (choice === "pick") { const n = await pickRoom(prep); if (n != null) { room = { n, by: "gm", why: "You clicked it on the map." }; gmChose = true; } continue; }
