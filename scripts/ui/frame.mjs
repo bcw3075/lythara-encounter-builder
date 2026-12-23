@@ -60,6 +60,8 @@ let listening = false;
 export const askSpot = (want, about = 300) => ({ ...want, ...openSpot({ ...want, height: about }, corners(null), { width: window.innerWidth, height: window.innerHeight }) });
 /** Where a window that belongs to another opens: at its right side, else at its left, else null (its own first place). by: { left, top, width }. */
 export const besideSpot = (by, width, view) => !by || !num(by.left) || !num(by.width) ? null : by.left + by.width + width <= view.width ? { left: by.left + by.width, top: by.top } : by.left >= width ? { left: by.left - width, top: by.top } : null;
+/** Monster Turns' place, for the windows opened from it (Who plays, Party reactions, History); null while it is shut, minimised or popped out. */
+export const besideTurns = () => { const t = foundry.applications.instances.get("leb-turns"); return t?.rendered && !t.minimized && t.element?.ownerDocument === document ? t.position : null; };
 /** An ApplicationV2 window that opens where this browser last had it (its key is its class's `PLACE`, or its id), and never exactly over another window. */
 export const Placed = Base => class extends Base {
   get placeKey() { return this.constructor.PLACE ?? this.id; }

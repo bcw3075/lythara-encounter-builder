@@ -240,11 +240,11 @@ export function promptParts(x = {}) {
   const bare = t => String(t ?? "").trim().replace(/^\(([\s\S]*)\)$/, "$1").trim(), cap = t => t ? `${t[0].toUpperCase()}${t.slice(1)}` : t, end = t => t && !/[.!?]$/.test(t) ? `${t}.` : t;
   const num = KNOWN[x.slug]?.pause ? "" : bare(x.numbers ?? x.detail), said = m ? [bare(m[2]), bare(m[3])].filter(Boolean) : [];
   const all = [...said.filter(t => t !== num), num].filter(Boolean).map(t => end(cap(t)));
-  if (!all.length && EFFECTS[x.slug]) all.push(EFFECTS[x.slug] + (KNOWN[x.slug]?.reach && /manipulate/i.test(`${x.gate ?? ""}`) ? " A critical hit disrupts what it was doing." : ""));
+  if (!all.length && EFFECTS[x.slug]) all.push(EFFECTS[x.slug] + (KNOWN[x.slug]?.reach && /manipulate/i.test(`${x.gate ?? ""}`) ? " A critical hit disrupts what they were doing." : ""));
   return { what: m ? m[1].trim() : words, effect: all.join(" ") };
 }
 /* by the rules (Player Core): Reactive Strike; Shield Block; Reactive Shield; Nimble Dodge */
-const EFFECTS = { "reactive-strike": "Make a melee Strike at it, with no multiple attack penalty.", "attack-of-opportunity": "Make a melee Strike at it, with no multiple attack penalty.",
+const EFFECTS = { "reactive-strike": "Make a melee Strike at them, with no multiple attack penalty.", "attack-of-opportunity": "Make a melee Strike at them, with no multiple attack penalty.",
   "shield-block": "Your shield's Hardness comes off the damage; you and the shield each take what is left.", "reactive-shield": "Raise your shield: its AC bonus counts against this hit.", "nimble-dodge": "+2 circumstance bonus to AC against this attack." };
 /** How much of a countdown is left, 0 to 1. */
 export const countShare = (left, total) => !(total > 0) ? 0 : Math.max(0, Math.min(1, left / total));

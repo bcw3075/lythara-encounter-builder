@@ -12,7 +12,7 @@ import { seesWords } from "../perceive.mjs";
 import { ID, tidOf } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
 import { Held, isHeld, watchPress } from "./hold.mjs";
-import { Placed, addStyle, verbs } from "./frame.mjs";
+import { Placed, addStyle, besideTurns, verbs } from "./frame.mjs";
 import { GM_LINE_MAX } from "../memory.mjs";
 import { SAY_CAP, whoUnderstands } from "../speech.mjs";
 import { ORDER_CAPS, QUICK, orderWords } from "../orders.mjs";
@@ -121,7 +121,7 @@ const mainKey = () => { try { const b = game.keybindings.get(ID, "mainStep")?.[0
 /** The small windows that belong to Monster Turns: drawn again with it, closed with it, GM only. */
 class SideApp extends Placed(Held(foundry.applications.api.ApplicationV2)) {
   constructor(turns, options) { super(options); this.turns = turns; }
-  get beside() { const t = this.turns; return t?.rendered && !t.minimized && t.element?.ownerDocument === document ? t.position : null; }
+  get beside() { return besideTurns(); }
   async _renderHTML() { addStyle("leb-turns-style", STYLE); const c = this.turns?.combat; return c ? pro(this.body(c)) : "<p>No fight on this scene.</p>"; }
   _replaceHTML(html, content) { const top = content.scrollTop; content.innerHTML = html; content.scrollTop = top; }
   _onRender() { const c = this.turns?.combat; if (c) this.bind(this.element, c); }
