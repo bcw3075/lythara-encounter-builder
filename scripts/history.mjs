@@ -168,7 +168,7 @@ function partHTML(p, esc, { links }) {
     : l.kind === "refused" ? `<li class="leb-h-warn">${esc(l.text)}${l.plan ? `<br><span class="leb-h-by">${esc(p.their ?? "Its")} plan: ${esc(l.plan.reason || "")} ${esc(l.plan.steps.join("; "))}</span>` : ""}</li>`
     : `<li class="leb-h-${l.kind}">${esc(l.text)}</li>`).join("");
   const nb = p.remembered?.length ? (links ? `<details class="leb-h-nb"><summary>Remembered (${p.remembered.length})</summary><ul>${p.remembered.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : `<p><b>Remembered:</b> ${p.remembered.map(esc).join(" ")}</p>`) : "";
-  return `${head}${nb}${plan}${lines ? `<ul class="leb-h-lines">${lines}</ul>` : ""}`;
+  return `${head}${nb}${plan}${lines && plan ? `<p class="leb-h-by">What happened</p>` : ""}${lines ? `<ul class="leb-h-lines">${lines}</ul>` : ""}`;
 }
 /** The notebooks as they stand (0.25.0), for the end of the window and of the journal page: every creature's, the ones the GM played included.
     books: [{ name, mind, sent: [text], unused: [text], crossed: [text], side }], already in names. */

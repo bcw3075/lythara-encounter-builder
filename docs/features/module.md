@@ -5,9 +5,12 @@ functions: []
 dependsOn: []
 since: 0.10.0
 ---
-The module's glue: settings, the Encounters left-bar group, hooks and the `api` (`main.mjs`).
+The module's glue: settings, the "Fights" left-bar group, hooks and the `api` (`main.mjs`).
 
 ## Decisions
+- **The left bar's "Fights" group (0.68.0, TB-4; Rhea, 2026-12-22, 5:36 PM: "A: two buttons, Fights and Maps").** Our fight tools share one group named Fights, ordered by how often each is pressed: Select tokens 1, Monster Turns 2, Build an encounter 5, Re-place the build 6, This build's journal 7, Monster Minds 8, Minds Library 9, and Clear this build at 20 with a gap before it. Orders 3 and 4 are Timers and Recall Knowledge, which those modules add themselves when they are on. The group's key is still this module's, so the others find it. Select tokens carries `interaction` and `control`, so tokens can be selected and targeted while the group is open. The clear tool's key is `clearBuild`: Foundry's own groups have a `clear`.
+- **The key N (0.68.0; Angel's choice, changeable in Configure Controls):** presses Monster Turns' main button, GMs only.
+- **Window places (0.68.0):** the client setting `windowPlaces`, not shown in the settings window (card-ui.md).
 - **Hooks added (0.61.0):** `createActor`, `updateActor`, `deleteActor`, `createItem`, `updateItem` and `deleteItem` drop the builder's compendium indexes for a pack's document; `createJournalEntry` and `updateJournalEntry` drop the Minds Library's cache for a library journal (one made on another GM's page, or whose flag changed); at `ready` a player's page reopens a reaction question still waiting on them.
 - **0.52.0 in main.mjs:** the `updateActor` hook also calls `onFallen` (a monster's reaction as it falls, reactions.md), wrapped so an error there never stops the hook.
 - **The Build window's brief hooks (0.39.11, P-1):** an `updateScene` carrying `mindsWrite` (a Monster Minds write) goes to `takeMinds`, built or not; a brief change without it, before a build, reloads the window (`loadBrief`).
@@ -22,7 +25,7 @@ The module's glue: settings, the Encounters left-bar group, hooks and the `api` 
 - **The API route (0.31.0, `docs/features/api-route.md`):** settings `defaultRoute` (in Configure Settings: "Angel thinks by (new fights)", API, a chat, or off; default API), and, hidden, `apiBrain`, `apiBrainAt`, `apiBrainLaunch`, `apiNote` and `apiWake`, each redrawing Monster Turns when it changes. `route` on `api.fight` (`of`, `set`, `model`, `pick`, `wanted`, `note`, `wake`) and `handOff` are the route's door; `waitForEvent` takes `{ route: "api" }`.
 - **Bands (0.26.0):** `api.minds.bands` (`list`, `of`, `set`, `join`, `remove`; a write with no `by` is Angel's, as for `api.minds.set`); the bands themselves are `docs/features/bands.md`.
 - **Fight memory's hooks (0.25.0):** `createChatMessage` also goes to `onMemoryCard`, `updateChatMessage` to `onMemoryUpdate` and `updateActor` (now with its change and options) to `onMemoryHp`, each inside a try so a notebook fault can't stop the turn's own handlers; the fight API has `memory` (`of`, `preview`, `add`, `cross`).
-- **Monster minds (0.24.0):** two more tools in the Encounters group (Monster Minds for the scene in view, Minds Library), `api.minds` beside `api.fight`, and hooks that keep them fresh: the journal-page hooks drop the library's cache and redraw the windows, and a scene's or token's flag change redraws that scene's Monster Minds unless an edit is in progress. `combatTurnChange` and `deleteCombatant` call the runner's `onTurnHandedOn` (a turn that passes with no `updateCombat`: `docs/features/turn-loop.md` Traps).
+- **Monster minds (0.24.0):** two more tools in the left-bar group (Monster Minds for the scene in view, Minds Library), `api.minds` beside `api.fight`, and hooks that keep them fresh: the journal-page hooks drop the library's cache and redraw the windows, and a scene's or token's flag change redraws that scene's Monster Minds unless an edit is in progress. `combatTurnChange` and `deleteCombatant` call the runner's `onTurnHandedOn` (a turn that passes with no `updateCombat`: `docs/features/turn-loop.md` Traps).
 - **Settle time and the launch (0.23.0):** `main.mjs` adds the runner's hooks `updateActor` and `createItem` and a call to `noteChange` in `updateItem`, `deleteItem` and `updateCombatant` (block bodies), for the wait at the start of a turn (`docs/features/turn-loop.md`); and one hidden world setting, `brainLaunch` (the world launch the thinker's listening time was written in; `docs/features/brain.md`). 9 settings now, 5 in the menu.
 - **Monsters' reactions (0.21.0):** `main.mjs` adds the runner's hooks `moveToken`, `updateItem`, `deleteItem` and a third reader of `createChatMessage` (`onActionCard`), all with block bodies, and the API's `fight.reactions`, `fight.doReaction`, `fight.skipReaction`. No new setting.
 - **Reactions (0.20.0):** the world setting `reactionTimer` ("Time to answer a reaction", 0 to 60 in steps of 5, default 20, 0 = no countdown; since 0.20.1 its hint says the GM's own rows have none), `"socket": true` in `module.json`, `game.socket.on("module.<id>")` in `ready` handing messages to `onSocket`, and the `<id>.reactionPrompt` hook for the player's window (`docs/features/reactions.md`).
@@ -56,7 +59,7 @@ Checked against `angel-mod-private/docs/foundry-section-8-modules.md` and a live
 | Summons | Foundry Summons + Assistant | Summon abilities use them, not a copy |
 | 3D dice delay | Dice So Nice | About 5 s per card is part of a turn's time |
 | Maps, Fight Here, party placement | Lythara Survey Sheet | Read through the new call; never writes to its documents |
-The "Encounters" control group uses no Ctrl or Shift click variants; both are taken (section 8.3).
+The "Fights" control group uses no Ctrl or Shift click variants; both are taken (section 8.3).
 - **0.27.0:** the client setting `chipPlace` (where a player put their reaction chip, registered by `registerChip`); `createChatMessage` also calls `onReactionCard` (a reaction's card ticks its owner's box); `updateCombat` and every redraw of Monster Turns call `drawChip` (a no-op on a GM's page), and so does `ready`; on the api's `fight`: `partyReactions` (`list(combat)`, `set(combat, tokenId, used)`) and `choose` (`choose(combat, requestId, "repent" | "refuse")`, which is `chooseFor`).
 
 - **0.28.0:** `renderChatMessageHTML` also calls `onRenderOrder` (a GM's page shows an order's words on its chat line); `api.fight.orders` (`preview`, `give`, `hear`, `card`, `log`, `words`).
@@ -73,6 +76,7 @@ The "Encounters" control group uses no Ctrl or Shift click variants; both are ta
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
 - (mod-1) {live} The module's main flows that use this feature still work (no checklist was written for it before 0.10.0; add real items as it changes)
 - (mod-2) {live} A monster turn's cards (a buff spell's cast card, a Strike) carry the Conditions Manager's `handled` flag; the Conditions Manager writes no line on them and puts on no second copy; a player's own cast card carries no stamp
+- (mod-3) {live,player} The left bar: the Fights group with its tools in order, each pressed once, the gap before Clear this build in both themes and after a redraw; tokens selected and targeted with the group open; as a player no group from this module.
 
 ## Traps
 - **No hook handler here may return a value.** Core fires `canvasReady` with `Hooks.call`, and 0.1.0 to 0.2.4 cut off 20 other handlers with a `Set#delete` that returned false. `unit.mjs` fails on a handler with an expression body, written inline or passed by name (0.57.0). (The one exception is `preDeleteCombat`, which returns false only to cancel that one delete for End Encounter's question.)

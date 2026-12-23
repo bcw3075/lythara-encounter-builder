@@ -34,7 +34,7 @@ function libraryIndex() {
 }
 export const libraryEntries = () => [...libraryIndex().values()].map(x => x.entry);
 export const libraryGet = key => libraryIndex().get(key)?.entry ?? null;
-const pageText = e => `<p>${foundry.utils.escapeHTML(e.type === "people" ? "A people or family" : e.type === "band" ? "A kind of group" : "A kind of creature")} in the Minds Library. Read and edit it in the Minds Library window (the Encounters tools); what is typed on this page is not used.</p>`;
+const pageText = e => `<p>${foundry.utils.escapeHTML(e.type === "people" ? "A people or family" : e.type === "band" ? "A kind of group" : "A kind of creature")} in the Minds Library. Read and edit it in the Minds Library window (the Fights tools); what is typed on this page is not used.</p>`;
 /** Save an entry: its lines are laid over what the library has (minds.mjs `applyLines`: Angel never replaces the GM's words unless `force`; a line
     given as null goes back to inherit). `by` is "gm" or "angel". Out: { entry, skipped, created }. */
 export async function libraryPut(raw, { by = "gm", force = false, keepBy = false } = {}) {
@@ -267,7 +267,7 @@ async function writeParty(entry) {
   gmOnly(); const e = cleanPartyEntry(entry); if (!e) throw new Error("A party page needs its actor and a name.");
   const have = libraryIndex().get(e.key) ?? null, j = await ensureLibrary();
   if (have) await have.page.update({ name: e.name, [`flags.${ID}.mind`]: whole(e) });
-  else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: e.name, type: "text", text: { content: `<p>A party member's page in the Minds Library. Read and edit it in the Minds Library window (the Encounters tools); what is typed on this page is not used.</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }, flags: { [ID]: { mind: e } } }]);
+  else await j.createEmbeddedDocuments("JournalEntryPage", [{ name: e.name, type: "text", text: { content: `<p>A party member's page in the Minds Library. Read and edit it in the Minds Library window (the Fights tools); what is typed on this page is not used.</p>`, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML }, flags: { [ID]: { mind: e } } }]);
   dropLibraryCache(); return e;
 }
 /** A party member's page, made if it has none (her press on "Make a page", or Angel drafting a first profile). A token's own lines from before

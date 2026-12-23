@@ -179,9 +179,9 @@ export function remember(memory = {}, others = [], round = 0) {
   const out = {}; for (const o of others) { if (!canTarget(o.state)) continue; const m = memory[o.id]; if (!m || m.round !== round || m.square?.[0] !== o.square[0] || m.square?.[1] !== o.square[1]) out[o.id] = { square: o.square, round }; }
   return out;
 }
-/** The card's line for the GM, who may see real names. */
-export function describeKnows(packet, nameOf) {
+/** What a monster perceives, for the GM's window, who may see real names: how well only where it doesn't plainly see them, then whom it remembers. */
+export function seesWords(packet, nameOf) {
   if (!packet) return ""; const name = l => nameOf(l) ?? l;
-  const known = packet.perceived.map(p => `${name(p.label)} (${p.state})`), old = packet.memory.map(m => `${name(m.label)} (round ${m.round})`);
-  return `${known.length ? `Knows of: ${known.join(", ")}.` : "Knows of nobody."}${old.length ? ` Remembers: ${old.join(", ")}.` : ""}`;
+  const known = packet.perceived.map(p => p.state === "observed" ? name(p.label) : `${name(p.label)} (${p.state})`), old = packet.memory.map(m => `${name(m.label)} in round ${m.round}`);
+  return `${known.length ? known.join(", ") : "Nobody"}${old.length ? ` \u00b7 last knew of ${old.join(", ")}` : ""}`;
 }

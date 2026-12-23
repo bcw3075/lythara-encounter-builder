@@ -1589,6 +1589,29 @@ export function absorbOwn(seen = [], before = [], after = [], own = null) {
 export function currentOf(requests = {}, round, combatantId) {
   return Object.entries(requests).map(([id, r]) => ({ id, ...r })).filter(r => !["done", "manual"].includes(r.state) && !r.reaction && r.round === round && r.combatantId === combatantId).at(-1) ?? null;   /* a monster's reaction (0.21.0) is its own request, never the turn's */
 }
+/** The one main button of Monster Turns (0.68.0, Rhea's window redesign): what it says, whether it can be pressed, and why not. It names what a press
+    does, by the step's own label ("Do Action 2"), and it is always in the same place: greyed when there is nothing to press it for. r: the turn's
+    request, finished or not. o: { thinking, editing, problem (why nothing can be carried out now) }. Out: { label, can, why, busy, done }. */
+export function mainButton(r, { thinking = false, editing = false, problem = null, idle = "" } = {}) {
+  const steps = Array.isArray(r?.steps) ? r.steps : [], pos = r?.pos ?? 0, no = (label, why, more = {}) => ({ label, can: false, why, busy: false, done: false, ...more });
+  if (r?.state === "done") return no(pos >= steps.length && steps.length ? "All steps done" : "The plan is over", "This turn's plan is done. End turn is next.", { done: true });
+  const l = stepLabels(steps, r?.spent, { reaction: !!r?.reaction })[pos] ?? "";
+  const label = !steps.length ? "Do the next step" : idlePlan(steps) ? "Pass the turn" : pos >= steps.length ? "Finish the plan" : l === "Free" ? "Do the free action" : l === "Reaction" ? "Do the reaction" : l ? `Do ${l}` : "Do the next step";
+  if (thinking) return no(label, "Angel is still planning this turn.", { busy: true });
+  if (r?.state === "running") return no(label, "This step is being carried out.", { busy: true });
+  if (r?.state === "submitted") return no(label, "The plan is being checked.", { busy: true });
+  if (r?.state === "saves") return no(label, "Waiting for a save.");
+  if (r?.state === "fled" || r?.state === "extending") return no(label, "The monster is at the edge of the map.");
+  if (!r || !CHANGEABLE.includes(r.state) || !steps.length) return no(label, idle || "There is no plan to carry out yet.");
+  if (editing) return no(label, "Finish or cancel the change first.");
+  if (r.ask || r.edit) return no(label, "Your change is still being checked.");
+  if (r.go) return no(label, "This step is about to start.", { busy: true });
+  if (problem) return no(label, problem);
+  return { label, can: true, why: "", busy: false, done: false };
+}
+/** A note that tells the GM to press the main button, with the words the button has now: the runner writes "Do it" or "Next step", which it said before
+    0.68.0 and which saved fights still hold. No label (nothing to press just now): "the main button". */
+export const noteWords = (note, label) => String(note ?? "").replace(/\b(?:Do it|Next step)\b/g, label ? `\u201c${label}\u201d` : "the main button");
 /** The turn's request once its plan is carried out but the turn hasn't moved on yet (0.39.2, close-out sitting 1): the monster's last step is done
     and the GM is still applying what it did (frightened clicked on from a spell's card). A delayed one is no finished turn, nor a reaction. */
 export function finishedOf(requests = {}, round, combatantId) {

@@ -8,6 +8,7 @@ since: 0.10.0
 Building an encounter from a brief: read the map, place monsters, treasure and journal notes, the Build Encounter window.
 
 ## Decisions
+- **The Build window redesigned (0.68.0, EBW-5).** The help box at the top is gone: it explained in a paragraph what the Preview button's tooltip and one hint say. That goes back on part of F-5 (0.41.0, "ok, lets try this layout"), whose fields, headings, merging and splitting all stand. Ask Angel, the party, creatures and the encounter are headed sections with the labels at the left; the foot stays on screen with Ask Angel (to its box), the threat, and Preview.
 - **The Build window keeps what is being typed (0.67.2, EB-116 to EB-118, EB-124).** Words go into the brief as they are typed; a redraw keeps the box in use, its caret and its text (`keepField`, ui/hold.mjs), and waits for a press or an open list. The toolbar button brings an open window to the front instead of making it anew; a brief sent to a map with a build meanwhile is offered then, never loaded unasked. An ask to Angel that failed or lapsed puts its words back in the box of the GM who sent it. The troop helpers `partsOf`, `leadOf` and `isLead` live in builder.mjs.
 - **Who has treasure on it, and where a fish starts (0.67.0, the bug check that ran every creature of PF2e through the builder's rules; Rhea's rule "nothing random where it should make sense").** `carriesTreasure`: animals, beasts, oozes, swarms, mindless and incorporeal creatures never carry any; an elemental, plant, fungus, construct or spirit only when its stat block lists gear of its own (a fire elemental had been given coins), unless it is also a dragon, giant, leshy, fey, fiend or humanoid. A creature whose only Speed is swim (41 in PF2e: sharks, squid) starts in deep water when the map has room for it there; with none it is placed on dry ground and the Preview says it can't move there (`waterOnly`, `model.isWater`).
 - **Whole squares (0.61.0, EB-52):** a map's size is counted in whole squares (`gridSquares`, place.mjs): a part square left at the right or bottom edge isn't one. The builder, the fight's packets, edges and ground picture, and the windows' square picks all use it (before, one rounded, one rounded up).
@@ -91,7 +92,7 @@ Today the scene flag stores the generator's inputs: `version, cx, cy, cols, rows
 **What the builder works out from the read**
 One pure record per square: **footing** (can stand, cost, for which size; Large needs the whole footprint), **cover score** (trunks, brush, rocks, stones), **exposure** (how many sampled squares near the party's entry can see it), **approach** (walking cost from the entry), **anchors** (camps, caves, ruins, fallen trees, water and road edges). **Height is advisory only:** tokens stay at elevation 0 because a map is one level, so "high ground" is a placement preference with no rules effect.
 **The Build dialog and the brief**
-GM only, from the "Encounters" control group. **The mod can't read Notion, and campaign content can't live in its public repo,** so every build runs from a brief. The mod doesn't invent creatures.
+GM only, from the "Fights" control group ("Encounters" before 0.68.0). **The mod can't read Notion, and campaign content can't live in its public repo,** so every build runs from a brief. The mod doesn't invent creatures.
 | Route | How |
 |---|---|
 | **Ask Angel** (main route) | Since 0.43.0 a chat box in the window, answered by the bridge's API worker, which reads the map's journal notes (and Notion with a read-only key) and fills the window in (`docs/features/ask-angel.md`). Until 0.42.0 the button stored the map summary on the scene (the `design` flag) for a chat. A prep thread can still send a brief through `api.submitBrief` with `run_script` |
@@ -146,12 +147,12 @@ One JournalEntry per build, in a mod-owned folder, default ownership none, linke
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
-- (bu-1) {live} Encounters group: Build (search, rows, threat line), Preview, Try another layout, Cancel, Place; Re-place; Journal; Clear with Yes.
+- (bu-1) {live} Fights group: Build (search, rows, threat line), Preview, Try another layout, Cancel, Place; Re-place; Journal; Clear with Yes.
 - (bu-2) {unit} The threat equals `calculateXP` on the real tokens.
 - (bu-3) {live} A brief through `api.submitBrief` from the bridge shows in an open window.
 - (bu-4) {live} Rebuild and Clear leave a hand-placed token and note alone.
 - (bu-5) {live} Extend keeps tokens and notes on their spots.
-- (bu-6) {live,player} As the player: no Encounters group, hidden tokens and the GM note not on their canvas, the journal not in their sidebar, a clue opens with a real hover then double-click, a revealed cache opens.
+- (bu-6) {live,player} As the player: no Fights group from this module, hidden tokens and the GM note not on their canvas, the journal not in their sidebar, a clue opens with a real hover then double-click, a revealed cache opens.
 - (bu-7) {unit} Local: `node tools/test/unit.mjs`, then `python3 tools/test/contact.py` and look at the picture after any scoring change.
 - (bu-9) {unit} Identical rows of a creature merge into one with the summed count; another creature between them stays.
 - (bu-10) {unit} Rows that differ in start, strength or notes, a row with a monster's own profile, and a merge past 30 stay apart.

@@ -2,6 +2,7 @@
    and reason, then each action as it happened with its own reason and full detail, filling in live. Save to journal keeps it: one closed folder,
    "Monster Turns history", one entry per game night (the date), one page per fight. At End Encounter a GM is asked Save or Discard. GM only. */
 import { Held } from "./hold.mjs";
+import { Placed, addStyle } from "./frame.mjs";
 import { ID, tidOf, whole } from "../builder.mjs";
 import { esc } from "../journal.mjs";
 import { SPEECH_LOG } from "../speech.mjs";
@@ -16,7 +17,12 @@ import { pro } from "../pronoun.mjs";
 import { hasPartyRecord, partyRecordOf } from "../partyrec.mjs";
 import { partyRecordHTML } from "../party.mjs";
 
-const STYLE = `.leb-history .leb-h-grey{opacity:.6;font-style:italic}.leb-history details.leb-h-nb{border:none;padding:0 0 0 4px;margin:2px 0;font-size:12px}.leb-history details.leb-h-nb ul{margin:2px 0;padding-left:16px}.leb-history .window-content{overflow-y:auto;padding:6px 10px}.leb-history .leb-h-top{display:flex;gap:6px;align-items:center;margin-bottom:6px}.leb-history .leb-h-top span{flex:1;opacity:.8}.leb-history h3{margin:10px 0 4px;border-bottom:1px solid #0004}.leb-history details{border:1px solid #0003;border-radius:4px;padding:3px 7px;margin:4px 0}.leb-history details.leb-h-cur{border-color:#4caf50}.leb-history summary{cursor:pointer}.leb-history .leb-h-plan{margin:4px 0}.leb-history ol,.leb-history ul{margin:2px 0 4px 18px;padding:0}.leb-history .leb-h-why{opacity:.75;font-style:italic}.leb-history .leb-h-res{opacity:.95}.leb-history .leb-h-by{opacity:.65;font-size:.9em}.leb-history .leb-h-warn,.leb-history .leb-h-stall,.leb-history .leb-h-end{color:#e07050}.leb-history .leb-h-stall{color:#e0a030}.leb-history .leb-h-press{opacity:.7;list-style:"⏵ "}.leb-history .leb-h-note{color:#c08040}.leb-history .leb-h-gm{opacity:.65;margin:3px 0}.leb-history .leb-h-card{margin-left:4px;cursor:pointer}.leb-history hr.leb-h-sep{margin:6px 0;border-color:#0003}.chat-message.leb-h-flash{outline:2px solid #e0a030}`;
+const STYLE = `.leb-history .window-content{padding:0}.leb-history .leb-scroll{flex:1 1 auto;min-height:0;overflow-y:auto;padding:.5rem 1rem .75rem}
+.leb-history h3{margin:.75rem 0 .25rem;padding-bottom:.125rem;border-bottom:1px solid var(--leb-line);font-family:var(--font-sans);font-size:var(--font-size-16);font-weight:bold}
+.leb-history details{padding:.25rem 0 .25rem .625rem;margin:.125rem 0;border-left:3px solid var(--leb-line)}.leb-history details.leb-h-cur{border-left-color:var(--color-warm-1)}.leb-history summary{cursor:var(--cursor-pointer)}.leb-history details.leb-h-nb{border:none;padding:0 0 0 .25rem}.leb-history details.leb-h-nb ul{padding-left:1rem}
+.leb-history .leb-h-plan{margin:.25rem 0}.leb-history ol,.leb-history ul{margin:.125rem 0 .25rem 1.125rem;padding:0}.leb-history .leb-h-why,.leb-history .leb-h-grey{color:var(--color-form-hint);font-style:italic}.leb-history .leb-h-by,.leb-history .leb-h-gm,.leb-history .leb-h-press,.leb-history .leb-h-api{color:var(--color-form-hint)}.leb-history .leb-h-press{list-style:"\\23F5  "}.leb-history .leb-h-gm{margin:.25rem 0}
+.leb-history .leb-h-warn,.leb-history .leb-h-stall,.leb-history .leb-h-end,.leb-history .leb-h-note{color:var(--leb-warn)}
+.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
 
 /** What the history needs from a fight: the Combat flag, the order, names, and card numbers. */
 export function rounds(combat) {
@@ -105,25 +111,25 @@ export function onPreDeleteCombat(combat, options, userId) {
   askOnEnd(combat, { history, offers }).catch(e => { ui.notifications.error(e.message); console.error(e); }).finally(() => asking.delete(combat.id));
   return false;
 }
-const ESC_STYLE = `.leb-endq .leb-eo{border:1px solid #4f78b8;background:#2f446822;border-radius:3px;padding:4px 6px;margin:6px 0}.leb-endq .leb-eo p{margin:2px 0}.leb-endq .leb-eo .leb-el{display:flex;gap:6px;align-items:center;margin:3px 0}.leb-endq .leb-eo .leb-el span{flex:1}.leb-endq .leb-eo .leb-el button{flex:0 0 auto;width:auto;line-height:20px;padding:0 6px}.leb-endq .leb-hint{opacity:.75;font-size:12px}.leb-endq .leb-done{font-weight:bold}`;
+const ESC_STYLE = `.leb-endq .dialog-content{max-height:60vh;overflow-y:auto}.leb-endq .leb-eo{border-left:3px solid var(--leb-line);padding:.125rem 0 .125rem .625rem;margin:.5rem 0}.leb-endq .leb-eo p{margin:.125rem 0}.leb-endq .leb-eo .leb-el{display:flex;gap:.5rem;align-items:center;margin:.1875rem 0}.leb-endq .leb-eo .leb-el span{flex:1}.leb-endq .leb-eo .leb-el button{flex:0 0 auto;width:auto}.leb-endq .leb-hint{color:var(--color-form-hint)}.leb-endq .leb-done{font-weight:bold}`;
 /* one escaped monster's box (R4-4's third sample): its lines with Accept / Keep, and Accept all / Keep all for it */
 function offerHTML(o, i) {
-  const rows = o.lines.map((l, j) => `<div class="leb-el" data-line="${j}"><span>${esc(l.text)}</span>${o.hers ? "" : `<button type="button" data-eo="accept">Accept</button><button type="button" data-eo="keep">Keep</button>`}</div>`).join("");
+  const rows = o.lines.map((l, j) => `<div class="leb-el" data-line="${j}"><span>${esc(l.text)}</span>${o.hers ? "" : `<button type="button" data-eo="accept">Accept</button><button type="button" data-eo="keep">Leave it out</button>`}</div>`).join("");
   /* written about the monster in its own pronoun (0.30.1's rule): the markers are turned here, the lines and names never read for them */
   return `<div class="leb-eo" data-offer="${i}"><p><b>${esc(o.name)}</b> got away (fled off the map in round ${Number(o.round) || "?"})</p>`
-    + pro(o.hers ? `<p class="leb-hint">What {they} saw is below, but your own words are on {their} “Knows about its enemies” line, so Angel adds nothing to it.</p>` : `<p class="leb-hint">What {they} saw, offered for {their} own “Knows about its enemies” line. Only this one: never {their} kind or the library. Marked as Angel's, so it never replaces your words.</p>`, o.forms)
-    + rows + (o.hers || o.lines.length < 2 ? "" : `<div class="leb-el"><span class="leb-hint">Accept all / Keep all for this one</span><button type="button" data-eo="acceptall">Accept all</button><button type="button" data-eo="keepall">Keep all</button></div>`) + `</div>`;
+    + pro(o.hers ? `<p class="leb-hint">What {they} saw is below, but your own words are on {their} “Knows about its enemies” line, so Angel adds nothing to it.</p>` : `<p class="leb-hint">Should {they} remember what {they} saw? <i class="fa-solid fa-circle-info" title="An accepted line goes on {their} own “Knows about its enemies” line: only {their} own, never {their} kind's or the library's. It is marked as Angel's, so it never replaces your words."></i></p>`, o.forms)
+    + rows + (o.hers || o.lines.length < 2 ? "" : `<div class="leb-el"><span class="leb-hint">All of these</span><button type="button" data-eo="acceptall">Accept all</button><button type="button" data-eo="keepall">Leave all out</button></div>`) + `</div>`;
 }
 async function askOnEnd(combat, { history = true, offers = [] } = {}) {
-  if (!document.getElementById("leb-endq-style")) { const st = document.createElement("style"); st.id = "leb-endq-style"; st.textContent = ESC_STYLE; document.head.append(st); }   /* DialogV2 strips <style> from content */
+  addStyle("leb-endq-style", ESC_STYLE);   /* DialogV2 strips <style> from content */
   const answers = new Map();   /* "offer.line" → "accept" | "keep", in this window only, until the fight ends */
   const top = history ? `<p>This fight has a Monster Turns history${hasPartyRecord(combat) ? " and a record of the party's turns (Angel learns how each character fights from saved fights only)" : ""}. Save it to the journal before ending the encounter?</p><p class="hint">Saved fights go in the folder "Monster Turns history", one entry per game night.</p>` : `<p>The Monster Turns history is saved. Before the encounter ends:</p>`;
   const tail = offers.some(o => !o.hers) ? `<p class="leb-hint">Your answers above stand whether you ${history ? "save or discard the history" : "end the encounter now"}.</p>` : "";
   const mark = (root, i, j, a) => { answers.set(`${i}.${j}`, a); const row = root.querySelector(`[data-offer="${i}"] [data-line="${j}"]`); if (!row) return;
-    row.querySelectorAll("button").forEach(b => b.remove()); const d = document.createElement("span"); d.className = "leb-done"; d.textContent = a === "accept" ? "✓ Accepted" : "Kept out"; d.style.flex = "0 0 auto"; row.append(d); };
-  const choice = await foundry.applications.api.DialogV2.wait({ window: { title: "Monster Turns history" }, classes: ["leb-endq"], position: { width: offers.length ? 460 : 380 },
+    row.querySelectorAll("button").forEach(b => b.remove()); const d = document.createElement("span"); d.className = "leb-done"; d.textContent = a === "accept" ? "✓ Accepted" : "Left out"; d.style.flex = "0 0 auto"; row.append(d); };
+  const choice = await foundry.applications.api.DialogV2.wait({ window: { title: history ? "Save this fight's history?" : "Before the encounter ends", icon: "fa-solid fa-clock-rotate-left" }, classes: ["leb-ui", "leb-endq"], position: { width: offers.length ? 480 : 420 },
     content: `${top}${offers.map(offerHTML).join("")}${tail}`,
-    buttons: history ? [{ action: "save", label: "Save to journal", icon: "fa-solid fa-book", default: true }, { action: "discard", label: "Discard", icon: "fa-solid fa-trash" }] : [{ action: "end", label: "End encounter", icon: "fa-solid fa-flag-checkered", default: true }],
+    buttons: history ? [{ action: "save", label: "Save to journal", icon: "fa-solid fa-book", class: "bright", default: true }, { action: "discard", label: "Discard", icon: "fa-solid fa-trash" }] : [{ action: "end", label: "End encounter", icon: "fa-solid fa-flag-checkered", class: "bright", default: true }],
     render: (event, dialog) => { const root = dialog.element ?? event?.target?.element; if (!root) return;
       root.querySelectorAll("[data-eo]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); const box = b.closest("[data-offer]"), i = +box.dataset.offer, a = b.dataset.eo;
         if (a.endsWith("all")) { offers[i].lines.forEach((_, j) => { if (!answers.has(`${i}.${j}`)) mark(root, i, j, a.startsWith("accept") ? "accept" : "keep"); }); b.closest(".leb-el")?.remove(); }
@@ -140,22 +146,22 @@ async function askOnEnd(combat, { history = true, offers = [] } = {}) {
 }
 
 /* ---------- the window ---------- */
-export class HistoryApp extends Held(foundry.applications.api.ApplicationV2) {
-  static DEFAULT_OPTIONS = { id: "leb-history", classes: ["leb-history"], window: { title: "Monster Turns history", resizable: true }, position: { width: 480, height: 600, left: 520, top: 60 } };
+export class HistoryApp extends Placed(Held(foundry.applications.api.ApplicationV2)) {
+  static DEFAULT_OPTIONS = { id: "leb-history", classes: ["leb-ui", "leb-history"], window: { title: "Monster Turns history", icon: "fa-solid fa-clock-rotate-left", resizable: true }, position: { width: 480, height: 600, left: 520, top: 60 } };
   folds = new Map();   /* turn key → open or not, as the GM left it; untouched turns follow the default (the current round open) */
   get combat() { return sceneOf(game.combat)?.id === canvas.scene?.id ? game.combat : game.combats.find(c => sceneOf(c)?.id === canvas.scene?.id) ?? null; }
   async _renderHTML() {
-    if (!document.getElementById("leb-history-style")) { const s = document.createElement("style"); s.id = "leb-history-style"; s.textContent = STYLE; document.head.append(s); }
-    const c = this.combat; if (!c) return "<p>No fight on this scene.</p>";
+    addStyle("leb-history-style", STYLE);
+    const c = this.combat; if (!c) return `<div class="leb-scroll"><p>No fight on this scene.</p></div>`;
     if (this._foldFight !== c.id) { this._foldFight = c.id; this.folds = new Map(); }   /* 0.57.0 (EB-53): folds belong to one fight */
     const rds = rounds(c), last = rds.at(-1)?.round;
     const open = (key, t) => this.folds.has(key) ? this.folds.get(key) : t.current || rds.find(r => r.turns.includes(t))?.round === last;
     const saved = c.getFlag(ID, "turns")?.historySaved;
-    return `<div class="leb-h-top"><span>${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>${(() => { const w = apiUseWords(c.getFlag(ID, "turns") ?? {}); return w ? `<p class="leb-h-api">${esc(w)}</p>` : ""; })()}${historyHTML(rds, esc, { open })}${notebooksHTML(notebooks(c), esc, { open: key => !!this.folds.get(key) })}`;
+    return `<div class="leb-scroll">${(() => { const w = apiUseWords(c.getFlag(ID, "turns") ?? {}); return w ? `<p class="leb-h-api">${esc(w)}</p>` : ""; })()}${historyHTML(rds, esc, { open })}${notebooksHTML(notebooks(c), esc, { open: key => !!this.folds.get(key) })}</div><div class="leb-foot"><span class="leb-dim leb-gap">${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>`;
   }
   _replaceHTML(html, content) {
-    const atEnd = content.scrollHeight - content.scrollTop - content.clientHeight < 40, top = content.scrollTop;
-    content.innerHTML = pro(html); content.scrollTop = atEnd ? content.scrollHeight : top;   /* newest at the bottom: follow it while the GM is there */
+    const was = content.querySelector(".leb-scroll"), atEnd = !was || was.scrollHeight - was.scrollTop - was.clientHeight < 40, top = was?.scrollTop ?? 0;
+    content.innerHTML = pro(html); const box = content.querySelector(".leb-scroll"); if (box) box.scrollTop = atEnd ? box.scrollHeight : top;   /* newest at the bottom: follow it while the GM is there */
   }
   _onRender() {
     const root = this.element, c = this.combat;

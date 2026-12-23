@@ -5,6 +5,7 @@ import { TurnsApp } from "./ui/turns.mjs";
 import { HistoryApp, onPreDeleteCombat, saveHistory } from "./ui/history.mjs";
 import { onReactionPrompt, reopenAsks } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
+import { addStyle, registerPlaces } from "./ui/frame.mjs";
 import { onTurnDing, registerDing } from "./ui/ding.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
@@ -38,7 +39,7 @@ Hooks.once("init", () => {
   game.settings.register(ID, "wakeNoiseDC", { name: "Noise DC to wake a sleeping monster", hint: "A monster that starts Asleep rolls Perception at the start of each of its turns against this DC once the fight has made noise (an attack, damage or a spell); before that, against the lowest Stealth DC of its foes. Damage, healing or an ally's Interact also wake it.", scope: "world", config: true, type: Number, range: { min: 5, max: 40, step: 1 }, default: 10 });
   game.settings.register(ID, "roomByAngel", { name: "Angel picks the room at Preview", hint: "On a map with several rooms (spaces bounded by walls and doors), Preview starts in the builder's own pick and asks Angel, through the bridge's API worker, which room the creatures would really be in; Angel's pick replaces it unless you have clicked a room yourself. A cent or two a build on the API. Off: the builder's pick, which you can still change.", scope: "world", config: true, type: Boolean, default: true });
   game.settings.register(ID, "askModel", { name: "Ask Angel's model", hint: "Which model answers the Build window's Ask Angel box through the bridge's API worker: Sonnet (a few cents an ask), Opus (about twice that) or Fable (about four times). Each answer shows what it cost.", scope: "world", config: true, type: String, choices: { sonnet: "Sonnet", opus: "Opus", fable: "Fable" }, default: "sonnet" });
-  game.settings.register(ID, "autoPause", { name: "Pause between a monster's actions (seconds)", hint: "With a monster's Auto ticked, how long to wait after each action before the next, so each roll can be followed. Without Auto, Do it does one action and then shows Next step.", scope: "world", config: true, type: Number, range: { min: 0, max: 15, step: 0.5 }, default: 3 });
+  game.settings.register(ID, "autoPause", { name: "Pause between a monster's actions (seconds)", hint: "With a monster's Auto ticked, how long to wait after each action before the next, so each roll can be followed. Without Auto, each press of the main button does one action.", scope: "world", config: true, type: Number, range: { min: 0, max: 15, step: 0.5 }, default: 3 });
   game.settings.register(ID, "reactionTimer", { name: "Time to answer a reaction (seconds)", hint: "When a monster's action lets a player react (Reactive Strike and the like), how long their React / Pass window waits before the reaction passes. 0: no countdown; the turn waits for them or your Continue. Reactions you answer on your own card have no countdown.", scope: "world", config: true, type: Number, range: { min: 0, max: 60, step: 5 }, default: 20 });
   /* 0.51.0 (Rhea, 2026-12-04, 11:09 PM Eastern: "Yes, on by default"): stale hiding cleared for everyone at each turn change, with Visioner's
      automatic visibility on */
@@ -61,6 +62,9 @@ Hooks.once("init", () => {
   game.settings.register(ID, "apiNote", { scope: "world", config: false, type: Object, default: {}, onChange: () => { redrawTurns(); } });
   game.settings.register(ID, "apiWake", { scope: "world", config: false, type: Object, default: {}, onChange: () => { redrawTurns(); } });
   registerChip();   /* where each player put their reaction chip, per browser (0.27.0) */
+  registerPlaces();   /* where each window was last, per browser (0.68.0) */
+  /* the main button of Monster Turns from the keyboard (0.68.0): N for next, changed in Configure Controls; the button shows the key it has */
+  game.keybindings.register(ID, "mainStep", { name: "Monster Turns: do the next step", hint: "Presses the main button of the Monster Turns window while it is open and the button is lit.", editable: [{ key: "KeyN" }], restricted: true, onDown: () => turnsApp?.pressMain() ?? false });
   registerDing();   /* the turn sound, on or off per browser (0.52.0) */
   game.settings.register(ID, "treasure", { scope: "world", config: false, type: Object, default: { manual: {}, builds: {} } });
 });
@@ -73,16 +77,20 @@ function openBuild() { const scene = canvas.scene; if (!scene) return; const old
 const guard = fn => () => { const s = canvas.scene; if (!s) return; fn(s).catch(e => { ui.notifications.error(e.message); console.error(e); }); };
 Hooks.on("getSceneControlButtons", controls => {
   if (!game.user.isGM) return;
-  controls[CONTROL] = { name: CONTROL, title: "Encounters", icon: "fa-solid fa-dragon", layer: "tokens", order: (controls.notes?.order ?? 10) + .6, activeTool: "select",
+  addStyle("leb-tools", `#scene-controls-tools button[data-tool="clearBuild"]{margin-top:1rem}`);   /* the one tool that takes things away sits apart */
+  /* "Fights" (0.68.0; Rhea's pick of 2026-12-22): our fight tools of every mod in one list, by how often they are pressed. Conditions Manager puts its
+     Timers at 3 and Recall Knowledge its card at 4. The select tool needs `interaction` and `control`, as Foundry's own has: without them no token can
+     be clicked or selected while this group is open. */
+  controls[CONTROL] = { name: CONTROL, title: "Fights", icon: "fa-solid fa-dragon", layer: "tokens", order: (controls.notes?.order ?? 10) + .6, activeTool: "select",
     tools: {
-      select: { name: "select", title: "Select tokens", icon: "fa-solid fa-expand", order: 1 },
-      build: { name: "build", title: "Build Encounter on this map", icon: "fa-solid fa-dragon", button: true, order: 2, onChange: () => openBuild() },
-      replace: { name: "replace", title: "Re-place the build around the party", icon: "fa-solid fa-people-arrows", button: true, order: 3, onChange: guard(askReplace) },
-      turns: { name: "turns", title: "Monster Turns", icon: "fa-solid fa-list-check", button: true, order: 3.5, onChange: () => { turnsApp ??= new TurnsApp(); turnsApp.render(true); } },
-      minds: { name: "minds", title: "Monster Minds", icon: "fa-solid fa-brain", button: true, order: 3.7, onChange: () => { openMinds(); } },
-      library: { name: "library", title: "Minds Library", icon: "fa-solid fa-book", button: true, order: 3.8, onChange: () => { openLibrary(); } },
-      journal: { name: "journal", title: "Open this build's journal", icon: "fa-solid fa-book-open", button: true, order: 4, onChange: () => { const id = canvas.scene?.getFlag(ID, "build")?.entry; const e = id && game.journal.get(id); if (e) e.sheet.render(true); else ui.notifications.info(canvas.scene?.getFlag(ID, "build") ? "This build's journal has been deleted." : "This map has no build."); } },
-      clear: { name: "clear", title: "Clear this build", icon: "fa-solid fa-trash", button: true, order: 5, onChange: guard(askClear) }
+      select: { name: "select", title: "Select tokens", icon: "fa-solid fa-expand", order: 1, interaction: true, control: true },
+      turns: { name: "turns", title: "Monster Turns", icon: "fa-solid fa-list-check", button: true, order: 2, onChange: () => { turnsApp ??= new TurnsApp(); turnsApp.render(true); } },
+      build: { name: "build", title: "Build an encounter", icon: "fa-solid fa-dragon", button: true, order: 5, onChange: () => openBuild() },
+      replace: { name: "replace", title: "Re-place the build", icon: "fa-solid fa-people-arrows", button: true, order: 6, onChange: guard(askReplace) },
+      journal: { name: "journal", title: "This build's journal", icon: "fa-solid fa-book-open", button: true, order: 7, onChange: () => { const id = canvas.scene?.getFlag(ID, "build")?.entry; const e = id && game.journal.get(id); if (e) e.sheet.render(true); else ui.notifications.info(canvas.scene?.getFlag(ID, "build") ? "This build's journal has been deleted." : "This map has no build."); } },
+      minds: { name: "minds", title: "Monster Minds", icon: "fa-solid fa-chess-knight", button: true, order: 8, onChange: () => { openMinds(); } },
+      library: { name: "library", title: "Minds Library", icon: "fa-solid fa-book", button: true, order: 9, onChange: () => { openLibrary(); } },
+      clearBuild: { name: "clearBuild", title: "Clear this build", icon: "fa-solid fa-trash", button: true, order: 20, onChange: guard(askClear) }
     } };
 });
 /* a redraw makes any earlier read stale */
