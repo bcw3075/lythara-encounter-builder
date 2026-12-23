@@ -8,6 +8,7 @@ since: 0.41.0
 How a monster starts a fight (F-3): Alert, Hidden, Unaware or Asleep; what it holds at the start; the line its mind carries all fight; a sleeper waking by the rules.
 
 ## Decisions
+- **The four Starts words name no "it" (0.68.1).** "Awake and ready for trouble, main weapon in hand": the line stands beside a monster of any pronoun (`pronouns.md`).
 - **Weapons out at the start are set by the start (F-3, Rhea 2026-11-24, 12:50 AM, "A for sure"; Angel's recommendation, chosen over "always drawn" and "Angel decides at the look"):** Alert or Hidden hold their main weapon (a ranged row its ranged weapon, as since 0.33.2); Asleep holds nothing, so it must Draw. Monsters placed by hand get the same rule at the fight's start.
 - **Unaware, a fourth start (Rhea, 12:51 AM: "There deffently needs to be another option in there for them being awake but nor expecting trouble"):** awake, placed out of the party's first view like Asleep, weapons put away (it must Draw), not Unconscious, initiative on Perception as usual.
 - **Fully part of its mind (Rhea, 12:53 AM: "make sure it's fully intergrated in with the monster minds"):** its packet says how it started (the `started` line of `mind`), Monster Minds shows and sets it on the monster's page (the Starts row), and the fight-start look weighs it.

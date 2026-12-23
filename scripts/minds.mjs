@@ -38,10 +38,10 @@ const modern = lines => lines && typeof lines === "object" && "worksWith" in lin
 export const PICKS = { pronoun: PRONOUNS, mind: MINDS, discipline: DISCIPLINES };
 /** Suggestions only (Rhea: "I hope those were just examples"): every free line takes her own words. */
 export const SUGGEST = {
-  goesFor: ["the nearest", "the wounded", "whoever hurt it last", "casters and healers", "the biggest threat", "its goal"],
-  fightsBy: ["charging straight in", "swarming one target", "hit and run", "keeping its distance", "ambush from hiding", "holding a spot"],
-  givesUp: ["never", "when badly hurt", "when half its side is down", "when its leader falls", "when the prize is lost"],
-  knows: ["nothing about them", "the basics: armour means tough, robes mean spells", "it has watched them fight before"],
+  goesFor: ["the nearest", "the wounded", "whoever hurt this one last", "casters and healers", "the biggest threat", "the goal of the fight"],
+  fightsBy: ["charging straight in", "swarming one target", "hit and run", "staying at range", "ambush from hiding", "holding a spot"],
+  givesUp: ["never", "when badly hurt", "when half the side is down", "when the leader falls", "when the prize is lost"],
+  knows: ["nothing about them", "the basics: armour means tough, robes mean spells", "has watched them fight before"],
   notes: []
 };
 /** Hard caps (design review 13). What a layer stores is what a packet carries, so nothing is cut behind the GM's back (0.24.0 review 8): 240

@@ -6,10 +6,10 @@ import { pro } from "./pronoun.mjs";
 export const STARTS = ["alert", "hidden", "unaware", "asleep"];
 export const START_LABEL = { alert: "Alert", hidden: "Hidden", unaware: "Unaware", asleep: "Asleep" };
 export const START_HINT = {
-  alert: "Awake and ready for trouble: its main weapon in hand.",
-  hidden: "Lying in wait out of sight: its main weapon in hand, initiative on Stealth, hidden by that roll when the fight starts.",
-  unaware: "Awake but not expecting a fight: out of the party's first view, weapons put away (it must Draw), initiative on Perception.",
-  asleep: "Asleep: out of the party's first view, nothing in hand, Unconscious until something wakes it.",
+  alert: "Awake and ready for trouble, main weapon in hand.",
+  hidden: "Lying in wait out of sight: main weapon in hand, initiative on Stealth, hidden by that roll when the fight starts.",
+  unaware: "Awake but not expecting a fight: out of the party's first view, weapons put away (a Draw comes first), initiative on Perception.",
+  asleep: "Asleep: out of the party's first view, nothing in hand, Unconscious until woken.",
 };
 /** Weapons in hand at the start: Alert and Hidden hold their main one; Unaware and Asleep hold nothing (Rhea, F-3). */
 export const armedAt = state => state === "alert" || state === "hidden";
