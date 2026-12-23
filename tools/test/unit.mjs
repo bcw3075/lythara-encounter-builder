@@ -1530,8 +1530,10 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
     check("mrx: the parts of one walk are read as the whole walk, and forgotten at its end", first && again === false && b === a && c === a && c.full.length === 5 && walks.size === 0);
     const lone = wholeWalk(walks, part("d", [], false), 2000);
     check("mrx: a walk in one part is its own, and a part whose start wasn't seen counts as one", lone.first && walks.size === 0 && wholeWalk(walks, part("f", ["e"], false), 2000).first);
-    wholeWalk(walks, part("g", [], true), 1000); wholeWalk(walks, part("h", [], false), 200000);
-    check("mrx: a walk that never went on is forgotten after two minutes", walks.size === 0);
+    wholeWalk(walks, part("g", [], true), 1000); wholeWalk(walks, part("h", [], false), 2000000);
+    check("mrx: a walk that never went on is forgotten after half an hour", walks.size === 0);
+    const slow = wholeWalk(walks, part("i", [], true), 1000); wholeWalk(walks, part("j", ["i"], false), 3000000);
+    check("mrx: a player who sits on the stairs question for long still ends the same walk", slow.at === 3000000 && slow.first === false);
     const q = regionAskFor("dialog-Scene.Dv1.Region.g2e.RegionBehavior.gMr-8TX");
     check("mrx: a region's question names its scene and token; another window is none", q?.scene === "Dv1" && q.token === "8TX" && regionAskFor("dialog-12") === null && regionAskFor(undefined) === null);
   }

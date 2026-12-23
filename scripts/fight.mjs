@@ -2236,7 +2236,7 @@ export const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /
    teleporter asks the same way), and the move waits for the answer. The plan is for this floor, so a move this module made is answered "Don't move" at
    once and walks on. Anybody else's move keeps its question, and no question of this kind stops a step. */
 const ownMoves = new Set();
-export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && game.scenes.get(id.scene)?.tokens.get(id.token); if (tok && ownMoves.has(tok.movement?.id)) app.close(); }
+export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && game.scenes.get(id.scene)?.tokens.get(id.token); if (tok && [tok.movement?.id, ...(tok.movement?.chain ?? [])].some(m => ownMoves.has(m))) app.close(); }
 async function watched(work, ms = STEP_MS) {
   const before = new Set(openWindows()), fresh = () => openWindows().filter(a => !before.has(a));
   const stops = a => isPrompt(a) && !regionAskFor(a.id);
@@ -2439,7 +2439,7 @@ async function runStride(combat, id, i, step, tok) {
   const go = wps => (async () => { try { return await watched(async ({ over }) => {
     /* a move over the edge of a region can come in parts (stairs do that), and each part is priced as a move of its own, rounded up: a step walked in
        parts to where it was going costs what the plan said, and one that ended elsewhere the sum (0.68.2) */
-    let got = null, parts = 0; const hook = Hooks.on("moveToken", (doc, mv) => { if (doc.id !== tok.id) return; parts++; ownMoves.add(mv.id);
+    let got = null, parts = 0; const hook = Hooks.on("moveToken", (doc, mv) => { if (doc.id !== tok.id) return; parts++; if (mv.method === "api") ownMoves.add(mv.id);
       got = { cost: mv.passed?.cost == null ? got?.cost ?? null : (got?.cost ?? 0) + mv.passed.cost, x: mv.destination?.x, y: mv.destination?.y, elevation: mv.destination?.elevation }; });
     try {
       /* a glider passes through earthen walls, which Foundry would stop it at: its route already keeps to what it may cross (0.17.0) */
@@ -2540,7 +2540,8 @@ async function runClimb(combat, id, i, step, tok) {
     await record({ started: true });
     await watched(async ({ over }) => {
       const top = baseOf(tok) + step.height;
-      await tok.move([{ x: tok.x, y: tok.y, elevation: top, action: "climb" }]);
+      const move = foundry.utils.randomID(); ownMoves.add(move);
+      await tok.move([{ x: tok.x, y: tok.y, elevation: top, action: "climb" }], { id: move });
       for (let t = 0; t < STEP_MS && !over() && tok.elevation !== top; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
     }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
@@ -6179,7 +6180,7 @@ function autoReaction(combat, id, by) {
 }
 /** Offer every monster that the trigger reaches. route: the squares of a move (reach is tested for each square left), or null. Returns the
     ids of the offers made. */
-async function offerAll(combat, by, trig, route = null, elev = null, elevs = null) {   /* elevs: the height at each square of route (0.61.0, EB-47) */
+async function offerAll(combat, by, trig, route = null, elev = null, elevs = null, asked = null) {   /* elevs: the height at each square of route (0.61.0, EB-47) */
   const made = [];
   if (!trig?.gate || !isRunner() || !combat?.started || !by?.actor || isDown(by.actor) || (by.hidden && !by.actor.hasPlayerOwner)) return made;   /* a body dragged past a monster triggers nothing */
   const scene = sceneOf(combat), here = placeOf(by, scene);
@@ -6189,6 +6190,7 @@ async function offerAll(combat, by, trig, route = null, elev = null, elevs = nul
     if (route) { const g = routeGates(route, { size: sizeOf(by), elev: elev ?? elevUp(by), elevs }, spots.map(p => ({ id: m.t.id, pos: p.pos, span: p.span, elev: elevUp(m.t), reach: m.melee.reach })))[0]; if (!g) continue; from = { at: route[g.k], elev: elevs?.[g.k] ?? elev ?? elevUp(by) }; }
     else if (spots.every(p => distanceBetween({ x: here.pos[0], y: here.pos[1], size: here.span, elev: elevUp(by) }, { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(m.t) }, { reach: m.melee.reach }) > m.melee.reach)) continue;
     if (offering.has(m.t.id) || openReactions(combat).some(r => r.tokenId === m.t.id)) continue;   /* asked meanwhile by a second hook for the same action (an Interact card and its item update) while this loop awaited an earlier monster (0.39.10) */
+    if (asked) { if (asked.has(m.t.id)) continue; asked.add(m.t.id); }   /* once a walk, though it comes in parts and the first offer was skipped or answered (0.68.2) */
     offering.add(m.t.id);
     try { const id = await offerReaction(combat, m, by, trig, from); if (id) made.push(id); } catch (e) { console.error(`${ID} | reaction offer`, e); } finally { offering.delete(m.t.id); }
   }
@@ -6318,7 +6320,7 @@ const changedFloor = (doc, movement) => { const now = levelOf(doc)?.id, from = m
 export function onTokenMoved(doc, movement) {
   if (!isRunner() || !movement || ["undo", "config", "paste"].includes(movement.method)) return;
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
-  if (changedFloor(doc, movement)) { stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
+  if (changedFloor(doc, movement)) { walks.delete(movement.chain?.[0]); stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]);
   /* 0.68.2: a walk over the edge of stairs comes in parts, each a move of its own. It is judged as the whole walk it is part of (a 25 ft Stride whose
@@ -6335,7 +6337,7 @@ export function onTokenMoved(doc, movement) {
   const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, full, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
   let trig = moveTrigger({ action, squares: full.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
   if (trig?.sure && movement.method === "api") trig = { ...trig, sure: false, why: "It was moved by a script or another module, which may not be its own move action." };
-  if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(e => console.error(`${ID} | reactions`, e));
+  if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null, walk.asked ??= new Set()).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(e => console.error(`${ID} | reactions`, e));
 }
 /** Whether a move entered difficult terrain: any square its footprint enters (not the one it started on) lies in a region that makes walking cost
     more (PF2e's and Survey Sheet's `modifyMovementCost`), at the height it moved at. */

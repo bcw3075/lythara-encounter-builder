@@ -473,10 +473,11 @@ export const MONSTER_REACTIONS = ["reactive-strike", "attack-of-opportunity"];
    (blink, displace) aren't move actions that leave squares. There is no "step": a one-square walk can be a Step, which triggers nothing. */
 const MOVE_ACTIONS = ["walk", "crawl", "climb", "swim", "fly", "burrow", "jump"], TELEPORTS = ["blink", "displace"];
 /** Which walk a movement belongs to (0.68.2). Foundry breaks a move that crosses the edge of stairs into several, each naming the ones before it in
-    `chain`. walks: first movement's id → what was read of the whole walk; kept until its last part (or two minutes, for one that never went on). */
+    `chain`. walks: first movement's id → what was read of the whole walk; kept until its last part (or half an hour, for one that never went on). */
 export function wholeWalk(walks, movement, now = 0) {
-  for (const [k, w] of walks) if (now - w.at > 120000) walks.delete(k);
-  const id = movement.chain?.[0] ?? movement.id, had = movement.chain?.length ? walks.get(id) : null, walk = had ?? { at: now };
+  const id = movement.chain?.[0] ?? movement.id, had = movement.chain?.length ? walks.get(id) : null, walk = had ?? {};
+  walk.at = now;
+  for (const [k, w] of walks) if (now - w.at > 1800000) walks.delete(k);   /* the player may sit on the question for a while */
   walk.first = !had;
   if (movement.pending?.waypoints?.length) walks.set(id, walk); else walks.delete(id);
   return walk;
