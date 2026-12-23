@@ -45,15 +45,15 @@ export function changedPlace(was = {}, at = {}) {
 }
 /** Every other open window's corner. */
 const corners = app => [...foundry.applications.instances.values()].filter(a => a !== app && a.rendered && a.hasFrame && !a.minimized && a.element?.classList.contains("application")).map(a => ({ left: a.position.left, top: a.position.top }));
-/** The second click of a double-click counts only where the first one was (0.68.1): a list redrawn in between has another row's button, or a cell that opens
-    on a click, under the mouse, so a double-click on one row's cross took out the next row too. Only a click that follows a counted one at once is
-    dropped, so quick presses go on working; boxes she types in or ticks are left alone. last: the last click that counted, on the whole page. */
+/** A double-click in our windows is one press (0.68.1). Its second click could land where the list redrawn in between has another row's button, or a cell
+    that opens on a click; and before the redraw it pressed the same row's cross again, which took out the next row (seen live 2026-12-23). Only a click
+    within 350 ms of one that counted is dropped, so quick presses go on working; boxes she types in or ticks are left alone. One for the whole page. */
 export const DOUBLE_MS = 350;
 export function oneButton(root) {
-  let last = null; const at = ev => ev.target.closest?.("button,a") ?? null;
-  root.addEventListener("click", ev => { const on = at(ev), t = ev.target;
-    if (ev.detail > 1 && last && ev.timeStamp - last.time < DOUBLE_MS && (!last.t.isConnected || on !== last.on) && t.closest?.(".leb-ui") && !t.closest("input,textarea,select,summary,label")) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
-    last = { t, on, time: ev.timeStamp }; }, true);
+  let last = -Infinity;
+  root.addEventListener("click", ev => { const t = ev.target;
+    if (ev.detail > 1 && ev.timeStamp - last < DOUBLE_MS && t.closest?.(".leb-ui") && !t.closest("input,textarea,select,summary,label")) { ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+    last = ev.timeStamp; }, true);
 }
 let listening = false;
 /** A first place for a question window (a DialogV2's `position`), stepped aside like the windows'. about: how tall it will be, roughly; it fits its words. */
