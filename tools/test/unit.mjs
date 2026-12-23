@@ -3455,4 +3455,15 @@ await group("0.61.0", async () => {
   const src = f => fs.readFileSync(path.resolve(HERE, `../../scripts/${f}`), "utf8").replace(/\/\*[\s\S]*?\*\//g, ""), fsrc = src("fight.mjs"), all = fsrc + src("builder.mjs");
   check("0.68.2: the turn reads no wall, region or wall test without a floor", (all.match(/testCollision\(/g) ?? []).length === 1 && !/(?:of|\.\.\.)\s*\(?scene\.(?:walls|regions)\b/.test(all) && ![...fsrc.matchAll(/scene\.walls\.(\w+)\(([^;]{0,60})/g)].some(m => !/barrier|stale/.test(m[2])));
   check("0.68.2: no height above the ground is read as a bare elevation over 0", !/elevation\)?\s*(?:\|\|\s*0\)?)?\s*(?:>|<|<=|===|!==)\s*0\b/.test(fsrc), (fsrc.match(/.{60}elevation\)?\s*(?:\|\|\s*0\)?)?\s*(?:>|<|<=|===|!==)\s*0\b/g) ?? []).join(" ## ")); }
+/* 0.68.2: the floor in view is held for whoever is at work on it (floors.md, flo-1) */
+{ const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"), a = f.indexOf("async function ensureScene("), b = f.indexOf("const within = "), Lv = await import("../../scripts/level.mjs");
+  const lv = id => ({ id, elevation: { bottom: 0 } }), levels = new Map([["g", lv("g")], ["u", lv("u")]]), toks = new Map(), scene = { levels, initialLevel: levels.get("g"), tokens: toks }, canvas = { level: levels.get("g") }, seen = [];
+  scene.view = async ({ level }) => { canvas.level = levels.get(level); seen.push(level); }; for (const [id, l] of [["A", "g"], ["B", "u"], ["C", "u"]]) toks.set(id, { id, parent: scene, _source: { level: l } });
+  const judging = new Set(), running = new Set(), reqs = { ra: { tokenId: "A" }, rb: { tokenId: "B" } };
+  const { ensureScene, holdFloor } = new Function("levelOf", "canvas", "sceneOf", "turns", "judging", "running", "onFightScene", "within", "SCENE_MS", "ID", "sleep", "setTimeout", `${f.slice(a, b)}; return { ensureScene, holdFloor };`)(Lv.levelOf, canvas, () => scene, () => ({ requests: reqs }), judging, running, () => true, x => x, 1, "x", () => new Promise(r => setImmediate(r)), fn => setImmediate(fn));
+  running.add("ra"); await ensureScene({}, toks.get("A")); const refused = await ensureScene({}, toks.get("B"), { wait: 0 });
+  let done = false; const later = holdFloor(toks.get("B"), async () => { await ensureScene({}, toks.get("B")); done = true; }); for (let n = 0; n < 5; n++) await new Promise(r => setImmediate(r)); const kept = !done && canvas.level.id === "g";
+  running.delete("ra"); await later; const moved = done && canvas.level.id === "u", free = await ensureScene({}, toks.get("A"), { wait: 0 });
+  let inside = null; await holdFloor(toks.get("B"), async () => { await ensureScene({}, toks.get("B")); inside = [await ensureScene({}, toks.get("A"), { wait: 0 }), await ensureScene({}, toks.get("C"), { wait: 0 })]; });
+  check("0.68.2: a step at work keeps its floor in view; another floor waits for it, a read is refused, the same floor never waits", refused === false && kept && moved && free && inside[0] === false && inside[1] === true, JSON.stringify({ refused, kept, moved, free, inside, seen })); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

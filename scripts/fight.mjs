@@ -13,7 +13,7 @@ import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBan
 import { natureOf } from "./bands.mjs";
 import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOutcome, dropperOf, holdWords, fromPending, hearing, labelsIn, logWords, orderLanguage, orderWords, ordersForPacket, roundLine, shiftHeard, toPending } from "./orders.mjs";
 import { namer } from "./history.mjs";
-import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, wallsBetween, wallsOn } from "./level.mjs";
+import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
@@ -93,14 +93,31 @@ function stepGate(stage, id) { return Hooks.call(`${ID}.step`, stage, id) !== fa
 /* ---------- the fight's scene ---------- */
 /** The runner needs the fight on its canvas: reach, distance and targets all use it, and Visioner answers "observed" for tokens it can't find. Anyone
     activating another scene pulls this page along, so it's checked before everything that uses the canvas. */
-async function ensureScene(combat, tok = null) {   /* tok: the one acting, whose own floor has to be the one in view (0.68.2) */
+async function ensureScene(combat, tok = null, { wait = FLOOR_MS } = {}) {   /* tok: the one acting, whose own floor has to be the one in view (0.68.2) */
+  if (levelOf(tok)) { const t0 = Date.now(); while (floorHeld(combat, tok)) { if (Date.now() - t0 >= wait) { if (!wait) return false; console.warn(`${ID} | the floor in view was held for too long`); break; } await sleep(200); } }
   for (let tries = 0; tries < 3; tries++) {   /* a view can lose to an activation already on its way, so look again */
-    if (onFightScene(combat) && inView(tok)) return true;
+    if (onFightScene(combat) && inView(tok)) { if (levelOf(tok)) floorClaims.add(tok.id); return true; }
     const lv = levelOf(tok);
     try { await within(lv ? sceneOf(combat).view({ level: lv.id }) : sceneOf(combat).view(), SCENE_MS, "Opening the fight map took too long."); } catch (e) { console.error(`${ID} | scene`, e); return false; }
     await new Promise(r => setTimeout(r, 500));
   }
   return onFightScene(combat) && inView(tok);
+}
+/* One floor in view at a time (0.68.2, review 1): whoever turned the page to its floor keeps it until its check, its run or its packet is done, so a fight
+   over two floors never has the view pulled away in the middle of a step. Only the one that has the view is ever waited for. */
+const FLOOR_MS = 120000, floorClaims = new Set(), floorJobs = new Map();
+function floorHeld(combat, tok) {
+  const mine = levelOf(tok), scene = sceneOf(combat), at = turns(combat).requests ?? {};
+  for (const id of [...floorClaims]) { const t = scene?.tokens.get(id);
+    if (!t || !(floorJobs.get(id) > 0 || [...judging, ...running].some(x => at[x]?.tokenId === id))) { floorClaims.delete(id); continue; }
+    if (id !== tok.id && levelOf(t)?.id !== mine.id) return true; }
+  return false;
+}
+/** Keeps a token's floor in view while `fn` runs (a packet, a check): `fn` turns to it with `ensureScene` first. */
+async function holdFloor(tok, fn) {
+  if (!levelOf(tok)) return fn();
+  floorJobs.set(tok.id, (floorJobs.get(tok.id) ?? 0) + 1);
+  try { return await fn(); } finally { const n = floorJobs.get(tok.id) - 1; if (n > 0) floorJobs.set(tok.id, n); else floorJobs.delete(tok.id); }
 }
 /** Is this token's own floor the one this page is looking at? Its light, its cover (Visioner's) and its creatures are drawn only then. */
 const inView = tok => { const lv = levelOf(tok); return !lv || canvas.level?.id === lv.id; };
@@ -131,7 +148,7 @@ const offGrid = (tok, scene) => { const { pos } = placeOf(tok, scene); return !N
 const sizeOf = tok => Math.max(1, Math.round(tok.width ?? 1));
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 function lightOn(point, scene) {   /* point: with its elevation, so a cellar the map darkens reads as dark and the room over it doesn't (0.68.2) */
-  const fx = canvas.effects, sources = [], dark = Number(fx.getDarknessLevel?.({ x: point.x, y: point.y, elevation: point.elevation ?? 0 }));
+  const fx = canvas.effects, sources = [], dark = !severalFloors(scene) ? NaN : Number(fx.getDarknessLevel?.({ x: point.x, y: point.y, elevation: point.elevation ?? 0 }));
   for (const s of fx.darknessSources ?? []) if (s.active && s.shape?.contains?.(point.x, point.y)) sources.push({ darkness: true });
   for (const s of fx.lightSources ?? []) { if (!s.active || s instanceof foundry.canvas.sources.GlobalLightSource || !s.shape?.contains?.(point.x, point.y)) continue; sources.push({ reach: Math.hypot(point.x - s.x, point.y - s.y) <= (s.data?.bright ?? 0) ? "bright" : "dim" }); }
   return lightAt({ sceneLevel: Number.isFinite(dark) ? 1 - dark : scene.lightLevel, sources });
@@ -153,7 +170,7 @@ function senser(combat, tok, memory = {}) {
     /* Point Out (0.30.0, design review 15): a creature an ally pointed out is hidden to it at the square it believes, only while its own senses
        give it no square; `raw` is what its own senses say, and a believed square can be wrong (`wrong`, never sent to a thinker) */
     const seen = withBelief(own, beliefs[t.id] ?? null);
-    if (seen.pointed) return { id: t.id, token: t, state: "hidden", by: "pointed", raw: own.state, pointed: true, wrong: seen.wrong, height: Number(beliefs[t.id].height) || 0, distance: seen.wrong ? squareFeet(squareOf(tok, scene), seen.square) : distance, square: seen.square };
+    if (seen.pointed) return { id: t.id, token: t, state: "hidden", by: "pointed", raw: own.state, pointed: true, wrong: seen.wrong, height: (Number(beliefs[t.id].height) || 0) - baseOf(tok), distance: seen.wrong ? squareFeet(squareOf(tok, scene), seen.square) : distance, square: seen.square };
     return { id: t.id, token: t, state: own.state, by: own.by, looks: !!own.looks, raw: own.state, distance, square: squareOf(t, scene) };
   };
 }
@@ -909,9 +926,10 @@ async function noteWhatTheySense(combat) {
 export async function perceived(tokenId, combat = game.combat) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   const tok = sceneOf(combat)?.tokens.get(tokenId); if (!tok) throw new Error("That token isn't in this fight's scene.");
-  if (isRunner()) await ensureScene(combat, tok);   /* its own floor in view (0.68.2) */
-  if (!onFightScene(combat) || !inView(tok) || !tok.object) throw new Error("This page doesn't have the fight's map open, so it can't tell.");
-  const p = await buildPacket(combat, tok, {}, { dry: true }); p.release(); return p.packet;   /* writes nothing: no hold, no picture (0.54.0, EB-8; 0.59.0, EB-49) */
+  return holdFloor(tok, async () => {
+  if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 0 });   /* its own floor in view, never taken from a turn at work (0.68.2) */
+  if (!onFightScene(combat) || !inView(tok) || !tok.object) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell.");
+  const p = await buildPacket(combat, tok, {}, { dry: true }); p.release(); return p.packet; });   /* writes nothing: no hold, no picture (0.54.0, EB-8; 0.59.0, EB-49) */
 }
 
 /* ---------- a turn starts ---------- */
@@ -944,7 +962,7 @@ async function onTurnChange(combat) {
   if (fightGone() || combat.combatant?.id !== combatant?.id) return;
   if (cmd && outcomeOf(cmd.degree) === "nothing") return cmd.own ? undefined : passTurn(combat, combatant, tok, "command");   /* taken with Play it myself: hers, and Angel isn't asked */
   if (cmd && outcomeOf(cmd.degree) === "gm" && !cmd.angel) return;
-  if (!tok?.getFlag(ID, "run") || !runnable(tok)) return;
+  if (!tok?.getFlag(ID, "run") || !runnable(tok)) { if (levelOf(tok)) await ensureScene(combat, tok, { wait: 0 }); return; }   /* the others on its floor go on noticing: the view follows whoever's turn it is (0.68.2, review 5) */
   if ((partyMember(tok.actor) || playerChar(tok.actor)) && isDown(tok.actor)) return;   /* dying or unconscious: its turn (the recovery check) is the GM's, and every plan would be refused (0.18.0 review) */
   /* 0.49.0 (cm-7): a monster that is down (dying, or knocked out at 0 HP: the Conditions Manager's dying rules and its recovery check) can't act:
      after its turn's start (the recovery check) the module passes the turn */
@@ -962,7 +980,7 @@ async function onTurnChange(combat) {
   if (mine.some(r => !r.delayed && !r.passed)) return;   /* a turn the module passed for a yield that has since ended (Fight on, a blow) is asked for after all */
   const afterDelay = mine.some(r => r.delayed);
   starting.add(key);   /* before the first await (0.39.10): a second call during the flag's round trip found no key and made a second request */
-  try {
+  try { await holdFloor(tok, async () => {
     if (afterDelay && combatant.flags?.[HUD]?.delayed && game.modules.get(HUD)?.active) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
@@ -984,7 +1002,7 @@ async function onTurnChange(combat) {
       return false; });
     if (failed) return;
     if (!fightGone() && !tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
-  } finally { starting.delete(key); }
+  }); } finally { starting.delete(key); }
 }
 const cantOpen = () => `${game.user.name} couldn't open the fight map. Play this turn yourself.`;
 const TOKEN_GONE = "{Their} token is gone from the map, so the turn stopped. Play the rest yourself if {they} should still act.";
@@ -2083,11 +2101,13 @@ export async function checkOnly(combat, requestId, plan) {
   if (requestId === LOOK_ID) { const c = cleanLook(plan, Object.keys(lookOf(combat)?.monsters ?? {}), lookKinds(lookOf(combat))); return c.ok ? { ok: true, suggestions: c.items.length } : c; }
   const r = request(combat, requestId); if (!r) throw new Error("No such request.");
   if (isChoice(plan)) { const c = cleanChoice(plan); return c.ok ? { ok: true, choice: c.choice } : c; }
-  { const tok = sceneOf(combat)?.tokens.get(r.tokenId) ?? null; if (isRunner()) await ensureScene(combat, tok);
+  const tok = sceneOf(combat)?.tokens.get(r.tokenId) ?? null;
+  return holdFloor(tok, async () => {
+  { if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 0 });
     if (!onFightScene(combat) || !inView(tok)) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell."); }
   const clean = cleanPlan(plan); if (!clean.ok) return { ok: false, reason: clean.reason };
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps) }));
-  return c.ok ? { ...c, steps: forThinker(c.steps) } : c;
+  return c.ok ? { ...c, steps: forThinker(c.steps) } : c; });
 }
 /** The thinker can't make a plan: the card says so and the GM plays. */
 export async function reportFailure(combat, requestId, reason, meta = {}) {
@@ -3137,7 +3157,7 @@ async function runStealth(combat, id, i, step, tok) {
 /** How many of its living foes (not hidden by the GM) perceive it in Visioner now, observed or concealed. */
 function seenByFoes(tok) {
   const vis = visionerApi(); if (!vis) return 0;
-  return tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor))
+  return tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor) && seesFloor(t, tok))   /* Visioner says "observed" of a pair it never looked at: someone on another floor doesn't see it (0.68.2) */
     .filter(t => { try { return !HIDDEN.includes(vis.getVisibility(t.id, tok.id)); } catch { return false; } }).length;
 }
 /** What the table sees of a monster's Hide or Sneak (0.50.0; Rhea, 2026-12-04, her sample): the GMs get one plain line on the card, who it is now
@@ -3145,7 +3165,7 @@ function seenByFoes(tok) {
     the roll or whom it worked on, and none for a creature the GM keeps hidden. */
 async function tellStealth(combat, id, tok, kind, rec = {}) {
   const vis = visionerApi(); if (!vis) return;
-  const foes = tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor));
+  const foes = tok.parent.tokens.contents.filter(t => t.id !== tok.id && !t.hidden && isLead(t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor) && seesFloor(t, tok));
   const state = t => { try { return vis.getVisibility(t.id, tok.id); } catch { return null; } };
   const hid = foes.filter(t => HIDDEN.includes(state(t))).map(t => t.name), seen = foes.filter(t => !HIDDEN.includes(state(t))).map(t => t.name);
   if (foes.length) await addNote(combat, id, `${STEALTH_WORD[kind]}: ${hid.length ? `now hidden from ${listWords(hid)}` : "hidden from none of {their} foes"}${seen.length ? `; still seen by ${listWords(seen)}` : ""}.`);
@@ -3318,7 +3338,7 @@ async function hiddenAtStart(combat) {
   try {
     const said = [];
     for (const { c, t } of toks) {
-      if (!await ensureScene(combat, t)) return;
+      if (!await ensureScene(combat, t)) { said.push(`${t.name}: the fight map couldn't be opened on its floor, so it is still hidden by you`); continue; }
       const init = Number.isFinite(c.initiative) ? c.initiative : null, from = [];
       /* the d20 of its initiative roll, for the natural 20 and 1 (a degree up or down, as for any check) */
       const die = game.messages.contents.findLast(m => m.flags?.core?.initiativeRoll && m.speaker?.token === t.id)?.rolls?.[0]?.dice?.[0]?.total ?? null;
@@ -3524,9 +3544,9 @@ const PART_WAIT = 400;   /* the others of one removal are gone by then */
 async function giveUpPart(tok) {
   const scene = tok.parent, now = scene.tokens.get(tok.id), other = partsOf(now)[0]; if (!now) return;
   if (!other) { await now.delete({ [ID]: { troopDone: true } }); return; }
-  const { x, y, elevation } = other;
+  const { x, y, elevation } = other, level = levelOf(other) ? { level: levelOf(other).id } : {};
   await other.delete({ [ID]: { troopDone: true } });
-  await scene.updateEmbeddedDocuments("Token", [{ _id: now.id, x, y, elevation }], { teleport: true });
+  await scene.updateEmbeddedDocuments("Token", [{ _id: now.id, x, y, elevation, ...level }], { teleport: true });
 }
 export function onTokenGone(tok) {
   if (!isRunner() || !tok?.id) return;
@@ -4111,16 +4131,16 @@ async function runTurn(combat, requestId) {
     if ((i > (r.pos ?? 0) || (!r.go && r.state === "ready")) && turnMovedOn(combat, now)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, i === 0 ? "The turn moved on before the plan's first step, so none of it was done." : `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
     /* look again before an action that hasn't begun. One begun before a reload carries on, never re-planned halfway. */
     if (!Object.keys(now.log?.[i] ?? {}).length) {
-      /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
-      { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       /* 0.54.0 (EB-38): the look needs the fight's map on this page; another scene there is opened again, never read as "nothing changed" */
-      if (!tok.object) {
+      if (!tok.object || !inView(tok)) {
         if (!(await ensureScene(combat, tok) && tok.object)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, tokGone() ? TOKEN_GONE : `${game.user.name} couldn't open the fight map before step ${i + 1}, so ${tok.name} couldn't look again. Press Do it to try again, or play the rest yourself.`) });
         /* review 5: the map took a while to open: a press or a turn change meanwhile wins, as at the top of the loop */
         const w = request(combat, requestId); if (!w || w.state === "manual" || (w.tookAt ?? null) !== took) return;
         if (w.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
         if (turnMovedOn(combat, w)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
       }
+      /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
+      { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { console.error(`${ID} | look again`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
       if (look.gm) { await save(combat, requestId, { nbEdit: null }); return rethinkGm(combat, requestId, i, tok); }
       if (look.changes.length) return replan(combat, { ...request(combat, requestId), id: requestId }, i, look.changes, tok);   /* 0.54.0 (EB-4): a fresh copy, so a note added since `now` (the hiding words above) isn't lost */
@@ -5101,6 +5121,7 @@ async function castReaction(combat, id, x) {
   let seen = false; for (let t = 0; t < 8 && !seen; t++) { await sleep(250); seen = autoOpen(); }
   if (!seen || !running.has(id)) return;
   running.delete(id); try { for (let t = 0; t < 300 && autoOpen(); t++) await sleep(200); } finally { running.add(id); }
+  const own = sceneOf(combat)?.tokens.get(request(combat, id)?.tokenId); if (levelOf(own)) await ensureScene(combat, own);   /* a reaction from another floor may have turned the page (0.68.2) */
 }
 /** After the reactions to a monster's cast (0.36.0, Moment E): each one used is carried out once. Counterspell spends the reactor's copy and rolls
     the counteract check; Nullify counteracts at once and costs its caster HP; Shadow Siphon rolls and halves the damage on a success; Recognize
@@ -6255,9 +6276,11 @@ async function turnReactions(combat, ended = null) {
 /** What everyone in the fight holds now, for items changing hands (read on every turn change; an item never seen is not guessed at). */
 function noteCarried(combat) { for (const c of combat.combatants) for (const it of c.actor?.items ?? []) if (it.system?.equipped && !carried.has(it.uuid)) carried.set(it.uuid, { carry: it.system.equipped.carryType, hands: it.system.equipped.handsHeld ?? 0 }); }
 /** A token moved (the runner's `moveToken` hook): a move action out of a monster's reach. */
+const changedFloor = (doc, movement) => { const now = levelOf(doc)?.id, from = movement.origin?.level; return !!now && !!from && from !== now; };
 export function onTokenMoved(doc, movement) {
   if (!isRunner() || !movement || ["undo", "config", "paste"].includes(movement.method)) return;
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
+  if (changedFloor(doc, movement)) return;   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]); if (route.length < 2) return;
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
@@ -7359,7 +7382,7 @@ function lostByAllies(combat, tok, others) {
   const out = new Set(), seen = (others ?? []).filter(o => SEES.includes(o.state)); if (!seen.length || !onFightScene(combat)) return out;
   const memory = turns(combat).memory ?? {};
   for (const a of alliesOf(sceneOf(combat), tok)) { if (!a.object || !runnable(a) || fellWord(a) || a.actor?.hasCondition?.("unconscious")) continue;
-    const one = senser(combat, a, memory[a.id] ?? {}); for (const o of seen) if (!out.has(o.id) && o.token.object && hasLost(one(o.token).state)) out.add(o.id); }
+    const one = senser(combat, a, memory[a.id] ?? {}); for (const o of seen) if (!out.has(o.id) && o.token.object && seesFloor(a, o.token) && hasLost(one(o.token).state)) out.add(o.id); }
   return out;
 }
 /** For the plan check: for each creature it perceives, by label, whether it can be pointed out and why not. Worked out only when asked for. */
@@ -7373,7 +7396,7 @@ function pointCtx(combat, tok, req, now) {
 /** What each ally would get, or got, from the gesture: [{ id, name, how }] (pointout.mjs `allyGets`), and the pointer's language. */
 function pointHearers(combat, tok, target) {
   const scene = sceneOf(combat), memory = turns(combat).memory ?? {}, mine = spokenLangsOf(tok.actor), list = [];
-  for (const a of alliesOf(scene, tok)) { if (!a.object || !runnable(a) || fellWord(a)) continue;
+  for (const a of alliesOf(scene, tok)) { if (!a.object || !runnable(a) || fellWord(a) || !seesFloor(a, target)) continue;   /* one whose floor doesn't look onto the creature's gets nothing from the gesture (0.68.2) */
     const one = senser(combat, a, memory[a.id] ?? {}), act = a.actor, me = one(tok), it = one(target);
     list.push({ id: a.id, name: a.name, pro: P(a, combat), ...(a.hidden ? { hidden: true } : {}), how: allyGets({ asleep: !!act.hasCondition?.("unconscious"), knows: canTarget(it.state), seesPointer: SEES.includes(me.state),
       hears: !act.hasCondition?.("deafened") && !isBelow(a) && !soundBlocked(tok, a), sharesLanguage: langsOf(act).some(l => mine.includes(l)) }) }); }
@@ -7408,7 +7431,7 @@ async function runPointOut(combat, id, i, step, tok) {
         for (const x of list) {
           let total = null, die = null; if (x.how === "roll") { const r = await new Roll("1d20").evaluate(); die = r.total; total = r.total + (scene.tokens.get(x.id)?.actor?.perception?.mod ?? 0); }
           const res = allyResult(x.id, x.how, { real, total, die, dc, wrongAt: x.how === "roll" ? wrongSquare(real, mapSquares(scene), () => CONFIG.Dice.randomUniform(), taken) : null }); out.push(res);
-          if (res.square) change[`pointed.${x.id}.${target.id}`] = whole({ square: res.square, height: heightFrom(target, scene.tokens.get(x.id) ?? tok), round: combat.round, by: tok.id, ...(res.wrong ? { wrong: true } : {}) });   /* the height as pointed out, right square or wrong: what it is told must not differ between the two (review 3) */
+          if (res.square) change[`pointed.${x.id}.${target.id}`] = whole({ square: res.square, height: elevUp(target), round: combat.round, by: tok.id, ...(res.wrong ? { wrong: true } : {}) });   /* the height as pointed out, right square or wrong: what it is told must not differ between the two (review 3) */
         }
         /* the action shows like any other: one plain public card, unless the GM has hidden the pointer (the line would give it away) */
         let message = null;
@@ -7540,15 +7563,15 @@ async function startLook(combat) {
     if (fightRoute(combat) === "off") return void await saveTurns(combat, { look: whole({ state: "off", at: Date.now() }) });
     if (!await ensureScene(combat, toks[0])) return void await saveTurns(combat, { look: whole({ state: "failed", at: Date.now(), reason: `${game.user.name} couldn't open the fight map` }) });
     const monsters = {}, packets = {};
-    for (const tok of toks) {
-      if (!await ensureScene(combat, tok) || !tok.object) continue;   /* each on its own floor (0.68.2) */
+    for (const tok of toks) await holdFloor(tok, async () => {
+      if (!await ensureScene(combat, tok) || !tok.object) return;   /* each on its own floor (0.68.2) */
       await withPackets(async () => {
         const built = await buildPacket(combat, tok);
         await saveTurns(combat, packetExtras(combat, tok, built));   /* its labels and what it perceives now, as a turn's packet keeps them */
         const label = built.packet?.you?.label; if (!label) return;
         const k = kindFacts(tok.actor); monsters[label] = { tokenId: tok.id, name: tok.name, kind: k.key, kindName: k.kindName }; packets[label] = lookPacket(built.packet);
       });
-    }
+    });
     if (!Object.keys(monsters).length || !game.combats.has(combat.id) || lookOf(combat)) return;
     const ev = eventChange("look", LOOK_ID, 0), seq = Object.values(ev)[0].seq;
     await saveTurns(combat, { look: whole({ state: "asked", seq, at: Date.now(), since: clock(), monsters, packets, tries: 0 }), ...ev });

@@ -37,7 +37,7 @@ export const floorsMeet = (a, b) => seesFloor(a, b) || seesFloor(b, a);
 /** Of two tokens whose floors meet, the floor whose walls stand between them: the one that shows the other. */
 export const wallsBetween = (a, b) => seesFloor(a, b) ? levelOf(a) : levelOf(b);
 function roofOver(scene, low, height) {
-  let tops; try { tops = scene.getSurfaces?.({ culling: true }) ?? []; } catch { return false; }
+  let tops; try { tops = scene.getSurfaces?.({ culling: true }) ?? []; } catch { return true; }   /* can't tell: not seen */
   const foot = Number(low.elevation) || 0, px = scene.grid.size, at = { x: low.x + (Number(low.width) || 1) * px / 2, y: low.y + (Number(low.height) || 1) * px / 2 };
   return [...tops].some(s => s.elevation > foot && s.elevation <= height && !!s.region?.polygonTree?.testPoint?.(at));
 }
@@ -49,4 +49,4 @@ export const elevUp = tok => baseOf(tok) + heightUp(tok);
 /** A creature's height as another one sees it, from the ground of that one's floor: below 0 for one on a lower floor. */
 export const heightFrom = (tok, me) => elevUp(tok) - baseOf(me);
 /** The same for a point of a token's move (its elevation there). */
-export const elevAt = (tok, elevation) => severalFloors(tok?.parent) ? Math.round(Number(elevation) || 0) : Math.max(0, Math.round(Number(elevation) || 0));
+export const elevAt = (tok, elevation) => Math.max(baseOf(tok), Math.round(Number(elevation) || 0));
