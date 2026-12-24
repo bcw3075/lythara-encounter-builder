@@ -136,6 +136,8 @@ export function attach(B) {
       for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
       S.asked = await B.ask(PLAYER, "asked").catch(() => []);
       if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
+      /* pressed, and the module asked for a new plan instead (a follow-up whose hit missed): nothing was done, so there is no step to judge */
+      if (c.board === "bout" && !S.stall && S.newRequest && S.state === "requested" && !S.events.length) { (rec.dropped ??= []).push(S); break; }
       rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
     }
   }

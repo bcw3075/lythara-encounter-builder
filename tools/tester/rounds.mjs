@@ -122,5 +122,7 @@ export function attachRounds(B, H) {
 
   /** Every scripted case, or those whose "creature/id" matches `only`. Findings are kept and saved with the bench's own. */
   B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
-  B.scripts = ({ only = null, list = SCRIPTS, ...o } = {}) => H.loop(list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`)), c => B.script(c), o);
+  B.scripts = ({ only = null, list = SCRIPTS, ...o } = {}) => { const own = list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`)), byRoll = own.some(c => c.turns.some(t => (t.do ?? []).some(d => d.power || d.hand)));
+    /* a basic action opens PF2e's roll window, and nobody is there to press Roll */
+    return (async () => { if (byRoll) await B.dialogs(false); try { return await H.loop(own, c => B.script(c), o); } finally { if (byRoll) await B.dialogs(true); } })(); };
 }

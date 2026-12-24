@@ -2,6 +2,7 @@
    page. One seed fixes the plans, the party's choices and the dice. It does and records; ledger.mjs judges. H: what host.mjs shares. */
 import { faceFor, mapOf, mix, seeded } from "./rules.mjs";
 import { degreesFor, feetBetween, plansFor, squaresBy } from "./thinker.mjs";
+import { attackWithNoRoll } from "./referee.mjs";
 import { judgeBout, judgePower } from "./ledger.mjs";
 import { POWERS } from "./powers.mjs";
 import { reportOf } from "./report.mjs";
@@ -85,7 +86,7 @@ export function attachBouts(B, H) {
         const sub0 = { id: rec.id, creature: kind[who], roles: { ...rec.roles }, msgs: rec.msgs, items: items[kind[who]] ??= H.itemsOf(kind[who]) };
         let took = null; for (const p of plansFor(r.packet, rnd, used[kind[who]] ??= {})) { stopped(); const c = await H.checkPlan(r, p.steps).catch(e => ({ ok: false, reason: `the check itself failed: ${e.message}` })), t = { tag: p.tag, steps: p.steps, ok: !!c?.ok, reason: c?.reason ?? null, answer: true }; turn.tried.push(t);
           if (p.tag === "mustRefuse") { used[kind[who]].mustRefuse = 1; continue; } if (!t.ok) { for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + .5; continue; }
-          const sub = H.subRecord(sub0, r, who, { id: `turn ${turn.n}`, board: "bout", steps: p.steps, want: degreesFor(p.steps, rnd), pre: {}, tend, calm: 900, playerSave: true, attacksBefore: turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length }); sub.answer = await H.submit(r, p.steps);
+          const sub = H.subRecord(sub0, r, who, { id: `turn ${turn.n}`, board: "bout", steps: p.steps, want: degreesFor(p.steps, rnd), pre: {}, tend, calm: 900, playerSave: true, attacksBefore: turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length + turn.subs.flatMap(s => s.steps.filter(S => attackWithNoRoll(S, s))).length }); sub.answer = await H.submit(r, p.steps);
           if (sub.answer?.state !== "ready") { t.ok = false; t.reason = sub.answer?.reason ?? sub.answer?.state; if (H.latest(who)?.state !== "requested") break; continue; }
           for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + 1; took = sub; break; }
         if (!took) { turn.idle = "no plan was taken"; await H.giveUp(r.id).catch(() => {}); return; }
@@ -124,7 +125,7 @@ export function attachBouts(B, H) {
       /* a monster's save on a player's spell is the GM's press at a real table; the damage follows from the player's own card */
       if (p.roll === "save" && S.did?.card) { S.pressed = []; for (const id of targets) S.pressed.push(await H.rollSave(S.did.card, id)); await settle(2500); if (p.damage) { await B.ask(PLAYER, "cardButton", { card: S.did.card, action: "spell-damage" }).catch(e => { S.error = e.message; }); await settle(2500); } }
       if (p.heals && S.did?.card) { await B.ask(PLAYER, "cardButton", { card: S.did.card, action: "spell-variant", nth: p.cost - 1 }).catch(e => { S.error = e.message; }); await settle(1500); const last = H.since(S.from).filter(e => e.k === "msg").at(-1)?.id; await B.ask(PLAYER, "cardButton", { card: last, action: "spell-damage" }).catch(e => { S.error = e.message; }); await settle(1500); }
-      if (p.roll === "save" && S.did?.card) S.saves = { ...H.savesOn(S.did.card), ...Object.fromEntries(H.since(S.from).filter(e => e.k === "save").map(e => [e.token, e.degree])) };
+      if (p.roll === "save" && S.did?.card) S.saves = { ...Object.assign({}, ...[S.did.card, ...H.since(S.from).filter(e => e.k === "msg").map(e => e.id)].map(H.savesOn)), ...Object.fromEntries(H.since(S.from).filter(e => e.k === "save").map(e => [e.token, e.degree])) };
       S.after = H.snap(); S.events = H.since(S.from); H.keepCards(rec, S.events); S.lost = Object.fromEntries(targets.map(id => [id, (S.before.tokens[id]?.hp ?? 0) - (S.after.tokens[id]?.hp ?? 0)])); S.found = judgePower(S, p, rec.msgs); if (S.error) S.found.push({ check: "RIG", sev: "unsure", sig: `the stand-in couldn't use ${p.id}: ${S.error.slice(0, 60)}`, item: p.id });
       /* what no mod did is done by hand, as the GM would, so the fight goes on as it should; it is counted, and nothing is expected of whoever ends it */
       if (p.roll === "check" && S.outcome) for (const id of targets) { const w = (p.on?.[S.outcome] ?? []).filter(x => !S.after.tokens[id]?.conds.some(c => c.slug === [x].flat()[0])); if (w.length) { S.byHand = w; await H.give(H.token(id).actor, w); } }

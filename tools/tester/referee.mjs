@@ -10,6 +10,8 @@ const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw"
 const dieOf = m => m.rolls[0]?.dice?.find(d => d.faces === 20)?.results ?? [];
 const FLOWS = { grapple: { criticalSuccess: ["restrained"], success: ["grabbed"] }, trip: { criticalSuccess: ["prone"], success: ["prone"] } };   /* Player Core pg. 235-236 */
 
+/** A power with the attack trait and no attack roll (Worry) is an attack all the same: it counts for the next one's penalty. */
+export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!rec.items?.[S.step.item]?.traits?.includes("attack") && !S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll");
 export function judgeCase(rec) {
   const out = [], c = rec.case, add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, creature: rec.creature, item: f.item ?? c.steps?.at(-1)?.item ?? c.steps?.at(-1)?.do ?? null, want: f.want ?? null, got: f.got ?? null, step: f.step ?? null });
   const me = rec.first?.tokens?.[rec.me], by = id => rec.first?.tokens?.[id]?.name ?? id;
@@ -28,8 +30,9 @@ export function judgeCase(rec) {
   if (rec.end === "refused") { add("K-10", "fault", `refused: ${String(rec.answer?.reason ?? "").replace(/\d+/g, "#").slice(0, 70)}`, { want: "accepted (all of it was offered)", got: rec.answer?.reason }); return noise(rec, add), out; }
 
   /* ---- each step ---- */
-  let attacks = c.attacksBefore ?? 0;   /* a turn planned again goes on counting */
+  let attacks = c.attacksBefore ?? 0, pending = 0;   /* a turn planned again goes on counting */
   for (const S of rec.steps) {
+    attacks += pending; pending = attackWithNoRoll(S, rec) ? 1 : 0;
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
     const msgs = cardsOf(S, rec.msgs), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
     if (S.stall) f("G-5", "fault", "the step never ended", { got: `${S.state}: ${S.note ?? ""}` });
