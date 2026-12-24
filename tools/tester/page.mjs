@@ -19,7 +19,7 @@ export async function walk(id, to) {
 }
 /** A chat card's own button, pressed. `card`: a message's id. Answers false when the card has no such button. */
 export async function pressCard(card, label, wait = 3000) {
-  const find = () => [...document.querySelectorAll(`[data-message-id="${card}"] button`)].find(b => b.textContent.trim().startsWith(label) && !b.disabled);
+  const find = () => [...document.querySelectorAll(`[data-message-id="${card}"] button, [data-message-id="${card}"] a[data-action]`)].find(b => b.textContent.trim().startsWith(label) && !b.disabled);
   for (let t = 0; t < wait && !find(); t += 100) await sleep(100);
   const b = find(); if (!b) return false; b.click(); return true;
 }
@@ -89,7 +89,8 @@ export function start({ ref = "" } = {}) {
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
-    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible : null]; })),
+    /* drawn as itself: a hidden creature is only an outline there (Foundry's detectionFilter), which is right: its square is known */
+    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */

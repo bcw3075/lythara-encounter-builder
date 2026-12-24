@@ -72,6 +72,8 @@ export function judgeScript(rec) {
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
     for (const o of t.odd ?? []) add(c.check, "fault", `${c.id}: another save than the text's`, { ...o, step: n });
     for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
+    /* the hide round trip asks nothing of the GM (S-7): each press it needed is one left to them */
+    if (/^hide:/.test(c.id)) for (const [k, d] of (def.do ?? []).entries()) if (d.as === "gm" && t.items[k]?.found) add(c.check, "handed", `${c.id}: the GM had to press "${d.press}"`, { want: "no press", got: "1", step: n });
     /* the whole-turn judge, less what a script says better: a penalty or bonus it names itself, and what a plan stopped, or thought over again, on purpose left undone */
     const last = steps.at(-1), stop = def.refuse === "may" && last && (["manual", "stopped"].includes(last.state) || last.newRequest) ? last.i : Infinity, named = k => (def.after?.[k] ?? []).some(f => f.card && ("map" in f.card || "circumstance" in f.card));
     if (t.plan && !refused) for (const f of judgeCase(t.me)) if (!(c.skip ?? []).includes(f.check) && !(f.check === "G-13" && named(f.step)) && !(["G-3", "RIG"].includes(f.check) && f.step >= stop)) out.push({ ...f, sig: `${f.sig} (scripted)` });
