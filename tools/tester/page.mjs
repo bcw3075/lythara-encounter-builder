@@ -89,7 +89,9 @@ export function start({ ref = "" } = {}) {
     strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
       const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
-    walk: ({ id, to }) => walk(id, to), pressCard: ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; return pressCard(card, label); },
+    walk: ({ id, to }) => walk(id, to), 
+    /* the die is drawn before the next card is pressed, or the two would swap faces */
+    pressCard: async ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; const done = await pressCard(card, label); for (let k = 0; done && k < 40 && B.q["*"]?.length; k++) await sleep(100); return done; },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };

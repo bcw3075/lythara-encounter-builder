@@ -32,7 +32,9 @@ export function attachRounds(B, H) {
     const degreeFor = (id, type, dc) => { let k = wants.findIndex(w => w.id === id && w.type === type && w.dc === dc);
       /* the same creature's save, but another one than the text's: judged, and played on with the degree that was meant */
       if (k < 0) { k = wants.findIndex(w => w.id === id); if (k >= 0) turn.odd.push({ id, want: `${wants[k].type} DC ${wants[k].dc}`, got: `${type} DC ${dc}` }); }
-      const degree = k < 0 ? null : wants.splice(k, 1)[0].degree; if (degree) turn.saves.push({ id, type, dc, degree }); return degree; };
+      const degree = k < 0 ? null : wants.splice(k, 1)[0].degree; if (degree) turn.saves.push({ id, type, dc, degree, asked: true }); return degree; };
+    /* the DC the script gives, where the card doesn't say its own */
+    const dcFor = (id, type) => wants.find(w => w.id === id && w.type === type)?.dc ?? null;
     const expect = (list, flat = null) => { wants = list; B.stage = null;
       /* a creature no player owns rolls at once, on this page: its face has to be there before */
       const mine = list.filter(w => !H.token(w.id)?.actor.hasPlayerOwner); wants = list.filter(w => !mine.includes(w)); for (const w of mine) turn.saves.push({ id: w.id, type: w.type, dc: w.dc, degree: w.degree });
@@ -41,7 +43,7 @@ export function attachRounds(B, H) {
     /* presses what is open and answers how many. Started from inside a wait too, so never twice at once */
     const tend = () => tending ??= (async () => { let n = 0; for (const s of open()) { pressed.add(s.card); n++; const d = degreeFor(s.token, s.type, s.dc), f = d ? faceFor(d, modOf(s.token, s.type), s.dc) : null;
       if (!await B.ask(PLAYER, "pressCard", { card: s.card, label: "Save", q: f ? { "*": [f] } : {} })) turn.errors.push("a save's card has no Save button on the player's page"); } return n; })().catch(e => { turn.errors.push(e.message); return 0; }).finally(() => { tending = null; });
-    const settle = async ms => { await H.quiet(ms); while (await tend()) await H.quiet(CALM); };
+    const settle = async ms => { await H.quiet(ms); await H.settled(); while (await tend()) await H.quiet(CALM); };
 
     const order = [...new Set([...c.turns.map(t => t.who), "me", ...PARTY, ...also.map((_, n) => `also${n + 1}`)])];
     let prev = null, carry = null;
@@ -57,7 +59,7 @@ export function attachRounds(B, H) {
         if (planned) r = await H.asked(id, old, tend);
         await settle(700); turn.start = shut(at);
         const whole = span(); expect(wantsOf(R, def.saves));
-        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, tend, calm: CALM });
+        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM });
         for (const d of def.do ?? []) { if (d.saves) expect(wantsOf(R, d.saves)); turn.items.push(await act(d, def, tok, span, shut, settle)); }
         await settle(500); turn.end = shut(whole); carry = null;
         /* what the end of its turn brings: the next turn begins in the same moment, so its saves are waited for too */
@@ -83,7 +85,7 @@ export function attachRounds(B, H) {
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans; if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
-    for (const k of ["degreeFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
+    for (const k of ["degreeFor", "dcFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
   }
 
   /** One thing somebody else does. */

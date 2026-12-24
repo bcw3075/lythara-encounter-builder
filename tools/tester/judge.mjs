@@ -18,9 +18,17 @@ export function needsDoing(f, span, roles) {
 }
 export const HANDED = /apply|from its card|by hand|yours to|select only|play the rest/i;
 
+/** The cards of one span. A save written on the card that asked it (a "save" on the tape) counts as one too, unless a message of its own says the same. */
+export function cardsOf(span, msgs) {
+  const events = span?.events ?? [], cards = events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), used = new Set();
+  for (const e of events) if (e.k === "save") { const twin = cards.find(m => !used.has(m) && m.type === "saving-throw" && m.token === e.token && m.outcome === e.degree && (m.dc == null || e.dc == null || m.dc === e.dc)); if (twin) { used.add(twin); continue; }
+    const own = { type: "saving-throw", token: e.token, dc: e.dc, outcome: e.degree, mods: [], text: "", rolls: [{ total: e.total }] }; used.add(own); cards.push(own); }
+  return cards;
+}
+
 /** One fact over one span. Answers null when it holds, else { want, got }. */
 export function factFails(f, span, roles, msgs) {
-  const cards = span.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), many = (n, what) => (f.times == null ? n > 0 : [f.times].flat().includes(n)) ? null : { want: `${f.times ?? "at least 1"} x ${what}`, got: n };
+  const cards = cardsOf(span, msgs), many = (n, what) => (f.times == null ? n > 0 : [f.times].flat().includes(n)) ? null : { want: `${f.times ?? "at least 1"} x ${what}`, got: n };
   if (f.said) { const l = cards.filter(m => new RegExp(f.said, "i").test(m.text)); if (!f.names) return many(l.length, `"${f.said}" in chat`);
     /* "Within 20 feet: A, B.": exactly these, by the names their tokens have */
     const got = (/Within \d+ feet: ([^.]*)\./.exec(l.at(-1)?.text ?? "")?.[1] ?? "nobody named").split(", ").sort(), want = f.names.map(r => span.before.tokens[roles[r]]?.name).sort(); return got.join() === want.join() ? null : { want: want.join(", "), got: got.join(", ") }; }
@@ -54,14 +62,15 @@ export function judgeScript(rec) {
     const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
     const gm = S => !!(S && (["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events });
-    const facts = (list, span, label, handed = false) => { for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue;
+    const facts = (list, span, label, handed = false) => { if (!span && rec.stall) return;   /* the stop is said once, above */
+      for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue;
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
     for (const o of t.odd ?? []) add(c.check, "fault", `${c.id}: another save than the text's`, { ...o, step: n });
     for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
-    /* the whole-turn judge, less what a script says better: a penalty or bonus it names itself, and what a plan stopped on purpose left undone */
-    const last = steps.at(-1), stop = def.refuse === "may" && last && ["manual", "stopped"].includes(last.state) ? last.i : Infinity, named = k => (def.after?.[k] ?? []).some(f => f.card && ("map" in f.card || "circumstance" in f.card));
+    /* the whole-turn judge, less what a script says better: a penalty or bonus it names itself, and what a plan stopped, or thought over again, on purpose left undone */
+    const last = steps.at(-1), stop = def.refuse === "may" && last && (["manual", "stopped"].includes(last.state) || last.newRequest) ? last.i : Infinity, named = k => (def.after?.[k] ?? []).some(f => f.card && ("map" in f.card || "circumstance" in f.card));
     if (t.plan && !refused) for (const f of judgeCase(t.me)) if (!(c.skip ?? []).includes(f.check) && !(f.check === "G-13" && named(f.step)) && !(["G-3", "RIG"].includes(f.check) && f.step >= stop)) out.push({ ...f, sig: `${f.sig} (scripted)` });
     /* the dice: facts written for one degree say nothing about another, so the case ends here, but for what a roll's own numbers show */
     const off = rigged(rec, def, t);
@@ -85,13 +94,13 @@ export function judgeScript(rec) {
 
 /** Did every die asked for come, and give the degree it was meant to? null, or the first that didn't. */
 function rigged(rec, def, t) {
-  const seen = span => (span?.events ?? []).filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), id = r => rec.roles[r], NO = "a die asked for never came", OTHER = "the die came and the degree is another";
+  const seen = span => cardsOf(span, rec.msgs), id = r => rec.roles[r], NO = "a die asked for never came", OTHER = "the die came and the degree is another";
   for (const S of t.me?.steps ?? []) { const w = def.want?.[S.i]; if (!w) continue; const m = seen(S).find(x => x.token === id(t.who) && ["attack-roll", "spell-attack-roll", "skill-check"].includes(x.type));
     if (m && m.outcome !== w) return { why: (S.dice?.draws ?? []).some(d => d.set) || !S.dice ? OTHER : NO, want: `step ${S.i + 1}: ${w}`, got: m.outcome }; }
   for (const [k, d] of (def.do ?? []).entries()) if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
     if (it?.face && it.face.want !== it.face.got) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
   const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
-  for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && x.dc === s.dc && !used.has(x)); if (!m) continue; used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
+  for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
   return null;
 }

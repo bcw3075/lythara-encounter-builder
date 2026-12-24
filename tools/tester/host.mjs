@@ -81,6 +81,9 @@ export function attach(B) {
   for (const [n, k] of [["createItem", "item+"], ["deleteItem", "item-"], ["updateItem", "item~"]]) hook(n, i => { const t = mine(i.actor); if (t && ["condition", "effect"].includes(i.type)) put(k, { token: t.id, id: i.id, slug: i.slug ?? i.name, type: i.type, value: i.system.value?.value ?? i.badge?.value ?? null }); });
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));
+  /* a save rolled from a card's own button is written on that card, with or without a message of its own: judge.mjs counts either, once */
+  const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Set();
+  hook("updateChatMessage", m => variantsOf(m).forEach((v, n) => { for (const [token, s] of Object.entries(v?.saves ?? {})) { const key = `${m.id}|${n}|${token}`; if (!s?.success || savesSeen.has(key)) continue; savesSeen.add(key); put("save", { msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }); } }));
 
   /* ---------- one case ---------- */
   const fight = () => game.combats.find(c => c.getFlag(NS, "bench")), reqs = () => fight()?.getFlag(RUNNER, "turns")?.requests ?? {};
@@ -170,7 +173,7 @@ export function attach(B) {
   /* the GM at the table, standing in: rolls a save the module asks for, answers what only a person can. What it had to do is itself counted. */
   function standIn(q, S, pressed, c) {
     if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); S.saves = [...(S.saves ?? []), id];
-      const dc = q.log[q.pos ?? 0]?.cast?.dc ?? q.steps[q.pos ?? 0]?.dc ?? S.dc ?? null, tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(c.degreeFor?.(id, save, dc) ?? S.want, mod, dc) : null;
+      const sv = variantsOf(game.messages.get(q.log[q.pos ?? 0]?.cast?.message))[0], tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save ?? sv?.statistic, dc = Number(sv?.dc) || c.dcFor?.(id, save) || null, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(c.degreeFor?.(id, save, dc) ?? S.want, mod, dc) : null;
       S.saveFace = { dc, mod, save, f };
       /* the player rolls it from their own window: told the face first, then to press */
       if (c.playerSave && tok?.testUserPermission(game.users.getName(PLAYER), "OWNER")) { B.ask(PLAYER, "arm", { q: f ? { "*": [f] } : {} }).then(() => B.ask(PLAYER, "play", { saves: true, keep: true })).catch(e => say("player save", e.message)); continue; }
@@ -180,7 +183,7 @@ export function attach(B) {
   /* the face each stage of a step should show for the degree the case wants: an estimate; the referee judges by the degree really rolled */
   function facesFor(c, i, step, m, t, S) {
     const want = c.want?.[i] || "success", a = m.actor, T = scene().tokens.get(latest(m.id)?.labels?.[step.target] ?? t.id) ?? t, q = {}, ac = T.actor.system.attributes.ac.value;
-    if (step.do === "strike") { const s = a.items.get(step.itemId ?? "") ?? a.items.find(x => x.type === "melee" && (x.slug === step.item || x.name === step.itemName)); const n = step.variant ?? 0; q.attack = [faceFor(want, (s?.system.bonus?.value ?? 8) - (n === 1 ? 5 : n > 1 ? 10 : 0), ac) ?? 10]; }
+    if (step.do === "strike") { const s = a.items.get(step.itemId ?? "") ?? a.items.find(x => x.type === "melee" && (x.slug === step.item || x.name === step.itemName)); const n = step.variant ?? 0; q.attack = [faceFor(want, (s?.system.bonus?.value ?? 8) - (s?.system.traits?.value?.includes("agile") ? 4 : 5) * Math.min(n, 2), ac) ?? 10]; }
     else if (step.do === "hide" || step.do === "sneak") { const f = faceFor(want, a.skills?.stealth?.mod ?? 5, Math.max(...party().map(p => p.perception.dc.value))) ?? 10; q["*"] = [f]; }
     else if (step.mode === "check") { const dc = T.actor.saves?.[step.check === "trip" ? "reflex" : "fortitude"]?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.athletics?.mod ?? 5, dc) ?? 10]; }
     else if (step.do === "spell" && step.attack) q["*"] = [faceFor(want, 7, ac) ?? 10];
@@ -246,7 +249,9 @@ export function attach(B) {
     press: (id, which) => which === "skip" ? api.fight.skipReaction(fight(), id) : api.fight.doReaction(fight(), id),
     finish: async rec => { rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) }; if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {}); return finish(rec, rec.started ?? Date.now()); },
     noise: noiseOf,
-    loop: async (list, run, { runId = `scripts-${Date.now().toString(36)}`, from = 0 } = {}) => { if (W.on || B.fights?.on) return "already running"; guard(); Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: from }, list: list.map(c => `${c.creature}/${c.id}`), stalls: [], started: Date.now(), error: null });
+    /* once the Conditions Manager has asked every save it is about to ask (its own word for it, since 0.14.8) */
+    settled: async () => { await Promise.race([game.modules.get("angel-conditions-manager")?.api?.asksSettled?.(), sleep(5000)]); },
+    loop: async (list, run, { runId = `scripts-${Date.now().toString(36)}`, from = 0 } = {}) => { if (W.on || B.fights?.on) return "already running"; guard(); if (!game.users.activeGM?.isSelf) return "this page isn't the active GM, so its dice wouldn't be the monsters'"; Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: from }, list: list.map(c => `${c.creature}/${c.id}`), stalls: [], started: Date.now(), error: null });
       try { await B.show(); for (; W.at.case < list.length; W.at.case++) { if (W.stop || B.stopped) return "stopped"; W.now = W.list[W.at.case]; W.beat = Date.now();
         try { const rec = await run(list[W.at.case]); W.counts.cases++; for (const f of rec.findings) await keep(f, rec); } catch (e) { if (e.message === "stopped") throw e; W.counts.stalled++; W.stalls.push([W.now, e.message]); say("stall", W.now, e.message); await sleep(2000); } if (W.at.case % 5 === 4) await B.save(); }
         return "finished"; } catch (e) { W.error = e.message; return e.message; } finally { W.on = false; if (W.unpaused) { game.togglePause(true, { broadcast: true }); W.unpaused = false; } await B.save(); } } });
