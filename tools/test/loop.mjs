@@ -263,6 +263,6 @@ for (const [n, face, want] of [["lp-97 a grabbed monster's manipulate power, fla
   check("lp-115 the turn waits for a save its aura asks as it moves, and goes on once it is rolled", rolled.got === "next" && !rolled.notes.length && rolled.ms >= 1000 && rolled.ms < 2000, JSON.stringify(rolled));
   check("lp-116 nobody rolls: it goes on when the time is up and says who", never.got === "next" && never.notes.length === 1 && /Hero hasn't rolled the save against Stench/.test(never.notes[0]) && never.ms >= 2500, JSON.stringify(never));
   check("lp-117 no wait for a monster with no aura, an older Conditions Manager, a move that ended the turn, or a card that was waiting before", none.ms < 300 && older.ms < 300 && gone.ms < 300 && gone.got === "gone" && stale.ms < 1200 && !stale.notes.length, JSON.stringify([none, older, gone, stale]));
-  check("lp-118 with no countdown it waits until Hold", held.got === "next" && !held.notes.length && held.ms >= 700 && held.ms < 2500, JSON.stringify(held)); }
+  check("lp-118 with no countdown it waits until Hold", held.got === "next" && held.notes.length === 1 && /Waiting for Hero/.test(held.notes[0]) && held.ms >= 700 && held.ms < 2500, JSON.stringify(held)); }
 export { world, check, sleep, good, bad };
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { console.log(`turn loop: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0); }
