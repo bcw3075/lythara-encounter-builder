@@ -17,7 +17,7 @@ const ORDER = { guard: 1, ambusher: 2, brute: 3, beast: 4, ranged: 5, caster: 6 
 /* what each mood's fight is about, by what a room is for */
 const HEART = {
   ambush: { hall: 3, guard: 2.5, work: 2, outside: .5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
-  lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 1.4, store: 1.5, beast: 1, pass: -1, high: -1, outside: -1.5 },
+  lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 1.4, store: 1.5, beast: 1, pass: -1, high: -2.5, outside: -1.5 },
   patrol: { outside: 3, pass: 2.5, guard: 1.5, high: 1.5, hall: 1, work: .5, beast: .5, store: 0, tomb: 0, den: 0, sleep: -1 },
   chase: { hall: 2.5, outside: 2, work: 1.5, guard: 1.5, pass: 1, beast: 1, store: .5, tomb: .5, den: 1, sleep: 0, high: 0 },
   standoff: { hall: 3.5, guard: 2, outside: 2, work: 1, beast: 1, tomb: 1, pass: 0, store: 0, den: 1, sleep: -1, high: 0 }
@@ -64,6 +64,9 @@ export const cueOf = text => { const c = CUES.find(([, re]) => re.test(text)); r
 /** "Indoors", "in the house": nobody of theirs stands outside. "Upstairs": on a floor over the one the party comes in on. */
 const INDOORS = /\b(indoors|inside|(in|into|at|over) the \w* ?(house|inn|tavern|keep|tower|manor|temple|mill|crypt|smithy|shop|castle))\b/i, UPSTAIRS = /\bupstairs\b/i;
 const beside = (a, b) => a.ways.some(w => w.to === b.n && !w.shut) || b.ways.some(w => w.to === a.n && !w.shut);
+
+/* how well a bedroom suits a chief who takes a room for their own: the best one in the house, not the maid's closet or the children's beds */
+const chamberFit = r => /\b(best|great|lord|lady|master|keeper|innkeeper|shopkeeper|captain|guest)/.test(r.name) ? .5 : /\b(child\w*|maid|servants?|apprentices?|farmhands?|closet|stair)\b/.test(r.name) || ["store", "stairroom", "corridor"].includes(r.purpose) ? -1 : r.beds > 1 ? -.4 : 0;
 
 /** The heart: { room, why }, or null when no room will do. */
 export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } = {}) {
@@ -141,7 +144,7 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
         if (asleep) { const left = r.beds - u.who.filter(x => x.state === "asleep").length;
           if (left > 0 && c.n <= 1 && use !== "shut") { s = 5 - d / 60; why = "in bed"; } else if (c.role === "beast" && use === "beast") { s = 4 - d / 60; why = "asleep on the straw"; } else { s = (home ? 1.5 : 0) + (["store", "beast", "sleep", "hall", "tomb"].includes(use) ? 1 : -2) - d / 60; why = "asleep on the floor"; }
           if (use === "outside" || use === "high") s -= 3;
-        } else if (c.leader) { s = home ? 2 : 0; const fine = { den: 1, hall: .6, sleep: .4, tomb: .6, store: -.6, work: -1 }[use]; if (["lair", "standoff"].includes(mood) && !home && deeper && d <= 45 && fine != null) { s += (mood === "lair" ? 2.6 : 1) + fine; why = "in a room of their own behind"; } if (home) why = "behind the others"; if (cue?.kind === "rite" && b.floors[r.floor].focus.some(q => q.kind === "altar" && r.squares.includes(b.floors[r.floor].model.idx(Math.floor(q.at[0]), Math.floor(q.at[1])))) && (home || near)) { s += 4; why = "at the altar"; } if (["pass", "outside", "high"].includes(use) && !home) s -= 2;
+        } else if (c.leader) { s = home ? 2 : 0; const fine = { den: 1, hall: .6, sleep: .4, tomb: .6, store: -1.6, work: -1 }[use]; if (["lair", "standoff"].includes(mood) && !home && deeper && d <= (["den", "sleep"].includes(use) ? 90 : 45) && fine != null) { s += (mood === "lair" ? 2.6 : 1) + fine - Math.max(0, d - 45) / 40 + (use === "sleep" ? chamberFit(r) : 0); why = "in a room of their own behind"; } if (home) why = "behind the others"; if (cue?.kind === "rite" && b.floors[r.floor].focus.some(q => q.kind === "altar" && r.squares.includes(b.floors[r.floor].model.idx(Math.floor(q.at[0]), Math.floor(q.at[1])))) && (home || near)) { s += 4; why = "at the altar"; } if (["pass", "outside", "high"].includes(use) && !home) s -= 2;
         } else switch (c.role) {
           case "guard": { s = home ? 1.6 : near ? .8 : 0; if (r === front) { s += 2.2; why = home ? "by the way in" : "between the party and the others"; } if (use === "guard") { s += 1; }
             if (r.outside && !home && ["lair", "standoff", "patrol"].includes(mood) && c.state === "alert") { s += 1.8; why = "on watch outside the door"; }

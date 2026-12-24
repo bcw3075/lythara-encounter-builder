@@ -149,6 +149,8 @@ for (const [type, after] of [["Actor", 1], ["Token", 3], ["JournalEntry", 0]]) {
 { const s = sceneFor("smithy", "small", { plain: true }, { upper: 0, cellar: false }); t("one floor somebody drew: still the builder's one map", s.levels.size > 1 || await readBuilding(s) === null); }
 if (BUILDINGS.tavern) { const s = sceneFor("tavern", "medium"), p = await prepare(s, { name: "A gang drinks in the tavern", mood: "lair", creatures: [row("m", 4, "brute", "unaware", { band: 1 }), row("g", 1, "guard", "alert")] }, { seed: 1 });
   t("a gang drinking in a tavern: in the taproom", p.plan.placed.filter(q => q.key.startsWith("c0")).filter(q => roomOf(p, q).purpose === "taproom").length >= 3, p.plan.placed.map(q => roomOf(p, q).name)); }
+for (const kind of ["house", "farm", "shop", "tower"]) for (const size of ["small", "medium"]) { const s = sceneFor(kind, size), p = await prepare(s, { name: "A gang drinks here", mood: "lair", bands: [{ key: "g", leader: { row: 1, n: 0 } }], creatures: [row("m", 4, "brute", "unaware", { band: "g" }), row("l", 1, "caster", "unaware", { band: "g" })] }, { seed: 1 }), boss = roomOf(p, p.plan.placed.find(q => q.key.startsWith("c1")));
+  t(`${kind} ${size}: a chief's own room is a good one, and a gang at home isn't on the roof`, !/child|maid|apprentice|closet|stair/.test(boss.name) && p.plan.placed.every(q => roomOf(p, q).use !== "high"), [boss.name, p.post.heart.n]); }
 }
 
 /* ---------- what must hold everywhere ---------- */
