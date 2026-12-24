@@ -14,6 +14,7 @@ export function tlEntry(stored, change, { auto = false, carried = null, reloaded
   const state = change.state ?? stored.state, pos = change.pos ?? stored.pos ?? 0;
   if (state === stored.state && pos === (stored.pos ?? 0) && !("extend" in change && change.extend)) return null;
   if (Object.keys(stored.tl ?? {}).length >= TL_MOST) return null;
+  if (state === "ready" && (change.gmWait ?? stored.gmWait)) auto = false;   /* Auto never runs past a step the GM has to finish: that wait is hers */
   const ms = k => carried?.[k] > 0 ? `~${k}${Math.round(carried[k])}` : "";
   return `${reloaded ? "!" : ""}${LETTER[state] ?? "g"}${pos}${auto ? "a" : ""}${ms("a")}${ms("p")}${ms("c")}`;
 }
