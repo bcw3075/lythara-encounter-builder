@@ -6806,6 +6806,13 @@ export function beforeFallen(actor, change, options = {}) {
   if (path in change) change[path] = 1; else foundry.utils.setProperty(change, path, 1);
   foundry.utils.setProperty(change, `flags.${ID}.stay1`, { name: read.name, at: clock() });
 }
+/** Whether a monster Angel runs still has a reaction to use now, for a module that keeps such a creature up itself (the Conditions Manager's Ferocity,
+    0.14.4): true or false; null when this module doesn't count it (not in a started fight, not ticked, the runner away).
+    Asked as it drops, so neither 0 HP nor PF2e's isDead (true for any creature of the GM's at 0 HP) says no. */
+export function reactionReady(actor) {
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), t = combat?.combatants.find(ofActor(actor))?.token; if (!t?.getFlag(ID, "run") || (!isRunner() && runnerProblem())) return null;
+  return clock() - (stayed.get(actor.uuid) ?? 0) >= 5000 && !["paralyzed", "petrified", "stunned", "confused"].some(k => actor.hasCondition?.(k)) && !turns(combat).rx?.[t.id] && !!reactionLeft(combat, t, "other");
+}
 /** The runner's `updateActor` after it: the reaction spent, Wounded up by 1, and the words. */
 export async function onStayedUp(actor, change) {
   const f = foundry.utils.getProperty(change ?? {}, `flags.${ID}.stay1`); if (!isRunner() || !f?.at) return;
