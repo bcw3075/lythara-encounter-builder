@@ -1,17 +1,30 @@
 /* The referee for a scripted case (scripts.mjs): several turns, each with the facts that must be true in Foundry's own documents. Pure.
-   rec (made by rounds.mjs): { id, creature, case, roles: { me, guard, ... } -> token id, first, msgs, turns: [{ who, start, items, end, plan, me, offers }], stall }.
-   start, end and each item's `span`: { before, after, events, offers }, two snapshots and what came between.
-   A finding is as in referee.mjs. A fact that fails in a turn the module handed to the GM is "handed", not a fault: the case can't tell what the GM would have done. */
+   rec (made by rounds.mjs): { id, creature, case, roles: { me, guard, ... } -> token id, msgs, turns: [{ who, start, items, end, over, plan, me, saves, odd, errors }], stall, stalled }.
+   start, end, over and each item's `span`: { before, after, events, offers, open }, two snapshots and what came between.
+   A finding is as in referee.mjs. A fact that needs something done and fails in a step the module left to the GM is "handed", not a fault: the case can't
+   tell what the GM would have done. A case marked `ruling` rests on a reading of the rules that is Rhea's to make: it is "unsure", never a fault. */
 import { judgeCase } from "./referee.mjs";
 
 const one = s => (Array.isArray(s) ? s : [s, null]), pool = t => t.hp + t.temp, low = s => String(s ?? "").toLowerCase();
 const feet = ([a, b], [c, d]) => { const x = Math.abs(a - c), y = Math.abs(b - d); return (Math.max(x, y) + Math.floor(Math.min(x, y) / 2)) * 5; };
+const within = (n, [from, to]) => n >= from && n <= to;
+/** Does this fact need something to be done? Only then can "left to the GM" explain that it isn't so: a thing that must not happen has no such excuse. */
+export function needsDoing(f, span, roles) {
+  const t = span?.before?.tokens?.[roles[f.on]];
+  if (f.hasnt) return !!t?.conds.some(c => c.slug === f.hasnt); if (f.noEffect) return !!t?.effects.some(e => low(e.name).includes(low(f.noEffect)));
+  if (f.card || f.said || f.offer || f.open || f.effect) return ![f.times ?? 1].flat().includes(0);
+  if ("dead" in f) return f.dead; if ("hp" in f) return f.hp !== t?.hp;
+  return !(f.lost === 0 || f.temp === 0 || f.moved === 0);
+}
 export const HANDED = /apply|from its card|by hand|yours to|select only|play the rest/i;
 
 /** One fact over one span. Answers null when it holds, else { want, got }. */
 export function factFails(f, span, roles, msgs) {
-  const cards = span.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), many = (n, what) => (f.times == null ? n > 0 : n === f.times) ? null : { want: `${f.times ?? "at least 1"} x ${what}`, got: n };
-  if (f.said) return many(cards.filter(m => new RegExp(f.said, "i").test(m.text)).length, `"${f.said}" in chat`);
+  const cards = span.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), many = (n, what) => (f.times == null ? n > 0 : [f.times].flat().includes(n)) ? null : { want: `${f.times ?? "at least 1"} x ${what}`, got: n };
+  if (f.said) { const l = cards.filter(m => new RegExp(f.said, "i").test(m.text)); if (!f.names) return many(l.length, `"${f.said}" in chat`);
+    /* "Within 20 feet: A, B.": exactly these, by the names their tokens have */
+    const got = (/Within \d+ feet: ([^.]*)\./.exec(l.at(-1)?.text ?? "")?.[1] ?? "nobody named").split(", ").sort(), want = f.names.map(r => span.before.tokens[roles[r]]?.name).sort(); return got.join() === want.join() ? null : { want: want.join(", "), got: got.join(", ") }; }
+  if (f.open) return many((span.open ?? []).filter(t => t === roles[f.open]).length, `an offer to ${f.open} still open`);
   if (f.offer) return many((span.offers ?? []).filter(o => o.token === roles[f.offer]).length, `a reaction offered to ${f.offer}`);
   if (f.card) { const w = f.card, sum = (m, is) => (m.mods ?? []).filter(is).reduce((n, x) => n + x[1], 0);
     const fits = cards.filter(m => m.type === w.type && (!w.by || m.token === roles[w.by]) && (!w.target || m.target === roles[w.target]) && (!w.outcome || m.outcome === w.outcome)), as = m => ("map" in w ? sum(m, x => /multiple-attack|^map/.test(x[0] ?? "")) === w.map : true) && ("circumstance" in w ? sum(m, x => x[2] === "circumstance") === w.circumstance : true);
@@ -22,9 +35,10 @@ export function factFails(f, span, roles, msgs) {
   const conds = () => z.conds.map(c => c.slug + (c.value ? ` ${c.value}` : "")).join(", ") || "no condition", is = (want, got) => want === got ? null : { want: `${f.on}: ${want}`, got };
   if (f.has) { const [slug, v] = one(f.has); return z.conds.some(c => c.slug === slug && (v == null || c.value === v)) ? null : { want: `${f.on} is ${slug}${v ? ` ${v}` : ""}`, got: conds() }; }
   if (f.hasnt) return z.conds.some(c => c.slug === f.hasnt) ? { want: `${f.on} isn't ${f.hasnt}`, got: conds() } : null;
-  if (f.effect || f.noEffect) { const n = low(f.effect ?? f.noEffect), on = z.effects.some(e => !e.expired && (low(e.name).includes(n) || low(e.slug).includes(n))); return on === !!f.effect ? null : { want: `${f.on} ${f.effect ? "has" : "hasn't"} ${n}`, got: z.effects.map(e => e.name).join(", ") || "no effect" }; }
+  if (f.effect || f.noEffect) { const n = low(f.effect ?? f.noEffect); if (f.times != null) return many(z.effects.filter(e => !e.expired && low(e.name).includes(n)).length, `${n} on ${f.on}`); const on = z.effects.some(e => !e.expired && (low(e.name).includes(n) || low(e.slug).includes(n))); return on === !!f.effect ? null : { want: `${f.on} ${f.effect ? "has" : "hasn't"} ${n}`, got: z.effects.map(e => e.name).join(", ") || "no effect" }; }
   if ("lost" in f) { const lost = pool(a) - pool(z);
-    if (f.lost === "rolled") { const d = cards.find(m => m.type === "damage-roll"); return d ? is(Math.max(0, Math.min(pool(a), d.rolls[0].total - (f.less ?? 0))), lost) : { want: "a damage roll", got: "none" }; }
+    if (f.lost === "rolled") { const d = cards.find(m => m.type === "damage-roll"); if (d && f.more) { const more = lost - d.rolls[0].total; return within(more, f.more) ? null : { want: `${f.on}: ${f.more.join(" to ")} on top of the blow's ${d.rolls[0].total}`, got: lost }; } return d ? is(Math.max(0, Math.min(pool(a), d.rolls[0].total - (f.less ?? 0))), lost) : { want: "a damage roll", got: "none" }; }
+    if (Array.isArray(f.lost)) return within(lost, f.lost) ? null : { want: `${f.on} loses ${f.lost.join(" to ")}`, got: lost };
     return f.lost === ">0" ? (lost > 0 ? null : { want: `${f.on} loses hit points`, got: lost }) : is(f.lost, lost); }
   if ("hp" in f) return is(f.hp, z.hp);
   if ("temp" in f) return f.temp === ">0" ? (z.temp > 0 ? null : { want: `${f.on} has temporary hit points`, got: z.temp }) : is(f.temp, z.temp);
@@ -34,36 +48,50 @@ export function factFails(f, span, roles, msgs) {
 
 export function judgeScript(rec) {
   const c = rec.case, out = [], add = (check, sev, sig, x = {}) => out.push({ check, sev, sig, creature: rec.creature, item: c.id, want: null, got: null, step: null, ...x });
-  if (rec.stall) add("G-5", "fault", `stopped: ${String(rec.stall).replace(/\d+/g, "#").slice(0, 90)}`, { got: rec.stall });
+  /* a wait of the module's that never ended is a fault; anything else that stopped the case is the tester's own trouble */
+  if (rec.stall) add("G-5", rec.stalled ? "fault" : "unsure", `stopped: ${String(rec.stall).replace(/\d+/g, "#").slice(0, 90)}`, { got: rec.stall });
   for (const [n, t] of rec.turns.entries()) {
-    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [];
-    const gm = S => !!(S && (["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || (S.note && HANDED.test(S.note))));
-    const facts = (list, span, label, handed) => { for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (bad) add(c.check, handed ? "handed" : "fault", `${c.id}: ${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
-    /* the dice first: facts written for one degree say nothing about another, so the case ends here */
-    const off = rigged(rec, def, t); if (off) { add("RIG", "unsure", `${c.id}: the dice didn't come as asked`, { want: off.want, got: off.got, step: n }); break; }
-    facts(def.start, t.start, `${where}, as it starts`, false);
-    if (t.missing) { if (!def.refuse) add("K-10", "fault", `${c.id}: not offered: ${t.missing}`, { want: "offered", got: "not in its packet", step: n }); }
-    else if (t.plan) {
-      const no = t.plan.state !== "ready";
-      if (def.refuse === true && !no) add(c.check, "fault", `${c.id}: a plan that must be refused was accepted`, { want: "refused", got: t.plan.state, step: n });
-      if (def.refuse === true && no && def.why && t.plan.reason && !new RegExp(def.why, "i").test(t.plan.reason)) add(c.check, "unsure", `${c.id}: refused, but for something else`, { want: def.why, got: t.plan.reason, step: n });
-      if (!def.refuse && no) add("K-10", "fault", `${c.id}: refused: ${String(t.plan.reason ?? "").replace(/\d+/g, "#").slice(0, 80)}`, { want: "accepted", got: t.plan.reason, step: n });
-      if (no && !t.plan.reason) add("K-9", "fault", `${c.id}: refused with no reason`, { step: n });
-      if (!no) for (const f of judgeCase(t.me)) if (!(c.skip ?? []).includes(f.check)) out.push({ ...f, sig: `${f.sig} (scripted)` });
-      if (no && !def.refuse) break;   /* what follows was written for a turn that was played */
+    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
+    const gm = S => !!(S && (["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
+    const spanOf = S => ({ before: S.before, after: S.after, events: S.events });
+    const facts = (list, span, label, handed = false) => { for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue;
+      add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
+    /* what the case itself couldn't do is no fault of the module's, but it is never silent */
+    for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
+    for (const o of t.odd ?? []) add(c.check, "fault", `${c.id}: another save than the text's`, { ...o, step: n });
+    for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
+    /* the whole-turn judge, less what a script says better: a penalty or bonus it names itself, and what a plan stopped on purpose left undone */
+    const last = steps.at(-1), stop = def.refuse === "may" && last && ["manual", "stopped"].includes(last.state) ? last.i : Infinity, named = k => (def.after?.[k] ?? []).some(f => f.card && ("map" in f.card || "circumstance" in f.card));
+    if (t.plan && !refused) for (const f of judgeCase(t.me)) if (!(c.skip ?? []).includes(f.check) && !(f.check === "G-13" && named(f.step)) && !(["G-3", "RIG"].includes(f.check) && f.step >= stop)) out.push({ ...f, sig: `${f.sig} (scripted)` });
+    /* the dice: facts written for one degree say nothing about another, so the case ends here, but for what a roll's own numbers show */
+    const off = rigged(rec, def, t);
+    if (off) { add("RIG", "unsure", `${c.id}: ${where}: ${off.why}`, { want: off.want, got: off.got, step: n });
+      for (const [k, list] of (def.after ?? []).entries()) { const S = steps.find(s => s.i === k); if (S) facts(list.filter(f => f.card && ("map" in f.card || "circumstance" in f.card)), spanOf(S), `${where}, step ${k + 1}`, gm(S)); } break; }
+    facts(def.start, t.start, `${where}, as it starts`);
+    if (t.missing) { add(def.refuse ? "RIG" : "K-10", def.refuse ? "unsure" : "fault", `${c.id}: not offered: ${t.missing}`, { want: "offered", got: "not in its packet", step: n }); break; }
+    if (t.plan) {
+      if (def.refuse === true && !refused) add(c.check, c.ruling ? "unsure" : "fault", `${c.id}: a plan that must be refused was accepted`, { want: "refused", got: t.plan.state, step: n });
+      if (def.refuse === true && refused && def.why && t.plan.reason && !new RegExp(def.why, "i").test(t.plan.reason)) add(c.check, "unsure", `${c.id}: refused, but for something else`, { want: def.why, got: t.plan.reason, step: n });
+      if (!def.refuse && refused) add(c.ruling ? c.check : "K-10", c.ruling ? "unsure" : "fault", `${c.id}: refused: ${String(t.plan.reason ?? "").replace(/\d+/g, "#").slice(0, 80)}`, { want: "accepted", got: t.plan.reason, step: n });
+      if (refused && !t.plan.reason) add("K-9", "fault", `${c.id}: refused with no reason`, { step: n });
+      if (refused && !def.refuse) break;   /* what follows was written for a turn that was played */
     }
-    for (const [k, list] of (def.after ?? []).entries()) if (list?.length && !(t.plan && t.plan.state !== "ready")) { const S = steps.find(s => s.i === k); facts(list, S ? { before: S.before, after: S.after, events: S.events, offers: S.offers } : null, `${where}, step ${k + 1}`, gm(S) || (!S && steps.some(gm))); }
-    for (const [k, d] of (def.do ?? []).entries()) facts(d.after, t.items[k]?.span, `${where}, ${k + 1}`, false);
-    facts(def.end, t.end, `${where}, over the turn`, steps.some(gm));
+    if (!refused) for (const [k, list] of (def.after ?? []).entries()) { const S = steps.find(s => s.i === k); if (list?.length && (S || def.refuse !== "may")) facts(list, S && spanOf(S), `${where}, step ${k + 1}`, gm(S) || (!S && steps.some(gm))); }
+    for (const [k, d] of (def.do ?? []).entries()) facts(d.after, t.items[k]?.span, `${where}, ${k + 1}`);
+    facts(def.end, t.end, `${where}, over the turn`, steps.some(gm)); facts(def.over, t.over, `${where}, once it is over`, steps.some(gm));
   }
   return out;
 }
 
-/** Did every die asked for come? null, or the first that didn't. */
+/** Did every die asked for come, and give the degree it was meant to? null, or the first that didn't. */
 function rigged(rec, def, t) {
-  const seen = span => (span?.events ?? []).filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), id = r => rec.roles[r];
-  for (const S of t.me?.steps ?? []) { const w = def.want?.[S.i]; if (!w) continue; const m = seen(S).find(x => x.token === id(t.who) && ["attack-roll", "spell-attack-roll", "skill-check"].includes(x.type)); if (m && m.outcome !== w) return { want: `step ${S.i + 1}: ${w}`, got: m.outcome }; }
-  for (const [k, d] of (def.do ?? []).entries()) if (d.strike) { const it = t.items[k]; if (it?.noFace) return { want: `an attack ${d.margin} over the AC`, got: it.noFace }; const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m) return { want: "the attack", got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin) return { want: `an attack ${d.margin} over the AC`, got: `${by} over` }; }
-  for (const [list, span] of [[def.startSaves, t.start], [def.saves, t.end]]) for (const [r, s] of Object.entries(list ?? {})) { const m = seen(span).find(x => x.type === "saving-throw" && x.token === id(r)); if (m && m.outcome !== s.degree) return { want: `${r}'s save: ${s.degree}`, got: m.outcome }; }
+  const seen = span => (span?.events ?? []).filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), id = r => rec.roles[r], NO = "a die asked for never came", OTHER = "the die came and the degree is another";
+  for (const S of t.me?.steps ?? []) { const w = def.want?.[S.i]; if (!w) continue; const m = seen(S).find(x => x.token === id(t.who) && ["attack-roll", "spell-attack-roll", "skill-check"].includes(x.type));
+    if (m && m.outcome !== w) return { why: (S.dice?.draws ?? []).some(d => d.set) || !S.dice ? OTHER : NO, want: `step ${S.i + 1}: ${w}`, got: m.outcome }; }
+  for (const [k, d] of (def.do ?? []).entries()) if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
+    if (it?.face && it.face.want !== it.face.got) return { why: NO, want: it.face.want, got: it.face.got };
+    const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
+  const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
+  for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && x.dc === s.dc && !used.has(x)); if (!m) continue; used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
   return null;
 }
