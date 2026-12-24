@@ -1,0 +1,97 @@
+/* Which square of its room each creature starts on (posts.mjs says which room). Guards beside the way in, brutes between the door and the back line,
+   shooters where they see the door from far, ambushers where nobody at the door sees them, sleepers on the beds, the rest by the tables and the fire.
+   Never on stairs, in a fire or a well, in a doorway, or within MIN_FEET of the party. Pure and seeded. */
+import { wayIn } from "./building.mjs";
+import { TOGETHER } from "./posts.mjs";
+const hashf = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export const MIN_FEET = 15;
+/** Farther than this from the others is said: three Strides at Speed 25, so they arrive a round late. */
+export const FAR = 75;
+/** Seen from this share of where the party stands at most: a glimpse past a window's edge, not their first view. */
+export const GLIMPSE = .4;
+const ORDER = { guard: 0, brute: 1, ambusher: 2, beast: 3, ranged: 4, caster: 5 };
+/** Would someone about to come through this door see the point? The door stands open and they stand a square back from it. */
+export function seenThrough(model, way, inward, [x, y]) {
+  const ox = way.at[0] - inward[0], oy = way.at[1] - inward[1], along = (x - ox) * inward[0] + (y - oy) * inward[1]; if (along <= 1) return false;
+  const hx = ox + (x - ox) / along, hy = oy + (y - oy) / along, off = Math.abs((hx - way.at[0]) * inward[1]) + Math.abs((hy - way.at[1]) * inward[0]);
+  return off <= .5 && model.sees([hx + inward[0] * .05, hy + inward[1] * .05], [x, y]);
+}
+/** The way a door opens into a room, as a step of one square: [dx, dy]. */
+export function inwardOf(room, way, cols) {
+  const inside = new Set(room.squares), has = (x, y) => inside.has(Math.floor(y) * cols + Math.floor(x));
+  for (const [a, c] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (has(way.at[0] + a * .5 + (a ? 0 : .01), way.at[1] + c * .5 + (c ? 0 : .01)) && !has(way.at[0] - a * .5 + (a ? 0 : .01), way.at[1] - c * .5 + (c ? 0 : .01))) return [a, c];
+  const dx = room.centre[0] + .5 - way.at[0], dy = room.centre[1] + .5 - way.at[1]; return Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
+}
+/** Every creature's square: { placed: [{ key, group, role, label, n, i, j, state, floor, level, elev, room, why, by, approach (feet from the party), heart (feet from
+    the others), exposure }], warnings }. post: postAll's answer. */
+export function standAll(b, creatures, post, { seed = 1 } = {}) {
+  const placed = [], warnings = [], taken = b.floors.map(() => new Set()), bedUsed = new Set(), H = b.rooms.find(r => r.n === post.heart?.n);
+  const order = creatures.map((c, k) => [c, k]).filter(([c]) => post.posts[c.key]).sort((x, y) => (y[0].n ?? 1) - (x[0].n ?? 1) || (x[0].leader ? 9 : ORDER[x[0].role] ?? 6) - (y[0].leader ? 9 : ORDER[y[0].role] ?? 6) || x[1] - y[1]);
+  for (const [c, cIndex] of order) {
+    const p = post.posts[c.key], n = c.n ?? 1; let r = b.rooms.find(x => x.n === p.n), found = spot(r);
+    if (!found) { const next = b.rooms.filter(x => x !== r && x.use !== "shut" && !(x.party && !x.outside)).map(x => [x, Math.min(...x.squares.map(k => post.feet[x.floor][k]))]).filter(([, d]) => Number.isFinite(d)).sort((x, y) => x[1] - y[1]);
+      for (const [x] of next) { found = spot(x); if (found) { warnings.push(`${c.label}: no free space in ${r.name}, so they start ${x.outside ? "outside" : `in ${x.name}`}.`); r = x; break; } } }
+    if (!found) { warnings.push(`${c.label}: no space left in this place.`); continue; }
+    const f = b.floors[r.floor], m = f.model;
+    for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
+    if (found.bed) bedUsed.add(found.bed);
+    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
+
+    function spot(r) {
+      const f = b.floors[r.floor], m = f.model, inside = new Set(r.squares), others = placed.filter(q => q.floor === r.floor), here = others.filter(q => q.room === r.n);
+      /* on open ground the group stands about its own middle; indoors, and at a ward's gate, by the way in */
+      const open = r.outside && r === H && !(r.ward && c.role === "guard"), door = open ? { at: [post.heart.at[0] + .5, post.heart.at[1] + .5] } : guardDoor(b, r, c, post) ?? wayIn(b, r) ?? r.ways[0] ?? null, inward = door ? inwardOf(r, door, m.cols) : [0, 1], eye = door ? [door.at[0] + inward[0] * .5, door.at[1] + inward[1] * .5] : [r.centre[0] + .5, r.centre[1] + .5];
+      const watched = post.above.includes(r.n) ? [post.heart.at[0] + .5, post.heart.at[1] + .5] : null;
+      let best = null;
+      for (const strict of [3, 2, 1, 0]) {
+        for (const k of r.squares) { const i = k % m.cols, j = Math.floor(k / m.cols); if (!m.fits(i, j, n, { swim: c.swim, taken: taken[r.floor] })) continue;
+          let feet = Infinity, seen = 0, ok = true, slow = 0; for (let a = 0; a < n && ok; a++) for (let e = 0; e < n; e++) { const q = m.idx(i + a, j + e); if (!inside.has(q) || f.bad.has(q)) { ok = false; break; } feet = Math.min(feet, f.feet[q]); seen = Math.max(seen, f.seen[q]); slow = Math.max(slow, m.costs[q] ?? 0); }
+          if (!ok || (feet < MIN_FEET)) continue; if (strict && r.near != null && !Number.isFinite(feet)) continue;
+          const x = i + n / 2, y = j + n / 2, dist = q => Math.hypot(x - q[0], y - q[1]);
+          if (strict && r.ways.some(w => w.at && Math.max(Math.abs(x - w.at[0]), Math.abs(y - w.at[1])) < n / 2 + .4)) continue;   /* a doorway is walked through */
+          if (strict >= 2 && c.state !== "alert" && seen > (strict === 3 ? 0 : GLIMPSE)) continue;
+          const dE = door ? dist(door.at) : 0, inDoorway = door && !open ? seenThrough(m, door, inward, [x, y]) : false, sees = door ? m.sees(eye, [x, y]) : true, gap = others.length ? Math.min(...others.map(q => dist([q.i + q.n / 2, q.j + q.n / 2]) - (q.n + n) / 2)) : 9, mates = here.length ? Math.min(...here.map(q => dist([q.i + q.n / 2, q.j + q.n / 2]))) : 0;
+          let s = hashf(seed, k, cIndex) * .35 - (slow ? .5 : 0), bed = null;
+          if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
+          else { if (gap < .8) s -= .7; if (mates > 7) s -= (mates - 7) * .12;
+            const job = role(c); if (c.state === "hidden") s -= inDoorway ? 2.5 : 0;
+            if (c.state === "unaware" && job !== "guard") { const seat = f.seats.length ? Math.min(...f.seats.map(q => dist(q) - q[2])) : 9; s += seat <= 1.6 ? 1.4 : -Math.min(1, (seat - 1.6) * .2); }
+            else if (job === "guard") s -= Math.abs(dE - 2) * .55 + (inDoorway && dE < 4 ? .4 : 0);
+            else if (job === "ranged") s += Math.min(dE, 12) * .14 + (sees && !watched ? 1.6 : 0) + m.cover[k] * .5;
+            else if (job === "caster") { const front = here.filter(q => ["guard", "brute", "beast"].includes(q.role)); s += Math.min(dE, 9) * .17 + (sees ? .6 : 0) + m.cover[k] * .7 + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
+            else if (job === "ambusher") s += m.cover[k] * 1.3 - Math.abs(dE - 3) * .3;
+            else if (job === "beast") s -= Math.abs(dE - 5) * .15;
+            else s += -Math.abs(dE - 4.5) * .22 + (sees ? .5 : 0) - m.cover[k] * .2; }
+          /* on a wall or a roof over the fight: at the edge that looks down on it */
+          if (watched) { const [ux, uy] = [watched[0] - x, watched[1] - y], l = Math.hypot(ux, uy) || 1, over = [1, 2].some(t => !inside.has(m.idx(Math.floor(x + ux / l * t), Math.floor(y + uy / l * t)))); s += (over ? 3 : 0) - dist(watched) * .12 - (role(c) === "ranged" ? Math.min(dE, 12) * .14 : 0); }
+          if (c.state !== "asleep" && !post.above.includes(r.n) && post.feet[r.floor][k] > TOGETHER) s -= Math.min(4, (post.feet[r.floor][k] - TOGETHER) * .1);
+          if (i === 0 || j === 0 || i + n === m.cols || j + n === m.rows) s -= .4;
+          s -= seen * (c.state === "alert" ? 0 : 3);
+          if (!best || s > best.s) best = { s, i, j, feet, seen, bed }; }
+        if (best) return best; }
+      return null;
+    }
+  }
+  /* a fight that comes in waves is said, never silent */
+  const seen = placed.filter(q => q.exposure > GLIMPSE && q.state !== "alert").map(q => q.label); if (seen.length) warnings.push(`In plain view from where the party comes in, with nowhere better in their room: ${seen.join(", ")}.`);
+  const far = placed.filter(q => q.heart > FAR && !post.above.includes(q.room) && q.state !== "asleep"), abed = placed.filter(q => q.heart > FAR && q.state === "asleep");
+  const list = a => a.map(q => `${q.label} (about ${q.heart} ft)`).join(", ");
+  if (far.length) warnings.push(`Far from the others, so the fight may come in waves: ${list(far)}.`);
+  if (abed.length) warnings.push(`Asleep well away from the others: ${list(abed)}.`);
+  placed.sort((x, y) => x.key < y.key ? -1 : 1);
+  return { placed, warnings, seed };
+}
+const role = c => c.leader ? "caster" : c.role;
+/* a guard outside stands by the door of the room it keeps; one in the heart by the way the party comes */
+function guardDoor(b, r, c, post) { if (!r.outside || c.role !== "guard") return null; const to = b.rooms.find(x => x.n === post.front); return r.ways.find(w => w.to === to?.n && !w.shut) ?? null; }
+/** Where a cache lies in a place with rooms: in a store, a cellar or a private room near the others, by a chest where one stands. [i, j, floor, room number], or null. */
+export function cacheSpot(b, post, placed) {
+  const worth = { store: 3, den: 1.8, sleep: 1.2, tomb: 1.5, work: .3, hall: .3 }; let best = null;
+  for (const r of b.rooms) { if (r.outside || r.party || r.use === "shut") continue; const f = b.floors[r.floor], m = f.model, d = Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
+    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (worth[r.use] ?? 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 40;
+    if (best && s <= best.s) continue;
+    const busy = new Set(placed.filter(q => q.floor === r.floor).flatMap(q => Array.from({ length: q.n * q.n }, (_, k) => m.idx(q.i + k % q.n, q.j + Math.floor(k / q.n))))), free = r.squares.filter(k => m.fits(k % m.cols, Math.floor(k / m.cols), 1, { taken: busy }) && !f.bad.has(k) && !r.ways.some(w => Math.max(Math.abs(k % m.cols + .5 - w.at[0]), Math.abs(Math.floor(k / m.cols) + .5 - w.at[1])) < .9)); if (!free.length) continue;
+    const by = k => { const x = k % m.cols + .5, y = Math.floor(k / m.cols) + .5; return chests.length ? Math.min(...chests.map(q => Math.hypot(x - q[0], y - q[1]))) : -Math.min(...r.ways.map(w => Math.hypot(x - w.at[0], y - w.at[1])), 9); }, k = free.reduce((a, q) => by(q) < by(a) ? q : a);
+    best = { s, at: [k % m.cols, Math.floor(k / m.cols), r.floor, r.n] }; }
+  return best?.at ?? null;
+}

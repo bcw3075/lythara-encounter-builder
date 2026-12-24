@@ -1,0 +1,127 @@
+/* Who starts in which room of a place with rooms and floors (building.mjs), and why. One fight stays one fight: the group has a heart, the room most
+   of them are in, and everyone awake starts near enough to walk there by the second round. Each creature then goes where it would be: guards by the
+   way in, a leader in the room behind, ambushers in the rooms beside, beasts in the stable, sleepers in the beds. The GM's own choice for a creature
+   (`pins`) always stands. Pure and seeded. The numbers are starting points judged on pictures of real places (docs/features/places.md). */
+import { MOOD_WINDOW } from "./place.mjs";
+import { takes, walkOver } from "./building.mjs";
+const hashf = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** Walking feet from the heart within which a creature joins the fight in the second round: Speed 25, three actions a round, a door to open. */
+export const TOGETHER = 60;
+/** The same in a lair, for one not expecting a fight: it is about its own business and comes when it hears. */
+export const LAIR_REACH = 120;
+/** Clear squares a combatant wants (battle-map-design, section 3: 6 to 10); a room holds the monsters and the party. */
+export const EACH = 8;
+const ORDER = { guard: 1, brute: 2, ambusher: 3, beast: 4, ranged: 5, caster: 6 };
+/* what each mood's fight is about, by what a room is for */
+const HEART = {
+  ambush: { hall: 3, guard: 2.5, work: 2, outside: 1.5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
+  lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 2, store: 1.5, beast: 1, pass: -1, high: -1, outside: -1.5 },
+  patrol: { outside: 3, pass: 2.5, guard: 1.5, high: 1.5, hall: 1, work: .5, beast: .5, store: 0, tomb: 0, den: 0, sleep: -1 },
+  chase: { hall: 2.5, outside: 2, work: 1.5, guard: 1.5, pass: 1, beast: 1, store: .5, tomb: .5, den: 1, sleep: 0, high: 0 },
+  standoff: { hall: 3.5, guard: 2, outside: 2, work: 1, beast: 1, tomb: 1, pass: 0, store: 0, den: 1, sleep: -1, high: 0 }
+};
+/* a room nobody told us the use of: a big one is a hall, a narrow one with many doors a passage, the rest a store */
+const useFor = r => r.use ?? (r.clear >= 40 ? "hall" : r.ways.length >= 3 ? "pass" : "store");
+/** How much of a room a creature takes: one for Medium, more for the bigger. */
+export const weight = n => n <= 1 ? 1 : n * n * .75;
+/** How many Medium monsters start in a room before it counts as full. */
+export const capacity = r => Math.max(1, Math.floor(r.clear / EACH));
+const windowScore = (d, [lo, hi]) => d < lo ? Math.max(-1, 1 - (lo - d) / Math.max(10, lo) * 2) : d > hi ? Math.max(-1, 1 - (d - hi) / 40) : 1;
+const plain = s => String(s ?? "").toLowerCase().replace(/^the /, "").trim();
+/** The room a text names ("asleep in the wine cellar"), the longest name first, or null. */
+export function roomNamed(b, text) {
+  const t = plain(text).replace(/[’]/g, "'"); if (!t) return null;
+  const hits = b.rooms.filter(r => r.name && !/^room \d+$/.test(r.name) && r.name !== "outside").map(r => [r, plain(r.name)]).filter(([, w]) => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(t)).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
+  return hits[0]?.[0] ?? null;
+}
+const beside = (a, b) => a.ways.some(w => w.to === b.n && !w.shut) || b.ways.some(w => w.to === a.n && !w.shut);
+
+/** The heart: { room, why }, or null when no room will do. */
+export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } = {}) {
+  const W = HEART[mood] ?? HEART.ambush, win = MOOD_WINDOW[mood] ?? MOOD_WINDOW.default, awake = creatures.filter(c => c.state !== "asleep"), who = awake.length >= creatures.length / 2 ? awake : creatures, abed = who !== awake;
+  const named = roomNamed(b, text), need = who.reduce((a, c) => a + weight(c.n), 0), beasts = who.filter(c => c.role === "beast").length > who.length / 2, deepest = Math.max(1, ...b.rooms.map(r => r.near ?? 0)), quiet = who.filter(c => c.state !== "alert").length > who.length / 2;
+  let best = null;
+  for (const r of b.rooms) { const use = useFor(r); if (use === "shut" && r !== named) continue;
+    let s = W[use] ?? 0; const can = who.filter(c => takes(r, c.n)).length / who.length;
+    if (r === named) s += 8;
+    if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= 8;
+    s -= (1 - can) * 6; s += Math.min(1, capacity(r) / need) * 2.5 - (r.free < need ? 2 : 0);
+    if (mood === "lair") s += (r.near ?? 0) / deepest * (abed ? .2 : 1.2); else if (r.outside && r.size >= 100) s += .5; else if (r.near != null) s += windowScore(r.near, win) * 1.2;
+    if (r.ways.filter(w => !w.shut).length > 1) s += mood === "chase" ? 1.5 : .3;
+    /* a castle's ward has its walls about it; and nobody walks a round, waits or runs up in the bedrooms */
+    if (r.ward && ["standoff", "patrol", "ambush"].includes(mood)) s += 2; if (["patrol", "chase", "ambush"].includes(mood) && r.floor !== b.at && !abed) s -= 1.5;
+    if (quiet) s -= r.seen * 1.5;
+    if (beasts) s += use === "beast" ? 3 : use === "outside" ? 1 : 0;
+    if (abed) s += use === "sleep" ? 3 + Math.min(1, r.beds / creatures.length) * 3 : 0;
+    if (/\bsealed\b/.test(r.name)) s -= 1.5;
+    s += hashf(seed, r.n, 77) * .5;
+    if (!best || s > best.s) best = { s, room: r }; }
+  if (!best) return null;
+  const r = best.room;
+  return { room: r, why: r === named ? "the brief names it" : abed ? "where the beds are" : { lair: "the heart of the place", patrol: "on their round", chase: "with a second way out", standoff: "the room to face someone in", ambush: "where the party must come" }[mood] ?? "" };
+}
+
+/* where the heart is in its room: its middle, but on open ground the party is on, a first contact's walk away from it */
+function meeting(b, H, mood, quiet) {
+  if (!H.outside || !H.party) return H.centre;
+  const f = b.floors[H.floor], m = f.model, win = MOOD_WINDOW[mood] ?? MOOD_WINDOW.default, want = Math.min(60, (win[0] + win[1]) / 2); let best = H.centre, low = Infinity;
+  for (const k of H.squares) { if (!Number.isFinite(f.feet[k]) || m.occupied[k] || f.bad.has(k)) continue; const i = k % m.cols, j = Math.floor(k / m.cols), edge = Math.min(i, j, m.cols - 1 - i, m.rows - 1 - j), v = Math.abs(f.feet[k] - want) + Math.max(0, 3 - edge) * 8 + (quiet ? 1 : -1) * f.seen[k] * 25; if (v < low) { low = v; best = [i, j]; } }
+  return best;
+}
+/** A room for each creature. creatures: the expanded list ({ key, group, n, role, state, label, anchor, leader }); pins: { key: room number } the GM's own;
+    all: a room number for everyone else, or null. Answers { posts: { key: { n, why, by } }, heart: { n, why }, feet: walking feet from the heart
+    [floor][square], warnings }. */
+export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null } = {}) {
+  const warnings = [], posts = {}, room = n => b.rooms.find(r => r.n === n) ?? null, used = new Map(b.rooms.map(r => [r.n, { w: 0, who: [] }]));
+  const forced = all != null ? room(all) : null, heart = forced ? { room: forced, why: "" } : heartOf(b, creatures, { mood, seed, text });
+  if (!heart) return { posts, heart: null, feet: null, warnings: ["This place has no room anyone can stand in."] };
+  const H = heart.room, middle = meeting(b, H, mood, creatures.filter(c => c.state !== "alert").length > creatures.length / 2), feet = walkOver(b, b.floors.map((_, k) => k === H.floor ? [middle] : [])), from = new Map(b.rooms.map(r => [r.n, Math.min(...r.squares.map(k => feet[r.floor][k]))]));
+  /* on the party's way to the heart: no more than a square or two round */
+  const route = r => r.near != null && H.near != null && r.near + from.get(r.n) <= Math.max(H.near, 0) + 20, doors = r => r.ways.filter(w => !w.shut);
+  const indoors = b.rooms.filter(r => !r.outside && r !== H && route(r) && !r.party && useFor(r) !== "high").sort((x, y) => x.near - y.near), front = H.outside ? (H.ward ? indoors.find(r => useFor(r) === "guard") : null) ?? H : indoors.find(r => from.get(r.n) <= TOGETHER) ?? H;
+  /* up on a castle's walls, looking down on the fight: near by eye, however long the walk */
+  const above = r => useFor(r) === "high" && H.outside && b.floors[H.floor].sees?.includes(r.floor) && Math.min(...r.squares.map(k => Math.hypot(k % b.floors[r.floor].model.cols - middle[0], Math.floor(k / b.floors[r.floor].model.cols) - middle[1]))) * 5 <= TOGETHER;
+  const put = (c, r, why, by) => { posts[c.key] = { n: r.n, why, by }; const u = used.get(r.n); u.w += weight(c.n); u.who.push(c); };
+  const order = creatures.map((c, k) => [c, k]).sort((x, y) => (x[0].leader ? 0 : ORDER[x[0].role] ?? 9) - (y[0].leader ? 0 : ORDER[y[0].role] ?? 9) || x[1] - y[1]);
+  /* the GM's own first, so the others fill in round them */
+  for (const [c] of order) { const r = pins[c.key] != null ? room(pins[c.key]) : null; if (!r) continue; put(c, r, "your pick", "gm");
+    if (!takes(r, c.n)) warnings.push(`${c.label}: ${r.comesIn === "none" ? "nothing gets in there" : `too big for ${r.name}`}, by the ways in and the free ground.`); }
+  for (const [c, k] of order) { if (posts[c.key]) continue;
+    if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
+    const named = roomNamed(b, c.anchor); if (named) { put(c, named, "the brief puts them there", "brief"); continue; }
+    if (c.anchor) warnings.push(`${c.label}: no ${c.anchor} in this place.`);
+    const asleep = c.state === "asleep", easy = c.state === "unaware", reach = asleep ? Infinity : easy && mood === "lair" ? LAIR_REACH : TOGETHER, big = weight(c.n);
+    let best = null;
+    for (const strict of [true, false]) {
+      for (const r of b.rooms) { const use = useFor(r), u = used.get(r.n), up = above(r), d = up ? 0 : from.get(r.n), home = r === H;
+        if (strict && (!takes(r, c.n) || d > reach || (r.party && !r.outside))) continue;
+        if (use === "shut" && !home) continue; if (r.free < c.n * c.n || !Number.isFinite(d) && !home) continue;
+        const near = home || beside(r, H), deeper = (r.near ?? 0) > (H.near ?? 0) + 5, mates = u.who.filter(x => x.group === c.group).length, watch = u.who.filter(x => x.role === "guard").length, over = u.w + big - capacity(r);
+        let s = 0, why = home ? "with the others" : near ? "in the next room" : "close by";
+        if (asleep) { const left = r.beds - u.who.filter(x => x.state === "asleep").length;
+          if (left > 0 && c.n <= 1 && use !== "shut") { s = 5 - d / 60; why = "in bed"; } else if (c.role === "beast" && use === "beast") { s = 4 - d / 60; why = "asleep on the straw"; } else { s = (home ? 1.5 : 0) + (["store", "beast", "sleep", "hall", "tomb"].includes(use) ? 1 : -2) - d / 60; why = "asleep on the floor"; }
+          if (use === "outside" || use === "high") s -= 3;
+        } else if (c.leader) { s = home ? 2 : 0; const fine = { den: 1, hall: .6, sleep: .4, tomb: .6, store: -.6, work: -1 }[use]; if (["lair", "standoff"].includes(mood) && !home && deeper && d <= 45 && fine != null) { s += (mood === "lair" ? 2.6 : 1) + fine; why = "in a room of their own behind"; } if (home) why = "among them"; if (["pass", "outside", "high"].includes(use) && !home) s -= 2;
+        } else switch (c.role) {
+          case "guard": { s = home ? 1.6 : near ? .8 : 0; if (r === front) { s += 2.2; why = home ? "by the way in" : "between the party and the others"; } if (use === "guard") { s += 1; }
+            if (r.outside && !home && ["lair", "standoff", "patrol"].includes(mood) && c.state === "alert") { s += 1.8; why = "on watch outside the door"; }
+            if (up && c.state === "alert") { s += 1.8; why = "on watch on the wall"; } if (r.hold.length && near && !home) s += .5; if (deeper && !home) s -= 1; s -= Math.max(0, watch - 1) * 1.4; if (home && r.outside && !r.ward) why = "with the others"; break; }
+          case "ambusher": { s = home ? 2 : 0; const side = !home && !["pass", "outside", "high"].includes(use) && (beside(r, H) || beside(r, front)); if (side) { s += mood === "ambush" || c.state === "hidden" ? 2.8 : 1.5; why = "in the room beside, behind the door"; } if (home) why = "out of sight"; s -= u.who.filter(x => x.role === "ambusher").length * .7; if (!near && !side) s -= 1; break; }
+          case "beast": { s = home ? 2.4 : near ? .6 : 0; if (use === "beast") { s += 2.6; why = "where the animals are kept"; } else if (r.outside && !home) { s += 1.2; why = "loose outside"; } else if (!home && !["store", "tomb", null].includes(r.use)) s -= 2.5; break; }
+          case "ranged": { s = home ? 3 : near ? .4 : 0; if (up) { s += 3.6; why = "up where they can shoot down"; } if (home) why = "with a long view of the way in"; break; }
+          case "caster": { s = home ? 3 : near && deeper ? 1.2 : 0; if (home) why = "at the back"; if (home && r.clear < 24 && u.w >= 2) s -= 1.2; break; }
+          default: s = home ? 3 : near ? .8 : 0;
+        }
+        if (easy && !c.leader && c.role !== "guard" && c.role !== "beast") { s += ["hall", "work"].includes(use) ? .9 : use === "sleep" ? .2 : ["pass", "store"].includes(use) ? -.5 : 0; s -= Math.max(0, u.who.length - 1) * (mood === "lair" ? .55 : .25); if (!home && s > 1) why = { hall: "at their ease", work: "at work", sleep: "in their room", store: "fetching something", outside: "out in the yard" }[use] ?? why; }
+        if (!home && d > TOGETHER && !asleep) s -= .8;
+        if (mates && mates < 4 && !asleep) s += .5; if (asleep && mates) s += .6;
+        if (over > 0 && u.w > 0) s -= 1.5 + over; if (r.party && c.state !== "alert") s -= 1.5; if (c.state === "hidden" || easy) s -= r.seen;
+        if (/\bsealed\b/.test(r.name)) s -= 2;
+        s += hashf(seed, r.n, k) * .6;
+        if (!best || s > best.s) best = { s, r, why }; }
+      if (best) { if (!strict) warnings.push(`${c.label}: ${b.rooms.some(r => takes(r, c.n)) ? `no room within ${reach} feet of the others has a place for them` : `too big for every room here`}, so they start ${best.r.outside ? "outside" : `in ${best.r.name}`}.`); break; }
+    }
+    if (best) put(c, best.r, best.why, "builder"); else warnings.push(`${c.label}: no space left in this place.`);
+  }
+  return { posts, above: b.rooms.filter(above).map(r => r.n), heart: { n: H.n, why: heart.why, at: middle }, front: front.n, feet, warnings };
+}

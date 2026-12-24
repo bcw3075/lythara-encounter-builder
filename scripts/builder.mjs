@@ -8,7 +8,10 @@ import { journalPages, paragraphs } from "./journal.mjs";
 import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
 import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
-import { baseOfLevel, levelOf, regionsOn, wallsOn } from "./level.mjs";
+import { buildingOf, comesInAt, roomPlace } from "./building.mjs";
+import { postAll, roomNamed } from "./posts.mjs";
+import { cacheSpot, standAll } from "./stand.mjs";
+import { baseOfLevel, levelIds, levelOf, regionsOn, severalFloors, wallsOn } from "./level.mjs";
 
 export const ID = "lythara-encounter-builder";
 /** A key's deletion in an update: one way for the whole module (0.57.0, EB-25), the form v14 wants (`-=key` warns there). A fresh one per write. */
@@ -60,8 +63,9 @@ async function surveyRead(scene) {
 function footprint(t, ox, oy, px) { const i = Math.round((t.x - ox) / px), j = Math.round((t.y - oy) / px), n = Math.max(1, Math.ceil(t.width)), m = Math.max(1, Math.ceil(t.height)), out = []; for (let a = 0; a < n; a++) for (let b = 0; b < m; b++) out.push([i + a, j + b]); return out; }
 function partyTokens(scene) { const ids = new Set(game.actors.party?.members.map(m => m.id) ?? []); return scene.tokens.filter(t => ids.has(t.actorId)); }
 /** The per-square model from the scene's documents and the read. except: token ids that don't count as in the way. level: only this floor of the scene
-    (its walls, its ground and the creatures on it; `model.level` keeps it), null for all of them (0.68.2). */
-export async function readMap(scene, { except = new Set(), level = null } = {}) {
+    (its walls, its ground and the creatures on it; `model.level` keeps it), null for all of them (0.68.2). entry: the squares
+    the party starts on, when the caller knows better (a floor of several: none where nobody of the party is). */
+export async function readMap(scene, { except = new Set(), level = null, entry = null } = {}) {
   gmOnly(); if (!isSquare(scene)) throw new Error("The builder needs a square grid.");
   const { read, why } = await surveyRead(scene), d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, [cols, rows] = gridSquares(d, px);   /* whole squares only (0.61.0, EB-52) */
   const WS = CONST.EDGE_SENSE_TYPES, open = CONST.WALL_DOOR_STATES.OPEN;
@@ -79,15 +83,47 @@ export async function readMap(scene, { except = new Set(), level = null } = {}) 
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) if (!water[j * cols + i] && r.testPoint({ x: ox + (i + .5) * px, y: oy + (j + .5) * px, elevation })) water[j * cols + i] = true; }
   const occupied = new Array(cols * rows).fill(false);
   for (const t of scene.tokens) { if (except.has(t.id) || (level && levelOf(t)?.id !== level.id)) continue; for (const [i, j] of footprint(t, ox, oy, px)) if (i >= 0 && j >= 0 && i < cols && j < rows) occupied[j * cols + i] = true; }
-  const party = partyTokens(scene), partySquares = party.map(t => footprint(t, ox, oy, px)[0]);
+  const party = entry ? [] : partyTokens(scene), partySquares = party.map(t => footprint(t, ox, oy, px)[0]);
   /* 0.54.0 (EB-14): a party token past the map's edge, or the default square on a map of two rows, counts from the nearest square on the map */
   const onMap = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
-  const entrySource = party.length ? "tokens" : read ? "read" : "default", entrySquares = (party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]]).map(onMap);
+  const entrySource = entry ? "given" : party.length ? "tokens" : read ? "read" : "default", entrySquares = (entry ?? (party.length ? partySquares : read ? [read.entry.square] : [[Math.floor(cols / 2), rows - 3]])).map(onMap);
   const model = buildModel({ cols, rows, walls, costs, occupied, entrySquares, entrySource, entryEdge: read?.entry?.edge ?? "south", read, water });
   model.level = level;
   return { read, why, model, px, ox, oy };
 }
-export async function summary(scene) { const { read, why, model } = await readMap(scene); return { why, ...summarise(model, read) }; }
+const MAPGEN = "angel-map-generator";
+/** The place on this scene as rooms on floors (building.mjs), or null for a map the builder reads as one open map: one floor, and not built by Angel's
+    Map Generator. With several floors each is read on its own; what a room is comes from the Map Generator's fight read where it built the scene. */
+export async function readBuilding(scene, { except = new Set() } = {}) {
+  gmOnly(); if (!isSquare(scene)) throw new Error("The builder needs a square grid.");
+  const kept = scene.flags?.[MAPGEN]?.place, mod = game.modules.get(MAPGEN); let fight = null;
+  if (kept?.model && mod?.active) try { fight = mod.api?.fight?.read?.(scene.id) ?? null; } catch (e) { console.warn(`${ID} | the Map Generator's read of this place`, e); }
+  if (!fight && !severalFloors(scene)) return null;
+  const d = scene.dimensions, px = scene.grid.size, ox = d.sceneX, oy = d.sceneY, [cols, rows] = gridSquares(d, px), elevOf = l => baseOfLevel(l);
+  const levels = severalFloors(scene) ? [...(scene.levels.contents ?? scene.levels)] : [null], first = scene.initialLevel?.id ?? levels[0]?.id;
+  /* the ground floor first, then up, then down: the order the rooms are numbered in */
+  const zero = elevOf(levels.find(l => l?.id === first)), rank = l => { const e = elevOf(l) - zero; return e >= 0 ? e : 1e6 - e; };
+  levels.sort((a, b) => rank(a) - rank(b));
+  const planOf = l => fight ? kept.model.floors.find(f => l ? kept.floors?.[f.id]?.level === l.id : true) ?? null : null;
+  const party = partyTokens(scene), floorsOf = levels.map(l => party.filter(t => !l || levelOf(t)?.id === l.id).map(t => footprint(t, ox, oy, px)[0]));
+  const given = party.length ? "tokens" : "default"; let at = floorsOf.reduce((a, s, k) => s.length > floorsOf[a].length ? k : a, 0);
+  const inside = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
+  if (!party.length) { at = 0; const plan = planOf(levels[0]), probe = (await readMap(scene, { except, level: levels[0], entry: [] })).model; floorsOf[0] = [comesInAt(probe, plan)]; }
+  const floors = [];
+  for (const [k, l] of levels.entries()) {
+    const { model } = await readMap(scene, { except, level: l, entry: floorsOf[k].map(inside) }), plan = planOf(l); model.entry.source = given;
+    const stairs = regionsOn(scene, l).filter(r => r.behaviors.some(b => b.type === "changeLevel" && !b.disabled)).map(r => ({ squares: model.costs.flatMap((_, q) => r.testPoint({ x: ox + (q % cols + .5) * px, y: oy + (Math.floor(q / cols) + .5) * px, elevation: elevOf(l) }) ? [q] : []), to: levels.flatMap((o, z) => o && z !== k && (!r.levels?.size || r.levels.has(o.id)) ? [z] : []) })).filter(s => s.squares.length && s.to.length);
+    floors.push({ id: plan?.id ?? l?.id ?? "map", name: l?.name ?? plan?.name ?? "The map", level: l?.id ?? null, elev: elevOf(l), model, stairs, plan, read: plan ? fight[plan.id] ?? null : null, yard: !plan || plan.outside === "yard", sees: levels.flatMap((o, z) => o?.visibility?.levels?.has?.(l?.id) ? [z] : []) });
+  }
+  return { ...buildingOf(floors, { at }), px, ox, oy };
+}
+export async function summary(scene) {
+  const b = await readBuilding(scene);
+  if (b) return { why: "", cols: b.floors[0].model.cols, rows: b.floors[0].model.rows, floors: b.floors.map(f => f.name), entry: { floor: b.floors[b.at].name, ...b.floors[b.at].model.entry }, rooms: roomFacts(b) };
+  const { read, why, model } = await readMap(scene); return { why, ...summarise(model, read) }; }
+
+/** The rooms of a place in the few facts a thinker or a chat weighs. */
+export const roomFacts = b => b.rooms.map(r => ({ room: r.n, name: r.name, floor: b.floors[r.floor].name, squares: r.size, clear: r.clear, ...(r.comesIn ? { biggestThatGetsIn: r.comesIn } : {}), walkFt: r.near, seenByParty: r.seen, beds: r.beds, doorsTo: r.ways.map(w => w.stair ? "stairs" : w.to).filter(x => x != null), ...(r.ways.some(w => w.shut) ? { locked: true } : {}), ...(r.light?.night ? { atNight: r.light.night.word } : {}), partyStartsHere: r.party }));
 
 /* ---------- creatures ---------- */
 let creatureIndex = null;
@@ -161,37 +197,41 @@ async function listedTreasure(brief, carriers) {
 }
 
 /* ---------- planning a build (nothing is created) ---------- */
-/** Everything a build will do. Nothing is written until place(). room (0.42.0, F-6): left out, the builder's own pick by the numbers; null, the
+/** Everything a build will do. Nothing is written until place(). On a place with rooms and floors (readBuilding) each creature gets a room of its own
+    choosing (posts.mjs): room is then a room for everyone, or null, and pins the GM's own rooms, { creature key: room number }. Elsewhere room (0.42.0, F-6): left out, the builder's own pick by the numbers; null, the
     whole map; { n, by, why }, that room (by "angel" or "gm"). */
-export async function prepare(scene, rawBrief, { seed = null, except = null, room } = {}) {
+export async function prepare(scene, rawBrief, { seed = null, except = null, room, pins = {} } = {}) {
   gmOnly();
-  /* 0.59.0 (EB-52): Foundry 14's levels: the map reader sees every level's walls, regions and tokens as one floor, and placed tokens get no level, so a
-     scene with more than one level is refused in words until the builder reads one level at a time */
-  if ((scene?.levels?.size ?? 0) > 1) throw new Error(`This scene has ${scene.levels.size} levels, and the builder reads one floor only: build on a scene with one level.`);
   /* placing replaces this map's build, so what it placed isn't in the way and its treasure doesn't count against the new one */
   const old = scene.getFlag(ID, "build"); except ??= new Set(old ? scene.tokens.filter(t => t.getFlag(ID, "built") === old.id).map(t => t.id) : []);
   const brief = cleanBrief(rawBrief); if (!brief.creatures.length) throw new Error("The brief has no creatures.");
-  const info = await resolveCreatures(brief), { read, why, model, px, ox, oy } = await readMap(scene, { except });
+  const building = await readBuilding(scene, { except });
+  const info = await resolveCreatures(brief), { read, why, model, px, ox, oy } = building ? { read: null, why: "", model: building.floors[building.at].model, px: building.px, ox: building.ox, oy: building.oy } : await readMap(scene, { except });
   const level = fightLevel(brief); brief.partyLevel = level;
   const threat = threatOf(levelsOf(brief, info), level, brief.claimedXP);
   const s = seed ?? (Math.floor(Math.random() * 1e6) + 1), list = expandCreatures(brief, c => info.get(c.uuid));
-  const rooms = roomList(model), roomAuto = suggestRoom(rooms, list, brief.mood), early = [];
+  const early = [], rooms = building ? building.rooms : roomList(model), roomAuto = building ? null : suggestRoom(rooms, list, brief.mood); let post = null;
+  for (const c of list) c.leader = brief.bands.some(x => x.key === brief.creatures[c.group].band && x.leader?.row === c.group && x.leader.n === Number(c.key.split("-")[1]));
   let chosen = room === undefined ? (roomAuto ? { ...roomAuto, by: "builder" } : null) : room;
   const inRoom = chosen ? rooms.find(r => r.n === chosen.n) : null; if (chosen && !inRoom) { early.push(`This map has no room ${chosen.n} now, so they stand anywhere on it.`); chosen = null; }
-  const plan = layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...plan.warnings];
+  if (building) post = postAll(building, list, { mood: brief.mood, seed: s, text: `${brief.doing} ${brief.beat}`, pins, all: chosen?.n ?? null });
+  const plan = building ? standAll(building, list, post, { seed: s }) : layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...(post?.warnings ?? []), ...plan.warnings];
   if (why) warnings.unshift(why);
   /* 0.54.0 (EB-14): nothing placed is no encounter: the Preview says so, and `place` refuses it (no cache, ledger line or journal) */
   if (!plan.placed.length) warnings.unshift(chosen ? "Nothing fits in this room: pick another room or the whole map." : "Nothing could be placed on this map.");   /* review 1: the Preview stays open to pick another room */
-  if (model.entry.source !== "tokens") warnings.push(model.entry.source === "read" ? `The party isn't on this map yet, so I took the ${model.entry.edge} edge as where they come in (their last heading).` : "The party isn't on this map, and the read has no heading, so I took the south edge as where they come in.");
+  if (building && model.entry.source !== "tokens") warnings.push("The party isn't on this map yet, so I took the open ground in front of the place as where they come in.");
+  else if (model.entry.source !== "tokens") warnings.push(model.entry.source === "read" ? `The party isn't on this map yet, so I took the ${model.entry.edge} edge as where they come in (their last heading).` : "The party isn't on this map, and the read has no heading, so I took the south edge as where they come in.");
   if (threat.claimNote) warnings.push(threat.claimNote);
   const carriers = brief.creatures.flatMap((c, g) => info.get(c.uuid).carries ? plan.placed.filter(p => p.group === g).map(p => p.key) : []);
   const treasure = brief.treasureMode === "none" ? { lines: [], value: 0, note: "No treasure asked for." } : brief.treasureMode === "list" ? await listedTreasure(brief, carriers)
     : chooseTreasure({ gp: treasureFor(level, threat.rating), level, carriers, lair: brief.mood === "lair", candidates: await treasureCandidates(), seed: s });
   const line = ledgerFor(level), refund = old && ledger().builds?.[old.id]?.level === level ? ledger().builds[old.id].gp : 0, left = line.left + refund; if (treasure.value > left) warnings.push(`This treasure (${treasure.value} gp) goes over what's left for level ${level}: ${Math.max(0, left)} of ${levelTotal(level)} gp.`);
-  return { scene, brief, info, read, model, px, ox, oy, level, threat, plan, treasure, warnings, seed: s, rooms, room: chosen, roomAuto, list };
+  return { scene, brief, info, read, model, px, ox, oy, level, threat, plan, treasure, warnings, seed: s, rooms, room: chosen, roomAuto, list, building, post, pins };
 }
 /* where a cache goes: its anchor if the brief or the map has one */
-function cacheSquare(prep, taken) { const pick = prep.room ? prep.rooms?.find(r => r.n === prep.room.n) : null, m = prep.model, inside = x => !pick || (m.inMap(x.at[0], x.at[1]) && m.roomOf[m.idx(x.at[0], x.at[1])] === pick.id);   /* in the chosen room (0.42.0) */
+function cacheSquare(prep, taken) {
+  if (prep.building) return cacheSpot(prep.building, prep.post, prep.plan.placed);
+  const pick = prep.room ? prep.rooms?.find(r => r.n === prep.room.n) : null, m = prep.model, inside = x => !pick || (m.inMap(x.at[0], x.at[1]) && m.roomOf[m.idx(x.at[0], x.at[1])] === pick.id);   /* in the chosen room (0.42.0) */
   const a = m.anchors.find(x => ["cave", "camp", "ruins", "fallen", "stones"].includes(x.kind) && inside(x)); const at = a?.at ?? pick?.centre ?? [Math.floor(m.cols / 2), Math.floor(m.rows / 2)]; return nearestFree(m, at, 1, taken); }
 const planTaken = prep => { const t = new Set(); for (const p of prep.plan.placed) for (let a = 0; a < p.n; a++) for (let b = 0; b < p.n; b++) t.add(prep.model.idx(p.i + a, p.j + b)); return t; };
 
@@ -199,12 +239,13 @@ const planTaken = prep => { const t = new Set(); for (const p of prep.plan.place
 export async function showPreview(prep) {
   gmOnly();   /* 0.55.0 (EBS-17) */
   const { scene, px, ox, oy, plan, model } = prep; await canvasSettled(scene);
-  const rect = (i, j, n, color, text, fill = .45) => ({ author: game.user.id, x: ox + i * px, y: oy + j * px, hidden: true, shape: { type: "r", width: n * px, height: n * px }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: color, fillAlpha: fill, strokeColor: color, strokeAlpha: 1, strokeWidth: 6, text, fontSize: 22, textColor: "#ffffff", flags: { [ID]: { preview: true } } });
-  const data = plan.placed.map(p => rect(p.i, p.j, p.n, ROLE_COLOR[p.role] ?? "#606060", `${p.label}\n${p.role}`));
-  if (prep.treasure.lines.some(l => l.to === "cache")) { const at = cacheSquare(prep, planTaken(prep)); if (at) data.push(rect(at[0], at[1], 1, "#c0a000", "Cache")); }
-  if (model.entry.source !== "tokens") for (const [i, j] of model.entry.squares) data.push(rect(i, j, 1, "#2080c0", "Party comes in here", .3));
+  const at = floor => prep.building?.floors[floor]?.level ? { levels: [prep.building.floors[floor].level], elevation: prep.building.floors[floor].elev } : {};
+  const rect = (i, j, n, color, text, fill = .45, floor = 0) => ({ ...at(floor), author: game.user.id, x: ox + i * px, y: oy + j * px, hidden: true, shape: { type: "r", width: n * px, height: n * px }, fillType: CONST.DRAWING_FILL_TYPES.SOLID, fillColor: color, fillAlpha: fill, strokeColor: color, strokeAlpha: 1, strokeWidth: 6, text, fontSize: 22, textColor: "#ffffff", flags: { [ID]: { preview: true } } });
+  const data = plan.placed.map(p => rect(p.i, p.j, p.n, ROLE_COLOR[p.role] ?? "#606060", `${p.label}\n${p.role}`, .45, p.floor));
+  if (prep.treasure.lines.some(l => l.to === "cache")) { const at = cacheSquare(prep, prep.building ? null : planTaken(prep)); if (at) data.push(rect(at[0], at[1], 1, "#c0a000", "Cache", .45, at[2])); }
+  if (model.entry.source !== "tokens") for (const [i, j] of model.entry.squares) data.push(rect(i, j, 1, "#2080c0", "Party comes in here", .3, prep.building?.at));
   /* the chosen room (0.42.0, F-6): a GM-only region over its squares, and its number and who picked it at its middle */
-  const pick = prep.room ? prep.rooms?.find(r => r.n === prep.room.n) : null;
+  const pick = prep.room && !prep.building ? prep.rooms?.find(r => r.n === prep.room.n) : null;
   if (pick) { const sq = model.rooms[pick.id].squares;
     await scene.createEmbeddedDocuments("Region", [{ name: `Room ${pick.n} (preview)`, color: "#e0b020", visibility: CONST.REGION_VISIBILITY.GAMEMASTER, levels: [], flags: { [ID]: { preview: true } },
       shapes: roomRects(sq, model.cols).map(([i, j, w, h]) => ({ type: "rectangle", x: ox + i * px, y: oy + j * px, width: w * px, height: h * px, rotation: 0 })) }]);
@@ -233,6 +274,8 @@ export async function place(prep) {
   const id = prep?.scene?.id; if (building.has(id)) throw new Error("This map is already being built: wait for that build to finish, then build again.");
   building.add(id); try { return await placeNow(prep); } finally { building.delete(id); }
 }
+/* the floor something stands on, for its document: its level and that floor's height (nothing on a scene with one floor) */
+const onFloor = p => p?.level ? { level: p.level, elevation: p.elev ?? 0 } : {};
 async function placeNow(prep) {
   const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
   if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
@@ -257,7 +300,7 @@ async function placeNow(prep) {
   const kindSeen = new Map(), numberOf = p => { const n = nameOfRow(p); if ((kindCount.get(n) ?? 0) < 2) return n; const k = (kindSeen.get(n) ?? 0) + 1; kindSeen.set(n, k); return `${n} ${k}`; };
   for (const p of plan.placed) { const c = brief.creatures[p.group], a = actors.get(`${c.uuid}|${c.adjust}`), idx = Number(p.key.split("-")[1]);
     const t = (await a.getTokenDocument({ x: ox + p.i * px, y: oy + p.j * px })).toObject();
-    Object.assign(t, { x: ox + p.i * px, y: oy + p.j * px, actorLink: false, hidden: p.state === "hidden", disposition: CONST.TOKEN_DISPOSITIONS.HOSTILE, name: numberOf(p) });
+    Object.assign(t, { x: ox + p.i * px, y: oy + p.j * px, actorLink: false, hidden: p.state === "hidden", disposition: CONST.TOKEN_DISPOSITIONS.HOSTILE, name: numberOf(p), ...onFloor(p) });
     foundry.utils.setProperty(t, `flags.${ID}`, { built: buildId, key: p.key, group: p.group, role: p.role, run: c.run, auto: false, model: null, opus: c.opus, band: c.band || null, leader: brief.bands.some(b => b.key === c.band && b.leader?.row === p.group && b.leader.n === idx) });   /* band and leader: a copy for the eye; the brief is what is read (0.26.0). Was: stored for the group releases, nothing acts on them yet (0.24.0) */
     tokenData.push(t); }
   const made = await scene.createEmbeddedDocuments("Token", tokenData), byKey = new Map(made.map(t => [t.getFlag(ID, "key"), t]));
@@ -274,10 +317,10 @@ async function placeNow(prep) {
   for (const t of made) if (plan.placed.find(p => p.key === t.getFlag(ID, "key"))?.state === "hidden") { await t.setFlag(ID, "startHidden", true); await t.actor.update({ "system.initiative.statistic": "stealth" }); }
   /* treasure on who carries it, or in a cache */
   const lootText = []; let cache = null, cacheLost = false;
-  if (treasure.lines.some(l => l.to === "cache")) { const found = cacheSquare(prep, planTaken(prep)), at = found ?? [0, 0], folder = actorFolder;
+  if (treasure.lines.some(l => l.to === "cache")) { const found = cacheSquare(prep, prep.building ? null : planTaken(prep)), at = found ?? [0, 0], floor = prep.building?.floors[at[2] ?? 0], folder = actorFolder;
     if (!found) cacheLost = true;   /* 0.59.0 (EB-52): said in the warnings, never silent */
     const loot = await Actor.create({ name: "Cache", type: "loot", folder: folder.id, flags: flag });
-    const t = (await loot.getTokenDocument({ x: ox + at[0] * px, y: oy + at[1] * px })).toObject(); Object.assign(t, { x: ox + at[0] * px, y: oy + at[1] * px, hidden: true, actorLink: true }); foundry.utils.setProperty(t, `flags.${ID}`, { built: buildId, cache: true });
+    const t = (await loot.getTokenDocument({ x: ox + at[0] * px, y: oy + at[1] * px })).toObject(); Object.assign(t, { x: ox + at[0] * px, y: oy + at[1] * px, hidden: true, actorLink: true, ...onFloor(floor) }); foundry.utils.setProperty(t, `flags.${ID}`, { built: buildId, cache: true });
     [cache] = await scene.createEmbeddedDocuments("Token", [t]); }
   for (const l of treasure.lines) { const tok = l.to === "cache" ? cache : byKey.get(l.to), who = l.to === "cache" ? "in the cache" : `on ${tok?.name}`; if (!tok) continue; const actor = tok.actor;
     if (l.kind === "coins") { await actor.inventory.addCoins(l.coins); lootText.push(`${[l.coins.gp && `${l.coins.gp} gp`, l.coins.sp && `${l.coins.sp} sp`, l.coins.cp && `${l.coins.cp} cp`].filter(Boolean).join(", ")} ${who}`); }
@@ -285,20 +328,20 @@ async function placeNow(prep) {
   /* the threat again, from the real tokens */
   const threat = threatOf(made.map(t => t.actor.level), level, brief.claimedXP);
   /* the journal */
-  const setup = plan.placed.map(p => `${byKey.get(p.key)?.name}: ${p.role}, ${p.state}, ${Number.isFinite(p.approach) ? `${p.approach} ft of walking from the party's way in` : "no walking way in from the party"}`);
-  if (prep.room) setup.unshift(`They start in room ${prep.room.n} of the map's ${prep.rooms.length} (${ROOM_BY[prep.room.by] ?? "picked"}): ${prep.room.why}`);
-  if (cache) setup.push("A hidden cache. Reveal the token when they find it.");
+  const setup = plan.placed.map(p => `${byKey.get(p.key)?.name}: ${prep.building ? `${roomPlace(prep.building, prep.rooms.find(r => r.n === p.room))}, ` : ""}${p.role}, ${p.state}, ${Number.isFinite(p.approach) ? `${p.approach} ft of walking from the party's way in` : "no walking way in from the party"}`);
+  if (prep.room && !prep.building) setup.unshift(`They start in room ${prep.room.n} of the map's ${prep.rooms.length} (${ROOM_BY[prep.room.by] ?? "picked"}): ${prep.room.why}`);
+  if (cache) { const at = prep.building && cacheSpot(prep.building, prep.post, plan.placed), r = at && prep.building.rooms.find(x => x.n === at[3]); setup.push(`A hidden cache${r ? ` (${roomPlace(prep.building, r)})` : ""}. Reveal the token when they find it.`); }
   const folder = await folderFor("JournalEntry"), entry = await JournalEntry.create({ name: brief.name || `Encounter: ${scene.name}`, folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: flag,
     pages: journalPages(brief, { threat, setup, treasure: lootText, treasureNote: treasure.note }).map((p, i) => ({ name: p.name, type: "text", sort: (i + 1) * 100000, text: { content: p.content, format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } })) });
   /* map notes only where the brief asks; a clue players may find needs OBSERVER on its own page (DEVELOPING.md) */
   const noteData = [], warnings = [];
   if (cacheLost) warnings.push("No free square was found for the cache, so it was put in the map's top-left corner: move it where it belongs.");
-  for (const n of brief.notes) { const a = n.at ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? a?.at; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
+  for (const n of brief.notes) { const named = prep.building && !n.at ? roomNamed(prep.building, n.anchor) : null, a = n.at || named ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? named?.centre ?? a?.at, lv = named ? prep.building.floors[named.floor] : prep.building?.floors[0]; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
     const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: paragraphs(n.text), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
-    noteData.push({ x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
+    noteData.push({ ...(lv?.level ? { levels: [lv.level], elevation: lv.elev } : {}), x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
   /* records (the ledger line went in right after the tokens, 0.60.0) */
-  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
+  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, ...(prep.building ? { posts: Object.fromEntries(plan.placed.map(p => [p.key, prep.rooms.find(r => r.n === p.room).key])) } : {}), brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
   if (!scene.journal) { update.journal = entry.id; update.journalEntryPage = entry.pages.contents.find(p => p.name === "Overview")?.id ?? null; }
   await scene.update(update);
   if (threat.rating !== prep.threat.rating) warnings.push(`Threat changed once the real tokens were counted: ${prep.threat.rating} became ${threat.rating}.`);
@@ -307,9 +350,9 @@ async function placeNow(prep) {
 }
 /** Hidden monsters a party token landed on or next to. Rhea decides what to do; nothing moves on its own. */
 export function nextToParty(scene) {
-  const d = scene.dimensions, px = scene.grid.size, party = partyTokens(scene).flatMap(t => footprint(t, d.sceneX, d.sceneY, px));
-  const hidden = scene.tokens.filter(t => t.getFlag(ID, "built") && !t.getFlag(ID, "cache")).map(t => { const [i, j] = footprint(t, d.sceneX, d.sceneY, px)[0]; return { name: t.name, i, j, n: Math.ceil(t.width), hidden: t.hidden }; });
-  return hiddenNextTo(party, hidden).map(m => `The party is next to hidden ${m.name}.`);
+  const d = scene.dimensions, px = scene.grid.size, floorOf = t => levelOf(t)?.id ?? null, party = partyTokens(scene);
+  const hidden = scene.tokens.filter(t => t.getFlag(ID, "built") && !t.getFlag(ID, "cache")).map(t => { const [i, j] = footprint(t, d.sceneX, d.sceneY, px)[0]; return { name: t.name, i, j, n: Math.ceil(t.width), hidden: t.hidden, floor: floorOf(t) }; });
+  return [...new Set([null, ...hidden.map(m => m.floor)])].flatMap(f => hiddenNextTo(party.filter(t => floorOf(t) === f).flatMap(t => footprint(t, d.sceneX, d.sceneY, px)), hidden.filter(m => m.floor === f))).map(m => `The party is next to hidden ${m.name}.`);
 }
 /** One step: prepare and place with no preview, for scripts and tests. */
 export async function build(scene, brief, opts = {}) { return place(await prepare(scene, brief, opts)); }
@@ -336,14 +379,17 @@ export async function prepareReplace(scene, seed = null) {
   /* 0.57.0 (EB-18): the brief the build was made from; a build from before 0.57.0 has none stored and uses the map's brief, as it did */
   const b = scene.getFlag(ID, "build"), brief = b?.brief ?? scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
   const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id).map(t => t.id));
-  return prepare(scene, { ...brief, treasureMode: "none" }, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
+  const moving = { ...brief, treasureMode: "none" }; if (!b.posts) return prepare(scene, moving, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
+  /* on a place with rooms everyone keeps their room and finds another square in it, round where the party is now */
+  const now = await readBuilding(scene, { except: mine }), pins = Object.fromEntries(Object.entries(b.posts).flatMap(([k, key]) => { const r = now?.rooms.find(x => x.key === key); return r ? [[k, r.n]] : []; }));
+  return prepare(scene, moving, { seed, except: mine, pins });
 }
 export async function applyReplace(prep) {
   gmOnly();   /* 0.55.0 (EBS-17) */
   const { scene, plan, px, ox, oy } = prep; await clearPreview(scene); await canvasSettled(scene);
   const b = scene.getFlag(ID, "build"), ups = [], movement = {};
-  for (const p of plan.placed) { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); if (!t) continue; ups.push({ _id: t.id, x: ox + p.i * px, y: oy + p.j * px }); movement[t.id] = { constrainOptions: { ignoreWalls: true, ignoreCost: true } }; }
-  if (ups.length) await scene.updateEmbeddedDocuments("Token", ups, { animate: false, movement });
+  for (const p of plan.placed) { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); if (!t) continue; ups.push({ _id: t.id, x: ox + p.i * px, y: oy + p.j * px, ...onFloor(p) }); movement[t.id] = { constrainOptions: { ignoreWalls: true, ignoreCost: true } }; }
+  if (ups.length) await scene.updateEmbeddedDocuments("Token", ups, prep.building ? { animate: false, teleport: true } : { animate: false, movement });
   await scene.update({ [`flags.${ID}.build.seed`]: plan.seed });
   return { moved: ups.length, warnings: [...prep.warnings, ...nextToParty(scene)] };
 }
