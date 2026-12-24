@@ -4320,7 +4320,7 @@ function rerolled(combat, message) {
       if (!rollsDamage(step)) continue;
       const spec = { s: "rule", d: `again-${t}`, it: step.itemName, to: tok, m: message.id, w: `${tok.name} rolled the save against ${step.itemName} again: ${CHECK_OUTCOMES[now]} now, and the damage was worked out for a ${CHECK_OUTCOMES[was[t]]}. Put the damage right from its damage card.` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
       if (!again || saveShare(now, step.shares) === saveShare(was[t], step.shares)) { if (rec) Object.assign(change, closeChange(key, rec, "f", { at: Date.now() })); }   /* rolled back to what the damage was dealt for */
-      else if (!rec) more.push(spec); else if (!rec.w?.includes(`again: ${CHECK_OUTCOMES[now]} now`)) Object.assign(change, { [`owed.${key}.w`]: spec.w, [`owed.${key}.c.${t}`]: null }); }
+      else if (!rec) more.push(spec); else if (rec.c?.[t] === "f" || !rec.w?.includes(`again: ${CHECK_OUTCOMES[now]} now`)) Object.assign(change, { [`owed.${key}.w`]: spec.w, [`owed.${key}.c.${t}`]: null }); }
     if (more.length || Object.keys(change).length) saveTurns(combat, { ...change, ...(more.length ? owe(combat, id, Number(i), more) : {}) }).catch(e => console.warn(`${ID} | reroll`, e));
   }
 }

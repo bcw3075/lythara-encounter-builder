@@ -28,7 +28,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
 
 ## Checks
-- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-111, `owed.mjs` ow-60 and ow-61.
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-112, `owed.mjs` ow-60 and ow-61.
 - (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
 - (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
 - (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
@@ -44,5 +44,8 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - Every new field on a step must be copied where steps are rebuilt from a plan; `reads` is a function and never goes into a flag.
 
 ## Open items
+- A hold the creature broke, then a grabbed or restrained of another source that no Conditions Manager grip records (a spell, a condition put on by hand): the old hold is still believed (`holdsNow`).
+- A reaction that changes a save's result while the player also rolls it again: two lines for the GM, one naming the first roll.
+- "... forces each creature to attempt a save or become frightened 2" (Frightful Chorus) and "unless they succeed a save" (Unveil Secret) aren't read by the Conditions Manager: each result is a line for the GM.
 - "Each enemy in the swarm's space" (about 14 early swarms) is still a card.
 - Auras with a save (Stench) and powers at death: the next release (0.74.0 with Conditions Manager 0.14.8).
