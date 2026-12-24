@@ -64,7 +64,7 @@ export function judgeCase(rec) {
     /* a party member's reaction Strike in the same step isn't the monster's */
     const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
     /* a shield raised against it counts for this very Strike: a hit can become a miss, a critical hit a hit */
-    const fell = attack && S.asked?.some(x => x.kind === "window" && /^Reactive Shield/i.test(x.pressed ?? "")) ? shieldedDegree(attack) : attack?.outcome;
+    const fell = attack && S.asked?.some(x => x.kind === "window" && /^Reactive Shield/i.test(x.pressed ?? "")) ? T1?.shield?.raised ? shieldedDegree(attack) : attack.outcome : attack?.outcome;
     if (s.do === "strike" || attack) {
       if (!attack) { if (!S.stall && S.state !== "manual") f("G-3", "fault", "a Strike with no attack roll", { got: `${S.state}: ${S.note ?? ""}` }); }
       else {
@@ -86,7 +86,7 @@ export function judgeCase(rec) {
         attacks++;
         const hit = ["success", "criticalSuccess"].includes(fell), doubled = s.do === "spell" && fell === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         if (T0 && T1) {
-          if (!hit && pool(T1) < pool(T0) && !dmg.length) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
+          if (!hit && pool(T1) < pool(T0) && (!dmg.length || (s.do === "strike" && !(it?.traits ?? []).some(x => /^splash|^bomb$/.test(x))))) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
           if (hit && !dmg.length && s.damaging !== false && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
           if (hit && dmg.length) damage(dmg[0], doubled ? 2 : 1, T0, T1, f, S, it?.traits ?? []);
         }
@@ -174,11 +174,13 @@ export function judgeCase(rec) {
   function conditions(read, outcome, a, z, f, S) {
     if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
     for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug)) continue;
-      if (S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.cmLeft?.some(x => x.text.toLowerCase().includes(k.slug)))) continue;   /* its own card says the GM puts it on: counted as handed over (ledger.mjs) */
-      const on = z.conds.find(x => x.slug === k.slug); if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
+      const on = z.conds.find(x => x.slug === k.slug); if (!on && leftToGM(S, rec.msgs, z.id, k.slug, outcome)) continue; if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
     const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });
   }
 }
+/** The Conditions Manager's own row for this creature and this degree says the GM puts the condition on: counted as handed over (ledger.mjs), not as missing. */
+const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
+const leftToGM = (S, msgs, token, slug, outcome) => S.events.filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? []).some(x => x.token === token && (x.degree == null || DEGREES[x.degree] === outcome) && x.text.split(/[.;]/).some(t => new RegExp(`\\b${slug}\\b`, "i").test(t) && !/no longer|already|recovers?|ends?\b/i.test(t)));
 function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
 /* a note's kind: its words without names and numbers, so the same hand-over groups together */
 export const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);

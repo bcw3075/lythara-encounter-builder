@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 /* Whole runs against a made-up host: a run nobody watches must end by itself, whatever stops answering. */
-import { attachBouts } from "./bouts.mjs";
-import { handedOver, judgeBout, keepsOwed } from "./ledger.mjs";
-import { askedOf, limit } from "./page.mjs";
+import { attachBouts, waitsForGM } from "./bouts.mjs";
+import { handedOver, judgeBout, keepsOwed, notOwed } from "./ledger.mjs";
+import { askedOf, inTurn, limit } from "./page.mjs";
 import { planter } from "./plants.mjs";
 import { judgeCase, takenBy } from "./referee.mjs";
 import { reportOf } from "./report.mjs";
@@ -47,13 +47,21 @@ export async function runTests(check) {
   { globalThis.foundry ??= {}; const kept = globalThis.foundry.data; globalThis.foundry.data = { operators: { ForcedDeletion: { create: () => "GONE" } } }; const ups = [], p = planter(["unowed"], { owed: () => ({ a: { r: "R", i: 0 }, b: { r: "R", i: 1 } }), fight: () => ({ update: async d => { ups.push(d); } }), flagPath: "flags.x" });
     await p.owed(3, { subs: [{ steps: [{ req: "R", i: 0, state: "done" }, { req: "R", i: 1, state: "manual" }] }] }); globalThis.foundry.data = kept; check("plant: the record of the step handed back is the one taken off", JSON.stringify(ups) === '[{"flags.x.turns.owed.b":"GONE"}]' && !p.left().length, ups); }
   check("ends: how a fight may end", ["4 rounds", "the party is down", "the monsters are down", "out of time", "stopped"].every(end => !judgeBout({ id: "b", turns: [], edges: [], meter: [], msgs: {}, end }).length) && judgeBout({ id: "b", turns: [], edges: [], meter: [], msgs: {}, end: "nobody's turn" })[0]?.sev === "fault");
-  { const st = { req: "r", i: 0, step: { do: "spell", item: "pain" }, events: [{ k: "msg", id: "m" }] }, ms = { m: { cmLeft: [{ name: "A", text: "Sickened 1" }] } }, line = { x: { r: "r", i: 0, k: "judge", s: "beyond", it: "Pain", w: "Takes 1d4 fire" } };
+  { const st = { req: "r", i: 0, step: { do: "spell", item: "pain" }, events: [{ k: "msg", id: "m" }] }, ms = { m: { cmLeft: [{ token: "A", degree: 1, name: "A", text: "Sickened 1" }] } }, line = { x: { r: "r", i: 0, k: "judge", s: "beyond", it: "Pain", t: ["A"], w: "Takes 1d4 fire" } };
     const none = handedOver([st], null, ms, "0.72.0"), one = handedOver([st], line, ms, "0.72.0");
-    check("handed: the Conditions Manager's share with no line", none.length === 1 && none[0].check === "OW-1", none); check("handed: a line is counted once", one.length === 1 && one[0].sev === "handed" && one[0].item === "Pain", one);
+    check("handed: the Conditions Manager's share with no line", none.length === 1 && none[0].check === "OW-1", none); check("handed: a line about something else doesn't cover it", one.length === 2 && one[0].sev === "handed" && one[1].check === "OW-1", one);
+    for (const [n, w] of [["the Conditions Manager's own", { s: "rule", w: "leaves this to you: Sickened 1." }], ["with its words", { w: "Sickened 1" }]]) check(`handed: covered by a line ${n}`, handedOver([st], { x: { ...line.x, ...w } }, ms, "0.72.0").length === 1);
+    check("handed: another creature's line doesn't cover it", handedOver([st], { x: { ...line.x, s: "rule", t: ["B"] } }, ms, "0.72.0").length === 2);
     check("handed: another step's line isn't this one's", handedOver([{ ...st, i: 1 }], line, {}, "0.72.0").length === 0); check("handed: no list before 0.72.0", handedOver([st], null, ms, "0.71.0").length === 0); }
   { const l = [{ name: "Kyra" }, { name: "Seelah" }]; check("reaction: whose window it is", askedOf("Your reaction: Seelah A creature is about to damage Kyra. auto-pass", l)?.name === "Seelah" && askedOf("Your reaction: Retributive Strike Make your Retributive Strike now", l) === null); }
-  check("rules: a zombie is always slowed", actionsAtStart(alwaysSlowed({ a: { html: "<p>A zombie is permanently @UUID[Compendium.x]{Slowed 1} and can't use reactions.</p>" } })) === 2 && alwaysSlowed({ a: { html: "the target is Slowed 1" } }).length === 0);
-  { const r = (total, die, dc) => ({ dc, outcome: "x", rolls: [{ total, dice: [{ faces: 20, results: [die] }] }] }); check("rules: a shield raised against the Strike", shieldedDegree(r(19, 10, 18)) === "failure" && shieldedDegree(r(29, 15, 18)) === "success" && shieldedDegree(r(30, 15, 18)) === "criticalSuccess"); }
+  check("rules: a zombie is always slowed", actionsAtStart(alwaysSlowed({ b: { html: "The target is permanently blinded. Failure: The target is slowed 1 for 1 round" } })) === 3 && actionsAtStart(alwaysSlowed({ a: { html: "<p>A zombie is permanently @UUID[Compendium.x]{Slowed 1} and can't use reactions.</p>" } })) === 2 && alwaysSlowed({ a: { html: "the target is Slowed 1" } }).length === 0);
+  { const r = (total, die, dc) => ({ dc, outcome: "x", rolls: [{ total, dice: [{ faces: 20, results: [die] }] }] }); check("rules: a shield raised against the Strike", shieldedDegree(r(19, 10, 18)) === "failure" && shieldedDegree(r(29, 15, 18)) === "success" && shieldedDegree(r(30, 15, 18)) === "criticalSuccess" && shieldedDegree({ ...r(21, 10, 20), options: ["target:cover-bonus:2"] }) === "success"); }
+  { const o = { a: { r: "R", i: 0, h: 1, t: ["A"] }, b: { r: "R", i: 0, t: ["B"] }, c: { r: "R", i: 0, t: ["C"], c: { C: "d" } }, d: { r: "R", i: 1 }, e: { r: "Q", i: 0 } }, w = q => waitsForGM(q, o).map(x => x[0]).join("");
+    check("auto: every open line of the step just played", w({ id: "R", pos: 1, state: "ready", gmWait: true }) === "ab"); check("auto: the last step's too", w({ id: "R", pos: 2, state: "done", gmEnded: true, autoHeld: true }) === "d"); check("auto: nothing while it doesn't wait", w({ id: "R", pos: 1, state: "ready" }) + w({ id: "R", pos: 2, state: "done", gmEnded: true }) + w(null) === ""); }
+  { const log = [], mk1 = (id, waits, over = () => false) => ({ over, waits, face: async () => { log.push(`f${id}`); }, roll: async () => { log.push(`r${id}`); }, again: async () => { log.push(`a${id}`); } }); let p = inTurn(null, mk1(1, () => true)); p = inTurn(p, mk1(2, () => false)); p = inTurn(p, mk1(3, () => true)); await p; await inTurn(null, mk1(4, () => true, () => true));
+    check("saves: in turn, no face for one that isn't waited for, none after the step", log.join() === "f1,r1,a2,f3,r3", log); }
+  { const st = { req: "r", i: 0, state: "stopped", step: { do: "strike" }, events: [{ k: "msg", id: "m" }] }, n = o => notOwed([st], null, "0.72.0", { m: { type: "attack-roll", outcome: o } }).length; check("owed: a Strike that hit before it was stopped has a line", n("success") === 1 && n("failure") === 0); }
+  { const x = mk({ H: { ...ok, clear: async () => ["the areas"] } }); await run(x, { seeds: [1] }); check("run: a board that wasn't cleared is said", /left behind: the board/.test(x.B.bouts.error ?? ""), x.B.bouts.error); }
   check("owed: from which version", keepsOwed("0.72.0") && keepsOwed("1.0.0") && keepsOwed("0.71.0") === false && keepsOwed(undefined) === null);
   { const r = reportOf({ findings: [...Array(43)].map((_, n) => ({ check: "G-1", sev: "fault", sig: `s${"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[n]}`, where: "x" })), versions: { "lythara-encounter-builder": "0.71.0" }, ends: [{ id: "b", end: "x", turns: 1 }], missed: 7 }); check("report: what it leaves out is said", /and 3 more kinds, not shown/.test(r.text) && /7 more findings/.test(r.text) && /OW-1\): not looked at/.test(r.text)); }
 }

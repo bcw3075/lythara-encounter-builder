@@ -2,6 +2,7 @@
    page. One seed fixes the plans, the party's choices and the dice. It does and records; ledger.mjs judges. H: what host.mjs shares. */
 import { faceFor, mapOf, mix, seeded } from "./rules.mjs";
 import { degreesFor, feetBetween, plansFor, squaresBy } from "./thinker.mjs";
+import { alwaysSlowed } from "./rules.mjs";
 import { attackWithNoRoll } from "./referee.mjs";
 import { judgeBout, judgePower } from "./ledger.mjs";
 import { POWERS } from "./powers.mjs";
@@ -22,6 +23,8 @@ export const BOUTS = [
   { id: "fire", monsters: [["Fire Scamp", 6, 5], ["Hobgoblin Soldier", 6, 9]], party: field }
 ];
 
+/** The lines Auto waits for: every open one of the step just played, while the module itself says it waits for the GM (`gmWait`, or a last step's `gmEnded` with `autoHeld`). */
+export const waitsForGM = (q, owed) => !q || !((q.state === "ready" && q.gmWait) || (q.state === "done" && q.gmEnded && q.autoHeld)) ? [] : Object.entries(owed ?? {}).filter(([, o]) => o?.r === q.id && o.i === (q.pos ?? 0) - 1 && !o.e && !(o.t?.length && o.t.every(x => o.c?.[x] != null)));
 export function attachBouts(B, H) {
   const { PLAYER, BRIDGE, W } = H, O = B.bouts = { on: false, stop: false, done: [], findings: [], error: null, marks: {} };
   const plain = v => JSON.parse(JSON.stringify(v ?? null)); let fightNo = 0; const DEAD = 240000, within = (p, ms, what) => (H.limit ?? (x => x))(p, ms, what);
@@ -86,7 +89,7 @@ export function attachBouts(B, H) {
       const who = turn.who; if (!r) { turn.idle = "down"; return; }
       for (let again = 0; again < 4 && r; again++) {
         if (!r.packet) { turn.idle = r.note ?? r.state; return; } if (!turn.packet) turn.packet = plain(r.packet);
-        const sub0 = { id: rec.id, creature: kind[who], roles: { ...rec.roles }, msgs: rec.msgs, items: items[kind[who]] ??= H.itemsOf(kind[who]) };
+        const sub0 = { id: rec.id, creature: kind[who], roles: { ...rec.roles }, msgs: rec.msgs, items: items[kind[who]] ??= H.itemsOf(kind[who]) }; turn.slow ??= alwaysSlowed(sub0.items);
         let took = null; for (const p of plansFor(r.packet, rnd, used[kind[who]] ??= {})) { stopped(); const c = await H.checkPlan(r, p.steps).catch(e => ({ ok: false, reason: `the check itself failed: ${e.message}` })), t = { tag: p.tag, steps: p.steps, ok: !!c?.ok, reason: c?.reason ?? null, answer: true }; turn.tried.push(t);
           if (p.tag === "mustRefuse") { used[kind[who]].mustRefuse = 1; continue; } if (!t.ok) { for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + .5; continue; }
           const sub = H.subRecord(sub0, r, who, { id: `turn ${turn.n}`, board: "bout", steps: p.steps, want: plant ? plant.wish(p.steps, degreesFor(p.steps, rnd)) : degreesFor(p.steps, rnd), pre: {}, tend: () => { if (mine === fightNo) O.beat = Date.now(); return tend(); }, calm: 900, playerSave: true, attacksBefore: turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length + turn.subs.flatMap(s => s.steps.filter(S => attackWithNoRoll(S, s))).length }); sub.answer = await H.submit(r, p.steps);
@@ -99,12 +102,11 @@ export function attachBouts(B, H) {
     }
 
     /** On Auto nobody presses: the turn is watched until the module says it is over, and judged as one. */
-    async function watch(turn, r, who) { turn.auto = true; turn.doneFor = []; let still = 0; const from = H.mark(); for (const end = Date.now() + 150000; ;) { stopped(); await tend(); const q = H.latest(who); if (H.now() !== who || !q || ["done", "manual", "stopped", "fled"].includes(q.state) || (q.id !== r.id && q.state === "requested")) break; if (Date.now() > end) throw new Error("150 s and the Auto turn isn't over");
+    async function watch(turn, r, who) { turn.auto = true; turn.doneFor = []; let still = 0; const from = H.mark(); let last = false; for (const end = Date.now() + 150000; ;) { stopped(); await tend(); const q = H.latest(who), wait = waitsForGM(q, H.owed()); if (H.now() !== who || !q || (!wait.length && ["done", "manual", "stopped", "fled"].includes(q.state)) || (q.id !== r.id && q.state === "requested")) break; if (Date.now() > end) throw new Error("150 s and the Auto turn isn't over");
         /* Auto waits for what a step left to the GM: she deals with it and presses Done on its line, two seconds later */
-        const open = Object.entries(H.owed() ?? {}).filter(([, o]) => o?.r === q.id && o.h && !o.e && !(o.t?.length && o.t.every(x => o.c?.[x] != null))); still = q.state === "ready" && open.length ? still + 1 : 0;
-        if (still > 6) { still = 0; for (const [k, o] of open) { turn.doneFor.push(`${o.it}: ${o.s}`); await H.pressDone(k); } }
+        still = wait.length ? still + 1 : 0; if (still > 6) { still = 0; last = q.state === "done"; for (const [k, o] of wait) { turn.doneFor.push(`${o.it}: ${o.s}`); await H.pressDone(k); } }
         await H.sleep(300); }
-      for (let n = 0; n < 40 && H.now() === who; n++) await H.sleep(200); const ev = H.since(from); H.keepCards(rec, ev); const cards = ev.filter(e => e.k === "msg").map(e => rec.msgs[e.id]); turn.hits = ev.filter(e => e.k === "hp").map(e => ({ ...e, shown: cards.some(m => m && (m.damageTaken || m.type === "damage-roll") && (m.token === e.token || m.target === e.token || m.applied || m.damageTaken)) })); }
+      for (let n = 0; n < 40 && H.now() === who; n++) await H.sleep(200); turn.autoStays = last && H.now() === who; const ev = H.since(from); H.keepCards(rec, ev); const cards = ev.filter(e => e.k === "msg").map(e => rec.msgs[e.id]); turn.hits = ev.filter(e => e.k === "hp").map(e => ({ ...e, shown: cards.some(m => m && (m.damageTaken || m.type === "damage-roll") && (m.token === e.token || m.target === e.token || m.applied || m.damageTaken)) })); }
 
     /** A party member's turn: stand, one of its powers, then walk up and Strike with what is left. */
     async function member(turn, rnd) {

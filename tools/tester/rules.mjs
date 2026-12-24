@@ -47,9 +47,11 @@ export function actionsAtStart(conds) {
   return Math.max(0, 3 + (v("quickened") ? 1 : 0) - Math.max(v("slowed"), v("stunned")));
 }
 /** A creature that is always slowed by its own nature has it in its text and no condition on its sheet ("A zombie is permanently Slowed 1"). items: as itemsOf gives them. */
-export const alwaysSlowed = items => { const v = Object.values(items ?? {}).map(i => Number(/permanently\b.{0,120}?\bslowed\s*(\d)/is.exec(String(i.html ?? "").replace(/<[^>]+>/g, " "))?.[1] ?? 0)); const n = Math.max(0, ...v); return n ? [{ slug: "slowed", value: n }] : []; };
+export const alwaysSlowed = items => { const v = Object.values(items ?? {}).map(i => Number(String(i.html ?? "").replace(/<[^>]+>/g, " ").split(/[.;]\s/).filter(t => !/\btarget|\bcreatures? that\b|\bfail|\bsuccess/i.test(t)).map(t => /\bis permanently\b[^:]{0,120}?\bslowed\s*(\d)/is.exec(t)?.[1]).find(Boolean) ?? 0)); const n = Math.max(0, ...v); return n ? [{ slug: "slowed", value: n }] : []; };
 /** The degree of a Strike after a shield raised against it (Reactive Shield): its owner's AC was 2 higher. */
-export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d.faces === 20)?.results?.[0]; return die == null || m.dc == null ? m.outcome : degreeOf({ total: m.rolls[0].total, die, dc: m.dc + 2 }); };
+export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d.faces === 20)?.results?.[0]; return die == null || m.dc == null ? m.outcome : degreeOf({ total: m.rolls[0].total, die, dc: m.dc + Math.max(0, 2 - coverIn(m.options)) }); };
+/** The circumstance bonus from cover already in a Strike's DC, by its card. */
+const coverIn = (options = []) => Math.max(0, ...options.map(o => Number(/cover-bonus:(\d+)$/.exec(o)?.[1] ?? 0)));
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 

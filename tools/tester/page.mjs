@@ -3,6 +3,8 @@ import { mix, seeded, uniformFor } from "./rules.mjs";
 
 const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** One more save after those already being rolled: its face goes in only when the turn waits for this very creature, and nothing is rolled once the step is over. */
+export const inTurn = (before, { over, waits, face, roll, again }) => Promise.resolve(before).then(async () => { if (over()) return; if (!waits()) throw new Error("not its turn to be rolled yet"); await face(); if (!over()) await roll(); }).catch(e => over() ? null : again(e));
 /** Whose reaction a window asks for: its heading names them ("Your reaction: Seelah ..."), the words after it may name somebody else first. */
 export const askedOf = (text, list) => list.find(t => new RegExp(`^\\s*Your reaction:\\s*${t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "i").test(text)) ?? list.find(t => text.includes(t.name)) ?? null;
 /** Something outside the tester, waited for only so long: a write or a call that never answers must not hang a run nobody is watching. */
