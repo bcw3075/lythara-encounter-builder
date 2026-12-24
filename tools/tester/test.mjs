@@ -1,6 +1,7 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
 import { judgeCase } from "./referee.mjs";
+import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
 import { scoreOf } from "../../scripts/score.mjs";
 import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, mapOf, readText, uniformFor } from "./rules.mjs";
@@ -79,4 +80,5 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
   const T0 = 1798074000000, k = n => (T0 + n * 1000).toString(36), r = (c, at) => ({ combatantId: c, tokenId: `t${c}`, round: 1, at: T0 + at * 1000, state: "done", pos: 1, autoEnd: true, packet: { you: {} }, plan: {}, steps: [{ do: "strike" }], log: { 0: { started: true, attack: { degree: 2 } } }, refused: c === "b" ? { 1: { reason: "Step 1: no" } } : {}, tl: { [k(at + 5)]: "r0a", [k(at + 6)]: "g0a", [k(at + 10)]: "d1a" } });
   const outs = [{ id: "f", end: "x", rounds: 2, record: { requests: { x: r("a", 0), y: r("b", 12) }, marks: { [k(0)]: "1.a", [k(12)]: "1.b", [k(24)]: "2.p" }, apiUse: { x: { requestId: "x", cost: .01, seconds: 4 }, look: { cost: .06 } } }, fight: { round: 2, turn: 0, current: "p", order: [] }, packets: {} }], all = table(outs, scoreOf).at(-1);
   check("table: turns, refusals, seconds and cost of a run", all.turns === 2 && all.refused === 1 && all.plans === 3 && all.toPlan[0] === 5 && all.toEnd[0] === 12 && all.cost === .07 && all.costTurn === .035 && all.untimed === 0, all); }
+await scriptTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
