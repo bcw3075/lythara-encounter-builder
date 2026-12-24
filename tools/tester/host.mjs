@@ -301,7 +301,7 @@ export function attach(B) {
     sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
     tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
     /** Done on a line of "Left for you", by the function its button calls. */
-    pressDone: async key => (await import(`/modules/${RUNNER}/scripts/fight.mjs`)).closeOwed(fight(), key, "done"),
+    pressDone: async key => (await import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href)).closeOwed(fight(), key, "done"),
     /** The world's pause put back as it was, and the tape off. */
     clear: () => B.clear(), rest: async () => { tape = null; if (W.unpaused) { await game.togglePause(true, { broadcast: true }); W.unpaused = false; } },
     /* each target's degree on a spell's card, from where Toolbelt keeps it */
