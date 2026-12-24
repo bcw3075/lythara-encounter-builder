@@ -26,7 +26,7 @@ const STYLE = `.leb-history .window-content{padding:0}.leb-history .leb-scroll{f
 .leb-history details{padding:.25rem 0 .25rem .625rem;margin:.125rem 0;border-left:3px solid var(--leb-line)}.leb-history details.leb-h-cur{border-left-color:var(--color-warm-1)}.leb-history summary{cursor:var(--cursor-pointer)}.leb-history details.leb-h-nb{border:none;padding:0 0 0 .25rem}.leb-history details.leb-h-nb ul{padding-left:1rem}
 .leb-history .leb-h-plan{margin:.25rem 0}.leb-history ol,.leb-history ul{margin:.125rem 0 .25rem 1.125rem;padding:0}.leb-history .leb-h-why,.leb-history .leb-h-grey{color:var(--color-form-hint);font-style:italic}.leb-history .leb-h-by,.leb-history .leb-h-gm,.leb-history .leb-h-press,.leb-history .leb-h-api{color:var(--color-form-hint)}.leb-history .leb-h-press{list-style:"\\23F5  "}.leb-history .leb-h-gm{margin:.25rem 0}
 .leb-history .leb-h-warn,.leb-history .leb-h-stall,.leb-history .leb-h-end,.leb-history .leb-h-note{color:var(--leb-warn)}
-.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history .leb-h-mark{margin:.25rem 0}.leb-history .leb-h-mark div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem 0}.leb-history .leb-h-mark button{flex:0 0 auto;width:auto}.leb-history .leb-h-score{border-bottom:1px solid var(--leb-line);padding-bottom:.375rem}.leb-history .leb-h-score p{margin:.25rem 0}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
+.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history .leb-h-mark{margin:.25rem 0}.leb-history .leb-h-mark div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem 0}.leb-history .leb-h-mark button{flex:0 0 auto;width:auto}.leb-history .leb-h-score{border-bottom:1px solid var(--leb-line);padding-bottom:.375rem}.leb-history .leb-h-score p{margin:.25rem 0}.leb-history .leb-h-look{list-style:none;margin:.25rem 0;padding:0}.leb-history .leb-h-look li{display:flex;align-items:baseline;gap:.5rem;margin:.125rem 0}.leb-history .leb-h-look button{flex:0 0 auto;width:auto}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
 
 const namesOf = combat => Object.fromEntries((sceneOf(combat)?.tokens.contents ?? []).map(t => [t.id, t.name]));
 const orderOf = combat => ({ round: combat.round, turn: combat.turn, current: combat.combatant?.id ?? null, order: combat.turns.map(c => ({ id: c.id, tokenId: tidOf(c), name: c.token?.name ?? c.name, npc: !!c.actor?.isOfType?.("npc") && c.actor.alliance !== "party" })) });
@@ -64,8 +64,8 @@ async function showCard(id) {
 }
 
 /* ---------- saving to the journal ---------- */
-/** The table's time zone (0.70.0, F12): learned from the first GM's own browser that saves a history; the runner's page may sit in another zone. */
-async function tableZone() {
+/** The table's time zone (0.70.0, F12): learned from the first GM's own browser that signs in or saves a history; the runner's page may sit in another zone. */
+export async function tableZone() {
   const mine = Intl.DateTimeFormat().resolvedOptions().timeZone; let zone = ""; try { zone = game.settings.get(ID, "historyZone"); } catch { return mine; }
   if (!zone && game.user.name !== runnerName()) { await game.settings.set(ID, "historyZone", mine).catch(e => console.warn(`${ID} | time zone`, e)); return mine; }
   return zone || mine;
@@ -90,11 +90,12 @@ async function saveHistoryNow(combat) {
   const first = reqs.length ? Math.min(...reqs.map(r => r.at ?? Date.now())) : Date.now();
   /* saved again after midnight: the page stays in the night it was first saved, under the name it has */
   const page = game.journal.filter(e => e.folder?.id === folder.id).flatMap(e => e.pages.contents).find(p => p.getFlag(ID, "historyCombat") === combat.id);
-  const title = page?.name ?? `${sceneOf(combat)?.name ?? "A fight"} · fight ${entry.pages.size + 1}`, score = scoreNow(combat);   /* no clock time in a name: a name can't be told in each reader's own time */
+  const title = page?.name ?? `${sceneOf(combat)?.name ?? "A fight"} · fight ${Math.max(0, ...entry.pages.map(p => Number(/fight (\d+)$/.exec(p.name)?.[1]) || 0)) + 1}`, score = (() => { try { return JSON.stringify(scoreNow(combat)); } catch (e) { console.error(`${ID} | score`, e); return null; } })();   /* as text: its lists are keyed by sentences, and Foundry splits a key at its dots. A fault in the counting never costs the save.
+      no clock time in a name: a name can't be told in each reader's own time */
   const content = scoreCard(combat, { fold: false }) + journalHTML(rounds(combat), esc, { title, when: `${date}, began ${timeToken(first)}, ${reqs.length} plan${reqs.length === 1 ? "" : "s"}, round ${combat.round}` }) + notebooksHTML(nbs, esc, { fold: false }) + partyRecordHTML(party, esc);
   /* the party record rides on the page's flag (0.45.0): what the daily check reads (library.mjs `partyRecords`) */
-  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party), [`flags.${ID}.score`]: whole(score) });
-  else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party, score } } }]);
+  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party), ...(score ? { [`flags.${ID}.score`]: score } : {}) });
+  else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party, ...(score ? { score } : {}) } } }]);
   await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog")) }, { render: false, [ID]: { quiet: true } });
   return entry;
 }
@@ -186,6 +187,7 @@ export class HistoryApp extends Placed(Held(foundry.applications.api.Application
     const root = this.element, c = this.combat;
     /* only a click counts as the GM folding: drawing an open <details> fires "toggle" too, which would pin every default-open turn open */
     root.querySelectorAll("details[data-key] > summary").forEach(sm => sm.addEventListener("click", () => { const d = sm.parentElement; this.folds.set(d.dataset.key, !d.open); }));
+    root.querySelectorAll("[data-turn]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); const d = [...root.querySelectorAll("details[data-key]")].find(x => x.dataset.key === b.dataset.turn); if (!d) return; d.open = true; this.folds.set(b.dataset.turn, true); d.scrollIntoView({ block: "start", behavior: "smooth" }); }));   /* from the card to the turn it names */
     root.querySelectorAll("[data-message]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); showCard(a.dataset.message); }));
     root.querySelectorAll("[data-wrong]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); if (!c || b.disabled) return; b.disabled = true; this.folds.delete(`wrong:${b.dataset.wrong}`);
       markWrong(c, b.dataset.wrong, b.dataset.kind ?? null).then(() => this.render()).catch(e => { b.disabled = false; ui.notifications.error(e.message); }); }));

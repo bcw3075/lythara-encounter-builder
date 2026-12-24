@@ -66,21 +66,21 @@ const saveTurns = (combat, change) => combat.update(Object.fromEntries(Object.en
 const request = (combat, id) => turns(combat).requests[id];
 /* ---------- the score card's stamps (0.70.0, score.mjs) ----------
    Each rides in a write the runner's page makes anyway, never one of its own, and a fault here costs a stamp, never a turn. One clock: this page's. */
-const waited = new Map(), pausedNow = new Map(), pauseEnds = new Map(), reloadedFights = new Set();
+const waited = new Map(), pausedNow = new Map(), pauseEnds = new Map(), reloadedRuns = new Set();
 /** A wait that leaves no state behind (k: "a" Auto's own pause, "p" a reaction question, "c" a choice), kept until the request's next stamp. */
 const carry = (id, k, from) => { const c = waited.get(id) ?? {}; c[k] = (c[k] ?? 0) + (performance.now() - from); waited.set(id, c); };
 function stamp(combat, id, change) {
   try {
     if (!isRunner()) return null;
-    const stored = turns(combat).requests?.[id], v = tlEntry(stored, change, { auto: !!sceneOf(combat)?.tokens.get(stored?.tokenId)?.getFlag(ID, "auto"), carried: waited.get(id), reloaded: reloadedFights.has(combat.id) });
-    if (!v) return null; waited.delete(id); reloadedFights.delete(combat.id); return { [Date.now().toString(36)]: v };
+    const stored = turns(combat).requests?.[id], v = tlEntry(stored, change, { auto: !!sceneOf(combat)?.tokens.get(stored?.tokenId)?.getFlag(ID, "auto"), carried: waited.get(id), reloaded: reloadedRuns.has(id) });
+    if (!v) return null; waited.delete(id); reloadedRuns.delete(id); return { [Date.now().toString(36)]: v };
   } catch (e) { console.warn(`${ID} | score stamp`, e); return null; }
 }
 /** The same for a change written by keys: `requests.<id>.state` and `.pos` get their stamp; a request written whole has its own `at`. */
 function stamped(combat, change) {
   try {
     const ids = {}; for (const [k, v] of Object.entries(change)) { const m = /^requests\.([^.]+)\.(state|pos)$/.exec(k); if (m) (ids[m[1]] ??= {})[m[2]] = v; }
-    const out = { ...change, ...pausesOf(combat) };
+    const out = { ...change, ...(Object.keys(change).length ? pausesOf(combat) : {}) };   /* never a write of its own: an empty change stays empty */
     for (const [id, c] of Object.entries(ids)) for (const [k, v] of Object.entries(stamp(combat, id, c) ?? {})) out[`requests.${id}.tl.${k}`] = v;
     return out;
   } catch (e) { console.warn(`${ID} | score stamp`, e); return change; }
@@ -88,7 +88,7 @@ function stamped(combat, change) {
 /** The game was paused or went on (main.mjs): a pause that ended is written with the fight's next change. */
 export function onGamePause(paused) {
   if (!isRunner()) return;
-  for (const c of game.combats) { if (!c.started) continue;
+  for (const c of game.combats) {   /* one not begun yet too: it may begin while the game is paused */
     if (paused) { if (!pausedNow.has(c.id)) pausedNow.set(c.id, Date.now()); continue; }
     const from = pausedNow.get(c.id); pausedNow.delete(c.id); if (from) pauseEnds.set(c.id, [...(pauseEnds.get(c.id) ?? []), [from.toString(36), Date.now() - from]]); }
 }
@@ -1099,7 +1099,8 @@ const lastTurn = new Map();
    no turn has ended (the same rule `closeLeftWaiting` keeps by not running on a step back) */
 const steppedBack = new Set();
 /** A fight is over: nothing of it is kept on this page. */
-export const onCombatGone = combat => { turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
+export const onCombatGone = combat => { turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
+  for (const id of Object.keys(combat?.getFlag?.(ID, "turns")?.requests ?? {})) { waited.delete(id); reloadedRuns.delete(id); }
   for (const c of combat?.combatants ?? []) hpSeen.delete(tidOf(c)); };   /* 0.39.10: the next fight's HP baseline starts from its own first turn, not from where this one ended */
 /** The current combatant was deleted (Let them get away, or the GM removing it): the turn number stays the same, so core hands the turn to the next
     survivor with `combatTurnChange` and the system's turn start but no `updateCombat` with `turn` in it (14.370, seen live 2026-11-10: the next
@@ -1310,7 +1311,9 @@ export function onRunnerChanged() {
     which carries on from the record and never repeats a step. */
 export async function onRunnerReady(opts = {}) {
   if (!isRunner()) return;
-  for (const c of game.combats) if (c.started) reloadedFights.add(c.id);   /* the score: what ran before this load has no measured waits */
+  /* the score: a turn under way at this load has no measured waits, and a pause still on is counted from here */
+  for (const c of game.combats) for (const [id, r] of Object.entries(turns(c).requests ?? {})) if (r && !["done", "manual", "fled"].includes(r.state)) reloadedRuns.add(id);
+  if (game.paused) onGamePause(true);
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
@@ -3700,28 +3703,32 @@ const selectFirst = name => ` (select only ${name}'s token first: PF2e's buttons
 const cardWords = (step) => `Apply ${step.itemName}${step.area ? `: place its ${step.area.size}-foot ${step.area.type}${step.target ? ` aimed at ${step.targetName ?? step.target}` : ""} from its card and resolve it` : `${step.target ? ` to ${step.targetName ?? step.target}` : ""} from its card${step.target ? selectFirst(step.targetName ?? step.target) : ""}`}.`;
 /** Before a spell is cast (0.70.0): the caster's own flat checks (`castFlats`). PF2e rolls none, and the Conditions Manager leaves the runner's monsters
     to this module. "cast" when it may go on; "next" when one failed (the spell is lost: its actions and its slot or use are spent, and no card is
-    posted); "ask" when a reload cut one off. A sustained spell isn't cast again, so it owes none. */
+    posted). A check a reload cut off is read back from its own card in chat; with no card it was never shown, and is rolled. A sustained spell isn't cast again, so it owes none. */
 async function castChecks(combat, id, i, step, tok) {
   const get = () => request(combat, id).log?.[i] ?? {}; if (step.sustain || get().castStarted) return "cast";
   const found = spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   const { entry, spell } = found, a = tok.actor, flats = castFlats({ stupefied: a.getCondition?.("stupefied")?.value ?? 0, grabbed: !!a.hasCondition?.("grabbed"), deafened: !!a.hasCondition?.("deafened"), traits: [...(spell.system?.traits?.value ?? [])] });
   for (;;) {
-    const now = nextCastFlat(get(), flats);
+    /* before every roll and before the slot goes: Play it myself, Hold and a turn that moved on all stop it here */
+    const r = request(combat, id); if (!r || turnMovedOn(combat, r)) return "gone"; if (r.state === "manual") return "next"; if (r.hold) return "held";
+    let now = nextCastFlat(get(), flats);
     if (now === "cast") return now;
-    if (now === "ask") { await addNote(combat, id, `${tok.name}'s flat check to cast ${step.itemName} was under way when the page reloaded: check the chat. If it failed the spell is lost, with its actions and its slot; if it passed, cast it by hand.`); return now; }
+    const shown = why => game.messages.contents.findLast(m => { const o = m.flags?.[ID]?.ownFlat; return o?.id === id && o.i === i && o.why === why; })?.rolls?.[0]?.total ?? null;
+    if (now === "ask") now = { roll: { ...flats.find(x => get().own?.[x.why] && get().own[x.why].ok == null) ?? Object.entries(get().own).filter(([, o]) => o.ok == null).map(([why, o]) => ({ why, dc: o.dc }))[0] } };
     if (now === "lost") {
+      if (get().ownSpent === "going") { await addNote(combat, id, `The page reloaded while ${step.itemName} was being taken off {their} sheet: check that its slot or use is spent.`); await save(combat, id, { log: { [i]: { ownSpent: "done" } } }); }
       if (get().ownSpent) return "next";
-      await save(combat, id, { log: { [i]: { ownSpent: true } } });   /* marked first: spent once, never twice */
-      try { await watched(() => entry.cast(spell, { rank: step.rank, consume: true, message: false })); }
+      await save(combat, id, { log: { [i]: { ownSpent: "going" } } });   /* marked first: spent once, never twice */
+      try { await watched(() => entry.cast(spell, { rank: step.rank, consume: true, message: false })); await save(combat, id, { log: { [i]: { ownSpent: "done" } } }); }
       catch (e) { console.error(`${ID} | lost spell`, e); await addNote(combat, id, `I couldn't spend the slot or use of ${step.itemName}: take it off {their} sheet by hand.`); }
       return "next";
     }
     if (!stepGate("own-flat", id)) return "stopped";
     const { why, dc } = now.roll;
     await save(combat, id, { log: { [i]: { own: { [why]: { dc } } } } });
-    const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${dc} (${why}, casting a spell)` }); return r; }), ok = roll.total >= dc;
-    await save(combat, id, { log: { [i]: { own: { [why]: { dc, total: roll.total, ok } } } } });
-    if (!ok) await addNote(combat, id, `${step.itemName} is lost: {they} {is|are} ${why} and failed the DC ${dc} flat check to cast it (${roll.total}). Its actions and its slot or use are spent.`);
+    const total = shown(why) ?? await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${dc} (${why}, casting a spell)`, flags: { [ID]: { ownFlat: { id, i, why } } } }); return r.total; }), ok = total >= dc;
+    await save(combat, id, { log: { [i]: { own: { [why]: { dc, total, ok } } } } });
+    if (!ok) await addNote(combat, id, `${step.itemName} is lost: {they} {is|are} ${why} and failed the DC ${dc} flat check to cast it (${total}). Its actions and its slot or use are spent.`);
   }
 }
 async function runSpell(combat, id, i, step, tok, target) {

@@ -27,7 +27,7 @@ export const MOVED_ON = /turn moved on|token (?:is gone|was removed)/i;
 export const HANDED_BACK = /play (?:the rest|it) yourself|press Do it|gone from the map|the earth barrier|hasn't been done|may not have finished|is done\. Check|couldn't open|runner|by hand/i;
 const TOO_MANY = /re-plan \d+ this turn/;
 /** The kinds a GM can mark a turn with ("that was wrong"), in the words of the History. */
-export const WRONG = { rule: "A rule or a condition", odd: "An odd choice", hiding: "Hiding or sneaking", power: "A player's power", other: "Something else" };
+export const WRONG = { rule: "A rule or a condition", odd: "An odd choice", hiding: "Hiding or sneaking", power: "A player's ability or reaction", other: "Something else" };
 export const wrongKey = key => String(key).replace(/\./g, "_");
 
 function outcomeOf(parts, open) {
@@ -57,12 +57,14 @@ export const reasonKey = r => String(r ?? "").replace(/^Step \d+: /, "").replace
 const LONGEST = 30 * 60000, HEAP = { t: "module", q: "plan", s: "module", g: "module", v: "people", h: "you", x: "you", f: "you", m: "yours" };
 
 /** The seconds of one turn, or null with the reason. marks: every turn change; pz: the game's pauses [from, to]. */
-function secondsOf(turn, parts, marks, pz) {
+function secondsOf(turn, parts, marks, pz, comesBack = false) {
   const tls = parts.map(p => readTl(p.tl)); if (tls.some((t, i) => !t.length && parts[i].state !== "requested")) return { why: "played before 0.70.0, or before it was installed" };
-  if (tls.flat().some(e => e.broken)) return { why: "the page that runs the turns reloaded" };
+  if (tls.flat().some(e => e.broken)) return { why: "Angel's page was reloaded during it" };
   const mine = marks.filter(m => m.key === `${turn.round}.${turn.cid}`), start = turn.back ? mine.at(-1) : mine[0];
   if (!start || start.guess) return { why: "its start isn't in the record" };
-  const next = marks.find(m => m.at > start.at), end = next && !next.guess ? next.at : null, L = parts.at(-1);
+  if (mine.length > 1 && !turn.back && !comesBack) return { why: "the turn order was stepped back" };
+  /* the next turn's start; for a finished turn with none in the record (the last of the fight), its own last stamp */
+  const next = marks.find(m => m.at > start.at), L = parts.at(-1), end = next ? next.guess ? null : next.at : L.state === "done" ? tls.at(-1)?.at(-1)?.at ?? null : null;
   const ev = [{ at: start.at, s: "t" }]; parts.forEach((p, i) => { ev.push({ at: p.nbAt ?? p.at ?? start.at, s: "q" }); ev.push(...tls[i]); }); ev.sort((a, b) => a.at - b.at);
   const inside = end == null ? ev : ev.filter(e => e.at <= end); if (end != null) inside.push({ at: end, s: "end" });
   const s = { plan: 0, module: 0, people: 0, you: 0, pause: 0, paused: 0, yours: 0 }, back = ms => ms == null || ms < 0 || ms > LONGEST ? null : ms / 1000; let split = true;
@@ -74,11 +76,11 @@ function secondsOf(turn, parts, marks, pz) {
     s[heap] += left;
   }
   const at = l => inside.find(e => e.s === l)?.at, out = { toPlan: at("r") ? back(at("r") - start.at) : null, toFirstAction: at("g") ? back(at("g") - start.at) : null, toEnd: end == null ? null : back(end - start.at) };
-  return { ...out, ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, split ? v / 1000 : null])), ...(split ? {} : { why: "its waits don't add up" }) };
+  return { ...out, ...Object.fromEntries(Object.entries(s).map(([k, v]) => [k, split ? v / 1000 : null])), handedAt: ["x", "m"].map(at).filter(Boolean).map(a => back(a - start.at))[0] ?? null, ...(split ? end == null ? { why: "its end isn't in the record" } : {} : { why: "its timings don't fit together" }) };
 }
 
 /** Things in a turn worth a GM's look, from its own steps and results: codes of DOUBTS. Never a fault by itself. */
-export const DOUBTS = { unknown: "an action's result was never recorded", back: "it moved and ended where it began", nothing: "it tried to hide and nothing changed", repeat: "the same mistake was turned down twice" };
+export const DOUBTS = { unknown: "the record doesn't show how one action came out", back: "it moved and ended where it began", nothing: "it tried to hide and nothing changed", repeat: "Angel made the same mistake twice in its plans" };
 function doubtsOf(parts) {
   const out = new Set(), steps = parts.flatMap(p => (p.steps ?? []).map((s, i) => ({ s, rec: p.log?.[i] ?? {}, done: i < (p.pos ?? 0) })).filter(x => x.done));
   for (const { s, rec } of steps) { if ((rec.started && s.do === "strike" && !rec.attack && !rec.flat) || (rec.castStarted && !rec.cast)) out.add("unknown"); if (["hide", "sneak"].includes(s.do) && rec.applied === "none") out.add("nothing"); }
@@ -102,7 +104,7 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
   for (const [key, parts] of byKey) {
     if (parts.every(p => p.passed)) { passed++; continue; }
     const L = parts.at(-1), c = order.find(x => x.id === L.combatantId), party = c ? !c.npc : (L.packet ?? L.kept)?.you?.side === "party", open = L.round === fight.round && L.combatantId === fight.current && !parts.some(p => p.delayed) && !["done", "manual"].includes(L.state);
-    const o = outcomeOf(parts, open), sec = secondsOf({ round: L.round, cid: L.combatantId, back: !!L.afterDelay }, parts, marks, pz), ids = parts.map(p => p.id);
+    const o = outcomeOf(parts, open), sec = secondsOf({ round: L.round, cid: L.combatantId, back: !!L.afterDelay }, parts, marks, pz, byKey.has(`${L.round}.${L.combatantId}.back`)), ids = parts.map(p => p.id);
     const thinks = uses.filter(u => ids.includes(u.requestId) && u.kind !== "choice" && Number.isFinite(u.seconds)), thinking = thinks.length ? thinks.reduce((n, u) => n + u.seconds, 0) : (n => n || null)(parts.reduce((n, p) => n + (p.by?.usage?.seconds ?? 0), 0));
     const handOver = sec.plan != null && thinking != null ? Math.max(0, sec.plan - thinking) : null, tl = parts.flatMap(p => readTl(p.tl)), g = tl.filter(e => e.s === "g"), auto = g.length ? (g.every(e => e.auto) ? "on" : g.some(e => e.auto) ? "mixed" : "off") : null;
     const pressed = parts.flatMap(p => Object.values(p.presses ?? {})), ended = o.outcome === "done" && !L.autoEnd && !open ? 1 : 0, needed = auto === "off" ? tl.filter((e, i) => e.s === "g" && !["g", "v"].includes(tl[i - 1]?.s)).length + ended : 0, all = pressed.length + ended, extraBy = {};
@@ -114,48 +116,57 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
         return { cause: (p.why ?? []).map(w => `${w.who}:${w.what}`).join(), words: say ? say(p.why ?? []) : null, byGm: (p.why ?? []).some(w => w.who === "gm"), sameRest: a.length && b.length ? a.join("|") === b.join("|") : null }; }),
       s: { ...sec, thinking, handOver, runner: sec.module != null && (handOver != null || thinking == null) ? sec.module + (handOver ?? 0) : null }, presses: { auto, all, needed, extra: Math.max(0, all - needed), extraBy }, cost: costOf(ids) });
   }
-  const played = []; for (let round = 1; round <= Math.min(fight.round ?? 0, uptoRound); round++) order.forEach((c, i) => { if (c.npc && !byKey.has(`${round}.${c.id}`) && !(round === fight.round && i >= (fight.turn ?? 0))) played.push(`${round}.${c.id}`); });
+  const seen = new Set(marks.map(m => m.key)), marked = new Set(marks.map(m => +m.key.split(".")[0]));   /* a round with turn starts in the record names who had a turn: not one who joined later, nor one the tracker skips */
+  const played = []; for (let round = 1; round <= Math.min(fight.round ?? 0, uptoRound); round++) order.forEach((c, i) => { if (c.npc && !byKey.has(`${round}.${c.id}`) && (!marked.has(round) || seen.has(`${round}.${c.id}`)) && !(round === fight.round && i >= (fight.turn ?? 0))) played.push(`${round}.${c.id}`); });
   const mine = turns.filter(x => !x.party), ran = mine.filter(x => x.outcome !== "open"), timed = ran.filter(x => x.outcome === "done"), of = k => ran.filter(x => x.outcome === k), group = (list, key, more = () => ({})) => { const m = new Map(); for (const x of list) { const k = key(x); if (!m.has(k)) m.set(k, { n: 0, ...more(x) }); m.get(k).n++; } return Object.fromEntries([...m].sort((a, b) => b[1].n - a[1].n)); };
-  const refused = ran.flatMap(x => x.refused), replans = ran.flatMap(x => x.replans), sec = k => spread(timed.map(x => x.s[k])), pressOf = a => { const l = ran.filter(x => x.presses.auto === a), by = {}; for (const x of l) for (const [k, n] of Object.entries(x.presses.extraBy)) by[k] = (by[k] ?? 0) + n; return { turns: l.length, needed: l.reduce((n, x) => n + x.presses.needed, 0), extra: l.reduce((n, x) => n + x.presses.extra, 0), extraBy: by }; };
-  const priced = ran.filter(x => x.cost != null), notKnown = Object.entries(group(timed.filter(x => x.s.why), x => x.s.why)).map(([why, x]) => `the seconds of ${x.n} turn${x.n === 1 ? "" : "s"}: ${why}`); if (!uses.length && ran.length) notKnown.push("the cost: this fight wasn't thought for by the API");
-  return { v: 1, build, route, round: fight.round ?? 0, turns, total: { ran: of("done").length + of("forced").length, yours: { n: of("yours").length, by: group(of("yours"), x => x.how) }, forced: { n: of("forced").length, of: ran.length, list: of("forced").map(x => ({ key: x.key, name: x.name, round: x.round, reason: x.reason })) }, passed, played: played.length, reactions, partyTurns: turns.length - mine.length, open: mine.length - ran.length,
+  const refused = ran.flatMap(x => x.refused), replans = ran.flatMap(x => x.replans), whole = timed.filter(x => x.s.toEnd != null), sec = k => spread((k === "toPlan" || k === "toFirstAction" ? timed : whole).map(x => x.s[k])), pressOf = a => { const l = ran.filter(x => x.presses.auto === a), by = {}; for (const x of l) for (const [k, n] of Object.entries(x.presses.extraBy)) by[k] = (by[k] ?? 0) + n; return { turns: l.length, needed: l.reduce((n, x) => n + x.presses.needed, 0), extra: l.reduce((n, x) => n + x.presses.extra, 0), extraBy: by }; };
+  const priced = ran.filter(x => x.cost != null), notKnown = Object.entries(group(timed.filter(x => x.s.why), x => x.s.why)).map(([why, x]) => `How long ${x.n} turn${x.n === 1 ? "" : "s"} took: ${why}.`);
+  return { v: 1, build, route, round: fight.round ?? 0, turns, total: { ran: of("done").length + of("forced").length, yours: { n: of("yours").length, by: group(of("yours"), x => x.how) }, forced: { n: of("forced").length, of: ran.length, list: of("forced").map(x => ({ key: x.key, name: x.name, round: x.round, reason: x.reason, after: x.s.handedAt ?? null })) }, done: of("done").length, passed, played: played.length, reactions, partyTurns: turns.length - mine.length, open: mine.length - ran.length,
     refused: { n: refused.length, plans: ran.reduce((n, x) => n + x.plans, 0), byReason: group(refused, x => x.reasonKey, x => ({ reason: x.reason })) }, nudges: ran.reduce((n, x) => n + x.nudged, 0), secondPairs: ran.reduce((n, x) => n + x.secondPair, 0),
     replans: { n: replans.length, byGm: replans.filter(x => x.byGm).length, sameRest: replans.filter(x => x.sameRest).length, byCause: group(replans, x => x.words ?? x.cause) }, byHand: ran.reduce((n, x) => n + x.byHand, 0),
     s: Object.fromEntries(["toPlan", "toFirstAction", "toEnd", "thinking", "handOver", "module", "runner", "people", "you", "pause", "paused"].map(k => [k, sec(k)])), presses: { off: pressOf("off"), on: pressOf("on"), mixed: pressOf("mixed").turns },
     cost: { fight: uses.some(u => Number.isFinite(u.cost)) ? apiTotal(uses).cost ?? null : null, perTurn: priced.length ? priced.reduce((n, x) => n + x.cost, 0) / priced.length : null, look: lookId ? costOf([lookId]) : null, n: priced.length, words: apiTotalWords(apiTotal(uses)) },
     wrong: turns.filter(x => x.wrong).map(x => ({ key: x.key, name: x.name, round: x.round, kind: x.wrong.kind })), doubts: ran.filter(x => x.doubts.length).map(x => ({ key: x.key, name: x.name, round: x.round, doubts: x.doubts })) },
-    byMonster: Object.fromEntries([...new Set(ran.map(x => x.tokenId))].map(id => { const l = ran.filter(x => x.tokenId === id); return [id, { name: l[0].name, ran: l.filter(x => ["done", "forced"].includes(x.outcome)).length, forced: l.filter(x => x.outcome === "forced").length, refused: l.reduce((n, x) => n + x.refused.length, 0), toEnd: spread(l.filter(x => x.outcome === "done").map(x => x.s.toEnd)) }]; })), notKnown };
+    byMonster: Object.fromEntries([...new Set(ran.filter(x => x.outcome !== "yours").map(x => x.tokenId))].map(id => { const l = ran.filter(x => x.tokenId === id); return [id, { name: l[0].name, ran: l.filter(x => ["done", "forced"].includes(x.outcome)).length, forced: l.filter(x => x.outcome === "forced").length, refused: l.reduce((n, x) => n + x.refused.length, 0), toEnd: spread(l.filter(x => x.outcome === "done").map(x => x.s.toEnd)) }]; })), notKnown };
 }
 
 /* ---------- the card ---------- */
 const s0 = x => `${Math.round(x)}`, many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`, cut = (x, n = 110) => { x = String(x ?? "").replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n - 1).trimEnd()}…` : x; };
-/** The card's lines: [{ text, warn }]. `named` turns the thinker's labels into names. */
-export function scoreLines(score, { named = x => x } = {}) {
-  const T = score.total, out = [], add = (text, warn = false) => out.push({ text, warn }); if (!score.turns.length && !T.played) return out;
-  add(`Angel ran ${many(T.ran, "monster turn")}.${T.yours.n ? ` You took ${T.yours.n === 1 ? "1 over" : `${T.yours.n} over`}.` : ""}${T.played ? ` You played ${T.played} yourself.` : ""}${T.forced.n ? "" : T.ran ? " None were handed back." : ""}${T.open ? ` ${many(T.open, "turn")} under way.` : ""}`);
-  if (T.forced.n) add(`Handed back to you: ${T.forced.list.slice(0, 3).map(x => `${x.name}, round ${x.round} (${cut(named(x.reason))})`).join("; ")}${T.forced.n > 3 ? `; and ${T.forced.n - 3} more` : ""}.`, true);
-  if (T.wrong.length) add(`You marked ${many(T.wrong.length, "turn")} as wrong: ${T.wrong.map(x => `${x.name}, round ${x.round} (${(WRONG[x.kind] ?? WRONG.other).toLowerCase()})`).join("; ")}.`, true);
-  const plans = [T.refused.n ? `${T.refused.n} of ${many(T.refused.plans, "plan")} turned down` : "", T.replans.n ? `${many(T.replans.n, "new plan")} in the middle of a turn${T.replans.sameRest ? ` (${T.replans.sameRest} changed nothing)` : ""}` : "", T.byHand ? `${many(T.byHand, "result")} left for you to apply` : ""].filter(Boolean); if (plans.length) add(`${plans.join("; ")}.`.replace(/^./, x => x.toUpperCase()));
-  const S = T.s, end = S.toEnd;
-  if (end.usual != null) add(`A usual turn: ${[S.toPlan.usual != null ? `the plan after ${s0(S.toPlan.usual)} s` : "", S.toFirstAction.usual != null ? `the first action after ${s0(S.toFirstAction.usual)} s` : "", `over after ${s0(end.usual)} s`].filter(Boolean).join(", ")}. The slowest took ${s0(end.slowest)} s.`);
-  else if (end.n) add(`Turns took ${end.n === 1 ? s0(end.most) : `${s0(end.least)} to ${s0(end.most)}`} s (${many(end.n, "turn")}).`);
-  else if (T.ran) add("How long the turns took isn't known for this fight.");
-  const all = ["thinking", "module", "handOver", "people", "you", "pause"].map(k => S[k].sum); if (end.n && all.some(x => x > 0)) { const n = end.n, w = [[S.thinking.n ? S.thinking.sum : 0, "Angel thinking"], [S.module.sum + S.handOver.sum, "the module"], [S.people.sum, "waiting on people"], [S.you.sum, "waiting for your presses"], [S.pause.sum, "the pause between actions"]].filter(([x]) => x / n >= .5); if (w.length) add(`Where a turn's time goes: ${w.map(([x, k]) => `${k} ${s0(x / n)} s`).join(", ")}.`); }
-  const P = T.presses, money = T.cost.fight != null ? `Cost: ${cents(T.cost.fight)}${T.cost.perTurn != null ? `, about ${cents(T.cost.perTurn)} a turn` : ""}.` : ""; const press = P.off.turns ? `Your presses: ${P.off.needed} needed${P.off.extra + P.on.extra ? `, ${P.off.extra + P.on.extra} more` : ""}.` : P.on.extra ? `Your presses: ${P.on.extra}, none of them needed (Auto was on).` : ""; if (press || money) add([press, money].filter(Boolean).join(" "));
+const LOOKS = 8;
+/** What a GM should look at, each with the turn it happened in: [{ key, text }]. The ones Angel couldn't finish first, then her own marks, then the doubts. */
+export function scoreLooks(score, { named = x => x } = {}) {
+  const T = score.total, who = x => `${x.name}, round ${x.round}`;
+  return [...T.forced.list.map(x => ({ key: x.key, text: `${who(x)}: handed back to you${x.after != null ? ` after ${s0(x.after)} s` : ""}. ${cut(named(x.reason)).replace(/^./, c => c.toUpperCase()).replace(/[.…]?$/, m => m || ".")}` })),
+    ...T.wrong.map(x => ({ key: x.key, text: `${who(x)}: you marked it wrong (${(WRONG[x.kind] ?? WRONG.other).toLowerCase()}).` })),
+    ...T.doubts.map(x => ({ key: x.key, text: `${who(x)}: ${x.doubts.map(d => DOUBTS[d]).join("; ")}.` }))];
+}
+/** The card's lines: [text], what happened first and the numbers after. */
+export function scoreLines(score) {
+  const T = score.total, out = [], add = text => out.push(text), was = (n, one, more) => n === 1 ? one : more; if (!score.turns.length && !T.played) return out;
+  add([T.ran ? T.forced.n ? T.ran === 1 ? "Angel couldn't finish her one monster turn and handed it back to you." : `Angel finished ${T.done} of ${many(T.ran, "monster turn")} and handed ${T.forced.n} back to you.` : `Angel ran ${many(T.ran, "monster turn")} and finished ${was(T.ran, "it", "them all")}.` : "", T.yours.n ? `You chose to take over ${T.yours.n}.` : "", T.played ? `${many(T.played, "monster turn")} ${was(T.played, "was", "were")} played without Angel.` : "", T.open ? `${many(T.open, "turn")} ${was(T.open, "is", "are")} still going.` : ""].filter(Boolean).join(" ") || "Angel ran no monster turn yet.");
+  const plans = [T.refused.n ? `${T.refused.n} of Angel's ${many(T.refused.plans, "plan")} broke a rule and ${was(T.refused.n, "was", "were")} sent back.` : "", T.replans.n ? `Angel planned again in the middle of a turn ${many(T.replans.n, "time")}${T.replans.sameRest ? ` (${T.replans.sameRest} came out the same)` : ""}.` : "", T.byHand ? `${many(T.byHand, "result")} ${was(T.byHand, "was", "were")} left for you to apply from ${was(T.byHand, "its card", "their cards")}.` : ""].filter(Boolean); if (plans.length) add(plans.join(" "));
+  const S = T.s, end = S.toEnd, first = [S.toPlan.usual != null ? `plan ready at ${s0(S.toPlan.usual)} s` : "", S.toFirstAction.usual != null ? `first action at ${s0(S.toFirstAction.usual)} s` : ""].filter(Boolean).join(", ");
+  if (end.usual != null) add(`A typical turn took ${s0(end.usual)} s${first ? ` (${first})` : ""}. The slowest took ${s0(end.slowest)} s.`);
+  else if (end.n) add(end.n === 1 ? `The turn took ${s0(end.most)} s.` : `Turns took ${s0(end.least)} to ${s0(end.most)} s.`);
+  else if (T.done) add("How long the turns took isn't known for this fight.");
+  const all = ["thinking", "module", "handOver", "people", "you", "pause"].map(k => S[k].sum); if (end.n && all.some(x => x > 0)) { const n = S.module.n || end.n, w = [[S.thinking.sum, "Angel thinking"], [S.module.sum + S.handOver.sum, "carrying out the actions"], [S.people.sum, "waiting for players' reactions and saves"], [S.you.sum, "waiting for your presses"], [S.pause.sum, "Auto's pause between actions"]].filter(([x]) => x / n >= .5); if (w.length) add(`Where that time goes, on average: ${w.map(([x, k]) => `${k} ${s0(x / n)} s`).join(", ")}.`); }
+  const P = T.presses, extra = P.off.extra + P.on.extra, sum = P.off.needed + extra; const press = sum ? `You pressed ${many(sum, "time")}; ${P.off.needed ? `${P.off.needed} ${was(P.off.needed, "was", "were")} needed to move the turns on` : "none were needed (Auto was on)"}.` : "", money = T.cost.fight != null ? `Angel's thinking cost ${cents(T.cost.fight)}${T.cost.perTurn != null ? `, about ${cents(T.cost.perTurn)} a turn` : ""}.` : ""; if (press || money) add([press, money].filter(Boolean).join(" "));
   return out;
 }
 /** The lists behind the card: [{ title, rows: [text] }]. */
 export function scoreDetails(score, { named = x => x } = {}) {
   const T = score.total, list = (title, rows) => ({ title, rows: rows.filter(Boolean) }), by = (o, f) => Object.entries(o).map(([k, x]) => `${x.n ?? x} × ${f(k, x)}`);
-  return [list("Each monster", Object.values(score.byMonster).map(m => `${m.name}: ${many(m.ran, "turn")}${m.forced ? `, ${m.forced} handed back` : ""}${m.refused ? `, ${many(m.refused, "plan")} turned down` : ""}${m.toEnd.n ? `, ${m.toEnd.usual != null ? `usually ${s0(m.toEnd.usual)}` : m.toEnd.n === 1 ? s0(m.toEnd.most) : `${s0(m.toEnd.least)} to ${s0(m.toEnd.most)}`} s` : ""}`)),
-    list("Worth a look", T.doubts.map(x => `${x.name}, round ${x.round}: ${x.doubts.map(d => DOUBTS[d]).join("; ")}`)), list("Why plans were turned down", by(T.refused.byReason, (k, x) => cut(named(x.reason), 160))), list("Why it planned again", by(T.replans.byCause, k => cut(named(k), 160) || "no cause kept")),
-    list("Turns you took over", by(T.yours.by, k => k)), list("Presses nothing needed", by(Object.fromEntries([...new Set([...Object.keys(T.presses.off.extraBy), ...Object.keys(T.presses.on.extraBy)])].map(k => [k, (T.presses.off.extraBy[k] ?? 0) + (T.presses.on.extraBy[k] ?? 0)])), k => k)),
-    list("Also", [T.nudges ? `asked once more to use its spare actions: ${T.nudges}` : "", T.secondPairs ? `needed a third try: ${T.secondPairs}` : "", T.reactions ? `monsters' reactions: ${T.reactions}` : "", T.passed ? `turns passed by the module (asleep, down or yielded): ${T.passed}` : "", T.partyTurns ? `turns of party members Angel played: ${T.partyTurns}` : "", T.s.paused.sum >= 1 ? `the game was paused for ${s0(T.s.paused.sum)} s of these turns` : "", T.cost.words, T.cost.look != null ? `the look at the fight's start: ${cents(T.cost.look)}` : ""]),
+  return [list("Each monster", Object.values(score.byMonster).map(m => `${m.name}: ${many(m.ran, "turn")}${m.forced ? `, ${m.forced} handed back` : ""}${m.refused ? `, ${many(m.refused, "plan")} sent back` : ""}${m.toEnd.n ? `, ${m.toEnd.usual != null ? `usually ${s0(m.toEnd.usual)}` : m.toEnd.n === 1 ? s0(m.toEnd.most) : `${s0(m.toEnd.least)} to ${s0(m.toEnd.most)}`} s` : ""}`)),
+    list("Why plans were sent back", by(T.refused.byReason, (k, x) => cut(named(x.reason), 160))), list("Why Angel planned again", by(T.replans.byCause, k => cut(named(k), 160) || "the reason isn't in the record")),
+    list("Turns you took over", by(T.yours.by, k => k)), list("Extra presses", by(Object.fromEntries([...new Set([...Object.keys(T.presses.off.extraBy), ...Object.keys(T.presses.on.extraBy)])].map(k => [k, (T.presses.off.extraBy[k] ?? 0) + (T.presses.on.extraBy[k] ?? 0)])), k => k)),
+    list("Also", [T.nudges ? `Angel left actions unused and was asked again: ${many(T.nudges, "time")}` : "", T.secondPairs ? `Angel needed a third plan: ${many(T.secondPairs, "turn")}` : "", T.reactions ? `monsters' reactions: ${T.reactions}` : "", T.passed ? `turns skipped (asleep, down or surrendered): ${T.passed}` : "", T.partyTurns ? `turns of party members Angel played: ${T.partyTurns}` : "", T.s.paused.sum >= 1 ? `the game was paused for ${s0(T.s.paused.sum)} s of these turns` : "", T.cost.words, T.cost.look != null ? `Angel's first look at the fight: ${cents(T.cost.look)}` : ""]),
     list("Not known", score.notKnown)].filter(x => x.rows.length);
 }
-/** The card as HTML: folded details in the window (`fold`), plain lists on the saved page. */
+/** The card as HTML: folded details and a button to each turn in the window (`fold`), plain lists on the saved page. */
 export function scoreHTML(score, esc, { fold = true, open = false, named = x => x } = {}) {
-  const lines = scoreLines(score, { named }); if (!lines.length) return "";
+  const lines = scoreLines(score); if (!lines.length) return "";
+  const looks = scoreLooks(score, { named }), rows = looks.slice(0, LOOKS), p = x => `<p>${esc(x)}</p>`;
+  const look = looks.length ? `<p class="leb-h-warn"><b>${looks.length === 1 ? "1 thing" : `${looks.length} things`} to look at:</b></p><ul class="leb-h-look">${rows.map(x => `<li><span>${esc(x.text)}</span>${fold ? ` <button type="button" data-turn="${esc(x.key)}">Show</button>` : ""}</li>`).join("")}${looks.length > LOOKS ? `<li><span>and ${looks.length - LOOKS} more, marked in the turns below.</span></li>` : ""}</ul>` : score.total.ran ? p(`Nothing stood out in the record.${fold ? " If a turn looked wrong to you, open it below and mark it." : ""}`) : "";
   const d = scoreDetails(score, { named }).map(x => `<p class="leb-h-by">${esc(x.title)}</p><ul>${x.rows.map(r => `<li>${esc(r)}</li>`).join("")}</ul>`).join("");
-  return `<section class="leb-h-score">${fold ? "<h3>How this fight ran</h3>" : "<h2>How this fight ran</h2>"}${lines.map(l => `<p${l.warn ? ' class="leb-h-warn"' : ""}>${esc(l.text)}</p>`).join("")}${d ? fold ? `<details class="leb-h-nb" data-key="score"${open ? " open" : ""}><summary>Details</summary>${d}</details>` : d : ""}</section>`;
+  return `<section class="leb-h-score">${fold ? "<h3>How this fight ran</h3>" : "<h2>How this fight ran</h2>"}${p(lines[0])}${look}${lines.slice(1).map(p).join("")}${d ? fold ? `<details class="leb-h-nb" data-key="score"${open ? " open" : ""}><summary>Details</summary>${d}</details>` : d : ""}</section>`;
 }

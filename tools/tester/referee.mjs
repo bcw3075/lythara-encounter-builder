@@ -72,13 +72,13 @@ export function judgeCase(rec) {
         const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), want = it.bonus + mapOf(attacks, agile) - p.penalty, got = attack.rolls[0].total - dieOf(attack)[0];
           if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); }
         attacks++;
-        const hit = ["success", "criticalSuccess"].includes(attack.outcome);
+        const hit = ["success", "criticalSuccess"].includes(attack.outcome), doubled = s.do === "spell" && attack.outcome === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         if (T0 && T1) {
           if (!hit && pool(T1) < pool(T0) && !dmg.length) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
           if (hit && !dmg.length && s.damaging !== false && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
-          if (hit && dmg.length) damage(dmg[0], 1, T0, T1, f, S, it?.traits ?? []);
+          if (hit && dmg.length) damage(dmg[0], doubled ? 2 : 1, T0, T1, f, S, it?.traits ?? []);
         }
-        if (attack.outcome === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });
+        if (attack.outcome === "criticalSuccess" && dmg[0] && !doubled && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });
       }
     }
     /* saves: each roller's degree gives its damage and its conditions */
@@ -159,7 +159,7 @@ function hiding(rec, S, s, msgs, f) {
   if (s.do === "sneak") { const a = S.before.tokens[rec.me].sq, z = Z[rec.me].sq, ft = 5 * Math.max(Math.abs(a[0] - z[0]), Math.abs(a[1] - z[1])), sp = rec.packet?.you?.speed ?? 25; if (ft > Math.floor(sp / 2)) f("S-5", "fault", "it Sneaked farther than half its Speed", { want: Math.floor(sp / 2), got: ft }); }
 }
 /* errors on a page, windows left open */
-function noise(rec, add) {
-  for (const [page, list] of Object.entries(rec.errors ?? {})) for (const e of list.slice(0, 5)) add("G-15", "fault", `an error on the ${page} page: ${e.text.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e.text });
+function noise(rec, add) {   /* PF2e 8.7.2 says "Failed to parse damage formula" whenever it doubles a roll (seen with its own `alter(2, 0)`): not a fault */
+  for (const [page, list] of Object.entries(rec.errors ?? {})) for (const e of list.filter(e => !/^Failed to parse damage formula "(?:\{\})?"/.test(e.text)).slice(0, 5)) add("G-15", "fault", `an error on the ${page} page: ${e.text.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e.text });
   for (const [page, list] of Object.entries(rec.windows ?? {})) for (const w of list ?? []) if (!/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History/i.test(w)) add("G-15", "fault", `a window left open on the ${page} page: ${w.slice(0, 50)}`, {});
 }

@@ -2,7 +2,7 @@
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
-import { HistoryApp, onPreDeleteCombat, saveHistory, scoreNow } from "./ui/history.mjs";
+import { HistoryApp, onPreDeleteCombat, saveHistory, scoreNow, tableZone } from "./ui/history.mjs";
 import { TIME_TOKEN } from "./history.mjs";
 import { onReactionPrompt, reopenAsks } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
@@ -198,6 +198,7 @@ Hooks.once("ready", () => {
   watchStalls();
   game.socket.on(`module.${ID}`, (data, senderId) => { onSocket(data, senderId); });
   redrawChip();
+  if (game.user.isGM) tableZone().catch(e => console.warn(`${ID} | time zone`, e));   /* the table's time zone, from a GM's own browser (0.70.0) */
   try { refreshSaves(); } catch (e) { console.warn(`${ID} | save window`, e); }
   try { reopenAsks(); } catch (e) { console.warn(`${ID} | reaction prompt`, e); }   /* a player back mid-question gets the window again (0.61.0, EB-47) */
   game.modules.get(ID).api = { readMap, summary, findCreatures, submitBrief, prepare, place, build, clear, nextToParty, room: { pending: roomPending, show: showRoomPicture, answer: answerRoom },

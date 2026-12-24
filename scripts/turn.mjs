@@ -1169,7 +1169,7 @@ function doneStepIt(step, rec = {}) {
 
 /** How a spell step came out, in words the thinker and the GM read. */
 function spellResult(step, rec = {}) {
-  if (Object.values(rec.own ?? {}).some(o => o.ok === false)) return "flat check failed";   /* its own condition cost it the spell (0.70.0) */
+  const cost = Object.entries(rec.own ?? {}).find(([, o]) => o.ok === false)?.[0]; if (cost) return `lost before it was cast: failed the flat check for being ${cost}`;   /* its own condition cost it the spell (0.70.0) */
   if (!rec.cast) return "unknown";
   if (rec.flat && !rec.flat.ok) return "flat check failed";
   if (step.mode === "card" || rec.noRows) return "card posted for the GM to apply";
