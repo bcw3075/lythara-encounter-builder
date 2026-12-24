@@ -1,0 +1,47 @@
+---
+feature: saves-by-degree
+files: []
+functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled]
+dependsOn: [turn-loop, abilities, areas, spells, hand-overs]
+since: 0.73.0
+---
+A monster's power, area or hit that asks a save runs to its end: the save rolled or asked, the damage by its result, the conditions put on by Angel's Conditions Manager, and only what neither module could do left to the GM.
+
+## Decisions
+- **Why (Rhea, 2026-12-23):** the worst faults at the table were "conditions not applying correctly" and "powers not hitting right". Before this, a power aimed at one creature (Worry, a gaze) was only a card in chat, and so was any area whose save wasn't basic (a boggard's Terrifying Croak).
+- **Who does what:** the Runner chooses, asks the save and deals the damage; the Conditions Manager does the conditions, their time and their Undo, for every creature. Its `api.saveReads` says beforehand what it would do, `api.saveSettled` afterwards what it did.
+- **Nothing is handed over that can't be read back.** An answer that doesn't come is a line for the GM with each one's result, never silence.
+- **A power the module can't read stays a card:** two checks, several creatures by choice, a requirement other than holding the target, a disease's stages, a power that makes its user Strike or move. A wrong run is worse than a card.
+- **Worry and Constrict are refused at a creature the monster doesn't hold**, going by the grips the module knows. One put on by hand from a sheet isn't known, so the power is refused: the safe side.
+- **A result's share of the damage comes from its own words** ("takes half damage"), and only when they make sense: never more for a better save, one roll, none of it persistent. Otherwise the damage is the GM's as before.
+- **An area whose save comes later asks none as it is cast** (Acid Storm: "a creature that begins its turn in the area"). It is placed, and a line says the area stays. Before 0.73.0 seven such spells dealt their damage at the cast, against their text.
+- **Poison is asked when the blow is settled, not when the attack is rolled:** a hit that a reaction turned into a miss, or that dealt no damage, poisons nobody.
+- **A power owes its user's own flat checks** (Player Core pg. 443 and 445: grabbed for manipulate, deafened for auditory). Failed: the action is spent and nothing is posted, so its use isn't counted; the card says so.
+
+## How it works
+- **Reading:** `savePower` (area.mjs) for a power at one creature, `abilityArea` for one with an area, `savesLater` and `unconditional` (wording.mjs) for when the save is asked and what the text gives whatever the result. `saveParts` turns the Conditions Manager's read into the step's `shares` and `cm`.
+- **Running:** `runSpell` and `runArea` run abilities too. The cast card is stamped `handOver: "powerSaves"` (or `"spellSaves"`). After the saves and the damage comes the stage "settle": `settleSaves` waits up to 6 seconds for each creature's answer, all at once, and writes the lines left over in one save.
+- **Without the Conditions Manager, or with one older than 0.14.7:** the saves are still rolled and the damage dealt; each result is one line ("apply each one's result").
+- **A Strike:** the attack's card is stamped `"strikeHit"`; `strikeSettled` calls `api.strikeHit` with the final degree and whether anything was dealt (null when the damage is left to the GM). The turn taken over, or moved on, between the hit and its damage: `looseHits` still asks. An older manager gets "poison" at the roll, as before.
+- **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves a line for the damage.
+- **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
+
+## Checks
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-32, `loop.mjs` lp-80 to lp-98, `owed.mjs` ow-60 and ow-61.
+- (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
+- (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
+- (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
+- (sbd-4) {live} Dire Wolf: Jaws, Grab, Worry at the creature held; Worry with no hold is refused.
+- (sbd-5) {live} Venom: a hit, a hit turned into a miss by a reaction, a hit a shield block took whole; a weapon with a save rider.
+- (sbd-6) {live} The Conditions Manager off; at 0.14.6; Toolbelt's rows off; automatic damage off.
+- (sbd-7) {live} A hero point before and after the damage; a player offline; a GM-hidden creature in the area; the runner's page reloaded at the save and at "settle".
+- (sbd-8) {live} A grabbed monster's manipulate power and a deafened one's auditory power, passed and failed.
+
+## Traps
+- PF2e's `applyDamage` writes nothing when the damage is 0, so no `damageTaken` comes: `strikeSettled` reads that as nothing dealt.
+- A power's text can hold `@Localize`: read it through `localized`, or its save isn't seen.
+- Every new field on a step must be copied where steps are rebuilt from a plan; `reads` is a function and never goes into a flag.
+
+## Open items
+- "Each enemy in the swarm's space" (about 14 early swarms) is still a card.
+- Auras with a save (Stench) and powers at death: the next release (0.74.0 with Conditions Manager 0.14.8).
