@@ -7,7 +7,7 @@ import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
 const escW = s => esc(s).replace(/\{/g, "&#123;").replace(/\}/g, "&#125;");
 import { countingDown, makesItself, offerWords, readyWords, readiedWords } from "../react.mjs";
-import { openWindows, isPrompt, monsterDown, apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
+import { openWindows, isPrompt, monsterDown, apiLight, apiLightLeft, apiLinkState, readBeat, barriersOf, readiedNow, readyAct, removeBarrier, notebookOf, previewRemember, rememberAdd, rememberCross, sceneOf, giveOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, cancelSpeak, gmSpeak, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, commandList, commandResult, pointCard, sideList, askAngel, cancelChange, changePlan, previewNote, applySetting, partyMember, runnable, brainListening, bringBack, runnerName, escapedList, extendMap, extendProblem, letGo, letBandGo, bandStillFighting, notePress, brainSeenAt, clock, currentRequest, doIt, hold, lastNote, playMyself, rollFor, runnerProblem, answerReaction, continueReactions, otherReactions, doReaction, skipReaction, monsterReactionsLeft, partyReactors, trackLine, setReactionUsed, chooseFor, apiNoteNow, apiWakeNow, endTurn, endTurnState, closeOwed, fightNow, fightRoute, isDown, modelOf, ownerOnline, playerChar, setModelPick, setRoute, wakeAngel, askAgain, fleeAllowed, setFlee, answerLook, dismissLook, lookNow } from "../fight.mjs";
 import { seesWords } from "../perceive.mjs";
 import { ID, tidOf } from "../builder.mjs";
 import { gridSquares } from "../place.mjs";
@@ -22,6 +22,8 @@ import { pronounOf } from "../library.mjs";
 import { changeWords, lineName, lookEndWords, lookWho, openItems } from "../look.mjs";
 import { namer } from "../history.mjs";
 import { pro } from "../pronoun.mjs";
+import { owedLines } from "../owed.mjs";
+import { OWED_STYLE, aimOwed, askEndTurn, dropAim, owedHTML } from "./owed.mjs";
 /* a creature's own pronoun, for `pro` (0.30.1): every card and row is written about its creature with markers and turned here */
 const formsFor = (c, id) => { try { return pronounOf(sceneOf(c)?.tokens.get(id), c); } catch (e) { console.warn(`${ID} | pronoun`, e); return undefined; } };   /* undefined reads as "it" */
 /* 0.68.0 (Rhea's window redesign): only Foundry's own variables and the shared look of frame.mjs, so both themes work; what matters stands out by
@@ -55,7 +57,7 @@ const STYLE = `.leb-turns .window-content{padding:0}.leb-party .window-content,.
 .leb-who .leb-o>input,.leb-who .leb-o>span.leb-c{justify-self:center;margin:0}.leb-who .leb-o select{width:100%}.leb-who .leb-order{margin-top:.75rem}
 .leb-who .leb-o.leb-oh2{color:var(--color-form-hint);border-bottom:1px solid var(--leb-line)}.leb-who .leb-o.leb-now{border-left-color:var(--color-warm-1);background:var(--leb-next)}.leb-who .leb-o.leb-now>span{font-weight:bold}
 .leb-who .leb-o.leb-gone>span:first-child{text-decoration:line-through;color:var(--color-form-hint)}.leb-who .leb-order .leb-o.leb-pl{grid-template-columns:1fr;color:var(--color-form-hint)}.leb-who .leb-o.leb-grp1{border-top:1px solid var(--leb-line);margin-top:.375rem;padding-top:.375rem}
-.leb-who .leb-o.leb-several{color:var(--color-form-hint)}.leb-who .leb-o select{font-weight:normal}.leb-who .leb-o select.leb-pick{font-weight:bold}.leb-who .leb-order .leb-o.leb-y{grid-template-columns:minmax(0,1fr) auto auto}.leb-who .leb-o.leb-y button{width:auto;white-space:nowrap}`;
+.leb-who .leb-o.leb-several{color:var(--color-form-hint)}.leb-who .leb-o select{font-weight:normal}.leb-who .leb-o select.leb-pick{font-weight:bold}.leb-who .leb-order .leb-o.leb-y{grid-template-columns:minmax(0,1fr) auto auto}.leb-who .leb-o.leb-y button{width:auto;white-space:nowrap}${OWED_STYLE}`;
 /** What a monster has left of what a step spent (0.46.0; Rhea at the live test: "when a power or use is used, the amount they have left should be
     stated"), read from its sheet now: a spontaneous caster's slots of that rank, a prepared caster's copies of that spell at that rank, an innate
     spell's uses, Focus Points, or an ability's uses by its frequency. "" for a cantrip, a Sustain, or anything with no limit. */
@@ -321,7 +323,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     const foot = `<div class="leb-foot"><button type="button" data-who title="${esc(whoTip)}"><i class="fa-solid fa-users"></i> Who plays · ${ang.length} of ${can.length}</button><button type="button" data-do="history" title="What every monster was told, planned and did"><i class="fa-solid fa-clock-rotate-left"></i> History</button><span class="leb-gap"></span>${endBtn}</div>`;
     const below = `${escaped}${prisoners}`;
     return `<div class="leb-top"><div class="leb-headline"><span class="leb-name" title="${escW(name)}">${escW(name)}</span>${angel}</div><div class="leb-stateline"><span class="leb-state leb-dim" title="${esc(state)}">${esc(state)}</span>${holdBtn}</div>${main}${offLine}</div>`
-      + `<div class="leb-body" data-turn="${esc(r?.id ?? c.combatant?.id ?? "")}" data-tok="${esc(curTok ?? "")}">${problem ? `<div class="leb-box leb-box-warn">${esc(problem)}</div>` : ""}${mreact}${this._lookCard(c)}${yieldCards}${cmdCards}${ask}${plan}${this._speakBox(c)}${this._orderBox(c)}${sideCards}<div class="leb-rows">${rows}${below}</div>${applySetting() ? "" : `<p class="hint">Damage is rolled, not applied: use the card's Damage button.</p>`}</div>${editBar}${foot}`;
+      + `<div class="leb-body" data-turn="${esc(r?.id ?? c.combatant?.id ?? "")}" data-tok="${esc(curTok ?? "")}">${problem ? `<div class="leb-box leb-box-warn">${esc(problem)}</div>` : ""}${mreact}${this._lookCard(c)}${yieldCards}${cmdCards}${this._owedBox(c, r)}${ask}${plan}${this._speakBox(c)}${this._orderBox(c)}${sideCards}<div class="leb-rows">${rows}${below}</div>${applySetting() ? "" : `<p class="hint">Damage is rolled, not applied: use the card's Damage button.</p>`}</div>${editBar}${foot}`;
   }
   /** What the rows of both windows need to know of the fight: who stands down, whose orders an animal follows, who changed sides. */
   _info(c) {
@@ -421,6 +423,21 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     const prev = d.mode ? (p.refusal ? `<p class="leb-warn">${escW(p.refusal)}</p>` : words ? `<p class="leb-prev">The band is told: “Your leader orders: ${escW(words)}.”${p.hearers.lang ? ` <span class="leb-mine">Spoken in ${escW(p.langName(p.hearers.lang))}.</span>` : ""}</p>` : "") : `<p class="hint">With no order given, the last plan stands.</p>`;
     const go = d.mode ? `<div class="leb-btns"><button type="button" data-ordgo><i class="fa-solid fa-bullhorn"></i> Give the order</button><button type="button" data-ord=""><i class="fa-solid fa-xmark"></i> Cancel</button></div>` : "";
     return mine(`<div class="leb-card leb-ob" data-ordtoken="${escW(cur.id)}">${head}<div class="leb-btns">${["fallBack", "on", "hold", "other"].map(btn).join("")}</div>${fields}${say}${prev}${d.mode ? this._hearHtml(p.hearers) : ""}${refused}${go}</div>`);
+  }
+  /** What the monsters' steps left for her (0.72.0): every open line, on whoever's card is up, with what the turn does once they are dealt with. */
+  _owedBox(c, r) {
+    const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; if (!lines.length) return "";
+    /* only a turn that is waiting for these very lines says what comes next; one waiting with nothing listed has its own words in the note */
+    const wait = r && (r.gmWait && r.state === "ready" ? "step" : r.gmEnded && r.state === "done" ? "end" : null), held = wait && lines.some(x => x.holds && x.r === r.id && x.step === (r.pos ?? 0) - 1), auto = !!sceneOf(c).tokens.get(r?.tokenId)?.getFlag(ID, "auto");
+    const tail = !held ? "" : auto ? wait === "end" ? "Auto ends the turn when these are done." : "Auto goes on when these are done." : wait === "end" ? "" : `Then press “${mainButton(r).label}”.`;
+    return owedHTML(lines, { tail, open: !!this._owedMore });
+  }
+  _bindOwed(root, c) {
+    root.querySelector("[data-owedmore]")?.addEventListener("toggle", ev => { this._owedMore = ev.currentTarget.open; });
+    root.querySelectorAll("[data-owed] [data-ow]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); const key = el.closest("[data-owed]").dataset.owed, a = el.dataset.ow, rec = c.getFlag(ID, "turns")?.owed?.[key], fail = e => { ui.notifications.error(e.message); if (this.rendered) this.render(); };
+      if (a === "select") return aimOwed(c, key, rec).catch(fail);
+      el.closest("[data-owed]").querySelectorAll("button").forEach(b => { b.disabled = true; });   /* one press a line; the redraw takes the line away */
+      closeOwed(c, key, a).then(() => dropAim(key)).catch(fail); }));
   }
   /** The Speak / Yield box (0.32.0; Rhea's q-19, her two samples approved 2026-11-12): on the card whenever the creature whose turn it is is
       one she plays (not ticked for Angel, or taken with Play it myself). One sentence to the party in a language on its sheet, shown to each
@@ -592,11 +609,13 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     if (left > 0) this._grey = setTimeout(() => { if (this.rendered) this.render(); }, left + 500);
     /* End turn (0.40.0, F-1): as the tracker's Next turn; with plan steps left she is asked first */
     root.querySelector("[data-end]")?.addEventListener("click", async ev => { ev.preventDefault(); const el = ev.currentTarget, st = endTurnState(c); if (!st.can) { ui.notifications.warn(st.why); return; }
-      const at = { round: c.round, combatantId: c.combatant?.id ?? null, left: st.left };
-      if (st.left) { const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "End turn" }, ...verbs("End turn", "Keep going"), content: `<p>${st.left} step${st.left === 1 ? "" : "s"} left. End anyway?</p>`, rejectClose: false }); if (!ok) return; }
+      const at = { round: c.round, combatantId: c.combatant?.id ?? null, left: st.left, open: st.open.map(x => x.key) };
+      if (st.open.length) { const how = await askEndTurn(st.open, st.left); if (how === "stay") return; at.skip = how === "skip"; }   /* 0.72.0: never over something she still has to do without a word */
+      else if (st.left) { const ok = await foundry.applications.api.DialogV2.confirm({ window: { title: "End turn" }, ...verbs("End turn", "Keep going"), content: `<p>${st.left} step${st.left === 1 ? "" : "s"} left. End anyway?</p>`, rejectClose: false }); if (!ok) return; }
       el.disabled = true; endTurn(c, at).catch(e => { ui.notifications.error(e.message); if (this.rendered) this.render(); }); });
     /* the party reactions window (0.40.0, F-2) */
     root.querySelector("[data-build]")?.addEventListener("click", ev => { ev.preventDefault(); this.onBuild?.(); });
+    this._bindOwed(root, c);
     this.fitHeight();
     root.querySelector("[data-party]")?.addEventListener("click", ev => { ev.preventDefault(); this._party ??= new PartyApp(this); Promise.resolve(this._party.render(true)).finally(() => { if (this.rendered) this.render(); }); });
     if (!c && !game.combats.some(x => x.started)) { this._party?.close(); this._who?.close(); }   /* the fight is over: nothing left for them to show */

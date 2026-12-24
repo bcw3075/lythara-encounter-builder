@@ -2,6 +2,7 @@
    History reads (history.mjs), and answers every number; `scoreHTML` words them for the top of the History and for the saved page. `tlEntry` is the one
    stamp the runner adds to writes it makes anyway. A number the record can't prove is null, and `notKnown` says why. Design and reasons: docs/features/score.md. */
 import { apiTotal, apiTotalWords, cents } from "./route.mjs";
+import { owedAll, owedCounts, owedWords, unsureOffer, wrongWords } from "./owed.mjs";
 
 /* ---------- the timeline: one short entry for each change of a request's state or step ---------- */
 const LETTER = { requested: "q", submitted: "s", ready: "r", running: "g", saves: "v", held: "h", stopped: "x", manual: "m", done: "d", fled: "f" };
@@ -99,11 +100,12 @@ const GO = /^(Do |Pass the turn|Finish the plan|Next step$)/;
 /** The whole score of a fight. t: the Combat's turns flag. fight: { round, turn, current, order: [{ id, tokenId, name, npc }] }, as the History builds it.
     opts: names (tokenId to name), say(why) words for a new plan's cause, uptoRound (later rounds are left out), build, route, lookId. */
 export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound = Infinity, build = null, route = null, lookId = null } = {}) {
-  t = t ?? {}; const order = fight.order ?? [], reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round) && r.round <= uptoRound).map(([id, r]) => ({ id, ...r })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  t = t ?? {}; const order = fight.order ?? [], reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round) && r.round <= uptoRound).map(([id, r]) => ({ id, ...r, ...(r.presses ? { presses: Object.fromEntries(Object.entries(r.presses).filter(([, p]) => !p?.owed)) } : {}) }))   /* her Done and Skip on what was left to her are counted with it, not as presses (0.72.0) */.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
   const marks = Object.entries(t.marks ?? {}).map(([k, v]) => { const m = /^(\d+)\.([^.]+)(\.g)?$/.exec(String(v)); return m ? { at: parseInt(k, 36), key: `${m[1]}.${m[2]}`, guess: !!m[3] } : null; }).filter(x => x && Number.isFinite(x.at)).sort((a, b) => a.at - b.at);
   const pz = Object.entries(t.pz ?? {}).map(([k, ms]) => [parseInt(k, 36), parseInt(k, 36) + Number(ms)]).filter(x => x.every(Number.isFinite)), uses = Object.values(t.apiUse ?? {}).filter(Boolean), costOf = ids => { const u = uses.filter(x => ids.includes(x.requestId) && Number.isFinite(x.cost)); return u.length ? u.reduce((n, x) => n + x.cost, 0) : null; };
   const byKey = new Map(); let passed = 0; const reactions = reqs.filter(r => r.reaction && !r.skipped && !r.lapsed && !r.stepped).length;
   for (const r of reqs) { if (r.reaction || !r.combatantId) continue; const key = `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`; if (!byKey.has(key)) byKey.set(key, []); byKey.get(key).push(r); }
+  const ids = new Set(reqs.map(r => r.id)), left = owedAll(t, fight).filter(x => ids.has(x.rec.r)), offers = reqs.filter(unsureOffer), keyOf = r => r.reaction ? `${r.round}.react.${r.id}` : `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`;
   const turns = [];
   for (const [key, parts] of byKey) {
     if (parts.every(p => p.passed)) { passed++; continue; }
@@ -116,7 +118,7 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
     const took = pressed.filter(p => p.do === "Play it myself").length; all -= took;   /* taking a turn over is counted as that, never as a press too many */
     for (const p of pressed) if (!GO.test(p.do ?? "") && p.do !== "Play it myself") plus(p.do ?? "?"); plus("a step's button pressed again, or after a Hold", Math.max(0, all - needed) - Object.values(extraBy).reduce((n, x) => n + x, 0));
     turns.push({ key, round: L.round, tokenId: L.tokenId, name: c?.name ?? names[L.tokenId] ?? "A monster", party, parts: parts.length, ...o,
-      flags: ["escaped", "delayed", "yielded"].filter(k => parts.some(p => p[k])), byHand: byHand(parts), doubts: doubtsOf(parts), wrong: t.wrong?.[wrongKey(key)] ?? null,
+      flags: ["escaped", "delayed", "yielded"].filter(k => parts.some(p => p[k])), byHand: byHand(parts), owed: owedCounts(left.filter(x => ids.includes(x.rec.r))), doubts: doubtsOf(parts), wrong: t.wrong?.[wrongKey(key)] ?? null,
       refused: parts.flatMap(p => Object.entries(p.refused ?? {}).filter(([k]) => +k >= 1).map(([k, x]) => ({ k: +k, reason: String(x?.reason ?? ""), reasonKey: reasonKey(x?.reason) }))), nudged: parts.filter(p => p.refused?.[0]).length, secondPair: parts.some(p => p.autoAgain) ? 1 : 0, plans: parts.reduce((n, p) => n + Object.keys(p.refused ?? {}).length + (p.plan && !p.gaveUp ? 1 : 0), 0),
       replans: parts.filter(p => p.parent).map(p => { const was = parts.find(q => q.id === p.parent), key4 = s => [s.do, s.item, s.target, s.to].map(x => JSON.stringify(x) ?? "").join(), a = (was?.steps ?? []).slice(was?.pos ?? 0).map(key4), b = (p.steps ?? []).map(key4);
         return { cause: (p.why ?? []).map(w => `${w.who}:${w.what}`).join(), words: say ? say(p.why ?? []) : null, byGm: (p.why ?? []).some(w => w.who === "gm"), sameRest: a.length && b.length ? a.join("|") === b.join("|") : null }; }),
@@ -130,6 +132,8 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
   return { v: 1, build, route, round: fight.round ?? 0, turns, total: { ran: of("done").length + of("forced").length, yours: { n: of("yours").length, by: group(of("yours"), x => x.how) }, forced: { n: of("forced").length, of: ran.length, list: of("forced").map(x => ({ key: x.key, name: x.name, round: x.round, reason: x.reason, after: x.s.handedAt ?? null })) }, done: of("done").length, passed, played: played.length, reactions, partyTurns: turns.length - mine.length, open: mine.length - ran.length,
     refused: { n: refused.length, plans: ran.reduce((n, x) => n + x.plans, 0), byReason: group(refused, x => x.reasonKey, x => ({ reason: x.reason })) }, nudges: ran.reduce((n, x) => n + x.nudged, 0), secondPairs: ran.reduce((n, x) => n + x.secondPair, 0),
     replans: { n: replans.length, byGm: replans.filter(x => x.byGm).length, sameRest: replans.filter(x => x.sameRest).length, byCause: group(replans, x => x.words ?? x.cause) }, byHand: ran.reduce((n, x) => n + x.byHand, 0),
+    /* list: what came to nothing (its round is over and nobody closed it) or went onto the wrong creature */
+    owed: { ...owedCounts(left, offers), list: left.filter(x => (!x.end && !x.live) || x.rec.bad).map(x => ({ key: keyOf({ id: x.rec.r, ...x.req }), name: x.rec.bn ?? names[x.req?.tokenId] ?? "A monster", round: x.req?.round, wrong: !!x.rec.bad, text: x.rec.bad ? wrongWords(x.rec) : owedWords(x.rec).text })) },
     s: Object.fromEntries(["toPlan", "toFirstAction", "toEnd", "plan", "thinking", "handOver", "module", "runner", "people", "you", "pause", "paused"].map(k => [k, sec(k)])), presses: { off: pressOf("off"), on: pressOf("on"), mixed: pressOf("mixed").turns },
     cost: { fight: uses.some(u => Number.isFinite(u.cost)) ? apiTotal(uses).cost ?? null : null, perTurn: priced.length ? priced.reduce((n, x) => n + x.cost, 0) / priced.length : null, look: lookId ? costOf([lookId]) : null, n: priced.length, words: apiTotalWords(apiTotal(uses)) },
     wrong: turns.filter(x => x.wrong).map(x => ({ key: x.key, name: x.name, round: x.round, kind: x.wrong.kind })), doubts: ran.filter(x => x.doubts.length).map(x => ({ key: x.key, name: x.name, round: x.round, doubts: x.doubts })) },
@@ -138,12 +142,13 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
 
 /* ---------- the card ---------- */
 const s0 = x => `${Math.round(x)}`, many = (n, one, more = `${one}s`) => `${n} ${n === 1 ? one : more}`, cut = (x, n = 110) => { x = String(x ?? "").replace(/\s+/g, " ").trim(); return x.length > n ? `${x.slice(0, n - 1).trimEnd()}…` : x; };
-const LOOKS = 8;
+const LOOKS = 8, words = list => { const l = list.filter(Boolean); return l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} and ${l.at(-1)}`; };
 /** What a GM should look at, each with the turn it happened in: [{ key, text }]. The ones Angel couldn't finish first, then her own marks, then the doubts. */
 export function scoreLooks(score, { named = x => x } = {}) {
   const T = score.total, who = x => `${x.name}, round ${x.round}`;
   const rows = new Map(), add = (x, text) => rows.has(x.key) ? rows.get(x.key).text += ` ${text.replace(/^./, c => c.toUpperCase())}` : rows.set(x.key, { key: x.key, text: `${who(x)}: ${text}` });   /* one row a turn */
   for (const x of T.forced.list) add(x, `handed back to you${x.after != null ? ` after ${s0(x.after)} s` : ""}. ${cut(named(x.reason)).replace(/^./, c => c.toUpperCase()).replace(/[.…]?$/, m => m || ".")}`);
+  for (const x of T.owed?.list ?? []) add(x, x.wrong ? cut(x.text, 160) : `left for you and never marked done: ${cut(x.text, 140)}`);
   for (const x of T.wrong) add(x, `you marked it wrong (${(WRONG[x.kind] ?? WRONG.other).toLowerCase()}).`);
   for (const x of T.doubts) add(x, `${x.doubts.map(d => DOUBTS[d]).join("; ")}.`);
   return [...rows.values()];
@@ -152,7 +157,8 @@ export function scoreLooks(score, { named = x => x } = {}) {
 export function scoreLines(score) {
   const T = score.total, out = [], add = text => out.push(text), was = (n, one, more) => n === 1 ? one : more; if (!score.turns.length && !T.played) return out;
   add([T.ran ? T.forced.n ? T.ran === 1 ? "Angel couldn't finish her one monster turn and handed it back to you." : `Angel finished ${T.done} of ${many(T.ran, "monster turn")} and handed ${T.forced.n} back to you.` : `Angel ran ${many(T.ran, "monster turn")} and finished ${was(T.ran, "it", "them all")}.` : "", T.yours.n ? `You chose to take over ${T.yours.n}.` : "", T.played ? `${many(T.played, "monster turn")} ${was(T.played, "was", "were")} played without Angel.` : "", T.open ? `${many(T.open, "turn")} ${was(T.open, "is", "are")} still going.` : ""].filter(Boolean).join(" ") || "Angel ran no monster turn yet.");
-  const plans = [T.refused.n ? `${T.refused.n} of Angel's ${many(T.refused.plans, "plan")} broke a rule and ${was(T.refused.n, "was", "were")} sent back.` : "", T.replans.n ? `Angel planned again in the middle of a turn ${many(T.replans.n, "time")}${T.replans.sameRest ? ` (${T.replans.sameRest} came out the same)` : ""}.` : "", T.byHand ? `${many(T.byHand, "result")} ${was(T.byHand, "was", "were")} left for you to apply from ${was(T.byHand, "its card", "their cards")}.` : ""].filter(Boolean); if (plans.length) add(plans.join(" "));
+  const plans = [T.refused.n ? `${T.refused.n} of Angel's ${many(T.refused.plans, "plan")} broke a rule and ${was(T.refused.n, "was", "were")} sent back.` : "", T.replans.n ? `Angel planned again in the middle of a turn ${many(T.replans.n, "time")}${T.replans.sameRest ? ` (${T.replans.sameRest} came out the same)` : ""}.` : "", T.byHand && !T.owed?.made ? `${many(T.byHand, "result")} ${was(T.byHand, "was", "were")} left for you to apply from ${was(T.byHand, "its card", "their cards")}.` : ""].filter(Boolean); if (plans.length) add(plans.join(" "));
+  const O = T.owed; if (O?.made) add(`${many(O.made, "thing")} ${was(O.made, "was", "were")} left for you to do: ${words([O.seen ? `the module saw ${O.seen} done` : "", O.ticked ? `you did ${O.ticked} yourself` : "", O.skipped ? `you skipped ${O.skipped}` : "", O.gone ? `${O.gone} ${was(O.gone, "was", "were")} no longer needed` : "", O.open ? `${O.open} ${was(O.open, "was", "were")} never marked done` : ""])}.${O.wrong ? ` ${O.wrong} went onto the wrong creature first.` : ""}`);   /* 0.72.0 */
   const S = T.s, end = S.toEnd, first = [S.toPlan.usual != null ? `plan ready at ${s0(S.toPlan.usual)} s` : "", S.toFirstAction.usual != null ? `first action at ${s0(S.toFirstAction.usual)} s` : ""].filter(Boolean).join(", ");
   if (end.usual != null) add(`A typical turn took ${s0(end.usual)} s${first ? ` (${first})` : ""}. The slowest took ${s0(end.slowest)} s.`);
   else if (end.n) add(end.n === 1 ? `The turn took ${s0(end.most)} s.` : s0(end.least) === s0(end.most) ? `Each turn took ${s0(end.most)} s.` : `Turns took ${s0(end.least)} to ${s0(end.most)} s.`);

@@ -6,6 +6,8 @@ import { WRONG, wrongKey } from "./score.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { byWords } from "./route.mjs";
+import { bookPrint } from "./memory.mjs";
+import { endWords, owedAll, owedWords } from "./owed.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
@@ -84,17 +86,18 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
 }
 
 /** One request (a plan, or a re-plan of the same turn) as lines. */
-function partOf(id, r, look, n) {
+function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to the GM, [{ rec, live }] (0.72.0) */
   const f = n.formsOf?.(r.tokenId) ?? IT;   /* the turn's creature in its own pronoun (0.30.1) */
   /* a refused plan stays in r.plan until the next one lands: while the turn waits for that, it isn't the plan */
   const asking = r.state === "requested" || r.state === "submitted" && !r.steps, plan = r.plan && typeof r.plan === "object" && !asking ? r.plan : null, steps = r.steps ?? [], pos = r.pos ?? 0, lines = [];
-  const presses = Object.entries(r.presses ?? {}).map(([at, p]) => ({ at: Number(at), ...p })).sort((a, b) => a.at - b.at);
+  const presses = Object.entries(r.presses ?? {}).map(([at, p]) => ({ at: Number(at), ...p })).filter(p => !p.owed)   /* her Done or Skip is in the line it closed */.sort((a, b) => a.at - b.at);
   /* the GM's own edits from the Change button (0.19.0) sit with the presses, at the step they changed from */
   for (const [at, e] of Object.entries(r.edits ?? {})) presses.push({ at: Number(at), pos: e?.pos ?? 0, edit: e });
   presses.sort((a, b) => a.at - b.at);
   const pressLine = p => p.edit?.refused != null ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"}'s ${p.edit.what ?? "change"} wasn't used: ${p.edit.refused}`) }
     : p.edit ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"} changed the plan from step ${(p.edit.pos ?? 0) + 1}: ${p.edit.after?.length ? p.edit.after.join(" ") : "took out the rest."} (Was: ${(p.edit.before ?? []).join(" ")})`) }
     : { kind: "press", at: p.at, text: `${p.user ?? "A GM"} pressed ${p.do}${p.for ? ` for ${look.name?.(p.for) ?? "someone"}` : ""}.` };
+  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${x.rec.bad ? `. It went onto ${x.rec.bad.nm} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
   for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
   steps.forEach((s, i) => {
     for (const p of presses.filter(p => (p.pos ?? 0) === i)) lines.push(pressLine(p));
@@ -102,7 +105,9 @@ function partOf(id, r, look, n) {
     const res = stepResult(s, rec ?? {}, look, n, i < pos, f);
     const pl = n.plain ?? n.named;   /* no map squares in what the GM reads (0.39.11) */
     lines.push({ kind: "step", n: i + 1, text: pl(describeStep(s, f)), why: plan?.steps?.[i]?.why ? pl(plan.steps[i].why) : null, result: pl(res.text), cards: res.cards });
+    for (const x of owed.filter(x => x.rec.i === i)) lines.push(owedLine(x));
   });
+  for (const x of owed.filter(x => !lines.includes(said.get(x)))) lines.push(owedLine(x));   /* one from a step no longer listed, or from the turn's end */
   for (const p of presses.filter(p => (p.pos ?? 0) >= steps.length)) lines.push(pressLine(p));
   if (r.stall) lines.push({ kind: "stall", text: `Stalled ${Math.round((r.stall.waited ?? 0) / 1000)} s (${r.stall.state}).` });
   if (r.escaped) lines.push({ kind: "end", text: `Escaped: ${r.escaped.name ?? "the monster"} got away${r.escaped.xp != null ? ` (${r.escaped.xp} XP not earned)` : ""}.` });
@@ -125,7 +130,7 @@ function partOf(id, r, look, n) {
     t: the Combat's turns flag. fight: { round, turn (index), order: [{ id, name, npc }] } in initiative order (npc: a monster, not one on the party's side); names: tokenId → name.
     Monsters with no request in a round that has passed them were played by the GM (one line each), so the rounds read in order. */
 export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [], forms = {}) {   /* forms: tokenId → its own pronoun (0.30.1) */
-  const n = namer(t.labels ?? {}, names, forms), reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round));
+  const n = namer(t.labels ?? {}, names, forms), reqs = Object.entries(t.requests ?? {}).filter(([, r]) => r && Number.isFinite(r.round)), left = owedAll(t, fight), owedOf = id => left.filter(x => x.rec.r === id).sort((a, b) => a.rec.i - b.rec.i || (a.rec.at ?? 0) - (b.rec.at ?? 0));
   const order = fight.order ?? [], at = (id, r) => { const i = order.findIndex(c => c.id === id); return i >= 0 ? i : Number.isFinite(r?.turn) ? r.turn - 0.5 : 999; };   /* 0.69.0 (F19): one that left the fight since keeps its place in the order */
   const rounds = new Map();
   for (const [id, r] of reqs) {
@@ -135,10 +140,10 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
     /* a monster's reaction on someone else's turn (0.21.0) is its own entry, where that turn sits in the round; a strike as it falls is named as
        one (0.56.0, EB-47), never "a Reactive Strike" */
     if (r.reaction) { const key = `${r.round}.react.${id}`, on = order.find(x => x.id === r.turnOf)?.name ?? "another creature";
-      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: ${r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n)], idx: at(r.turnOf) + 0.4 }); continue; }
+      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: ${r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n, owedOf(id))], idx: at(r.turnOf) + 0.4 }); continue; }
     const key = `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`;
     const turn = turns.get(key) ?? { key, combatantId: r.combatantId, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}${r.afterDelay ? " (back after delaying)" : ""}`, angel: true, parts: [], idx: r.delayed && Number.isFinite(r.turn) ? r.turn : at(r.combatantId, r) + (r.afterDelay ? 0.5 : 0), delayedOn: !!r.delayed };   /* the turn it delayed on sits where it was then, not where it is now */
-    turn.parts.push(partOf(id, r, look, n)); turns.set(key, turn);
+    turn.parts.push(partOf(id, r, look, n, owedOf(id))); turns.set(key, turn);
   }
   /* a monster brought back (Rhea, 2026-11-08): one line in the round it returned, under its name; the escape line stays with the turn it fled on */
   for (const [reqId, e] of Object.entries(t.escaped ?? {})) { if (!e?.returned || !Number.isFinite(e.returned.round)) continue;
@@ -157,6 +162,10 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
     .map(x => ({ ...x, parts: x.parts.sort((a, b) => a.at - b.at), current: round === fight.round && x.combatantId === fight.current && !x.delayedOn })) }));
 }
 
+/** What the saved page was made from: many writes don't move a request's `since` (saves, notes, presses), and the server clock restarts with the server,
+    so a time can't say whether anything changed (found by the review). A short hash of the requests can. */
+export function signature(requests, books = null, bandLog = null, partyLog = null, wrong = null, owed = null) { const s = (owed && Object.keys(owed).length ? JSON.stringify(owed) : "") + (wrong && Object.keys(wrong).length ? JSON.stringify(wrong) : "") + JSON.stringify(requests ?? {}) + bookPrint(books) + (bandLog && Object.keys(bandLog).length ? JSON.stringify(bandLog) : "") + (partyLog && (Object.keys(partyLog.turns ?? {}).length || partyLog.open) ? JSON.stringify(partyLog) : ""); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; }
+
 /* ---------- HTML: the window and the journal page ---------- */
 /** A time on a saved page (0.70.0, F12): a token main.mjs's enricher turns into the reader's own clock, whoever saved the page and wherever. */
 export const timeToken = ms => Number.isFinite(ms) && ms > 0 ? `@LebTime[${Math.round(ms)}]` : "";
@@ -169,6 +178,7 @@ function partHTML(p, esc, { links, time = clock }) {
   const head = `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${time(p.at)}` : ""})</span>` : ""}</p>`;
   const plan = p.plan.length ? `<ol class="leb-h-steps">${p.plan.map(s => `<li>${esc(s.text)}${s.why ? ` <span class="leb-h-why">— ${esc(s.why)}</span>` : ""}</li>`).join("")}</ol>` : "";
   const lines = p.lines.map(l => l.kind === "step" ? `<li class="leb-h-act"><b>${l.n}.</b> ${esc(l.text)}${l.why ? ` <span class="leb-h-why">— ${esc(l.why)}</span>` : ""}<br><span class="leb-h-res">→ ${esc(l.result)}</span>${link(l.cards)}</li>`
+    : l.kind === "owed" ? `<li class="leb-h-act">${esc(l.text)}<br><span class="leb-h-res">→ ${esc(l.result)}</span>${link(l.cards)}</li>`
     : l.kind === "refused" ? `<li class="leb-h-warn">${esc(l.text)}${l.plan ? `<br><span class="leb-h-by">${esc(p.their ?? "Its")} plan: ${esc(l.plan.reason || "")} ${esc(l.plan.steps.join("; "))}</span>` : ""}</li>`
     : `<li class="leb-h-${l.kind}">${esc(l.text)}</li>`).join("");
   const nb = p.remembered?.length ? (links ? `<details class="leb-h-nb"><summary>Remembered (${p.remembered.length})</summary><ul>${p.remembered.map(x => `<li>${esc(x)}</li>`).join("")}</ul></details>` : `<p><b>Remembered:</b> ${p.remembered.map(esc).join(" ")}</p>`) : "";

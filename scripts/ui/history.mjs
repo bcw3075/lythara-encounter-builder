@@ -2,19 +2,18 @@
    and reason, then each action as it happened with its own reason and full detail, filling in live. Save to journal keeps it: one closed folder,
    "Monster Turns history", one entry per game night (the date), one page per fight. At End Encounter a GM is asked Save or Discard. GM only. */
 import { Held } from "./hold.mjs";
-import { Placed, addStyle, besideTurns } from "./frame.mjs";
+import { Placed, addStyle, besideTurns, showCard } from "./frame.mjs";
 import { ID, tidOf, whole } from "../builder.mjs";
 import { esc } from "../journal.mjs";
 import { SPEECH_LOG } from "../speech.mjs";
 import { COMMAND_LOG } from "../command.mjs";
 import { SIDE_LOG } from "../sides.mjs";
-import { historyHTML, historyOf, journalHTML, namer, nightOf, notebooksHTML, timeToken } from "../history.mjs";
+import { historyHTML, historyOf, journalHTML, namer, nightOf, notebooksHTML, signature, timeToken } from "../history.mjs";
 import { scoreHTML, scoreOf } from "../score.mjs";
 import { LOOK_ID } from "../look.mjs";
 import { PROMPT_VERSION } from "../prompt.mjs";
 import { describeChanges } from "../turn.mjs";
 import { fightRoute, markWrong, acceptEscapeLines, bandLogWords, escapeOffers, notebookOf, runnerName, sceneOf } from "../fight.mjs";
-import { bookPrint } from "../memory.mjs";
 import { MINDS } from "../minds.mjs";
 import { pronounOf } from "../library.mjs";
 import { pro } from "../pronoun.mjs";
@@ -26,7 +25,7 @@ const STYLE = `.leb-history .window-content{padding:0}.leb-history .leb-scroll{f
 .leb-history details{padding:.25rem 0 .25rem .625rem;margin:.125rem 0;border-left:3px solid var(--leb-line)}.leb-history details.leb-h-cur{border-left-color:var(--color-warm-1)}.leb-history summary{cursor:var(--cursor-pointer)}.leb-history details.leb-h-nb{border:none;padding:0 0 0 .25rem}.leb-history details.leb-h-nb ul{padding-left:1rem}
 .leb-history .leb-h-plan{margin:.25rem 0}.leb-history ol,.leb-history ul{margin:.125rem 0 .25rem 1.125rem;padding:0}.leb-history .leb-h-why,.leb-history .leb-h-grey{color:var(--color-form-hint);font-style:italic}.leb-history .leb-h-by,.leb-history .leb-h-gm,.leb-history .leb-h-press,.leb-history .leb-h-api{color:var(--color-form-hint)}.leb-history .leb-h-press{list-style:"\\23F5  "}.leb-history .leb-h-gm{margin:.25rem 0}
 .leb-history .leb-h-warn,.leb-history .leb-h-stall,.leb-history .leb-h-end,.leb-history .leb-h-note{color:var(--leb-warn)}
-.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history .leb-h-mark{margin:.25rem 0}.leb-history .leb-h-mark div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem 0}.leb-history .leb-h-mark button{flex:0 0 auto;width:auto}.leb-history .leb-h-score{border-bottom:1px solid var(--leb-line);padding-bottom:.375rem}.leb-history .leb-h-score p{margin:.25rem 0}.leb-history .leb-h-look{list-style:none;margin:.25rem 0;padding:0}.leb-history .leb-h-look li{display:flex;align-items:baseline;gap:.5rem;margin:.125rem 0}.leb-history .leb-h-look button{flex:0 0 auto;width:auto}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
+.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history .leb-h-mark{margin:.25rem 0}.leb-history .leb-h-mark div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem 0}.leb-history .leb-h-mark button{flex:0 0 auto;width:auto}.leb-history .leb-h-score{border-bottom:1px solid var(--leb-line);padding-bottom:.375rem}.leb-history .leb-h-score p{margin:.25rem 0}.leb-history .leb-h-look{list-style:none;margin:.25rem 0;padding:0}.leb-history .leb-h-look li{display:flex;align-items:baseline;gap:.5rem;margin:.125rem 0}.leb-history .leb-h-look button{flex:0 0 auto;width:auto}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}`;
 
 const namesOf = combat => Object.fromEntries((sceneOf(combat)?.tokens.contents ?? []).map(t => [t.id, t.name]));
 const orderOf = combat => ({ round: combat.round, turn: combat.turn, current: combat.combatant?.id ?? null, order: combat.turns.map(c => ({ id: c.id, tokenId: tidOf(c), name: c.token?.name ?? c.name, npc: !!c.actor?.isOfType?.("npc") && c.actor.alliance !== "party" })) });
@@ -52,15 +51,6 @@ function look(names) {
       for (const v of Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {})) { const s = v?.saves?.[tokenId]; if (s) return { total: s.value ?? s.total ?? null, dc: v.dc?.value ?? v.dc ?? null }; }
       return null; }
   };
-}
-
-/** Show a roll's card: scroll the chat log to it and flash it; if it isn't drawn there (an old one), open it on its own. */
-async function showCard(id) {
-  const m = game.messages.get(id); if (!m) return ui.notifications.info("That card is no longer in chat.");
-  ui.sidebar?.changeTab?.("chat", "primary");
-  const li = ui.chat?.element?.querySelector(`[data-message-id="${id}"]`);
-  if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); li.classList.add("leb-h-flash"); setTimeout(() => li.classList.remove("leb-h-flash"), 2500); return; }
-  const Popout = foundry.applications?.sidebar?.apps?.ChatPopout; if (Popout) new Popout({ message: m }).render(true);
 }
 
 /* ---------- saving to the journal ---------- */
@@ -98,13 +88,13 @@ async function saveHistoryNow(combat) {
   /* the party record rides on the page's flag (0.45.0): what the daily check reads (library.mjs `partyRecords`) */
   if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party), ...(score ? { [`flags.${ID}.score`]: score } : {}) });
   else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party, ...(score ? { score } : {}) } } }]);
-  await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog"), combat.getFlag(ID, "turns")?.wrong) }, { render: false, [ID]: { quiet: true } });
+  await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog"), combat.getFlag(ID, "turns")?.wrong, combat.getFlag(ID, "turns")?.owed) }, { render: false, [ID]: { quiet: true } });
   return entry;
 }
 /** Has anything happened since it was last saved? */
 const unsaved = combat => { const t = combat.getFlag(ID, "turns") ?? {}, nb = combat.getFlag(ID, "notebook"); /* with no monster turn, only her own notebook lines and cross-outs are worth the question at End Encounter: a fight she played herself isn't interrupted for notebooks nobody touched */
   /* nor for a band log with nothing of hers in it (0.28.0): an order she gave from the Give orders box is hers */
-  if (!hasPartyRecord(combat) && !Object.keys(t.requests ?? {}).length && !Object.values(nb ?? {}).some(b => Object.values(b ?? {}).some(l => l?.k === "gm" || l?.x)) && !Object.values(t.orders?.log ?? {}).some(e => (e?.k === "order" && e.by === "gm") || SPEECH_LOG.includes(e?.k) || COMMAND_LOG.includes(e?.k) || SIDE_LOG.includes(e?.k))) return false; return t.historySaved !== signature(t.requests, nb, t.orders?.log, combat.getFlag(ID, "partyLog"), t.wrong); };
+  if (!hasPartyRecord(combat) && !Object.keys(t.requests ?? {}).length && !Object.values(nb ?? {}).some(b => Object.values(b ?? {}).some(l => l?.k === "gm" || l?.x)) && !Object.values(t.orders?.log ?? {}).some(e => (e?.k === "order" && e.by === "gm") || SPEECH_LOG.includes(e?.k) || COMMAND_LOG.includes(e?.k) || SIDE_LOG.includes(e?.k))) return false; return t.historySaved !== signature(t.requests, nb, t.orders?.log, combat.getFlag(ID, "partyLog"), t.wrong, t.owed); };
 /** Every creature's notebook as the Remembers fold-out shows it, in names, for the window's last section and the saved page. */
 function notebooks(combat) {
   const labels = combat.getFlag(ID, "turns")?.labels ?? {}, n = namer(labels, Object.fromEntries(sceneOf(combat)?.tokens.map(t => [t.id, t.name]) ?? []));
@@ -112,10 +102,6 @@ function notebooks(combat) {
     const words = x => `${n.named(x.text)}${x.sure === false ? " (unsure)" : ""}${x.by === "gm" ? " (the GM's line)" : ""}`;
     return { id, name: tok.name, mind: MINDS[nb.mind]?.label ?? nb.mind, sent: [...nb.remembers.map(words), ...nb.allies.map(x => `Ally: ${n.named(x.text)}`)], unused: nb.unused.map(words), crossed: nb.crossed.map(words), side: nb.side }; }).filter(Boolean);
 }
-/** What the saved page was made from: many writes don't move a request's `since` (saves, notes, presses), and the server clock restarts with the server,
-    so a time can't say whether anything changed (found by the review). A short hash of the requests can. */
-function signature(requests, books = null, bandLog = null, partyLog = null, wrong = null) { const s = (wrong && Object.keys(wrong).length ? JSON.stringify(wrong) : "") + JSON.stringify(requests ?? {}) + bookPrint(books) + (bandLog && Object.keys(bandLog).length ? JSON.stringify(bandLog) : "") + (partyLog && (Object.keys(partyLog.turns ?? {}).length || partyLog.open) ? JSON.stringify(partyLog) : ""); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; }
-
 /* ---------- End Encounter: Save or Discard (Rhea, 2026-11-08) ---------- */
 /** preDeleteCombat: for a GM ending a fight that has unsaved history, stop the delete, ask, then delete again marked as asked. The runner's page and
     anything already asked are left alone (nobody can click on the runner's page). Returns false only to cancel this one delete, as a pre-hook must; otherwise nothing. */
