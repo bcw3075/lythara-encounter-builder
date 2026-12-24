@@ -17,6 +17,7 @@ import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOu
 import { namer } from "./history.mjs";
 import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
+import { apart, overlaid } from "./kept.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
@@ -45,7 +46,8 @@ function reachRunner() {
   const u = runner(); if (u?.active && game.socket?.connected !== false) return;
   throw new Error(!u || !u.active ? `${u?.name ?? runnerName()} is offline, so that press reached nobody. ${game.user.isGM ? "Press again when it's back." : "Tell the GM, and press again when it's back."}` : "This page has lost its connection to the server, so that press reached nobody. Press again when it's back.");
 }
-const turns = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
+const stored = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
+const turns = combat => overlaid(stored(combat), kept.get(combat.id));   /* with what Foundry didn't take yet (0.75.0) */
 /** Is this combatant the creature of `actor`? By id, never by object (0.56.0, EB-23): an unlinked token's actor is a new object from one hook to
     the next. A token's own actor by the token's id; a linked actor by its id. */
 const ofActor = actor => x => !!actor && !!x && (x.actor === actor || (actor.isToken ? !!actor.token?.id && (tidOf(x) === actor.token.id || partsOf(actor.token).some(t => t.id === tidOf(x))) : x.actorId === actor.id && !!x.token?.actorLink));   /* memory can land before the first request */
@@ -57,14 +59,38 @@ export const applySetting = () => game.settings.get(ID, "applyMonsterDamage");
    markers on the way in: nothing with a marker is ever stored. Text about anyone else is turned where it is written. */
 const P = (tok, combat = game.combat ?? null) => { try { return pronounOf(tok, sceneOf(combat) === tok?.parent ? combat : null); } catch (e) { console.warn(`${ID} | pronoun`, e); return IT; } };
 const voiced = (combat, tokenId, text) => typeof text === "string" && text.includes("{") ? pro(text, P(sceneOf(combat)?.tokens.get(tokenId), combat)) : text;
+/* Every change to the fight's record goes through here (0.75.0). Foundry can refuse one, with an error or by dropping it without a word, and the turn, which
+   reads its record to know what is done, then did a finished stage again (an attack rolled twice, damage dealt twice). `w` counts this page's writes, so
+   one that didn't land is seen. It is tried once more, then kept on this page (`turns` reads it as stored), the turn stops with words, and the next
+   write sends it first: nothing goes ahead of it, so what is read here never runs out of order. */
+const kept = new Map(), written = new Map(), RETRY_MS = 300, NOT_SAVED = "Foundry didn't save the fight's record. Nothing is lost while this page stays open.";
+async function send(combat, change) {
+  const me = game.user?.id ?? "gm", n = Math.max(stored(combat).w?.[me] ?? 0, written.get(combat.id) ?? 0) + 1; written.set(combat.id, n); let error = null;
+  try { await combat.update({ ...Object.fromEntries(Object.entries(change).map(([k, v]) => [`flags.${ID}.turns.${k}`, v])), [`flags.${ID}.turns.w.${me}`]: n }, { render: false, [ID]: { quiet: true } }); } catch (e) { error = e; }
+  if ((stored(combat).w?.[me] ?? 0) >= n) return true;
+  if (!game.combats.has(combat.id)) { kept.delete(combat.id); if (error) throw error; return true; }   /* the fight is gone: nothing left to write to */
+  console.warn(`${ID} | the fight's record didn't take a change`, error ?? "(no error)", change); return false;
+}
+async function write(combat, change) {
+  if (!Object.keys(change).length) return;
+  const mine = apart(change);
+  for (let t = 0; t < 2; t++) {
+    if (t) await new Promise(r => setTimeout(r, RETRY_MS));
+    let ok = true;
+    for (let first; ok && (first = kept.get(combat.id)?.[0]); ) { ok = await send(combat, keepManualTurns(stored(combat).requests, first)); if (ok) sent(combat.id, first); }
+    if (ok && await send(combat, change)) return;
+  }
+  kept.set(combat.id, [...(kept.get(combat.id) ?? []), mine]);
+  throw Object.assign(new Error(NOT_SAVED), { notSaved: true });
+}
+const sent = (id, change) => { const left = (kept.get(id) ?? []).filter(c => c !== change); if (left.length) kept.set(id, left); else kept.delete(id); };
 async function save(combat, id, change, more = {}) {   /* more: records for the GM in the same write, by path under `turns` (`owe`, 0.72.0); they stand whoever plays the turn */
-  const under = Object.fromEntries(Object.entries(more).map(([k, v]) => [`flags.${ID}.turns.${k}`, v]));
-  change = keepManual(turns(combat).requests?.[id], change); if (!change || !Object.keys(change).length) return Object.keys(under).length ? combat.update(under, { render: false, [ID]: { quiet: true } }) : undefined;   /* 0.54.0 (EB-7, EB-36): Play it myself is final; nothing writes over it */
+  change = keepManual(turns(combat).requests?.[id], change); if (!change || !Object.keys(change).length) return Object.keys(more).length ? write(combat, more) : undefined;   /* 0.54.0 (EB-7, EB-36): Play it myself is final; nothing writes over it */
   for (const k of ["note", "verdict", "changeVerdict"]) if (typeof change[k] === "string") change = { ...change, [k]: voiced(combat, change.tokenId ?? turns(combat).requests?.[id]?.tokenId, change[k]) };
   if (["state", "pos", "log"].some(k => k in change)) change = { ...change, since: clock() };   /* it moved on: the stall check counts from here */
   const tl = stamp(combat, id, change); if (tl) change = { ...change, tl };
-  await combat.update({ [`flags.${ID}.turns.requests.${id}`]: change, ...under, ...pausesOf(combat, "flags.lythara-encounter-builder.turns.") }, { render: false, [ID]: { quiet: true } }); }
-const saveTurns = (combat, change) => combat.update(Object.fromEntries(Object.entries(stamped(combat, keepManualTurns(turns(combat).requests, change))).map(([k, v]) => { const m = /^requests\.([^.]+)\.note$/.exec(k); return [`flags.${ID}.turns.${k}`, m ? voiced(combat, turns(combat).requests?.[m[1]]?.tokenId, v) : v]; })), { render: false, [ID]: { quiet: true } });
+  await write(combat, { [`requests.${id}`]: change, ...more, ...pausesOf(combat) }); }
+const saveTurns = (combat, change) => write(combat, Object.fromEntries(Object.entries(stamped(combat, keepManualTurns(turns(combat).requests, change))).map(([k, v]) => { const m = /^requests\.([^.]+)\.note$/.exec(k); return [k, m ? voiced(combat, turns(combat).requests?.[m[1]]?.tokenId, v) : v]; })));
 const request = (combat, id) => turns(combat).requests[id];
 /* ---------- the score card's stamps (0.70.0, score.mjs) ----------
    Each rides in a write the runner's page makes anyway, never one of its own, and a fault here costs a stamp, never a turn. One clock: this page's. */
@@ -1116,7 +1142,7 @@ const lastTurn = new Map();
    no turn has ended (the same rule `closeLeftWaiting` keeps by not running on a step back) */
 const steppedBack = new Set();
 /** A fight is over: nothing of it is kept on this page. */
-export const onCombatGone = combat => { hitsLeft(combat); turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
+export const onCombatGone = combat => { hitsLeft(combat); kept.delete(combat?.id); written.delete(combat?.id); turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
   for (const id of Object.keys(combat?.getFlag?.(ID, "turns")?.requests ?? {})) { waited.delete(id); reloadedRuns.delete(id); }
   for (const c of combat?.combatants ?? []) hpSeen.delete(tidOf(c)); };   /* 0.39.10: the next fight's HP baseline starts from its own first turn, not from where this one ended */
 /** The current combatant was deleted (Let them get away, or the GM removing it): the turn number stays the same, so core hands the turn to the next
@@ -4400,7 +4426,10 @@ export async function doIt(combat, requestId, { resume = false } = {}) {
   if (!clear) { if (running.has(requestId)) return; const words = REACTION_BUSY;
     const note = request(combat, requestId)?.note ?? ""; await save(combat, requestId, { go: false, ...(note.includes(words) ? {} : { note: joinNote(combat, requestId, words) }) }); return; }
   if (running.has(requestId)) return;
-  running.add(requestId); try { await runTurn(combat, requestId); } finally { running.delete(requestId); stopAiming(); }
+  running.add(requestId); try { await runTurn(combat, requestId); } catch (e) {
+    /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running" */
+    if (!e.notSaved) throw e; await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${NOT_SAVED} Press Do it to carry on.`) }).catch(() => ui.notifications.error(NOT_SAVED));
+  } finally { running.delete(requestId); stopAiming(); }
   owedLater(combat);   /* what its last step left her may have been dealt with while it still ran (0.72.0) */
   /* a save that landed between reading the card and writing "saves" fired no hook this page would act on: look once more */
   const n = request(combat, requestId); if (n?.state === "saves" && saveArrived(combat, n)) setTimeout(() => doIt(combat, requestId, { resume: true }).catch(e => console.error(`${ID} | turn`, e)), 0);
