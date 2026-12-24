@@ -121,12 +121,12 @@ export function plainText(html, localize = k => k, { level = null, rank = null }
      item's own text isn't here to read, so its link goes */
   s = s.replace(/\[\[((?:(?!\[\[).)*?)\]\](?!\])(?:\{([^}]*)\})?/g, (_, roll, label) => { if (label) return label;
     const [, cmd, rest] = /^\/(\w+)\s+([^#]*)/.exec(roll) ?? [, "", roll.split("#")[0]];
-    return cmd === "act" ? rest.trim().split(/\s/)[0].replace(/-/g, " ") : workOut(rest.trim(), { level, rank }).replace(/\[([^\]]*)\]/g, " $1"); });
+    return cmd === "act" ? rest.trim().split(/\s/)[0].replace(/-/g, " ") : workOut(rest.trim(), { level, rank }).replace(/\[([^\]]*)\]/g, (_, types) => ` ${types.replaceAll(",", " ")}`); });
   s = s.replace(new RegExp(`@Embed${LINK}(?:\\{[^}]*\\})?`, "g"), "");
   s = s.replace(new RegExp(`@(\\w+)${LINK}\\{([^}]*)\\}`, "g"), "$3");
   s = s.replace(new RegExp(`@Check${LINK}`, "g"), (_, a) => { const [type, ...rest] = a.split("|"), dc = rest.find(r => r.startsWith("dc:")); return `${dc && /^dc:\d+$/.test(dc) ? `DC ${dc.slice(3)} ` : ""}${rest.includes("basic") || rest.includes("basic:true") ? "basic " : ""}${type.replace(/^type:/, "")}`; });
   /* the formula worked out, its options dropped ("|options:area-damage"), a type that names a choice said so */
-  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level, rank }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, " $1").replace(/@actor\.level/g, "level"));
+  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level, rank }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, (_, types) => ` ${types.replaceAll(",", " ")}`).replace(/@actor\.level/g, "level"));
   s = s.replace(new RegExp(`@Template${LINK}`, "g"), (_, a) => a.split("|").map(p => p.split(":").pop()).join(" "));
   s = s.replace(new RegExp(`@UUID${LINK}`, "g"), (_, a) => a.split(".").pop());
   s = s.replace(/<\/(p|li|h\d|div|section)>|<br\s*\/?>|<hr\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
