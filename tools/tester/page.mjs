@@ -3,6 +3,8 @@ import { mix, seeded, uniformFor } from "./rules.mjs";
 
 const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Something outside the tester, waited for only so long: a write or a call that never answers must not hang a run nobody is watching. */
+export const limit = (p, ms, what) => { let id; return Promise.race([p, new Promise((_, no) => { id = setTimeout(() => no(Object.assign(new Error(`${what} didn't answer in ${ms / 1000} s`), { stall: true })), ms); })]).finally(() => clearTimeout(id)); };
 
 /** The tester only ever runs in PF2 Test, and stops when anyone but its own three accounts is there. Called before every write. */
 export const ACCOUNTS = ["Angel", "Angel Bridge", "Test Player"];
@@ -127,7 +129,7 @@ export function start({ ref = "" } = {}) {
   const askNow = async (to, op, data = {}, wait = 15000) => {
     if (B.bare && to === "Angel Bridge") return null;   /* that page was loaded anew and has no tester (grid.mjs) */
     const me = `${Date.now()}.${++seq}`, user = game.users.getName(to);
-    await game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) });
+    await limit(game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) }), wait, `Foundry (asking ${to} for ${op})`);
     for (let t = 0; t < wait; t += 50) { const f = user.getFlag(NS, KEY); if (f?.seq === me) { const o = JSON.parse(f.out); if (!o.ok) throw new Error(`${to}: ${o.error}`); return o.value; } await sleep(50); }
     throw new Error(`${to} didn't answer ${op}`);
   };

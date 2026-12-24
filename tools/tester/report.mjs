@@ -1,5 +1,8 @@
 /* What was run, in the words promised for a release: each table check (docs/encounter-runner-checks.md, section 3, in the private repo) is "run", "read only" or
    "not looked at", with counts and what was left out. It never says a release passed. Pure. */
+import { keepsOwed } from "./ledger.mjs";
+import { UNPLANTED } from "./plants.mjs";
+
 const NOTE = {
   "T-2": "On the bench's own board and party, with its wrong tokens selected and targeted, a window open and 300 old cards. One player away: not looked at (it needs a fourth user).",
   "T-3": "Twelve rounds on the free route: the record's growth and the Runner's own work. The API's thinking time isn't in it.",
@@ -12,20 +15,20 @@ const NOTE = {
 };
 export const TABLE = Object.keys(NOTE);
 /** marks: { "T-3": { state: "run" | "read only", n: { bouts, turns, steps, facts }, note? } } from each part. findings: with `t`, the checks they speak for. */
-export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0, ends = [] }) {
+export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0, ends = [], missed = 0 }) {
   const rows = TABLE.map(t => { const m = marks[t], mine = findings.filter(f => (f.t ?? []).includes(t)), count = s => mine.filter(f => f.sev === s).length;
     const ran = m && Object.entries(m.n ?? {}).some(([k, v]) => v > 0 && !/^not |not (judged|reached)$/.test(k));   /* begun and nothing judged isn't "run" */
     return { t, state: ran ? m.state : "not looked at", n: { ...(m?.n ?? {}), faults: count("fault"), unsure: count("unsure"), handed: count("handed") }, note: ran ? m.note ?? NOTE[t] : "" }; });
   const words = r => r.state === "not looked at" ? "" : Object.entries(r.n).map(([k, v]) => `${v} ${k}`).join(", ");
-  const text = [`Tested on: ${Object.entries(versions).map(([k, v]) => `${k} ${v ?? "off"}`).join(", ") || "not noted"}. Turns that hung: ${stalls}.`, ...(ends.length ? [`Fights: ${ends.map(e => `${e.id} (${e.end}, ${e.turns} turns)`).join("; ")}.`] : []), "", "| Check | State | Counts | What it leaves out |", "|---|---|---|---|", ...rows.map(r => `| ${r.t} | ${r.state} | ${words(r)} | ${r.note} |`), "", ...["fault", "unsure", "handed"].flatMap(s => { const g = {}; for (const f of findings.filter(f => f.sev === s)) (g[`${f.check}: ${f.sig}`] ??= []).push(f); const l = Object.entries(g).sort((a, b) => b[1].length - a[1].length); return l.length ? [`**${{ fault: "Faults", unsure: "To look at (the tester isn't sure)", handed: "Left to the GM" }[s]}**`, ...l.slice(0, 40).map(([k, x]) => `- ${k} (${x.length}, first at ${x[0].where ?? "?"})`), ""] : []; })].join("\n");
+  const text = [`Tested on: ${Object.entries(versions).map(([k, v]) => `${k} ${v ?? "off"}`).join(", ") || "not noted"}. Turns that hung: ${stalls}.`, ...(ends.length ? [`Fights: ${ends.map(e => `${e.id} (${e.end}, ${e.turns} turns)`).join("; ")}.`] : []), ...(missed ? [`${missed} more findings were raised than this report could keep.`] : []), ...(ends.length && keepsOwed(versions["lythara-encounter-builder"]) === false ? ["The list of what is owed to the GM (OW-1): not looked at, this version keeps none."] : []), ...(ends.length ? [`No planted fault has shown that these are seen: ${UNPLANTED.join(", ")}.`] : []), "", "| Check | State | Counts | What it leaves out |", "|---|---|---|---|", ...rows.map(r => `| ${r.t} | ${r.state} | ${words(r)} | ${r.note} |`), "", ...["fault", "unsure", "handed"].flatMap(s => { const g = {}; for (const f of findings.filter(f => f.sev === s)) (g[`${f.check}: ${f.sig}`] ??= []).push(f); const l = Object.entries(g).sort((a, b) => b[1].length - a[1].length); return l.length ? [`**${{ fault: "Faults", unsure: "To look at (the tester isn't sure)", handed: "Left to the GM" }[s]}**`, ...l.slice(0, 40).map(([k, x]) => `- ${k} (${x.length}, first at ${x[0].where ?? "?"})`), ...(l.length > 40 ? [`- and ${l.length - 40} more kinds, not shown`] : []), ""] : []; })].join("\n");
   return { rows, text };
 }
 
 /** One report for all that was run since the pages were loaded: fights, written cases and boxes. H.versions: what it ran on. */
 export function bookOf(H) {
-  const B = { marks: {}, findings: [], ends: [], stalls: 0 };
+  const B = { marks: {}, findings: [], ends: [], stalls: 0, missed: 0 };
   B.count = (t, more) => { const n = (B.marks[t] ??= { state: "run", n: {} }).n; for (const [k, v] of Object.entries(more)) n[k] = (n[k] ?? 0) + v; };
-  B.add = (f, t) => { if (B.findings.length < 5000) B.findings.push({ check: f.check, sev: f.sev, sig: f.sig, where: f.where, t }); };
+  B.add = (f, t) => { if (B.findings.length >= 5000) B.missed++; else B.findings.push({ check: f.check, sev: f.sev, sig: f.sig, where: f.where, t }); };
   /* a written case: judged, or stopped by the tester's own trouble, which says nothing about the module */
   B.script = (c, rec) => { const rig = rec.findings.some(f => f.check === "RIG") || rec.stall, t = /^T-/.test(c.check ?? "") ? c.check : "T-4"; B.count(t, rig ? { "cases not judged": 1 } : { cases: 1 }); for (const f of rec.findings) B.add({ ...f, where: `${c.creature}/${c.id}` }, [t]); };
   B.out = () => reportOf({ ...B, versions: H.versions() });

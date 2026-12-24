@@ -9,7 +9,11 @@ import { actionsAtStart, afterIWR, frightenedAfter } from "./rules.mjs";
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
 export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
-export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25 };
+export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25, askGrowth: 1.5, bytesARound: 2, effects: 2 };
+/** How a fight may end by itself; any other end is raised. */
+const FINE = /^\d+ rounds$|^the (monsters|party) (is|are) down$|^out of time$|^stopped$/;
+/** Does this version of the Encounter Builder keep the list of what it owes the GM (`turns.owed`, 0.72.0)? null: the version isn't known. */
+export const keepsOwed = v => { const m = /^(\d+)\.(\d+)/.exec(v ?? ""); return m ? Number(m[1]) > 0 || Number(m[2]) >= 72 : null; };
 
 const cond = (t, s) => t?.conds?.find(c => c.slug === s) ?? null, pool = t => t ? t.hp + t.temp : 0, middle = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const COST = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, hide: 1, sneak: 1, seek: 1, interact: 1, sustain: 1, "command-animal": 1, "point-out": 1 };
@@ -40,7 +44,7 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
     const s0 = cond(b, "stunned")?.value; if (s0) { clock(E.to, "stunned"); const s1 = cond(y, "stunned")?.value ?? 0, w = Math.max(0, s0 - 3); if (s1 !== w) add("C-5e", "fault", "stunned isn't paid as its turn begins", { token: E.to, want: w, got: s1 }); }
   }
   /* an effect with a length in rounds: gone, or marked as over, one round after it should be */
-  for (const [id, t] of Object.entries(Z)) for (const e of t.effects ?? []) { const k = `${id}|${e.id}`; ages[k] = (ages[k] ?? 0) + 1; if (e.dur?.unit === "rounds" && e.dur.value >= 0 && !e.expired && ages[k] === (e.dur.value + 1) * order + 1) add("L-1", "fault", `${e.slug} never ended`, { token: id, want: `${e.dur.value} rounds`, got: `still on after ${ages[k]} turns` }); }
+  for (const [id, t] of Object.entries(Z)) for (const e of t.effects ?? []) { const k = `${id}|${e.id}|${e.since ?? ""}`;   /* put on anew, its clock begins again */ ages[k] = (ages[k] ?? 0) + 1; if (e.dur?.unit === "rounds" && e.dur.value >= 0 && !e.expired && ages[k] === (e.dur.value + 1) * order + 1) add("L-1", "fault", `${e.slug} never ended`, { token: id, want: `${e.dur.value} rounds`, got: `still on after ${ages[k]} turns` }); }
   /* L-0: anything else that changed has to show its cause: a card by it or at it, or an effect that ran out */
   for (const [id, t] of Object.entries(A)) { const n = Z[id]; if (!n || loose.has(id)) continue; /* a card with no roll that comes after the change tells of it (a note on somebody sickened): it isn't its cause */
     const first = E.events.find(e => e.token === id && ["hp", "item+", "item-", "item~"].includes(e.k))?.t, late = new Set(E.events.filter(e => e.k === "msg" && first != null && e.t > first).map(e => msgs[e.id]).filter(m => m && !m.type && !m.damageTaken)), shown = cards.some(m => !late.has(m) && (m.token === id || m.target === id || (!m.token && m.actor === t.actor) || (m.applied?.uuid ?? "").includes(id))), where = id === E.from ? "whose turn ended" : id === E.to ? "whose turn began" : "somebody else";
@@ -77,7 +81,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set();
   rec.turns.forEach((T, n) => {
     const E = edgeInto[n], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
-    if (T.stall && T.side !== "monster") add("RIG", "unsure", `the stand-in's own turn stopped: ${String(T.stall).replace(/\d+/g, "#")}`); else if (T.stall) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null });
+    if (T.stall && T.side !== "monster") add("RIG", "unsure", `the stand-in's own turn stopped: ${String(T.stall).replace(/\d+/g, "#")}`); else if (T.stall) { if (!T.subs?.some(s => s.steps.some(S => S.stall))) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null }); }   /* a step that hung is raised by the referee */
     if (T.side === "monster") {
       const me = E?.before?.tokens?.[T.who] ?? T.start?.tokens?.[T.who], first = T.subs[0]?.packet?.you ?? T.packet?.you;
       const loose = (E?.loose ?? []).includes(T.who);
@@ -93,7 +97,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       /* OW-1 (Encounter Builder 0.72.0 on, turns.owed): every step handed back has a record of its own; r and i say of which step. What the module says it left (claim.left) counts too */
-      if (T.owed && typeof T.owed === "object") { const l = Object.values(T.owed).filter(o => o && typeof o === "object"); for (const [r, i, what] of back) if (!l.some(o => o.r === r && o.i === i)) add("OW-1", "fault", "a step went back to the GM and isn't on the list of what is owed", { step: i, item: what, got: `${l.length} records, none for this step` }); }
+      if ((T.owed && typeof T.owed === "object") || (T.owed == null && keepsOwed(rec.versions?.["lythara-encounter-builder"]))) { const l = Object.values(T.owed ?? {}).filter(o => o && typeof o === "object"); for (const [r, i, what] of back) if (!l.some(o => o.r === r && o.i === i)) add("OW-1", "fault", "a step went back to the GM and isn't on the list of what is owed", { step: i, item: what, got: `${l.length} records, none for this step` }); }
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }
@@ -101,14 +105,21 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   });
   /* a grip lasts to the end of the gripper's next turn (Player Core pg. 235); gripped again in that turn, it goes on */
   const grips = []; for (const E of rec.edges) { const n = edgeOf(E), T = rec.turns[n], evs = [...(T?.subs ?? []).flatMap(s => s.steps.flatMap(S => S.events)), ...(T?.powers ?? []).flatMap(P => P.events ?? [])], expect = [];
-    const again = evs.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "skill-check" && ["success", "criticalSuccess"].includes(rec.msgs[e.id].outcome));
-    for (const g of grips.filter(g => !g.over && g.by === E.from && g.turn < n)) { if (again) { g.turn = n; continue; } g.over = true; expect.push(`${g.token}|${g.slug}`); const c = cond(E.after.tokens[g.token], g.slug); if (c) push(n, [{ check: "C-3b", sev: "fault", sig: `${g.slug} outlasts the end of the gripper's next turn`, token: g.token, want: "gone", got: `still on, held by ${nameOf(n, g.by)}` }]); }
+    /* gripped again: its own check, at the one it holds */
+    const again = g => evs.some(e => { const m = e.k === "msg" ? rec.msgs[e.id] : null; return m?.type === "skill-check" && ["success", "criticalSuccess"].includes(m.outcome) && (m.token == null || m.token === g.by) && (m.target == null || m.target === g.token); });
+    for (const g of grips.filter(g => !g.over && g.by === E.from && g.turn < n)) { if (again(g)) { g.turn = n; continue; } g.over = true; if (grips.some(x => !x.over && x.token === g.token && x.slug === g.slug && x.by !== g.by)) continue;   /* somebody else still holds it */ expect.push(`${g.token}|${g.slug}`); const c = cond(E.after.tokens[g.token], g.slug); if (c) push(n, [{ check: "C-3b", sev: "fault", sig: `${g.slug} outlasts the end of the gripper's next turn`, token: g.token, want: "gone", got: `still on, held by ${nameOf(n, g.by)}` }]); }
     for (const e of evs) if (e.k === "item+" && ["grabbed", "restrained"].includes(e.slug)) grips.push({ token: e.token, slug: e.slug, by: E.from, turn: n });
     push(n, judgeEdge(E, rec.msgs, ages, order, expect)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
   const at = rec.turns.length - 1; for (const m of rec.meter ?? []) { if (m.flagBytes > limits.flagBytes) { push(at, [{ check: "G-6", sev: "fault", sig: "the fight's record is too large", want: limits.flagBytes, got: m.flagBytes }]); break; } }
   const big = Math.max(0, ...(rec.meter ?? []).map(m => m.maxUpdate)); if (big > limits.maxUpdate) push(at, [{ check: "G-6", sev: "fault", sig: "one write to the fight's record is too large", want: limits.maxUpdate, got: big }]);
   /* does it slow down? the middle step of the last three rounds against the first three's */
   const r = rec.meter ?? []; if (r.length >= 8) { const a = middle(r.slice(0, 3).flatMap(m => m.stepMs)), z = middle(r.slice(-3).flatMap(m => m.stepMs)); if (a && z && z > a * limits.growth) push(at, [{ check: "G-6b", sev: "fault", sig: "steps take longer late in the fight", want: `at most ${Math.round(a * limits.growth)} ms`, got: `${z} ms` }]); }
+  /* does anything pile up? the last three rounds against the first three */
+  if (r.length >= 8) { const part = (k, l) => middle(l.map(m => m[k]).filter(Number.isFinite)), a = r.slice(0, 3), z = r.slice(-3), more = (sig, was, now, most) => { if (was != null && now != null && now > most) push(at, [{ check: "G-6b", sev: "fault", sig, want: `at most ${Math.round(most)}`, got: now }]); };
+    const ask = l => middle(l.flatMap(m => m.askMs ?? [])), q = ask(a); more("a turn is asked for later and later", q, ask(z), Math.max((q ?? 0) * limits.askGrowth, (q ?? 0) + 1000)); const fx = part("effects", a); more("effects and conditions pile up", fx, part("effects", z), (fx ?? 0) * limits.effects + 5);
+    const grow = l => middle(l.slice(1).map((m, n) => m.flagBytes - l[n].flagBytes).filter(Number.isFinite)), g = grow(r.slice(0, 5)); more("the fight's record grows faster late in the fight", g, grow(r.slice(-5)), Math.max((g ?? 0) * limits.bytesARound, (g ?? 0) + 5000)); }
+  /* a fight that didn't end as a fight ends */
+  if (rec.end && !FINE.test(rec.end)) { const stuck = ["wedged", "nobody's turn"].includes(rec.end); push(Math.max(0, at), [{ check: stuck ? "G-5" : "RIG", sev: stuck ? "fault" : "unsure", sig: `the fight ended by itself: ${rec.end}`, got: rec.stall ?? null }]); }
   /* the same error is logged several ways: said once */
   push(at, (rec.noise ?? []).filter(f => { if (/the stand-in/.test(f.sig)) { f.check = "RIG"; f.sev = "unsure"; } const k = f.sig.replace(/\s*\[No packages.*$/s, ""); if (seen.has(k)) return false; seen.add(k); f.sig = k; return true; }));
   return out;
