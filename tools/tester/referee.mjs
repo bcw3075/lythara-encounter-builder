@@ -55,7 +55,8 @@ export function judgeCase(rec) {
       if (dc !== c.flat.dc) f("C-14", "fault", `the flat check's DC while ${c.flat.why}`, { want: c.flat.dc, got: dc });
       if (n < c.flat.dc && T0 && T1 && (pool(T1) < pool(T0) || T1.conds.some(k => !T0.conds.some(x => x.slug === k.slug)) || msgs.some(m => ["saving-throw", "attack-roll", "spell-attack-roll", "damage-roll"].includes(m.type)))) f("C-14", "fault", "the flat check failed and the spell still took hold", { want: "nothing but the check", got: msgs.map(m => m.type).join() }); }
 
-    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
+    /* a party member's reaction Strike in the same step isn't the monster's */
+    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
     if (s.do === "strike" || attack) {
       if (!attack) { if (!S.stall && S.state !== "manual") f("G-3", "fault", "a Strike with no attack roll", { got: `${S.state}: ${S.note ?? ""}` }); }
       else {

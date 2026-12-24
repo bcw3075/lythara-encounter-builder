@@ -1,0 +1,63 @@
+/* The free thinker for whole fights: a few plans for one monster's turn, made only from what its packet offers and picked by a seed, so the same seed plays the
+   same fight and nothing is paid. It isn't clever on purpose: over a fight it goes round everything the stat block has, the least used first. Pure. */
+const plain = s => String(s ?? "").toLowerCase(), D = ["success", "success", "failure", "criticalSuccess", "criticalFailure"];
+const SIDE = { tiny: 1, sm: 1, med: 1, lg: 2, huge: 3, grg: 4 }, GONE = /^(dead|down|destroyed)/i;
+/** Feet between two creatures' spaces, by the 5-10 count (Player Core: distance on a grid). a, b: { square, size } */
+export function feetBetween(a, b) {
+  const [x, y] = a.square, [u, v] = b.square, n = (SIDE[a.size] ?? 1) - 1, m = (SIDE[b.size] ?? 1) - 1, dx = Math.max(u - (x + n), x - (u + m), 0), dy = Math.max(v - (y + n), y - (v + m), 0);
+  return 5 * (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2));
+}
+const costOf = ([x, y], [u, v]) => { const a = Math.abs(x - u), b = Math.abs(y - v); return 5 * (Math.max(a, b) + Math.floor(Math.min(a, b) / 2)); };
+/** Squares a Stride could end on so that `foe` is within `reach`, nearest first. */
+export function squaresBy(you, foe, others, reach, speed) {
+  const n = SIDE[you.size] ?? 1, out = [], far = Math.floor(speed / 5), [x, y] = you.square;
+  for (let i = Math.max(1, x - far); i <= x + far; i++) for (let j = Math.max(1, y - far); j <= y + far; j++) { const c = costOf(you.square, [i, j]); if (!c || c > speed || i + n > 29 || j + n > 19) continue; const at = { square: [i, j], size: you.size };
+    if (others.some(o => { const m = SIDE[o.size] ?? 1, [u, v] = o.square; return i < u + m && u < i + n && j < v + m && v < j + n; })) continue; out.push({ to: [i, j], c, d: feetBetween(at, foe) }); }
+  const near = out.filter(o => o.d <= reach).sort((a, b) => a.c - b.c || a.to[0] - b.to[0] || a.to[1] - b.to[1]);
+  return (near.length ? near : out.filter(o => o.d < feetBetween(you, foe)).sort((a, b) => a.d - b.d || a.c - b.c || a.to[0] - b.to[0] || a.to[1] - b.to[1])).map(o => o.to);
+}
+const actionsIn = (s, most) => { const n = [...String(s ?? "").matchAll(/\d/g)].map(Number).filter(x => x <= 3); if (!n.length) return null; const fit = n.filter(x => x <= most); return / to |-|–/.test(String(s)) && n.length > 1 ? (most >= n[0] ? Math.min(most, n.at(-1), 2) : null) : fit[0] ?? null; };
+export const mustStay = you => (you.conditions ?? []).map(c => plain(typeof c === "string" ? c : c.slug ?? c.name)).some(c => /grabbed|restrained|immobilized/.test(c));
+
+/** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
+export function options(packet) {
+  const you = packet.you, left = you.actionsLeft ?? 0, out = [], add = (key, cost, steps) => { if (cost <= left) out.push({ key, cost, steps }); }, conds = JSON.stringify(you.conditions ?? []).toLowerCase(), held = mustStay(you);
+  const foes = (packet.perceived ?? []).filter(p => /^E/.test(p.label) && p.square && !GONE.test(p.healthWord ?? "")).map(p => ({ ...p, d: feetBetween(you, p) })).sort((a, b) => a.d - b.d || a.label.localeCompare(b.label)), others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square);
+  const strikes = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0), melee = strikes.filter(s => s.range == null), ranged = strikes.filter(s => s.range != null), num = v => Number(String(typeof v === "object" ? v?.increment ?? v?.max ?? 30 : v).match(/\d+/)?.[0] ?? 30);
+  if (/prone/.test(conds) && !/restrained|unconscious/.test(conds)) add("stand", 1, [{ do: "stand" }]);
+  const follow = s => (you.abilities ?? []).filter(a => a.followUp && (s.effects ?? []).some(e => e.replace(/^improved-/, "") === a.id.replace(/^improved-/, "")));
+  for (const s of melee) for (const f of foes.filter(f => f.d <= (s.reach ?? 5)).slice(0, 2)) { add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]); for (const a of follow(s)) add(`follow:${a.id}`, 1 + (Number(a.cost) || 0), [{ do: "strike", item: s.id, target: f.label }, { do: "ability", item: a.id, target: f.label }]); }
+  for (const s of ranged) for (const f of foes.filter(f => f.d <= num(s.range) * 2 && f.d > 5).slice(0, 2)) add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]);
+  if (!held && foes[0] && !/prone/.test(conds)) for (const s of melee.slice(0, 1)) { const f = foes.find(f => f.d > (s.reach ?? 5)); if (f) for (const to of squaresBy(you, f, others, s.reach ?? 5, you.speed ?? 25).slice(0, 3)) { const at = feetBetween({ square: to, size: you.size }, f) <= (s.reach ?? 5); add("stride", at ? 2 : 1, [{ do: "stride", to }, ...(at ? [{ do: "strike", item: s.id, target: f.label }] : [])]); if (at) add("stride", 1, [{ do: "stride", to }]); } }
+  for (const a of you.abilities ?? []) {
+    if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost);
+    if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.escape || a.medicine) continue;
+    const step = { do: "ability", item: a.id }; if (a.area) { const b = a.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
+    else if (a.effect) { if (/already on/.test(a.effect)) continue; if (/friend it targets/.test(a.effect)) { const f = (packet.allies ?? [])[0]; if (!f) continue; step.target = f.label; } } else if (!a.heals && !a.retch && foes[0]) step.target = foes[0].label;
+    add(`ability:${a.id}`, c, [step]);
+  }
+  for (const s of you.spells ?? []) {
+    if (/object|dying|spell effect/i.test(s.targets ?? "") || /minute|hour|day|reaction/i.test(s.actions ?? "")) continue; const c = actionsIn(s.actions, left); if (!c) continue;
+    const step = { do: "spell", item: s.id, ...(/ to /.test(s.actions ?? "") ? { actions: c } : {}) };
+    if (s.area) { const b = s.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
+    else if (s.vital || /willing/i.test(s.targets ?? "")) step.target = you.label; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = you.label; } else if (foes[0]) { if (/creature|enem/i.test(s.targets ?? "") || s.defense) step.target = foes[0].label; } else continue;
+    add(`spell:${s.id}`, c, [step]);
+  }
+  if ((you.stealth?.standardCoverFrom ?? []).length && foes.length) { add("hide", 1, [{ do: "hide" }]); if (ranged[0]) add("hide-strike", 2, [{ do: "hide" }, { do: "strike", item: ranged[0].id, target: foes[0].label }]); }
+  if (you.takeCover?.nextToCover && !you.takeCover.taking) add("take-cover", 1, [{ do: "take-cover" }]);
+  return out;
+}
+
+/** Up to `most` plans, best first; the last is always to do nothing. used: { option key: times } over the fight, so what was never tried comes first.
+    A held monster's Stride is offered first, tagged: it must be refused. */
+export function plansFor(packet, rnd, used = {}, most = 8) {
+  const list = options(packet).map(o => ({ ...o, rank: (used[o.key] ?? 0) + rnd() * 1.5 })).sort((a, b) => a.rank - b.rank), plans = [], you = packet.you;
+  if (mustStay(you) && !used.mustRefuse) plans.push({ tag: "mustRefuse", keys: ["mustRefuse"], steps: [{ do: "stride", to: [Math.max(1, you.square[0] - 1), you.square[1]] }] });
+  for (const o of list.slice(0, most)) { let left = (you.actionsLeft ?? 0) - o.cost; const steps = [...o.steps], keys = [o.key];
+    /* what is left goes to Strikes with the same or another weapon, where nothing moved and nothing that ends hiding matters */
+    const moved = o.steps.some(s => s.do === "stride"), again = list.filter(x => x.key.startsWith("strike:") && x.cost === 1); if (!moved && !["stand", "hide"].includes(o.key)) for (const x of again) { if (left < 1 || steps.length > 5) break; steps.push(...x.steps); keys.push(x.key); left--; }
+    plans.push({ tag: null, keys, steps }); if (steps.length > o.steps.length) plans.push({ tag: null, keys: [o.key], steps: o.steps }); }
+  plans.push({ tag: "rest", keys: [], steps: [{ do: "none" }] }); return plans.map(p => ({ ...p, steps: p.steps.map(s => ({ ...s, why: "test" })) }));
+}
+/** The degrees the dice should give, by the seed: each die is loaded, so criticals come often enough to be judged. */
+export const degreesFor = (steps, rnd) => steps.map(s => ["strike", "ability", "spell", "hide", "sneak"].includes(s.do) ? D[Math.floor(rnd() * D.length)] : "");

@@ -78,3 +78,7 @@ export function readText(html, names = {}) {
 }
 const camel = s => s.replace(/^C/, "c").replace(/^S/, "s").replace(/^F/, "f").replace(/ /g, "");
 export const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** A repeatable source of numbers (mulberry32), and one seed out of several keys, so what one turn draws doesn't move what the next one does. */
+export function seeded(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const mix = (...keys) => { let h = 2166136261; for (const c of keys.join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };

@@ -1,5 +1,5 @@
 /* The part of the tester every page runs: the guard, the dice, the mailbox between pages and what a page can be asked to do. Nothing here judges. */
-import { uniformFor } from "./rules.mjs";
+import { mix, seeded, uniformFor } from "./rules.mjs";
 
 const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -44,6 +44,8 @@ export function start({ ref = "" } = {}) {
   const Die = foundry.dice.terms.Die, roll = Die.prototype.roll;
   Die.prototype.roll = async function (...a) {
     const take = this.faces === 20 ? (B.q[B.stage]?.length ? B.stage : B.q["*"]?.length ? "*" : null) : null;
+    /* a fight played from a seed: every die nobody chose a face for comes from it, so the same seed rolls the same (B.rand: null outside such a fight) */
+    if (take == null && B.rand) { const real = CONFIG.Dice.randomUniform, rand = B.rand; CONFIG.Dice.randomUniform = () => rand(); try { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false, seed: true }); return r; } finally { CONFIG.Dice.randomUniform = real; } }
     if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false }); return r; }
     const face = B.q[take].shift(), real = CONFIG.Dice.randomUniform; let used = false;
     CONFIG.Dice.randomUniform = () => { if (used) return real(); used = true; CONFIG.Dice.randomUniform = real; return uniformFor(face); };
@@ -73,6 +75,7 @@ export function start({ ref = "" } = {}) {
   /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
   const asks = {
     arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
+    seed: ({ s }) => { B.rand = s == null ? null : seeded(mix(s, game.user.name)); return true; },
     /* one more face behind those already there: a save the module's own page is about to roll */
     add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
@@ -89,6 +92,14 @@ export function start({ ref = "" } = {}) {
     strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
       const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
+    /* a party member's own power, used as its player uses it: the targets marked, then the action or the spell of its own sheet. Answers the card it posted */
+    act: async ({ who, kind, slug, targets = [], face = null }) => { const t = canvas.tokens.get(who); if (!t) throw new Error("not on this page's map"); const seen = new Set(game.messages.map(m => m.id)), a = t.actor; canvas.tokens.setTargets(targets, { mode: "replace" }); t.control({ releaseOthers: true }); B.q = face ? { "*": [face] } : {}; B.stage = null;
+      if (kind === "shield") await game.pf2e.actions.raiseAShield({ actors: [a] });
+      else if (kind === "spell") { const sp = a.itemTypes.spell.find(s => s.slug === slug && s.spellcasting); if (!sp) throw new Error(`no ${slug} on the sheet`); await sp.spellcasting.cast(sp, { rank: sp.rank }); }
+      else await game.pf2e.actions.get(slug).use({ actors: [a] });
+      for (let k = 0; k < 30; k++) { const m = game.messages.contents.find(m => !seen.has(m.id) && m.speaker?.token === who); if (m) return { card: m.id }; if (kind === "shield") break; await sleep(100); } return { card: null }; },
+    /* a button of a card, by its action's name: PF2e's own damage and variant buttons */
+    cardButton: async ({ card, action, nth = 0 }) => { const find = () => document.querySelectorAll(`[data-message-id="${card}"] [data-action="${action}"]`)[nth]; for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) throw new Error(`the card has no ${action} button`); b.click(); return true; },
     walk: ({ id, to }) => walk(id, to), pressCard: ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; return pressCard(card, label); },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })

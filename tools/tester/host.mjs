@@ -6,6 +6,7 @@ import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
 import { attachRounds } from "./rounds.mjs";
+import { attachBouts } from "./bouts.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", BRIDGE = "Angel Bridge", PLAYER = "Test Player", PX = 100, FOLDER = "bench-out";
 const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["Ezren (Level 1)", "caster"], ["Merisiel (Level 1)", "sneak"], ["Seelah (Level 1)", "champion"]];
@@ -54,12 +55,12 @@ export function attach(B) {
 
   /* ---------- a snapshot: what is true now, read from the documents only ---------- */
   const tokens = () => scene().tokens.contents.filter(t => t.actor);
-  const cond = i => ({ id: i.id, slug: i.slug, value: i.system.value?.value ?? null, by: i.flags?.pf2e?.grantedBy?.id ?? null });
+  const cond = i => ({ id: i.id, slug: i.slug, value: i.system.value?.value ?? null, by: i.flags?.pf2e?.grantedBy?.id ?? null, persistent: i.system.persistent?.formula ?? null });
   const snap = () => { const T = tokens(), v = vis();
     return { t: Date.now(), round: fight()?.round ?? 0, turn: fight()?.combatant?.tokenId ?? null, tokens: Object.fromEntries(T.map(t => { const a = t.actor, h = a.system.attributes;
-      return [t.id, { id: t.id, name: t.name, actor: a.id, side: a.type === "npc" ? "monster" : "party", sq: sq(t), hidden: t.hidden, hp: h.hp.value, temp: h.hp.temp || 0, max: h.hp.max, ac: h.ac.value, dead: a.isDead,
+      return [t.id, { id: t.id, name: t.name, actor: a.id, side: a.type === "npc" ? "monster" : "party", sq: sq(t), w: t.width, hidden: t.hidden, hp: h.hp.value, temp: h.hp.temp || 0, max: h.hp.max, ac: h.ac.value, dead: a.isDead,
         saves: Object.fromEntries(Object.entries(a.saves ?? {}).map(([k, s]) => [k, s?.mod])), perception: a.perception?.dc?.value ?? null, shield: h.shield ? { raised: !!h.shield.raised, hp: h.shield.hp?.value ?? null, hardness: h.shield.hardness ?? null } : null,
-        conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired })),
+        conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired, dur: { value: e.system.duration?.value ?? null, unit: e.system.duration?.unit ?? null, expiry: e.system.duration?.expiry ?? null }, start: e.system.start?.initiative ?? null, by: e.system.context?.origin?.token?.split(".").pop() ?? null })),
         iwr: { immunities: h.immunities.map(plainIwr), weaknesses: h.weaknesses.map(plainIwr), resistances: h.resistances.map(plainIwr) }, traits: [...(a.traits ?? [])],
         uses: usesOf(a), sees: Object.fromEntries(T.filter(o => o.id !== t.id).map(o => { try { return [o.id, v?.getVisibility(t.id, o.id) ?? "observed"]; } catch { return [o.id, null]; } })) }]; })) }; };
   const plainIwr = e => ({ type: e.type, value: e.value ?? null, ...(e.exceptions?.length ? { exceptions: e.exceptions.map(x => x.label ?? x) } : {}), ...(e.doubleVs?.length ? { doubleVs: e.doubleVs.map(x => x.label ?? x) } : {}) });
@@ -106,7 +107,7 @@ export function attach(B) {
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
     await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]].map((q, n) => c.at?.[PARTY[n][1]] ?? q));   /* the champion stands by the one that is hit only where a case asks it */
     const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.at?.me ?? (c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me)))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: c.pre?.run !== false, auto: !!c.pre?.auto } } }]), also = [];
-    for (const [n, square, { run = false } = {}] of c.also ?? []) also.push((await s.createEmbeddedDocuments("Token", [{ ...(await (await actorOf(n)).getTokenDocument(at(square))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run, auto: false } } }]))[0]);
+    for (const [n, square, { run = false, auto = false } = {}] of c.also ?? []) also.push((await s.createEmbeddedDocuments("Token", [{ ...(await (await actorOf(n)).getTokenDocument(at(square))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run, auto } } }]))[0]);
     await vis()?.clearAllAVSOverrides?.().catch?.(() => {});
     return { m, T: P.map(a => s.tokens.find(t => t.actorId === a.id)), also };
   }
@@ -221,7 +222,9 @@ export function attach(B) {
     if (f.riderCard || c.kind === "exposed") return [{ card: m.id, token: t.id, type: c.stat, dc: Number(c.dc) }];
     const aff = c.kind === "due" ? t.actor.items.get(c.effect)?.flags?.[CM]?.affliction : null; return aff && aff.seq === c.seq ? [{ card: m.id, token: t.id, type: aff.stat || "fortitude", dc: Number(aff.dc) }] : []; });
   const offers = () => Object.entries(reqs()).filter(([, q]) => q.reaction && !q.reaction.took && ["ready", "requested"].includes(q.state)).map(([id, q]) => ({ id, token: q.tokenId, state: q.state }));
-  attachRounds(B, { PLAYER, BRIDGE, give, quiet, snap, latest, runSteps, saveCards, sleep,
+  /* the largest single write to the fight's record, and how large the record is */
+  let maxUpdate = 0; hook("updateCombat", (c, ch) => { const f = ch.flags?.[RUNNER]; if (f && c === fight()) maxUpdate = Math.max(maxUpdate, JSON.stringify(f).length); });
+  const H = { PLAYER, BRIDGE, give, quiet, snap, latest, runSteps, saveCards, sleep,
     setScene: async c => arrange(await actorOf(c.creature), { board: "open", ...c }), token: id => scene().tokens.get(id), 
     setHp: (a, n) => { const max = a.system.attributes.hp.max; return a.update({ "system.attributes.hp.value": Math.min(n, max), "system.attributes.hp.temp": Math.max(0, n - max) }); },   /* more than its maximum: the rest is temporary */
     /* rule elements on a creature for one case (a resistance, a trait), as an effect; null takes them off */
@@ -249,6 +252,22 @@ export function attach(B) {
     loop: async (list, run, { runId = `scripts-${Date.now().toString(36)}`, from = 0 } = {}) => { if (W.on || B.fights?.on) return "already running"; guard(); Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: from }, list: list.map(c => `${c.creature}/${c.id}`), stalls: [], started: Date.now(), error: null });
       try { await B.show(); for (; W.at.case < list.length; W.at.case++) { if (W.stop || B.stopped) return "stopped"; W.now = W.list[W.at.case]; W.beat = Date.now();
         try { const rec = await run(list[W.at.case]); W.counts.cases++; for (const f of rec.findings) await keep(f, rec); } catch (e) { if (e.message === "stopped") throw e; W.counts.stalled++; W.stalls.push([W.now, e.message]); say("stall", W.now, e.message); await sleep(2000); } if (W.at.case % 5 === 4) await B.save(); }
-        return "finished"; } catch (e) { W.error = e.message; return e.message; } finally { W.on = false; if (W.unpaused) { game.togglePause(true, { broadcast: true }); W.unpaused = false; } await B.save(); } } });
+        return "finished"; } catch (e) { W.error = e.message; return e.message; } finally { W.on = false; if (W.unpaused) { game.togglePause(true, { broadcast: true }); W.unpaused = false; } await B.save(); } },
+    api, W, guard, upload, say, fighting: () => !!fight(), round: () => fight()?.round ?? 0, reqsOf: id => Object.entries(reqs()).filter(([, r]) => r.tokenId === id).map(([k, r]) => ({ id: k, state: r.state, note: r.note ?? null, reaction: !!r.reaction, at: r.at })),
+    owed: () => fight()?.getFlag(RUNNER, "turns")?.owed ?? null, meter: () => { const o = { flagBytes: JSON.stringify(fight()?.flags?.[RUNNER] ?? {}).length, maxUpdate }; maxUpdate = 0; return o; },
+    checkPlan: (r, steps) => api.fight.checkPlan(fight(), r.id, { reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }), giveUp: id => api.fight.playMyself(fight(), id),
+    endFight: async () => { if (fight()) await B.ask(BRIDGE, "endFights", {}, 30000).catch(() => fight()?.delete({ [RUNNER]: { asked: true } })); },
+    /* ten at a time: a hundred at once froze the Runner's page (2026-12-24) */
+    sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
+    tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
+    itemsOf, handled: f => { const g = f.sev === "handed" ? W.handed : W.groups, k = sig(f), had = !!g[k]; g[k] ??= { n: 0, sev: f.sev, first: f.where, want: f.want, got: f.got }; g[k].n++; g[k].last = f.where; return !had; } };
+  /** PF2e's roll windows off for the tester's two accounts while it plays, and back as they were after. */
+  let before = null; B.dialogs = async back => { const U = ["Angel", PLAYER].map(n => game.users.getName(n)), K = ["showCheckDialogs", "showDamageDialogs"], S = "flags.pf2e.settings";
+    if (!back) { before ??= U.map(u => K.map(k => u.flags?.pf2e?.settings?.[k] ?? null)); for (const u of U) await u.update({ [`${S}.${K[0]}`]: false, [`${S}.${K[1]}`]: false }); }
+    else if (before) { for (const [n, u] of U.entries()) await u.update(Object.fromEntries(K.map((k, i) => [`${S}.${k}`, before[n][i] ?? true]))); before = null; } };
+  /* a monster's save on a player's spell: the GM's own press on that target's row of the card */
+  H.rollSave = async (card, id) => { const rows = () => [...document.querySelectorAll(`[data-message-id="${card}"] a[data-action="roll-save"]`)], find = () => { const l = rows(), t = H.token(id); return l.find(x => (x.closest("[data-target-uuid], [data-token-id], .pf2e-toolbelt-target-row, .target")?.outerHTML ?? "").includes(id)) ?? l.find(x => x.closest("li, .row, div")?.textContent.includes(t?.name)) ?? (l.length === 1 ? l[0] : null); };
+    for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) return false; b.click(); await sleep(1200); return true; };
+  attachRounds(B, H); attachBouts(B, H);
   return B;
 }
