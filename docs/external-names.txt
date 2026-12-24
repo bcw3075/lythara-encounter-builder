@@ -185,6 +185,6 @@ holdersOf
 data-pf2-dc
 regionShapeCenter
 registerTemplate
-saveSettled
-strikeHit
-saveReads
+api.saveSettled
+api.strikeHit
+api.saveReads

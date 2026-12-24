@@ -59,7 +59,7 @@ const basicOf = c => c.includes("basic") || c.includes("basic:true");
     can't run for real: an area, more than one check, a disease or poison's stages, a power that makes its user Strike or move, or one at several creatures.
     needs: "held" when it only asks that its user holds the target; "other" for any other requirement (the GM's to judge). range: feet, when its text says; reach: a touch, or an adjacent creature.
     damageAt: which `@Damage` link is the one its save halves, the others being a result's own; damages: how many the text rolls before its results;
-    lasting: that link holds persistent damage. */
+    lasting: that link holds persistent damage; many: its text lets it take every creature held at once (Constrict). */
 export function savePower(html) {
   const s = String(html ?? ""), LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`;
   const checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim())).map(p => [p[0].replace(/^type:/, ""), ...p.slice(1)]);
@@ -77,7 +77,7 @@ export function savePower(html) {
   if (basic && !harms.length) return null;
   const range = /\b(?:creature|target|enemy|foe|humanoid|animal|one)\b[^.\n]{0,60}?\bwithin (\d+) (?:feet|ft)\b|\bwithin (\d+) (?:feet|ft)\b[^.\n]{0,40}?\b(?:creature|target|enemy|foe)\b/i.exec(body), near = !range && /\badjacent (?:creature|target|enemy|foe)\b|\btouch(?:es|ing)\b/i.test(lead);
   const needs = !needsText.trim() ? /\bcreatures? (?:it has )?(?:grabbed|restrained)(?: or restrained)? by it\b/i.test(body) ? "held" : null : /^[^.\n]*\b(?:grabbed|restrained|grabbing|restraining)\b[^.\n]*\.?\s*$/i.test(needsText) && !/\b(?:last|previous|most recent) action\b|\bor (?!restrain|grab)|\band (?!restrain|grab)/i.test(needsText) ? "held" : "other";
-  return { save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
+  return { save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(/\bany number of creatures\b/i.test(body) ? { many: true } : {}), ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
 }
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;

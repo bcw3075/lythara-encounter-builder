@@ -1062,7 +1062,8 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (P.needs === "held" && !t.held) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
       if (P.needs !== "held" && (P.range || P.reach)) { const far = P.reach ? ctx.reach ?? 5 : P.range, d = distanceTo(t, P.reach ? far : null); if (d > far) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${P.reach ? "reach" : "range"} (${far} ft).`); if (walled(t)) return no(wallWords({ name })); }
       const parts = saveParts(ab.reads?.() ?? null, { basic: P.save.basic, damaging: P.damaging, damages: P.damages, lasting: P.lasting }); if (!ctx.cmPowers) delete parts.cm;
-      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+      const rest = P.many ? Object.entries(ctx.targets ?? {}).filter(([l, x]) => l !== step.target && x.held).map(([l]) => l) : [];
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, ...(rest.length ? { rest } : {}), mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
     }
     return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
   }

@@ -3552,6 +3552,8 @@ await group("0.61.0", async () => {
   const off = plan("gaze", "E1", { ...base, saveRows: false }), old = plan("gaze", "E1", { ...base, cmPowers: false });
   check("sd-3b with no save rows it is a card as before; with an older Conditions Manager its results are the GM's", off.ok && off.steps[0].mode === "card" && old.ok && old.steps[0].mode === "save" && !old.steps[0].cm);
   check("sd-3c the card says who does what", /worry at Held: a basic Fortitude save\.$/.test(describeStep(s1.steps[0])) && /a Will save, then the Conditions Manager applies its result/.test(describeStep(s2.steps[0])) && /then you apply its effects/.test(describeStep(old.steps[0])), describeStep(s1.steps[0]));
+  const two = { ...base, abilities: [ab("squeeze", SQUEEZE), ab("worry", WORRY)], targets: { ...base.targets, E4: { name: "Also", square: [1, 1], size: 1, held: "grabbed" } } };
+  check("sd-4 a power that may take every creature held names the others", plan("squeeze", "E3", two).steps?.[0].rest?.join() === "E4" && !plan("squeeze", "E3", { ...two, targets: base.targets }).steps?.[0].rest && !plan("worry", "E3", two).steps?.[0].rest, JSON.stringify(plan("squeeze", "E3", two)));
   /* stages */
   const S = { mode: "save", apply: true, settle: true }, done = { castStarted: true, cast: { handed: true }, save: { degree: 1 } }, hurt = { ...S, damaging: true, shares: [2, 1, .5, 0] };
   check("sd-10 a save handed over ends with its answer read back, once; without the Conditions Manager it is the GM's", nextSpell(done, S) === "settle" && nextSpell({ ...done, settled: {} }, S) === "next" && nextSpell({ ...done, cast: {} }, S) === "gm" && nextSpell(done, { ...S, settle: false }) === "next");
