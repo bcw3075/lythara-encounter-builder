@@ -42,6 +42,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           /* one of their own in the line of fire */
           const lane = role(c) === "ranged" && door && others.some(q => { const [ax, ay] = [q.i + q.n / 2 - x, q.j + q.n / 2 - y], [bx, by] = [door.at[0] - x, door.at[1] - y], l = Math.hypot(bx, by) || 1, along = (ax * bx + ay * by) / l; return along > .5 && along < l && Math.abs(ax * by - ay * bx) / l < q.n * .5; });
           let s = hashf(seed, k, cIndex) * .35 - (slow ? .5 : 0), bed = null;
+          if (p.at && r.n === p.n) s -= Math.max(0, dist(p.at) - 1.5 - n / 2) * .6;   /* the thing the brief keeps them by */
           if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
             const job = role(c);
@@ -121,7 +122,7 @@ function cacheIn(b, post, placed) {
   /* a leader keeps it close; a beast or a giant keeps it where it lies */
   const chief = placed.find(q => q.leader), big = Math.max(1, ...placed.map(q => q.n)), brute = placed.length && placed.filter(q => q.role === "beast" || q.n > 1).length > placed.length / 2;
   for (const r of b.rooms) { const strong = /\b(strong ?room|treasury)\b/.test(r.name); if (r.outside || r.party || r.use === "shut" && !strong) continue; if (brute && !takes(r, big)) continue; const f = b.floors[r.floor], m = f.model, d = strong ? 0 : Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
-    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (strong ? 5 : worth[r.use] ?? 0) + (chief && chief.room === r.n && ["den", "sleep", "tomb"].includes(r.use) && r.n !== post.heart?.n ? 2.8 : 0) + (brute && r.n === post.heart?.n ? 4 : 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
+    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (strong ? 5 : worth[r.use] ?? 0) + (chief && chief.room === r.n && ["den", "sleep", "tomb"].includes(r.use) && (r.use === "sleep" || r.n !== post.heart?.n) ? 2.8 : 0) + (r.use === "sleep" && placed.some(q => q.room === r.n && q.state === "asleep") ? 2.6 : 0) + (brute && r.n === post.heart?.n ? 4 : 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
     if (best && s <= best.s) continue;
     const busy = new Set(placed.filter(q => q.floor === r.floor).flatMap(q => Array.from({ length: q.n * q.n }, (_, k) => m.idx(q.i + k % q.n, q.j + Math.floor(k / q.n))))), free = r.squares.filter(k => m.fits(k % m.cols, Math.floor(k / m.cols), 1, { taken: busy }) && !f.bad.has(k) && !r.ways.some(w => Math.max(Math.abs(k % m.cols + .5 - w.at[0]), Math.abs(Math.floor(k / m.cols) + .5 - w.at[1])) < 1.6)); if (!free.length) continue;
     const by = k => { const x = k % m.cols + .5, y = Math.floor(k / m.cols) + .5; return chests.length ? Math.min(...chests.map(q => Math.hypot(x - q[0], y - q[1]))) : -Math.min(...r.ways.map(w => Math.hypot(x - w.at[0], y - w.at[1])), 9); }, k = free.reduce((a, q) => by(q) < by(a) ? q : a);

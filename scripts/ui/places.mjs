@@ -21,12 +21,12 @@ function roomChoices(b, cur, n = 1) {
 /** The lines of the window. state: { pins: the GM's own { key: n }, all: a room for everyone or null, ask, angel, floor: the floor on the screen, moving }. */
 export function whoHtml(prep, { pins = {}, all = null, ask = null, angel = null, floor = 0, moving = false } = {}) {
   const b = prep.building, room = n => b.rooms.find(r => r.n === n), many = b.floors.length > 1, H = room(prep.post?.heart?.n), placed = prep.plan.placed;
-  const line = c => { const p = placed.find(q => q.key === c.key), r = p ? room(p.room) : null, own = pins[c.key] != null && all == null;
+  const line = c => { const p = placed.find(q => q.key === c.key), r = p ? room(p.room) : null, own = all == null && (moving ? p?.by === "kept" || !!pins[c.key] : pins[c.key] != null);
     return `<b>${esc(c.label)}</b><button type="button" class="icon fa-solid fa-crosshairs" data-show="${esc(c.key)}" data-tooltip="Show on the map" aria-label="Show ${esc(c.label)} on the map"${p ? "" : " disabled"}></button>
 <select data-who="${esc(c.key)}" aria-label="Where ${esc(c.label)} starts">${r ? "" : `<option value="" selected>Not placed</option>`}${own ? `<option value="auto">Let the builder choose</option>` : ""}${roomChoices(b, r?.n, c.n)}</select>
 <p class="hint">${esc(upper([many && r && r.floor !== H?.floor ? b.floors[r.floor].name : "", p?.why].filter(Boolean).join(": ")))}</p>`; };
   const count = k => placed.filter(p => p.floor === k).length;
-  const heart = all != null || !H ? "" : `<p>${moving ? "Everyone keeps their room" : `Most of them are ${H.outside ? "outside" : `in ${esc(H.name)}`}${many && !H.outside ? ` (${esc(b.floors[H.floor].name)})` : ""}${prep.post.heart.why ? `: ${esc(prep.post.heart.why)}` : ""}`}.</p>`;
+  const heart = all != null || !H ? "" : `<p>${moving ? "Everyone keeps their room unless you change it" : `${placed.filter(p => p.room === H.n).length > placed.length / 2 ? "Most of them are" : "The fight is planned"} ${H.outside ? "outside" : `in ${esc(H.name)}`}${many && !H.outside ? ` (${esc(b.floors[H.floor].name)})` : ""}${prep.post.heart.why ? `: ${esc(prep.post.heart.why)}` : ""}`}.</p>`;
   let look = "";
   if (angel?.timeout) look = `Angel didn't answer within ${ROOM_WAIT_S} seconds (it needs the bridge's API worker, with its API key, running and not stopped), so these are the builder's rooms.`;
   else if (angel?.error) look = `Angel's rooms couldn't be used (${esc(angel.error)}), so these are the builder's.`;
@@ -59,11 +59,14 @@ export async function placePreview(scene, first, makePrep, apply, title, head, m
     box.querySelectorAll("[data-who]").forEach(s => s.addEventListener("change", () => { const k = s.dataset.who;
       /* one creature moved out of "everyone in one room": the others stay in it as her own choices */
       if (all != null) { for (const c of prep.list) pins[c.key] = all; all = null; }
-      if (s.value === "auto") { delete pins[k]; if (angel?.posts) delete angel.posts[k]; } else if (s.value) pins[k] = Number(s.value); redo(); }));
+      /* when moving, 0 lets go of the room they were in as well */
+      if (s.value === "auto") { if (moving) pins[k] = 0; else delete pins[k]; if (angel?.posts) delete angel.posts[k]; } else if (s.value) pins[k] = Number(s.value); redo(); }));
     box.querySelector("[data-all]")?.addEventListener("change", ev => { all = ev.target.value ? Number(ev.target.value) : null; redo(); });
     box.querySelectorAll("[data-floor]").forEach(x => x.addEventListener("click", () => view(Number(x.dataset.floor)).then(fill).catch(e => ui.notifications.error(e.message))));
     box.querySelectorAll("[data-show]").forEach(x => x.addEventListener("click", async () => { const p = prep.plan.placed.find(q => q.key === x.dataset.show); if (!p) return; await view(p.floor); fill(); await canvas.animatePan({ x: prep.ox + (p.i + p.n / 2) * prep.px, y: prep.oy + (p.j + p.n / 2) * prep.px, duration: 250 }); }));
   };
+  /* another floor looked at by hand: its button lights */
+  const seen = Hooks.on("canvasReady", () => { if (!over && dialog) fill(); });
   const hook = Hooks.on("updateScene", s => { if (over || s.id !== scene.id || ask == null || angel) return; const a = s.getFlag(ID, "roomAsk"); if (a?.seq !== ask || !a.answer) return;
     clearTimeout(timer); angel = a.answer.posts ? { posts: { ...a.answer.posts }, why: a.answer.why } : { error: a.answer.error ?? "no rooms in it" }; if (angel.posts && all == null) redo(); else fill(); });
   try {
@@ -75,7 +78,7 @@ export async function placePreview(scene, first, makePrep, apply, title, head, m
     if (choice === "place") await queue; over = true; await queue;
     return choice === "place" ? await apply(prep) : null;
   } finally {
-    over = true; Hooks.off("updateScene", hook); clearTimeout(timer);
+    over = true; Hooks.off("updateScene", hook); Hooks.off("canvasReady", seen); clearTimeout(timer);
     try { await clearPreview(scene); } finally { if (ask != null) await dropRoomAsk(scene, ask).catch(() => {}); if (was && canvas.scene?.id === scene.id && canvas.level?.id !== was) await scene.view({ level: was }).catch(() => {}); }
   }
 }

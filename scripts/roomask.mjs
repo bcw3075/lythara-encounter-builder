@@ -54,10 +54,12 @@ async function drawFloor(scene, { model, list, walls, src }, cell) {
 export async function showRoomPicture(sceneId) {
   gmOnly(); const scene = game.scenes.get(sceneId); if (!scene || typeof document === "undefined") return false;
   const b = await readBuilding(scene), one = b ? null : (await readMap(scene)).model, levelOfFloor = f => scene.levels?.contents?.find(l => l.id === f.level) ?? scene.levels?.contents?.[0];
-  /* a place shows every floor it has, side by side, at most three in a row */
+  /* a place shows every floor it has, side by side */
   const shows = b ? b.floors.map((f, k) => ({ name: f.name, model: f.model, list: b.rooms.filter(r => r.floor === k), walls: wallsOn(scene, f.level ? levelOfFloor(f) : null), src: levelOfFloor(f)?.background?.src ?? scene.background?.src ?? null }))
     : [{ model: one, list: roomList(one), walls: [...scene.walls], src: scene.levels?.contents?.[0]?.background?.src ?? scene.background?.src ?? null }];
-  const across = Math.min(3, shows.length), down = Math.ceil(shows.length / 3), { cols, rows } = shows[0].model, cell = Math.max(10, Math.min(28, Math.floor(1100 / Math.max(cols * across, rows * down))));
+  const { cols, rows } = shows[0].model, single = Math.max(10, Math.min(28, Math.floor(1100 / Math.max(cols, rows))));
+  /* several floors: in as many columns as draw them largest, all of it on this page, or the worker's picture of it would be cut off */
+  const fit = n => Math.min(28, Math.floor((document.documentElement.clientWidth - 40 - 8 * n) / (cols * n)), Math.floor((document.documentElement.clientHeight - 60 - 26 * Math.ceil(shows.length / n)) / (rows * Math.ceil(shows.length / n)))), across = shows.map((_, k) => k + 1).reduce((a, n) => fit(n) > fit(a) ? n : a, 1), cell = shows.length > 1 ? Math.max(5, fit(across)) : single;
   document.getElementById(PICTURE)?.remove();
   const el = document.createElement("div"); el.id = PICTURE; el.style.cssText = "position:fixed;right:8px;top:8px;z-index:100000;background:#fff;color:#000;padding:6px;border:2px solid #333;font:12px sans-serif";
   const head = document.createElement("div"); head.textContent = `Angel is picking a room on "${scene.name}": rooms numbered in circles, walls red, doors orange, the party's way in blue.`; head.style.marginBottom = "4px";

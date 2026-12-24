@@ -9,7 +9,7 @@ import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
 import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
 import { buildingOf, comesInAt, roomPlace } from "./building.mjs";
-import { postAll, roomNamed } from "./posts.mjs";
+import { pieceNamed, postAll, roomNamed } from "./posts.mjs";
 import { cacheSpot, standAll } from "./stand.mjs";
 import { baseOfLevel, levelOf, regionsOn, severalFloors, wallsOn } from "./level.mjs";
 
@@ -285,8 +285,9 @@ export async function place(prep) {
 }
 /* the floor something stands on, for its document: its level and that floor's height (nothing on a scene with one floor) */
 const onFloor = p => p?.level ? { level: p.level, elevation: p.elev ?? 0 } : {};
-/* each creature's room by a key that stays the same while the place does, for a later Re-place */
-const postKeys = prep => Object.fromEntries(prep.plan.placed.map(p => [p.key, prep.rooms.find(r => r.n === p.room).key]));
+/* each creature's room for a later Re-place: its key, which stays the same while the Map Generator's place does, and the square and floor they were
+   given, which finds the room again where the keys don't (walls changed by hand, the Map Generator switched off) */
+const postKeys = prep => Object.fromEntries(prep.plan.placed.map(p => [p.key, { key: prep.rooms.find(r => r.n === p.room).key, level: p.level ?? null, at: [p.i, p.j] }]));
 async function placeNow(prep) {
   const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
   if (!plan.placed.length) throw new Error("Nothing could be placed, so nothing was built: no cache, treasure or journal for an empty encounter.");   /* 0.54.0 (EB-14) */
@@ -347,7 +348,7 @@ async function placeNow(prep) {
   /* map notes only where the brief asks; a clue players may find needs OBSERVER on its own page (DEVELOPING.md) */
   const noteData = [], warnings = [];
   if (cacheLost) warnings.push("No free square was found for the cache, so it was put in the map's top-left corner: move it where it belongs.");
-  for (const n of brief.notes) { const named = prep.building && !n.at ? roomNamed(prep.building, n.anchor, { loose: true }) : null, a = n.at || named ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? named?.centre ?? a?.at, lv = named ? prep.building.floors[named.floor] : prep.building?.floors[0]; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
+  for (const n of brief.notes) { const named = prep.building && !n.at ? roomNamed(prep.building, n.anchor, { loose: true }) : null, piece = prep.building && !n.at && !named ? pieceNamed(prep.building, n.anchor) : null, a = n.at || named || piece ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? named?.centre ?? piece?.at.map(Math.floor) ?? a?.at, lv = named || piece ? prep.building.floors[(named ?? piece.room).floor] : prep.building?.floors[0]; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
     const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: paragraphs(n.text), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
     noteData.push({ ...(lv?.level ? { levels: [lv.level], elevation: lv.elev } : {}), x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
@@ -390,11 +391,17 @@ export async function prepareReplace(scene, seed = null, { pins = {}, room = nul
   /* 0.57.0 (EB-18): the brief the build was made from; a build from before 0.57.0 has none stored and uses the map's brief, as it did */
   const b = scene.getFlag(ID, "build"), brief = b?.brief ?? scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
   const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id && !t.getFlag(ID, "cache")).map(t => t.id));   /* the cache stays where it is, so nobody is moved onto it */
-  const moving = { ...brief, treasureMode: "none" }; if (!b.posts) return prepare(scene, moving, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
+  const moving = { ...brief, treasureMode: "none" }; const now = await readBuilding(scene, { except: mine });
+  if (!now) return prepare(scene, moving, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
   /* on a place with rooms everyone keeps their room and finds another square in it, round where the party is now */
-  const now = await readBuilding(scene, { except: mine }), kept = Object.fromEntries(Object.entries(b.posts).flatMap(([k, key]) => { const r = now?.rooms.find(x => x.key === key); return r ? [[k, { n: r.n, by: "kept", why: "where they were" }]] : []; }));
-  const there = new Set(scene.tokens.filter(t => mine.has(t.id)).map(t => t.getFlag(ID, "key"))); if (!there.size) throw new Error("None of this build's creatures are on the map any more.");   /* one deleted since has no line and takes nobody's square */
-  return prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there });
+  const roomAt = (level, [i, j]) => { const f = now.floors.find(x => (x.level ?? null) === level); return f?.model.inMap(i, j) ? now.rooms.find(r => r.n === f.roomOf[f.model.idx(i, j)]) : null; }, kept = {}, lost = [], tokens = scene.tokens.filter(t => mine.has(t.id)), there = new Set(tokens.map(t => t.getFlag(ID, "key")));
+  /* a build from before rooms were kept has none: the room each stands in now */
+  for (const t of tokens) { const k = t.getFlag(ID, "key"), was = b.posts?.[k] ?? { level: levelOf(t)?.id ?? null, at: footprint(t, now.ox, now.oy, now.px)[0] }, r = (was.key && now.known ? now.rooms.find(x => x.key === was.key) : null) ?? roomAt(was.level, was.at);
+    if (r) kept[k] = { n: r.n, by: "kept", why: "where they were" }; else if (!room && !pins[k]) lost.push(t.name); }
+   if (!there.size) throw new Error("None of this build's creatures are on the map any more.");   /* one deleted since has no line and takes nobody's square */
+  const prep = await prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there });
+  if (lost.length) prep.warnings.unshift(`${lost.join(", ")}: the room they were in isn't there any more, so the builder chose.`);
+  return prep;
 }
 export async function applyReplace(prep) {
   gmOnly();   /* 0.55.0 (EBS-17) */
