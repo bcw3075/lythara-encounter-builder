@@ -172,13 +172,14 @@ export function judgeCase(rec) {
   function conditions(read, outcome, a, z, f, S) {
     if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
     for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug)) continue;
+      if (S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.cmLeft?.some(x => x.text.toLowerCase().includes(k.slug)))) continue;   /* its own card says the GM puts it on: counted as handed over (ledger.mjs) */
       const on = z.conds.find(x => x.slug === k.slug); if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
     const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });
   }
 }
 function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
 /* a note's kind: its words without names and numbers, so the same hand-over groups together */
-const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);
+export const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);
 function uses(rec, S, add) {
   const it = Object.entries(rec.items ?? {}).find(([, i]) => i === textOf(rec, S.step)), a = S.before.tokens[rec.me]?.uses ?? {}, z = S.after.tokens[rec.me]?.uses ?? {}, less = Object.keys(a).filter(k => a[k] != null && z[k] != null && z[k] < a[k]), more = less.filter(k => a[k] - z[k] > 1);
   if (more.length) add("G-10", "fault", "more than one use was spent", { want: 1, got: more.map(k => `${k}: ${a[k]} to ${z[k]}`).join() });

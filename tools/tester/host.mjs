@@ -7,7 +7,7 @@ import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
 import { attachRounds } from "./rounds.mjs";
 import { attachBouts } from "./bouts.mjs";
-import { notOwed } from "./ledger.mjs";
+import { notOwed, handedOver } from "./ledger.mjs";
 import { bookOf } from "./report.mjs";
 import { attachGrid } from "./grid.mjs";
 
@@ -75,7 +75,9 @@ export function attach(B) {
     return { id: m.id, t: m.timestamp, actor: m.speaker?.actor ?? null, token: m.speaker?.token ?? null, type: c.type ?? (/^Flat check\b/i.test(String(m.flavor ?? "").replace(/<[^>]+>/g, "").trim()) ? "flat-check" : null), outcome: c.outcome ?? null, unadjusted: c.unadjustedOutcome ?? null, dc: c.dc?.value ?? null, dcSlug: c.dc?.slug ?? null, target: c.target?.token?.split(".").pop() ?? null, options: (c.options ?? []).filter(o => /^(target:condition|self:condition|self:cover|target:cover|cover|secret|action:|item:|map:)/.test(o)).slice(0, 60),
       mods: cap(() => (m.flags.pf2e.modifiers ?? []).filter(x => x.enabled).map(x => [x.slug, x.modifier, x.type])), item: cap(() => (origin?.uuid ? fromUuidSync(origin.uuid) : m.item)?.id), itemName: cap(() => (origin?.uuid ? fromUuidSync(origin.uuid) : m.item)?.name), whisper: m.whisper.length > 0, author: m.author?.name, damageTaken: !!m.flags?.pf2e?.appliedDamage, applied: cap(() => { const a = m.flags.pf2e.appliedDamage; return a ? { uuid: a.uuid, healing: !!a.isHealing } : null; }),
       rolls: r.map(x => ({ formula: x.formula, total: x.total, dice: x.dice?.map(d => ({ faces: d.faces, results: d.results.filter(q => q.active).map(q => q.result) })), instances: x.instances?.map(i => ({ type: i.type, total: i.total, persistent: !!i.persistent })) ?? null, degree: x.degreeOfSuccess ?? null })),
-      text: (m.flavor + " " + m.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 260) }; };
+      text: (m.flavor + " " + m.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 260),
+      /* what the Conditions Manager wrote on this card as the GM's to do */
+      cmLeft: Object.values(m.flags?.["angel-conditions-manager"]?.spellSaves ?? {}).flatMap(e => Object.values(e?.rows ?? {})).filter(x => x?.state === "gm").map(x => ({ name: x.name, text: String(x.text ?? "").slice(0, 260) })) }; };
 
   /* ---------- the tape: everything that changes while a step runs ---------- */
   let tape = null; const hp = new Map(), put = (k, d) => { tape?.push({ t: Date.now(), k, ...d }); };
@@ -188,13 +190,15 @@ export function attach(B) {
 
   /* the GM at the table, standing in: rolls a save the module asks for, answers what only a person can. What it had to do is itself counted. */
   function standIn(q, S, pressed, c) {
-    if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); S.saves = [...(S.saves ?? []), id];
+    if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); if (!S.saves?.includes(id)) S.saves = [...(S.saves ?? []), id];
       const sv = variantsOf(game.messages.get(q.log[q.pos ?? 0]?.cast?.message))[0], tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save ?? sv?.statistic, dc = Number(sv?.dc) || c.dcFor?.(id, save) || null, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(c.degreeFor?.(id, save, dc) ?? S.want, mod, dc) : null;
       S.saveFace = { dc, mod, save, f };
       /* the player rolls it from their own window: told the face first, then to press */
       if (c.playerSave && tok?.testUserPermission(game.users.getName(PLAYER), "OWNER")) { B.ask(PLAYER, "arm", { q: f ? { "*": [f] } : {} }).then(() => B.ask(PLAYER, "play", { saves: true, keep: true })).catch(e => say("player save", e.message)); continue; }
       /* the runner's page rolls it, so the face goes there (until 2026-12-24 it went to this page, and those saves fell as they liked) */
-      (f ? B.ask(BRIDGE, "add", { faces: [f] }) : Promise.resolve()).then(() => sleep(300)).then(() => api.fight.rollFor(fight(), q.id, id)).catch(e => say("rollFor", e.message)); }
+      /* one after the other, as a GM presses them: while one is rolled the turn isn't waiting for the next, which is then asked again (four at once left three unrolled, 2026-12-24) */
+      const faced = S.faced ??= new Set(), face = f && !faced.has(id); faced.add(id);
+      S.rolling = (S.rolling ?? Promise.resolve()).then(() => face ? B.ask(BRIDGE, "add", { faces: [f] }) : null).then(() => sleep(300)).then(() => api.fight.rollFor(fight(), q.id, id)).catch(e => { say("rollFor", e.message); return sleep(700).then(() => { pressed.delete(id); }); }); }
   }
   /* the face each stage of a step should show for the degree the case wants: an estimate; the referee judges by the degree really rolled */
   function facesFor(c, i, step, m, t, S) {
@@ -209,7 +213,7 @@ export function attach(B) {
 
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
-  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version).map(f => ({ ...f, sev: "unsure", creature: rec.creature }))]; return rec; };
+  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
   const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
   B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
   const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };

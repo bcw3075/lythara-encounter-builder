@@ -2,7 +2,7 @@
    give. It keeps no model of every condition on purpose: a second rules engine would be wrong first. Six clocks with a source each, and one general rule:
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
-import { judgeCase } from "./referee.mjs";
+import { judgeCase, kind } from "./referee.mjs";
 import { actionsAtStart, afterIWR, frightenedAfter } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
@@ -23,6 +23,15 @@ export function notOwed(steps, owed, version) {
   if (owed == null && !keepsOwed(version)) return []; const l = Object.values(owed ?? {}).filter(o => o && typeof o === "object");
   return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do)) && !l.some(o => o.r === S.req && o.i === S.i))
     .map(S => ({ check: "OW-1", sev: "fault", sig: "a step went back to the GM and isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: null, got: `${S.state}: ${S.note ?? S.said ?? ""} (${l.length} records, none for this step)` }));
+}
+/** What these steps left to the GM, by the list itself (0.72.0 on: the turn's note no longer says it): one finding a line, grouped by its words. And what the
+    Conditions Manager wrote on the card as hers while the list says nothing for that step: a hand-over that can be missed. */
+export function handedOver(steps, owed, msgs = {}, version = null) {
+  const l = Object.values(owed ?? {}).filter(o => o?.s), out = [];
+  for (const S of steps) { const mine = l.filter(o => S.req && o.r === S.req && o.i === S.i);
+    for (const o of mine) out.push({ check: "G-3", sev: "handed", sig: `on the list (${o.k}, ${o.s}): ${kind(o.w ?? [o.on].flat().join(" "))}`, step: S.i, item: o.it, want: null, got: o.w ?? null });
+    if (keepsOwed(version) && !mine.length) for (const x of (S.events ?? []).filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? [])) out.push({ check: "OW-1", sev: "unsure", sig: "the Conditions Manager left it to the GM and it isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: "a line on Monster Turns", got: `${x.name}: ${x.text}` }); }
+  return out;
 }
 /** Actions a step costs, by the packet's own words; null when they can't be read. */
 export function costOf(step, packet) {
@@ -106,6 +115,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
+      for (const f of handedOver(back, T.owed, rec.msgs, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }
