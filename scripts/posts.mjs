@@ -11,11 +11,13 @@ export const TOGETHER = 60;
 export const LAIR_REACH = 120;
 /** Clear squares a combatant wants (battle-map-design, section 3: 6 to 10); a room holds the monsters and the party. */
 export const EACH = 8;
+/** The party comes into the room too. */
+const PARTY = 4;
 const ORDER = { guard: 1, brute: 2, ambusher: 3, beast: 4, ranged: 5, caster: 6 };
 /* what each mood's fight is about, by what a room is for */
 const HEART = {
   ambush: { hall: 3, guard: 2.5, work: 2, outside: 1.5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
-  lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 2, store: 1.5, beast: 1, pass: -1, high: -1, outside: -1.5 },
+  lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 1.4, store: 1.5, beast: 1, pass: -1, high: -1, outside: -1.5 },
   patrol: { outside: 3, pass: 2.5, guard: 1.5, high: 1.5, hall: 1, work: .5, beast: .5, store: 0, tomb: 0, den: 0, sleep: -1 },
   chase: { hall: 2.5, outside: 2, work: 1.5, guard: 1.5, pass: 1, beast: 1, store: .5, tomb: .5, den: 1, sleep: 0, high: 0 },
   standoff: { hall: 3.5, guard: 2, outside: 2, work: 1, beast: 1, tomb: 1, pass: 0, store: 0, den: 1, sleep: -1, high: 0 }
@@ -45,13 +47,13 @@ export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } =
     let s = W[use] ?? 0; const can = who.filter(c => takes(r, c.n)).length / who.length;
     if (r === named) s += 8;
     if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= 8;
-    s -= (1 - can) * 6; s += Math.min(1, capacity(r) / need) * 2.5 - (r.free < need ? 2 : 0);
+    s -= (1 - can) * 6; s += Math.min(1, capacity(r) / (need + PARTY)) * 2.5 - (r.free < need ? 2 : 0);
     if (mood === "lair") s += (r.near ?? 0) / deepest * (abed ? .2 : 1.2); else if (r.outside && r.size >= 100) s += .5; else if (r.near != null) s += windowScore(r.near, win) * 1.2;
     if (r.ways.filter(w => !w.shut).length > 1) s += mood === "chase" ? 1.5 : .3;
     /* a castle's ward has its walls about it; and nobody walks a round, waits or runs up in the bedrooms */
     if (r.ward && ["standoff", "patrol", "ambush"].includes(mood)) s += 2; if (["patrol", "chase", "ambush"].includes(mood) && r.floor !== b.at && !abed) s -= 1.5;
     if (quiet) s -= r.seen * 1.5;
-    if (beasts) s += use === "beast" ? 3 : use === "outside" ? 1 : 0;
+    if (beasts) s += use === "beast" ? 3 : use === "outside" ? 1 : r.use && !["store", "tomb"].includes(use) ? -3 : 0;
     if (abed) s += use === "sleep" ? 3 + Math.min(1, r.beds / creatures.length) * 3 : 0;
     if (/\bsealed\b/.test(r.name)) s -= 1.5;
     s += hashf(seed, r.n, 77) * .5;

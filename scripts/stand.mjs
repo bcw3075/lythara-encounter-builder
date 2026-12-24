@@ -75,7 +75,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
   /* a fight that comes in waves is said, never silent */
   const seen = placed.filter(q => q.exposure > GLIMPSE && q.state !== "alert").map(q => q.label); if (seen.length) warnings.push(`In plain view from where the party comes in, with nowhere better in their room: ${seen.join(", ")}.`);
   const far = placed.filter(q => q.heart > FAR && !post.above.includes(q.room) && q.state !== "asleep"), abed = placed.filter(q => q.heart > FAR && q.state === "asleep");
-  const list = a => a.map(q => `${q.label} (about ${q.heart} ft)`).join(", ");
+  const list = a => a.map(q => `${q.label} (${Number.isFinite(q.heart) ? `about ${q.heart} ft` : "no way on foot"})`).join(", ");
   if (far.length) warnings.push(`Far from the others, so the fight may come in waves: ${list(far)}.`);
   if (abed.length) warnings.push(`Asleep well away from the others: ${list(abed)}.`);
   placed.sort((x, y) => x.key < y.key ? -1 : 1);
