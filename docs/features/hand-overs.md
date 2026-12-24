@@ -1,7 +1,7 @@
 ---
 feature: hand-overs
 files: [scripts/owed.mjs, scripts/ui/owed.mjs]
-functions: [fight.mjs:owe, fight.mjs:addOwed, fight.mjs:leave, fight.mjs:oweDamage, fight.mjs:blockHow, fight.mjs:sayHow, fight.mjs:strikeSplashes, fight.mjs:originOf, fight.mjs:fightNow, fight.mjs:closeSeen, fight.mjs:owedOn, fight.mjs:cardOrigin, fight.mjs:onOwedCard, fight.mjs:onOwedCardUpdate, fight.mjs:onOwedItem, fight.mjs:onOwedMove, fight.mjs:onOwedFallen, fight.mjs:onOwedGone, fight.mjs:closeOwed, fight.mjs:owedSettled, fight.mjs:owedLater, fight.mjs:cardOwed, fight.mjs:effectOwed, fight.mjs:noRowsWhy, fight.mjs:followUpOwed, fight.mjs:riderOwed, fight.mjs:noLonger]
+functions: [fight.mjs:landed, fight.mjs:owe, fight.mjs:addOwed, fight.mjs:leave, fight.mjs:oweDamage, fight.mjs:blockHow, fight.mjs:sayHow, fight.mjs:strikeSplashes, fight.mjs:originOf, fight.mjs:fightNow, fight.mjs:closeSeen, fight.mjs:owedOn, fight.mjs:cardOrigin, fight.mjs:onOwedCard, fight.mjs:onOwedCardUpdate, fight.mjs:onOwedItem, fight.mjs:onOwedMove, fight.mjs:onOwedFallen, fight.mjs:onOwedGone, fight.mjs:closeOwed, fight.mjs:owedSettled, fight.mjs:owedLater, fight.mjs:cardOwed, fight.mjs:effectOwed, fight.mjs:noRowsWhy, fight.mjs:followUpOwed, fight.mjs:riderOwed, fight.mjs:noLonger]
 dependsOn: [turn-loop, card-ui, score, history]
 since: 0.72.0
 ---
@@ -27,7 +27,7 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - **Auto goes on** in `owedSettled`, looked at after every change of the fight, when a step ends, when Auto is ticked and when the runner's page loads. Never at a point where she is changing the plan. A line taken back in the 2 seconds before Auto ends the turn stops that (`endAfter`).
 
 ## Checks
-- (ho-u) {unit} `tools/test/owed.mjs` (ow-1 to ow-51): the records, what closes, reopens or marks one, the words, the order, Select's plan. ow-3 reads fight.mjs and fails on any note that hands something to the GM outside its allow-list. `loop.mjs` lp-50 to lp-74: written in the step's own write, Auto going on once, End turn. `score.mjs` sc-50 to sc-55.
+- (ho-u) {unit} `tools/test/owed.mjs` (ow-1 to ow-51): the records, what closes, reopens or marks one, the words, the order, Select's plan. ow-3 reads fight.mjs and fails on any note that hands something to the GM outside its allow-list. `loop.mjs` lp-50 to lp-76: written in the step's own write, Auto going on once, End turn. `score.mjs` sc-50 to sc-55.
 - (ho-1) {live} Fights with a card-mode power, a Strike with a rider and a push: every one is a line, none twice; the tester's rules after every step.
 - (ho-2) {live} Faults on purpose: one left undone is on the card, in the End turn question and on the score card; one applied to the wrong token shows the warning and closes nothing, and undoing it clears the warning.
 - (ho-3) {live} Select by real clicks on the GM's page while another page is the runner: the right tokens selected and targeted, a hidden one, one on another floor, a deleted one.
@@ -35,6 +35,8 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - (ho-5) {live} Seen done with PF2e's own Apply button, Toolbelt's row button, healing, a condition put on from the token, a pushed token dragged; undo opens it again; Auto goes on by itself after each.
 
 ## Traps
+- **In Foundry's `moveToken` hook a token's x, y and elevation are still the old ones** (it glides afterwards); `_source` has the new (seen live 2026-12-24: a pushed creature's first drag closed nothing). `landed()` reads where a token's last move ends; call no methods on what it returns.
+- A troop pushed by hand: its lead token decides "moved back", the nearest token decides "far enough", so dragging its tokens one by one can open the line again, or leave a pull open. Done closes it.
 - A flag update merges deeply: a record's `bad` that replaces an older one writes its emptied fields as null, or the old answer stays.
 - PF2e's undo sets `flags.pf2e.appliedDamage.isReverted` with a message update; nothing got through is `appliedDamage` null, and the card is still posted.
 - A damage card the module rolls with no item carries no origin (Trip's 1d6, a potion used up): that line can only be pressed done.
