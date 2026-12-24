@@ -72,11 +72,11 @@ export function judgeCase(rec) {
         /* the AC it was rolled against */
         if (T0 && attack.dc != null && attack.dcSlug === "armor") {
           const surprise = (S.before.round ?? 1) === 1 && Object.values(rec.items ?? {}).some(i => /haven.t acted yet are\b.{0,120}off-guard/is.test(i.html ?? "")),   /* it goes first in every case, so nobody has acted yet */
-            off = surprise || OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, cover = c.board === "cover" ? [0, 1, 2, 4] : [0];
+            off = surprise || OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, said = Number((attack.options ?? []).map(o => /^target:cover-bonus:(\d)$/.exec(o)?.[1]).find(Boolean) ?? 0), cover = said ? [said] : c.board === "cover" ? [0, 1, 2, 4] : [0];   /* PF2e writes the cover it counted on the card: a creature in the line gives 1 */
           /* `ac` is the sheet's own number: PF2e has already counted off-guard there when the condition is on the sheet */
           const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) wants.add(T0.ac + k - o); void status; void acStatus;
           /* in a fight nobody arranged it may be flanked, or have a creature in the line: the card says the first, and the second only moves the number by cover's own amounts */
-          const flanked = c.board === "bout" && (attack.options ?? []).includes("target:condition:off-guard"), d12 = attack.dc - T0.ac + (flanked && !off ? 2 : 0), maybe = c.board === "bout" && ([1, 2, 4].includes(d12) || (off && [1, 2, 4].includes(d12 + 2)));
+          const flanked = c.board === "bout" && (attack.options ?? []).includes("target:condition:off-guard"), d12 = attack.dc - said - T0.ac + (flanked && !off ? 2 : 0), maybe = c.board === "bout" && ([1, 2, 4].includes(d12) || (off && [1, 2, 4].includes(d12 + 2)));
           if (!wants.has(attack.dc) && !(flanked && d12 === 0)) f("G-12", maybe ? "unsure" : "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
           if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
         }
@@ -87,7 +87,7 @@ export function judgeCase(rec) {
         const hit = ["success", "criticalSuccess"].includes(fell), doubled = s.do === "spell" && fell === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         if (T0 && T1) {
           if (!hit && pool(T1) < pool(T0) && (!dmg.length || (s.do === "strike" && !(it?.traits ?? []).some(x => /^splash|^bomb$/.test(x))))) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
-          if (hit && !dmg.length && s.damaging !== false && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
+          if (hit && !dmg.length && s.damaging !== false && !it?.harmless && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
           if (hit && dmg.length) damage(dmg[0], doubled ? 2 : 1, T0, T1, f, S, it?.traits ?? []);
         }
         if (fell === "criticalSuccess" && dmg[0] && !doubled && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });

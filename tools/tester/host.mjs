@@ -199,7 +199,7 @@ export function attach(B) {
     return finish(rec, start);
   }
   B.answerNow = op => op === "windows" ? [...foundry.applications.instances.values()].filter(a => a.hasFrame).map(a => a.title) : null;
-  const itemsOf = name => Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
+  const itemsOf = name => Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, ...(i.type === "melee" && i.dealsDamage === false ? { harmless: true } : {}), traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
   async function finish(rec, start) { rec.ms = Date.now() - start; rec.errors = { gm: B.errors.splice(0), bridge: await B.ask(BRIDGE, "errors").catch(() => []), player: await B.ask(PLAYER, "errors").catch(() => []) };
     rec.items ??= itemsOf(rec.creature);
     const ids = (tape ?? []).filter(e => e.k === "msg").map(e => e.id).filter(id => game.messages.has(id)); if (ids.length) await ChatMessage.deleteDocuments(ids).catch(() => {}); tape = null; return rec; }
