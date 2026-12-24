@@ -7,7 +7,8 @@
      p: where the receiver stood, w: words, h: 1 when it holds Auto, at,
      c: { token: how it was settled there }, e: the same for a record that names nobody, ea: when, eb: who pressed, bad: { t, nm, m } }
    hw: { token: how to apply it there } on a damage line.
-   How a line was settled: "s" seen by the module (a chat card's id says so too), "d" ticked by the GM, "k" skipped, "x" no longer needed. A null is
+   How a line was settled: "s" seen by the module (a chat card's id says so too), "d" ticked by the GM, "k" skipped, "x" no longer needed, "f" the same because
+   it fell (owed again if it stands). bad.u: how she answered the warning ("d", "k", "right"). A null is
    nothing: a record is opened again by writing null over what closed it. */
 import { CHECK_OUTCOMES, OUTCOMES, listWords } from "./turn.mjs";
 
@@ -90,8 +91,8 @@ export function readTaken(card, token) {
 const LOOSE = new Set(["card", "place", "area", "hid", "norows"]);
 /** The records one damage-taken card bears on. list: [{ key, rec, origin }], the live ones, open or closed, oldest first, `origin` the source of the
     record's own card. Out: { close: key } for the creature and the source it names; { wrong: key } when the source is right and the creature isn't one it
-    was owed to; null. Two Strikes with one weapon share a source: while both are open and differ in amount, only the amount tells them apart, and
-    anything else (a resistance, half pressed) waits for her press. taken: keys and tokens being closed at this moment by a card before it. */
+    was owed to; null. Two Strikes with one weapon share a source: while both are open and differ in amount, the amount tells them apart: a
+    creature's only line also closes on less than it says (a resistance, a shield), unless that is just what another line says; the rest waits for her press. taken: keys and tokens being closed at this moment by a card before it. */
 export function matchTaken(list, card, taken = new Set()) {
   if (!card?.origin) return null; const mine = list.filter(x => x.origin && x.origin === card.origin);
   const hp = mine.filter(x => x.rec.k === "hp" && (x.rec.s === "heal") === card.healing);
@@ -99,12 +100,14 @@ export function matchTaken(list, card, taken = new Set()) {
   const free = x => !taken.has(`${x.key}.${card.token}`), hers = rivals.filter(x => openFor(x.rec).includes(card.token) && free(x)), mine1 = hers.length === 1 ? due(hers[0].rec, card.token) : 0;
   /* its only line, and less than it says: a resistance or a shield, unless it is just what another line says */
   const less = card.took < mine1 && !rivals.some(x => openFor(x.rec).some(t => due(x.rec, t) === card.took)), hit = differ && !less ? hers.find(x => due(x.rec, card.token) === card.took) : hers[0];
-  const fell = !hers.length && hp.filter(x => x.rec.s === "dmg" && x.rec.c?.[card.token] === "f" && free(x) && due(x.rec, card.token) >= card.took).at(-1); if (hit || fell) return { close: (hit || fell).key }; if (hers.length) return null;
+  const down = hers.length ? [] : hp.filter(x => x.rec.s === "dmg" && x.rec.c?.[card.token] === "f" && free(x)), fell = down.find(x => due(x.rec, card.token) === card.took) ?? down.find(x => due(x.rec, card.token) > card.took) ?? down[0]; if (hit || fell) return { close: (hit || fell).key }; if (hers.length) return null;
   /* no mistake: nobody named, a splash, a creature it also names, or a power she plays from its card, which may reach more than the one it was aimed at */
   const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), open = could.find(x => !endOf(x.rec));
   if (!open || could.some(x => !x.rec.t.length || x.rec.sp || LOOSE.has(x.rec.s) || x.rec.t.includes(card.token))) return null;
   return { wrong: open.key };
 }
+/** The change when a creature that had fallen stands again, however that came: damage it no longer needed because it fell is owed once more. */
+export const standsAgain = (rows, token) => Object.assign({}, ...rows.filter(x => x.live && x.rec.s === "dmg" && x.rec.c?.[token] === "f").map(x => ({ [`owed.${x.key}.c.${token}`]: null })));
 /** The change when a damage-taken card is taken back: the line it had closed is open again, and a warning it had raised goes. stands: the creature is on
     its feet again, so damage it no longer needed because it fell is needed once more, on a line that still follows her (live). */
 export function undoneChange(owed = {}, id, token, { stands = false, live = () => true } = {}) {
@@ -143,7 +146,7 @@ export function owedWords(rec, { all = false } = {}) {
   return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
 }
 /** The warning on a line whose damage landed on somebody else. */
-export const wrongWords = rec => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}. If that was a mistake, undo it on ${rec.bad?.nm ?? "that creature"}'s damage card.`; };
+export const wrongWords = (rec, { past = false } = {}) => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}.${past ? "" : ` If that was a mistake, undo it on ${rec.bad?.nm ?? "that creature"}'s damage card.`}`; };
 /** The lines of the box "Yours to do", most urgent first: a wrong creature, what holds the turn, the rest of this turn, then earlier turns, each led by
     whose it was. Out: [{ key, text, tip, wrong, from, holds, step, r, who, card }]. */
 export function owedLines(turns, fight) {

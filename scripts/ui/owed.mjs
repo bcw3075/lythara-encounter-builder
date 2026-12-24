@@ -26,8 +26,8 @@ let aimed = null;
 const mine = () => [...game.user.targets].map(t => t.id).sort().join(), sameAim = () => aimed && mine() === [...aimed.ids].sort().join();
 /** Take off the targets Select set, when they are still exactly those. key: only if that line's. */
 export function dropAim(key = null) { if (!aimed || (key && aimed.key !== key)) return; const was = aimed, same = sameAim(); aimed = null; if (canvas.ready && canvas.scene?.id === was.scene && same) canvas.tokens.setTargets([], { mode: "replace" }); }
-/** The same once its line has left the card for any reason, seen done above all. keys: the lines on the card now. */
-export const keepAim = keys => { if (aimed && !keys.includes(aimed.key)) dropAim(); };
+/** The same once its line has left the card for any reason, seen done above all. keys: the lines on that fight's card now. */
+export const keepAim = (fight, keys) => { if (aimed?.fight === fight && !keys.includes(aimed.key)) dropAim(); };
 /** Select on a line, on her own page: the creatures that get the thing are selected and targeted, on their own floor, and its card is shown. */
 export async function aimOwed(combat, key, rec) {
   const scene = sceneOf(combat); if (!rec) throw new Error("That line is already dealt with.");
@@ -39,7 +39,7 @@ export async function aimOwed(combat, key, rec) {
     const objs = plan.ids.map(id => canvas.tokens.get(id)).filter(Boolean);
     canvas.tokens.releaseAll(); for (const o of objs) o.control({ releaseOthers: false });
     const got = objs.filter(o => o.controlled); if (got.length < plan.ids.length) says.push("Not every token could be selected: check the selection before you apply anything.");
-    canvas.tokens.setTargets(plan.ids, { mode: "replace" }); aimed = { key, scene: scene.id, ids: plan.ids };
+    canvas.tokens.setTargets(plan.ids, { mode: "replace" }); aimed = { key, fight: combat.id, scene: scene.id, ids: plan.ids };
     const at = objs[0]?.center, view = canvas.dimensions && at ? canvas.stage.worldTransform.apply(at) : null;
     if (view && (view.x < 0 || view.y < 0 || view.x > window.innerWidth || view.y > window.innerHeight)) await canvas.animatePan({ x: at.x, y: at.y, duration: 250 });
   }
@@ -49,7 +49,7 @@ export async function aimOwed(combat, key, rec) {
 
 /** End turn with something open: "stay", "leave" or "skip". steps: how many of the plan's steps are left too. */
 export async function askEndTurn(open, steps = 0) {
-  const list = open.slice(0, 5).map(x => `<li>${escW(x.wrong || x.text)}</li>`).join(""), more = open.length > 5 ? `<li>and ${open.length - 5} more</li>` : "";
+  const list = open.slice(0, 5).map(x => `<li>${escW(x.wrong && x.open ? `${x.wrong} ${x.text}` : x.wrong || x.text)}</li>`).join(""), more = open.length > 5 ? `<li>and ${open.length - 5} more</li>` : "";
   const out = await foundry.applications.api.DialogV2.wait({ window: { title: "End turn" }, classes: ["leb-ui"], position: { width: 460 }, rejectClose: false,
     content: `<p>Still yours to do this turn:</p><ul>${list}${more}</ul>${steps ? `<p>${steps} step${steps === 1 ? "" : "s"} of the plan ${steps === 1 ? "is" : "are"} left too.</p>` : ""}`,
     buttons: [{ action: "stay", label: "Keep going", default: true }, { action: "leave", label: "End turn, keep them listed" }, { action: "skip", label: "Skip them and end turn" }] });

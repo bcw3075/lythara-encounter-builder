@@ -426,7 +426,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
   }
   /** What the monsters' steps left for her (0.72.0): every open line, on whoever's card is up, with what the turn does once they are dealt with. */
   _owedBox(c, r) {
-    const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; keepAim(lines.map(x => x.key)); if (!lines.length) return "";
+    const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; keepAim(c.id, lines.map(x => x.key)); if (!lines.length) return "";
     /* only a turn that is waiting for these very lines says what comes next; one waiting with nothing listed has its own words in the note */
     const wait = r && (r.gmWait && r.state === "ready" ? "step" : r.gmEnded && r.state === "done" ? "end" : null), held = wait && lines.some(x => x.holds && x.r === r.id && x.step === (r.pos ?? 0) - 1), auto = !!sceneOf(c)?.tokens.get(r?.tokenId)?.getFlag(ID, "auto");
     const tail = !held ? "" : auto ? wait === "end" ? "Auto ends the turn when these are done." : "Auto goes on when these are done." : wait === "end" ? "" : `Then press “${mainButton(r).label}”.`;
@@ -437,7 +437,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
     root.querySelectorAll("[data-owed] [data-ow]").forEach(el => el.addEventListener("click", ev => { ev.preventDefault(); const key = el.closest("[data-owed]").dataset.owed, a = el.dataset.ow, rec = c.getFlag(ID, "turns")?.owed?.[key], fail = e => { ui.notifications.error(e.message); if (this.rendered) this.render(); };
       if (a === "select") return aimOwed(c, key, rec).catch(fail);
       el.closest("[data-owed]").querySelectorAll("button").forEach(b => { b.disabled = true; });   /* one press a line; the redraw takes the line away */
-      closeOwed(c, key, a).then(() => dropAim(key)).catch(fail); }));
+      closeOwed(c, key, a).then(() => { if (a !== "right") dropAim(key); }).catch(fail); }));
   }
   /** The Speak / Yield box (0.32.0; Rhea's q-19, her two samples approved 2026-11-12): on the card whenever the creature whose turn it is is
       one she plays (not ticked for Angel, or taken with Play it myself). One sentence to the party in a language on its sheet, shown to each
