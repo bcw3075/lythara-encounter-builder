@@ -289,8 +289,9 @@ function gearOf(actor, people = null) {
   const named = n => people && (g => g.unknown.length || g.ambiguous.length)(noteForThinker(String(n ?? ""), people.map(p => ({ names: p.names, label: null }))));
   const plain = i => i.system?.baseItem ? String(i.system.baseItem).replace(/-/g, " ") : i.type === "armor" ? "armor" : i.type;
   const show = i => { const n = i.isIdentified === false ? (i.system.identification?.unidentified?.name ?? i._source?.name ?? i.name) : (i._source?.name ?? i.name); return named(n) ? plain(i) : n; };
-  const sh = actor.attributes?.shield, up = i => sh?.raised && (!sh.itemId || sh.itemId === i.id) ? " (raised)" : "";   /* 0.75.0 (TF-11): anyone who sees the shield sees that it is up */
-  return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(i => `${show(i)}${i.type === "shield" ? up(i) : ""}`);
+  /* 0.75.0 (TF-11): anyone who sees the shield sees that it is up. The Shield spell takes the place of the one in the hand in PF2e's data, so that one is known by its own effect */
+  const sh = actor.attributes?.shield, inHand = (actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), own = inHand.find(i => i.id === sh?.itemId), spell = !!sh?.raised && !!sh.itemId && !own, up = i => sh?.raised && (spell ? raiseEffects(actor).length && i === inHand[0] : !sh.itemId || i === own) ? " (raised)" : "";
+  return [...(spell ? ["magical shield (raised)"] : []), ...[...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(i => `${show(i)}${i.type === "shield" ? up(i) : ""}`)];
 }
 /** 0.47.1 (F1): the scene's plain closed doors (not locked, not secret), as { id, c: [ax, ay, bx, by] } in square corners, for an Interact that opens one. */
 function closedDoors(scene, lv = null) {
@@ -6628,13 +6629,13 @@ export function applyDamageWrap(wrapped, args = {}, ...rest) {
 /** Has it a reaction left this round (0.67.0), for a "strike" or a "block"? `reacted` counts both; some creatures have extra ones for one or the other
     (a marilith's 5 for Reactive Strike, a champion's for either). */
 const usedReactions = (combat, tok) => { const r = turns(combat).reacted?.[tok.id], now = blocking.get(`${combat.id}|${tok.id}`) ?? 0;
-  const u = !r ? {} : r.strike || r.blocks ? { strike: r.strike ?? 0, block: r.blocks ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; return now ? { ...u, block: (u.block ?? 0) + now } : u; };
+  const u = !r ? {} : r.strike || r.blocks || r.others ? { strike: r.strike ?? 0, block: r.blocks ?? 0, other: r.others ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; return now ? { ...u, block: (u.block ?? 0) + now } : u; };
 const extrasOf = actor => ["action", "feat"].flatMap(k => actor?.itemTypes?.[k] ?? []).map(i => extraReactions(i.system?.description?.value));
 const reactionLeft = (combat, tok, kind) => reactionFree(usedReactions(combat, tok), extrasOf(tok.actor), kind);
 /** The record of one more reaction used this round. more: { block: why } or { request }; struck: the creature a Strike was at, in which turn, with what
     ({ by, on, item }), added to those before it. */
 const spentReaction = (combat, tok, kind, more, struck = null) => { const u = usedReactions(combat, tok), was = turns(combat).reacted?.[tok.id]?.struck ?? [];
-  return whole({ round: combat.round, strike: (u.strike ?? 0) + (kind === "strike" ? 1 : 0), blocks: (u.block ?? 0) + (kind === "block" ? 1 : 0), struck: struck ? [...was, struck] : was, ...more }); };
+  return whole({ round: combat.round, strike: (u.strike ?? 0) + (kind === "strike" ? 1 : 0), blocks: (u.block ?? 0) + (kind === "block" ? 1 : 0), others: (u.other ?? 0) + (kind === "other" ? 1 : 0), struck: struck ? [...was, struck] : was, ...more }); };
 /** Is this item its Reactive Strike, under its own name or as "As Reactive Strike, but ..." (0.67.0)? */
 const isReactive = i => i.system?.actionType?.value === "reaction" && (MONSTER_REACTIONS.includes(i.slug ?? game.pf2e.system.sluggify(i.name)) || strikeKin(i.system?.description?.value));
 /** What limits its Reactive Strike (0.67.0), from its own item: wording.mjs's reactiveLimit. */
@@ -6789,7 +6790,7 @@ async function dodgeOne(combat, by, message, { ranged = false, spell = false } =
   const words = dodgeWords(unseen.length ? "The creature" : enemyName(t), read.name, d), gmWords = dodgeWords(t.name, read.name, d), line = { shows: true, to: by.uuid }, more = dodgeAfter(read, d.now).map(w => plainText(w, localize, { level: a.level })), low = add ? `AC ${dc + add} against this attack, not ${dc}` : `AC ${dc} all the same: its cover or shield gave as much already`;
   if (paid || again) { await sayToAll(t, `${words} (The same attack, rolled again.)`, line); return addNote(combat, paid ?? was.request, `Rolled again: ${check.total} against ${dc + add}. ${gmWords}`); }
   const id = foundry.utils.randomID(8); dodges.get(by.id).request = id;
-  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "strike", { request: id }), [`requests.${id}`]: tookRequest(combat, c, by, read.name, [`${low}. ${gmWords}`, d.was !== d.now ? "PF2e's card still shows the first result: go by this one." : "", more.length ? `Yours to do: ${more.join(" ")}` : ""].filter(Boolean).join(" "), { card: message.id, item }) });
+  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, by, read.name, [`${low}. ${gmWords}`, d.was !== d.now ? "PF2e's card still shows the first result: go by this one." : "", more.length ? `Yours to do: ${more.join(" ")}` : ""].filter(Boolean).join(" "), { card: message.id, item }) });
   await sayToAll(t, words, line);
 }
 /* Ferocity: seen on the page that applies the damage, before it is written, so nobody ever reads 0 HP. `slain`: creatures a death effect is hitting now
@@ -6816,12 +6817,23 @@ export function reactionReady(actor) {
 }
 /** The runner's `updateActor` after it: the reaction spent, Wounded up by 1, and the words. */
 export async function onStayedUp(actor, change) {
-  const f = foundry.utils.getProperty(change ?? {}, `flags.${ID}.stay1`); if (!isRunner() || !f?.at) return;
+  const f = foundry.utils.getProperty(change ?? {}, `flags.${ID}.stay1`); if (f?.at) stayed.set(actor.uuid, clock());   /* every page, so none of them says "ready" before the record arrives */
+  if (!isRunner() || !f?.at) return;
   const combat = startedFight(c => c.combatants.some(ofActor(actor))), c = combat?.combatants.find(ofActor(actor)), t = c?.token; if (!t) return;
   const id = foundry.utils.randomID(8), before = Number(actor.getCondition?.("wounded")?.value) || 0;
-  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "strike", { request: id }), [`requests.${id}`]: tookRequest(combat, c, null, f.name, `The damage would have taken ${pro("{them}", P(t, combat))} to 0 HP: ${pro("{they} {stays|stay}", P(t, combat))} at 1 HP and ${pro("{is|are}", P(t, combat))} Wounded ${before + 1}. If it was a death effect, ${pro("{they} {is|are}", P(t, combat))} dead all the same.`) }).catch(e => console.warn(`${ID} | stays up`, e));   /* kept on this page if Foundry refused it: it is up at 1 HP all the same, so Wounded and the words still follow */
+  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, null, f.name, `The damage would have taken ${pro("{them}", P(t, combat))} to 0 HP: ${pro("{they} {stays|stay}", P(t, combat))} at 1 HP and ${pro("{is|are}", P(t, combat))} Wounded ${before + 1}. If it was a death effect, ${pro("{they} {is|are}", P(t, combat))} dead all the same.`) }).catch(e => console.warn(`${ID} | stays up`, e));   /* kept on this page if Foundry refused it: it is up at 1 HP all the same, so Wounded and the words still follow */
   await actor.increaseCondition("wounded").catch(async e => { console.warn(`${ID} | stays up`, e); await addNote(combat, id, `I couldn't raise ${pro("{their}", P(t, combat))} Wounded value: make it ${before + 1}.`); });
   await sayToAll(t, `${enemyName(t)} refuses to fall (${f.name}).`, { shows: true });
+}
+/** The Conditions Manager kept a monster Angel runs up by its Ferocity (the GM typed 0, or the runner was away as the blow fell): its reaction is spent here
+    too, and back when that card is undone. Known by the card it posts. */
+export async function onKeptUp(message, change = null) {
+  const d = message?.flags?.[CONDITIONS_MANAGER]?.dyingCard; if (!isRunner() || d?.kind !== "ferocity" || !d.monster) return;
+  const undone = change ? foundry.utils.getProperty(change, `flags.${CONDITIONS_MANAGER}.dyingCard.undone`) === true : false; if (change && !undone) return;
+  const combat = startedFight(c => c.combatants.some(x => x.token?.actor?.uuid === d.actor)), t = combat?.combatants.find(x => x.token?.actor?.uuid === d.actor)?.token; if (!t?.getFlag(ID, "run")) return;
+  const was = turns(combat).reacted?.[t.id];
+  if (!undone) return saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { card: message.id }) });
+  if (was?.card === message.id) await saveTurns(combat, { [`reacted.${t.id}`]: (was.strike ?? 0) + (was.blocks ?? 0) + (was.others ?? 0) > 1 ? whole({ ...was, others: Math.max(0, was.others - 1), card: null }) : null });
 }
 /** Goblin Scuttle: an ally of the right kind ended a move beside it. Where to Step is a choice, so it is only offered, and only with an enemy it perceives
     within 10 feet: a pack crossing a room makes no offers. Do it spends the reaction and she makes the Step. */
@@ -6851,7 +6863,7 @@ export async function skipReaction(combat, id) {
 /** A reaction that never happened after all (nothing rolled): the monster keeps it, and a party member's box the module ticked for it is cleared too.
     A box the player or GM ticked, or one for another reaction, stays (0.54.0, EB-5). */
 async function unspend(combat, tok, rxName) {
-  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
+  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) + (was?.others ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
   const u = reactionUsed(combat, tok.id); if (u && u.by === "module" && u.reaction === rxName) await writeUsed(combat, tok.id, null);
 }
 async function runReaction(combat, id) {
@@ -6859,7 +6871,7 @@ async function runReaction(combat, id) {
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
   if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
     const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
-    await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id }) }); return end(`Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`); }
+    await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) }); return end(`Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`); }
   if (!tok || !target) return end("One of them is gone.");
   if (!reactionLeft(combat, tok, r.reaction.falling ? "other" : "strike") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
   const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */

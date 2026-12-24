@@ -206,12 +206,12 @@ export function extraReactions(html = "") {
 }
 /** "It must use a different head for each reaction": the word (head, weapon, limb), else null. */
 export const oneEach = html => /\bmust use a different (\w+) for each (?:one|reaction|Reactive Strike|Attack of Opportunity)/i.exec(readable(html))?.[1]?.toLowerCase() ?? null;
-/** Is there a reaction left this round for one more of a kind ("strike", "block", or "other": the usual one only)? used: { strike, block } so far; extras: extraReactions of each of its
+/** Is there a reaction left this round for one more of a kind ("strike", "block", or "other": the usual one only)? used: { strike, block, other } so far (other: a dodge, Ferocity, a Step: no extra pays for those); extras: extraReactions of each of its
     items. The usual reaction covers any one that no extra does. */
 export function reactionFree(used = {}, extras = [], kind = "strike") {
   const sum = k => extras.reduce((n, e) => n + (e?.[k] ? e.heads ? 99 : e[k] : 0), 0), now = k => (used[k] ?? 0) + (k === kind ? 1 : 0);
   const over = Math.max(0, now("strike") - sum("strike")) + Math.max(0, now("block") - sum("block"));
-  return Math.max(0, over - sum("either")) + (kind === "other" ? 1 : 0) <= 1;
+  return Math.max(0, over - sum("either")) + (used.other ?? 0) + (kind === "other" ? 1 : 0) <= 1;
 }
 /** Which Strikes a limited Reactive Strike may use: those whose name holds one of the words ("jaws"); every one when none matches (its attack goes by
     another name, so the GM is told instead of the reaction being lost). */
