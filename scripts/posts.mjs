@@ -53,7 +53,7 @@ export function pieceNamed(b, word) {
 const CUES = [
   ["rite", /\b(rites?|rituals?|pray(s|ing|ers?)?|worship\w*|ceremon\w+|sacrific\w+|chant\w*|congregation)\b/i, ["nave", "sanctuary", "chapel", "sidechapel", "crypthall"]],
   ["goods", /\b(unload\w*|loading|goods|crates?|barrels?|cargo|smuggl\w+|sacks?|stash\w*)\b/i, ["store", "cellar", "barn", "granary", "millroom", "shop"]],
-  ["ease", /\b(drink\w*|dice|cards|feast\w*|supper|dinner|eating|revel\w*|carous\w*)\b/i, ["commonroom", "greathall", "living", "dining"]],
+  ["ease", /\b(drink\w*|dice|cards|feast\w*|supper|dinner|eating|revel\w*|carous\w*)\b/i, ["taproom", "commonroom", "greathall", "living", "dining"]],
   ["study", /\b(at study|studying|reading|scrolls?|books?|research\w*)\b/i, ["study", "parlour", "vestry"]],
   ["cooking", /\b(cook(s|ing)?|baking|butchering)\b/i, ["kitchen", "bakehouse"]],
   ["forge", /\b(forging|hammering|at the (forge|anvil))\b/i, ["smithy"]],

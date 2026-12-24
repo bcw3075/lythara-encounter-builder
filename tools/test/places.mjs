@@ -4,7 +4,7 @@
    runs in four processes, each with every fourth kind. */
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { BUILDINGS, C, LEVEL, globals, live, placeFromBrief, sceneOf } from "./placescene.mjs";
-const { applyReplace, clear, clearPreview, place, prepare, prepareReplace, readBuilding, roomFacts, showPreview, summary } = await import("../../scripts/builder.mjs"), { inwardOf, takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
+const { applyReplace, clear, clearPreview, place, prepare, prepareReplace, readBuilding, roomFacts, showPreview, summary } = await import("../../scripts/builder.mjs"), { USE_OF, inwardOf, takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
 const { MIN_FEET, cacheSpot } = await import("../../scripts/stand.mjs"), { PLACE_PROMPT, cleanPlaceAnswer, placeAsk } = await import("../../scripts/postask.mjs"), { MOODS, STATES } = await import("../../scripts/brief.mjs"), { whoHtml } = await import("../../scripts/ui/places.mjs");
 let ok = 0, bad = 0; const t = (name, pass, got) => { if (pass) ok++; else { bad++; if (bad <= 40) console.log(`FAIL ${name}${got !== undefined ? `: ${JSON.stringify(got)?.slice(0, 300)}` : ""}`); } };
 const quick = process.argv.includes("quick"), SHARDS = 4, shard = process.argv.find(a => /^shard=/.test(a))?.slice(6);
@@ -50,7 +50,8 @@ if (shard === "0") {
   const html = whoHtml(p, {}); t("the window: a line a creature, a button a floor, nothing undefined", (html.match(/data-who=/g) ?? []).length === 5 && (html.match(/data-floor=/g) ?? []).length === 3 && !/undefined|null|NaN/.test(html), html.match(/.{30}(undefined|null|NaN).{20}/)?.[0]);
   const at = cacheSpot(p.building, p.post, p.plan.placed); t("a cache: in a store, a cellar or a private room", at && ["store", "den", "sleep"].includes(p.building.rooms.find(r => r.n === at[3]).use), at); }
 { const b = await readBuilding(sceneFor("inn", "medium")), fb = await readBuilding(sceneFor("farm", "medium")), sb = await readBuilding(sceneFor("smithy", "medium")), name = (x, w, o) => roomNamed(x, w, o)?.name ?? null;
-    t("a room by what its brackets say, or without them", /^the main room/.test(name(fb, "They cook in the kitchen")) && /^the main room/.test(name(fb, "asleep in the main room")) && /smithy/.test(name(sb, "at work in the workshop")));
+const brackets = { rooms: [{ n: 1, name: "the main room (kitchen and hearth)" }, { n: 2, name: "the smithy (workshop)" }] };   /* the generator's own names change with its releases */
+    t("a room by what its brackets say, or without them", name(brackets, "They cook in the kitchen") === brackets.rooms[0].name && name(brackets, "asleep in the main room") === brackets.rooms[0].name && name(brackets, "at work in the workshop") === brackets.rooms[1].name);
     t("a room only passed by isn't named", name(sb, "A patrol goes past the smithy") === null && name(fb, "wolves outside the barn") === null && name(fb, "wolves in the barn") === "the barn");
     t("a room's kind as typed finds one; a text has to name it whole", /bedroom/.test(name(b, "bedroom", { loose: true })) && name(b, "a cave", { loose: true }) === null && name(b, "cellarer", { loose: true }) === null); }
 { const s = sceneFor("castle", "small"), p = await prepare(s, { name: "Gate", mood: "standoff", creatures: [row("m", 4, "brute", "alert"), row("m", 3, "ranged", "alert"), row("g", 2, "guard", "alert")] }, { seed: 1 });
@@ -146,6 +147,8 @@ for (const [type, after] of [["Actor", 1], ["Token", 3], ["JournalEntry", 0]]) {
   t("the party upstairs: counted from there", p.building.floors[p.building.at].id !== "ground" && p.building.rooms.find(r => r.party)?.floor === p.building.at && p.plan.placed.every(q => q.approach >= MIN_FEET), [p.building.at, p.plan.placed.map(q => q.approach)]);
   const d = await readBuilding(sceneFor("inn", "medium", { plain: true })); t("several floors somebody drew: read by their walls and doors", d.floors.length === 3 && d.rooms.length >= 12 && d.rooms.every(r => r.name), d.rooms.length); }
 { const s = sceneFor("smithy", "small", { plain: true }, { upper: 0, cellar: false }); t("one floor somebody drew: still the builder's one map", s.levels.size > 1 || await readBuilding(s) === null); }
+if (BUILDINGS.tavern) { const s = sceneFor("tavern", "medium"), p = await prepare(s, { name: "A gang drinks in the tavern", mood: "lair", creatures: [row("m", 4, "brute", "unaware", { band: 1 }), row("g", 1, "guard", "alert")] }, { seed: 1 });
+  t("a gang drinking in a tavern: in the taproom", p.plan.placed.filter(q => q.key.startsWith("c0")).filter(q => roomOf(p, q).purpose === "taproom").length >= 3, p.plan.placed.map(q => roomOf(p, q).name)); }
 }
 
 /* ---------- what must hold everywhere ---------- */
@@ -153,6 +156,7 @@ const lists = [[row("m", 3, "brute", "alert"), row("m", 2, "ranged", "hidden"), 
 const kinds = Object.keys(BUILDINGS).filter((_, k) => k % SHARDS === Number(shard)), sizes = quick ? ["medium"] : ["small", "medium", "large"]; let runs = 0, placed = 0, asked = 0, warned = 0, slow = 0; const lost = [];
 for (const kind of kinds) for (const size of sizes) {
   let s; try { s = sceneFor(kind, size); } catch (e) { t(`${kind} ${size}: the generator makes it`, false, e.message); continue; }
+  for (const r of (await readBuilding(s))?.rooms ?? []) t(`${kind} ${size}: the builder knows what "${r.name}" (${r.purpose}) is for`, r.outside || !r.purpose || USE_OF.has(r.purpose));
   for (const [m, mood] of MOODS.entries()) for (const [z, list] of lists.entries()) { if (quick ? (m + z) % 2 : 0) continue;
     const at = Date.now(); let p; try { p = await prepare(s, { name: "x", mood, creatures: structuredClone(list) }, { seed: 1 + m * 7 + z }); } catch (e) { t(`${kind} ${size} ${mood} ${z}: planned`, false, e.stack?.slice(0, 250)); continue; }
     slow = Math.max(slow, Date.now() - at); runs++; asked += p.list.length; placed += p.plan.placed.length; warned += p.warnings.length - 1; const name = `${kind} ${size} ${mood} ${z}`, used = new Set();

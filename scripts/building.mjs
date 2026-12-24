@@ -11,20 +11,20 @@ export const SIZE_RANK = { none: 0, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 
 
 /* what a room is for, in the few kinds that placing asks about, by the Map Generator's word for it (its rooms' `purpose`) */
 const USES = {
-  sleep: ["bedroom", "bunkroom", "priestroom"],
-  hall: ["commonroom", "greathall", "living", "nave", "crypthall", "sanctuary", "chapel", "sidechapel", "tombhouse"],
+  sleep: ["bedroom", "bunkroom", "priestroom", "chamber", "sleeploft"],
+  hall: ["commonroom", "taproom", "greathall", "living", "nave", "crypthall", "sanctuary", "chapel", "sidechapel", "tombhouse"],
   den: ["parlour", "dining", "study", "vestry"],
   guard: ["guardroom", "gatenook", "lodge", "watchroom", "winchroom", "gatechamber", "gate"],
   high: ["walk", "towerwalk", "thwalk", "gateplatform", "rooftop", "caphouse"],
-  work: ["kitchen", "bakehouse", "brewhouse", "smithy", "shop", "millroom", "stonefloor", "binfloor"],
+  work: ["kitchen", "dairy", "bakehouse", "brewhouse", "smithy", "shop", "millroom", "stonefloor", "binfloor"],
   store: ["store", "cellar", "closet", "shed", "barn", "loft", "granary"],
   beast: ["stable", "byre", "kennels"],
-  pass: ["corridor", "passage", "landing", "entrance", "lobby", "stairway", "stairhead", "wallpass"],
+  pass: ["corridor", "passage", "landing", "entrance", "lobby", "stairway", "stairroom", "stairhead", "wallpass"],
   tomb: ["tomb"],
   /* nobody is put here unless the GM picks it */
   shut: ["cell", "pit", "garderobe", "embrasure", "murderhole", "wallstone", "curtain"]
 };
-const USE_OF = new Map(Object.entries(USES).flatMap(([use, list]) => list.map(p => [p, use])));
+export const USE_OF = new Map(Object.entries(USES).flatMap(([use, list]) => list.map(p => [p, use])));
 const BEDS = new Set(["bed", "bunk", "pallet", "straw"]), SEATS = new Set(["table", "desk", "bench", "tablebench", "seat", "chair", "pew", "stool", "counter", "bar", "hearth", "forge", "oven"]), CHAIRS = new Set(["seat", "chair", "bench", "pew", "stool"]), FOCUS = new Set(["altar", "dais", "sarcophagus"]), CHESTS = new Set(["chest", "strongbox", "casks", "crate", "shelves", "barrel"]);
 const HURTS = new Set(["hearth", "forge", "oven", "brazier", "cauldron", "well", "wellhead", "trapdoor", "race", "spillway"]);
 /** What a room is for: "sleep", "hall", ... or null when nothing says. A closet with a bed in it is a bedroom. */
