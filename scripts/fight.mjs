@@ -1340,7 +1340,7 @@ async function refill(combat) {
   while (busy()) await sleep(500);   /* another fight's turn or plan first */
   if (!still()) return;
   const key = `${ID}.refilled.${combat.id}`;
-  if (window.sessionStorage.getItem(key)) return !!ui.notifications.error("Encounter Runner: this page can't see who is in the fight, so it plays no monster. End the fight and make it again.", { permanent: true });   /* true: said once, not at every turn */
+  if (window.sessionStorage.getItem(key)) { ui.notifications.error("Encounter Runner: this page can't see who is in the fight, so it plays no monster. End the fight and make it again.", { permanent: true }); return true; }   /* true: said once, not at every turn */
   window.sessionStorage.setItem(key, "1"); console.warn(`${ID} | this page missed the fight's creatures: loading again`); window.location.reload(); return true;
 }
 /** The runner has just loaded: pick up whatever happened while it was away. A turn left "running" stopped when the page went, so it waits for Do it,
