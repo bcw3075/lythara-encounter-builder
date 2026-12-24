@@ -18,7 +18,7 @@ const COLS = 30, ROWS = 20, SPOT = {
 const sneakTo = (where, [i, j], speed) => where === "$COVER2" ? [i, j + 1] : [i, j - Math.max(1, Math.min(3, Math.floor(speed / 10)))];
 
 export function attach(B) {
-  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, judged: 0, skipped: 0, stalled: 0 }, groups: {}, handed: {} };
+  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, stalled: 0 }, groups: {}, handed: {} };
   const names = Object.fromEntries(game.packs.get("pf2e.conditionitems").index.map(i => [i._id, i.name]));
   const say = (...a) => { W.log.push([Date.now(), ...a]); if (W.log.length > 300) W.log.shift(); };
   const scene = () => game.scenes.find(s => s.getFlag(NS, "bench") === "board"), at = ([i, j]) => { const d = scene().dimensions; return { x: d.sceneX + i * PX, y: d.sceneY + j * PX }; };
