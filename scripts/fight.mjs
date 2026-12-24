@@ -3701,6 +3701,8 @@ async function closeSeen(combat, key, rec, how, token) {
   const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
+/** A line that no longer follows her but was opened again by an undo: the same source put on that creature once more closes it, so the counts stay true. */
+const againOn = (combat, card) => { const x = owedAll(turns(combat), fightNow(combat)).findLast(x => !x.live && x.rec.k === "hp" && (x.rec.s === "heal") === card.healing && x.rec.c?.[card.token] === null && card.origin && cardOrigin(x.rec) === card.origin); return x ? { close: x.key } : null; };
 /** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
 async function wrongSeen(combat, key, rec, id, tok) {
   const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
@@ -3714,7 +3716,7 @@ export function onOwedCard(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
   const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
   const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
-  const hit = matchTaken(list, card, closingNow, Date.now()), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const live = matchTaken(list, card, closingNow, Date.now()), hit = live?.close ? live : againOn(combat, card) ?? live, rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
   const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
   done.catch(e => console.warn(`${ID} | left for the GM`, e));
 }
@@ -3761,10 +3763,10 @@ export async function closeOwed(combat, key, how) {
 /** Auto goes on by itself once everything a step left her is dealt with (0.72.0): it waited for nothing else. The last step's: Auto ends the turn, as it
     would have. Without Auto the turn waits for her press, as ever. */
 const settlingOwed = new Set();
-async function owedSettled(combat) {
+async function owedSettled(combat) {   /* autoHeld: only a turn Auto itself would have ended, never one she finished by hand and ticked Auto later; nor one she stepped back to */
   if (!isRunner() || !combat?.started || !combat.combatant) return;
   const t = turns(combat), cur = currentRequest(combat), r = cur ?? finishedOf(t.requests, combat.round, combat.combatant.id); if (!r?.id || !(r.pos > 0)) return;
-  const waits = cur ? r.state === "ready" && r.gmWait && !r.hold : r.state === "done" && r.gmEnded, tok = sceneOf(combat)?.tokens.get(r.tokenId), key = `${r.id}.${r.pos}`;
+  const waits = cur ? r.state === "ready" && r.gmWait && !r.hold : r.state === "done" && r.gmEnded && r.autoHeld && !steppedBack.has(combat.id), tok = sceneOf(combat)?.tokens.get(r.tokenId), key = `${r.id}.${r.pos}`;
   if (!waits || !tok?.getFlag(ID, "auto") || running.has(r.id) || settlingOwed.has(key) || !stepSettled(t, r.id, r.pos - 1)) return;
   const changing = x => x.ask || x.edit || Object.values(x.edits ?? {}).some(e => e?.pos === x.pos); if (changing(r)) return;   /* she is changing the plan here, or cut it short here: the going on is hers */
   settlingOwed.add(key);
@@ -4327,7 +4329,7 @@ function endAfter(combat, requestId) {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok)) return;   /* Auto read again: unticked in the 2 s, the GM ends it */
-      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && !endOf(x))) return save(combat, requestId, { gmEnded: true, autoEnd: false });   /* she took it back in those 2 s (0.72.0): the turn waits for her again */
+      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && !endOf(x))) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0): the turn waits for her again */
       await combat.nextTurn();
     } catch (e) { console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
@@ -4531,7 +4533,7 @@ async function runTurn(combat, requestId) {
       /* an ability whose effects are the GM's to apply: the turn waits for Next step, Auto or not (the look before the next action then sees what changed) */
       if (result === "gm" && request(combat, requestId).state !== "manual") { const end = i + 1 >= r.steps.length;
         if (!end && !Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i)) await addNote(combat, requestId, "Then press Next step.");   /* what the step left her is on her card, which says what comes after (0.72.0) */
-        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
+        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true, autoHeld: !!tok.getFlag(ID, "auto") } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
     }
     if (request(combat, requestId).state === "manual") return;
     if (i + 1 >= r.steps.length) {
