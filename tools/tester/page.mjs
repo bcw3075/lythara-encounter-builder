@@ -39,6 +39,20 @@ export function start({ ref = "" } = {}) {
   B.off.push(() => { Die.prototype.roll = roll; });
   on(`${RUNNER}.step`, stage => { B.stage = stage; B.stages.push(stage); });   /* returns nothing: `false` would stop the step */
 
+  /* ---- a player at the table: answers the module's own windows by their real buttons, as told (`play`), and keeps what it was asked ---- */
+  B.asked = []; B.play = { react: "pass", saves: false };
+  if (!game.user.isGM) {
+    on(`${RUNNER}.reactionPrompt`, d => { if (d?.t !== "ask") return;
+      const mine = (d.list ?? []).filter(x => (x.users ?? []).includes(game.user.id)); if (!mine.length) return;
+      B.asked.push({ t: Date.now(), kind: "reaction", key: d.key, list: mine.map(x => ({ token: x.token ?? null, slug: x.slug, reaction: x.reaction, words: x.words ?? null })) }); });
+    const timer = setInterval(() => { for (const w of document.querySelectorAll(".leb-rx, .leb-save")) {
+      if (w.dataset.bench) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
+      const save = w.classList.contains("leb-save"); if (save && !B.play.saves) continue;
+      const text = (w.innerText ?? "").replace(/\s+/g, " ").slice(0, 400), pick = save ? buttons.find(b => b.dataset.action === "roll") : B.play.react === "pass" ? buttons.find(b => /^(pass|done)/.test(b.dataset.action)) : buttons.find(b => /^react/.test(b.dataset.action)) ?? buttons.find(b => b.dataset.action === "done") ?? buttons[0];
+      B.asked.push({ t: Date.now(), kind: "window", text, buttons: buttons.map(b => b.innerText.trim()), pressed: pick?.innerText.trim() ?? null }); setTimeout(() => pick?.click(), 300); } }, 250);
+    B.off.push(() => clearInterval(timer));
+  }
+
   /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
   const asks = {
     arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
@@ -48,6 +62,7 @@ export function start({ ref = "" } = {}) {
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
+    play: d => { Object.assign(B.play, d); B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };

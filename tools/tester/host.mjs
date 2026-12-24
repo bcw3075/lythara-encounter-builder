@@ -105,6 +105,7 @@ export function attach(B) {
     const actor = await actorOf(name), { m, T } = await arrange(actor, c), t = T[0];
     await give(m.actor, c.pre?.me); await give(t.actor, c.pre?.target); if (c.pre?.targetHp) await t.actor.update({ "system.attributes.hp.value": c.pre.targetHp, "system.attributes.hp.temp": 0 });
     hp.clear(); for (const x of tokens()) hp.set(x.id, hpOf(x.actor)); tape = [];
+    await B.ask(PLAYER, "play", { react: c.react ?? "pass" });
     const rec = { id: `${name}/${c.id}`, creature: name, uuid: actor.getFlag(NS, "source"), case: c, me: m.id, target: t.id, party: T.map(x => x.id), steps: [], refusals: [], msgs: {}, names }, start = Date.now();
     const cb = await Combat.create({ scene: scene().id, active: true, flags: { [NS]: { bench: true }, [RUNNER]: { route: "chat" } } });
     await cb.createEmbeddedDocuments("Combatant", [m, ...T].map((x, n) => ({ tokenId: x.id, sceneId: scene().id, actorId: x.actorId, initiative: 30 - n })));
@@ -112,6 +113,7 @@ export function attach(B) {
     let r = await until(() => { const q = latest(m.id); return q?.packet || (q && q.state !== "requested") || q?.note ? q : null; }, 25000, "the turn to be asked for");
     rec.packet = r.packet ?? null; rec.first = snap(); rec.asked = { state: r.state, note: r.note ?? null };
     if (!r.packet) { rec.end = "no packet"; return finish(rec, start); }
+    rec.labels = r.labels ?? {};
     const lab = id => Object.entries(r.labels ?? {}).find(([, v]) => v === id)?.[0];
     const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEXT[o.to]; return o; };
     const plan = { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps: c.steps.map(fill) };
@@ -129,6 +131,7 @@ export function attach(B) {
       await quiet(700); const q = latest(m.id);
       Object.assign(S, { after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
       for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
+      S.asked = await B.ask(PLAYER, "asked").catch(() => []);
       if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
       rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
     }
@@ -146,15 +149,15 @@ export function attach(B) {
   function standIn(q, S, pressed, c) {
     if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); S.saves = [...(S.saves ?? []), id];
       const dc = q.log[q.pos ?? 0]?.cast?.dc ?? q.steps[q.pos ?? 0]?.dc ?? S.dc ?? null, tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(S.want, mod, dc) : null;
-      S.saveFace = { dc, mod, save, f }; B.q = f ? { "*": [f] } : {};
+      S.saveFace = { dc, mod, save, f }; B.stage = null; B.q = f ? { "*": [f] } : {};
       setTimeout(() => api.fight.rollFor(fight(), q.id, id).catch(e => say("rollFor", e.message)), 400); }
   }
   /* the face each stage of a step should show for the degree the case wants: an estimate; the referee judges by the degree really rolled */
   function facesFor(c, i, step, m, t, S) {
-    const want = c.want?.[i] || "success", a = m.actor, T = scene().tokens.get(step.targetId ?? step.tokenId ?? t.id) ?? t, q = {}, ac = T.actor.system.attributes.ac.value;
-    if (step.do === "strike") { const s = a.items.get(step.itemId ?? "") ?? a.items.find(x => x.type === "melee" && (x.slug === step.item || x.name === step.itemName)); const n = step.attack ?? step.n ?? 0; q.attack = [faceFor(want, (s?.system.bonus?.value ?? 8) - (n === 1 ? 5 : n > 1 ? 10 : 0), ac) ?? 10]; }
+    const want = c.want?.[i] || "success", a = m.actor, T = scene().tokens.get(latest(m.id)?.labels?.[step.target] ?? t.id) ?? t, q = {}, ac = T.actor.system.attributes.ac.value;
+    if (step.do === "strike") { const s = a.items.get(step.itemId ?? "") ?? a.items.find(x => x.type === "melee" && (x.slug === step.item || x.name === step.itemName)); const n = step.variant ?? 0; q.attack = [faceFor(want, (s?.system.bonus?.value ?? 8) - (n === 1 ? 5 : n > 1 ? 10 : 0), ac) ?? 10]; }
     else if (step.do === "hide" || step.do === "sneak") { const f = faceFor(want, a.skills?.stealth?.mod ?? 5, Math.max(...party().map(p => p.perception.dc.value))) ?? 10; q["*"] = [f]; }
-    else if (step.do === "ability" && step.followUp) { const dc = T.actor.saves?.[step.item?.includes("grab") ? "fortitude" : step.item?.includes("push") || step.item?.includes("pull") ? "fortitude" : "reflex"]?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.athletics?.mod ?? 5, dc) ?? 10]; }
+    else if (step.mode === "check") { const dc = T.actor.saves?.[step.check === "trip" ? "reflex" : "fortitude"]?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.athletics?.mod ?? 5, dc) ?? 10]; }
     else if (step.do === "spell" && step.attack) q["*"] = [faceFor(want, 7, ac) ?? 10];
     if (c.flat) q.flat = [12];
     S.faces = q; return q;

@@ -16,6 +16,7 @@ export const CREATURES = [
 
 /** The cases for one creature. `offer`: { strikes, abilities, spells, conditions } from its first packet. */
 export function casesFor(offer) {
+  offer = { ...offer, strikes: (offer.strikes ?? []).map(s => ({ ...s, ranged: s.range != null })) };
   const out = [], add = (id, c) => out.push({ id, board: "open", want: [], pre: {}, ...c });
   for (const s of offer.strikes ?? []) {
     if (s.sheathed) { add(`draw:${s.id}`, { steps: [{ do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: ["", "success"], ranged: s.ranged }); continue; }
@@ -27,17 +28,22 @@ export function casesFor(offer) {
     for (const f of (offer.abilities ?? []).filter(a => a.followUp && (s.effects ?? []).some(e => sameFollow(e, a.id)))) for (const d of D)
       add(`follow:${s.id}:${f.id}:${d}`, { steps: [base.steps[0], { do: "ability", item: f.id, target: "$T" }], want: ["success", d], ranged: s.ranged });
   }
+  const aimed = (x, step) => x.bestAims?.[0] ? { ...step, ...(x.bestAims[0].at ? { at: x.bestAims[0].at } : {}), ...(x.bestAims[0].toward ? { toward: x.bestAims[0].toward } : {}) } : step;
   for (const a of offer.abilities ?? []) {
-    if (a.followUp || a.kind === "passive" || a.cost == null || a.cost > 3) continue;
-    const step = { do: "ability", item: a.id, ...(a.shield || a.itself ? {} : { target: "$T" }) };
-    for (const d of a.save || a.area ? D : ["success"]) add(`ability:${a.id}:${d}`, { steps: [step], want: [d] });
+    if (a.followUp || a.kind === "passive" || a.kind === "reaction" || a.cost == null || a.cost > 3 || a.usesLeft === 0) continue;
+    const self = a.shield || a.effect?.includes("whoever uses it") || a.heals || a.retch, step = a.area ? aimed(a, { do: "ability", item: a.id }) : { do: "ability", item: a.id, ...(self ? {} : { target: a.effect ? "$ME" : "$T" }) };
+    const saves = a.area?.save || /\bDC \d+/.test(a.text ?? "");
+    for (const d of saves ? D : ["success"]) add(`ability:${a.id}:${d}`, { steps: [step], want: [d] });
   }
   for (const s of offer.spells ?? []) {
-    const step = { do: "spell", item: s.id, ...(s.at === "friend" || s.at === "self" ? { target: s.at === "self" ? "$ME" : "$ME" } : s.noTarget ? {} : { target: "$T" }) };
-    for (const d of s.attack || s.save || s.area ? D : ["success"]) add(`spell:${s.id}:${d}`, { steps: [step], want: [d] });
-    add(`spell:${s.id}:stupefied`, { steps: [step], want: ["success"], pre: { me: [["stupefied", 2]] }, flat: "stupefied" });
+    if (/object|dying|spell effect/i.test(s.targets ?? "")) continue;
+    const step = { do: "spell", item: s.id, ...(/ to /.test(s.actions ?? "") ? { actions: 2 } : {}) };
+    if (s.area) Object.assign(step, aimed(s, {})); else if (s.vital) step.target = /undead foe/.test(s.vital.slice(0, 130)) ? "$ME" : "$T"; else if (s.defense) step.target = "$T"; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = "$ME"; } else if (/creature|enemy/i.test(s.targets ?? "")) step.target = "$T";
+    const resolved = s.defense && step.target !== "$ME";
+    for (const d of resolved ? D : ["success"]) add(`spell:${s.id}:${d}`, { steps: [step], want: [d] });
+    if (resolved) add(`spell:${s.id}:stupefied`, { steps: [step], want: ["success"], pre: { me: [["stupefied", 2]] }, flat: { why: "stupefied", dc: 7 } });
   }
-  if ((offer.spells ?? []).length) add("spell:grabbed", { steps: [{ do: "spell", item: offer.spells[0].id, target: "$T" }], want: ["success"], pre: { me: ["grabbed"] }, flat: "grabbed" });
+  { const sp = (offer.spells ?? []).find(s => s.defense && !s.area && s.traits?.includes("manipulate")); if (sp) add("spell:grabbed", { steps: [{ do: "spell", item: sp.id, target: "$T", ...(/ to /.test(sp.actions ?? "") ? { actions: 2 } : {}) }], want: ["success"], pre: { me: ["grabbed"] }, flat: { why: "grabbed", dc: 5 } }); }
   const s0 = (offer.strikes ?? []).find(s => !s.sheathed);
   for (const d of ["success", "failure"]) {
     add(`hide:${d}`, { board: "cover", steps: [{ do: "hide" }], want: [d] });
