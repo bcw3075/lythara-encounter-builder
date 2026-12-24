@@ -50,6 +50,10 @@ export function judgeCase(rec) {
     /* C-14, C-15: a flat check the acting creature's own state calls for */
     const flats = msgs.filter(m => m.type === "flat-check" || /flat check/i.test(m.text));
     if (c.flat && !flats.length) f("C-14", "fault", `no flat check while ${c.flat.why}`, { want: `a DC ${c.flat.dc} flat check first`, got: "none" });
+    if (c.flat && flats.length) { const n = flats[0].rolls[0]?.total, dc = Number(/DC (\d+)/.exec(flats[0].text)?.[1]);
+      if (flats.length > 1) f("C-14", "fault", "the flat check is rolled more than once", { want: 1, got: flats.map(m => m.text.slice(0, 60)).join(" / ") });
+      if (dc !== c.flat.dc) f("C-14", "fault", `the flat check's DC while ${c.flat.why}`, { want: c.flat.dc, got: dc });
+      if (n < c.flat.dc && T0 && T1 && (pool(T1) < pool(T0) || T1.conds.some(k => !T0.conds.some(x => x.slug === k.slug)) || msgs.some(m => ["saving-throw", "attack-roll", "spell-attack-roll", "damage-roll"].includes(m.type)))) f("C-14", "fault", "the flat check failed and the spell still took hold", { want: "nothing but the check", got: msgs.map(m => m.type).join() }); }
 
     const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
     if (s.do === "strike" || attack) {
@@ -129,7 +133,7 @@ export function judgeCase(rec) {
     if (shielded) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
   function conditions(read, outcome, a, z, f, S) {
-    let block = read.degrees[outcome]; if (!block) return; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
+    if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
     for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug)) continue;
       const on = z.conds.find(x => x.slug === k.slug); if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
     const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });

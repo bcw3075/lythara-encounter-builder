@@ -162,7 +162,7 @@ export function attach(B) {
     else if (step.do === "hide" || step.do === "sneak") { const f = faceFor(want, a.skills?.stealth?.mod ?? 5, Math.max(...party().map(p => p.perception.dc.value))) ?? 10; q["*"] = [f]; }
     else if (step.mode === "check") { const dc = T.actor.saves?.[step.check === "trip" ? "reflex" : "fortitude"]?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.athletics?.mod ?? 5, dc) ?? 10]; }
     else if (step.do === "spell" && step.attack) q["*"] = [faceFor(want, 7, ac) ?? 10];
-    if (c.flat) q.flat = [12];
+    if (c.flat) q["own-flat"] = [c.flat.face ?? 12];
     S.faces = q; return q;
   }
 

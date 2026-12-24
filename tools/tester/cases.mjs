@@ -20,7 +20,8 @@ export function casesFor(offer) {
   offer = { ...offer, strikes: (offer.strikes ?? []).map(s => ({ ...s, ranged: s.range != null })) };
   const out = [], add = (id, c) => out.push({ id, board: "open", want: [], pre: {}, ...c });
   for (const s of offer.strikes ?? []) {
-    if (s.sheathed) { add(`draw:${s.id}`, { steps: [{ do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: ["", "success"], ranged: s.ranged }); continue; }
+    if (s.sheathed) { const held = offer.strikes.filter(x => !x.sheathed && x.hands), drop = held.length && (s.hands === 2 || held.length > 1 || held[0].hands === 2) ? [{ do: "release", item: held[0].id }] : [];   /* two hands: what the other one holds goes first */
+      add(`draw:${s.id}`, { steps: [...drop, { do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: [...drop.map(() => ""), "", "success"], ranged: s.ranged }); continue; }
     const base = { steps: [{ do: "strike", item: s.id, target: "$T" }], ranged: s.ranged };
     for (const d of D) add(`strike:${s.id}:${d}`, { ...base, want: [d] });
     add(`strike:${s.id}:prone`, { ...base, want: ["success"], pre: { target: ["prone"] } });
@@ -42,7 +43,7 @@ export function casesFor(offer) {
     if (s.area) Object.assign(step, aimed(s, {})); else if (s.vital) step.target = /undead foe/.test(s.vital.slice(0, 130)) ? "$ME" : "$T"; else if (s.defense) step.target = "$T"; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = "$ME"; } else if (/creature|enemy/i.test(s.targets ?? "")) step.target = "$T";
     const resolved = s.defense && step.target !== "$ME";
     for (const d of resolved ? D : ["success"]) add(`spell:${s.id}:${d}`, { steps: [step], want: [d] });
-    if (resolved) add(`spell:${s.id}:stupefied`, { steps: [step], want: ["success"], pre: { me: [["stupefied", 2]] }, flat: { why: "stupefied", dc: 7 } });
+    if (resolved) for (const [n, face] of [["passed", 12], ["failed", 3]]) add(`spell:${s.id}:stupefied-${n}`, { steps: [step], want: ["success"], pre: { me: [["stupefied", 2]] }, flat: { why: "stupefied", dc: 7, face } });
   }
   { const sp = (offer.spells ?? []).find(s => s.defense && !s.area && s.traits?.includes("manipulate")); if (sp) add("spell:grabbed", { steps: [{ do: "spell", item: sp.id, target: "$T", ...(/ to /.test(sp.actions ?? "") ? { actions: 2 } : {}) }], want: ["success"], pre: { me: ["grabbed"] }, flat: { why: "grabbed", dc: 5 } }); }
   const s0 = (offer.strikes ?? []).find(s => !s.sheathed);
