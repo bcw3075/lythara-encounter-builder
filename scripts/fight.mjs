@@ -6828,7 +6828,7 @@ export async function onStayedUp(actor, change) {
 /** The Conditions Manager kept a monster Angel runs up by its Ferocity (the GM typed 0, or the runner was away as the blow fell): its reaction is spent here
     too, and back when that card is undone. Known by the card it posts. */
 export async function onKeptUp(message, change = null) {
-  const d = message?.flags?.[CONDITIONS_MANAGER]?.dyingCard; if (!isRunner() || d?.kind !== "ferocity" || !d.monster) return;
+  const d = message?.flags?.[CONDITIONS_MANAGER]?.dyingCard; if (!isRunner() || d?.kind !== "ferocity" || !d.words?.monster) return;   /* a character's Orc Ferocity card has no words.monster */
   const undone = change ? foundry.utils.getProperty(change, `flags.${CONDITIONS_MANAGER}.dyingCard.undone`) === true : false; if (change && !undone) return;
   const combat = startedFight(c => c.combatants.some(x => x.token?.actor?.uuid === d.actor)), t = combat?.combatants.find(x => x.token?.actor?.uuid === d.actor)?.token; if (!t?.getFlag(ID, "run")) return;
   const was = turns(combat).reacted?.[t.id];
