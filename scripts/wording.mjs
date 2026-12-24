@@ -138,12 +138,12 @@ export const unaffected = text => String(text ?? "").split("\n").flatMap(l => { 
     so nobody rolls as it appears; "also" when it asks both (Vibrant Pattern); null when it asks once, as it is used. */
 export function savesLater(html) {
   const later = /\b(?:starts?|starting|begins?|ends?|ending)(?: or (?:starts?|begins?|ends?))? (?:its|their|a|his|her|the) (?:next )?turns?\b|\benter(?:s|ing)?\b|\beach (?:time|round that)\b|\bwhenever\b|\bfirst time\b|\buses? an? [\w ]+ action\b/i;
-  const now = /\bwhen (?:you cast|(?:the|this) (?:spell|ability) is (?:cast|used))\b|\bwhen it (?:appears|is created)\b|\bin(?:side)? the (?:area|emanation|burst|cone|line|aura|cloud)(?:,| or| when| and)|\bcreatures? (?:standing )?in the ⟨?\w+⟩?,? (?:must|takes?)\b/i;
+  const now = /\b(?:that's|that is|that are|who is|who are) (?:with)?in an? ⟨?[\w-]+⟩?|\bwhen (?:you cast|(?:the|this) (?:spell|ability) is (?:cast|used))\b|\bwhen it (?:appears|is created)\b|\bin(?:side)? the (?:area|emanation|burst|cone|line|aura|cloud)(?:,| or| when| and)|\bcreatures? (?:standing )?in the ⟨?\w+⟩?,? (?:must|takes?)\b/i;
   const all = sentences(readable(html, { marks: true })).filter(s => !/^(?:Critical )?(?:Success|Failure)\b/.test(s) && !/^Heightened\b/i.test(s)), asks = s => /\bsav(?:e|es|ing throws?)\b/i.test(s) && !/\bnew \b|\bto end\b|\bpenalty to (?:[\w-]+ ){0,4}sav/i.test(s);
   let first = all.findIndex(asks);
   /* "... each creature that starts its turn there. It takes 2d10 damage, with a basic save": the sentence before says who and when; and a text whose save is only in PF2e's data (Toxic Cloud) goes by its damage */
-  if (first < 0) { const hurt = all.find(s => /⟨damage⟩|\bdamage\b/.test(s)); return hurt && later.test(hurt) && !now.test(hurt) ? "only" : null; }
-  if (first > 0 && /^(?:It|They|That creature)\b/.test(all[first]) && later.test(all[first - 1]) && !later.test(all[first])) return now.test(all[first - 1].replace(LATER_IN, " later ")) ? "also" : "only";
+  if (first < 0) { const hurt = all.find(s => /⟨damage⟩|\bdamage\b/.test(s) || /\bcreatures? that (?:ends?|starts?|begins?|enters?)\b/i.test(s)); return hurt && later.test(hurt) && !now.test(hurt) ? "only" : null; }
+  if (first > 0 && /^(?:It|They|That creature|(?:Each|An) affected creature|The creature)\b/.test(all[first]) && later.test(all[first - 1]) && !later.test(all[first])) return now.test(all[first - 1].replace(LATER_IN, " later ")) ? "also" : "only";
   const rest = all.slice(first + 1).some(s => asks(s) && later.test(s));
   if (!later.test(all[first])) return rest || all.some((s, k) => k > first && later.test(s) && /\b(?:area|emanation|cloud|aura)\b/i.test(s) && /\b(?:same|affected|must|takes?)\b/i.test(s)) ? "also" : null;
   /* "each creature that starts its turn in the area" is later, for all that it says "in the area" */

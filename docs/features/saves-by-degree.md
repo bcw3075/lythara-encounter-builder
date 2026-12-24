@@ -28,7 +28,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
 
 ## Checks
-- (sbd-u) {unit} `unit.mjs` sd-1 to sd-38, `loop.mjs` lp-80 to lp-104, `owed.mjs` ow-60 and ow-61.
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-104, `owed.mjs` ow-60 and ow-61.
 - (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
 - (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
 - (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
