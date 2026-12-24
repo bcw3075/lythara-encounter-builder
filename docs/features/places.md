@@ -20,8 +20,8 @@ Build Encounter on a place with rooms and floors: each creature gets a room and 
 - **The fight's middle stays put.** It follows the rooms the GM, Angel or the brief chose only when more than half of those awake are elsewhere and no more than a third are left. The build keeps it (`build.heart`), so moving everyone round the party doesn't plan it anew. Locked outer doors don't push a gang out of its home.
 - **A thing's room is the one whose walls are round it** (the plan's), not the nearest free square's: a deep oven's lies over the wall.
 - **A chief's own room** is a good one: the best bed, the keeper's or the lord's before the maid's closet, the children's chamber or a cellar, even when that means walking further (Map Generator 0.18.0's houses put those nearer the hall). A gang at home never makes the roof its hall.
-- **An animal is an animal** (first live test, 2026-12-24): the Build window starts every row as a brute, so a guard dog slept in a bed upstairs. A creature with PF2e's animal trait left as a brute is placed as a beast (`partOf` in posts.mjs): on the straw or the floor, at its masters' feet. It is still listed as the GM set it, and no beast gets a bed.
-- **The journal follows a move:** each creature's own line under "On the map" is written again (`movedLines` in journal.mjs), as long as it still reads as the build wrote it.
+- **An animal is an animal** (first live test, 2026-12-24): the Build window starts every row as a brute, so a guard dog slept in a bed upstairs. A creature with PF2e's animal trait left as a brute is placed as a beast (`partOf` in posts.mjs): on the straw or the floor, at its masters' feet. It is still listed as the GM set it. No animal gets a bed, whatever its part and whoever chose its room (`noBed`): a review of that first fix found dogs on beds by the GM's own pick and as guards.
+- **The journal follows a move:** each creature's own line under "On the map" is written again (`movedLines` in journal.mjs), only when it still reads exactly as the build last wrote it (`build.lines`, by creature key, so a renamed creature's line follows it). A line the GM changed stays word for word, and Move says whose line is old. A build from before 0.71.0 kept no lines; its page stays as it is, as it always did.
 - **Every room the Map Generator can make has a use** (`USE_OF` in building.mjs). A new release's new rooms fall back on their size until they are added; `tools/test/places.mjs` fails on any it doesn't know.
 - **The cache** lies in a strong room, the chief's own room, beside sleepers, or a store; a beast's where it lies; with no room for it, on the ground by them.
 - **Never:** on stairs, in a fire or a well, in the party's own room, within 15 ft of the party. Cells, pits and garderobes only when the GM picks them.
@@ -34,7 +34,7 @@ Build Encounter on a place with rooms and floors: each creature gets a room and 
 - `postAll` scores a room for each creature: `heartOf`, then pins, then anchors, then by role and start. `standAll` picks the square, strictest rules first. Both are pure and seeded: the same seed gives the same layout.
 - `placePreview` (ui/places.mjs) queues changes, so quick ones never undo each other. `pins` holds the GM's rooms by creature key; 0, when moving, lets go of the kept room.
 - Angel's ask is `placeAsk`, its answer made safe by `cleanPlaceAnswer`: an unknown creature or room, one too small, one closed off, or the party's own is left to the builder. The bridge needs no change: it passes the module's prompt and answer through.
-- The build's flag keeps `posts` (`{ key, level, at }` for each): the room by its key while the Map Generator's read is there, else by the square.
+- The build's flag keeps `posts` (`{ key, level, at }` for each): the room by its key while the Map Generator's read is there, else by the square; and `lines`, each creature's line in the journal.
 - Tokens, notes, drawings and the cache get their floor's `level` or `levels` and its height; moving is by teleport.
 
 ## Checks
@@ -54,5 +54,4 @@ Record every id below in the release's change record when this feature, or a fea
 - A reason worked out while placing is wrong for the first one placed.
 
 ## Open items
-- The five live checks wait for the first install.
 - A yard's patrol follows the paths; there is no route over several rooms.

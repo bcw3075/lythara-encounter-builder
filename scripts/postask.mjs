@@ -1,5 +1,6 @@
 /* Angel's look at who starts in which room of a place with rooms and floors: the ask, the prompt and the answer made safe. The bridge's worker carries
    it as it carries a room pick (room.mjs, roomask.mjs). Pure: runs in Node for the unit tests. */
+import { partOf } from "./posts.mjs";
 import { takes } from "./building.mjs";
 
 export const PLACE_PROMPT = `You help a Pathfinder 2e game master build encounters in Foundry VTT. A builder is about to place a group of creatures in a building with several rooms, perhaps on several floors, and asks you who starts in which room.
@@ -14,7 +15,7 @@ Answer with the JSON alone: {"rooms": {"<creature id>": <room number>, ...every 
 export function placeAsk(brief, b, creatures, placed) {
   const cut = (t, n) => t ? String(t).slice(0, n) : null, sizes = [...new Set(creatures.map(c => c.n))];
   return { place: true, brief: { name: cut(brief.name, 120), scene: cut(brief.beat, 500), doing: cut(brief.doing, 500), want: cut(brief.want, 300), why: cut(brief.why, 300), mood: brief.mood },
-    creatures: creatures.map(c => ({ id: c.key, name: c.label, role: c.role, starts: c.state, ...(c.leader ? { leader: true } : {}), ...(c.anchor ? { keepsBy: c.anchor } : {}), builderPick: placed.find(p => p.key === c.key)?.room ?? null })),
+    creatures: creatures.map(c => ({ id: c.key, name: c.label, role: partOf(c), starts: c.state, ...(c.leader ? { leader: true } : {}), ...(c.anchor ? { keepsBy: c.anchor } : {}), builderPick: placed.find(p => p.key === c.key)?.room ?? null })),
     rooms: b.rooms.map(r => { const big = sizes.filter(n => !takes(r, n)); return { room: r.n, name: r.name, floor: b.floors[r.floor].name, size: r.size, clear: r.clear, holds: Math.max(1, Math.floor(r.clear / 8)), beds: r.beds, walkFt: r.near, inFirstView: r.seen, doorsTo: [...new Set(r.ways.filter(w => !w.shut).map(w => w.to).filter(n => n != null))], partyStartsHere: r.party, ...(r.outside ? { outside: true } : {}), ...(r.use === "shut" ? { closedOff: true } : {}), tooBigFor: creatures.filter(c => big.includes(c.n)).map(c => c.key) }; }) };
 }
 const parsed = a => { if (typeof a !== "string") return a; try { return JSON.parse(a); } catch { const i = a.indexOf("{"), j = a.lastIndexOf("}"); try { return i >= 0 && j > i ? JSON.parse(a.slice(i, j + 1)) : null; } catch { return null; } } };
