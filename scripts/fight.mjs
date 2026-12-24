@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -204,6 +204,9 @@ const placeOf = (tok, scene) => {
   const px = scene.grid.size, d = scene.dimensions, f = v => Math.round(v * 1e6) / 1e6, x = f((tok.x - d.sceneX) / px), y = f((tok.y - d.sceneY) / px), w = Number(tok.width) || 1;
   return (tok.isTiny ?? w < 1) ? { pos: [Math.floor(x), Math.floor(y)], span: 1 } : { pos: [x, y], span: Math.max(1, w) };
 };
+/** The token where its last move ends. While it glides there (Foundry's move hook runs before the glide) its x, y and elevation still say where it
+    was; what is saved says where it goes (0.72.0). */
+const landed = tok => new Proxy(tok, { get: (t, k) => ["x", "y", "elevation"].includes(k) ? t._source?.[k] ?? t[k] : k === "segments" ? Array.from(t.segments ?? []).map(landed) : Reflect.get(t, k, t) });
 /** Is the token off the grid (its top-left corner between squares)? Its square is then the one it rounds to, while distances are from where it is. */
 const offGrid = (tok, scene) => { const { pos } = placeOf(tok, scene); return !Number.isInteger(pos[0]) || !Number.isInteger(pos[1]); };
 /** How many squares a side a token covers: 1 for Medium and smaller, 2 for Large... */
@@ -3738,6 +3741,11 @@ async function closeSeen(combat, key, rec, how, token) {
   const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
+/** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
+async function wrongSeen(combat, key, rec, id, tok) {
+  const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
+  closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
+}
 const owedOn = tok => { if (!isRunner() || !tok) return null; const combat = fightOn(tok.parent?.id); return combat && Object.keys(turns(combat).owed ?? {}).length ? combat : null; };
 const cardOrigin = rec => rec.m ? game.messages.get(rec.m)?.flags?.pf2e?.origin?.uuid ?? null : null;
 /** Damage or healing put on a creature from a chat card (PF2e's "damage taken" card): the line that asked for it is done, or the creature is the wrong one. */
@@ -3746,8 +3754,8 @@ export function onOwedCard(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
   const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
   const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
-  const hit = matchTaken(list, card, closingNow), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit || (hit.wrong && wrongNow(rec))) return;   /* one mistake at a time: the first stays until it is undone or answered */
-  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : saveTurns(combat, { [`owed.${hit.wrong}.bad`]: { t: lead.id, nm: lead.name, m: card.id, u: null } });
+  const hit = matchTaken(list, card, closingNow, Date.now()), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
   done.catch(e => console.warn(`${ID} | left for the GM`, e));
 }
 /** That card taken back (PF2e's undo): what it closed is open again. */
@@ -3768,7 +3776,7 @@ export function onOwedItem(item) {
 export function onOwedMove(doc) {
   const combat = owedOn(doc); if (!combat) return; const tok = leadOf(doc), scene = sceneOf(combat), now = fightNow(combat);
   for (const x of owedAll(turns(combat), now)) { if (x.rec.k !== "move" || !x.rec.t.includes(tok.id) || !ofThisTurn(x.req, now)) continue;
-    const by = scene.tokens.get(x.rec.by), [px, py] = squareOf(tok, scene); if (!by) continue; const at = { x: px, y: py, feet: feetBetween(by, tok, scene), by: squareOf(by, scene) };
+    const by = scene.tokens.get(x.rec.by); if (!by) continue; const to = landed(tok), from = landed(by), [px, py] = squareOf(to, scene), at = { x: px, y: py, feet: feetBetween(from, to, scene), by: squareOf(from, scene) };
     if (x.open && seenMove(x.rec, at)) closeSeen(combat, x.key, x.rec, "s", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
     else if (x.rec.c?.[tok.id] === "s" && px === x.rec.p[0] && py === x.rec.p[1]) saveTurns(combat, { [`owed.${x.key}.c.${tok.id}`]: null }).catch(e => console.warn(`${ID} | left for the GM`, e)); }
 }
@@ -3883,7 +3891,7 @@ const noRowsWhy = step => `${step.itemName}'s card has no target rows: is Toolbe
 /** What a follow-up's check leaves her (`followUpOutcome`'s `gm`): a push or a pull with where the creature stands now, a choice, or its own words. */
 function followUpOwed(combat, step, tok, target, rec, o) {
   const ow = { it: step.itemName, by: tok, m: rec.check?.message, h: true }, deg = rec.check?.degree, scene = sceneOf(combat);
-  if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(target, scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(tok, target, scene), ...squareOf(tok, scene)] }; }
+  if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(landed(target), scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(landed(tok), landed(target), scene), ...squareOf(landed(tok), scene)] }; }
   if (deg === 0 && step.check === "grapple") return { ...ow, s: "choice", to: tok, w: target.name, n: rec.held ? 1 : 0, on: ["grabbed", "prone"] };
   return { ...ow, s: "rule", to: step.check === "grapple" ? target : tok, w: followUpOutcome(step.check, deg, { held: !!rec.held, who: target.name, me: tok.name, forms: P(tok, combat) }).gm };
 }

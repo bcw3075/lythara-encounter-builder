@@ -32,7 +32,7 @@ Answer with the JSON alone, no code fence:
   "name": "<the encounter's name>", "mood": one of ${JSON.stringify(MOODS)},
   "why": "<why they are here>", "want": "<what they want>", "doing": "<what they were doing when the party arrives>", "retreat": "<when and how they retreat>",
   "partyLevel": <a number, only if the GM asked for another level>,
-  "creatures": [{"uuid": "<from find_creatures>", "name": "<its name>", "count": <1 to 30>, "adjust": one of ${JSON.stringify(ADJUSTMENTS)} ("" is normal), "role": one of ${JSON.stringify(ROLES)}, "state": one of ${JSON.stringify(STATES)}, "anchor": "<optional: a thing on the map it keeps near, e.g. camp, cave, ruins>", "mind": {"notes": "<optional: how they fight here, what they were told to do>"}}],
+  "creatures": [{"uuid": "<from find_creatures>", "name": "<its name>", "count": <1 to 30>, "adjust": one of ${JSON.stringify(ADJUSTMENTS)} ("" is normal), "role": one of ${JSON.stringify(ROLES)}, "state": one of ${JSON.stringify(STATES)}, "anchor": "<optional: a thing on the map it keeps near, e.g. camp, cave, ruins; where the map lists named rooms, the name of the room it starts in, only when the notes or the GM say where it is>", "mind": {"notes": "<optional: how they fight here, what they were told to do>"}}],
   "treasureMode": "table" (the rules' treasure for the threat), "list" (the treasure below) or "none",
   "treasure": [{"name": "<an item from find_items>", "qty": <n>, "on": "carried" or "cache"}, {"coins": {"gp": <n>, "sp": <n>}, "on": "carried"}],
   "journal": {"truth": "<GM-only: what is really going on>", "locals": "<what people nearby know>", "learn": "<what the party can find out>"}}}

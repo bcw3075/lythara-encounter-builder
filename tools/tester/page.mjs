@@ -64,6 +64,8 @@ export function start({ ref = "" } = {}) {
     errors: () => B.errors.splice(0),
     endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
+    /* what a case left open is closed, so it is reported once and not by every case after it */
+    shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
     sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),

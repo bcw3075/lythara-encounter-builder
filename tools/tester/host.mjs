@@ -18,7 +18,7 @@ const COLS = 30, ROWS = 20, SPOT = {
 const sneakTo = (where, [i, j], speed) => where === "$COVER2" ? [i, j + 1] : [i, j - Math.max(1, Math.min(3, Math.floor(speed / 10)))];
 
 export function attach(B) {
-  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, judged: 0, skipped: 0, stalled: 0 }, groups: {}, handed: {} };
+  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, stalled: 0 }, groups: {}, handed: {} };
   const names = Object.fromEntries(game.packs.get("pf2e.conditionitems").index.map(i => [i._id, i.name]));
   const say = (...a) => { W.log.push([Date.now(), ...a]); if (W.log.length > 300) W.log.shift(); };
   const scene = () => game.scenes.find(s => s.getFlag(NS, "bench") === "board"), at = ([i, j]) => { const d = scene().dimensions; return { x: d.sceneX + i * PX, y: d.sceneY + j * PX }; };
@@ -89,6 +89,10 @@ export function attach(B) {
 
   const put1 = async (list, spots) => { await Promise.all(list.map((t, n) => t.update({ x: at(spots[n]).x, y: at(spots[n]).y, elevation: 0, hidden: false }, { teleport: true, animate: false }))); };
   const mend = async a => { const l = a.itemTypes.shield.filter(i => i.system.hp.value < i.system.hp.max).map(i => ({ _id: i.id, "system.hp.value": i.system.hp.max })); if (l.length) await a.updateEmbeddedDocuments("Item", l); };   /* a shield broken by the last case is rightly never offered to block */
+  /* what each holds from the start: fists are always ready, so a sheathed sword would never be used */
+  const HELD = { guard: { longsword: 1, "wooden-shield": 1 }, healer: { scimitar: 1 }, sneak: { shortbow: 2 }, caster: { staff: 1 }, champion: { longsword: 1, "steel-shield": 1 } };
+  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? {}; for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); }
+    const ammo = a.items.find(i => i.type === "ammo"), bow = a.items.find(i => i.slug === "shortbow"); if (ammo && bow) { await ammo.update({ "system.quantity": 50 }); if (bow.system.selectedAmmoId !== ammo.id) await bow.update({ "system.selectedAmmoId": ammo.id }); } };   /* no choice of arrows to answer in the middle of a shot */
   async function arrange(actor, c) {
     if (fight()) await B.ask(BRIDGE, "endFights");
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
@@ -96,7 +100,7 @@ export function attach(B) {
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
     for (const a of P) { await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined });   /* first: Dying taken off at 0 HP leaves Unconscious behind */
       for (let k = 0; k < 4; k++) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (!gone.length) break; await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {}); }
-      await mend(a); }
+      await mend(a); await arm(a); }
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
     await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]]);   /* the champion stands by the one that is hit only where a case asks it */
     const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: false } } }]);
@@ -121,7 +125,7 @@ export function attach(B) {
     if (!r.packet) { rec.end = "no packet"; return finish(rec, start); }
     rec.labels = r.labels ?? {};
     const lab = id => Object.entries(r.labels ?? {}).find(([, v]) => v === id)?.[0];
-    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
+    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (o.at === "$CORNER") o.at = [sq(t)[0], sq(t)[1] + 1]; if (o.to === "$FOE") o.to = sq(t); if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
     const plan = { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps: c.steps.map(fill) };
     if (c.offer) { rec.end = "offer"; return finish(rec, start); }
     const gen = game.settings.get(RUNNER, "brain")?.generation ?? 0, ans = await api.fight.submitPlan(fight(), r.id, plan, { by: "chat", model: "script", generation: gen });
@@ -142,6 +146,7 @@ export function attach(B) {
       rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
     }
     const last = latest(m.id); rec.end = last?.state ?? "gone"; rec.endNote = last?.note ?? null; rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) };
+    if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {});
     /* the turn's end: the conditions that change with it */
     const E = { before: snap(), from: tape.length }; if (fight()?.combatant?.tokenId === m.id) { await fight().nextTurn(); await quiet(900); } E.after = snap(); E.events = tape.slice(E.from); for (const e of E.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" }); rec.turnEnd = E;
     return finish(rec, start);
@@ -174,7 +179,8 @@ export function attach(B) {
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
   B.run = async (name, c) => { const rec = await play(name, c); rec.findings = judgeCase(rec); return rec; };
-  B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: y.strikes ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
+  const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
+  B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
   const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
   B.save = async () => upload("state.json", { runId: W.runId, ref: B.ref, at: W.at, list: W.list, counts: W.counts, groups: W.groups, handed: W.handed, stalls: W.stalls, saved: Date.now() }).catch(e => say("save", e.message));
   B.loop = async ({ creatures = CREATURES.map(c => c.name), only = null, runId = `run-${Date.now().toString(36)}`, resume = null, max = Infinity } = {}) => {
@@ -193,6 +199,6 @@ export function attach(B) {
   B.reboot = async ref => { W.stop = true; for (let t = 0; t < 600 && W.on; t++) await sleep(100); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "boot", { ref }, 30000); return boot(ref); };
   B.stop = () => { W.stop = true; return "stopping"; };
   B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
-  attachFights(B, { actorOf, party, scene, mend });
+  attachFights(B, { actorOf, party, scene, mend, arm });
   return B;
 }

@@ -1,6 +1,6 @@
 /* The box "Yours to do" on the Monster Turns card (0.72.0, ER-C1): its lines, its Select button and the question End turn asks while something is open.
    The records, their words and when they count as done are owed.mjs's; this file is only what the GM's own page does with them. */
-import { OWED_SHOWN, aimPlan, openFor, wrongNow } from "../owed.mjs";
+import { OWED_SHOWN, aimPlan, openFor, wrongNow, wrongOn } from "../owed.mjs";
 import { listWords } from "../turn.mjs";
 import { levelOf } from "../level.mjs";
 import { sceneOf } from "../fight.mjs";
@@ -31,7 +31,7 @@ export const keepAim = (fight, keys) => { if (aimed?.fight === fight && !keys.in
 /** Select on a line, on her own page: the creatures that get the thing are selected and targeted, on their own floor, and its card is shown. */
 export async function aimOwed(combat, key, rec) {
   const scene = sceneOf(combat); if (!rec) throw new Error("That line is already dealt with.");
-  const shown = (wrongNow(rec) ? rec.bad.m : null) ?? rec.m; if (rec.t?.length && !openFor(rec).length) return shown ? showCard(shown) : undefined;   /* only its warning is left: nobody to select */
+  const shown = (wrongNow(rec) ? wrongOn(rec)[0].m : null) ?? rec.m; if (rec.t?.length && !openFor(rec).length) return shown ? showCard(shown) : undefined;   /* only its warning is left: nobody to select */
   const plan = aimPlan(rec, (scene?.tokens.contents ?? []).map(t => ({ id: t.id, level: levelOf(t)?.id ?? null })), canvas.scene?.id === scene?.id ? canvas.level?.id ?? null : null);
   const says = []; if (plan.missing.length) says.push(`${listWords(plan.missing)} ${plan.missing.length === 1 ? "isn't" : "aren't"} on this map any more.`); if (plan.elsewhere.length) says.push(`${listWords(plan.elsewhere)} ${plan.elsewhere.length === 1 ? "is" : "are"} on another floor: select ${plan.elsewhere.length === 1 ? "that token" : "those tokens"} there.`);
   if (plan.ids.length) {
