@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongChange, wrongNow } from "./owed.mjs";
 import { castFlats, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -3701,6 +3701,11 @@ async function closeSeen(combat, key, rec, how, token) {
   const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
+/** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
+async function wrongSeen(combat, key, rec, id, tok) {
+  const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
+  closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
+}
 const owedOn = tok => { if (!isRunner() || !tok) return null; const combat = fightOn(tok.parent?.id); return combat && Object.keys(turns(combat).owed ?? {}).length ? combat : null; };
 const cardOrigin = rec => rec.m ? game.messages.get(rec.m)?.flags?.pf2e?.origin?.uuid ?? null : null;
 /** Damage or healing put on a creature from a chat card (PF2e's "damage taken" card): the line that asked for it is done, or the creature is the wrong one. */
@@ -3709,8 +3714,8 @@ export function onOwedCard(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
   const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
   const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
-  const hit = matchTaken(list, card, closingNow), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit || (hit.wrong && wrongNow(rec))) return;   /* one mistake at a time: the first stays until it is undone or answered */
-  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : saveTurns(combat, { [`owed.${hit.wrong}.bad`]: { t: lead.id, nm: lead.name, m: card.id, u: null } });
+  const hit = matchTaken(list, card, closingNow, Date.now()), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
   done.catch(e => console.warn(`${ID} | left for the GM`, e));
 }
 /** That card taken back (PF2e's undo): what it closed is open again. */

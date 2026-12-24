@@ -7,7 +7,7 @@ import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { byWords } from "./route.mjs";
 import { bookPrint } from "./memory.mjs";
-import { endWords, owedAll, owedWords, wentWrong } from "./owed.mjs";
+import { endWords, owedAll, owedWords, wentWrong, wrongNames } from "./owed.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
@@ -97,7 +97,7 @@ function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to t
   const pressLine = p => p.edit?.refused != null ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"}'s ${p.edit.what ?? "change"} wasn't used: ${p.edit.refused}`) }
     : p.edit ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"} changed the plan from step ${(p.edit.pos ?? 0) + 1}: ${p.edit.after?.length ? p.edit.after.join(" ") : "took out the rest."} (Was: ${(p.edit.before ?? []).join(" ")})`) }
     : { kind: "press", at: p.at, text: `${p.user ?? "A GM"} pressed ${p.do}${p.for ? ` for ${look.name?.(p.for) ?? "someone"}` : ""}.` };
-  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It went onto ${x.rec.bad.nm} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
+  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It went onto ${wrongNames(x.rec)} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
   for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
   steps.forEach((s, i) => {
     for (const p of presses.filter(p => (p.pos ?? 0) === i)) lines.push(pressLine(p));
