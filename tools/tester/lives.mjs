@@ -30,6 +30,6 @@ export const LIVES = [
   hide("1-out-of-sight", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }, { shown: "me", is: false }, { said: "out of sight", times: 1 }]] }]),
   hide("2-shot-at", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [{ strike: "shortbow", margin: 0, loose: true, flat: 5, after: [{ card: { type: "flat-check", by: "sneak" }, times: 1 }] }] }]),
   hide("3-sought", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [{ power: "seek", at: "me", degree: ok, after: [{ sees: ["sneak", "me", "observed"] }] }] }]),
-  hide("4-strikes-from-hiding", [{ who: "me", steps: [{ do: "hide" }, strike("shortbow", "$sneak")], want: [ok, ok], after: [[{ sees: ["sneak", "me", "hidden"] }], [{ sees: ["sneak", "me", "observed"] }]] }]),
+  hide("4-strikes-from-hiding", [{ who: "me", steps: [{ do: "draw", item: "shortbow" }, { do: "hide" }, strike("shortbow", "$sneak")], want: [null, ok, ok], after: [[], [{ sees: ["sneak", "me", "hidden"] }], [{ card: { type: "attack-roll", by: "me", target: "sneak" }, times: 1 }, { sees: ["sneak", "me", "observed"] }]] }]),
   hide("5-into-the-open", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [] }, { who: "me", steps: [{ do: "stride", to: [20, 3] }], after: [[{ sees: ["sneak", "me", "observed"] }]] }])
 ];

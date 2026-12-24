@@ -97,6 +97,7 @@ export function judgeScript(rec) {
 function rigged(rec, def, t) {
   const seen = span => cardsOf(span, rec.msgs), id = r => rec.roles[r], NO = "a die asked for never came", OTHER = "the die came and the degree is another";
   for (const S of t.me?.steps ?? []) { const w = def.want?.[S.i]; if (!w) continue; const m = seen(S).find(x => x.token === id(t.who) && ["attack-roll", "spell-attack-roll", "skill-check"].includes(x.type));
+    if (m && m.outcome == null && m.type === "skill-check" && (!S.dice || (S.dice.draws ?? []).some(d => d.set))) continue;   /* a Hide's card says no degree, since it is rolled against each foe: the die came, and the facts say the rest */
     if (m && m.outcome !== w) return { why: (S.dice?.draws ?? []).some(d => d.set) || !S.dice ? OTHER : NO, want: `step ${S.i + 1}: ${w}`, got: m.outcome }; }
   for (const [k, d] of (def.do ?? []).entries()) if (d.power || d.hand) { const it = t.items[k], want = `${d.power ?? d.hand}${d.degree ? `: ${d.degree}` : ""}`; if (it?.error) return { why: NO, want, got: it.error }; if (!d.degree) continue;
       const m = seen(it?.span).find(x => ["skill-check", "perception-check"].includes(x.type) && x.token === id(t.who)); if (!m) return { why: NO, want, got: "no check rolled" }; /* Seek has no DC of its own, so its card says no degree: it is worked out from the total */
