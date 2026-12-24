@@ -20,8 +20,8 @@ export function casesFor(offer) {
   offer = { ...offer, strikes: (offer.strikes ?? []).map(s => ({ ...s, ranged: s.range != null })) };
   const out = [], add = (id, c) => out.push({ id, board: "open", want: [], pre: {}, ...c });
   for (const s of offer.strikes ?? []) {
-    if (s.sheathed) { const held = offer.strikes.filter(x => !x.sheathed && x.hands), drop = held.length && (s.hands === 2 || held.length > 1 || held[0].hands === 2) ? [{ do: "release", item: held[0].id }] : [];   /* two hands: what the other one holds goes first */
-      add(`draw:${s.id}`, { steps: [...drop, { do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: [...drop.map(() => ""), "", "success"], ranged: s.ranged }); continue; }
+    if (s.sheathed) { const held = offer.holding ?? [], full = held.reduce((n, h) => n + (h.hands ?? 1), 0), drop = s.bothHands || s.hands === 2 ? held : full > 1 ? held.slice(0, 1) : [], first = drop.map(h => ({ do: "release", item: h.id }));   /* two hands: what the other one holds goes first */
+      add(`draw:${s.id}`, { steps: [...first, { do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: [...drop.map(() => ""), "", "success"], ranged: s.ranged }); continue; }
     const base = { steps: [{ do: "strike", item: s.id, target: "$T" }], ranged: s.ranged };
     for (const d of D) add(`strike:${s.id}:${d}`, { ...base, want: [d] });
     add(`strike:${s.id}:prone`, { ...base, want: ["success"], pre: { target: ["prone"] } });

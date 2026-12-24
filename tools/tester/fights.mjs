@@ -14,7 +14,7 @@ export const FIGHTS = [
   { id: "brute", why: "Two big monsters", monsters: [["Ogre Warrior", 6, 5], ["Ogre Warrior", 6, 9]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] }
 ];
 
-export function attachFights(B, { actorOf, party, scene, mend }) {
+export function attachFights(B, { actorOf, party, scene, mend, arm }) {
   const api = game.modules.get(RUNNER).api, F = B.fights = { on: false, stop: false, now: null, done: [], error: null };
   const sq = t => [Math.round(t.x / PX), Math.round(t.y / PX)], far = (a, b) => { const [x, y] = sq(a), [u, v] = sq(b), w = (b.width ?? 1) - 1; return Math.max(Math.max(u - x, x - (u + w), 0), Math.max(v - y, y - (v + w), 0)); };
   const alive = t => t.actor && t.actor.hitPoints?.value > 0 && !t.actor.isDead && !t.actor.hasCondition?.("unconscious");
@@ -44,10 +44,6 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
     }
     return "played";
   }
-  /* what each holds from the start: fists are always ready, so a sheathed sword would never be used */
-  const HELD = { guard: { longsword: 1, "wooden-shield": 1 }, healer: { scimitar: 1 }, sneak: { shortbow: 2 }, caster: { staff: 1 }, champion: { longsword: 1, "steel-shield": 1 } };
-  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? {}; for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); }
-    const ammo = a.items.find(i => i.type === "ammo"), bow = a.items.find(i => i.slug === "shortbow"); if (ammo && bow) { await ammo.update({ "system.quantity": 50 }); if (bow.system.selectedAmmoId !== ammo.id) await bow.update({ "system.selectedAmmoId": ammo.id }); } };   /* no choice of arrows to answer in the middle of a shot */
   /* hit points first: a dying character whose Dying is taken off at 0 HP gets Unconscious and Wounded from PF2e, and stays down through the next fight (seen 2026-12-23) */
   const fresh = async a => { await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 0, [`flags.${NS}.heals`]: 0 });
     for (let k = 0; k < 8; k++) { const gone = a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.id); if (!gone.length) { await sleep(400); if (!a.items.some(i => ["condition", "effect"].includes(i.type))) return; continue; } await a.deleteEmbeddedDocuments("Item", gone).catch(() => {}); }
