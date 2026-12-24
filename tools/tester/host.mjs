@@ -130,7 +130,7 @@ export function attach(B) {
   async function runSteps(rec, c, m, t) {
     for (let i = 0, guardN = 0; guardN < 8; guardN++) {
       const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
-      const step = r.steps[i], S = { i, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
+      const step = r.steps[i], S = { i, req: r.id, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
       await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
       await api.fight.doIt(fight(), r.id); const pressed = new Set();
       const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
