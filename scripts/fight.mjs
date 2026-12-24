@@ -1429,6 +1429,7 @@ export async function onRunnerReady(opts = {}) {
   for (const c of game.combats) for (const [id, r] of Object.entries(turns(c).requests ?? {})) if (r && !["done", "manual", "fled"].includes(r.state)) reloadedRuns.add(id);
   if (game.paused) onGamePause(true);
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
+  await clearAreas().catch(e => console.warn(`${ID} | area`, e));
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
   for (const combat of game.combats) checkEmpty(combat);
@@ -2442,7 +2443,14 @@ export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && 
 /* 0.74.1 (TF-4): PF2e Summons Assistant asks its own question on the page that cast the spell ("Summon a Light Orb" when a monster casts Light), where
    nobody can answer it. While a spell or ability of this module's runs here, Light's is answered No (the light is the GM's to describe); any other is
    closed with a line for the GM. A question that comes at any other moment is a person's own, and stays. */
-const summonAsk = a => !!a?.options?.classes?.includes?.("pf2e-summons-assistant");
+/* its questions are plain Foundry dialogs with no class of their own (seen live, 2.21.3), so they are known by its own words: its title, or a sentence in it */
+function summonWords() {
+  const out = new Set(), walk = x => { if (typeof x === "string") { if (x.length > 9) out.add(x); } else for (const v of Object.values(x ?? {})) walk(v); };
+  for (const set of [game.i18n?.translations, game.i18n?._fallback]) walk(set?.["pf2e-summons-assistant"]?.dialog);
+  return [...out];
+}
+const summonAsk = a => { if (!game.modules?.get("pf2e-summons-assistant")?.active) return false;
+  const title = String(a?.title ?? ""), body = String(a?.element?.querySelector?.(".dialog-content")?.textContent ?? ""); return summonWords().some(w => w === title || (w.length > 15 && body.includes(w))); };
 export function onSummonAsk(app) {
   if (!summonAsk(app) || !isRunner()) return;
   const at = fights().flatMap(c => Object.entries(turns(c).requests ?? {}).filter(([id]) => running.has(id)).map(([id, r]) => ({ c, id, i: r.pos ?? 0, step: r.steps?.[r.pos ?? 0] }))).find(x => ["spell", "ability"].includes(x.step?.do)); if (!at) return;
@@ -4346,6 +4354,7 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
     /* Toolbelt's Template Helper opens its "target the tokens in this area?" dialog for any spell area its own user creates; on the runner's page nobody can
        click it (found live 2026-11-07), and the module targets the creatures itself, so it's told to skip (its own flag, read in its createRegion hook) */
     flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting || !!step.later } } } }]);
+  if (!game.combats.has(combat.id)) await clearAreas(combat);   /* the fight was deleted while it was being placed */
   return made;
 }
 /** Instant areas go once they're done (Rhea, 2026-11-07); lasting ones stay for the GM. This drops instant card-mode areas, which the GM resolves from
@@ -4354,6 +4363,15 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
 async function dropInstantAreas(combat, keep = null) {
   const ids = sceneOf(combat)?.regions.filter(r => { const a = r.flags?.[ID]?.area; return a?.combat === combat.id && !a.lasting && a.mode !== "area" && !(keep && a.request === keep.id && a.step >= (keep.pos ?? 0)); }).map(r => r.id) ?? [];
   if (ids.length) await sceneOf(combat).deleteEmbeddedDocuments("Region", ids);
+}
+/** A fight that is gone takes its instant areas with it (0.74.1, TF-16): one kept for the GM because the turn moved on during its saves stayed on the map
+    for good. Lasting ones stay the GM's. With no fight given (the runner's start): those of every fight that is gone. */
+export async function clearAreas(combat = null) {
+  if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
+  for (const scene of game.scenes) {
+    const ids = scene.regions.filter(r => { const a = r.flags?.[ID]?.area; return a && !a.lasting && (combat ? a.combat === combat.id : !game.combats.has(a.combat)); }).map(r => r.id);
+    if (ids.length) await scene.deleteEmbeddedDocuments("Region", ids).catch(e => console.warn(`${ID} | area`, e));
+  }
 }
 /** Roll several creatures' saves on a card through Toolbelt's own buttons: the d20 once for those no player owns, then each player's row. Waits for all. */
 async function rollSavesOnCard(message, targets) {

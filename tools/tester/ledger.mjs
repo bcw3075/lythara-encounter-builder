@@ -3,11 +3,11 @@
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
 import { judgeCase, kind } from "./referee.mjs";
-import { actionsAtStart, afterIWR, frightenedAfter } from "./rules.mjs";
+import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter, keptUp } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);
+export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5", "C-7"]);
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
 export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25, askGrowth: 1.5, bytesARound: 2, effects: 2 };
 /** How a fight may end by itself; any other end is raised. */
@@ -19,29 +19,53 @@ const cond = (t, s) => t?.conds?.find(c => c.slug === s) ?? null, pool = t => t 
 const COST = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, hide: 1, sneak: 1, seek: 1, interact: 1, sustain: 1, "command-animal": 1, "point-out": 1 };
 /** OW-1 (Encounter Builder 0.72.0 on, `turns.owed`): every step handed back to the GM has a record of its own; r and i say of which step. What the module says it
     left (claim.left) counts too. Rightly without one: a step stopped before anything was done, and a move or a Strike with nothing left to do. */
-export function notOwed(steps, owed, version) {
+export function notOwed(steps, owed, version, msgs = {}) {
   if (owed == null && !keepsOwed(version)) return []; const l = Object.values(owed ?? {}).filter(o => o && typeof o === "object");
-  return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do)) && !l.some(o => o.r === S.req && o.i === S.i))
+  return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do) || hitWith(S, msgs)) && !l.some(o => o.r === S.req && o.i === S.i))
     .map(S => ({ check: "OW-1", sev: "fault", sig: "a step went back to the GM and isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: null, got: `${S.state}: ${S.note ?? S.said ?? ""} (${l.length} records, none for this step)` }));
 }
+/** A Strike that hit before it was handed back or stopped: its damage is somebody's to do. */
+const hitWith = (S, msgs) => S.step.do === "strike" && (S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.type === "attack-roll" && /success/i.test(msgs[e.id].outcome ?? "")) && !(S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.damageTaken);
 /** What these steps left to the GM, by the list itself (0.72.0 on: the turn's note no longer says it): one finding a line, grouped by its words. And what the
     Conditions Manager wrote on the card as hers while the list says nothing for that step: a hand-over that can be missed. */
 export function handedOver(steps, owed, msgs = {}, version = null) {
-  const l = Object.values(owed ?? {}).filter(o => o?.s), out = [];
+  const l = Object.entries(owed ?? {}).filter(([, o]) => o?.s).map(([key, o]) => ({ ...o, key })), out = [];
   for (const S of steps) { const mine = l.filter(o => S.req && o.r === S.req && o.i === S.i);
     for (const o of mine) out.push({ check: "G-3", sev: "handed", sig: `on the list (${o.k}, ${o.s}): ${kind(o.w ?? [o.on].flat().join(" "))}`, step: S.i, item: o.it, want: null, got: o.w ?? null });
-    if (keepsOwed(version) && !mine.length) for (const x of (S.events ?? []).filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? [])) out.push({ check: "OW-1", sev: "unsure", sig: "the Conditions Manager left it to the GM and it isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: "a line on Monster Turns", got: `${x.name}: ${x.text}` }); }
+    if (!keepsOwed(version)) continue;
+    /* a line of the same step about something else doesn't cover it: it must name this creature, and be the one for what the Conditions Manager left or carry its words */
+    const covers = (o, x) => o.t?.includes(x.token) && (o.s === "rule" || String(o.w ?? "").includes(x.text.slice(0, 40)));
+    const told = new Set(); for (const x of (S.events ?? []).filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? [])) if (!told.has(x.token) && !mine.some(o => covers(o, x)) && told.add(x.token)) out.push({ check: "OW-1", sev: "unsure", sig: "the Conditions Manager left it to the GM and it isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: "a line on Monster Turns", got: `${x.name}: ${x.text}` }); }
   return out;
 }
 /** Actions a step costs, by the packet's own words; null when they can't be read. */
 export function costOf(step, packet) {
+  if (step.power) return step.power.first ? step.actions ?? null : 0;   /* a power done as steps of its own (0.75.0): the first pays for all of it */
   if (step.do === "ability") { const a = packet?.you?.abilities?.find(x => x.id === step.item); return a?.cost == null ? null : Number(a.cost); }
   if (step.do === "spell") { if (step.actions) return Number(step.actions); const n = String(packet?.you?.spells?.find(x => x.id === step.item)?.actions ?? "").match(/\d/g); return n?.length === 1 ? Number(n[0]) : null; }
   return COST[step.do] ?? 0;
 }
 
+const BY = { criticalSuccess: -2, success: -1, failure: 1, criticalFailure: 2 };
+/** a, z: the victim before and after its turn's end; saves: its own saving throws in between. Not judged: a stage with more than its last turn to go, and a venom that
+    ran out its longest time, a stage in minutes or days, and one caught, or caught again, in the very turn that ends (its first save comes at the end of the next one): `began` is the victim as that turn began. With two venoms at once only the number of saves is judged: a save doesn't say whose it is. */
+export function venomEdge(a, z, saves, began = null) {
+  const due = (a.effects ?? []).filter(e => e.aff?.stage > 0 && e.aff.turnsLeft != null && e.aff.turnsLeft <= 1 && !(e.aff.endsIn != null && e.aff.endsIn <= 6) && !(began && !began.effects?.some(q => q.id === e.id && (q.aff?.seq ?? null) === (e.aff.seq ?? null)))), out = [], add = (sig, want, got, item) => out.push({ check: "C-7", sev: "fault", sig, want, got, item }); if (!due.length) return out;
+  const names = due.map(e => e.name).join(", "); if (saves.length < due.length) add("a venom's save wasn't rolled at the end of its victim's turn", due.length, saves.length, names); else if (saves.length > due.length) add("a venom's save was rolled too often at the end of one turn", due.length, saves.length, names);
+  if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) return out;
+  const want = Math.max(0, Math.min(aff.last, aff.stage + BY[saves[0].outcome])), got = z.effects?.find(e => e.id === id)?.aff?.stage ?? 0; if (got !== want) add(`a venom's stage doesn't follow its save (${saves[0].outcome})`, `stage ${want}, from ${aff.stage}`, `stage ${got}`, name);
+  return out;
+}
+
+/** A fight's record as it is written to a file: what every part of a turn shares (the cards, the stat blocks, the names) once, and not again for each part
+    (a fight of 12 rounds was heading for tens of megabytes). `whole` puts it back, for judging an old file. */
+export function slim(rec) {
+  const shared = { itemsBy: {}, names: null }, turns = rec.turns.map(t => ({ ...t, subs: t.subs.map(({ msgs, items, names, ...s }) => { if (items) shared.itemsBy[s.creature] ??= items; shared.names ??= names ?? null; return s; }) })); return { ...rec, turns, shared };
+}
+export const whole = rec => { const s = rec.shared; if (s) for (const t of rec.turns) for (const x of t.subs) { x.msgs ??= rec.msgs; x.items ??= s.itemsBy[x.creature]; x.names ??= s.names; } return rec; };
+
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
-export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
+export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began = null) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, ...f }), A = E.before.tokens, Z = E.after.tokens, a = A[E.from], z = Z[E.from], cards = E.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), loose = new Set(E.loose ?? []);
   const known = new Set(expect), clock = (id, slug) => known.add(`${id}|${slug}`), drops = id => E.events.filter(e => e.k === "hp" && e.token === id && e.now < e.was);
   if (a && z && !loose.has(E.from)) {
@@ -54,6 +78,8 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
       if (!flats.length && !z.dead && z.hp > 0) add("C-6", "fault", "no flat check to end the persistent damage", { token: E.from }); if (flats.length > p.length) add("C-6", "fault", "the flat check to end it was rolled twice", { token: E.from, want: p.length, got: flats.length });
       const total = flats[0]?.rolls?.[0]?.total; if (p.length === 1 && flats.length === 1 && total != null) { if (total >= 15 && left) add("C-6", "fault", "the flat check succeeded and it still burns", { token: E.from, want: "gone", got: total }); if (total < 15 && !left && z.hp > 0) add("C-6", "fault", "the flat check failed and it is gone", { token: E.from, want: "still on", got: total }); } }
   }
+  /* a venom whose stage lasts a round: one save at the end of its victim's turn, and the stage goes by that save (Player Core, Afflictions) */
+  if (a && z && !E.rig && !loose.has(E.from) && !a.dead && a.hp > 0) out.push(...venomEdge(a, z, cards.filter(m => m.type === "saving-throw" && m.outcome && (m.token === E.from || (!m.token && m.actor === a.actor))), began).map(f => ({ ...f, token: E.from })));
   const b = A[E.to], y = Z[E.to]; if (b && y && !loose.has(E.to)) {
     /* a raised shield is lowered as its turn begins (Player Core, Raise a Shield) */
     if (b.shield?.raised) { clock(E.to, "raise-a-shield"); clock(E.to, "effect:raise-a-shield"); if (y.shield?.raised) add("C-9e", "fault", "the shield is still raised as its turn begins", { token: E.to }); }
@@ -81,7 +107,7 @@ export function judgePower(P, power, msgs) {
     const d = cards.find(m => m.type === "damage-roll"); if (!d) { add("P-5", "unsure", "a player's save spell never rolled its damage"); return out; }
     for (const id of P.targets) { const r = P.saves?.[id], b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a) continue; if (!r) { add("P-5", "unsure", "a monster's save on a player's spell can't be read", { token: id }); continue; }
       const k = { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[r], parts = (d.rolls[0].instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: Math.floor(i.total * k) })), w = parts.length ? afterIWR(parts, b.iwr, []) : null; if (w == null) continue; const want = Math.min(pool(b), w), lost = pool(b) - pool(a);
-      if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
+      if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want && !keptUp(b, a, want)) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
       for (const x of power.on?.[r] ?? []) if (!has(a, x)) add("P-8", "handed", `a player's ${power.id}: ${[x].flat()[0]} is left to be put on by hand`, { token: id }); }
     return out; }
   if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand"); return out; }
@@ -103,7 +129,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     if (T.side === "monster") {
       const me = E?.before?.tokens?.[T.who] ?? T.start?.tokens?.[T.who], first = T.subs[0]?.packet?.you ?? T.packet?.you;
       const loose = (E?.loose ?? []).includes(T.who);
-      if (first && me && !loose) { const want = actionsAtStart(me.conds); if (first.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: first.actionsLeft }); }
+      if (first && me && !loose) { const want = actionsAtStart([...me.conds, ...(T.slow ?? alwaysSlowed(T.subs[0]?.items))]); if (first.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: first.actionsLeft }); }
       if (T.askMs > limits.askMs) add("G-5", "fault", "the turn was asked for late", { want: limits.askMs, got: T.askMs });
       const why = new Set(); const back = []; let spent = 0, sure = true, handed = 0, had = first?.actionsLeft ?? 3;
       for (const sub of T.subs) { const l = judgeCase(sub).filter(f => ALLOWED.includes(f.check));
@@ -114,7 +140,8 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? T.end; if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
-      for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
+      for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"], rec.msgs)) add(f.check, f.sev, f.sig, f);
+      if (T.autoStays) add("G-5", "fault", T.autoStays === "plain" ? "Auto finished its turn and didn't end it" : "Auto didn't end the turn after the last line was closed", { got: T.doneFor?.join("; ") });
       for (const f of handedOver(back, T.owed, rec.msgs, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
@@ -127,7 +154,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     const again = g => evs.some(e => { const m = e.k === "msg" ? rec.msgs[e.id] : null; return m?.type === "skill-check" && ["success", "criticalSuccess"].includes(m.outcome) && (m.token == null || m.token === g.by) && (m.target == null || m.target === g.token); });
     for (const g of grips.filter(g => !g.over && g.by === E.from && g.turn < n)) { if (again(g)) { g.turn = n; continue; } if (grips.some(x => !x.over && x.token === g.token && x.slug === g.slug && x.by !== g.by)) continue;   /* somebody else still holds it */ g.over = true; expect.push(`${g.token}|${g.slug}`); const c = cond(E.after.tokens[g.token], g.slug); if (c) push(n, [{ check: "C-3b", sev: "fault", sig: `${g.slug} outlasts the end of the gripper's next turn`, token: g.token, want: "gone", got: `still on, held by ${nameOf(n, g.by)}` }]); }
     off(E.events ?? []); for (const e of evs) if (e.k === "item+" && ["grabbed", "restrained"].includes(e.slug)) grips.push({ token: e.token, slug: e.slug, by: E.from, turn: n });
-    push(n, judgeEdge(E, rec.msgs, ages, order, expect)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
+    push(n, judgeEdge(E, rec.msgs, ages, order, expect, T?.start?.tokens?.[E.from] ?? null)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
   const at = rec.turns.length - 1; for (const m of rec.meter ?? []) { if (m.flagBytes > limits.flagBytes) { push(at, [{ check: "G-6", sev: "fault", sig: "the fight's record is too large", want: limits.flagBytes, got: m.flagBytes }]); break; } }
   const big = Math.max(0, ...(rec.meter ?? []).map(m => m.maxUpdate)); if (big > limits.maxUpdate) push(at, [{ check: "G-6", sev: "fault", sig: "one write to the fight's record is too large", want: limits.maxUpdate, got: big }]);
   /* does it slow down? the middle step of the last three rounds against the first three's */
@@ -136,6 +163,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   if (r.length >= 8) { const part = (k, l) => middle(l.map(m => m[k]).filter(Number.isFinite)), a = r.slice(0, 3), z = r.slice(-3), more = (sig, was, now, most) => { if (was != null && now != null && now > most) push(at, [{ check: "G-6b", sev: "fault", sig, want: `at most ${Math.round(most)}`, got: now }]); };
     const ask = l => middle(l.flatMap(m => m.askMs ?? [])), q = ask(a); more("a turn is asked for later and later", q, ask(z), Math.max((q ?? 0) * limits.askGrowth, (q ?? 0) + 1000)); const fx = part("effects", a); more("effects and conditions pile up", fx, part("effects", z), (fx ?? 0) * limits.effects + 5);
     const grow = l => middle(l.slice(1).map((m, n) => m.flagBytes - l[n].flagBytes).filter(Number.isFinite)), g = grow(r.slice(0, 5)); more("the fight's record grows faster late in the fight", g, grow(r.slice(-5)), Math.max((g ?? 0) * limits.bytesARound, (g ?? 0) + 5000)); }
+  for (const w of new Set(rec.rig ?? [])) push(Math.max(0, at), [{ check: "RIG", sev: "unsure", sig: w }]);
   /* a fight that didn't end as a fight ends */
   if (rec.end && !FINE.test(rec.end)) { const stuck = ["wedged", "nobody's turn"].includes(rec.end); push(Math.max(0, at), [{ check: stuck ? "G-5" : "RIG", sev: stuck ? "fault" : "unsure", sig: `the fight ended by itself: ${rec.end}`, got: rec.stall ?? null }]); }
   /* the same error is logged several ways: said once */

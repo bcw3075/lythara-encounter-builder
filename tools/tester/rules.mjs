@@ -42,11 +42,33 @@ const isEffectWord = t => EFFECT_WORDS.includes(t) && t !== "area-damage" && t !
 
 /** Actions a creature has at the start of its turn (Player Core pg. 435, 445): 3, one more when quickened, less the larger of slowed's value and stunned's. */
 export function actionsAtStart(conds) {
-  const v = s => conds.find(c => c.slug === s)?.value ?? (conds.some(c => c.slug === s) ? 1 : 0);
+  const v = s => Math.max(0, ...conds.filter(c => c.slug === s).map(c => c.value ?? 1));
   if (["paralyzed", "unconscious", "petrified"].some(s => conds.some(c => c.slug === s))) return 0;
   return Math.max(0, 3 + (v("quickened") ? 1 : 0) - Math.max(v("slowed"), v("stunned")));
 }
+/** A creature that is always slowed by its own nature has it in its text and no condition on its sheet ("A zombie is permanently Slowed 1"). items: as itemsOf gives them. */
+export const alwaysSlowed = items => { const v = Object.values(items ?? {}).map(i => Number(String(i.html ?? "").replace(/<[^>]+>/g, " ").split(/[.;]\s/).filter(t => !/\btarget|\bcreatures? that\b|\bfail|\bsuccess/i.test(t)).map(t => /\bis permanently\b[^:]{0,120}?\bslowed\s*(\d)/is.exec(t)?.[1]).find(Boolean) ?? 0)); const n = Math.max(0, ...v); return n ? [{ slug: "slowed", value: n }] : []; };
+/** The degree of a Strike after a shield raised against it (Reactive Shield): its owner's AC was 2 higher. */
+export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d.faces === 20)?.results?.[0]; return die == null || m.dc == null ? m.outcome : degreeOf({ total: m.rolls[0].total, die, dc: m.dc + Math.max(0, 2 - coverIn(m.options)) }); };
+/** The circumstance bonus from cover already in a Strike's DC, by its card. */
+const coverIn = (options = []) => Math.max(0, ...options.map(o => Number(/cover-bonus:(\d+)$/.exec(o)?.[1] ?? 0)));
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
+/** One press that ran more than one part of a power (0.75.0), told apart: `cuts` are the moments the fight's record said a part was over ({ pos, t, mark, snap }).
+    Returns the parts before the last; S itself becomes the last. S.from: where its events begin on the tape, which `mark` counts on. */
+export function splitParts(S, cuts, steps, log = {}, want = []) {
+  const out = [], all = S.events, asked = S.asked ?? [], copy = x => JSON.parse(JSON.stringify(x ?? null)); let i = S.i, before = S.before, mark = S.from, t = -Infinity;
+  for (const c of cuts) { out.push({ ...S, i, step: copy(steps[i]), before, after: c.snap, from: mark, events: all.slice(mark - S.from, c.mark - S.from), asked: asked.filter(a => a.t >= t && a.t < c.t), claim: copy(log?.[i]), want: want?.[i] || null, state: "ready", pos: c.pos, note: null, said: null, stall: undefined, newRequest: false, dice: null, faces: {}, part: true }); i = c.pos; before = c.snap; mark = c.mark; t = c.t; }
+  if (out.length) Object.assign(S, { i, step: copy(steps[i]), before, events: all.slice(mark - S.from), from: mark, asked: asked.filter(a => a.t >= t), claim: copy(log?.[i]), want: want?.[i] || null });
+  return out;
+}
+/** Feet a move really went, along its way by the 5-10 count (Player Core, moving on a grid), or straight from where it began. */
+export function feetMoved(step, from, to, straight = false) {
+  const way = step?.route ?? [], end = way.findIndex(q => q.join() === to.join()), far = ([a, b], [c, d]) => { const x = Math.abs(a - c), y = Math.abs(b - d); return 5 * (Math.max(x, y) + Math.floor(Math.min(x, y) / 2)); };
+  if (straight || end < 0) return far(from, to); let feet = 0, odd = false;
+  for (let k = 1; k <= end; k++) { const both = way[k][0] !== way[k - 1][0] && way[k][1] !== way[k - 1][1]; feet += both && odd ? 10 : 5; if (both) odd = !odd; } return feet;
+}
+/** Ferocity and its kin: a blow that would have ended it left it at 1 hit point, one more wounded (0.75.0 does it by itself). want: what the blow should have taken. */
+export const keptUp = (a, z, want) => { const w = t => t.conds.find(c => c.slug === "wounded")?.value ?? 0; return z.hp === 1 && want >= a.hp + a.temp && w(z) === w(a) + 1; };
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,

@@ -1,7 +1,7 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
-import { boot, guard, limit, pressCard, sleep, walk } from "./page.mjs";
-import { faceFor } from "./rules.mjs";
+import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
+import { faceFor, splitParts } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
@@ -63,9 +63,11 @@ export function attach(B) {
     return { t: Date.now(), round: fight()?.round ?? 0, turn: fight()?.combatant?.tokenId ?? null, tokens: Object.fromEntries(T.map(t => { const a = t.actor, h = a.system.attributes;
       return [t.id, { id: t.id, name: t.name, actor: a.id, side: a.type === "npc" ? "monster" : "party", sq: sq(t), w: t.width, hidden: t.hidden, hp: h.hp.value, temp: h.hp.temp || 0, max: h.hp.max, ac: h.ac.value, dead: a.isDead,
         saves: Object.fromEntries(Object.entries(a.saves ?? {}).map(([k, s]) => [k, s?.mod])), perception: a.perception?.dc?.value ?? null, shield: h.shield ? { raised: !!h.shield.raised, hp: h.shield.hp?.value ?? null, hardness: h.shield.hardness ?? null } : null,
-        conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired, dur: { value: e.system.duration?.value ?? null, unit: e.system.duration?.unit ?? null, expiry: e.system.duration?.expiry ?? null }, start: e.system.start?.initiative ?? null, since: e.system.start?.value ?? null, by: e.system.context?.origin?.token?.split(".").pop() ?? null })),
+        conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired, dur: { value: e.system.duration?.value ?? null, unit: e.system.duration?.unit ?? null, expiry: e.system.duration?.expiry ?? null }, start: e.system.start?.initiative ?? null, since: e.system.start?.value ?? null, by: e.system.context?.origin?.token?.split(".").pop() ?? null, ...affOf(e) })),
         iwr: { immunities: h.immunities.map(plainIwr), weaknesses: h.weaknesses.map(plainIwr), resistances: h.resistances.map(plainIwr) }, traits: [...(a.traits ?? [])],
         uses: usesOf(a), sees: Object.fromEntries(T.filter(o => o.id !== t.id).map(o => { try { return [o.id, v?.getVisibility(t.id, o.id) ?? "observed"]; } catch { return [o.id, null]; } })) }]; })) }; };
+  /* a venom's or a disease's place in its stages, as the Conditions Manager keeps it */
+  const affOf = e => { const f = e.flags?.["angel-conditions-manager"]?.affliction; return f ? { aff: { stage: f.stage ?? 0, last: Math.max(0, ...(f.stages ?? []).map(s => s.n)), seq: f.seq ?? null, turnsLeft: f.turns?.left ?? null, endsIn: f.endsAt == null ? null : f.endsAt - game.time.worldTime, virulent: !!f.virulent, floor: !!f.floor } } : {}; };
   const plainIwr = e => ({ type: e.type, value: e.value ?? null, ...(e.exceptions?.length ? { exceptions: e.exceptions.map(x => x.label ?? x) } : {}), ...(e.doubleVs?.length ? { doubleVs: e.doubleVs.map(x => x.label ?? x) } : {}) });
   const usesOf = a => { const o = { focus: a.system.resources?.focus?.value ?? null };
     for (const i of a.items) { if (i.type === "spellcastingEntry") for (const [k, s] of Object.entries(i.system.slots ?? {})) { if (s.max > 0) o[`slot:${i.id}:${k}`] = s.prepared?.length && i.system.prepared?.value === "prepared" ? s.prepared.filter(p => p.id && !p.expended).length : s.value; }
@@ -77,22 +79,29 @@ export function attach(B) {
       rolls: r.map(x => ({ formula: x.formula, total: x.total, dice: x.dice?.map(d => ({ faces: d.faces, results: d.results.filter(q => q.active).map(q => q.result) })), instances: x.instances?.map(i => ({ type: i.type, total: i.total, persistent: !!i.persistent })) ?? null, degree: x.degreeOfSuccess ?? null })),
       text: (m.flavor + " " + m.content).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 260),
       /* what the Conditions Manager wrote on this card as the GM's to do */
-      cmLeft: Object.values(m.flags?.["angel-conditions-manager"]?.spellSaves ?? {}).flatMap(e => Object.values(e?.rows ?? {})).filter(x => x?.state === "gm").map(x => ({ name: x.name, text: String(x.text ?? "").slice(0, 260) })) }; };
+      cmLeft: Object.entries(m.flags?.["angel-conditions-manager"]?.spellSaves ?? {}).filter(([, e]) => e && !e.undone).flatMap(([k, e]) => Object.values(e.rows ?? {}).filter(x => ["gm", "rest"].includes(x?.state) && x.text).map(x => ({ token: k.slice(0, 16), degree: e.degree ?? null, name: x.name, text: String(x.text).slice(0, 260) }))) }; };
 
   /* ---------- the tape: everything that changes while a step runs ---------- */
   let tape = null; const hp = new Map(), put = (k, d) => { tape?.push({ t: Date.now(), k, ...d }); };
   const made = new Set();   /* areas placed on the board while a run was on: a step that stops half way leaves its own behind */
   const hook = (n, f) => B.hooks.push([n, Hooks.on(n, (...a) => { try { f(...a); } catch (e) { console.warn("bench | tape", e); } })]);
   const mine = a => tokens().find(t => t.actor === a || (t.actorLink && t.actorId === a?.id)), hpOf = a => (a?.system?.attributes?.hp?.value ?? 0) + (a?.system?.attributes?.hp?.temp || 0);
-  hook("createRegion", r => { if (B.busy?.() && r.parent?.id === scene().id) made.add(r.id); });
+  hook("createRegion", (r, _, user) => { if (B.busy?.() && r.parent?.id === scene().id && ["Angel", BRIDGE, PLAYER].includes(game.users.get(user)?.name)) made.add(r.id); });   /* only what our own three accounts placed */
+  const areas = async () => { for (const id of [...made]) { if (scene().regions.has(id)) await scene().deleteEmbeddedDocuments("Region", [id]).catch(() => {}); if (!scene().regions.has(id)) made.delete(id); } if (made.size) throw new Error(`${made.size} left`); };
   /** After a run: no fight, no monster, no area of ours, and the party well. Each for itself; what failed is said. */
   B.clear = async () => { const bad = []; for (const [what, f] of [["the fight", () => endFights()], ["the monsters", () => { const l = scene().tokens.filter(t => t.getFlag(NS, "bench") === "monster").map(t => t.id); return l.length && scene().deleteEmbeddedDocuments("Token", l); }],
-    ["the areas", () => { const l = [...made].filter(id => scene().regions.has(id)); made.clear(); return l.length && scene().deleteEmbeddedDocuments("Region", l); }], ["the party", () => well()]]) try { await limit(Promise.resolve().then(f), 60000, what); } catch (e) { bad.push(what); say("clear", what, e.message); } return bad; };
+    ["the areas", areas], ["the party", () => well()]]) {
+      /* somebody else came in: nothing of the world is touched any more. A part that doesn't answer in time: the rest waits for the next run, and the board counts as busy until it has */
+      try { guard(); } catch (e) { bad.push(`${what} and what follows (${e.message})`); break; }
+      const p = Promise.resolve().then(f); B.clearing = p; p.catch(() => {}).finally(() => { if (B.clearing === p) B.clearing = null; });
+      try { await limit(p, 25000, what); } catch (e) { bad.push(what); say("clear", what, e.message); if (e.stall) break; } } return bad; };
   hook("updateActor", a => { const t = mine(a); if (!t) return; const now = hpOf(a), was = hp.get(t.id); hp.set(t.id, now); if (was != null && was !== now) put("hp", { token: t.id, was, now }); });
   B.gone = new Set(); hook("deleteItem", i => { B.gone.add(i.id); });   /* what was really deleted: PF2e's own effect tracker can ask for an ended effect's deletion more than once (seen 2026-12-24) */
   for (const [n, k] of [["createItem", "item+"], ["deleteItem", "item-"], ["updateItem", "item~"]]) hook(n, i => { const t = mine(i.actor); if (t && ["condition", "effect"].includes(i.type)) put(k, { token: t.id, id: i.id, slug: i.slug ?? i.name, type: i.type, value: i.system.value?.value ?? i.badge?.value ?? null }); });
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));
+  /* one press runs a whole power (0.75.0: Pounce is a Stride and a Strike), so its parts are told apart where the fight's record says that one is over and it still runs (stopped there, the later part never began) */
+  let watched = null; hook("updateCombat", c => { if (!watched || c !== fight()) return; const now = reqs()[watched.id], p = now?.pos ?? 0; if (now?.state === "running" && p > watched.pos && partOf(watched.steps, p)) { watched.pos = p; watched.cuts.push({ pos: p, t: Date.now(), mark: tape.length, snap: snap() }); } });
   /* a save rolled from a card's own button is written on that card, with or without a message of its own: judge.mjs counts either, once */
   const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Map();
   const newSaves = m => variantsOf(m).flatMap((v, n) => Object.entries(v?.saves ?? {}).flatMap(([token, s]) => { const key = `${m.id}|${n}|${token}`, now = `${s?.value}:${s?.success}`; if (!s?.success || savesSeen.get(key) === now) return []; savesSeen.set(key, now); return [{ key, msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }]; }));
@@ -125,7 +134,7 @@ export function attach(B) {
   /** The bench's fights gone: from the Runner's page, where no question is asked; what is left (that page has no tester, or didn't answer) from this one. */
   async function endFights() { if (!fight()) return; if (!B.bare) await B.ask(BRIDGE, "endFights", { ids: game.combats.filter(c => c.getFlag(NS, "bench")).map(c => c.id) }, 30000).catch(() => {}); for (const x of game.combats.filter(c => c.getFlag(NS, "bench"))) await x.delete({ [RUNNER]: { asked: true } }).catch(() => {}); }
   async function arrange(actor, c) {
-    guard(); await endFights();
+    guard(); await endFights(); await areas().catch(e => say("areas", e.message));
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
     const P = party(), have = P.map(a => s.tokens.find(t => t.actorId === a.id)), missing = P.filter((a, n) => !have[n]);
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
@@ -141,23 +150,28 @@ export function attach(B) {
 
   /** What a request's note says now and didn't before: it grows from step to step. */
   const said = (now, was) => (!now ? null : was && now.startsWith(was) ? now.slice(was.length).trim() || null : now);
-  /** The accepted plan's steps, one press at a time, each with what it changed. */
+  const partOf = (steps, p) => !!steps[p]?.power && !steps[p].power.first && steps[p - 1]?.power?.of === steps[p].power.of;
+  /** The accepted plan's steps, one press at a time, each with what it changed; a power's parts apart, though one press runs them all. */
   async function runSteps(rec, c, m, t) {
     for (let i = 0, guardN = 0; guardN < 8; guardN++) {
       const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
       const step = r.steps[i], S = { i, req: r.id, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
-      await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
-      await api.fight.doIt(fight(), r.id); const pressed = new Set();
+      let q0 = facesFor(c, i, step, m, t, S); for (let k = i + 1; partOf(r.steps, k); k++) q0 = { ...q0, ...facesFor(c, k, r.steps[k], m, t, S) }; S.faces = q0;
+      const w = watched = { id: r.id, pos: i, steps: r.steps, cuts: [] }; await B.ask(BRIDGE, "arm", { q: q0 }); B.q = {}; B.draws = [];
+      try {
+      const did = await limit(api.fight.doIt(fight(), r.id), 45000, "Do it").then(() => null, e => { if (!e.stall) throw e; return e.message; }); const pressed = new Set();
       const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
-      try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); c.tend?.(); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
-      await quiet(c.calm ?? 700); while (await c.tend?.()) await quiet(c.calm); const q = latest(m.id);   /* a script's saves are asked on cards of their own, after the step */
+      if (did) S.stall = did; else try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); c.tend?.(); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
+      S.over = true; await limit(Promise.resolve(S.rolling), 8000, "a save").catch(() => {}); delete S.rolling;
+      await quiet(c.calm ?? 700); while (await c.tend?.()) await quiet(c.calm); } finally { watched = null; } const q = latest(m.id);   /* a script's saves are asked on cards of their own, after the step */
       Object.assign(S, { said: said(q?.note, r.note), after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
       for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
       S.asked = await B.ask(PLAYER, "asked").catch(() => []);
       if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
+      rec.steps.push(...splitParts(S, w.cuts, r.steps, reqs()[r.id]?.log, c.want));
       /* pressed, and the module asked for a new plan instead (a follow-up whose hit missed): nothing was done, so there is no step to judge */
       if (c.board === "bout" && !S.stall && S.newRequest && S.state === "requested" && !S.events.length) { (rec.dropped ??= []).push(S); break; }
-      rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
+      rec.steps.push(S); i = S.i; if (S.stall || S.newRequest || S.state !== "ready") break;
     }
   }
 
@@ -191,7 +205,7 @@ export function attach(B) {
     return finish(rec, start);
   }
   B.answerNow = op => op === "windows" ? [...foundry.applications.instances.values()].filter(a => a.hasFrame).map(a => a.title) : null;
-  const itemsOf = name => Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
+  const itemsOf = name => Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, ...(i.type === "melee" && i.dealsDamage === false ? { harmless: true } : {}), traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
   async function finish(rec, start) { rec.ms = Date.now() - start; rec.errors = { gm: B.errors.splice(0), bridge: await B.ask(BRIDGE, "errors").catch(() => []), player: await B.ask(PLAYER, "errors").catch(() => []) };
     rec.items ??= itemsOf(rec.creature);
     const ids = (tape ?? []).filter(e => e.k === "msg").map(e => e.id).filter(id => game.messages.has(id)); if (ids.length) await ChatMessage.deleteDocuments(ids).catch(() => {}); tape = null; return rec; }
@@ -205,8 +219,8 @@ export function attach(B) {
       if (c.playerSave && tok?.testUserPermission(game.users.getName(PLAYER), "OWNER")) { B.ask(PLAYER, "arm", { q: f ? { "*": [f] } : {} }).then(() => B.ask(PLAYER, "play", { saves: true, keep: true })).catch(e => say("player save", e.message)); continue; }
       /* the runner's page rolls it, so the face goes there (until 2026-12-24 it went to this page, and those saves fell as they liked) */
       /* one after the other, as a GM presses them: while one is rolled the turn isn't waiting for the next, which is then asked again (four at once left three unrolled, 2026-12-24) */
-      const faced = S.faced ??= new Set(), face = f && !faced.has(id); faced.add(id);
-      S.rolling = (S.rolling ?? Promise.resolve()).then(() => face ? B.ask(BRIDGE, "add", { faces: [f] }) : null).then(() => sleep(300)).then(() => api.fight.rollFor(fight(), q.id, id)).catch(e => { say("rollFor", e.message); return sleep(700).then(() => { pressed.delete(id); }); }); }
+      S.rolling = inTurn(S.rolling, { over: () => S.over, waits: () => { const r = reqs()[q.id]; return r?.state === "saves" && (r.pos ?? 0) === (q.pos ?? 0) && !!r.log?.[r.pos ?? 0]?.waiting?.includes(id); },
+        face: () => f ? B.ask(BRIDGE, "add", { faces: [f] }).then(() => sleep(300)) : sleep(300), roll: () => api.fight.rollFor(fight(), q.id, id), again: async e => { say("rollFor", e.message); if (f && !/^not its turn/.test(e.message)) await B.ask(BRIDGE, "drop").catch(() => {}); return sleep(700).then(() => { pressed.delete(id); }); } }); }
   }
   /* the face each stage of a step should show for the degree the case wants: an estimate; the referee judges by the degree really rolled */
   function facesFor(c, i, step, m, t, S) {
@@ -221,10 +235,12 @@ export function attach(B) {
 
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
-  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
+  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version, rec.msgs).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
   const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
   B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
-  const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
+  const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } const r = await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); if (!r?.path) throw new Error("the server took no file (too large, or an error it logged)");   /* v14 answers false, nothing or {} when it failed */ };
+  /** Has this run's folder a run in it already? Its files would be written over. */
+  const taken = id => fetch(foundry.utils.getRoute(`${FOLDER}/${id}/state.json`), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(10000) }).then(r => r.ok).catch(() => false);
   B.save = async () => upload("state.json", { runId: W.runId, ref: B.ref, at: W.at, list: W.list, counts: W.counts, groups: W.groups, handed: W.handed, stalls: W.stalls, saved: Date.now() }).catch(e => say("save", e.message));
   B.loop = async ({ creatures = CREATURES.map(c => c.name), only = null, runId = `run-${Date.now().toString(36)}`, resume = null, max = Infinity } = {}) => {
     if (B.busy()) return "already running"; guard(); Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: 0 }, list: creatures, stalls: [], started: Date.now(), ...(resume ?? {}) }); let done = 0;
@@ -241,7 +257,7 @@ export function attach(B) {
   /** Every page to the code of another commit. The fight in hand is stopped first. */
   B.reboot = async ref => { W.stop = true; for (let t = 0; t < 600 && W.on; t++) await sleep(100); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "boot", { ref }, 30000); return boot(ref); };
   /** One run at a time: they share the board, the accounts' settings and the pages. */
-  B.busy = () => !!(W.on || B.fights?.on || B.bouts?.on || B.grid?.on);
+  B.busy = () => !!(W.on || B.clearing || B.fights?.on || B.bouts?.on || B.grid?.on);
   B.stop = () => { W.stop = true; return "stopping"; };
   B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
   attachFights(B, { actorOf, party, scene, mend, arm });
@@ -264,9 +280,9 @@ export function attach(B) {
     clearErrors: async () => { B.errors.length = 0; await B.ask(BRIDGE, "errors"); await B.ask(PLAYER, "errors"); }, tapeOn: () => { hp.clear(); for (const x of tokens()) hp.set(x.id, hpOf(x.actor)); tape = []; },
     mark: () => tape?.length ?? 0, since: n => (tape ?? []).slice(n), keepCards: (rec, events) => { for (const e of events) if (e.k === "msg") rec.msgs[e.id] ??= card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" }); },
     begin: async ids => { const cb = await Combat.create({ scene: scene().id, active: true, flags: { [NS]: { bench: true }, [RUNNER]: { route: "chat" } } }); await cb.createEmbeddedDocuments("Combatant", ids.map((id, n) => ({ tokenId: id, sceneId: scene().id, actorId: scene().tokens.get(id).actorId, initiative: 40 - n }))); if (B.bare) await sleep(4000); else await seenBy(cb); if (game.paused) { game.togglePause(false, { broadcast: true }); W.unpaused = true; } await cb.startCombat(); },
-    now: () => fight()?.combatant?.tokenId ?? null, nextUp: () => { const f = fight(); return f.turns[(f.turn + 1) % f.turns.length]?.tokenId ?? null; }, next: async from => { await sleep(900); if (from && fight()?.combatant?.tokenId !== from) return; await fight().nextTurn(); await sleep(800); },   /* faster than 1.5 s apart skips turns */
+    now: () => fight()?.combatant?.tokenId ?? null, nextUp: () => { const f = fight(); return f.turns[(f.turn + 1) % f.turns.length]?.tokenId ?? null; }, next: async from => { await sleep(900); if (from && fight()?.combatant?.tokenId !== from) return; await limit(fight().nextTurn(), 45000, "the next turn"); await sleep(800); },   /* faster than 1.5 s apart skips turns */
     planned: id => !!scene().tokens.get(id)?.getFlag(RUNNER, "run"), asked: (id, old, tend) => until(() => { tend?.(); const q = latest(id); return q && q.id !== old && (q.packet || q.state !== "requested" || q.note) ? q : null; }, 25000, "the turn to be asked for"),
-    submit: (r, steps) => api.fight.submitPlan(fight(), r.id, { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }),
+    submit: (r, steps) => limit(api.fight.submitPlan(fight(), r.id, { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }), 45000, "handing in a plan"),   /* a call of the module that never answers ends this fight, not the night */
     runSteps: async (sub, me, t) => { await runSteps(sub, sub.case, scene().tokens.get(me), scene().tokens.get(t)); sub.end = latest(me)?.state ?? "gone"; },
     subRecord: (rec, r, me, c) => ({ id: rec.id, creature: rec.creature, case: c, me, target: rec.roles.guard, party: PARTY.map(([, x]) => rec.roles[x]), names, items: rec.items ??= itemsOf(rec.creature), labels: { ...r.labels, ...c.labels }, packet: r.packet, asked: { state: r.state, note: r.note ?? null }, first: snap(), steps: [], refusals: [], msgs: rec.msgs }),
     ac: t => t.actor.system.attributes.ac.value, agile: S => !!S.item?.traits?.has?.("agile"), 
@@ -278,7 +294,7 @@ export function attach(B) {
     offers, closed: id => until(() => !["ready", "requested", "running"].includes(reqs()[id]?.state) || null, 25000, "the reaction to be done"),
     /* a card's button, on the newest card that has it: false when none has */
     pressLast: async label => { for (const e of (tape ?? []).filter(x => x.k === "msg").reverse()) { if (await pressCard(e.id, label, 0)) return true; } return false; },
-    press: (id, which) => which === "skip" ? api.fight.skipReaction(fight(), id) : api.fight.doReaction(fight(), id),
+    press: (id, which) => limit(which === "skip" ? api.fight.skipReaction(fight(), id) : api.fight.doReaction(fight(), id), 45000, "a reaction"),
     finish: async rec => { rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) }; if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {}); return finish(rec, rec.started ?? Date.now()); },
     noise: noiseOf,
     /* once the Conditions Manager has asked every save it is about to ask (its own word for it, since 0.14.8) */
@@ -287,13 +303,15 @@ export function attach(B) {
       try { await B.show(); for (; W.at.case < list.length; W.at.case++) { if (W.stop || B.stopped) return "stopped"; W.now = W.list[W.at.case]; W.beat = Date.now();
         try { const rec = await run(list[W.at.case]); W.counts.cases++; B.book.script(list[W.at.case], rec); for (const f of rec.findings) await keep(f, rec); } catch (e) { if (e.message === "stopped" || e.guard) throw e; W.counts.stalled++; W.stalls.push([W.now, e.message]); say("stall", W.now, e.message); await sleep(2000); } if (W.at.case % 5 === 4) await B.save(); }
         return "finished"; } catch (e) { W.error = e.message; return e.message; } finally { await B.clear(); W.on = false; await upload("report.json", B.book.out()).catch(() => {}); if (W.unpaused) { game.togglePause(true, { broadcast: true }); W.unpaused = false; } await B.save(); } },
-    api, W, guard, upload, say, fighting: () => !!fight(), round: () => fight()?.round ?? 0, reqsOf: id => Object.entries(reqs()).filter(([, r]) => r.tokenId === id).map(([k, r]) => ({ id: k, state: r.state, note: r.note ?? null, reaction: !!r.reaction, at: r.at })),
+    api, W, guard, upload, taken, say, fighting: () => !!fight(), round: () => fight()?.round ?? 0, reqsOf: id => Object.entries(reqs()).filter(([, r]) => r.tokenId === id).map(([k, r]) => ({ id: k, state: r.state, note: r.note ?? null, reaction: !!r.reaction, at: r.at })),
     owed: () => fight()?.getFlag(RUNNER, "turns")?.owed ?? null, meter: () => { const o = { flagBytes: JSON.stringify(fight()?.flags?.[RUNNER] ?? {}).length, maxUpdate, effects: tokens().reduce((n, t) => n + (t.actor?.itemTypes.effect.length ?? 0) + (t.actor?.itemTypes.condition.length ?? 0), 0) }; maxUpdate = 0; return o; },
-    checkPlan: (r, steps) => api.fight.checkPlan(fight(), r.id, { reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }), giveUp: id => api.fight.playMyself(fight(), id),
+    checkPlan: (r, steps) => limit(api.fight.checkPlan(fight(), r.id, { reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }), 45000, "checking a plan"), giveUp: id => limit(api.fight.playMyself(fight(), id), 45000, "giving a turn up"), mend,
     endFight: endFights,
     /* ten at a time: a hundred at once froze the Runner's page (2026-12-24) */
     sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
     tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
+    /** Done on a line of "Left for you", by the function its button calls. */
+    pressDone: key => limit(import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href).then(m => m.closeOwed(fight(), key, "done")), 45000, "pressing Done"), paused: () => game.paused,
     /** The world's pause put back as it was, and the tape off. */
     clear: () => B.clear(), rest: async () => { tape = null; if (W.unpaused) { await game.togglePause(true, { broadcast: true }); W.unpaused = false; } },
     /* each target's degree on a spell's card, from where Toolbelt keeps it */
