@@ -57,7 +57,8 @@ export function abilityArea(html) {
 const basicOf = c => c.includes("basic") || c.includes("basic:true");
 /** A power aimed at one creature that asks it one save (0.73.0: Terrifying Croak, Worry, Shock Mind), read from its text; null for anything the module
     can't run for real: an area, more than one check, a disease or poison's stages, a power that makes its user Strike or move, or one at several creatures.
-    needs: "held" when it only asks that its user holds the target; "other" for any other requirement (the GM's to judge). range: feet, when its text says; reach: a touch, or an adjacent creature.
+    needs: "held" when it only asks that its user holds the target; "other" for any other requirement (the GM's to judge, unless `asks`: only its
+    Requirements line stands in the way, and needs.mjs may have read all of that, 0.75.0). range: feet, when its text says; reach: a touch, or an adjacent creature.
     damageAt: which `@Damage` link is the one its save halves, the others being a result's own; damages: how many the text rolls before its results;
     lasting: that link holds persistent damage; many: its text lets it take every creature held at once (Constrict). */
 export function savePower(html) {
@@ -80,7 +81,7 @@ export function savePower(html) {
   /* a target its text picks by what already holds of it ("a creature Dazzled by their aura"), or a reach it doesn't say: the GM's to judge */
   const picky = !holds && (/\bcreature (?:(?:that's|that is|who is|already|affected by|under|taking)\b|[A-Z][a-z]+ by\b)|\bonly (?:after|if|when)\b|\b(?:sleeping|unconscious|dying|unwilling|prone) (?:creature|target|humanoid|enemy|foe)\b|\bcreature (?:that|who) can see (?:its|their) own\b|\bwithin (?:its|their|the)\b[^.\n]*\b(?:aura|cloud|mist)\b|\bif the (?:creature|target) (?:was|is) already\b/.test(lead) || (!range && !near && !/\bcan see\b/i.test(lead)));
   const needs = !needsText.trim() ? holds ? "held" : picky ? "other" : null : /^[^.\n]*\b(?:grabbed|restrained|grabbing|restraining)\b[^.\n]*\.?\s*$/i.test(needsText) && !/\b(?:last|previous|most recent) action\b|\bor (?!restrain|grab)|\band (?!restrain|grab)/i.test(needsText) ? "held" : "other";
-  return { save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(/\bany number of creatures\b/i.test(body) ? { many: true } : {}), ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
+  return { ...(needs === "other" && needsText.trim() && !picky ? { asks: true } : {}), save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(/\bany number of creatures\b/i.test(body) ? { many: true } : {}), ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
 }
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;

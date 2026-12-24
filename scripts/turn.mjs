@@ -1,6 +1,7 @@
 /* A monster's turn as plain data: what a plan means, whether it's legal, and where a step stands. Pure: no Foundry globals.
    The glue gathers live values first. Every step a plan may hold: Strike, Stride, Step, Crawl, Fly, Swim, Climb, Burrow, Stand, Drop Prone, Take Cover,
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
+import { needsUnmet } from "./needs.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
@@ -244,7 +245,7 @@ function checkPlanIt(plan, ctx) {
   const usedNow = new Set();   /* the abilities this plan has used so far (0.67.0) */
   let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
-  const gives = new Set(), sustainedNow = new Set();   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
+  const gives = new Set(), sustainedNow = new Set(), grabbed = new Set();   /* grabbed: whom a Grab earlier in this plan goes at (0.75.0) */   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
   /* up a tree it climbed (it holds on there: no Stride, Step and the like until it climbs down), and what it holds in its hands */
   let tree = hereElev > 0 && ctx.onTree ? ctx.onTree : null, below = !!ctx.below; if (below) hereElev = 0;   /* its token sits below 0; once up it stands at 0 */ const holding = new Map((ctx.holding ?? []).map(h => [h.id, h.name])), released = new Set(), drawn = new Set(), drawnItem = new Map(), handsOf = new Map((ctx.holding ?? []).map(h => [h.id, Number(h.hands) || 1]));
   let freeHands = Math.max(0, (ctx.hands ?? 2) - [...handsOf.values()].reduce((s, n) => s + n, 0));   /* draw (0.33.2): hands free now, by what it holds */
@@ -258,6 +259,9 @@ function checkPlanIt(plan, ctx) {
   const walled = t => { if (typeof ctx.effect !== "function" || !t || t.slab || t.self || below || !herePos) return false; const p = t.pos ?? t.square; if (!p) return false;
     return !spots(herePos, ctx.me?.parts).some(h => spots(p, t.parts).some(q => ctx.effect(h, ctx.me?.span ?? ctx.me?.size ?? 1, q, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1))); };
   const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
+  /* what a power's requirements are held against, as things stand at that step (0.75.0) */
+  const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
+    grips: Object.values(ctx.targets ?? {}).filter(t => t.held), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
   for (const [n, step] of plan.steps.entries()) {
     const at = `Step ${n + 1}`;
     if (!Object.hasOwn(COSTS, step.do)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
@@ -310,7 +314,7 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords });
+      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords, facts: () => needFacts(step.target) });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
@@ -320,6 +324,7 @@ function checkPlanIt(plan, ctx) {
       steps.push({ ...r.step, actions: cost });
       if (r.step.mapCounts) attacks++;
       if (r.step.attack) took = tookProne = false;
+      if (r.step.check === "grapple") grabbed.add(r.step.target);
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
@@ -972,13 +977,16 @@ export const medicineResult = (degree, bonus = 0) => degree === 3 ? { heal: `4d8
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
-function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null }) {
+function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null, facts = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
   if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
   if (ab.rechargeRound) return no(ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
   if (ab.waits && ab.usedNow) return no(`${ab.name} is in this plan already, and {they} can't use it again so soon.`);   /* 0.67.0: the wait starts at its first use */
   const traits = ab.traits ?? [];
   if (!ab.followUp) {
+    /* 0.75.0: its Requirements line, as far as the module can read it (needs.mjs). What it can't is still the thinker's to meet */
+    { const t = step.target ? ctx.targets?.[step.target] ?? ctx.allies?.[step.target] ?? null : null, why = ab.needs ? needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last }) : null;
+      if (why) return no(`${ab.name} needs this: "${ab.needs.text}". But ${why}.`); }
     if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);
     if (ctx.cantAttack && traits.includes("manipulate")) return no(`{they} {is|are} restrained, so {they} can't use ${ab.name} (a manipulate action).`);
     if (ctx.cantMove && traits.includes("move")) return no(ctx.cantMove);
@@ -1056,7 +1064,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     /* 0.73.0: a power that asks one creature one save (Worry, Terrifying Croak) runs for real: its save rolled or asked, its damage by degree, its conditions
        the Conditions Manager's. A requirement the module can't read ("its last action was ...") keeps it a card, so it is never used against its own rules */
     const P = ab.savePower;
-    if (P && P.needs !== "other" && ctx.saveRows && !t?.ally) {
+    if (P && (P.needs !== "other" || (P.asks && ab.needs?.sure)) && ctx.saveRows && !t?.ally) {
       if (!t) return no(`${ab.name} needs "target": the creature {they} {uses|use} it on.`);
       const name = t.name ?? step.target;
       const soon = P.needs === "held" && !t.held && last?.grips === step.target;   /* the Grab just before it in this plan: looked at again before it is used */

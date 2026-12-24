@@ -18,10 +18,11 @@ import { namer } from "./history.mjs";
 import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { apart, overlaid } from "./kept.mjs";
+import { needsFor, needsOf } from "./needs.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -409,11 +410,13 @@ function shieldUp(actor, began) {
 function abilityList(actor, began = null) {
   const seen = new Map();
   const own = [...(actor.itemTypes?.action ?? []), ...(actor.isOfType?.("npc") ? [] : (actor.itemTypes?.feat ?? []).filter(i => ["action", "free", "reaction"].includes(i.system.actionType?.value)))];   /* a character's actions are mostly feats (0.18.0 review) */
+  const strikeNames = strikesWithIds(actor).map(({ strike }) => String(strike.label ?? strike.item?.name ?? ""));
+  const asksFor = i => { const raw = localized(i.system.description?.value); return /\bRequirement/i.test(raw) ? needsFor(needsOf(readable(raw, { marks: true })), strikeNames) : null; };   /* 0.75.0 */
   const list = own.map(i => {
     const slug = i.slug ?? game.pf2e.system.sluggify(i.name), n = (seen.get(slug) ?? 0) + 1; seen.set(slug, n);
     const kind = i.system.actionType?.value ?? "passive", f = i.system.frequency;
     return { item: i, id: n === 1 ? slug : `${slug}-${n}`, name: i.name, kind, cost: kind === "action" ? (i.actionCost?.value ?? i.system.actions?.value ?? 1) : kind === "free" ? 0 : null,
-      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...((w => w && w.own !== false)(waitOf(i, actor)) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
+      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...((q => q ? { needs: q } : {})(!FOLLOW_UPS[slug] && ["action", "free"].includes(kind) ? asksFor(i) : null)), ...((w => w && w.own !== false)(waitOf(i, actor)) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
   });
   /* A Strike can list Grab or Knockdown with no matching item on the creature (PF2e's attack effects don't need one): it can still use it, as the rules say */
   /* a Strike whose weapon lies on the ground lends none (u-141, 0.39.9; Rhea, 2026-11-18): the follow-up goes with the Strike that is gone */
@@ -569,9 +572,13 @@ async function blastDo(actor, step, work) {
   if (was !== want) await set(want);
   try { return await work(new game.pf2e.ElementalBlast(actor)); } finally { if (was !== want) await set(was).catch(e => console.warn(`${ID} | blast cost`, e)); }
 }
+/** Whether using it only puts its card in chat for the GM (0.75.0: the thinker is told, since the turn then waits for her): nothing `checkAbility` runs. */
+const cardOnly = a => ["action", "free"].includes(a.kind) && !(a.followUp || a.blast || a.retch || a.escape || a.medicine || a.consumable || a.selfHeal || a.raiseShield || a.selfEffect || a.groupEffect || a.allyEffect || (a.areaAb && placeable(a.areaAb.area)))
+  && !(a.savePower && targetHelperOn() && (a.savePower.needs !== "other" || (a.savePower.asks && a.needs?.sure)));
 /** For the packet: what each ability is, in plain words, with what the module does with a follow-up. */
 function abilitiesOf(actor, began = null) {
   return abilityList(actor, began).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: a.rechargeRound - (game.combat?.round ?? 0) > LONG_WAIT ? "can't be used again this fight" : `can't be used again until round ${a.rechargeRound}` } : {}),
+    ...(a.needs ? { req: a.needs.sure ? "checked" : "judge" } : {}), ...(cardOnly(a) ? { gm: true } : {}),   /* 0.75.0 */
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
     ...(a.selfHeal ? { heals: `itself only: it regains ${a.selfHeal.formula} HP (no "target"); the module rolls and applies it. Any requirement in its text is yours to meet` } : {}),
@@ -580,7 +587,7 @@ function abilitiesOf(actor, began = null) {
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
     ...(a.areaAb ? { area: { shape: `a ${a.areaAb.area.size}-foot ${a.areaAb.area.type}`, ...(a.areaAb.range ? { range: a.areaAb.range } : {}), ...(a.areaAb.byActions ? { actions: `1 to ${a.areaAb.byActions.length} ("actions": how many): more actions, more damage, as its text lists` } : {}), ...(a.areaAb.spares?.foes ? { catches: "foes only: its own side is safe in it" } : {}), aim: aimWords(a.areaAb.area.type), save: `${a.areaAb.save.basic ? "basic " : ""}${a.areaAb.save.stat[0].toUpperCase()}${a.areaAb.save.stat.slice(1)}`,
       how: a.areaAb.later === "only" ? "the module places it; its save comes later, as its text says" : a.areaAb.save.basic && a.areaAb.damaging ? "the module places it; everyone caught rolls the save and takes damage by degree" : "the module places it; everyone caught rolls the save and gets its result" } } : {}),
-    ...(a.savePower && a.savePower.needs !== "other" ? { saves: `${a.savePower.save.basic ? "basic " : ""}${a.savePower.save.stat[0].toUpperCase()}${a.savePower.save.stat.slice(1)} save by one creature ("target")${a.savePower.needs === "held" ? pro(" {they} {has|have} grabbed or restrained", P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) : a.savePower.reach ? " within reach" : a.savePower.range ? ` within ${a.savePower.range} feet` : ""}; the module rolls or asks it and applies the result` } : {}),
+    ...(a.savePower && !(a.savePower.needs === "other" && !(a.savePower.asks && a.needs?.sure)) ? { saves: `${a.savePower.save.basic ? "basic " : ""}${a.savePower.save.stat[0].toUpperCase()}${a.savePower.save.stat.slice(1)} save by one creature ("target")${a.savePower.needs === "held" ? pro(" {they} {has|have} grabbed or restrained", P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) : a.savePower.reach ? " within reach" : a.savePower.range ? ` within ${a.savePower.range} feet` : ""}; the module rolls or asks it and applies the result` } : {}),
     ...(a.retch ? { retch: pro(`a Fortitude save against DC ${a.retch.dc}: a success lowers {their} sickened ${a.retch.value} by 1, a critical success by 2`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     ...(a.escape ? { escape: pro(`an Athletics, Acrobatics or unarmed check against the DC of the creature holding {them} ("target": that creature); a success ends its hold. It has the attack trait: it counts toward the multiple attack penalty and takes it`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     ...(a.medicine ? { medicine: !a.medicine.toolkit ? "needs a healer's toolkit held or worn, and there is none: it can't be used" : !a.medicine.dc ? "needs Medicine training: it can't be used" : `a Medicine check (+${a.medicine.mod}) against DC ${a.medicine.dc} at a friend within reach or itself ("target"): 2d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} HP on a success, 4d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} on a critical success, 1d8 damage on a critical failure; then that creature is immune to this healer's Battle Medicine for a day (allies marked "immune to your Battle Medicine" can't get it). The module rolls, heals and adds the immunity` } : {}),
@@ -5003,7 +5010,7 @@ export const reactionTimer = () => { const v = Math.round(Number(game.settings.g
     grants it without the feat (0.27.0: the module reads what the character can do); and its reaction spells, each with the rank it can be cast at
     now (null when no slot or use is left: its row then fits nothing). */
 export function reactionsFor(actor) {
-  const items = (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ slug: i.slug ?? game.pf2e.system.sluggify(i.name), name: i.name, actionType: i.system.actionType?.value, description: i.system.description?.value ?? "" }));
+  const items = (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ slug: i.slug ?? game.pf2e.system.sluggify(i.name), name: i.name, actionType: i.system.actionType?.value, description: localized(i.system.description?.value) }));   /* 0.75.0: a glossary reaction (Ferocity, Buck) is only a link, so its trigger was never read */
   if (!items.some(i => i.slug === "shield-block" && i.actionType === "reaction")) { const id = actor?.attributes?.shield?.itemId, sh = id ? actor.items.get(id) : null;
     /* 0.65.0: a spell's shield (Shield and its kin, an effect that is the creature's shield) grants Shield Block by its own text */
     if (sh && (sh.type === "effect" || shieldGrantsBlock({ slug: sh.slug, text: String(sh.system?.description?.value ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ") }))) items.push({ slug: "shield-block", name: "Shield Block", actionType: "reaction", description: "" }); }
@@ -6870,7 +6877,7 @@ export function onConditionGone(item) {
    target: an enemy it perceives in its reach (the creature whose turn it is first, as the likeliest to have felled it, then the nearest). Once a
    fight per monster; its reaction must be unspent. */
 const fellSeen = new Set();
-const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: i.system?.description?.value ?? "" }));
+const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: localized(i.system?.description?.value) }));
 const fallingOf = actor => { try { return actor?.isOfType?.("npc") ? fallingStrike(actionItems(actor)) : null; } catch { return null; } };
 /** Why a falling monster can't make its Strike, or null: at 0 HP it is dead by PF2e's count, so only the conditions that stop any action count. */
 function fallingCant(actor) {
