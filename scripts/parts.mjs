@@ -104,7 +104,7 @@ function partSteps(step, ab, { ctx, here, elev, routes }) {
 }
 /** Does a power's text have its user Interact to reload (Running Reload, Double Reload)? Not one that also Strikes with it (Feline Skirmish: loaded and shot
     again, in any order), a friend's reload, or a troop's volley (no Interact, and its weapons never owe one). */
-export const reloadsIn = text => String(text ?? "").split(/\n|(?<=[.!?])\s+/).some(s => /\bInteracts? to (?:draw or )?reload\b/.test(s) && !/\bStrikes?\b|\bally\b|\bwithout a free hand\b/.test(s));
+export const reloadsIn = text => !/\bStrikes?\b/.test(text ?? "") && String(text ?? "").split(/\n|(?<=[.!?])\s+/).some(s => /\bInteracts? to (?:draw or )?reload\b/.test(s) && !/\bally\b|\bwithout a free hand\b/.test(s));
 /** A plan with each such power's step written out as its parts: { steps, nums (each step's number in the plan as written), changed } or { ok: false, reason }. */
 export function expandParts(plan, ctx) {
   const list = plan?.steps ?? [], steps = [], nums = []; let changed = false, here = ctx?.me?.square ?? null, elev = Number(ctx?.me?.elev) || 0; const routes = [];

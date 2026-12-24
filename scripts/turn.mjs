@@ -275,7 +275,7 @@ function checkPlanIt(plan, ctx) {
     const label = ctx.fleeing?.from ?? ctx.confused?.target ?? null, t = label ? ctx.targets?.[label] ?? ctx.allies?.[label] ?? null : null, was = t && herePos ? distanceTo(t, null) : null;
     let will = null; if (was != null && Array.isArray(step.to)) { const keep = [herePos, hereElev]; herePos = step.to; if (step.height != null) hereElev = step.height; will = distanceTo(t, null); [herePos, hereElev] = keep; }
     const facts = { was, will, ability: step.do === "ability" ? (ctx.abilities ?? []).find(a => a.id === step.item) : null, spell: step.do === "spell" ? (ctx.spells ?? []).find(x => x.id === step.item) : null };
-    const ready = step.do === "none" && left > 0 && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon)) && !(s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) && !owes(s) && s.shotsLeft !== 0 && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
+    const ready = step.do === "none" && left > 0 && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon)) && !(s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) && !owes(s) && (s.shotsLeft == null || (shots[s.stack ?? s.id] ?? 0) < s.shotsLeft) && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
     return fleeBar(step, ctx.fleeing, facts) ?? confusedBar(step, ctx.fleeing ? null : ctx.confused, { ...facts, ready });
   };
   let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
@@ -1153,13 +1153,13 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null } };
 }
-/** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
-    entry of `done` (a re-planned turn). strikes: what checkPlan gets, for the Strike's effects and reach. */
+const TALK = ["say", "order"];
 /** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
 export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
-const TALK = ["say", "order"];
 /** The same among a plan's steps before step i, with its record; null when there is none (`lastAction` then looks at what was done before the plan). */
 export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex(s => !TALK.includes(s?.do)); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
+/** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
+    entry of `done` (a re-planned turn). strikes: what checkPlan gets, for the Strike's effects and reach. */
 export function lastAction({ step = null, rec = {}, done = null, strikes = [] } = {}) {
   const strike = (item, target, hit) => { const s = strikes.find(x => x.id === item); return { do: "strike", item, target, effects: s?.effects ?? [], reach: s?.reach ?? 5, ranged: !!s?.ranged, hit }; };
   if (step) return step.do !== "strike" ? { do: step.do } : strike(step.item, step.target, rec?.flat && !rec.flat.ok ? false : rec?.attack ? rec.attack.degree >= 2 : null);
