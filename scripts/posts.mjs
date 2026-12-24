@@ -3,7 +3,7 @@
    way in, a leader in the room behind, ambushers in the rooms beside, beasts in the stable, sleepers in the beds. The GM's own choice for a creature
    (`pins`) always stands. Pure and seeded. The numbers are starting points judged on pictures of real places (docs/features/places.md). */
 import { MOOD_WINDOW } from "./place.mjs";
-import { takes, walkOver } from "./building.mjs";
+import { hides, takes, walkOver } from "./building.mjs";
 const hashf = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 /** Walking feet from the heart within which a creature joins the fight in the second round: Speed 25, three actions a round, a door to open. */
 export const TOGETHER = 60;
@@ -104,7 +104,7 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
     if (own.by === "angel" && !takes(r, c.n)) { warnings.push(`${c.label}: too big for ${r.name}, Angel's pick, so the builder chose.`); continue; }
     put(c, r, own.why ?? "", own.by ?? "gm");
     if (!takes(r, c.n)) warnings.push(`${c.label}: ${r.comesIn === "none" ? "nothing gets in there" : `too big for ${r.name}`}, by the ways in and the free ground.`); }
-  const moved = new Map();
+  const moved = new Map(), spots = mood === "ambush" && !H.outside ? Math.max(2, hides(b, H)) : Infinity;
   for (const [c, k] of order) { if (posts[c.key]) continue;
     if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
     const named = roomNamed(b, c.anchor); if (named) { put(c, named, "the brief puts them there", "brief"); continue; }
@@ -134,6 +134,8 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
         }
         if (cue?.kind === "rite" && !c.leader && !["guard", "beast"].includes(c.role)) { if (home) { s += 1; why = "at the rite"; } }
         else if (easy && !c.leader && c.role !== "guard" && c.role !== "beast") { s += ["hall", "work"].includes(use) ? .9 : use === "sleep" ? .2 : ["pass", "store"].includes(use) ? -.5 : 0; s -= Math.max(0, u.who.length - 1) * (mood === "lair" ? .55 : .25); if (!home && s > 1) why = { hall: "at their ease", work: "at work", sleep: "in their room", store: "fetching something", outside: "out in the yard" }[use] ?? why; }
+        /* an ambush spills into the next room once the first has no more places to hide in, and waits by the door between */
+        if (c.state === "hidden" && home && !H.outside && u.w >= spots) s -= 3; if (c.state === "hidden" && near && !home && !r.outside && !up && spots < Infinity && d <= 45) { s += .8; if (c.role !== "ambusher") why = "in the next room, by the door between"; }
         if (!home && d > TOGETHER && !asleep) s -= .8;
         if (mates && mates < 4 && !asleep) s += .5; if (asleep && mates) s += .6;
         if (over > 0 && u.w > 0) s -= c.role === "beast" && home ? over * .3 : (c.role === "ranged" && home || cue?.kind === "rite" && home ? .3 : 1.5) + over * (home && cue?.kind === "rite" ? .3 : 1); if (r.party && c.state !== "alert") s -= 1.5; if (c.state === "hidden" || easy) s -= r.seen;

@@ -71,7 +71,7 @@ function planRooms(model, plan, list, yard) {
     the rooms), paths (that ground's, [{ x, y, w, h }]), sees: [floor index] this floor is looked down on from }; at: the floor most of the party is on; each floor's model has the party's squares on that
     floor as its entry, none where nobody of it is. */
 export function buildingOf(floors, { at = 0 } = {}) {
-  const b = { floors: floors.map((f, k) => ({ ...f, index: k, roomOf: null, bad: new Set(), beds: [], seats: [], chests: [], focus: [], path: new Set() })), rooms: [], at, known: floors.some(f => f.read) };
+  const b = { floors: floors.map((f, k) => ({ ...f, index: k, roomOf: null, bad: new Set(), beds: [], seats: [], chests: [], focus: [], path: new Set(), panes: new Set(), hearths: [] })), rooms: [], at, known: floors.some(f => f.read) };
   /* the party's walk over every floor: a floor's walk starts again from each stair somebody has reached */
   const feet = walkOver(b, b.floors.map(f => f.model.entry.squares));
   b.floors.forEach((f, k) => { f.feet = feet[k]; });
@@ -83,7 +83,10 @@ export function buildingOf(floors, { at = 0 } = {}) {
     if (f.read && f.plan) {
       list = [...f.read.rooms, ...(f.read.outside && f.yard ? [{ ...f.read.outside, id: "outside", name: "outside", outside: true }] : [])]; ({ of, purpose, open } = planRooms(m, f.plan, list, f.yard));
       for (const p of f.plan.pieces ?? []) { const lit = !(p.lit === false || /\bcold\b|\bshut\b/.test(p.label ?? "")); if (HURTS.has(p.kind) && lit) for (const k of squaresTouched(m, p)) f.bad.add(k);
-        if (BEDS.has(p.kind)) f.beds.push({ squares: squaresUnder(m, p), at: [p.x + p.w / 2, p.y + p.h / 2] }); if (SEATS.has(p.kind)) f.seats.push({ at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h, sit: CHAIRS.has(p.kind) }); if (FOCUS.has(p.kind)) f.focus.push({ kind: p.kind, at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h }); if (CHESTS.has(p.kind)) f.chests.push([p.x + p.w / 2, p.y + p.h / 2]); }
+        if (BEDS.has(p.kind)) f.beds.push({ squares: squaresUnder(m, p), at: [p.x + p.w / 2, p.y + p.h / 2] }); if (SEATS.has(p.kind)) f.seats.push({ at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h, sit: CHAIRS.has(p.kind) }); if (p.kind === "hearth" || p.kind === "dais") f.hearths.push({ at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h }); if (FOCUS.has(p.kind)) f.focus.push({ kind: p.kind, at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h }); if (CHESTS.has(p.kind)) f.chests.push([p.x + p.w / 2, p.y + p.h / 2]); }
+      /* squares right at a window onto the ground outside: anyone coming up sees who stands there */
+      if (f.yard) for (const o of f.plan.openings ?? []) if (o.kind === "window") { const [x0, x1] = [Math.min(o.a[0], o.b[0]), Math.max(o.a[0], o.b[0])], [y0, y1] = [Math.min(o.a[1], o.b[1]), Math.max(o.a[1], o.b[1])];
+        for (let j = Math.floor(y0 - 1); j <= y1; j++) for (let i = Math.floor(x0 - 1); i <= x1; i++) { const x = i + .5, y = j + .5; if (m.inMap(i, j) && Math.hypot(Math.max(0, x0 - x, x - x1), Math.max(0, y0 - y, y - y1)) <= .8) f.panes.add(m.idx(i, j)); } }
       if (f.yard) for (const p of f.paths ?? []) for (let j = p.y; j < p.y + p.h; j++) for (let i = p.x; i < p.x + p.w; i++) if (m.inMap(i, j)) f.path.add(m.idx(i, j));
       if (!start.length && (f.sees ?? []).includes(at)) for (let k = 0; k < n; k++) if (of[k] >= 0 && (list[of[k]].outside || open.has(of[k]))) f.seen[k] = 1;
     } else {
@@ -150,4 +153,25 @@ export function comesInAt(model, plan = null, paths = []) {
     const v = [i + .5 - (door?.at[0] ?? 0), j + .5 - (door?.at[1] ?? 0)]; if (door && v[0] * door.out[0] + v[1] * door.out[1] < 1) continue;   /* on the road's side of the gate */
     const d = Math.hypot(i + .5 - want[0], (j + .5 - want[1]) * (door ? 1 : 2)) + (onPath(i, j) ? 0 : 1); if (d < low) { low = d; best = [i, j]; } }
   return best;
+}
+/** Would someone about to come through this door see the point? The door stands open and they stand a square back from it. */
+export function seenThrough(model, way, inward, [x, y]) {
+  const ox = way.at[0] - inward[0], oy = way.at[1] - inward[1], along = (x - ox) * inward[0] + (y - oy) * inward[1]; if (along <= 1) return false;
+  const hx = ox + (x - ox) / along, hy = oy + (y - oy) / along, off = Math.abs((hx - way.at[0]) * inward[1]) + Math.abs((hy - way.at[1]) * inward[0]);
+  return off <= .5 && model.sees([hx + inward[0] * .05, hy + inward[1] * .05], [x, y]);
+}
+/** The way a door opens into a room, as a step of one square: [dx, dy]. */
+export function inwardOf(room, way, cols) {
+  const inside = new Set(room.squares), has = (x, y) => inside.has(Math.floor(y) * cols + Math.floor(x));
+  for (const [a, c] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (has(way.at[0] + a * .5 + (a ? 0 : .01), way.at[1] + c * .5 + (c ? 0 : .01)) && !has(way.at[0] - a * .5 + (a ? 0 : .01), way.at[1] - c * .5 + (c ? 0 : .01))) return [a, c];
+  const dx = room.centre[0] + .5 - way.at[0], dy = room.centre[1] + .5 - way.at[1]; return Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
+}
+/** How many can lie in wait in a room without being seen by whoever opens its door: flat to the door's own wall, behind something, or round a corner,
+    a square and a half apart, away from the windows. */
+export function hides(b, r) {
+  const f = b.floors[r.floor], m = f.model, door = wayIn(b, r); if (!door?.at) return Infinity; const inward = inwardOf(r, door, m.cols), eye = [door.at[0] + inward[0] * .5, door.at[1] + inward[1] * .5], got = [];
+  for (const k of r.squares) { const i = k % m.cols, j = Math.floor(k / m.cols), x = i + .5, y = j + .5; if (!m.fits(i, j) || f.bad.has(k) || f.panes.has(k) || f.feet[k] < 15 || Math.max(Math.abs(x - door.at[0]), Math.abs(y - door.at[1])) < .9 || seenThrough(m, door, inward, [x, y])) continue;
+    if (m.sees(eye, [x, y]) && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > 1.1 && m.cover[k] < .3) continue;
+    if (got.every(q => Math.hypot(q[0] - x, q[1] - y) >= 1.5)) got.push([x, y]); }
+  return got.length;
 }
