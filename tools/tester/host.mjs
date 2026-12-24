@@ -6,12 +6,12 @@ import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase } from "./referee.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", BRIDGE = "Angel Bridge", PLAYER = "Test Player", PX = 100, FOLDER = "bench-out";
-const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["Ezren (Level 1)", "caster"], ["Merisiel (Level 1)", "sneak"]];
+const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["Ezren (Level 1)", "caster"], ["Merisiel (Level 1)", "sneak"], ["Seelah (Level 1)", "champion"]];
 /* the board, in squares of 5 ft: an open bright field, a wall that gives standard cover, a dark room */
 const COLS = 30, ROWS = 20, SPOT = {
-  open: { me: [6, 6], target: [6, 8], others: [[12, 3], [14, 3], [16, 3]] }, far: { me: [6, 6], target: [14, 6], others: [[14, 3], [16, 3], [18, 3]] }, ranged: { me: [6, 6], target: [10, 6], others: [[14, 3], [16, 3], [18, 3]] },
+  open: { me: [6, 6], target: [6, 8], others: [[12, 3], [14, 3], [16, 3], [18, 3]] }, far: { me: [6, 6], target: [14, 6], others: [[14, 3], [16, 3], [18, 3], [20, 3]] }, ranged: { me: [6, 6], target: [10, 6], others: [[14, 3], [16, 3], [18, 3], [20, 3]] },
   /* the wall stands on the line x = 21, from y = 5 to y = 11; the monster is just west of it, every one of the party east of it */
-  cover: { me: [20, 6], target: [24, 5], others: [[25, 6], [26, 5], [26, 6]] }
+  cover: { me: [20, 6], target: [24, 5], others: [[25, 6], [26, 5], [26, 6], [27, 5]] }
 }, WALL = [21, 5, 21, 11], NEAR = { "$FAR": [9, 6], "$NEAR": [5, 6] };
 /* where a Sneak goes: one square along the wall, or north past its end as far as half the creature's Speed takes it */
 const sneakTo = (where, [i, j], speed) => where === "$COVER2" ? [i, j + 1] : [i, j - Math.max(1, Math.min(3, Math.floor(speed / 10)))];
@@ -56,7 +56,7 @@ export function attach(B) {
   const snap = () => { const T = tokens(), v = vis();
     return { t: Date.now(), round: fight()?.round ?? 0, turn: fight()?.combatant?.tokenId ?? null, tokens: Object.fromEntries(T.map(t => { const a = t.actor, h = a.system.attributes;
       return [t.id, { id: t.id, name: t.name, actor: a.id, side: a.type === "npc" ? "monster" : "party", sq: sq(t), hidden: t.hidden, hp: h.hp.value, temp: h.hp.temp || 0, max: h.hp.max, ac: h.ac.value, dead: a.isDead,
-        saves: Object.fromEntries(Object.entries(a.saves ?? {}).map(([k, s]) => [k, s?.mod])), perception: a.perception?.dc?.value ?? null, shield: h.shield ? { raised: !!h.shield.raised, hp: h.shield.hp?.value ?? null } : null,
+        saves: Object.fromEntries(Object.entries(a.saves ?? {}).map(([k, s]) => [k, s?.mod])), perception: a.perception?.dc?.value ?? null, shield: h.shield ? { raised: !!h.shield.raised, hp: h.shield.hp?.value ?? null, hardness: h.shield.hardness ?? null } : null,
         conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired })),
         iwr: { immunities: h.immunities.map(plainIwr), weaknesses: h.weaknesses.map(plainIwr), resistances: h.resistances.map(plainIwr) }, traits: [...(a.traits ?? [])],
         uses: usesOf(a), sees: Object.fromEntries(T.filter(o => o.id !== t.id).map(o => { try { return [o.id, v?.getVisibility(t.id, o.id) ?? "observed"]; } catch { return [o.id, null]; } })) }]; })) }; };
@@ -95,7 +95,7 @@ export function attach(B) {
     for (const a of P) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {});
       await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined }); }
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
-    await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others]);
+    await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]]);   /* the champion stands by the one that is hit only where a case asks it */
     const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: false } } }]);
     await vis()?.clearAllAVSOverrides?.().catch?.(() => {});
     return { m, T: P.map(a => s.tokens.find(t => t.actorId === a.id)) };
@@ -105,10 +105,10 @@ export function attach(B) {
   /** Runs one case to its end and answers its record. */
   async function play(name, c) {
     const actor = await actorOf(name), { m, T } = await arrange(actor, c), t = T[0];
-    await give(m.actor, c.pre?.me); await give(t.actor, c.pre?.target); if (c.pre?.targetHp) await t.actor.update({ "system.attributes.hp.value": c.pre.targetHp, "system.attributes.hp.temp": 0 });
+    await give(m.actor, c.pre?.me); await give(t.actor, c.pre?.target); if (c.pre?.shield) await game.pf2e.actions.raiseAShield({ actors: [t.actor] }); if (c.pre?.targetHp) await t.actor.update({ "system.attributes.hp.value": c.pre.targetHp, "system.attributes.hp.temp": 0 });
     await quiet(300, 3000); B.errors.length = 0; await B.ask(BRIDGE, "errors"); await B.ask(PLAYER, "errors");   /* what putting the board back caused isn't the module's */
     hp.clear(); for (const x of tokens()) hp.set(x.id, hpOf(x.actor)); tape = [];
-    await B.ask(PLAYER, "play", { react: c.react ?? "pass" });
+    await B.ask(PLAYER, "play", { react: c.react ?? "pass", saves: false, foe: m.id });
     const rec = { id: `${name}/${c.id}`, creature: name, uuid: actor.getFlag(NS, "source"), case: c, me: m.id, target: t.id, party: T.map(x => x.id), steps: [], refusals: [], msgs: {}, names }, start = Date.now();
     const cb = await Combat.create({ scene: scene().id, active: true, flags: { [NS]: { bench: true }, [RUNNER]: { route: "chat" } } });
     await cb.createEmbeddedDocuments("Combatant", [m, ...T].map((x, n) => ({ tokenId: x.id, sceneId: scene().id, actorId: x.actorId, initiative: 30 - n })));
@@ -153,6 +153,8 @@ export function attach(B) {
     if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); S.saves = [...(S.saves ?? []), id];
       const dc = q.log[q.pos ?? 0]?.cast?.dc ?? q.steps[q.pos ?? 0]?.dc ?? S.dc ?? null, tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(S.want, mod, dc) : null;
       S.saveFace = { dc, mod, save, f }; B.stage = null; B.q = f ? { "*": [f] } : {};
+      /* the player rolls it from their own window: told the face first, then to press */
+      if (c.playerSave && tok?.testUserPermission(game.users.getName(PLAYER), "OWNER")) { B.q = {}; B.ask(PLAYER, "arm", { q: f ? { "*": [f] } : {} }).then(() => B.ask(PLAYER, "play", { saves: true, keep: true })).catch(e => say("player save", e.message)); continue; }
       setTimeout(() => api.fight.rollFor(fight(), q.id, id).catch(e => say("rollFor", e.message)), 400); }
   }
   /* the face each stage of a step should show for the degree the case wants: an estimate; the referee judges by the degree really rolled */

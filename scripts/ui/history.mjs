@@ -64,11 +64,13 @@ async function showCard(id) {
 }
 
 /* ---------- saving to the journal ---------- */
-/** The table's time zone (0.70.0, F12): learned from the first GM's own browser that signs in or saves a history; the runner's page may sit in another zone. */
+/** The table's time zone (0.70.0, F12): a GM's own browser's, kept for the pages that aren't at the table. The runner's page and a hidden page driven by a
+    program (`navigator.webdriver`: seen live, the bridge's pages ran three hours off) are never asked, so a wrong zone is put right the next time a GM signs in. */
 export async function tableZone() {
   const mine = Intl.DateTimeFormat().resolvedOptions().timeZone; let zone = ""; try { zone = game.settings.get(ID, "historyZone"); } catch { return mine; }
-  if (!zone && game.user.name !== runnerName()) { await game.settings.set(ID, "historyZone", mine).catch(e => console.warn(`${ID} | time zone`, e)); return mine; }
-  return zone || mine;
+  if (game.user.name === runnerName() || navigator.webdriver) return zone || mine;
+  if (zone !== mine) await game.settings.set(ID, "historyZone", mine).catch(e => console.warn(`${ID} | time zone`, e));
+  return mine;
 }
 /** One closed folder, one entry per game night (the table's date, `nightOf`), one page per fight: saving the same fight again replaces its page. GM-only (no ownership). */
 const saving = new Map();   /* 0.55.0 (EB-44): one save per fight at a time on this page: a second press, or End Encounter's save, waits for it */

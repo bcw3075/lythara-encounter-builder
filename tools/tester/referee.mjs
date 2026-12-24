@@ -33,7 +33,7 @@ export function judgeCase(rec) {
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
     const msgs = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
     if (S.stall) f("G-5", "fault", "the step never ended", { got: `${S.state}: ${S.note ?? ""}` });
-    if (S.dice?.left) f("RIG", "unsure", "a die asked for was never rolled", { got: JSON.stringify(S.faces) });
+    if (S.dice?.left && !(c.flat && (c.flat.face ?? 12) < c.flat.dc)) f("RIG", "unsure", "a die asked for was never rolled", { got: JSON.stringify(S.faces) });
 
     /* G-1: nobody but the acting creature, its target, those who rolled a save and those who reacted is touched */
     const rolled = new Set(msgs.filter(m => m.type === "saving-throw").map(m => m.token)), touched = new Set([rec.me, t, ...rolled, ...(S.saves ?? [])].filter(Boolean));
@@ -108,6 +108,20 @@ export function judgeCase(rec) {
     if (s.do === "stand" && has(M1, "prone")) f("C-9", "fault", "it stood up and is still prone");
     if (["stride", "step"].includes(s.do) && s.to && M1.sq.join() !== s.to.join()) f("K-2", "fault", "it isn't where the step ends", { want: s.to.join(), got: M1.sq.join() });
 
+    /* the players' side: who was asked, once, and what pressing or passing did */
+    if ("expect" in c && S.i === 0) { const win = (S.asked ?? []).filter(x => x.kind === "window" && x.buttons?.some(b => /pass/i.test(b))), about = win.filter(x => c.expect && `${x.text} ${x.buttons.join(" ")}`.includes(c.expect));
+      if (c.expect === null) { if (win.length) f("P-1", "fault", "a reaction asked with nothing that triggers it", { want: "no question", got: win[0].text.slice(0, 90) }); }
+      else if (!about.length) f("P-1", "fault", `${c.expect} is never asked`, { want: `its owner's page asks for ${c.expect}`, got: win.map(x => x.buttons.join("/")).join("; ") || "no window" });
+      else { if (about.length > 1) f("P-1", "fault", `${c.expect} is asked ${about.length} times for one trigger`);
+        const used = about.some(x => x.pressed && !/pass/i.test(x.pressed)), own = msgs.filter(m => m.type === "attack-roll" && m.token !== rec.me);
+        if (used && c.expect === "Reactive Strike" && !own.length) f("P-2", "unsure", "the reaction was used and no Strike was made");
+        if (!used && own.length) f("P-2", "fault", "a passed reaction was made all the same", { got: own.map(m => by(m.token)).join() });
+        if (dmg.length && T0 && T1 && (msgs.find(m => m.type === "attack-roll" && m.token === rec.me)?.outcome ?? "").toLowerCase().includes("success")) { const full = Math.min(pool(T0), afterIWR((dmg[0].rolls[0]?.instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: i.total })), T0.iwr, []) ?? NaN), less = !used ? 0 : c.expect === "Shield Block" ? T0.shield?.hardness ?? NaN : c.expect === "Retributive Strike" ? 2 + 1 : NaN, lost = pool(T0) - pool(T1), want = Math.max(0, full - less);
+          if (Number.isFinite(want) && lost !== want) f("P-2", "fault", used ? `${c.expect} was used and the damage isn't lower by what it says` : "a reaction was passed and the damage isn't the whole of it", { want: `${want} (${full} less ${less})`, got: lost });
+          if (used && c.expect === "Shield Block" && T0.shield && T1.shield && T0.shield.hp - T1.shield.hp !== want) f("P-2", "fault", "the shield didn't take what was left", { want, got: T0.shield.hp - T1.shield.hp }); } } }
+    if (c.playerSave && S.i === 0) { const rolled = msgs.filter(m => m.type === "saving-throw"), win = (S.asked ?? []).filter(x => x.kind === "window" && !x.buttons?.some(b => /pass/i.test(b)));
+      if (!win.length) f("P-4", "fault", "the player's page never showed its save"); if (rolled.length > 1) f("P-4", "fault", "one save rolled more than once", { got: rolled.length }); if (rolled.length === 1 && rolled[0].author && rolled[0].author !== "Test Player") f("P-4", "fault", "someone else rolled the player's save", { got: rolled[0].author }); }
+
     /* what was left to the GM; and a step that shows nothing at all */
     const gm = S.claim?.gm === true || S.claim?.left || (S.note && /apply|from its card|by hand|yours to|select only|play the rest/i.test(S.note));
     if (S.state === "manual" || S.state === "stopped") f("G-3", "handed", `the turn went back to the GM: ${kind(S.note)}`, { got: S.note });
@@ -129,7 +143,7 @@ export function judgeCase(rec) {
     const inst = (m.rolls[0]?.instances ?? []).filter(i => !i.persistent), whole = m.rolls[0]?.total; if (whole == null) return;
     const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
-    const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && !/pass/i.test(x.pressed));
+    const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed));
     if (shielded) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
   function conditions(read, outcome, a, z, f, S) {

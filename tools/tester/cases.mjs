@@ -57,6 +57,15 @@ export function casesFor(offer) {
   add("stride", { steps: [{ do: "stride", to: "$FAR" }] }); add("step", { steps: [{ do: "step", to: "$NEAR" }] });
   add("stand", { steps: [{ do: "stand" }, ...(s0 ? [{ do: "strike", item: s0.id, target: "$T" }] : [])], want: ["", "success"], pre: { me: ["prone"] }, ranged: s0?.ranged });
   for (const [c, v] of [["slowed", 1], ["stunned", 1], ["quickened", null], ["frightened", 2], ["sickened", 1]]) add(`budget:${c}`, { steps: [{ do: "none" }], pre: { me: [[c, v]] } });
+  /* the players' side: each reaction asked of its owner's page, once, and pressed or passed there; a save rolled from the player's own window */
+  if (s0 && !s0.ranged) {
+    const hit = { steps: [{ do: "strike", item: s0.id, target: "$T" }], want: ["success"] };
+    for (const [how, react] of [["react", "Reactive Strike"], ["pass", "pass"]]) add(`rx:reactive-strike:${how}`, { steps: [{ do: "stride", to: "$FAR" }], react, expect: "Reactive Strike" });
+    add("rx:step", { steps: [{ do: "step", to: "$NEAR" }], react: "pass", expect: null });
+    for (const [how, react] of [["react", "Shield Block"], ["pass", "pass"]]) add(`rx:shield-block:${how}`, { ...hit, pre: { shield: true }, react, expect: "Shield Block" });
+    for (const [how, react] of [["react", "Retributive Strike"], ["pass", "pass"]]) add(`rx:champion:${how}`, { ...hit, champion: true, react, expect: "Retributive Strike" });
+  }
+  { const sp = (offer.spells ?? []).find(s => s.defense && !s.area && !/\bAC\b/i.test(s.defense)); if (sp) for (const d of D) add(`save:player:${d}`, { steps: [{ do: "spell", item: sp.id, target: "$T", ...(/ to /.test(sp.actions ?? "") ? { actions: 2 } : {}) }], want: [d], playerSave: true }); }
   /* plans that must be refused */
   add("refuse:hide-in-the-open", { steps: [{ do: "hide" }], refuse: true }); add("refuse:too-many", { steps: Array(4).fill({ do: "step", to: "$NEAR" }), refuse: true });
   if (s0 && !s0.ranged) add("refuse:out-of-reach", { board: "far", steps: [{ do: "strike", item: s0.id, target: "$T" }], refuse: true });
