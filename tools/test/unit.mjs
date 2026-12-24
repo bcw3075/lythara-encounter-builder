@@ -2766,7 +2766,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("ca-3 missiles stages: cast, damage, apply; flat first", nextSpell({ castStarted: true, cast: {} }, M) === "damage" && nextSpell({ castStarted: true, cast: {}, damageStarted: true, damage: {} }, M) === "apply"
     && nextSpell({ castStarted: true, cast: {} }, { ...M, flat: 11 }) === "flat" && nextSpell({ castStarted: true, cast: {}, flatStarted: true, flat: { ok: false } }, { ...M, flat: 11 }) === "next" && spellMultiplier({ mode: "missiles" }, {}) === 1);
   q = checkPlan({ steps: [{ do: "spell", item: "heal", target: "M2", actions: 1 }] }, c);
-  check("ca-4 Heal by touch on an adjacent friend: heal mode with its overlay", q.ok && q.steps[0].mode === "heal" && q.steps[0].overlay === "t1" && /the healing is rolled and applied/.test(describeStep(q.steps[0])), JSON.stringify(q));
+  check("ca-4 Heal by touch on an adjacent friend: heal mode with its overlay", q.ok && q.steps[0].mode === "heal" && q.steps[0].overlay === "t1" && /the module rolls the healing/.test(describeStep(q.steps[0])), JSON.stringify(q));
   check("ca-4 Heal by touch out of reach is refused", /out of reach for Heal with 1 action \(touch\)/.test(checkPlan({ steps: [{ do: "spell", item: "heal", target: "M3", actions: 1 }] }, c).reason ?? ""));
   q = checkPlan({ steps: [{ do: "spell", item: "heal", target: "M3", actions: 2 }] }, c);
   check("ca-4 Heal at 2 actions within 30 feet", q.ok && q.steps[0].mode === "heal" && q.steps[0].overlay === "l2");

@@ -1439,9 +1439,9 @@ function describeStepIt(s) {
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
     if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
-    if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it, heals by the result, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
-    if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls and applies it.`;   /* 0.65.0 */
-    if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing and applies it.`;   /* 0.65.0 */
+    if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it and the HP it gives back, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
+    if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls it.`;   /* 0.65.0 */
+    if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
       return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
@@ -1451,7 +1451,7 @@ function describeStepIt(s) {
     const head = s.sustain ? `Sustains ${s.itemName} (1 action)` : `Casts ${s.itemName} (rank ${s.rank}${s.actions !== 2 ? `, ${s.actions} action${s.actions === 1 ? "" : "s"}` : ""})`, flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
     if (s.mode === "attack") return `${head} at ${s.targetName}: a spell attack${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "missiles") return `${head} at ${s.targetName}: ${s.missiles} missile${s.missiles === 1 ? "" : "s"}, which always hit${s.missiles === 1 ? "s" : ""}${flat}.`;
-    if (s.mode === "heal") return `${head} on ${s.targetName}: the healing is rolled and applied${s.effect ? `, and ${s.effectName ?? "its effect"} goes on` : ""}.`;
+    if (s.mode === "heal") return `${head} on ${s.targetName}: the module rolls the healing${s.effect ? `, and ${s.effectName ?? "its effect"} goes on` : ""}.`;
     if (s.mode === "buff" && !s.area?.aim) return `${head}${s.targetName ? ` on ${s.targetName}` : ""}: ${s.effectName ?? "its effect"} goes on ${s.targetName ?? "{themself}"}.`;
     if (s.area?.aim) {
       if (s.mode === "buff") return `${head}: a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}: ${s.effectName ?? "its effect"} goes on {them} and every friend in it.`;
@@ -1491,6 +1491,7 @@ export function nextAction(rec = {}, { apply = false, flat = 0 } = {}) {
   if (!rec.attack) return "ask";
   if (rec.attack.degree < 2) return "next";
   if (!rec.damageStarted) return "damage";
+  if (rec.noDamage) return "next";   /* the Strike deals none (0.74.1) */
   if (!rec.damage) return "ask";
   if (!apply && !rec.applying) return "next";
   if (!rec.applying) return "apply";

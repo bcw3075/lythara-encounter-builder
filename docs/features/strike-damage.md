@@ -1,7 +1,7 @@
 ---
 feature: strike-damage
 files: []
-functions: [fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions, fight.mjs:strikeRiders]
+functions: [fight.mjs:harmless, fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions, fight.mjs:strikeRiders]
 dependsOn: [turn-loop, card-ui, ammunition]
 since: 0.10.0
 ---
@@ -20,6 +20,7 @@ Strikes from a plan, targeting on the runner's account, automatic damage with th
 - **Mirror Image is the Conditions Manager's (0.64.0, the 2026-12-12 game review: a monster's attacks at a creature with Mirror Image weren't tracked).** Rules (Archives of Nethys, Mirror Image): a hit has a 1-in-(images + 1) chance to hit the creature, otherwise it hits an image and destroys it; a miss that isn't a critical failure destroys an image; a critical hit on an image destroys it and hits the creature as a success. By the hand-over rule (cm-1) the Conditions Manager owns the images: it rolls the die, takes the image off and writes the line on the attack's card. The Runner only asks it, after the attack's degree is known (Nimble Dodge included) and before any reaction to the hit or damage, through `api.mirrorImage` (`mirrorVia`), when its `handOvers()` lists `mirrorImage`; the answer's degree is the one recorded (an image hit is a failure, a critical on an image a success). Without the Conditions Manager, or with its setting off, nothing changes. A Strike, an Elemental Blast and a spell attack all ask; an attack at an earth barrier doesn't (not a creature).
 
 ## How it works
+- **A Strike with no damage of its own (0.74.1, TF-12):** a Boggard's Tongue only grabs. PF2e rolls nothing and makes no card, so the step waited 20 s and stopped the turn. `harmless` (a monster's Strike whose damage rolls are none or 0) records `noDamage`: the hit's reactions and its riders happen, then the turn goes on. A damage it can't read counts as damage.
 - **Player reactions (0.20.0):** before the attack (Nimble Dodge, and Reactive Strike for a ranged one), after the roll the degree is read again against AC + 2 for a Nimble Dodge used; on a hit before damage (`hitGate`) Shield Block (applied through `applyFromCard`'s `shieldBlockRequest`) and Reactive Shield (the degree read again against the raised shield; a hit that becomes a miss skips damage). The step's record keeps `reacted`, `shieldBlock`, and on a changed degree the attack's `was` (the first degree) and `against` (the AC it was read against). Details: `docs/features/reactions.md`.
 - **A character's Strikes (0.18.0):** `strikesWithIds` keeps only a character's Strikes that PF2e has ready and visible (a stowed weapon's isn't ready); every NPC Strike still counts. Its ammunition is PF2e's and Ranged Combat's own (the module takes ammunition only for NPCs); a refused shot with no roll is u-45.
 - **A Strike whose weapon lies on the ground isn't offered (0.15.0):** PF2e keeps an NPC's attack ready after its weapon is dropped, so `strikesOf` leaves out a Strike whose linked weapon (`weaponOf`) is carried "dropped" (after a Release), and `checkPlan` refuses one (`docs/features/moves.md`).
@@ -73,6 +74,8 @@ Record every id below in the release's change record when this feature, or a fea
 - (sd-mi1) {live,player} 0.64.0: a Runner monster Strikes (and casts a spell attack) at Test Hero with Mirror Image up, dice fixed: a hit on an image does no damage and takes one image off, a hit on the creature deals damage, a critical hit on an image deals success damage, a miss takes an image off; the line is on the attack card and Test Player sees it; with the Conditions Manager's Mirror Image setting off, the attack goes as rolled.
 - (sd-pack) {live} A wolf with two allies in reach of the target: the damage card carries Pack Attack's extra die; with one ally in reach it doesn't.
 - (sd-w1) {live} A creature whose Strike carries an effect with a save (a ghoul's Paralysis) hits: the GM's note names it, for the GM to apply from the sheet; a miss says nothing.
+- (sd-none) {unit} A Strike with no damage goes on, its rider is a line, nothing is rolled twice (lp-91, lp-92).
+- (sd-none2) {live} A Boggard's Tongue hits: no wait, the grab follows as planned.
 
 ## Traps
 - Undo at 0 HP leaves Wounded, Prone, Off-Guard and the moved initiative; the card says so.
