@@ -2,7 +2,7 @@
    shooters where they see the door from far, ambushers where nobody at the door sees them, sleepers on the beds, the rest by the tables and the fire.
    Never on stairs, in a fire or a well, in a doorway, or within MIN_FEET of the party. Pure and seeded. */
 import { inwardOf, seenThrough, takes, wayIn } from "./building.mjs";
-import { TOGETHER, partOf } from "./posts.mjs";
+import { TOGETHER, noBed, partOf } from "./posts.mjs";
 const hashf = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const MIN_FEET = 15;
 /** Farther than this from the others is said: three Strides at Speed 25, so they arrive a round late. */
@@ -35,6 +35,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
         for (const k of r.squares) { const i = k % m.cols, j = Math.floor(k / m.cols); if (!m.fits(i, j, n, { swim: c.swim, taken: taken[r.floor] })) continue;
           let feet = Infinity, seen = 0, ok = true, slow = 0; for (let a = 0; a < n && ok; a++) for (let e = 0; e < n; e++) { const q = m.idx(i + a, j + e); if (!inside.has(q) || f.bad.has(q)) { ok = false; break; } feet = Math.min(feet, f.feet[q]); seen = Math.max(seen, f.seen[q]); slow = Math.max(slow, m.costs[q] ?? 0); }
           if (!ok || (feet < MIN_FEET)) continue; if (strict && r.near != null && !Number.isFinite(feet)) continue;
+          if (strict && c.state === "asleep" && noBed(c) && f.beds.some(q => q.squares.some(b => { const bi = b % m.cols, bj = Math.floor(b / m.cols); return bi >= i && bi < i + n && bj >= j && bj < j + n; }))) continue;   /* a sleeping animal lies beside a bed, not on it */
           const x = i + n / 2, y = j + n / 2, dist = q => Math.hypot(x - q[0], y - q[1]);
           if (strict && r.ways.some(w => w.at && Math.max(Math.abs(x - w.at[0]), Math.abs(y - w.at[1])) < n / 2 + .4)) continue;   /* a doorway is walked through */
           if (strict >= 2 && c.state !== "alert" && seen > (strict === 3 && c.state !== "unaware" ? 0 : GLIMPSE)) continue;
@@ -43,7 +44,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           const lane = role(c) === "ranged" && door && others.some(q => { const [ax, ay] = [q.i + q.n / 2 - x, q.j + q.n / 2 - y], [bx, by] = [door.at[0] - x, door.at[1] - y], l = Math.hypot(bx, by) || 1, along = (ax * bx + ay * by) / l; return along > .5 && along < l && Math.abs(ax * by - ay * bx) / l < q.n * .5; });
           let s = hashf(seed, k, cIndex) * .35 - (slow ? .5 : 0), bed = null;
           if (p.at && r.n === p.n) s -= Math.max(0, dist(p.at) - 1.5 - n / 2) * .6;   /* the thing the brief keeps them by */
-          if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 && partOf(c) !== "beast" ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
+          if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 && !noBed(c) ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
             const job = role(c);
             /* a loose knot, never a file of three side by side */

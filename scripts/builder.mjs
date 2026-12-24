@@ -366,7 +366,7 @@ async function placeNow(prep) {
     noteData.push({ ...(lv?.level ? { levels: [lv.level], elevation: lv.elev } : {}), x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
   /* records (the ledger line went in right after the tokens, 0.60.0) */
-  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, ...(prep.building ? { posts: postKeys(prep), heart: heartKey(prep) } : {}), brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
+  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, ...(prep.building ? { posts: postKeys(prep), heart: heartKey(prep) } : {}), lines: Object.fromEntries(plan.placed.map((p, i) => [p.key, setup[i]])), brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
   if (!scene.journal) { update.journal = entry.id; update.journalEntryPage = entry.pages.contents.find(p => p.name === "Overview")?.id ?? null; }
   await scene.update(update);
   if (threat.rating !== prep.threat.rating) warnings.push(`Threat changed once the real tokens were counted: ${prep.threat.rating} became ${threat.rating}.`);
@@ -426,9 +426,15 @@ export async function applyReplace(prep) {
   if (ups.length) await scene.updateEmbeddedDocuments("Token", ups, prep.building ? { animate: false, teleport: true } : { animate: false, movement });
   await scene.update({ [`flags.${ID}.build.seed`]: plan.seed, ...(prep.building ? { [`flags.${ID}.build.posts`]: postKeys(prep), [`flags.${ID}.build.heart`]: heartKey(prep) } : {}) });
   /* the journal says where they are now */
-  const page = game.journal.get(b.entry)?.pages.contents.find(p => p.name === "Overview"), was = page?.text?.content ?? "", now = movedLines(was, plan.placed.map(p => { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); return t ? [t.name, `${t.name}: ${standLine(prep, p)}`] : null; }).filter(Boolean));
-  if (page && now !== was) await page.update({ "text.content": now });
-  return { moved: ups.length, warnings: [...prep.warnings, ...nextToParty(scene)] };
+  /* the journal says where they are now; a build from before 0.71.0 kept no lines, and its page stays as it is */
+  const page = game.journal.get(b.entry)?.pages.contents.find(p => p.name === "Overview"), notes = [];
+  if (page && b.lines) {
+    const lines = plan.placed.flatMap(p => { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); return t && b.lines[p.key] ? [{ key: p.key, name: t.name, was: b.lines[p.key], now: `${t.name}: ${standLine(prep, p)}` }] : []; });
+    const { html, done } = movedLines(page.text?.content, lines), byHand = lines.filter(l => !done.includes(l.key)).map(l => l.name);
+    if (done.length) { await page.update({ "text.content": html }); await scene.update({ [`flags.${ID}.build.lines`]: Object.fromEntries(lines.filter(l => done.includes(l.key)).map(l => [l.key, l.now])) }); }
+    if (byHand.length) notes.push(`The journal's line was changed by hand, so it still says where they were: ${byHand.join(", ")}.`);
+  }
+  return { moved: ups.length, warnings: [...prep.warnings, ...nextToParty(scene), ...notes] };
 }
 /** Store a brief on the map for the Build dialog to pick up, written in a chat. Nothing is placed. */
 /* a chat's door: mind lines in the brief are Angel's unless they say they are the GM's own words (minds.mjs `stampBrief`, 0.24.0) */

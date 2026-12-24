@@ -20,10 +20,13 @@ export function journalPages(brief, { threat, setup = [], treasure = [], treasur
 /** A note's text as HTML: one paragraph per line or blank-line block, each escaped (0.61.0, EB-52: a note of several paragraphs was one). */
 export const paragraphs = text => String(text ?? "").split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("") || "<p></p>";
 
-/** The Overview after the build was moved: each creature's own line under "On the map" says where they are now. Only a line that still reads as the build wrote it
-    changes (the GM's own words stay). lines: [[name, the new line]] as `setup` had them. */
+/* a list line's text as it reads, however the editor wrote it back */
+const asRead = h => h.replace(/&(quot|#39|apos|lt|gt|nbsp|amp);/g, (_, e) => ({ quot: '"', "#39": "'", apos: "'", lt: "<", gt: ">", nbsp: " ", amp: "&" })[e]).replace(/\s+/g, " ").trim();
+/** The Overview after the build was moved: each creature's line under "On the map" says where it is now. Only a line that still reads exactly as the build last
+    wrote it changes, so no word of the GM's is lost. lines: [{ key, was, now }]. Gives the page and the keys whose line was found. */
 export function movedLines(html, lines) {
-  const now = new Map(lines.map(([name, line]) => [esc(name), esc(line)]));
-  return String(html ?? "").replace(/(<li>(?:<p>)?)([^<]+)(?=<\/(?:p|li)>)/g, (all, open, text) => {
-    const m = /^(.+?): .*(?:ft of walking from the party(?:'|&#39;|&apos;)s way in|no walking way in from the party)$/.exec(text.trim()); return m && now.has(m[1]) ? `${open}${now.get(m[1])}` : all; });
+  const left = [...lines], done = [];
+  const out = String(html ?? "").replace(/(<li[^>]*>\s*(?:<p[^>]*>)?)([^<]+)(?=(?:<\/p>)?\s*<\/li>)/g, (all, open, text) => {
+    const k = left.findIndex(l => asRead(esc(l.was)) === asRead(text)); if (k < 0) return all; const [l] = left.splice(k, 1); done.push(l.key); return `${open}${esc(l.now)}`; });
+  return { html: out, done };
 }
