@@ -56,13 +56,13 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
             const job = role(c);
             /* the one a room is about: a priest at the altar, a dead lord by the tomb */
-            const focus = c.leader && f.focus.length ? Math.min(...f.focus.filter(q => post.cue !== "rite" || q.kind === "altar").map(q => reachTo(q, x, y))) : 9; if (focus <= 1.1) s += post.cue === "rite" ? 6 - Math.min(...f.focus.filter(q => q.kind === "altar").map(q => dist(q.at))) * .8 : 1.5;
+            const focus = c.leader && f.focus.length ? Math.min(...f.focus.filter(q => post.cue !== "rite" || q.kind === "altar").map(q => reachTo(q, x, y))) : 9; if (focus <= 1.1) s += post.cue === "rite" ? 6 - Math.min(...f.focus.filter(q => q.kind === "altar").map(q => dist(q.at))) * .8 - (focus <= 0 ? 4 : 0) : 1.5;
             if (c.state === "hidden") { s -= inDoorway ? 2.5 : 0; for (const w of r.ways) if (w !== door && !w.shut && !w.stair && w.at && b.rooms.find(q => q.n === w.to)?.outside !== false && seenThrough(m, w, inwardOf(r, w, m.cols), [x, y])) s -= 1.2; if (gap < 1.5) s -= .8;
               /* two wait beside the door, the rest where things hide them */
               if (job !== "ranged" && !open) { const by = here.filter(q => q.state === "hidden" && Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1]) <= 3.5).length; if (dE <= 3.2 && !inDoorway && by < 2) s += 2.2; if (!sees) s += 1; } }
             if (open && post.mood === "patrol") { s += (f.path.has(k) ? 1.8 : 0) - Math.max(0, 40 - feet) * .06 - (gap < .8 ? 1.2 : 0) - dE * .2; }
             else if (c.state === "unaware" && job !== "guard") { const seat = f.seats.length ? Math.min(...f.seats.map(q => reachTo(q, x, y) - (q.sit ? .6 : 0))) : 9; s += seat <= -.3 ? 2.6 : seat <= .8 ? 1.4 : -Math.min(1, (seat - .8) * .2);
-              if (door && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
+              if (door && r === H && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
               /* at a rite they fill the pews from the altar back, a little apart */
               if (post.cue === "rite" && !c.leader) { const altar = f.focus.filter(q => q.kind === "altar"); if (altar.length) s -= Math.min(...altar.map(q => reachTo(q, x, y))) * .12; if (gap < .8) s -= .9; }
               const near = here.filter(q => q.state === "unaware" && !q.leader).map(q => dist([q.i + q.n / 2, q.j + q.n / 2])); if (!c.leader && near.length) { const d = Math.min(...near); s += d <= 3 ? .9 : -Math.min(.8, (d - 3) * .12); } }
