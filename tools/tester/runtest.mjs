@@ -2,10 +2,11 @@ import { readFileSync } from "node:fs";
 /* Whole runs against a made-up host: a run nobody watches must end by itself, whatever stops answering. */
 import { attachBouts } from "./bouts.mjs";
 import { handedOver, judgeBout, keepsOwed } from "./ledger.mjs";
-import { limit } from "./page.mjs";
+import { askedOf, limit } from "./page.mjs";
 import { planter } from "./plants.mjs";
 import { judgeCase, takenBy } from "./referee.mjs";
 import { reportOf } from "./report.mjs";
+import { actionsAtStart, alwaysSlowed, shieldedDegree } from "./rules.mjs";
 
 function mk(over={}){ let now=0,order=[],round=1,calls={asked:0,ups:[]},ids=[];
  const tk={}; const mkT=(id,side)=>tk[id]={id,name:id,update:async()=>{},actorId:id,actor:{system:{actions:[],attributes:{hp:{value:20,max:20,temp:60}}},hasCondition:()=>false,update:async()=>{},items:[]},side};
@@ -50,6 +51,9 @@ export async function runTests(check) {
     const none = handedOver([st], null, ms, "0.72.0"), one = handedOver([st], line, ms, "0.72.0");
     check("handed: the Conditions Manager's share with no line", none.length === 1 && none[0].check === "OW-1", none); check("handed: a line is counted once", one.length === 1 && one[0].sev === "handed" && one[0].item === "Pain", one);
     check("handed: another step's line isn't this one's", handedOver([{ ...st, i: 1 }], line, {}, "0.72.0").length === 0); check("handed: no list before 0.72.0", handedOver([st], null, ms, "0.71.0").length === 0); }
+  { const l = [{ name: "Kyra" }, { name: "Seelah" }]; check("reaction: whose window it is", askedOf("Your reaction: Seelah A creature is about to damage Kyra. auto-pass", l)?.name === "Seelah" && askedOf("Your reaction: Retributive Strike Make your Retributive Strike now", l) === null); }
+  check("rules: a zombie is always slowed", actionsAtStart(alwaysSlowed({ a: { html: "<p>A zombie is permanently @UUID[Compendium.x]{Slowed 1} and can't use reactions.</p>" } })) === 2 && alwaysSlowed({ a: { html: "the target is Slowed 1" } }).length === 0);
+  { const r = (total, die, dc) => ({ dc, outcome: "x", rolls: [{ total, dice: [{ faces: 20, results: [die] }] }] }); check("rules: a shield raised against the Strike", shieldedDegree(r(19, 10, 18)) === "failure" && shieldedDegree(r(29, 15, 18)) === "success" && shieldedDegree(r(30, 15, 18)) === "criticalSuccess"); }
   check("owed: from which version", keepsOwed("0.72.0") && keepsOwed("1.0.0") && keepsOwed("0.71.0") === false && keepsOwed(undefined) === null);
   { const r = reportOf({ findings: [...Array(43)].map((_, n) => ({ check: "G-1", sev: "fault", sig: `s${"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"[n]}`, where: "x" })), versions: { "lythara-encounter-builder": "0.71.0" }, ends: [{ id: "b", end: "x", turns: 1 }], missed: 7 }); check("report: what it leaves out is said", /and 3 more kinds, not shown/.test(r.text) && /7 more findings/.test(r.text) && /OW-1\): not looked at/.test(r.text)); }
 }

@@ -3,7 +3,7 @@
    didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
    docs/encounter-runner-checks.md in the private repo.
    A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
-import { acStatus, actionsAtStart, afterIWR, attackPenalty, cardsOf, degreeOf, frightenedAfter, mapOf, readText, slugOf, OFF_GUARD } from "./rules.mjs";
+import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, frightenedAfter, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
 
 const has = (t, slug) => t?.conds.some(c => c.slug === slug), val = (t, slug) => t?.conds.find(c => c.slug === slug)?.value ?? null, pool = t => t ? t.hp + t.temp : 0;
 const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw", "perception-check", "flat-check", "damage-roll"];
@@ -21,7 +21,7 @@ export function judgeCase(rec) {
   /* ---- before the plan ---- */
   if (rec.end === "no packet") { add("G-5", "fault", "no turn asked for", { got: rec.asked?.note ?? rec.asked?.state }); return out.concat(noise(rec, add) ?? []); }
   if (rec.packet && me) {
-    const y = rec.packet.you, want = actionsAtStart([...me.conds, ...(c.pre?.me ?? []).map(x => ({ slug: [x].flat()[0], value: [x].flat()[1] ?? null })).filter(k => !has(me, k.slug))]);   /* as the turn began: stunned 1 is paid and gone by the time the packet is made */ if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
+    const y = rec.packet.you, want = actionsAtStart([...me.conds, ...alwaysSlowed(rec.items), ...(c.pre?.me ?? []).map(x => ({ slug: [x].flat()[0], value: [x].flat()[1] ?? null })).filter(k => !has(me, k.slug))]);   /* as the turn began: stunned 1 is paid and gone by the time the packet is made */ if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
     if (y.hp !== `${me.hp}/${me.max}`) add("K-4", "fault", "its own hit points", { want: `${me.hp}/${me.max}`, got: y.hp });
     const words = JSON.stringify(y.conditions ?? []).toLowerCase(); for (const k of me.conds) if (!["off-guard", "immobilized"].includes(k.slug) && !words.includes(k.slug.replace(/-/g, " ")) && !words.includes(k.slug)) add("C-17", "fault", `not told it is ${k.slug}`, { want: k.slug, got: words.slice(0, 160) });
     if (c.board === "open" || c.board === "far") { const seen = new Set(rec.packet.perceived.map(p => p.square.join())); for (const id of rec.party) { const t = rec.first.tokens[id]; if (t && !seen.has(t.sq.join())) add("K-4", "fault", "a foe in plain sight isn't told", { want: `${t.name} at ${t.sq}`, got: [...seen].join(" ") }); }
@@ -63,6 +63,8 @@ export function judgeCase(rec) {
 
     /* a party member's reaction Strike in the same step isn't the monster's */
     const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
+    /* a shield raised against it counts for this very Strike: a hit can become a miss, a critical hit a hit */
+    const fell = attack && S.asked?.some(x => x.kind === "window" && /^Reactive Shield/i.test(x.pressed ?? "")) ? shieldedDegree(attack) : attack?.outcome;
     if (s.do === "strike" || attack) {
       if (!attack) { if (!S.stall && S.state !== "manual") f("G-3", "fault", "a Strike with no attack roll", { got: `${S.state}: ${S.note ?? ""}` }); }
       else {
@@ -82,13 +84,13 @@ export function judgeCase(rec) {
         const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? 5 * Math.max(Math.abs(M0.sq[0] - T0.sq[0]), Math.abs(M0.sq[1] - T0.sq[1])) : 0, far = inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0, want = it.bonus + mapOf(attacks, agile) - p.penalty - far, got = attack.rolls[0].total - dieOf(attack)[0];
           if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); }
         attacks++;
-        const hit = ["success", "criticalSuccess"].includes(attack.outcome), doubled = s.do === "spell" && attack.outcome === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
+        const hit = ["success", "criticalSuccess"].includes(fell), doubled = s.do === "spell" && fell === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         if (T0 && T1) {
           if (!hit && pool(T1) < pool(T0) && !dmg.length) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
           if (hit && !dmg.length && s.damaging !== false && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
           if (hit && dmg.length) damage(dmg[0], doubled ? 2 : 1, T0, T1, f, S, it?.traits ?? []);
         }
-        if (attack.outcome === "criticalSuccess" && dmg[0] && !doubled && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });
+        if (fell === "criticalSuccess" && dmg[0] && !doubled && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });
       }
     }
     /* saves: each roller's degree gives its damage and its conditions */
@@ -96,7 +98,7 @@ export function judgeCase(rec) {
     for (const m of saves) { const a = A[m.token], z = Z[m.token]; if (!a || !z) continue;
       if (dmg[0] && s.save?.basic !== false && (s.basic || s.save?.basic || /basic/.test(text?.html ?? ""))) damage(dmg[0], { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[m.outcome], a, z, f, S, text?.traits ?? []);
       if (read) conditions(read, m.outcome, a, z, f, S); }
-    if (attack && read && T0 && T1) conditions(read, attack.outcome, T0, T1, f, S);
+    if (attack && read && T0 && T1) conditions(read, fell, T0, T1, f, S);
 
     /* Grab, Knockdown and the like */
     if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;

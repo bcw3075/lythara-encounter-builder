@@ -42,10 +42,14 @@ const isEffectWord = t => EFFECT_WORDS.includes(t) && t !== "area-damage" && t !
 
 /** Actions a creature has at the start of its turn (Player Core pg. 435, 445): 3, one more when quickened, less the larger of slowed's value and stunned's. */
 export function actionsAtStart(conds) {
-  const v = s => conds.find(c => c.slug === s)?.value ?? (conds.some(c => c.slug === s) ? 1 : 0);
+  const v = s => Math.max(0, ...conds.filter(c => c.slug === s).map(c => c.value ?? 1));
   if (["paralyzed", "unconscious", "petrified"].some(s => conds.some(c => c.slug === s))) return 0;
   return Math.max(0, 3 + (v("quickened") ? 1 : 0) - Math.max(v("slowed"), v("stunned")));
 }
+/** A creature that is always slowed by its own nature has it in its text and no condition on its sheet ("A zombie is permanently Slowed 1"). items: as itemsOf gives them. */
+export const alwaysSlowed = items => { const v = Object.values(items ?? {}).map(i => Number(/permanently\b.{0,120}?\bslowed\s*(\d)/is.exec(String(i.html ?? "").replace(/<[^>]+>/g, " "))?.[1] ?? 0)); const n = Math.max(0, ...v); return n ? [{ slug: "slowed", value: n }] : []; };
+/** The degree of a Strike after a shield raised against it (Reactive Shield): its owner's AC was 2 higher. */
+export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d.faces === 20)?.results?.[0]; return die == null || m.dc == null ? m.outcome : degreeOf({ total: m.rolls[0].total, die, dc: m.dc + 2 }); };
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 

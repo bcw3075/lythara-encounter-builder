@@ -90,7 +90,7 @@ export function attachBouts(B, H) {
         let took = null; for (const p of plansFor(r.packet, rnd, used[kind[who]] ??= {})) { stopped(); const c = await H.checkPlan(r, p.steps).catch(e => ({ ok: false, reason: `the check itself failed: ${e.message}` })), t = { tag: p.tag, steps: p.steps, ok: !!c?.ok, reason: c?.reason ?? null, answer: true }; turn.tried.push(t);
           if (p.tag === "mustRefuse") { used[kind[who]].mustRefuse = 1; continue; } if (!t.ok) { for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + .5; continue; }
           const sub = H.subRecord(sub0, r, who, { id: `turn ${turn.n}`, board: "bout", steps: p.steps, want: plant ? plant.wish(p.steps, degreesFor(p.steps, rnd)) : degreesFor(p.steps, rnd), pre: {}, tend: () => { if (mine === fightNo) O.beat = Date.now(); return tend(); }, calm: 900, playerSave: true, attacksBefore: turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length + turn.subs.flatMap(s => s.steps.filter(S => attackWithNoRoll(S, s))).length }); sub.answer = await H.submit(r, p.steps);
-          if (sub.answer?.state !== "ready") { t.ok = false; t.reason = sub.answer?.reason ?? sub.answer?.state; if (H.latest(who)?.state !== "requested") break; continue; }
+          if (sub.answer?.state !== "ready" && !(auto && sub.answer?.state === "running")) { t.ok = false; t.reason = sub.answer?.reason ?? sub.answer?.state; if (H.latest(who)?.state !== "requested") break; continue; }
           for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + 1; took = sub; break; }
         if (!took) { turn.idle = "no plan was taken"; await H.giveUp(r.id).catch(() => {}); return; }
         if (auto) { await watch(turn, r, who); return; } turn.subs.push(took); const sly = plant?.step(turn.n, took, P, r.id); await H.runSteps(took, who, P[0]); await sly; delete took.case.tend; delete took.case.playerSave; for (const S of took.steps) { S.ms = S.after.t - S.before.t; row.stepMs.push(S.ms); if (["manual", "stopped"].includes(S.state) || S.claim?.gm || S.claim?.left) turn.loose = [...(turn.loose ?? []), who, took.labels?.[S.step.target] ?? null, ...(S.saves ?? [])].filter(Boolean); }
@@ -99,7 +99,11 @@ export function attachBouts(B, H) {
     }
 
     /** On Auto nobody presses: the turn is watched until the module says it is over, and judged as one. */
-    async function watch(turn, r, who) { turn.auto = true; const from = H.mark(); for (const end = Date.now() + 150000; ;) { stopped(); await tend(); const q = H.latest(who); if (H.now() !== who || !q || ["done", "manual", "stopped", "fled"].includes(q.state) || (q.id !== r.id && q.state === "requested")) break; if (Date.now() > end) throw new Error("150 s and the Auto turn isn't over"); await H.sleep(300); }
+    async function watch(turn, r, who) { turn.auto = true; turn.doneFor = []; let still = 0; const from = H.mark(); for (const end = Date.now() + 150000; ;) { stopped(); await tend(); const q = H.latest(who); if (H.now() !== who || !q || ["done", "manual", "stopped", "fled"].includes(q.state) || (q.id !== r.id && q.state === "requested")) break; if (Date.now() > end) throw new Error("150 s and the Auto turn isn't over");
+        /* Auto waits for what a step left to the GM: she deals with it and presses Done on its line, two seconds later */
+        const open = Object.entries(H.owed() ?? {}).filter(([, o]) => o?.r === q.id && o.h && !o.e && !(o.t?.length && o.t.every(x => o.c?.[x] != null))); still = q.state === "ready" && open.length ? still + 1 : 0;
+        if (still > 6) { still = 0; for (const [k, o] of open) { turn.doneFor.push(`${o.it}: ${o.s}`); await H.pressDone(k); } }
+        await H.sleep(300); }
       for (let n = 0; n < 40 && H.now() === who; n++) await H.sleep(200); const ev = H.since(from); H.keepCards(rec, ev); const cards = ev.filter(e => e.k === "msg").map(e => rec.msgs[e.id]); turn.hits = ev.filter(e => e.k === "hp").map(e => ({ ...e, shown: cards.some(m => m && (m.damageTaken || m.type === "damage-roll") && (m.token === e.token || m.target === e.token || m.applied || m.damageTaken)) })); }
 
     /** A party member's turn: stand, one of its powers, then walk up and Strike with what is left. */

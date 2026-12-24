@@ -3,7 +3,7 @@
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
 import { judgeCase, kind } from "./referee.mjs";
-import { actionsAtStart, afterIWR, frightenedAfter } from "./rules.mjs";
+import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
@@ -103,7 +103,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     if (T.side === "monster") {
       const me = E?.before?.tokens?.[T.who] ?? T.start?.tokens?.[T.who], first = T.subs[0]?.packet?.you ?? T.packet?.you;
       const loose = (E?.loose ?? []).includes(T.who);
-      if (first && me && !loose) { const want = actionsAtStart(me.conds); if (first.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: first.actionsLeft }); }
+      if (first && me && !loose) { const want = actionsAtStart([...me.conds, ...alwaysSlowed(T.subs[0]?.items)]); if (first.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: first.actionsLeft }); }
       if (T.askMs > limits.askMs) add("G-5", "fault", "the turn was asked for late", { want: limits.askMs, got: T.askMs });
       const why = new Set(); const back = []; let spent = 0, sure = true, handed = 0, had = first?.actionsLeft ?? 3;
       for (const sub of T.subs) { const l = judgeCase(sub).filter(f => ALLOWED.includes(f.check));

@@ -3,6 +3,8 @@ import { mix, seeded, uniformFor } from "./rules.mjs";
 
 const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Whose reaction a window asks for: its heading names them ("Your reaction: Seelah ..."), the words after it may name somebody else first. */
+export const askedOf = (text, list) => list.find(t => new RegExp(`^\\s*Your reaction:\\s*${t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "i").test(text)) ?? list.find(t => text.includes(t.name)) ?? null;
 /** Something outside the tester, waited for only so long: a write or a call that never answers must not hang a run nobody is watching. */
 export const limit = (p, ms, what) => { let id; return Promise.race([p, new Promise((_, no) => { id = setTimeout(() => no(Object.assign(new Error(`${what} didn't answer in ${ms / 1000} s`), { stall: true })), ms); })]).finally(() => clearTimeout(id)); };
 
@@ -66,8 +68,8 @@ export function start({ ref = "" } = {}) {
       B.asked.push({ t: Date.now(), kind: "reaction", key: d.key, list: mine.map(x => ({ token: x.token ?? null, slug: x.slug, reaction: x.reaction, words: x.words ?? null })) }); });
     /* the reaction's own Strike, made as a player makes it: the monster targeted, the first melee Strike of whoever the window is about */
     /* the second window says only "Make your Reactive Strike now": it is for whoever the first one named */
-    let asker = null; const named = text => canvas.tokens.placeables.find(t => t.actor?.isOwner && t.actor.type === "character" && text.includes(t.name)) ?? null;
-    const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = named(text) ?? asker ?? canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character").sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
+    let asker = null; const mine = () => canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character"), named = text => askedOf(text, mine());
+    const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = named(text) ?? asker ?? mine().sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
       foe.setTarget(true, { releaseOthers: true }); const s = who.actor.system.actions.find(a => a.type === "strike" && a.ready && !a.item?.isRanged); await s.variants[0].roll({}); };
     const timer = setInterval(() => { for (const w of document.querySelectorAll(".leb-rx, .leb-save")) {
       if (w.dataset.bench || (w.classList.contains("leb-rx") && B.play.react === "wait") || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
