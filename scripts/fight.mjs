@@ -811,6 +811,8 @@ function spellsOf(book) {
     traits: s.traits, text: cap(s.text, 900) }));
 }
 /** The spell a step casts, found again by its entry and item. */
+/** What a disrupted step still costs its creature, for the line that leaves it to her: a spell's slot or use (a cantrip costs none), an ability's limited use. */
+const lostCost = (step, actor) => { if (step.do === "spell") return spellFor(actor, step)?.spell.isCantrip ? null : "slot or use"; const f = step.do === "ability" ? actor?.items?.get?.(step.item)?.system?.frequency : null; return f?.max ? "a use" : null; };
 const spellFor = (actor, step) => { const entry = actor.spellcasting?.get(step.entryId); const spell = entry?.spells?.get(step.spellId) ?? actor.items.get(step.spellId); return entry && spell ? { entry, spell } : null; };
 const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?.(c));
 /* Allies know where each other are, by default. */
@@ -4483,7 +4485,7 @@ async function runTurn(combat, requestId) {
         await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${tok.name}'s ${step.itemName ?? "spell"} was countered: the actions are spent and nothing was cast.`) }); work = null; }
       if (pre === "paused") return save(combat, requestId, { state: "stopped" });
       if (pre === "disrupted") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over, as for a counter: Interposing Earth's cover and the step's effects go (0.39.10) */
-        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent (any spell slot or use it costs is your call).`) }); work = null; }
+        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent.`) }); const cost = lostCost(step, tok.actor); if (cost) await leave(combat, requestId, i, `Spend ${tok.name}'s ${step.itemName ?? "spell"} (${cost}) yourself: it was disrupted.`, tok); work = null; }
     }
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
