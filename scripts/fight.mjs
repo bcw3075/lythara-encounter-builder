@@ -2340,7 +2340,14 @@ export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && 
 /* 0.74.1 (TF-4): PF2e Summons Assistant asks its own question on the page that cast the spell ("Summon a Light Orb" when a monster casts Light), where
    nobody can answer it. While a spell or ability of this module's runs here, Light's is answered No (the light is the GM's to describe); any other is
    closed with a line for the GM. A question that comes at any other moment is a person's own, and stays. */
-const summonAsk = a => !!a?.options?.classes?.includes?.("pf2e-summons-assistant");
+/* its questions are plain Foundry dialogs with no class of their own (seen live, 2.21.3), so they are known by its own words: its title, or a sentence in it */
+function summonWords() {
+  const out = new Set(), walk = x => { if (typeof x === "string") { if (x.length > 9) out.add(x); } else for (const v of Object.values(x ?? {})) walk(v); };
+  for (const set of [game.i18n?.translations, game.i18n?._fallback]) walk(set?.["pf2e-summons-assistant"]?.dialog);
+  return [...out];
+}
+const summonAsk = a => { if (!game.modules?.get("pf2e-summons-assistant")?.active) return false;
+  const title = String(a?.title ?? ""), body = String(a?.element?.querySelector?.(".dialog-content")?.textContent ?? ""); return summonWords().some(w => w === title || (w.length > 15 && body.includes(w))); };
 export function onSummonAsk(app) {
   if (!summonAsk(app) || !isRunner()) return;
   const at = fights().flatMap(c => Object.entries(turns(c).requests ?? {}).filter(([id]) => running.has(id)).map(([id, r]) => ({ c, id, i: r.pos ?? 0, step: r.steps?.[r.pos ?? 0] }))).find(x => ["spell", "ability"].includes(x.step?.do)); if (!at) return;
