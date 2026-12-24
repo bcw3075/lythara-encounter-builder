@@ -98,13 +98,13 @@ async function saveHistoryNow(combat) {
   /* the party record rides on the page's flag (0.45.0): what the daily check reads (library.mjs `partyRecords`) */
   if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party), ...(score ? { [`flags.${ID}.score`]: score } : {}) });
   else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party, ...(score ? { score } : {}) } } }]);
-  await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog")) }, { render: false, [ID]: { quiet: true } });
+  await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog"), combat.getFlag(ID, "turns")?.wrong) }, { render: false, [ID]: { quiet: true } });
   return entry;
 }
 /** Has anything happened since it was last saved? */
 const unsaved = combat => { const t = combat.getFlag(ID, "turns") ?? {}, nb = combat.getFlag(ID, "notebook"); /* with no monster turn, only her own notebook lines and cross-outs are worth the question at End Encounter: a fight she played herself isn't interrupted for notebooks nobody touched */
   /* nor for a band log with nothing of hers in it (0.28.0): an order she gave from the Give orders box is hers */
-  if (!hasPartyRecord(combat) && !Object.keys(t.requests ?? {}).length && !Object.values(nb ?? {}).some(b => Object.values(b ?? {}).some(l => l?.k === "gm" || l?.x)) && !Object.values(t.orders?.log ?? {}).some(e => (e?.k === "order" && e.by === "gm") || SPEECH_LOG.includes(e?.k) || COMMAND_LOG.includes(e?.k) || SIDE_LOG.includes(e?.k))) return false; return t.historySaved !== signature(t.requests, nb, t.orders?.log, combat.getFlag(ID, "partyLog")); };
+  if (!hasPartyRecord(combat) && !Object.keys(t.requests ?? {}).length && !Object.values(nb ?? {}).some(b => Object.values(b ?? {}).some(l => l?.k === "gm" || l?.x)) && !Object.values(t.orders?.log ?? {}).some(e => (e?.k === "order" && e.by === "gm") || SPEECH_LOG.includes(e?.k) || COMMAND_LOG.includes(e?.k) || SIDE_LOG.includes(e?.k))) return false; return t.historySaved !== signature(t.requests, nb, t.orders?.log, combat.getFlag(ID, "partyLog"), t.wrong); };
 /** Every creature's notebook as the Remembers fold-out shows it, in names, for the window's last section and the saved page. */
 function notebooks(combat) {
   const labels = combat.getFlag(ID, "turns")?.labels ?? {}, n = namer(labels, Object.fromEntries(sceneOf(combat)?.tokens.map(t => [t.id, t.name]) ?? []));
@@ -114,7 +114,7 @@ function notebooks(combat) {
 }
 /** What the saved page was made from: many writes don't move a request's `since` (saves, notes, presses), and the server clock restarts with the server,
     so a time can't say whether anything changed (found by the review). A short hash of the requests can. */
-function signature(requests, books = null, bandLog = null, partyLog = null) { const s = JSON.stringify(requests ?? {}) + bookPrint(books) + (bandLog && Object.keys(bandLog).length ? JSON.stringify(bandLog) : "") + (partyLog && (Object.keys(partyLog.turns ?? {}).length || partyLog.open) ? JSON.stringify(partyLog) : ""); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; }
+function signature(requests, books = null, bandLog = null, partyLog = null, wrong = null) { const s = (wrong && Object.keys(wrong).length ? JSON.stringify(wrong) : "") + JSON.stringify(requests ?? {}) + bookPrint(books) + (bandLog && Object.keys(bandLog).length ? JSON.stringify(bandLog) : "") + (partyLog && (Object.keys(partyLog.turns ?? {}).length || partyLog.open) ? JSON.stringify(partyLog) : ""); let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return `${s.length}:${h}`; }
 
 /* ---------- End Encounter: Save or Discard (Rhea, 2026-11-08) ---------- */
 /** preDeleteCombat: for a GM ending a fight that has unsaved history, stop the delete, ask, then delete again marked as asked. The runner's page and

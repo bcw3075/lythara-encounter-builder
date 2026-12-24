@@ -94,8 +94,9 @@ export function attach(B) {
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
     const P = party(), have = P.map(a => s.tokens.find(t => t.actorId === a.id)), missing = P.filter((a, n) => !have[n]);
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
-    for (const a of P) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {});
-      await mend(a); await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined }); }
+    for (const a of P) { await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined });   /* first: Dying taken off at 0 HP leaves Unconscious behind */
+      for (let k = 0; k < 4; k++) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (!gone.length) break; await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {}); }
+      await mend(a); }
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
     await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]]);   /* the champion stands by the one that is hit only where a case asks it */
     const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: false } } }]);

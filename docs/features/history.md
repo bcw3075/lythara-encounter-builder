@@ -8,7 +8,7 @@ since: 0.10.0
 The Monster Turns history window: the fight by round and turn, each step in full detail, saving to a journal.
 
 ## Decisions
-- **The score card stands at the top (0.70.0, score.md),** in place of the line with the API's total, which is in its Details. Each of Angel's turns can be marked "Something was wrong here". The saved page starts with the card, and its times are told in the clock of whoever reads it.
+- **The score card stands at the top (0.70.0, score.md),** in place of the line with the API's total, which is in its Details. Each of Angel's turns can be marked "Something was wrong here". A mark made or taken back after a save counts as "changed since saved", so End Encounter asks again. The saved page starts with the card, and its times are told in the clock of whoever reads it.
 - **Three wrong lines put right (0.69.0, F18, F19):** a door the module opened reads "opened the door", not "its card posted for you to apply"; a turn closed by End turn reads "You ended the turn.", not "You played the rest yourself."; a monster that left the fight later keeps its place in the order of the rounds it was in.
 - **Round 2 (0.68.1, R-1):** in the question at End Encounter Discard comes first and the filled Save to journal last.
 - **The History and the end question (0.68.0, EBW-8).** Warning lines use the warning colour both themes can show. Save to journal moved from the top to the foot, which stays on screen. The question at End Encounter is titled "Save this fight's history?", and what an escaped monster saw is asked in one line ("Should they remember what they saw?") with Accept and Leave it out ("Keep" before, from her R4-4 sample: beside "Accept" it read as keeping the new line).
