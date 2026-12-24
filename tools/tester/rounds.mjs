@@ -121,9 +121,9 @@ export function attachRounds(B, H) {
   }
 
   /** Every scripted case, or those whose "creature/id" matches `only`. Findings are kept and saved with the bench's own. */
-  const byRoll = c => c.turns.some(t => (t.do ?? []).some(d => d.power || d.hand));   /* a basic action opens PF2e's roll window, and nobody is there to press Roll */
+  /* a Strike or a basic action opens PF2e's roll window, and nobody is there to press Roll: off for every script */
   const one = async c => { const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
-  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); if (!byRoll(c)) return one(c); await B.dialogs(false); try { return await one(c); } finally { await B.dialogs(true); } };
-  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; const own = list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`)), roll = own.some(byRoll);
-    if (roll) await B.dialogs(false); try { return await H.loop(own, one, o); } finally { if (roll) await B.dialogs(true); } };
+  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); await B.dialogs(false); try { return await one(c); } finally { await B.dialogs(true); } };
+  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; const own = list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`));
+    await B.dialogs(false); try { return await H.loop(own, one, o); } finally { await B.dialogs(true); } };
 }
