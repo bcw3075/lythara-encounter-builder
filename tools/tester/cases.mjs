@@ -11,7 +11,8 @@ export const CREATURES = [
   { name: "Skeletal Champion", why: "shield, Shield Block, Reactive Strike" }, { name: "Giant Centipede", why: "a venom with stages" }, { name: "Python", why: "Grab, Constrict" },
   { name: "Kobold Scout", why: "Sneak Attack, a crossbow" }, { name: "Grioth Cultist", why: "prepared and innate spells, an area, a power with a save" }, { name: "Giant Amoeba", why: "Grab, Constrict, acid" },
   { name: "Badger", why: "Ferocity, burrow" }, { name: "Sibyl", why: "focus and spontaneous spells" }, { name: "Viper", why: "a venom, a reaction to movement" }, { name: "Ghoul Stalker", why: "paralysis" },
-  { name: "Snapping Flytrap", why: "Swallow Whole" }, { name: "House Drake", why: "a small dragon's breath and flight" }, { name: "Shade", why: "Rend, void" }, { name: "Centaur Herbalist", why: "Trample, spells" }
+  { name: "Snapping Flytrap", why: "Swallow Whole" }, { name: "House Drake", why: "a small dragon's breath and flight" }, { name: "Shade (Dead Vault)", why: "Rend, void" }, { name: "Centaur Herbalist", why: "Trample, spells" },
+  { name: "Xulgath Warrior", why: "a stench aura" }, { name: "Xulgath Skulker", why: "hiding, an aura" }, { name: "Umbral Gnome Scout", why: "hiding, innate spells" }, { name: "Lizardfolk Scout", why: "hiding, a javelin" }
 ];
 
 /** The cases for one creature. `offer`: { strikes, abilities, spells, conditions } from its first packet. */
@@ -47,7 +48,7 @@ export function casesFor(offer) {
   const s0 = (offer.strikes ?? []).find(s => !s.sheathed);
   for (const d of ["success", "failure"]) {
     add(`hide:${d}`, { board: "cover", steps: [{ do: "hide" }], want: [d] });
-    if (s0) add(`hide-strike:${d}`, { board: "cover", steps: [{ do: "hide" }, { do: "strike", item: s0.id, target: "$T" }], want: [d, "success"], ranged: s0.ranged });
+    if (s0?.ranged) add(`hide-strike:${d}`, { board: "cover", steps: [{ do: "hide" }, { do: "strike", item: s0.id, target: "$T" }], want: [d, "success"], ranged: s0.ranged });
   }
   for (const d of D) add(`sneak:${d}`, { board: "cover", steps: [{ do: "hide" }, { do: "sneak", to: "$COVER2" }], want: ["success", d] });
   add("sneak:open", { board: "cover", steps: [{ do: "hide" }, { do: "sneak", to: "$OPEN" }], want: ["success", "success"] });

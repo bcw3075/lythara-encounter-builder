@@ -17,7 +17,7 @@ export function judgeCase(rec) {
   /* ---- before the plan ---- */
   if (rec.end === "no packet") { add("G-5", "fault", "no turn asked for", { got: rec.asked?.note ?? rec.asked?.state }); return out.concat(noise(rec, add) ?? []); }
   if (rec.packet && me) {
-    const y = rec.packet.you, want = actionsAtStart(me.conds); if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
+    const y = rec.packet.you, want = actionsAtStart([...me.conds, ...(c.pre?.me ?? []).map(x => ({ slug: [x].flat()[0], value: [x].flat()[1] ?? null })).filter(k => !has(me, k.slug))]);   /* as the turn began: stunned 1 is paid and gone by the time the packet is made */ if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
     if (y.hp !== `${me.hp}/${me.max}`) add("K-4", "fault", "its own hit points", { want: `${me.hp}/${me.max}`, got: y.hp });
     const words = JSON.stringify(y.conditions ?? []).toLowerCase(); for (const k of me.conds) if (!["off-guard", "immobilized"].includes(k.slug) && !words.includes(k.slug.replace(/-/g, " ")) && !words.includes(k.slug)) add("C-17", "fault", `not told it is ${k.slug}`, { want: k.slug, got: words.slice(0, 160) });
     if (c.board === "open" || c.board === "far") { const seen = new Set(rec.packet.perceived.map(p => p.square.join())); for (const id of rec.party) { const t = rec.first.tokens[id]; if (t && !seen.has(t.sq.join())) add("K-4", "fault", "a foe in plain sight isn't told", { want: `${t.name} at ${t.sq}`, got: [...seen].join(" ") }); }
@@ -147,7 +147,8 @@ function hiding(rec, S, s, msgs, f) {
   const Z = S.after.tokens, roll = msgs.find(m => m.rolls.length && (/hide|sneak|stealth/i.test(m.text) || m.type === "skill-check"));
   if (!roll) { if (!S.stall && S.state !== "manual") f("G-3", "fault", `a ${s.do === "hide" ? "Hide" : "Sneak"} with no roll`, { got: `${S.state}: ${S.note ?? ""}` }); return; }
   if (!roll.whisper) f("S-6", "fault", "the secret roll is open to the players", { got: roll.text.slice(0, 80) });
-  const total = roll.rolls[0].total, die = dieOf(roll)[0], open = rec.case.steps[S.i]?.to === "$OPEN";
+  /* standard cover: +2 to a Stealth check to Hide or Sneak (Player Core pg. 424); Visioner adds it for each observer, so it isn't in the card's total */
+  const cover = rec.case.board === "cover" && !(roll.mods ?? []).some(x => /cover/.test(x[0] ?? "")) ? 2 : 0, total = roll.rolls[0].total + cover, die = dieOf(roll)[0], open = rec.case.steps[S.i]?.to === "$OPEN";
   for (const id of rec.party) { const t = Z[id], d = degreeOf({ total, die, dc: t.perception }), now = t.sees?.[rec.me], was = S.before.tokens[id].sees?.[rec.me], ok = ["success", "criticalSuccess"].includes(d);
     if (s.do === "hide") { if (ok && !["hidden", "undetected"].includes(now)) f("S-1", "fault", "the Hide succeeded and a foe behind the wall still sees it", { want: "hidden", got: `${t.name}: ${now} (${total} against ${t.perception})` }); if (!ok && ["hidden", "undetected"].includes(now) && !["hidden", "undetected"].includes(was)) f("S-1", "fault", "the Hide failed and it is hidden", { want: "observed", got: `${t.name}: ${now} (${total} against ${t.perception})` }); }
     else if (["hidden", "undetected"].includes(was)) { const want = open ? ["observed"] : d === "criticalFailure" ? ["observed"] : ok ? ["undetected"] : ["hidden"]; if (!want.includes(now)) f("S-3", "fault", open ? "it Sneaked into the open and is not seen" : `Sneak ${d}: the wrong state`, { want: want.join(), got: `${t.name}: ${now} (${total} against ${t.perception})` }); } }

@@ -10,9 +10,11 @@ const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["E
 /* the board, in squares of 5 ft: an open bright field, a wall that gives standard cover, a dark room */
 const COLS = 30, ROWS = 20, SPOT = {
   open: { me: [6, 6], target: [6, 8], others: [[12, 3], [14, 3], [16, 3]] }, far: { me: [6, 6], target: [14, 6], others: [[14, 3], [16, 3], [18, 3]] }, ranged: { me: [6, 6], target: [10, 6], others: [[14, 3], [16, 3], [18, 3]] },
-  /* the wall stands on the line x = 21, from y = 6 to y = 10; the monster is just west of it, every one of the party east of it */
-  cover: { me: [20, 7], target: [24, 7], others: [[25, 8], [26, 7], [26, 8]] }
-}, WALL = [21, 5, 21, 11], NEXT = { "$COVER2": [20, 8], "$OPEN": [20, 3], "$FAR": [9, 6], "$NEAR": [5, 6] };
+  /* the wall stands on the line x = 21, from y = 5 to y = 11; the monster is just west of it, every one of the party east of it */
+  cover: { me: [20, 6], target: [24, 5], others: [[25, 6], [26, 5], [26, 6]] }
+}, WALL = [21, 5, 21, 11], NEAR = { "$FAR": [9, 6], "$NEAR": [5, 6] };
+/* where a Sneak goes: one square along the wall, or north past its end as far as half the creature's Speed takes it */
+const sneakTo = (where, [i, j], speed) => where === "$COVER2" ? [i, j + 1] : [i, j - Math.max(1, Math.min(3, Math.floor(speed / 10)))];
 
 export function attach(B) {
   const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, judged: 0, skipped: 0, stalled: 0 }, groups: {}, handed: {} };
@@ -82,7 +84,7 @@ export function attach(B) {
   const fight = () => game.combats.find(c => c.getFlag(NS, "bench")), reqs = () => fight()?.getFlag(RUNNER, "turns")?.requests ?? {};
   const latest = tid => Object.entries(reqs()).filter(([, r]) => r.tokenId === tid && !r.reaction).sort((a, b) => b[1].at - a[1].at).map(([id, r]) => ({ id, ...r }))[0] ?? null;
   const until = async (f, ms, what) => { for (const end = Date.now() + ms; Date.now() < end;) { guard(); if (B.stopped || W.stop) throw new Error("stopped"); const v = f(); if (v) return v; await sleep(100); } const e = new Error(`waited ${ms / 1000} s for ${what}`); e.stall = true; throw e; };
-  const quiet = async (ms = 500, most = 12000) => { let n = tape?.length ?? 0, since = Date.now(); for (const end = Date.now() + most; Date.now() < end;) { await sleep(100); if ((tape?.length ?? 0) !== n) { n = tape.length; since = Date.now(); } else if (Date.now() - since >= ms) return true; } return false; };
+  const quiet = async (ms = 500, most = 12000) => { if (!tape) return sleep(ms); let n = tape?.length ?? 0, since = Date.now(); for (const end = Date.now() + most; Date.now() < end;) { await sleep(100); if ((tape?.length ?? 0) !== n) { n = tape.length; since = Date.now(); } else if (Date.now() - since >= ms) return true; } return false; };
 
   const put1 = async (list, spots) => { await Promise.all(list.map((t, n) => t.update({ x: at(spots[n]).x, y: at(spots[n]).y, elevation: 0, hidden: false }, { teleport: true, animate: false }))); };
   async function arrange(actor, c) {
@@ -104,6 +106,7 @@ export function attach(B) {
   async function play(name, c) {
     const actor = await actorOf(name), { m, T } = await arrange(actor, c), t = T[0];
     await give(m.actor, c.pre?.me); await give(t.actor, c.pre?.target); if (c.pre?.targetHp) await t.actor.update({ "system.attributes.hp.value": c.pre.targetHp, "system.attributes.hp.temp": 0 });
+    await quiet(300, 3000); B.errors.length = 0; await B.ask(BRIDGE, "errors"); await B.ask(PLAYER, "errors");   /* what putting the board back caused isn't the module's */
     hp.clear(); for (const x of tokens()) hp.set(x.id, hpOf(x.actor)); tape = [];
     await B.ask(PLAYER, "play", { react: c.react ?? "pass" });
     const rec = { id: `${name}/${c.id}`, creature: name, uuid: actor.getFlag(NS, "source"), case: c, me: m.id, target: t.id, party: T.map(x => x.id), steps: [], refusals: [], msgs: {}, names }, start = Date.now();
@@ -115,7 +118,7 @@ export function attach(B) {
     if (!r.packet) { rec.end = "no packet"; return finish(rec, start); }
     rec.labels = r.labels ?? {};
     const lab = id => Object.entries(r.labels ?? {}).find(([, v]) => v === id)?.[0];
-    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEXT[o.to]; return o; };
+    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
     const plan = { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps: c.steps.map(fill) };
     if (c.offer) { rec.end = "offer"; return finish(rec, start); }
     const gen = game.settings.get(RUNNER, "brain")?.generation ?? 0, ans = await api.fight.submitPlan(fight(), r.id, plan, { by: "chat", model: "script", generation: gen });
