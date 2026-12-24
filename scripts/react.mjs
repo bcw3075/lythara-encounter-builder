@@ -612,7 +612,10 @@ export function reactionStrike(strikes = [], dist = 5) {
 export function offerWords(o = {}) {
   const who = o.target ?? "a creature";
   if (o.took) return `${o.monster ?? "A monster"} used ${o.took}${o.target ? ` against ${o.target}'s attack` : ""}.`;   /* 0.75.0: taken by itself */
-  if (o.byHand) return `${o.monster ?? "A monster"} can Step (${o.byHand}): ${who} ended a move beside {them}. Do it, then move {them} yourself; Skip keeps the reaction.`;
+  /* 0.76.0: a reaction with a Strike, a save or a move, under its own name */
+  if (o.own) return `${o.monster ?? "A monster"} can use ${o.own}${o.strike ? `: a Strike (${o.strike}) at ${who}` : ""}: ${who} ${o.kind ?? "acted"}.${o.does === "save" ? ` Do it posts its card, with ${who}'s save on it.` : ""}${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
+  if (o.byHand && o.moves) return `${o.monster ?? "A monster"} can use ${o.byHand}: ${who} came beside {them}. ${o.moves} Do it, then move {them} yourself; Skip keeps the reaction.`;
+  if (o.byHand) return `${o.monster ?? "A monster"} can Step (${o.byHand}): ${who} ended a move beside {them}. ${o.stepTo ? "Do it takes the Step, toward an enemy" : "Do it, then move {them} yourself"}; Skip keeps the reaction.`;
   if (o.falling && o.none) return `${o.monster ?? "A monster"} fell to 0 HP (${o.falling}).`;   /* nothing to offer: the request's note says why (review 1) */
   if (o.falling) return `${o.monster ?? "A monster"} fell to 0 HP and can use ${o.falling}: a Strike${o.strike ? ` (${o.strike})` : ""} at ${who} before being destroyed.${o.rider ? ` A hit also gives ${o.rider}: put that on ${who}.` : ""}${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;
   return `${o.monster ?? "A monster"} can make a Reactive Strike${o.strike ? ` (${o.strike})` : ""} at ${who}: ${who} ${o.kind ?? "acted"} within reach.${o.sure ? "" : ` Not certain. ${o.why ?? ""}`.trimEnd()}`;

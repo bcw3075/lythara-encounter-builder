@@ -9,12 +9,25 @@ const TARGETED = [
   [new RegExp(`^an? (adjacent )?(?:creature|enemy|foe|attacker)( (?:that )?${ONE} can (?:see|observe)| adjacent to ${ONE})? targets (the [\\w' -]+?|it|them) with an? ${KIND}( and ${ONE} can see the attacker)?$`, "i"), m => ({ who: m[3], physical: m[4], kind: m[5], sees: /can (?:see|observe)/i.test(m[2] ?? "") || !!m[6], adjacent: !!m[1] || /adjacent/i.test(m[2] ?? "") })],
 ];
 const HIT = new RegExp(`^(the [\\w' -]+?|it|they) (?:is|are) hit or critically hit by an attack made by a creature ${ONE} can see$`, "i");
-const ENDS = new RegExp(`^an? (?:([\\w-]+) )?(ally|creature|enemy) ends a move action adjacent to ${ONE}$`, "i");
+const ENDS = new RegExp(`^an? (?:([\\w-]+) )?(ally|creature|enemy) ends (?:a move action|its movement|a move) (?:in a space )?adjacent to ${ONE}( or within ${ONE}'s space)?$`, "i");
+/* 0.76.0: blows, friends attacked, someone coming beside it, and the rider of a mount */
+const HITS = new RegExp(`^an? (?:creature|enemy|foe) hits(?: or touches)? (the [\\w' -]+?|it|them)$`, "i");
+const HURTS = [
+  [new RegExp(`^an? (adjacent )?(?:creature|enemy|foe) damages (the [\\w' -]+?|it|them)( with a melee (?:Strike|attack))?$`, "i"), m => ({ who: m[2], adjacent: !!m[1], melee: !!m[3] })],
+  [new RegExp(`^(the [\\w' -]+?|it|they) takes? damage from an? (melee Strike|melee attack|adjacent (?:creature|enemy|foe))$`, "i"), m => ({ who: m[1], adjacent: /^adjacent/i.test(m[2]), melee: /^melee/i.test(m[2]) })],
+];
+const FRIEND = new RegExp(`^an? (?:creature|enemy|foe) (?:within|in) (?:reach of ${ONE}'s ([\\w-]+)|${ONE}'s reach|reach) (attacks|damages|hits) one of ${ONE}'s allies$`, "i");
+const BESIDE = new RegExp(`^an? (enemy|creature|foe) moves (?:into an adjacent space|adjacent to ${ONE}|into a space adjacent to ${ONE})$`, "i");
+const STRIKES = new RegExp(`^${ONE} (?:(?:makes|attempts|can make) an? (?:(?!ranged)([\\w-]+) )?(?:melee )?Strike against|Strikes) (?:the (?:triggering (?:creature|enemy|foe)|attacker|creature|enemy)|that creature)(?: with ${MINE} ([\\w-]+))?$`, "i");
+const SAVES = /@Check\[(?:type:)?(fortitude|reflex|will)\|[^\]]*\bdc:(?:\d+)[^\]]*\]/gi, ASKED = /\b(?:must (?:succeed (?:at|on)|attempt)|attempts?)\b/i, WHOM = /\b(?:triggering (?:creature|enemy|foe)(?:'s)?|attacker(?:'s)?|they|target)\b/i;
+const GOES_AWAY = new RegExp(`^${ONE} (?:(?:can )?(?:Steps?|Strides?|Climbs?|Swims?|Fly|Flies|Burrows?|or|,|and|up|to|\\d+|feet|\\([^)]*\\)|away|from|the|triggering|creature|half|its|Speed)[ ,]*)+$`, "i");
 const AC = new RegExp(`\\b(?:gains?|gaining|giving [\\w' ]+?) a \\+(\\d) (circumstance|status) bonus to (?:${MINE} )?AC against the triggering attack(?:,? and (after the attack .+))?$`, "i");
 const clean = s => String(s ?? "").replace(/\s+/g, " ").replace(/[\s.;,]+$/, "").trim();
 /** One reaction read. text: its words (`readable` of its localized description). Returns null without a trigger, else { when, does, sure, ... }:
     when "targeted" (kind "melee" | "ranged" | null, physical, sees, adjacent, strike: a Strike and no spell, hit: only once hit), "zero" (it falls to 0 HP) or "moveEnds" (trait, side);
-    does "ac" ({ n, status, after: what else its text gives, in words, each { w, on: "miss" | "hit" | null } }), "stay1" (up to its Wounded value) or "step". */
+    or since 0.76.0 "hurt" (adjacent, melee; landed: the hit is enough), "friend" (someone in its reach attacks, hits or damages an ally) or "mounted";
+    does "strike" ({ w: the Strike's word or null, after }), "save" (the one who set it off saves, from its card), "go" (it moves away: the GM's to do, in words),
+    "ac" ({ n, status, after: what else its text gives, in words, each { w, on: "miss" | "hit" | null } }), "stay1" (up to its Wounded value) or "step". */
 export function readReaction(text) {
   const t = String(text ?? ""), trig = clean(/\bTrigger\b:?\s*([^\n]*)/i.exec(t)?.[1]), body = /\bEffect\b:?\s*([\s\S]*)$/i.exec(t)?.[1]; if (!trig || body == null) return null;
   const needs = clean(/\bRequirements?\b:?\s*([^\n]*)/i.exec(t)?.[1]), all = body.replace(/\n\s*Effect:[^\n]*/g, "").split(/\n|(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean), out = { when: null, does: null, sure: false };
@@ -24,6 +37,11 @@ export function readReaction(text) {
   if (!x && (m = HIT.exec(trig))) x = { who: m[1], sees: true, hit: true };
   if (x && !OTHER.test(x.who)) Object.assign(out, { when: "targeted", kind: /^(melee|ranged)$/i.test(x.kind ?? "") ? x.kind.toLowerCase() : null, sees: x.sees || aware, ...(x.physical ? { physical: true } : {}), ...(x.adjacent ? { adjacent: true } : {}), ...(/\bStrike\b/.test(trig) ? { strike: true } : {}), ...(x.hit ? { hit: true } : {}) });
   else if ((m = /^(the [\w' -]+?|it) (?:is|would be) reduced to 0 (?:HP|Hit Points)$/i.exec(trig)) && !OTHER.test(m[1])) out.when = "zero";
+  else if ((m = HITS.exec(trig)) && !OTHER.test(m[1])) Object.assign(out, { when: "hurt", melee: true, landed: true });
+  else if ((x = HURTS.map(([re, make]) => { const h = re.exec(trig); return h && make(h); }).find(Boolean)) && !OTHER.test(x.who)) Object.assign(out, { when: "hurt", ...(x.adjacent ? { adjacent: true } : {}), ...(x.melee ? { melee: true } : {}) });
+  else if ((m = FRIEND.exec(trig))) Object.assign(out, { when: "friend", how: m[2].toLowerCase() });
+  else if ((m = BESIDE.exec(trig))) Object.assign(out, { when: "moveEnds", side: m[1].toLowerCase() === "creature" ? null : "foe", came: true });
+  else if (/^a creature Mounts or uses the Command an Animal action while riding the monster$/i.test(trig)) out.when = "mounted";
   else if ((m = ENDS.exec(trig))) Object.assign(out, { when: "moveEnds", side: m[2].toLowerCase() === "enemy" ? "foe" : m[2].toLowerCase() === "ally" ? "ally" : null, ...(m[1] ? { trait: m[1].toLowerCase() } : {}) });
   const first = clean(all[0]), rest = all.slice(1).filter(s => clean(s));
   if (out.when === "targeted" && (m = AC.exec(first))) Object.assign(out, { does: "ac", n: Number(m[1]), ...(m[2].toLowerCase() === "status" ? { status: true } : {}), after: [...(m[3] ? [`${m[3][0].toUpperCase()}${m[3].slice(1)}.`] : []), ...rest].map(w => ({ w, on: /^If (?:the|this) (?:triggering )?(?:attack|Strike) misses/i.test(w) ? "miss" : /^If (?:it|the attack|the Strike) hits/i.test(w) ? "hit" : null })) });
@@ -31,7 +49,13 @@ export function readReaction(text) {
     const last = rest.map(s => /^When (?:it|they) (?:is|are) Wounded (\d), (?:it|they) can no longer use this (?:ability|reaction)$/i.exec(clean(s))?.[1]);
     Object.assign(out, { does: "stay1", upTo: Number(last.find(Boolean)) || 3 }); if (last.some(s => !s)) return out; }
   else if (out.when === "moveEnds" && /^[\w' ()-]+ Steps$/i.test(first) && !rest.length) out.does = "step";
-  out.sure = !!out.does && !limited; return out;
+  const saves = [...t.matchAll(SAVES)];
+  if (!out.does && (m = STRIKES.exec(first)) && ["hurt", "friend"].includes(out.when)) Object.assign(out, { does: "strike", w: (m[1] ?? m[2] ?? "").toLowerCase() || null, after: rest.map(w => ({ w, on: /^(?:If (?:it|the (?:attack|Strike)) hits|On a hit)/i.test(w) ? "hit" : /^On a critical hit/i.test(w) ? "crit" : null })) });
+  /* one save of the creature that set it off: its card asks it, and what it does by degree is the card's and the Conditions Manager's */
+  else if (!out.does && ["hurt", "mounted"].includes(out.when) && !limited && saves.length === 1 && !/@Template\[/.test(t) && all.some(s => (ASKED.test(s) && (WHOM.test(s) || out.when === "mounted")))) Object.assign(out, { does: "save", save: saves[0][1].toLowerCase() });
+  else if (!out.does && out.when === "moveEnds" && GOES_AWAY.test(first)) Object.assign(out, { does: "go", words: `${first}.${rest.length ? ` ${rest.join(" ")}` : ""}` });
+  /* a mount bucks an unwanted rider, not its own: always the GM's to say */
+  out.sure = !!out.does && !limited; if (out.when === "mounted" || out.does === "go") out.offer = true; return out;
 }
 /** Does an attack set off such a reaction? attack: { ranged, spell, seen (it sees the attacker), dist (feet), hit }. */
 export function targetedBy(read, { ranged = false, spell = false, seen = true, dist = 5, hit = false } = {}) {
@@ -43,6 +67,12 @@ export function targetedBy(read, { ranged = false, spell = false, seen = true, d
 export function dodged({ total, natural, dc, add, degree = null }, against) {
   const was = against(total, natural, dc), now = against(total, natural, dc + add), had = degree ?? was; return { was: had, now: Math.max(0, Math.min(3, had + now - was)) };
 }
+/** Does what just happened to it set off such a reaction (0.76.0)? it: { melee, dist, landed (only a hit yet, its damage not dealt) }. */
+export const hurtFits = (read, { melee = true, dist = 5, landed = false } = {}) => read?.when === "hurt" && !!read.landed === landed && !(read.melee && !melee) && !(read.adjacent && dist > 5);
+/** Does an attack on a friend of its set off such a reaction? it: { degree, dealt (its damage has now been dealt) }. */
+export const friendFits = (read, { degree = 0, dealt = false } = {}) => read?.when === "friend" && (read.how === "damages" ? dealt : !dealt && (read.how === "attacks" || degree >= 2));
+/** What a Strike that landed gives besides, in the text's own words. */
+export const strikeAfter = (read, degree) => (read?.after ?? []).filter(a => !a.on || (a.on === "hit" ? degree >= 2 : degree === 3)).map(a => a.w);
 const WORD = ["a critical miss", "a miss", "a hit", "a critical hit"];
 /** What everyone reads under the attack. It never says the AC: PF2e keeps that from the players unless the GM shows it. */
 export const dodgeWords = (who, name, { was, now }) => `${who} uses ${name}: the attack is ${was === now ? "still " : "now "}${WORD[now]}.`;

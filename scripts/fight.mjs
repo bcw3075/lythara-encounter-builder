@@ -9,7 +9,7 @@ import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntrie
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords } from "./minds.mjs";
-import { flankNote, flankUse, flankView } from "./flank.mjs";
+import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
 import { natureOf } from "./bands.mjs";
@@ -22,7 +22,7 @@ import { needsFor, needsOf } from "./needs.mjs";
 import { confusedChoices } from "./forced.mjs";
 import { nameHolds, rendOf, swallowOf, trampleOf } from "./standard.mjs";
 import { lessToggled, reloadsIn, strikesMade, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
-import { dodgeAfter, dodgeWords, dodged, readReaction, targetedBy } from "./trigger.mjs";
+import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, strikeAfter, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
@@ -6902,7 +6902,7 @@ async function offerReaction(combat, m, by, trig, from = null) {
   const id = foundry.utils.randomID(8), auto = !!trig.sure && !!m.t.getFlag(ID, "run") && !!m.t.getFlag(ID, "auto");
   const step = { do: "strike", item: pick.id, itemName: pick.name, target: "T", targetName: by.name, variant: ownTurnAttacks(combat, m.t), flat: flatDC(state) };   /* a reaction takes the multiple attack penalty only on its own turn (0.59.0, EB-47) */
   reactionIds.add(id);
-  await saveTurns(combat, { [`requests.${id}`]: { state: "ready", reaction: whole({ by: by.id, gate: trig.gate, sure: !!trig.sure, kind: trig.kind ?? "", why: trig.why ?? null, strike: pick.name, auto }), combatantId: m.c.id, tokenId: m.t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: { T: by.id }, steps: [step], pos: 0, tries: 0, note: m.says ? `Its Reactive Strike's text also says: "${m.says}"` : null } });
+  await saveTurns(combat, { [`requests.${id}`]: { state: "ready", reaction: whole({ by: by.id, gate: trig.gate, sure: !!trig.sure, kind: trig.kind ?? "", why: trig.why ?? null, strike: pick.name, auto, ...(trig.own ? { own: trig.own, does: "strike" } : {}) }), combatantId: m.c.id, tokenId: m.t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: { T: by.id }, steps: [step], pos: 0, tries: 0, note: m.says ? `Its Reactive Strike's text also says: "${m.says}"` : null } });
   if (auto) autoReaction(combat, id, by);
   return id;
 }
@@ -6954,7 +6954,7 @@ export async function doReaction(combat, id) {
    itself, Auto ticked or not, as its Shield Block (0.65.0): the attack or the damage is happening now, so there is no moment to offer it. trigger.mjs
    reads which ones they are; any other stays in the list with its trigger. */
 /** The reactions of a creature trigger.mjs understands whole: [{ name, when, does, ... }]. */
-const ownReactions = actor => { try { return !actor?.isOfType?.("npc") || reactsLikeParty(actor) ? [] : actionItems(actor).filter(i => i.actionType === "reaction").map(i => ({ name: i.name, ...readReaction(readable(i.description)) })).filter(x => x.sure); } catch (e) { console.warn(`${ID} | own reactions`, e); return []; } };   /* one on the party's side is asked with the party's */
+const ownReactions = actor => { try { return !actor?.isOfType?.("npc") || reactsLikeParty(actor) ? [] : actionItems(actor).filter(i => i.actionType === "reaction").map(i => ({ name: i.name, uuid: i.uuid, ...readReaction(readable(i.description)) })).filter(x => x.sure); } catch (e) { console.warn(`${ID} | own reactions`, e); return []; } };   /* one on the party's side is asked with the party's */
 /** The record of a reaction a monster took by itself: done, with its words, on the card until the turn moves on and in the History. */
 const tookRequest = (combat, c, by, name, note, more = {}) => ({ state: "done", reaction: whole({ by: by?.id ?? null, gate: "own", sure: true, kind: "", took: name, strike: null, ...more }), combatantId: c.id, tokenId: tidOf(c), turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: {}, steps: [], pos: 0, tries: 0, note });
 /** Its one reaction goes on this now: what was offered it and still waits lapses, in the same write. */
@@ -7043,11 +7043,75 @@ async function offerSteps(combat, mover) {
   const scene = sceneOf(combat), change = {}, asked = [];
   for (const c of combat.combatants) { const t = c.token, a = t?.actor;
     if (!t || t.id === mover.id || c.defeated || !t.getFlag?.(ID, "run") || !ableReactor(combat, t) || ["immobilized", "grabbed", "restrained", "prone"].some(k => a.hasCondition?.(k))) continue;
-    const read = ownReactions(a).find(x => x.when === "moveEnds" && x.does === "step"); if (!read) continue;
+    const read = ownReactions(a).find(x => x.when === "moveEnds" && ["step", "go"].includes(x.does)); if (!read) continue;
+    if ((read.came && feetBetween(t, mover, scene) <= 5) || (read.does === "go" && !a.isEnemyOf?.(mover.actor))) continue;   /* it was beside it already (the token's old place still shows here); nothing slinks away from its own pack */
     if ((read.side === "ally" && !a.isAllyOf?.(mover.actor)) || (read.side === "foe" && !a.isEnemyOf?.(mover.actor)) || (read.trait && ![...(mover.actor?.traits ?? [])].includes(read.trait)) || feetBetween(landed(t), landed(mover), scene) > 5 || !perceivesNow(t, mover)) continue;
     if (!combat.combatants.some(x => x.token && !x.defeated && !x.token.hidden && x.token.actor?.isEnemyOf?.(a) && !isDown(x.token.actor) && feetBetween(landed(t), landed(x.token), scene) <= 10 && perceivesNow(t, x.token))) continue;
-    change[`requests.${foundry.utils.randomID(8)}`] = { ...tookRequest(combat, c, mover, null, null), state: "ready", reaction: whole({ by: mover.id, gate: "own", sure: false, kind: "", byHand: read.name, strike: null, auto: false }) }; asked.push(t.id); offering.add(t.id); }   /* `offering`: two moves ending together make one offer */
+    change[`requests.${foundry.utils.randomID(8)}`] = { ...tookRequest(combat, c, mover, null, null), state: "ready", reaction: whole({ by: mover.id, gate: "own", sure: false, kind: "", byHand: read.name, strike: null, auto: false, ...(read.does === "go" ? { moves: read.words } : {}) }) }; asked.push(t.id); offering.add(t.id); }   /* `offering`: two moves ending together make one offer */
   try { if (asked.length) await saveTurns(combat, change); } finally { for (const id of asked) offering.delete(id); }
+  const moving = asked.length ? mover.object?.movementAnimationPromise : null; if (moving) await Promise.race([moving, sleep(5000)]).catch(() => {});
+  for (const key of Object.keys(change)) { const id = key.split(".")[1], r = request(combat, id), t = scene.tokens.get(r?.tokenId); if (r?.state !== "ready" || r.reaction.moves || !t) continue;
+    const to = await scuttleTo(combat, t).catch(e => { console.warn(`${ID} | step`, e); return null; }); if (!to || request(combat, id)?.state !== "ready") continue;
+    const auto = !!t.getFlag(ID, "auto"); await save(combat, id, { "reaction.stepTo": to.to, "reaction.auto": auto }); if (auto) autoReaction(combat, id, mover); }
+}
+/** The Step that Goblin Scuttle and its kin are worth now (0.76.0): the module takes it only when it brings an enemy into its reach or flanks one; any other
+    Step is the GM's to make. Returns { do: "step", from, to, route, cost } or null. */
+async function scuttleTo(combat, tok) {
+  const scene = sceneOf(combat), a = tok.actor; if (!onFightScene(combat) || !tok.object || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || landSpeed(a) < 10) return null;
+  const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; };
+  const near = combat.combatants.map(c => c.token).filter(t => t && t.id !== tok.id && !t.hidden && t.actor && !isDown(t.actor) && !stoodDown(t) && flat(t)), as = t => ({ label: t.id, square: squareOf(t, scene), size: sizeOf(t), reach: reachOf(t.actor), able: !!t.actor.canAttack && !cantAct(t.actor) });
+  const foes = near.filter(t => a.isEnemyOf?.(t.actor) && reactorSees(combat, tok, t)).map(as), allies = near.filter(t => a.isAllyOf?.(t.actor)).map(as); if (!foes.length) return null;
+  const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map();
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j], r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
+  const to = stepPick({ me: { square: here, size: sizeOf(tok), reach: meleeOf(a).reach, able: !cantAttack(a) }, allies, foes, squares: [...ways.values()].map(w => w.to) });
+  return to ? ways.get(to.join()) : null;
+}
+/* ---------- reactions with a Strike or a save of the one who set them off (0.76.0) ----------
+   A warg's Avenging Bite, a creature that lashes back when hurt. Offered as a Reactive Strike is: by itself with Auto ticked, Do it or Skip without. The
+   attack's own card tells who attacked whom; damage carries no attacker, so the last hit on each creature is kept until its damage comes. */
+const lastHits = new Map();
+/** An attack roll at anyone in the fight (the runner's card hook). */
+async function attackSeen(combat, by, message, { ranged = false, spell = false } = {}) {
+  const ctx = message.flags?.pf2e?.context ?? {}; let t = null; try { t = fromUuidSync(ctx.target?.token); } catch { /* no token */ } if (!t?.actor || t.parent?.id !== sceneOf(combat)?.id || t.id === by.id) return [];
+  const degree = ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[ctx.outcome] ?? null, melee = !ranged && !spell;
+  if (degree >= 2) lastHits.set(t.id, { by: by.id, melee, at: clock(), turn: `${combat.id}.${combat.round}.${combat.turn}` }); else if (degree != null && ctx.isReroll) lastHits.delete(t.id);
+  if (ctx.isReroll && degree < 2) return [];   /* the attack itself was seen at its first roll */
+  return offerOwn(combat, { by, on: t, melee, degree: degree ?? 1, reroll: !!ctx.isReroll });
+}
+/** Damage dealt to a creature (the runner's `updateActor`, PF2e's own figure): the hit just before it, this turn, is what dealt it. */
+export async function onHurt(actor, change, options) {
+  if (!isRunner() || options?.fromTroop || !(Number(options?.damageTaken) > 0) || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return [];
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), t = combat?.combatants.find(ofActor(actor))?.token, hit = t && lastHits.get(t.id); if (!hit) return [];
+  lastHits.delete(t.id); if (hit.turn !== `${combat.id}.${combat.round}.${combat.turn}` || clock() - hit.at > 180000) return [];
+  const by = sceneOf(combat)?.tokens.get(hit.by); return by ? offerOwn(combat, { by, on: t, melee: hit.melee, degree: 2, dealt: true }) : [];
+}
+/** Offer every ticked monster whose own reaction this sets off. on: the creature attacked. */
+async function offerOwn(combat, { by, on, melee, degree, dealt = false, reroll = false }) {
+  const made = []; if (!by?.actor || isDown(by.actor)) return made;
+  for (const c of combat.combatants) { const t = c.token, a = t?.actor;
+    if (!t || c.defeated || t.id === by.id || !t.getFlag?.(ID, "run") || !a?.isEnemyOf?.(by.actor) || !ableReactor(combat, t)) continue;
+    const mine = t.id === on.id, dist = feetBetween(t, by, sceneOf(combat));
+    const read = ownReactions(a).find(x => ["strike", "save"].includes(x.does) && (mine ? hurtFits(x, { melee, dist, landed: !dealt }) && (dealt || degree >= 2) : friendFits(x, { degree, dealt }) && !(reroll && x.how === "attacks") && a.isAllyOf?.(on.actor))); if (!read) continue;
+    const state = reactorSees(combat, t, by); if (!state) continue;
+    const kind = `${dealt ? "damaged" : degree >= 2 ? "hit" : "attacked"} ${mine ? "{them}" : on.name}`;
+    offering.add(t.id);
+    try { const id = read.does === "save" ? await offerSave(combat, c, by, read, { kind, sure: true }) : cantAttack(a) ? null : await offerReaction(combat, { c, t, a, state, unsure: null, each: null, says: null, melee: strikesNamed(a, read.w) }, by, { gate: "own", own: read.name, sure: true, kind }); if (id) made.push(id); }
+    catch (e) { console.error(`${ID} | own reaction`, e); } finally { offering.delete(t.id); } }
+  return made;
+}
+/** Its melee Strikes that the text's word names ("jaws"), all of them when it names none. */
+const strikesNamed = (actor, w) => { const all = meleeOf(actor), list = w ? all.list.filter(s => nameHolds(w, s.name)) : all.list; return { list, reach: Math.max(0, ...list.map(s => s.reach)) }; };
+/** A reaction whose effect is a save of the one who set it off: Do it posts its card aimed at them. */
+async function offerSave(combat, c, by, read, { kind, sure, why = null }) {
+  const t = c.token, id = foundry.utils.randomID(8), auto = sure && !!t.getFlag(ID, "auto");
+  await saveTurns(combat, { [`requests.${id}`]: { ...tookRequest(combat, c, by, null, null), state: "ready", reaction: whole({ by: by.id, gate: "own", sure, kind, why, own: read.name, does: "save", item: read.uuid, strike: null, auto }), labels: { T: by.id } } });
+  if (auto) autoReaction(combat, id, by); return id;
+}
+/** Buck: someone Mounts or commands the monster they ride. Whether the rider is unwelcome is the GM's to say, so it is never certain. */
+async function offerBuck(combat, rider) {
+  for (const c of combat.combatants) { const t = c.token; if (!t || c.defeated || t.id === rider.id || !t.getFlag?.(ID, "run") || !t.actor?.isEnemyOf?.(rider.actor) || !ableReactor(combat, t) || feetBetween(t, rider, sceneOf(combat)) > 5) continue;
+    const read = ownReactions(t.actor).find(x => x.when === "mounted" && x.does === "save"); if (read) return offerSave(combat, c, rider, read, { kind: "mounted or commanded a mount", sure: false, why: `Only if ${rider.name} is on ${t.name}.` }); }
+  return null;
 }
 /** A turn's action waits while a monster's reaction is mid-Strike or queued (at most a minute). */
 const waitingClear = new Set();
@@ -7064,28 +7128,34 @@ export async function skipReaction(combat, id) {
 }
 /** A reaction that never happened after all (nothing rolled): the monster keeps it, and a party member's box the module ticked for it is cleared too.
     A box the player or GM ticked, or one for another reaction, stays (0.54.0, EB-5). */
-async function unspend(combat, tok, rxName) {
-  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) + (was?.others ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
+async function unspend(combat, tok, rxName, kind = "strike") {
+  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) + (was?.others ?? 0) > 1 ? whole({ ...was, ...(kind === "other" ? { others: Math.max(0, (was.others ?? 0) - 1) } : { strike: Math.max(0, was.strike - 1) }), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
   const u = reactionUsed(combat, tok.id); if (u && u.by === "module" && u.reaction === rxName) await writeUsed(combat, tok.id, null);
 }
 async function runReaction(combat, id) {
   const r = request(combat, id); if (!r?.reaction || r.state !== "ready") return;
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
+  if (tok && r.reaction.does === "save") return runOwnSave(combat, id, r, tok, target, end);
   if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
     const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
-    await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) }); return end(`Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`); }
+    const step = r.reaction.stepTo && await ensureScene(combat, tok) ? await scuttleTo(combat, tok).catch(() => null) : null;   /* worked out anew: others may have moved */
+    await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }), ...(step ? { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`requests.${id}.steps`]: [step] } : {}) });
+    if (!step) return end(r.reaction.moves ? `Move ${tok.name}: ${r.reaction.moves} {Their} reaction is spent.` : `Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`);
+    let went; try { went = await runMove(combat, id, 0, step, tok); } catch (e) { if (e?.gone) throw e; console.error(e); went = "ask"; await addNote(combat, id, e.message); }
+    if (request(combat, id)?.state === "manual") return;
+    return save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, went === "next" ? `${tok.name} Stepped (${r.reaction.byHand}).` : `The Step may not have finished: move ${tok.name} one square yourself if {they} didn't.`) }); }
   if (!tok || !target) return end("One of them is gone.");
-  if (!reactionLeft(combat, tok, r.reaction.falling ? "other" : "strike") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
-  const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
+  const kind = r.reaction.falling || r.reaction.own ? "other" : "strike"; if (!reactionLeft(combat, tok, kind) || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
+  const falling = r.reaction.falling ?? null, rxName = falling ?? r.reaction.own ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
   if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor) || ["stunned", "confused"].some(k => tok.actor.hasCondition?.(k))) return end(`${tok.name} can't react now.`);   /* stunned or confused since the offer too, as monsterReactors asks (0.60.0, EB-47) */
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
   if (levelOf(tok) && request(combat, id)?.state !== "ready") return;   /* the offer lapsed while another floor was in view (0.68.2) */
-  await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id }, { by: r.reaction.by, on: `${combat.round}.${combat.turn}`, item: r.steps?.[0]?.item ?? null }) });
+  await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, kind, { request: id }, { by: r.reaction.by, on: `${combat.round}.${combat.turn}`, item: r.steps?.[0]?.item ?? null }) });
   if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
   let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s ${rxName} beginning (${e.message}); it went ahead.`); }
   if (mi === "manual") return;
-  if (mi === "gone") { await unspend(combat, tok, rxName); return end("The turn moved on while reactions to it were being asked."); }
+  if (mi === "gone") { await unspend(combat, tok, rxName, kind); return end("The turn moved on while reactions to it were being asked."); }
   if (mi === "disrupted") return end(`${tok.name}'s ${rxName} was disrupted: {their} reaction is spent and nothing was rolled.`);
   if (mi === "ask") return end(`Rule on the Miraculous Intervention, then roll ${tok.name}'s ${rxName} yourself if it wasn't disrupted ({their} reaction is spent either way).`);
   /* the reactions before its Strike (0.27.0): Nimble Dodge and Interposing Earth, as for a Strike on its own turn */
@@ -7093,21 +7163,32 @@ async function runReaction(combat, id) {
   if (pre === "manual") return;
   if (pre === "ask" || pre === "paused") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e)); return end(`The page reloaded while the reactions to ${tok.name}'s ${rxName} were carried out: check the chat (a save may be rolled), then roll the Strike yourself if it should go on.`); }   /* review 2 (0.37.0) */
   /* nothing was rolled: the monster keeps its reaction, and Interposing Earth's cover doesn't linger (review 10) */
-  if (pre === "gone" || pre === "down") { await unspend(combat, tok, rxName); await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
+  if (pre === "gone" || pre === "down") { await unspend(combat, tok, rxName, kind); await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
     return end(pre === "gone" ? "The turn moved on while reactions to it were being asked." : `${tok.name} went down before {they} could strike.`); }
   let result; try { result = await runStrike(combat, id, 0, r.steps[0], tok, target); } catch (e) { if (e?.gone) throw e; console.error(e); result = "ask"; await addNote(combat, id, e.message); }
   await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
   if (request(combat, id)?.state === "manual") return;
   const rec = request(combat, id)?.log?.[0] ?? {}, degree = rec.attack?.degree, words = [];
-  if (!rec.started && !rec.flatStarted && !rec.attack) await unspend(combat, tok, rxName);   /* nothing was rolled: the reaction isn't spent (review finding 10) */
+  if (!rec.started && !rec.flatStarted && !rec.attack) await unspend(combat, tok, rxName, kind);   /* nothing was rolled: the reaction isn't spent (review finding 10) */
   if (rec.flat && !rec.flat.ok) words.push(`${tok.name}'s ${rxName} failed its flat check.`);
   else if (degree != null) words.push(`${tok.name}'s ${rxName} at ${target.name}: ${OUTCOMES[degree] ?? "rolled"}.`);
   if (falling && r.reaction.rider && degree >= 2) words.push(`A hit also gives ${r.reaction.rider}: put that on ${target.name}.`);
+  if (r.reaction.own && degree != null) { const more = strikeAfter(ownReactions(tok.actor).find(x => x.name === r.reaction.own), degree).map(w => plainText(w, localize, { level: tok.actor.level })); if (more.length) words.push(`Yours to do: ${more.join(" ")}`); }
   /* a critical hit disrupts a manipulate action (the rule): the action already shows, so undoing it is the GM's call */
   if (degree === 3 && r.reaction.gate === "manipulate") words.push(`By the rules a critical ${rxName} disrupts the manipulate action (${target.name} ${r.reaction.kind}): undo what it did if you rule so.`);
   if (result === "gone") words.push("The turn moved on while reactions to it were being asked.");
   else if (result !== "next") words.push("It may not have finished: check the chat and HP.");
   await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, words.join(" ")) });
+}
+/** A reaction whose effect is a save (0.76.0): its card, aimed at the one who set it off; Target Helper gives it a row, and the result is the card's. */
+async function runOwnSave(combat, id, r, tok, target, end) {
+  if (!target) return end("One of them is gone.");
+  if (isDown(tok.actor) || cantReact(tok.actor)) return end(`${tok.name} can't react now.`);
+  if (!reactionLeft(combat, tok, "other") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);
+  if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
+  await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) });
+  aimAt(target); const card = await watched(() => game.pf2e.rollItemMacro(r.reaction.item, null)).catch(e => { console.warn(`${ID} | ${r.reaction.own}`, e); return null; });
+  await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, card?.id ? `${tok.name} used ${r.reaction.own}: ${target.name} rolls the save on its card, which says what follows.` : `${r.reaction.own}'s card didn't come: post it from ${tok.name}'s sheet. {Their} reaction is spent.`) });
 }
 /** Moment I (0.39.0): a fiend or undead the module is about to have use its Reactive Strike. Asks Miraculous Intervention of the party beside it;
     at or below the reactor's level the reaction is disrupted, above it the reactor's own attack roll or spell attack roll made while the question
@@ -7128,7 +7209,7 @@ async function interveneGate(combat, id, tok) {
     const ac = Number(tok.actor?.armorClass?.value), roll = (res.rolls ?? []).filter(y => y.actor === x.actor).at(-1);
     /* a roll aimed at someone else isn't judged against this monster (0.39.0 review 2): her card asks */
     const degree = !roll || (roll.target && !roll.target.endsWith(tok.id)) ? null : roll.outcome ? ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[roll.outcome] ?? null : roll.total != null && Number.isFinite(ac) ? degreeAgainst(roll.total, roll.natural, ac) : null;
-    if (degree == null) { result = result === "disrupted" ? result : "ask"; await addNote(combat, id, `${x.name} used Miraculous Intervention against ${tok.name} (above ${pro("{their}", P(r, combat))} level), but I saw no attack roll at it: a success against AC ${Number.isFinite(ac) ? ac : "?"} disrupts the Reactive Strike.`); continue; }
+    if (degree == null) { result = result === "disrupted" ? result : "ask"; await addNote(combat, id, `${x.name} used Miraculous Intervention against ${tok.name} (above ${pro("{their}", P(r, combat))} level), but I saw no attack roll at it: a success against AC ${Number.isFinite(ac) ? ac : "?"} disrupts the reaction.`); continue; }
     if (degree >= 2) { result = "disrupted"; await sayToAll(r, `${x.name} uses Miraculous Intervention and ${pro("{their}", P(r, combat))} attack succeeds: ${enemyName(tok)}'s reaction is disrupted.`); break; }
     await sayToAll(r, `${x.name} uses Miraculous Intervention, but ${pro("{their}", P(r, combat))} attack fails: ${enemyName(tok)}'s reaction goes on.`); }
   await save(combat, id, { gates: { 0: { mi: { result } } } });
@@ -7259,6 +7340,8 @@ export async function onActionCard(message) {
   /* a ranged attack: a ranged weapon's roll, or a spell attack whose spell isn't touch (review finding 9) */
   const spellAttack = c.type === "attack-roll" && opts.some(x => /(?:^|:)item:type:spell$/.test(x)), ranged = spellAttack ? !/touch/i.test(String(item?.system?.range?.value ?? "")) : opts.includes("item:ranged") || (c.domains ?? []).includes("ranged-attack-roll");
   if (c.type === "attack-roll") await dodgeAttack(combat, tok, message, { ranged, spell: spellAttack }).catch(e => { if (!e?.gone) console.warn(`${ID} | dodge`, e); });
+  if (c.type === "attack-roll") await attackSeen(combat, tok, message, { ranged, spell: spellAttack }).catch(e => { if (!e?.gone) console.warn(`${ID} | own reaction`, e); });
+  if (["mount", "command-an-animal"].includes(slug)) await offerBuck(combat, tok).catch(e => { if (!e?.gone) console.warn(`${ID} | buck`, e); });
   const trig = cardTrigger({ type: c.type ?? null, ranged, spell: !!f.casting, consumable, traits: [...traits], slug, name: name ?? srcName });
   if (!trig) return;
   /* one Cast a Spell is one trigger: its cast card (manipulate) and then its attack roll (ranged) would offer twice (seen live, 0.21.0) */
@@ -7342,7 +7425,7 @@ export function onConditionGone(item) {
    target: an enemy it perceives in its reach (the creature whose turn it is first, as the likeliest to have felled it, then the nearest). Once a
    fight per monster; its reaction must be unspent. */
 const fellSeen = new Set();
-const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: localized(i.system?.description?.value) }));
+const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: localized(i.system?.description?.value), uuid: i.uuid }));
 const fallingOf = actor => { try { return actor?.isOfType?.("npc") ? fallingStrike(actionItems(actor)) : null; } catch { return null; } };
 /** Why a falling monster can't make its Strike, or null: at 0 HP it is dead by PF2e's count, so only the conditions that stop any action count. */
 function fallingCant(actor) {
