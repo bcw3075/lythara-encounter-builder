@@ -24,13 +24,13 @@ export function owedRec(r, i, spec, at) {
   if (!PATTERNS[spec.s]) throw new Error(`No such pattern: ${spec.s}`);
   const to = (Array.isArray(spec.to) ? spec.to : [spec.to]).filter(Boolean), out = { r, i, k: PATTERNS[spec.s], s: spec.s, it: short(spec.it, NAME), t: to.map(x => x.id), nm: to.map(x => short(x.name, NAME)), at };
   if (spec.by) { out.by = spec.by.id; out.bn = short(spec.by.name, NAME); }
-  for (const k of ["m", "n", "sh", "on", "p"]) if (spec[k] != null) out[k] = spec[k];
+  for (const k of ["m", "n", "sh", "on", "p", "dg"]) if (spec[k] != null) out[k] = spec[k];
   if (spec.w) out.w = short(spec.w, WORDS); if (spec.h) out.h = 1; if (spec.splash) out.sp = 1; if (spec.how) out.hw = Object.fromEntries(out.t.map(t => [t, short(spec.how, WORDS)]));
   return out;
 }
 /** The change that makes these records, by path under `turns`; a record already there, open or closed, is left alone. */
 export function oweChange(owed, r, i, specs, at) {
-  const out = {}; for (const spec of [specs].flat()) if (spec) { const key = owedKey(r, i, spec); if (!owed?.[key]) out[`owed.${key}`] = owedRec(r, i, spec, at); }
+  const out = {}; for (const spec of [specs].flat()) if (spec) { const key = owedKey(r, i, spec); if (owed?.[key]) continue; let path = `owed.${key}`; for (let n = 2; out[path]; n++) path = `owed.${key}_${n}`; out[path] = owedRec(r, i, spec, at); }   /* two of a kind in one write are two lines */
   return out;
 }
 
@@ -44,11 +44,13 @@ export function endOf(rec) {
   if (openFor(rec).length) return null; const all = rec.t.map(t => sort(rec.c[t]));
   return ["k", "d", "s"].find(x => all.includes(x)) ?? "x";
 }
-/** Whether a record still follows her: until the creature that left it begins its next turn (about a round). fight: { round, turn, current, order: [{ id }] }. */
+/** A damage that landed on the wrong creature and is neither taken back nor answered by her. */
+export const wrongNow = rec => !!rec?.bad && !rec.bad.u;
+/** Whether a record still follows her for one round: until the creature that left it begins its next turn, or for a reaction, the one whose turn it was. fight: { round, turn, current, order: [{ id }] }. */
 export function owedLive(rec, req, fight = {}) {
   if (!req || !Number.isFinite(req.round) || !fight.round) return false;
   const past = fight.round - req.round; if (past <= 0) return true; if (past > 1) return false;
-  const at = (fight.order ?? []).findIndex(c => c.id === req.combatantId), place = at >= 0 ? at : Number.isFinite(req.turn) ? req.turn : 0;
+  const at = (fight.order ?? []).findIndex(c => c.id === (req.reaction ? req.turnOf ?? req.combatantId : req.combatantId)), place = at >= 0 ? at : Number.isFinite(req.turn) ? req.turn : 0;
   return (fight.turn ?? 0) < place;
 }
 /** Every record with its key, its request and how it stands: { key, rec, req, end, live, open }. */
@@ -57,11 +59,13 @@ export const owedAll = (turns = {}, fight = {}) => Object.entries(turns.owed ?? 
 export const ofThisTurn = (req, fight = {}) => !!req && req.round === fight.round && (req.reaction ? req.turnOf : req.combatantId) === fight.current;
 /** The change that closes a record for these receivers (all still open when none are named), by path under `turns`. how: "d", "k", "x", "s" or a card's id. */
 export function closeChange(key, rec, how, { tokens = null, at, user = null } = {}) {
-  if (!rec || endOf(rec)) return {};
-  const out = {}, open = openFor(rec), list = tokens ? open.filter(t => tokens.includes(t)) : open; if (rec.t?.length ? !list.length : tokens) return {};
+  if (!rec) return {}; const hers = how === "d" || how === "k", warned = hers && wrongNow(rec) ? { [`owed.${key}.bad.u`]: how } : {};   /* her Done or Skip answers the warning too, and the History keeps it */
+  const byCard = !MARKS.has(how) && how !== "s"; if (endOf(rec) && !byCard) return warned;
+  /* PF2e takes the HP off before it posts the card, so a killing blow first reads as no longer needed: the card says it was done */
+  const out = {}, open = (rec.t ?? []).filter(t => rec.c?.[t] == null || (byCard && rec.c[t] === "x")), list = tokens ? open.filter(t => tokens.includes(t)) : open; if (rec.t?.length ? !list.length : tokens || rec.e) return warned;
   for (const t of list) out[`owed.${key}.c.${t}`] = how; if (!rec.t?.length) out[`owed.${key}.e`] = how;
-  out[`owed.${key}.ea`] = at; if (user) out[`owed.${key}.eb`] = user; if (rec.bad && MARKS.has(how)) out[`owed.${key}.bad`] = null;   /* her Done or Skip answers the warning too */
-  return out;
+  out[`owed.${key}.ea`] = at; if (user) out[`owed.${key}.eb`] = user;
+  return { ...out, ...warned };
 }
 /** Whether what a step left has all been dealt with, at least one part of it a thing the turn waited for: Auto may then go on. */
 export function stepSettled(turns = {}, r, i) {
@@ -75,18 +79,23 @@ export function stepSettled(turns = {}, r, i) {
 export function readTaken(card, token) {
   const f = card?.flags?.pf2e ?? {}; if (f.context?.type !== "damage-taken" || !token) return null;
   /* with nothing taken (an immunity, a shield) the card has no `appliedDamage`, only its domain says which it was */
-  return { id: card._id ?? card.id, token, origin: f.origin?.uuid ?? null, healing: f.appliedDamage ? !!f.appliedDamage.isHealing : (f.context.domains ?? []).includes("healing-received"), reverted: !!f.appliedDamage?.isReverted };
+  return { id: card._id ?? card.id, token, origin: f.origin?.uuid ?? null, healing: f.appliedDamage ? !!f.appliedDamage.isHealing : (f.context.domains ?? []).includes("healing-received"), reverted: !!f.appliedDamage?.isReverted,
+    took: Math.abs((f.appliedDamage?.updates ?? []).reduce((n, u) => n + (Number(u?.value) || 0), 0)) };
 }
+const LOOSE = new Set(["card", "place", "area", "hid", "norows"]);
 /** The records one damage-taken card bears on. list: [{ key, rec, origin }], the live ones, open or closed, oldest first, `origin` the source of the
     record's own card. Out: { close: key } for the creature and the source it names; { wrong: key } when the source is right and the creature isn't one it
-    was owed to; null. taken: keys and tokens being closed at this moment by a card before it. */
+    was owed to; null. Two Strikes with one weapon share a source: while both are open and differ in amount, only the amount tells them apart, and
+    anything else (a resistance, half pressed) waits for her press. taken: keys and tokens being closed at this moment by a card before it. */
 export function matchTaken(list, card, taken = new Set()) {
   if (!card?.origin) return null; const mine = list.filter(x => x.origin && x.origin === card.origin);
-  const hp = mine.filter(x => x.rec.k === "hp" && (x.rec.s === "heal") === card.healing), hit = hp.find(x => openFor(x.rec).includes(card.token) && !taken.has(`${x.key}.${card.token}`));
-  if (hit) return { close: hit.key };
-  /* a card-mode power's damage carries its source too; nobody named, a splash or a creature it also names is no mistake */
+  const hp = mine.filter(x => x.rec.k === "hp" && (x.rec.s === "heal") === card.healing);
+  const due = (rec, t) => Math.floor((rec.n ?? 0) * (rec.sh?.[t] ?? 1)), rivals = hp.filter(x => openFor(x.rec).length), differ = rivals.length > 1 && new Set(rivals.flatMap(x => openFor(x.rec).map(t => due(x.rec, t)))).size > 1;
+  const free = x => !taken.has(`${x.key}.${card.token}`), hers = rivals.filter(x => openFor(x.rec).includes(card.token) && free(x)), hit = differ ? hers.find(x => due(x.rec, card.token) === card.took) : hers[0];
+  const fell = !hers.length && hp.find(x => x.rec.s === "dmg" && x.rec.c?.[card.token] === "x" && free(x)); if (hit || fell) return { close: (hit || fell).key }; if (hers.length) return null;
+  /* no mistake: nobody named, a splash, a creature it also names, or a power she plays from its card, which may reach more than the one it was aimed at */
   const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), open = could.find(x => !endOf(x.rec));
-  if (!open || could.some(x => !x.rec.t.length || x.rec.sp || x.rec.t.includes(card.token))) return null;
+  if (!open || could.some(x => !x.rec.t.length || x.rec.sp || LOOSE.has(x.rec.s) || x.rec.t.includes(card.token))) return null;
   return { wrong: open.key };
 }
 /** The change when a damage-taken card is taken back: the line it had closed is open again, and a warning it had raised goes. stands: the creature is on
@@ -99,9 +108,10 @@ export function undoneChange(owed = {}, id, token, { stands = false } = {}) {
 }
 const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** Whether an item put on a creature is the condition or effect a record waits for. item: { slug, name, sourceId }. */
-export const seenCond = (rec, item) => rec.k === "cond" && [item.slug, item.sourceId, slugOf(item.name)].some(x => x && (rec.on ?? []).includes(x));
-/** Whether a creature has been moved as a push or a pull asks: 5 feet farther from the monster at least, or off its place. now: { x, y, feet }. */
-export const seenMove = (rec, now) => rec.k === "move" && !!rec.p && (rec.s === "push" ? now.feet >= rec.p[2] + 5 : now.x !== rec.p[0] || now.y !== rec.p[1]);
+export const seenCond = (rec, item) => rec.k === "cond" && !(rec.s === "choice" && rec.n) /* a grip that ends as well is a second thing to do */ && [item.slug, item.sourceId, slugOf(item.name)].some(x => x && (rec.on ?? []).includes(x));
+/** Whether a creature has been moved as a push or a pull asks: 5 feet farther from the monster at least, or off its place. now: { x, y, feet, by },
+    `by` the monster's own square: once that has moved too, the distance proves nothing. */
+export const seenMove = (rec, now) => rec.k === "move" && !!rec.p && !(rec.s === "push" && rec.p[3] != null && now.by && (now.by[0] !== rec.p[3] || now.by[1] !== rec.p[4])) && (rec.s === "push" ? now.feet >= rec.p[2] + 5 : now.x !== rec.p[0] || now.y !== rec.p[1]);
 
 /* ---------- the words ---------- */
 const SHARE = { 2: "double", 0.5: "half", 0.25: "a quarter" };
@@ -109,29 +119,29 @@ const ofTheRest = (rec, list) => list ? rec.t.map((t, i) => [t, rec.nm[i]]).filt
 /** A record in words for the GM: { text, tip }, the power first, then the creature, then what to do. Names only, so it needs no pronoun. all: name every
     receiver, not only the ones still open. */
 export function owedWords(rec, { all = false } = {}) {
-  const left = openFor(rec), who = ofTheRest(rec, all || !left.length ? null : left), on = listWords(who.map(x => x[1])), it = rec.it, onIt = on ? `${it} on ${on}` : it, me = rec.bn ?? "the monster";
+  const left = openFor(rec), who = ofTheRest(rec, all || !left.length ? null : left), on = listWords(who.map(([t, n]) => rec.dg?.[t] ? `${n} (${rec.dg[t]})` : n)), it = rec.it, onIt = on ? `${it} on ${on}` : it, me = rec.bn ?? "the monster";
   const share = t => rec.sh?.[t] ?? 1, amount = t => Math.floor((rec.n ?? 0) * share(t)), one = who.length === 1 ? who[0][0] : null;
-  const text = { card: () => `${onIt}: carry it out from its card.`, place: () => `${it}: place its ${rec.w} from its card and carry it out.`,
-    area: () => `${onIt}: its area is on the map. Carry it out from its card.`, hid: () => `${it} also caught ${on}, hidden from the players: ${rec.n ? "roll the save and apply the result" : "apply it"} yourself.`,
-    norows: () => `${onIt}: roll the save${who.length > 1 ? "s" : ""} and apply the result yourself. Its card has no save rows.`,
-    result: () => `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its card.`,
-    beyond: () => `${onIt}: apply anything its text gives beyond its damage.`, rider: () => `${it} hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
-    dmg: () => one ? `${it}: apply ${share(one) === 1 ? "" : `${SHARE[share(one)]} damage, `}${amount(one)}${share(one) === 1 ? " damage" : ""} to ${on} from its damage card.` : `${it}: apply its damage from the damage card: ${listWords(who.map(([t, n]) => `${n} ${SHARE[share(t)] ?? "full"} (${amount(t)})`))}.`,
+  const text = { card: () => `${onIt}: use its chat card.`, place: () => `${it}: place its ${rec.w} from its chat card, then do what the card says.`,
+    area: () => `${onIt}: its area is on the map. Do the rest from its chat card.`, hid: () => `${it} also caught ${on}, hidden from the players: ${rec.n ? "roll the save and apply the result" : "apply it"} yourself.`,
+    norows: () => `${onIt}: roll the save${who.length > 1 ? "s" : ""} and apply the result yourself.`,
+    result: () => `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its chat card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its chat card.`,
+    beyond: () => `${onIt}: apply anything its text gives beyond its damage.`, rider: () => `${it} ${rec.n === 3 ? "critically " : ""}hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
+    dmg: () => one && [2, .5].includes(share(one)) ? `${it}: press ${share(one) === 2 ? "Double" : "Half"} on its damage card for ${on} (${amount(one)} damage in all).` : one ? `${it}: apply ${share(one) === 1 ? "" : `${SHARE[share(one)]} damage, `}${amount(one)}${share(one) === 1 ? " damage" : ""} to ${on} from its damage card.` : `${it}: apply its damage from the damage card: ${listWords(who.map(([t, n]) => `${n} ${SHARE[share(t)] ?? "full"} (${amount(t)})`))}.`,
     heal: () => `${it}: give ${on} ${rec.n} HP from its card.`,
     push: () => `${it}: move ${on} ${rec.n > 5 ? "up to " : ""}${rec.n} feet straight away from ${me}.`, pull: () => `${it}: move ${on} up to ${rec.n} feet closer to ${me}, still within reach.`, down: () => rec.w,
     choice: () => `${it} went badly wrong: ${rec.n ? `if ${me} was holding ${rec.w}, that ends. ` : ""}${rec.w} may grab ${me} or make ${me} fall prone. Put on ${me} the one chosen.`,
     effect: () => `Put ${rec.w} on ${on || "the creature it is for"}${rec.m ? ` from ${it}'s card` : ""}.`, shield: () => `Raise ${on}'s shield from the sheet: it didn't go up.`,
-    sheet: () => `Take one use of ${it} off ${on}'s sheet.`, rule: () => rec.w }[rec.s]?.() ?? rec.w ?? it;
+    sheet: () => `Take ${it}'s slot or use off ${on}'s sheet.`, rule: () => rec.w }[rec.s]?.() ?? rec.w ?? it;
   const how = rec.hw ? who.map(([t]) => rec.hw[t]).filter(Boolean).join(" ") : "";
   return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
 }
 /** The warning on a line whose damage landed on somebody else. */
-export const wrongWords = rec => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}. Undo it on ${rec.bad?.nm ?? "that creature"}'s card, then apply it to ${on}.`; };
+export const wrongWords = rec => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); const undo = `Undo it on ${rec.bad?.nm ?? "that creature"}'s damage card`; return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}. ${undo}${openFor(rec).length ? `, then apply it to ${on}` : ""}.`; };
 /** The lines of the box "Yours to do", most urgent first: a wrong creature, what holds the turn, the rest of this turn, then earlier turns, each led by
     whose it was. Out: [{ key, text, tip, wrong, from, holds, step, r, who, card }]. */
 export function owedLines(turns, fight) {
-  const rows = owedAll(turns, fight).filter(x => x.open).map(x => { const now = ofThisTurn(x.req, fight), w = owedWords(x.rec);
-    return { key: x.key, ...w, wrong: x.rec.bad ? wrongWords(x.rec) : "", from: now ? "" : x.rec.bn ?? "an earlier", holds: now && !!x.rec.h, step: x.rec.i, at: x.rec.at ?? 0, now, r: x.rec.r, who: listWords(ofTheRest(x.rec, openFor(x.rec)).map(y => y[1])), card: x.rec.bad?.m ?? x.rec.m ?? null }; });
+  const rows = owedAll(turns, fight).filter(x => x.open || (x.live && wrongNow(x.rec))).map(x => { const now = ofThisTurn(x.req, fight), w = owedWords(x.rec);
+    return { key: x.key, ...w, wrong: wrongNow(x.rec) ? wrongWords(x.rec) : "", from: now ? "" : x.rec.bn ?? "an earlier", holds: now && x.open && !!x.rec.h, step: x.rec.i, at: x.rec.at ?? 0, now, r: x.rec.r, who: listWords(ofTheRest(x.rec, openFor(x.rec)).map(y => y[1])), card: (wrongNow(x.rec) ? x.rec.bad.m : null) ?? x.rec.m ?? null }; });
   const rank = x => x.wrong ? 0 : x.holds ? 1 : x.now ? 2 : 3;
   return rows.sort((a, b) => rank(a) - rank(b) || a.at - b.at || a.step - b.step);
 }

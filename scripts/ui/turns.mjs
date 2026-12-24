@@ -428,7 +428,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
   _owedBox(c, r) {
     const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; if (!lines.length) return "";
     /* only a turn that is waiting for these very lines says what comes next; one waiting with nothing listed has its own words in the note */
-    const wait = r && (r.gmWait && r.state === "ready" ? "step" : r.gmEnded && r.state === "done" ? "end" : null), held = wait && lines.some(x => x.holds && x.r === r.id && x.step === (r.pos ?? 0) - 1), auto = !!sceneOf(c).tokens.get(r?.tokenId)?.getFlag(ID, "auto");
+    const wait = r && (r.gmWait && r.state === "ready" ? "step" : r.gmEnded && r.state === "done" ? "end" : null), held = wait && lines.some(x => x.holds && x.r === r.id && x.step === (r.pos ?? 0) - 1), auto = !!sceneOf(c)?.tokens.get(r?.tokenId)?.getFlag(ID, "auto");
     const tail = !held ? "" : auto ? wait === "end" ? "Auto ends the turn when these are done." : "Auto goes on when these are done." : wait === "end" ? "" : `Then press “${mainButton(r).label}”.`;
     return owedHTML(lines, { tail, open: !!this._owedMore });
   }
