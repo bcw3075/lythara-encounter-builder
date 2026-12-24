@@ -1,7 +1,7 @@
 ---
 feature: own-reactions
 files: [scripts/trigger.mjs]
-functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:beforeFallen, fight.mjs:onStayedUp, fight.mjs:offerSteps]
+functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:onStayedUp, fight.mjs:offerSteps]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.75.0
 ---
@@ -13,6 +13,8 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **Only what is read whole.** `readReaction` gives `sure` when it knows the trigger and every part of the effect, with no Requirements ("aware of the attack" is read as seeing the attacker) and no Frequency. 23 texts of the core creatures; `tools/test/triggers.json` holds each with its reading. What comes after the attack ("After the attack resolves, the crab can Stride") is a line for the GM.
 - **PF2e's card keeps its own result.** The line under it is what the table goes by, and it never says the AC to the players; the GM's card does.
 - **Ferocity changes the damage's own write, so nobody reads 0 HP:** no Dead mark, no "fell" line, no Strike as it falls. Not for a death effect, a disintegrated creature or massive damage (twice its Hit Points), nor when the GM types 0.
+- **An offer waiting on the GM's card doesn't keep Ferocity away:** the reaction isn't spent until it is used, so it goes on this, and the offer lapses. Two attacks arriving together get one dodge.
+- **Only those who see it read of it.** The dodge, Ferocity and a reload are things it is seen doing: a player who can't see the creature doesn't get the line (`sayToAll` with `shows`).
 - **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none. Do it spends the reaction and the GM moves the token.
 
 ## How it works

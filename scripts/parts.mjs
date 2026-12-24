@@ -8,7 +8,7 @@ const KIND = { strides: "stride", stride: "stride", steps: "step", step: "step",
 /* how far: twice, up to double its Speed, up to its Speed, up to half its Speed, up to 10 feet */
 const FAR = `(?: (twice)| up to (?:(double|twice|half) )?${ITS} (?:[\\w]+ )?Speed| up to (\\d+) feet)?`;
 const WHO = "(?:The |An? )?[\\w'’ ()-]+?";
-const STRIKE = `(?:can then )?makes? (?:an?|one) (?:((?!Paired\\b)[\\w'-]+(?: bash)?) )?Strike(?: (?:against|at) (?:an?|that|one) (?:enemy|creature|target|foe)| with ${ITS} ([\\w'-]+)| at an? [–−-](\\d) penalty)?`;
+const STRIKE = `(?:can (?:then )?)?makes? (?:an?|one) (?:((?!Paired\\b)[\\w'-]+(?: bash)?) )?Strike(?: (?:against|at) (?:an?|that|one) (?:enemy|creature|target|foe)| with ${ITS} ([\\w'-]+)| at an? [–−-](\\d) penalty)?`;
 const END = "(?: at the end of (?:that|the|this) movement| when (?:it|they) (?:arrives?|finish(?:es)?))?";
 const FORMS = [
   /* moves, [then moves again,] then one Strike */
@@ -34,6 +34,7 @@ export function partsOf(text) {
   const all = body.split(/(?<=[.!])\s+/).map(s => s.replace(/[.!]\s*$/, "").trim()).filter(Boolean); if (!all.length) return null;
   let got = null; for (const [re, make] of FORMS) { const m = re.exec(all[0]); if (m) { got = make(m); break; } }
   if (!got || / Raises? | Interacts? /.test(all[0])) return null;
+  if (/\bcan (?:then )?make\b/i.test(all[0])) for (const p of got.parts) if (p.do === "strike") p.opt = true;   /* "and can then make a Strike": it may be left out */
   const { parts } = got, out = { parts, sure: true }; let strikeAt = parts.findIndex(p => p.do === "strike");
   for (const s of all.slice(1)) {
     let m;

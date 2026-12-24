@@ -42,13 +42,13 @@ function balancedEnd(t, from) {
 const safe = v => { try { return String(v); } catch { return "?"; } };
 /** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
     reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
-export function cleanPlan(raw) {
+export function cleanPlan(raw, { more = 0 } = {}) {   /* more: steps that are parts of one power, over the limit (0.75.0, the GM's Change) */
   let p = raw, p0 = "";
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
   if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(safe(p.schema), 10)}.`);
   if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
-  if (p.steps.length > MAX_STEPS) return bad(`A plan has at most ${MAX_STEPS} steps.`);
+  if (p.steps.length > MAX_STEPS + more) return bad(`A plan has at most ${MAX_STEPS} steps.`);
   const steps = [];
   for (const [n, s] of p.steps.entries()) {
     const at = `Step ${n + 1}`;

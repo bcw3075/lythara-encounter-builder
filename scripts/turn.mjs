@@ -266,7 +266,7 @@ function checkPlanIt(plan, ctx) {
   const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
   /* what a power's requirements are held against, as things stand at that step (0.75.0) */
   const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
-    grips: Object.values(ctx.targets ?? {}).filter(t => t.held), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
+    grips: Object.values(ctx.targets ?? {}).filter(t => t.held), maybe: Object.values(ctx.targets ?? {}).filter(t => t.maybeHeld), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
   const toLoad = {};   /* reload actions still owed by each Strike this plan has shot with or loaded (0.75.0) */
   const owes = s => s.id in toLoad ? toLoad[s.id] : s.unloaded ?? 0;
   /* Fleeing and Confused take its choices away (0.75.0, forced.mjs): what a move's end does to the distance is measured with the creature on its new square */
@@ -275,7 +275,7 @@ function checkPlanIt(plan, ctx) {
     const label = ctx.fleeing?.from ?? ctx.confused?.target ?? null, t = label ? ctx.targets?.[label] ?? ctx.allies?.[label] ?? null : null, was = t && herePos ? distanceTo(t, null) : null;
     let will = null; if (was != null && Array.isArray(step.to)) { const keep = [herePos, hereElev]; herePos = step.to; if (step.height != null) hereElev = step.height; will = distanceTo(t, null); [herePos, hereElev] = keep; }
     const facts = { was, will, ability: step.do === "ability" ? (ctx.abilities ?? []).find(a => a.id === step.item) : null, spell: step.do === "spell" ? (ctx.spells ?? []).find(x => x.id === step.item) : null };
-    const ready = step.do === "none" && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !owes(s) && s.shotsLeft !== 0 && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
+    const ready = step.do === "none" && left > 0 && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon)) && !(s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) && !owes(s) && s.shotsLeft !== 0 && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
     return fleeBar(step, ctx.fleeing, facts) ?? confusedBar(step, ctx.fleeing ? null : ctx.confused, { ...facts, ready });
   };
   let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
@@ -1224,8 +1224,8 @@ export function strikeIds(strikes) {
   return strikes.map(s => { const n = (seen.get(s.slug) ?? 0) + 1; seen.set(s.slug, n); return n === 1 ? s.slug : s.ranged ? `${s.slug}-ranged${n > 2 ? `-${n}` : ""}` : `${s.slug}-${n}`; });
 }
 /** What resolved steps used of the turn: actions, and attacks for the multiple attack penalty. */
-export function spentBy(steps = []) {
-  let actions = 0, attacks = 0; for (const s of steps) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if (s.do === "strike" || s.mapCounts) attacks++; } return { actions, attacks };
+export function spentBy(steps = [], log = null) {   /* log: the request's; a power's Strike that was dropped made no attack (0.75.0) */
+  let actions = 0, attacks = 0; for (const [k, s] of steps.entries()) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if ((s.do === "strike" || s.mapCounts) && !(s.power && log?.[k]?.dropped)) attacks++; } return { actions, attacks };
 }
 export const OUTCOMES = ["critical miss", "miss", "hit", "critical hit"];
 export const CHECK_OUTCOMES = ["critical failure", "failure", "success", "critical success"];

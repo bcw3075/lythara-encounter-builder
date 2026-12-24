@@ -48,8 +48,8 @@ const named = (word, name) => ` ${String(name ?? "").toLowerCase().replace(/[^a-
 const rank = cat => SIZES.indexOf({ sm: "small", med: "medium", lg: "large", gargantuan: "grg" }[cat] ?? cat);
 /** What in a power's requirements doesn't hold, in words for the refusal, or null. Only what is known to be false counts: anything else stays the
     thinker's to meet. facts: last (what it did just before, as `checkPlan` keeps it: hit null for a Strike not rolled yet), strikes ({ id, name, inHand }), holding
-    (names of what it holds), freeHands, nearFoe (one it fights within 5 ft), prone, target (the creature named: held, cat, undead, notLiving, flat, name),
-    grips (every creature it holds), gripsNow (a Grab earlier in this plan went at that target), me ({ cat }). */
+    (names of what it holds), freeHands, nearFoe (one it fights within 5 ft), prone, target (the creature named: held, cat, undead, notLiving, flat, name,
+    maybeHeld: grabbed by nobody known), grips (every creature it holds), maybe (those it may hold), gripsNow (a Grab earlier in this plan went at that target), me ({ cat }). */
 export function needsUnmet(read, facts = {}) {
   for (const n of read?.needs ?? []) { const why = unmet(n, facts); if (why) return why; }
   return null;
@@ -58,6 +58,7 @@ const LIVING = t => !t?.undead && !t?.notLiving;
 function unmet(n, f) {
   const seen = t => !((t.flat ?? 0) >= 11), small = (t, size) => !seen(t) || rank(t.cat) < 0 || rank(t.cat) <= rank(size);   /* a hidden creature's size isn't its to know */
   if (n.k === "held") {
+    if (f.target && !f.target.ally ? f.target.maybeHeld : (f.maybe ?? []).length) return null;   /* the GM put Grabbed on it by hand */
     if (f.gripsNow) return n.start ? "{they} must have held {their} target since {their} turn began" : null;
     const size = n.size ?? (n.mySize ? f.me?.cat : null), fits = t => t.held && (!size || small(t, size)) && (!n.living || LIVING(t));
     if (f.target && !f.target.ally ? fits(f.target) : (f.grips ?? []).some(fits)) return null;

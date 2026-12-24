@@ -25,7 +25,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 
 ## Checks
 - (ppw-1) {unit} pp-1 to pp-10 and the loop's lp-120 to lp-123 pass.
-- (ppw-2) {live} A Lion's Pounce: its card, one Stride, one Strike, 2 actions counted, and the next Strike at its second attack's penalty.
+- (ppw-2) {live} A Lion's Pounce: its card, one Stride, one Strike, its 1 action counted, and the next Strike at its second attack's penalty.
 - (ppw-3) {live} A Boar Charge of 20 feet or more shows +2 circumstance "Boar Charge" on the attack card; a shorter one doesn't.
 - (ppw-4) {live} A Sudden Charge stopped by a player's Reactive Strike that knocks it out of reach: the Strike is dropped with its note and the action is spent.
 - (ppw-5) {live} The power's Strike with Auto off: one press does the whole power.

@@ -11,6 +11,7 @@ Monster ammunition: the module takes the shot's ammunition itself around PF2e Ra
 - **Monster ammunition (Rhea, 2026-11-08: "Module takes 1 Arrow itself"):** PF2e Ranged Combat 8.0.7 reads a monster's stack one short and takes 2 a shot (a player's shot takes 1); the module passes Ranged Combat's `skip-post-processing` and takes the ammunition itself. A monster's last Arrow still can't be fired (Ranged Combat's own check).
 
 - **A monster reloads (0.75.0, rule K-11).** Until then a sling shot three times a turn, or the turn stopped for the GM at an Interact. The module counts it: a Strike with a `reload-1` or `reload-2` trait owes that many Interacts after each shot. A weapon in hand when the fight starts is loaded (Angel's call, hers to overrule).
+- **A shot lost to a hidden target's flat check, or at a square where nobody is, still empties the weapon** (Player Core, hidden: what the attack costs is spent).
 - **A free hand to reload isn't checked:** a monster's sheet often has every weapon in hand at once, so it would refuse reloads that are fine.
 
 ## How it works

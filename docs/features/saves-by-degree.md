@@ -1,7 +1,7 @@
 ---
 feature: saves-by-degree
 files: []
-functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:hitsLeft, fight.mjs:aurasAsked]
+functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:maybeHeld, fight.mjs:hitsLeft, fight.mjs:aurasAsked]
 dependsOn: [turn-loop, abilities, areas, spells, hand-overs]
 since: 0.73.0
 ---
