@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 /* Whole runs against a made-up host: a run nobody watches must end by itself, whatever stops answering. */
 import { attachBouts, waitsForGM } from "./bouts.mjs";
-import { handedOver, judgeBout, keepsOwed, notOwed, slim, whole } from "./ledger.mjs";
+import { handedOver, judgeBout, keepsOwed, notOwed, slim, venomEdge, whole } from "./ledger.mjs";
 import { askedOf, inTurn, limit } from "./page.mjs";
 import { planter } from "./plants.mjs";
 import { judgeCase, takenBy } from "./referee.mjs";
@@ -55,6 +55,10 @@ export async function runTests(check) {
     check("grip: one that outlasts its turn", of([]) === "C-3b", of([])); check("grip: held again by its own check", of(ev, roll("A", "B")) === ""); check("grip: a check at somebody else isn't a new hold", of(ev, roll("A", "C")) === "C-3b"); check("grip: let go and gripped by hand again isn't its hold", of([], {}, [{ k: "item-", token: "B", slug: "grabbed" }]) === ""); check("grip: somebody else holds it too", of([], {}, [on]) === "", of([], {}, [on])); }
   { const base = { id: "b", turns: [{ n: 0, who: "A", side: "party", name: "A", subs: [], tried: [], powers: [], start: S(), cards: 0 }], edges: [], msgs: {} }, m = f => judgeBout({ ...base, meter: [...Array(12)].map((_, n) => ({ flagBytes: 1000 * n, maxUpdate: 1, stepMs: [100], askMs: [900], effects: 10, ...f(n) })) }).map(f => f.sig).join("; ");
     check("growth: a steady fight", m(() => ({})) === "", m(() => ({}))); check("growth: effects that pile up", /pile up/.test(m(n => ({ effects: 10 + 4 * n })))); check("growth: asked later and later", /later and later/.test(m(n => ({ askMs: [900 + 300 * n] })))); check("growth: the record grows faster and faster", /grows faster/.test(m(n => ({ flagBytes: 1500 * n * n })))); }
+  /* the venom that is moved one stage off once its save has moved it, and is caught by C-7 */
+  { const aff = { stage: 1, seq: 1, turns: { left: 1 } }, e = { id: "V", flags: { "angel-conditions-manager": { affliction: aff } }, update: async d => { aff.stage = Object.values(d)[0]; } }, other = [], p = planter(["venom"], { now: () => "A", mark: () => 0, since: () => [], round: () => 1, sleep: () => new Promise(r => setTimeout(r, 1)), token: () => ({ actor: { itemTypes: { effect: other.length ? [e, ...other] : [e] }, items: { get: () => e } } }) });
+    setTimeout(() => { Object.assign(aff, { stage: 2, seq: 2, turns: { left: 1 } }); }, 20); await p.edge(4, null, "B", ["A", "B"], false); const at = stage => ({ effects: [{ id: "V", name: "Venom", aff: { stage, last: 3, seq: 1, turnsLeft: 1, endsIn: 30 } }] }), found = venomEdge(at(1), at(aff.stage), [{ outcome: "failure" }]).map(f => ({ ...f, turn: 4, token: "A" }));
+    check("a venom's plant is caught by C-7", aff.stage === 1 && p.result(found)[0]?.caught === true && p.left().length === 0, [aff, p.done, found]); }
   { globalThis.foundry ??= {}; const kept = globalThis.foundry.data; globalThis.foundry.data = { operators: { ForcedDeletion: { create: () => "GONE" } } }; const ups = [], p = planter(["unowed"], { owed: () => ({ a: { r: "R", i: 0 }, b: { r: "R", i: 1 } }), fight: () => ({ update: async d => { ups.push(d); } }), flagPath: "flags.x" });
     await p.owed(3, { subs: [{ steps: [{ req: "R", i: 0, state: "done" }, { req: "R", i: 1, state: "manual" }] }] }); globalThis.foundry.data = kept; check("plant: the record of the step handed back is the one taken off", JSON.stringify(ups) === '[{"flags.x.turns.owed.b":"GONE"}]' && !p.left().length, ups); }
   check("ends: how a fight may end", ["4 rounds", "the party is down", "the monsters are down", "out of time", "stopped"].every(end => !judgeBout({ id: "b", turns: [], edges: [], meter: [], msgs: {}, end }).length) && judgeBout({ id: "b", turns: [], edges: [], meter: [], msgs: {}, end: "nobody's turn" })[0]?.sev === "fault");
