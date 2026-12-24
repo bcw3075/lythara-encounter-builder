@@ -108,12 +108,12 @@ export async function readBuilding(scene, { except = new Set() } = {}) {
   const party = partyTokens(scene), floorsOf = levels.map(l => party.filter(t => !l || levelOf(t)?.id === l.id).map(t => footprint(t, ox, oy, px)[0]));
   const given = party.length ? "tokens" : "default"; let at = floorsOf.reduce((a, s, k) => s.length > floorsOf[a].length ? k : a, 0);
   const inside = ([i, j]) => [Math.max(0, Math.min(cols - 1, i)), Math.max(0, Math.min(rows - 1, j))];
-  if (!party.length) { at = 0; const plan = planOf(levels[0]), probe = (await readMap(scene, { except, level: levels[0], entry: [] })).model; floorsOf[0] = [comesInAt(probe, plan)]; }
+  if (!party.length) { at = 0; const plan = planOf(levels[0]), probe = (await readMap(scene, { except, level: levels[0], entry: [] })).model; floorsOf[0] = [comesInAt(probe, plan, kept?.model?.yard?.paths)]; }
   const floors = [];
   for (const [k, l] of levels.entries()) {
     const { model } = await readMap(scene, { except, level: l, entry: floorsOf[k].map(inside) }), plan = planOf(l); model.entry.source = given;
     const stairs = regionsOn(scene, l).filter(r => r.behaviors.some(b => b.type === "changeLevel" && !b.disabled)).map(r => ({ squares: model.costs.flatMap((_, q) => r.testPoint({ x: ox + (q % cols + .5) * px, y: oy + (Math.floor(q / cols) + .5) * px, elevation: elevOf(l) }) ? [q] : []), to: levels.flatMap((o, z) => o && z !== k && (!r.levels?.size || r.levels.has(o.id)) ? [z] : []) })).filter(s => s.squares.length && s.to.length);
-    floors.push({ id: plan?.id ?? l?.id ?? "map", name: l?.name ?? plan?.name ?? "The map", level: l?.id ?? null, elev: elevOf(l), model, stairs, plan, read: plan ? fight[plan.id] ?? null : null, yard: !plan || plan.outside === "yard", sees: levels.flatMap((o, z) => o?.visibility?.levels?.has?.(l?.id) ? [z] : []) });
+    floors.push({ id: plan?.id ?? l?.id ?? "map", name: l?.name ?? plan?.name ?? "The map", level: l?.id ?? null, elev: elevOf(l), model, stairs, plan, read: plan ? fight[plan.id] ?? null : null, yard: !plan || plan.outside === "yard", paths: plan ? kept.model.yard?.paths ?? [] : [], sees: levels.flatMap((o, z) => o?.visibility?.levels?.has?.(l?.id) ? [z] : []) });
   }
   return { ...buildingOf(floors, { at }), px, ox, oy };
 }

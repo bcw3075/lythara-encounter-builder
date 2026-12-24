@@ -25,7 +25,7 @@ const USES = {
   shut: ["cell", "pit", "garderobe", "embrasure", "murderhole", "wallstone", "curtain"]
 };
 const USE_OF = new Map(Object.entries(USES).flatMap(([use, list]) => list.map(p => [p, use])));
-const BEDS = new Set(["bed", "bunk", "pallet", "straw"]), SEATS = new Set(["table", "desk", "bench", "tablebench", "seat", "chair", "counter", "bar", "hearth", "forge", "oven"]), CHESTS = new Set(["chest", "strongbox", "casks", "crate", "shelves", "barrel"]);
+const BEDS = new Set(["bed", "bunk", "pallet", "straw"]), SEATS = new Set(["table", "desk", "bench", "tablebench", "seat", "chair", "pew", "stool", "counter", "bar", "hearth", "forge", "oven"]), CHAIRS = new Set(["seat", "chair", "bench", "pew", "stool"]), FOCUS = new Set(["altar", "dais", "sarcophagus"]), CHESTS = new Set(["chest", "strongbox", "casks", "crate", "shelves", "barrel"]);
 const HURTS = new Set(["hearth", "forge", "oven", "brazier", "cauldron", "well", "wellhead", "trapdoor", "race", "spillway"]);
 /** What a room is for: "sleep", "hall", ... or null when nothing says. A closet with a bed in it is a bedroom. */
 export function useOf(purpose, beds = 0) {
@@ -68,10 +68,10 @@ function planRooms(model, plan, list, yard) {
 
 /** Everything about the place. floors, the ground floor first: { id, name, level (its Foundry level's id, or null), elev, model (mapread's), stairs:
     [{ squares: [k], to: [floor index] }], plan (the Map Generator's floor) and read (its fight read of it), or neither, yard (is there ground outside
-    the rooms), sees: [floor index] this floor is looked down on from }; at: the floor most of the party is on; each floor's model has the party's squares on that
+    the rooms), paths (that ground's, [{ x, y, w, h }]), sees: [floor index] this floor is looked down on from }; at: the floor most of the party is on; each floor's model has the party's squares on that
     floor as its entry, none where nobody of it is. */
 export function buildingOf(floors, { at = 0 } = {}) {
-  const b = { floors: floors.map((f, k) => ({ ...f, index: k, roomOf: null, bad: new Set(), beds: [], seats: [], chests: [] })), rooms: [], at, known: floors.some(f => f.read) };
+  const b = { floors: floors.map((f, k) => ({ ...f, index: k, roomOf: null, bad: new Set(), beds: [], seats: [], chests: [], focus: [], path: new Set() })), rooms: [], at, known: floors.some(f => f.read) };
   /* the party's walk over every floor: a floor's walk starts again from each stair somebody has reached */
   const feet = walkOver(b, b.floors.map(f => f.model.entry.squares));
   b.floors.forEach((f, k) => { f.feet = feet[k]; });
@@ -83,7 +83,8 @@ export function buildingOf(floors, { at = 0 } = {}) {
     if (f.read && f.plan) {
       list = [...f.read.rooms, ...(f.read.outside && f.yard ? [{ ...f.read.outside, id: "outside", name: "outside", outside: true }] : [])]; ({ of, purpose, open } = planRooms(m, f.plan, list, f.yard));
       for (const p of f.plan.pieces ?? []) { const lit = !(p.lit === false || /\bcold\b|\bshut\b/.test(p.label ?? "")); if (HURTS.has(p.kind) && lit) for (const k of squaresTouched(m, p)) f.bad.add(k);
-        if (BEDS.has(p.kind)) f.beds.push({ squares: squaresUnder(m, p), at: [p.x + p.w / 2, p.y + p.h / 2] }); if (SEATS.has(p.kind)) f.seats.push([p.x + p.w / 2, p.y + p.h / 2, Math.max(p.w, p.h) / 2]); if (CHESTS.has(p.kind)) f.chests.push([p.x + p.w / 2, p.y + p.h / 2]); }
+        if (BEDS.has(p.kind)) f.beds.push({ squares: squaresUnder(m, p), at: [p.x + p.w / 2, p.y + p.h / 2] }); if (SEATS.has(p.kind)) f.seats.push({ at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h, sit: CHAIRS.has(p.kind) }); if (FOCUS.has(p.kind)) f.focus.push({ kind: p.kind, at: [p.x + p.w / 2, p.y + p.h / 2], w: p.w, h: p.h }); if (CHESTS.has(p.kind)) f.chests.push([p.x + p.w / 2, p.y + p.h / 2]); }
+      if (f.yard) for (const p of f.paths ?? []) for (let j = p.y; j < p.y + p.h; j++) for (let i = p.x; i < p.x + p.w; i++) if (m.inMap(i, j)) f.path.add(m.idx(i, j));
       if (!start.length && (f.sees ?? []).includes(at)) for (let k = 0; k < n; k++) if (of[k] >= 0 && (list[of[k]].outside || open.has(of[k]))) f.seen[k] = 1;
     } else {
       list = m.rooms.map(r => ({ id: `${f.id}-${r.id}`, name: null, space: r.id })); of = m.roomOf.slice();
@@ -99,7 +100,7 @@ export function buildingOf(floors, { at = 0 } = {}) {
       const beds = f.beds.filter(x => x.squares.some(k => of[k] === q));
       const room = { n: b.rooms.length + 1, key: `${f.id}/${r.id}`, floor: f.index, name: r.name ?? null, outside: !!r.outside || open.has(q), ward: open.has(q), use: null, squares, size: squares.length, free: free.length, clear: free.filter(k => !m.costs[k]).length, near: reach ? Math.round(near) : null,
         seen: +(squares.reduce((a, k) => a + f.seen[k], 0) / squares.length).toFixed(2), centre: [centre % m.cols, Math.floor(centre / m.cols)], beds: beds.length, party: start.some(([i, j]) => m.inMap(i, j) && of[m.idx(i, j)] === q), light: r.light ?? null, hold: (r.hold ?? []).filter(h => h.at), holds: r.holds ?? null, comesIn: r.comesIn ?? null, high: false };
-      room.use = room.outside ? "outside" : useOf(purpose(q), beds.length); room.high = room.use === "high"; room.name ??= `room ${room.n}`;
+      room.use = room.outside ? "outside" : useOf(purpose(q), beds.length); room.purpose = room.outside ? null : purpose(q); room.high = room.use === "high"; room.name ??= `room ${room.n}`;
       room.ways = f.read ? (r.ways ?? []).map(w => ({ at: w.at, to: w.floor ? null : w.to, stair: !!w.floor, shut: !!w.locked, takes: w.takes ?? null })) : doors.map(d => ({ at: d.at, to: d.beside.map(k => k < 0 ? -1 : of[k]).find(x => x !== q && x >= 0) ?? null, stair: false, shut: d.shut }));
       if (!f.read) for (const s of f.stairs ?? []) if (s.squares.some(k => of[k] === q)) { const k = s.squares[0]; room.ways.push({ at: [k % m.cols + .5, Math.floor(k / m.cols) + .5], to: null, stair: true, shut: false }); }
       room.raw = f.read ? r.id : q; b.rooms.push(room); for (const k of squares) f.roomOf[k] = room.n; }); }
@@ -133,10 +134,20 @@ export function takes(r, n = 1) {
   if (r.comesIn != null) return SIZE_RANK[r.comesIn] >= n && SIZE_RANK[r.holds] >= n;
   return r.free >= n * n;
 }
-/** Where the party comes in when it isn't on the map: open ground by the south edge, in front of the place ([i, j]). */
-export function comesInAt(model, plan = null) {
-  const x = model.cols / 2, y = model.rows - 1.5, indoors = (i, j) => (plan?.rooms ?? []).some(r => i + .5 > r.x && i + .5 < r.x + r.w && j + .5 > r.y && j + .5 < r.y + r.h);
+/** Where the party comes in when it isn't on the map ([i, j]): on the path before the gate, or before the front door; with neither, open ground by the
+    south edge. */
+export function comesInAt(model, plan = null, paths = []) {
+  const indoors = (x, y) => (plan?.rooms ?? []).some(r => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h), onPath = (i, j) => paths.some(p => i >= p.x && i < p.x + p.w && j >= p.y && j < p.y + p.h), mid = [model.cols / 2, model.rows / 2];
+  let want = [model.cols / 2, model.rows - 1.5], door = null;
+  for (const o of plan?.openings ?? []) { if (!o.front) continue; const at = [(o.a[0] + o.b[0]) / 2, (o.a[1] + o.b[1]) / 2], up = o.a[0] === o.b[0], [p, q] = [-1, 1].map(s => [up ? s : 0, up ? 0 : s]), [ip, iq] = [p, q].map(d => indoors(at[0] + d[0] * .5, at[1] + d[1] * .5));
+    if (ip && iq) continue; const far = d => Math.hypot(at[0] + d[0] - mid[0], at[1] + d[1] - mid[1]), out = ip ? q : iq ? p : far(p) > far(q) ? p : q, name = o.label ?? "";
+    /* the way in from the road: a gate before a front door, a front door before a barn's; of two, the one nearer the map's south */
+    const s = (/\bgate(way)?\b/.test(name) && !/\b(inner|ward|guardroom|lodge)\b/.test(name) ? 200 : /\bfront door\b|\btomb house/.test(name) ? 100 : 0) + at[1] - Math.abs(at[0] - mid[0]) * .2;
+    if (!door || s > door.s) door = { s, at, out }; }
+  if (door) want = [door.at[0] + door.out[0] * 3.5, door.at[1] + door.out[1] * 3.5];
   let best = [Math.floor(model.cols / 2), Math.max(0, model.rows - 3)], low = Infinity;
-  for (let j = 0; j < model.rows; j++) for (let i = 0; i < model.cols; i++) { if (!model.fits(i, j) || indoors(i, j)) continue; const d = Math.hypot(i + .5 - x, (j + .5 - y) * 2); if (d < low) { low = d; best = [i, j]; } }
+  for (let j = 0; j < model.rows; j++) for (let i = 0; i < model.cols; i++) { if (!model.fits(i, j) || indoors(i + .5, j + .5)) continue;
+    const v = [i + .5 - (door?.at[0] ?? 0), j + .5 - (door?.at[1] ?? 0)]; if (door && v[0] * door.out[0] + v[1] * door.out[1] < 1) continue;   /* on the road's side of the gate */
+    const d = Math.hypot(i + .5 - want[0], (j + .5 - want[1]) * (door ? 1 : 2)) + (onPath(i, j) ? 0 : 1); if (d < low) { low = d; best = [i, j]; } }
   return best;
 }
