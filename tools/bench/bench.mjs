@@ -41,7 +41,7 @@ export function start({ run, prompt, ceiling = null }) {
   const ask = (file, key, body) => { if (B.res[file]?.[key] && !B.res[file][key].error) return 0; const id = `${file}|${key}`; if (q.waiting.has(id)) return 0; const a = { id, ...body }; q.waiting.set(id, { ask: a, file, key, tries: 0 }); q.queue.push(a); return 1; };
   /** The turns `ids` planned by an arm (arms.mjs). */
   B.plan = (arm, ids, over = {}) => { const A = { ...ARMS[arm], ...over }; if (!A.model) throw new Error(`no arm ${arm}`); let n = 0;
-    for (const id of ids) { const p = B.packets.get(id).p; n += ask(`plan-${arm}`, id, { model: A.model, effort: A.effort, maxTokens: A.maxTokens ?? 16000, system: A.system ? A.system(B.prompt) : B.prompt, text: A.text(A.packet ? A.packet(p) : p, id) }); } return n; };
+    for (const id of ids) { const p = B.packets.get(id).p, prev = A.after ? B.got(A.after, id)?.plan : null; if (A.after && !prev) continue; n += ask(`plan-${arm}`, id, { model: A.model, effort: A.effort, maxTokens: A.maxTokens ?? 16000, system: A.system ? A.system(B.prompt, p) : B.prompt, text: A.text(A.packet ? A.packet(p) : p, id, prev) }); } return n; };
   B.got = (arm, id) => { const r = B.res[`plan-${arm}`]?.[id]; return r && !r.error ? { ...r, plan: planOf(r.text) } : null; };
   /** One blind judge call a packet over all of `arms`, in an order shuffled by the packet's hash. */
   B.judge = (name, arms, ids, { model = "claude-opus-5-6", effort = "high" } = {}) => { let n = 0, skipped = 0;
