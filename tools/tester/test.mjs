@@ -90,6 +90,12 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
   const T0 = 1798074000000, k = n => (T0 + n * 1000).toString(36), r = (c, at) => ({ combatantId: c, tokenId: `t${c}`, round: 1, at: T0 + at * 1000, state: "done", pos: 1, autoEnd: true, packet: { you: {} }, plan: {}, steps: [{ do: "strike" }], log: { 0: { started: true, attack: { degree: 2 } } }, refused: c === "b" ? { 1: { reason: "Step 1: no" } } : {}, tl: { [k(at + 5)]: "r0a", [k(at + 6)]: "g0a", [k(at + 10)]: "d1a" } });
   const outs = [{ id: "f", end: "x", rounds: 2, record: { requests: { x: r("a", 0), y: r("b", 12) }, marks: { [k(0)]: "1.a", [k(12)]: "1.b", [k(24)]: "2.p" }, apiUse: { x: { requestId: "x", cost: .01, seconds: 4 }, look: { cost: .06 } } }, fight: { round: 2, turn: 0, current: "p", order: [] }, packets: {} }], all = table(outs, scoreOf).at(-1);
   check("table: turns, refusals, seconds and cost of a run", all.turns === 2 && all.refused === 1 && all.plans === 3 && all.toPlan[0] === 5 && all.toEnd[0] === 12 && all.cost === .07 && all.costTurn === .035 && all.untimed === 0, all); }
+/* the live files only run in Foundry, so a name used without its import shows itself first at the table (host.mjs and inTurn, 2026-12-24) */
+{ const { readdirSync, readFileSync } = await import("node:fs"), dir = new URL("./", import.meta.url), files = Object.fromEntries(readdirSync(dir).filter(f => f.endsWith(".mjs")).map(f => [f, readFileSync(new URL(f, dir), "utf8")]));
+  const shared = new Set(Object.values(files).flatMap(t => [...t.matchAll(/^export (?:async )?(?:function|const) (\w+)/gm)].map(m => m[1]))), missing = t => { const code = t.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^import .*$/gm, ""), given = [...t.matchAll(/^import \{([^}]*)\}/gm)].flatMap(m => m[1].split(",").map(x => x.trim().split(" as ").at(-1)));
+    return [...shared].filter(n => !given.includes(n) && new RegExp(`(?<![.\\w$])${n}\\(`).test(code) && !new RegExp(`function ${n}\\b|\\b${n} = |[{(,] ?${n} ?[,})]|\\b${n}\\([^)]*\\) ?\\{`).test(code)); };
+  check("every shared name a tester file calls is imported there", Object.entries(files).every(([, t]) => !missing(t).length), Object.entries(files).flatMap(([f, t]) => missing(t).map(n => `${f}: ${n}`)));
+  check("a missing import is seen", missing(files["host.mjs"].replace("inTurn, ", "")).join() === "inTurn", missing(files["host.mjs"].replace("inTurn, ", ""))); }
 await scriptTests(check);
 boutTests(check); await runTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

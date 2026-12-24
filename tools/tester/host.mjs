@@ -1,6 +1,6 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
-import { boot, guard, limit, pressCard, sleep, walk } from "./page.mjs";
+import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
 import { faceFor } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
