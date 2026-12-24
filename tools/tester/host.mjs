@@ -1,6 +1,6 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
-import { guard, sleep } from "./page.mjs";
+import { boot, guard, sleep } from "./page.mjs";
 import { faceFor } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase } from "./referee.mjs";
@@ -178,6 +178,8 @@ export function attach(B) {
   };
   async function keep(f, rec) { const k = sig(f), g = (f.sev === "handed" ? W.handed : W.groups); if (g[k]) { g[k].n++; g[k].last = rec.id; return; } g[k] = { n: 1, sev: f.sev, first: rec.id, last: rec.id, want: f.want, got: f.got };
     if (f.sev === "fault") await upload(`fault-${Object.keys(W.groups).length}-${f.check}.json`, { finding: f, record: { ...rec, names: undefined } }).catch(e => say("fault file", e.message)); }
+  /** Every page to the code of another commit. The fight in hand is stopped first. */
+  B.reboot = async ref => { W.stop = true; for (let t = 0; t < 600 && W.on; t++) await sleep(100); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "boot", { ref }, 30000); return boot(ref); };
   B.stop = () => { W.stop = true; return "stopping"; };
   B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
   return B;

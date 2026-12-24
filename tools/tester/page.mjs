@@ -11,6 +11,9 @@ export function guard() {
   const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw new Error("Someone else is in the world: the tester stopped.");
 }
 
+/** The boot (boot.js) is kept in a macro, so a page can be started, or moved to newer code, by naming a commit. */
+export const boot = ref => new (Object.getPrototypeOf(async function () {}).constructor)("REF", game.macros.getName("bench:boot").command)(ref);
+
 export function start({ ref = "" } = {}) {
   guard();
   const B = { ref, errors: [], draws: [], stages: [], q: {}, stage: null, off: [], hooks: [] };
@@ -45,6 +48,7 @@ export function start({ ref = "" } = {}) {
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
+    boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };
   B.answer = async (op, data) => { if (!asks[op]) throw new Error(`no ${op}`); return asks[op](data ?? {}); };
