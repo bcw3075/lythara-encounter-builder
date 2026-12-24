@@ -47,7 +47,7 @@ export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } =
     let s = W[use] ?? 0; const can = who.filter(c => takes(r, c.n)).length / who.length;
     if (r === named) s += 8;
     if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= 8;
-    s -= (1 - can) * 6; s += Math.min(1, capacity(r) / (need + PARTY)) * 2.5 - (r.free < need ? 2 : 0);
+    s -= (1 - can) * 6; s += Math.min(1, capacity(r) / (need + PARTY)) * 3.5 - (r.free < need ? 2 : 0);
     if (mood === "lair") s += (r.near ?? 0) / deepest * (abed ? .2 : 1.2); else if (r.outside && r.size >= 100) s += .5; else if (r.near != null) s += windowScore(r.near, win) * 1.2;
     if (r.ways.filter(w => !w.shut).length > 1) s += mood === "chase" ? 1.5 : .3;
     /* a castle's ward has its walls about it; and nobody walks a round, waits or runs up in the bedrooms */
@@ -90,15 +90,17 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
     if (own.by === "angel" && !takes(r, c.n)) { warnings.push(`${c.label}: too big for ${r.name}, Angel's pick, so the builder chose.`); continue; }
     put(c, r, own.why ?? "", own.by ?? "gm");
     if (!takes(r, c.n)) warnings.push(`${c.label}: ${r.comesIn === "none" ? "nothing gets in there" : `too big for ${r.name}`}, by the ways in and the free ground.`); }
+  const moved = new Map();
   for (const [c, k] of order) { if (posts[c.key]) continue;
     if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
     const named = roomNamed(b, c.anchor); if (named) { put(c, named, "the brief puts them there", "brief"); continue; }
     if (c.anchor) warnings.push(`${c.label}: no ${c.anchor} in this place.`);
     const asleep = c.state === "asleep", easy = c.state === "unaware", reach = asleep ? Infinity : easy && mood === "lair" ? LAIR_REACH : TOGETHER, big = weight(c.n);
     let best = null;
-    for (const strict of [true, false]) {
+    /* near enough and fitting; then fitting, wherever; then anywhere at all */
+    for (const strict of [2, 1, 0]) {
       for (const r of b.rooms) { const use = useFor(r), u = used.get(r.n), up = above(r), d = up ? 0 : from.get(r.n), home = r === H;
-        if (strict && (!takes(r, c.n) || d > reach || (r.party && !r.outside))) continue;
+        if (strict && !takes(r, c.n) || strict === 2 && (d > reach || (r.party && !r.outside))) continue;
         if (use === "shut" && !home) continue; if (r.free < c.n * c.n || !Number.isFinite(d) && !home) continue;
         const near = home || beside(r, H), deeper = (r.near ?? 0) > (H.near ?? 0) + 5, mates = u.who.filter(x => x.group === c.group).length, watch = u.who.filter(x => x.role === "guard").length, over = u.w + big - capacity(r);
         let s = 0, why = home ? "with the others" : near ? "in the next room" : "close by";
@@ -123,9 +125,10 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
         if (/\bsealed\b/.test(r.name)) s -= 2;
         s += hashf(seed, r.n, k) * .6;
         if (!best || s > best.s) best = { s, r, why }; }
-      if (best) { if (!strict) warnings.push(`${c.label}: ${b.rooms.some(r => takes(r, c.n)) ? `no room within ${reach} feet of the others has a place for them` : `too big for every room here`}, so they start ${best.r.outside ? "outside" : `in ${best.r.name}`}.`); break; }
+      if (best) { if (strict < 2) { const k = `${strict ? `no room within ${reach} feet of the others has a place for them` : "too big for every room here"}, so they start ${best.r.outside ? "outside" : `in ${best.r.name}`}`; moved.set(k, [...moved.get(k) ?? [], c.label]); } break; }
     }
     if (best) put(c, best.r, best.why, "builder"); else warnings.push(`${c.label}: no space left in this place.`);
   }
+  for (const [k, who] of moved) warnings.push(`${who.join(", ")}: ${k}.`);
   return { posts, above: b.rooms.filter(above).map(r => r.n), heart: { n: H.n, why: heart.why, at: middle }, front: front.n, feet, warnings };
 }

@@ -7,15 +7,15 @@ import { ROOM_WAIT_S } from "../room.mjs";
 import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { addStyle, askSpot } from "./frame.mjs";
 
-const STYLE = `.leb-places .leb-who{display:grid;grid-template-columns:minmax(6rem,1fr) 1.75rem minmax(9rem,1.25fr) minmax(7rem,1.15fr);gap:.25rem .5rem;align-items:center;max-height:min(24rem,45vh);overflow-y:auto;scrollbar-gutter:stable}
+const STYLE = `.leb-places .leb-who{display:grid;grid-template-columns:minmax(5.5rem,.8fr) 1.75rem minmax(11rem,1.4fr) minmax(7rem,1fr);gap:.25rem .5rem;align-items:center;max-height:clamp(9rem,calc(100vh - 32rem),26rem);overflow-y:auto;scrollbar-gutter:stable}
 .leb-places .leb-who select{width:100%;min-width:0}.leb-places .leb-who .hint{margin:0;line-height:1.2}.leb-places .leb-who button{width:1.75rem;height:1.75rem;min-height:0;padding:0}.leb-places .leb-who b{font-weight:normal;overflow-wrap:anywhere}
 .leb-places .leb-floors{display:flex;flex-wrap:wrap;gap:.375rem;align-items:center;margin:.375rem 0}.leb-places .leb-floors button{width:auto;flex:0 0 auto;height:auto;min-height:1.75rem;line-height:1.2}.leb-places .leb-floors button[aria-pressed=true]{outline:2px solid var(--color-warm-1);outline-offset:-1px}
 .leb-places h3{font-size:inherit;font-weight:bold;margin:.5rem 0 .25rem;border-bottom:1px solid var(--color-fieldset-border)}.leb-places .form-group{margin:.375rem 0}.leb-places.leb-working .leb-who,.leb-places.leb-working .leb-floors{opacity:.6}`;
 
-const upper = s => s ? s[0].toUpperCase() + s.slice(1) : "";
+const short = s => String(s ?? "").replace(/^the /, ""), upper = s => s ? s[0].toUpperCase() + s.slice(1) : "";
 /* the rooms of a place as choices, under their floors; one too small for the creature can't be picked */
 function roomChoices(b, cur, n = 1) {
-  const line = r => { const small = !takes(r, n); return `<option value="${r.n}"${r.n === cur ? " selected" : ""}${small && r.n !== cur ? " disabled" : ""}>${esc(upper(r.name))}${r.party ? " (the party is here)" : small ? r.comesIn === "none" ? " (no way in)" : " (too small)" : ""}</option>`; };
+  const line = r => { const small = !takes(r, n); return `<option value="${r.n}"${r.n === cur ? " selected" : ""}${small && r.n !== cur ? " disabled" : ""}>${esc(upper(short(r.name)))}${r.party ? " (the party is here)" : small ? r.comesIn === "none" ? " (no way in)" : " (too small)" : ""}</option>`; };
   return b.floors.length < 2 ? b.rooms.map(line).join("") : b.floors.map((f, k) => `<optgroup label="${esc(f.name)}">${b.rooms.filter(r => r.floor === k).map(line).join("")}</optgroup>`).join("");
 }
 /** The lines of the window. state: { pins: the GM's own { key: n }, all: a room for everyone or null, ask, angel, floor: the floor on the screen, moving }. */
@@ -24,7 +24,7 @@ export function whoHtml(prep, { pins = {}, all = null, ask = null, angel = null,
   const line = c => { const p = placed.find(q => q.key === c.key), r = p ? room(p.room) : null, own = pins[c.key] != null && all == null;
     return `<b>${esc(c.label)}</b><button type="button" class="icon fa-solid fa-crosshairs" data-show="${esc(c.key)}" data-tooltip="Show on the map" aria-label="Show ${esc(c.label)} on the map"${p ? "" : " disabled"}></button>
 <select data-who="${esc(c.key)}" aria-label="Where ${esc(c.label)} starts">${r ? "" : `<option value="" selected>Not placed</option>`}${own ? `<option value="auto">Let the builder choose</option>` : ""}${roomChoices(b, r?.n, c.n)}</select>
-<p class="hint">${esc(upper([many && r ? b.floors[r.floor].name : "", p?.why].filter(Boolean).join(": ")))}</p>`; };
+<p class="hint">${esc(upper([many && r && r.floor !== H?.floor ? b.floors[r.floor].name : "", p?.why].filter(Boolean).join(": ")))}</p>`; };
   const count = k => placed.filter(p => p.floor === k).length;
   const heart = all != null || !H ? "" : `<p>${moving ? "Everyone keeps their room" : `Most of them are ${H.outside ? "outside" : `in ${esc(H.name)}`}${many && !H.outside ? ` (${esc(b.floors[H.floor].name)})` : ""}${prep.post.heart.why ? `: ${esc(prep.post.heart.why)}` : ""}`}.</p>`;
   let look = "";
@@ -69,7 +69,7 @@ export async function placePreview(scene, first, makePrep, apply, title, head, m
   try {
     await clearPreview(scene); await view(prep.building.rooms.find(r => r.n === prep.post?.heart?.n)?.floor ?? prep.building.at); await showPreview(prep);
     if (!moving && prep.building.rooms.length > 1 && game.settings.get(ID, "roomByAngel")) { ask = await askRoom(scene, prep); timer = setTimeout(() => { if (!angel && !over) { angel = { timeout: true }; fill(); } }, ROOM_WAIT_S * 1000); }
-    const choice = await foundry.applications.api.DialogV2.wait({ id: `${ID}-preview-${scene.id}-${Date.now()}`, window: { title }, classes: ["leb-ui", "leb-askplace", "leb-places"], position: askSpot({ width: 540, left: 110, top: 60 }, 560), modal: false, rejectClose: false,
+    const choice = await foundry.applications.api.DialogV2.wait({ id: `${ID}-preview-${scene.id}-${Date.now()}`, window: { title }, classes: ["leb-ui", "leb-askplace", "leb-places"], position: askSpot({ width: 540, left: 110, top: 60 }, 640), modal: false, rejectClose: false,
       content: `<div class="leb-places-body"></div>`, buttons: [{ action: "cancel", label: "Cancel", icon: "fa-solid fa-xmark" }, { action: "again", label: "Try another layout", icon: "fa-solid fa-shuffle" }, { action: "place", label: title.startsWith("Move") ? "Move them" : "Place it", icon: "fa-solid fa-check", class: "bright", default: true }],
       render: (ev, d) => { dialog = d; fill(); root().querySelector("[data-action=again]")?.addEventListener("click", e => { e.preventDefault(); e.stopImmediatePropagation(); seed += 1; redo(); }, true); } });
     if (choice === "place") await queue; over = true; await queue;

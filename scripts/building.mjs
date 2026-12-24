@@ -12,8 +12,8 @@ export const SIZE_RANK = { none: 0, Medium: 1, Large: 2, Huge: 3, Gargantuan: 4 
 /* what a room is for, in the few kinds that placing asks about, by the Map Generator's word for it (its rooms' `purpose`) */
 const USES = {
   sleep: ["bedroom", "bunkroom", "priestroom"],
-  hall: ["commonroom", "greathall", "living", "dining", "nave", "crypthall", "sanctuary", "chapel", "sidechapel", "tombhouse"],
-  den: ["parlour", "study", "vestry"],
+  hall: ["commonroom", "greathall", "living", "nave", "crypthall", "sanctuary", "chapel", "sidechapel", "tombhouse"],
+  den: ["parlour", "dining", "study", "vestry"],
   guard: ["guardroom", "gatenook", "lodge", "watchroom", "winchroom", "gatechamber", "gate"],
   high: ["walk", "towerwalk", "thwalk", "gateplatform", "rooftop", "caphouse"],
   work: ["kitchen", "bakehouse", "brewhouse", "smithy", "shop", "millroom", "stonefloor", "binfloor"],

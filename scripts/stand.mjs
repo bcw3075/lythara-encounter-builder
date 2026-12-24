@@ -25,12 +25,12 @@ export function inwardOf(room, way, cols) {
 /** Every creature's square: { placed: [{ key, group, role, label, n, i, j, state, floor, level, elev, room, why, by, approach (feet from the party), heart (feet from
     the others), exposure }], warnings }. post: postAll's answer. */
 export function standAll(b, creatures, post, { seed = 1 } = {}) {
-  const placed = [], warnings = [], taken = b.floors.map(() => new Set()), bedUsed = new Set(), H = b.rooms.find(r => r.n === post.heart?.n);
+  const placed = [], warnings = [], moved = new Map(), taken = b.floors.map(() => new Set()), bedUsed = new Set(), H = b.rooms.find(r => r.n === post.heart?.n);
   const order = creatures.map((c, k) => [c, k]).filter(([c]) => post.posts[c.key]).sort((x, y) => (y[0].n ?? 1) - (x[0].n ?? 1) || (x[0].leader ? 9 : ORDER[x[0].role] ?? 6) - (y[0].leader ? 9 : ORDER[y[0].role] ?? 6) || x[1] - y[1]);
   for (const [c, cIndex] of order) {
     const p = post.posts[c.key], n = c.n ?? 1; let r = b.rooms.find(x => x.n === p.n), found = spot(r);
     if (!found) { const next = b.rooms.filter(x => x !== r && x.use !== "shut" && !(x.party && !x.outside)).map(x => [x, Math.min(...x.squares.map(k => post.feet[x.floor][k]))]).filter(([, d]) => Number.isFinite(d)).sort((x, y) => x[1] - y[1]);
-      for (const [x] of next) { found = spot(x); if (found) { warnings.push(`${c.label}: no free space in ${r.name}, so they start ${x.outside ? "outside" : `in ${x.name}`}.`); r = x; break; } } }
+      for (const [x] of next) { found = spot(x); if (found) { const w = `no free space in ${r.name}, so they start ${x.outside ? "outside" : `in ${x.name}`}`; moved.set(w, [...moved.get(w) ?? [], c.label]); r = x; break; } } }
     if (!found) { warnings.push(`${c.label}: no space left in this place.`); continue; }
     const f = b.floors[r.floor], m = f.model;
     for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
@@ -72,6 +72,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
       return null;
     }
   }
+  for (const [w, who] of moved) warnings.push(`${who.join(", ")}: ${w}.`);
   /* a fight that comes in waves is said, never silent */
   const seen = placed.filter(q => q.exposure > GLIMPSE && q.state !== "alert").map(q => q.label); if (seen.length) warnings.push(`In plain view from where the party comes in, with nowhere better in their room: ${seen.join(", ")}.`);
   const far = placed.filter(q => q.heart > FAR && !post.above.includes(q.room) && q.state !== "asleep"), abed = placed.filter(q => q.heart > FAR && q.state === "asleep");
