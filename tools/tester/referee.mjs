@@ -62,7 +62,8 @@ export function judgeCase(rec) {
         if (attack.target && t && attack.target !== t) f("G-9", "fault", "rolled at the wrong creature", { want: by(t), got: by(attack.target) });
         /* the AC it was rolled against */
         if (T0 && attack.dc != null && attack.dcSlug === "armor") {
-          const off = OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, cover = c.board === "cover" ? [0, 1, 2, 4] : [0];
+          const surprise = (S.before.round ?? 1) === 1 && Object.values(rec.items ?? {}).some(i => /haven.t acted yet are\b.{0,120}off-guard/is.test(i.html ?? "")),   /* it goes first in every case, so nobody has acted yet */
+            off = surprise || OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, cover = c.board === "cover" ? [0, 1, 2, 4] : [0];
           /* `ac` is the sheet's own number: PF2e has already counted off-guard there when the condition is on the sheet */
           const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) wants.add(T0.ac + k - o); void status; void acStatus;
           if (!wants.has(attack.dc)) f("G-12", "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
@@ -116,7 +117,9 @@ export function judgeCase(rec) {
         const used = about.some(x => x.pressed && !/pass/i.test(x.pressed)), own = msgs.filter(m => m.type === "attack-roll" && m.token !== rec.me);
         if (used && c.expect === "Reactive Strike" && !own.length) f("P-2", "unsure", "the reaction was used and no Strike was made");
         if (!used && own.length) f("P-2", "fault", "a passed reaction was made all the same", { got: own.map(m => by(m.token)).join() });
-        if (dmg.length && T0 && T1 && (msgs.find(m => m.type === "attack-roll" && m.token === rec.me)?.outcome ?? "").toLowerCase().includes("success")) { const full = Math.min(pool(T0), afterIWR((dmg[0].rolls[0]?.instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: i.total })), T0.iwr, []) ?? NaN), less = !used ? 0 : c.expect === "Shield Block" ? T0.shield?.hardness ?? NaN : c.expect === "Retributive Strike" ? 2 + 1 : NaN, lost = pool(T0) - pool(T1), want = Math.max(0, full - less);
+        if (dmg.length && T0 && T1 && (msgs.find(m => m.type === "attack-roll" && m.token === rec.me)?.outcome ?? "").toLowerCase().includes("success")) { const parts = (dmg[0].rolls[0]?.instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: i.total })), whole = iwr => afterIWR(parts, iwr, []) ?? NaN, full = Math.min(pool(T0), whole(T0.iwr)),
+            /* resistance to all damage counts against each type on its own (Player Core pg. 408) */
+            less = !used ? 0 : c.expect === "Shield Block" ? T0.shield?.hardness ?? NaN : c.expect === "Retributive Strike" ? full - whole({ ...T0.iwr, resistances: [...(T0.iwr?.resistances ?? []), { type: "all-damage", value: 2 + 1 }] }) : NaN, lost = pool(T0) - pool(T1), want = Math.max(0, full - less);
           if (Number.isFinite(want) && lost !== want) f("P-2", "fault", used ? `${c.expect} was used and the damage isn't lower by what it says` : "a reaction was passed and the damage isn't the whole of it", { want: `${want} (${full} less ${less})`, got: lost });
           if (used && c.expect === "Shield Block" && T0.shield && T1.shield && T0.shield.hp - T1.shield.hp !== want) f("P-2", "fault", "the shield didn't take what was left", { want, got: T0.shield.hp - T1.shield.hp }); } } }
     if (c.playerSave && S.i === 0) { const rolled = msgs.filter(m => m.type === "saving-throw"), win = (S.asked ?? []).filter(x => x.kind === "window" && !x.buttons?.some(b => /pass/i.test(b)));
@@ -175,5 +178,5 @@ function hiding(rec, S, s, msgs, f) {
 /* errors on a page, windows left open */
 function noise(rec, add) {   /* PF2e 8.7.2 says "Failed to parse damage formula" whenever it doubles a roll (seen with its own `alter(2, 0)`): not a fault */
   for (const [page, list] of Object.entries(rec.errors ?? {})) for (const e of list.filter(e => !/^Failed to parse damage formula "(?:\{\})?"/.test(e.text)).slice(0, 5)) add("G-15", "fault", `an error on the ${page} page: ${e.text.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e.text });
-  for (const [page, list] of Object.entries(rec.windows ?? {})) for (const w of list ?? []) if (!/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History/i.test(w)) add("G-15", "fault", `a window left open on the ${page} page: ${w.slice(0, 50)}`, {});
+  for (const [page, list] of Object.entries(rec.windows ?? {})) for (const w of list ?? []) if (!/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History|Hero Point Handler/i.test(w)) add("G-15", "fault", `a window left open on the ${page} page: ${w.slice(0, 50)}`, {});
 }
