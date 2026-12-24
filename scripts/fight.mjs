@@ -287,7 +287,7 @@ function senser(combat, tok, memory = {}) {
     looking at. */
 const wallHit = (type, a, b, level = null) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type, ...(level ? { level } : {}) });
 /** Every creature against this monster, with how it stands to each. Needs the fight on this page's canvas. */
-function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).map(one); }
+function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(one); }   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
 const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthStatusData"), game.i18n.localize("pf2e-hud.health-status.default"));
 /* dead: core's Dead status, or a monster at 0 HP that isn't dying or unconscious (PF2e's NPCs die at 0); anyone else at 0 HP is "Down" */
 const isDeadNow = actor => !!actor.statuses?.has?.("dead") || (actor.type === "npc" && (actor.hitPoints?.value ?? 1) <= 0 && !actor.hasCondition?.("dying") && !actor.hasCondition?.("unconscious"));
@@ -946,6 +946,8 @@ const holdsNow = (combat, tok, target) => { const grip = turns(combat).grips?.[t
 const swallowedBy = (combat, tok, target) => !!turns(combat).swallowed?.[tok?.id]?.[target?.id] && hasEffect(target.actor, SWALLOW_FX);
 /** The tokens inside a monster now. */
 const insideOf = (combat, tok) => Object.keys(turns(combat).swallowed?.[tok?.id] ?? {}).map(id => sceneOf(combat)?.tokens.get(id)).filter(t => t && swallowedBy(combat, tok, t));
+/** Is it inside any monster now? Then it is in nobody's way, no area reaches it, and it sets off no reaction. */
+const insideAny = (t, combat = fightOf(t)) => !!combat && Object.keys(turns(combat).swallowed ?? {}).some(m => swallowedBy(combat, { id: m }, t));
 /** Has it swallowed one of the largest size it can (then it can swallow nothing more)? */
 const fullOf = (combat, tok) => insideOf(combat, tok).some(t => turns(combat).swallowed[tok.id][t.id].full);
 const heldBy = actor => { try { return cmApi()?.holdersOf?.(actor) ?? []; } catch (e) { console.warn(`${ID} | who holds it`, e); return []; } };
@@ -1021,6 +1023,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* Climb and Release (0.15.0): what it holds (a Climb needs both hands free), weapons it let go of, and the trees near it, tallest guess included */
   const held = heldItems(a); if (held.length) you.holding = held.map(({ id, name }) => ({ id, name }));
   const droppedNow = [...new Set(strikesWithIds(a).filter(({ strike }) => droppedWeapon(a, strike)).map(({ strike }) => strike.label))]; if (droppedNow.length) you.dropped = droppedNow;
+  const eaten = insideOf(combat, tok).map(t => labels[t.id]).filter(Boolean); if (eaten.length) you.swallowed = eaten;   /* 0.76.0: who is inside it, out of reach of its attacks */
   const up = treeUp(tok, scene), far = t => Math.max(Math.abs(t.at[0] - square[0]), Math.abs(t.at[1] - square[1]));
   const near = treesOf(read).filter(t => far(t) <= GROUND_RADIUS).sort((x, y) => far(x) - far(y)).slice(0, 12);
   if (up || near.length) you.climb = { trees: near, ...(up ? { up: { tree: up.at, top: up.top } } : {}) };
@@ -1861,7 +1864,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
   const who = new Map(), sizes = new Map();
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, rel === "ally" ? Infinity : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
@@ -2743,7 +2746,7 @@ async function runStride(combat, id, i, step, tok) {
   const swum = step.do === "swim" ? { swum: true } : {};   /* an automatic success (a swim Speed, calm water) or a rolled one */
   /* someone it didn't know was there, on the way: the move ends before their space, as the rules say. The thinker is asked again without being told why. */
   const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set();
-  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
+  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && !insideAny(t, combat)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
   /* a Burrow passes under everyone: only the square it comes up on can be taken (then it stays below, one square short) */
   const endKeys = dig && !step.below ? new Set(footprintAt(step.to, sizeOf(tok)).map(([a, b]) => `${a},${b}`)) : null;
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));
@@ -3241,7 +3244,7 @@ async function swallowed(combat, id, i, step, tok, target, ab) {
   const at = insideAt(tok, target, scene); if (target.x !== at.x || target.y !== at.y || target.elevation !== tok.elevation) await watched(() => target.update(at, { teleport: true }));
   const label = step.target, seen = request(combat, id).seen?.others?.[label] ? { [`requests.${id}.seen.others.${label}.square`]: squareOf(target, scene) } : {};   /* its own doing is no news */
   const full = SIZE_ORDER.indexOf(target.actor.size) >= SIZE_ORDER.indexOf(ab.swallow.cat);
-  await done({ rec: { swallowed: true, card: card?.id ?? null, damage: card ? "card" : null }, also: { ...seen, [`grips.${tok.id}.${target.id}`]: null, [`swallowed.${tok.id}.${target.id}`]: { round: combat.round, rupture: step.rupture, full } } });
+  await done({ rec: { swallowed: true, card: card?.id ?? null, damage: card ? "card" : null }, also: { ...seen, [`grips.${tok.id}.${target.id}`]: null, ...outOf(combat, target.id), [`swallowed.${tok.id}.${target.id}`]: { round: combat.round, rupture: step.rupture, full } } });
   if (!card) await leave(combat, id, i, `${step.itemName}'s card didn't come: roll its damage for ${target.name} from ${tok.name}'s sheet.`, target, { by: tok });
   if (put !== "on") await addOwed(combat, id, i, { s: "effect", it: step.itemName, w: "Effect: Engulf and Swallow Whole", to: target, by: tok, on: [SWALLOW_FX, "effect-engulf-and-swallow-whole"] });
   await leave(combat, id, i, `${target.name} is swallowed by ${tok.name}. At the end of each of ${target.name}'s turns, roll the damage from ${step.itemName}'s card. ${target.name} gets out by Escaping, or when one attack or spell deals ${step.rupture} or more piercing or slashing damage to ${tok.name}. Then take Effect: Engulf and Swallow Whole off, and put the token beside ${tok.name}.`, target, { d: "swallowed", it: step.itemName, by: tok, m: card?.id ?? null });
@@ -3249,7 +3252,8 @@ async function swallowed(combat, id, i, step, tok, target, ab) {
 const SIZE_ORDER = ["tiny", "sm", "med", "lg", "huge", "grg"];
 /** Where a swallowed creature's token stands: in the middle of the monster's space, at its height. */
 function insideAt(tok, target, scene) {
-  const px = scene.grid.size, gap = Math.max(0, Math.floor((sizeOf(tok) - sizeOf(target)) / 2)); return { x: tok.x + gap * px, y: tok.y + gap * px, elevation: tok.elevation };
+  const px = scene.grid.size, gap = Math.max(0, Math.floor((sizeOf(tok) - sizeOf(target)) / 2)); const lv = levelOf(tok), its = levelOf(target);
+  return { x: tok.x + gap * px, y: tok.y + gap * px, elevation: tok.elevation, ...(lv && its && lv.id !== its.id ? { level: lv.id } : {}) };
 }
 /** A monster's grip on a creature ends (0.76.0: it is swallowed): the Conditions Manager's grip by this monster, or with nobody's book on it the plain Grabbed or
     Restrained someone put on. What another creature holds stays. */
@@ -3259,8 +3263,19 @@ async function gripGone(tok, target) {
   const ids = [...mine, ...loose].filter(x => a.items.has(x)); if (ids.length) await watched(() => a.deleteEmbeddedDocuments("Item", ids));
 }
 /** A monster with someone inside it has moved (0.76.0): their tokens come along, once its walk is over. */
+/** The write that says a creature is inside nobody. */
+const outOf = (combat, id) => Object.fromEntries(Object.entries(turns(combat).swallowed ?? {}).filter(([, who]) => who?.[id]).map(([m]) => [`swallowed.${m}.${id}`, null]));
+/** The effect came off (the runner's `deleteItem`): it is out, and another monster swallowing it later is that one's own doing. */
+export async function onSpatOut(item) {
+  if (!isRunner() || item.type !== "effect" || (item._stats?.compendiumSource ?? item.sourceId) !== SWALLOW_FX || !item.actor) return;
+  const combat = startedFight(c => c.combatants.some(ofActor(item.actor))), t = combat?.combatants.find(ofActor(item.actor))?.token, change = t && !hasEffect(item.actor, SWALLOW_FX) ? outOf(combat, t.id) : {};
+  if (Object.keys(change).length) await saveTurns(combat, change);
+}
 async function bringInside(combat, doc) {
-  const scene = sceneOf(combat), at = landed(doc), go = insideOf(combat, doc).map(t => ({ _id: t.id, ...insideAt(at, t, scene) }));
+  const scene = sceneOf(combat), at = landed(doc), go = insideOf(combat, doc).map(t => ({ _id: t.id, ...insideAt(at, t, scene) })).filter(x => { const t = scene.tokens.get(x._id); return x.level || x.x !== t.x || x.y !== t.y || x.elevation !== t.elevation; }), r = currentRequest(combat), seen = {};
+  /* its own doing is no news: the look before the next step mustn't read it as someone who moved */
+  if (r?.tokenId === doc.id) for (const x of go) { const l = Object.keys(r.seen?.others ?? {}).find(k => r.labels?.[k] === x._id); if (l) seen[`requests.${r.id}.seen.others.${l}.square`] = squareOf(x, scene); }
+  if (Object.keys(seen).length) await saveTurns(combat, seen);
   if (go.length) await watched(() => scene.updateEmbeddedDocuments("Token", go, { teleport: true }));
 }
 const originOf = item => !applySetting() && item?.uuid ? { flags: { pf2e: { origin: { uuid: item.uuid, type: item.type, sourceId: item.sourceId ?? null } } } } : {};
@@ -4392,7 +4407,7 @@ function shapePx(shape, scene, tok) {
 function coverCreatures(scene, tok, from) {
   const g = scene.grid.size, X = scene.dimensions.sceneX, Y = scene.dimensions.sceneY;
   const points = t => t.getContainmentTestPoints({ x: t.x, y: t.y, elevation: t.elevation, width: t.width, height: t.height, depth: t.depth, shape: t.shape }).map(p => [(p.x - X) / g, (p.y - Y) / g]);
-  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t) && !isPart(tok, t) && floorsMeet(tok, t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null, tok), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
+  return scene.tokens.contents.filter(t => t.actor?.isOfType?.("creature") && !t.actor.isDead && !isBelow(t) && !isPart(tok, t) && floorsMeet(tok, t) && !insideAny(t)).map(t => ({ id: t.id, square: t.id === tok.id ? from.square : squareOf(t, scene), size: sizeOf(t), ...spanOf(t, t.id === tok.id ? from.elev : null, tok), ...(t.id !== tok.id && offGrid(t, scene) ? { points: points(t) } : {}) }));
 }
 function coverage(scene, tok, aim, from, fixed = {}) {
   const shape = shapePx(shapeOf(aim, from), scene, tok), doc = new foundry.documents.RegionDocument({ name: "area", shapes: [shape], levels: [] }, { parent: scene });
@@ -4552,13 +4567,20 @@ async function rollInlineDamage(card, n, tok) {
     damage by degree; anything else is the GM's from the card. Stages from nextArea; nothing repeats. */
 /** Trample (0.76.0): its run first, as a Stride's (reactions on the way and all), then the saves and damage of everyone whose space it entered, as an
     area's. Stopped short, only those it got to. */
+/** How far along its route a run got, as an index: all of it when it ended where it was going. A route may cross one square twice, so a run stopped short on
+    such a square goes by the movement it was charged. */
+function endOfRun(step, at, cost) {
+  if (same(at, step.to)) return step.route.length - 1;
+  const part = step.cost > 0 && cost != null ? cost / step.cost : 0, off = k => Math.abs(k / (step.route.length - 1) - part);
+  return step.route.reduce((best, sq, k) => same(sq, at) && (best < 0 || off(k) < off(best)) ? k : best, -1);
+}
 async function runTrample(combat, id, i, step, tok) {
   const get = () => request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat);
   if (!get().moved) { const ran = await runMove(combat, id, i, { ...step, do: "stride" }, tok); if (ran !== "next" || request(combat, id).state === "manual") return ran; }
   if (!get().trampled) {
-    const at = get().moved?.to ?? squareOf(tok, scene), end = step.route.findIndex(sq => same(sq, at)), route = step.route.slice(0, end + 1), most = SIZE_ORDER.indexOf(abilityList(tok.actor).find(a => a.id === step.item)?.trample?.cat ?? "med"), who = {};
-    for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && SIZE_ORDER.indexOf(t.actor.size) <= most && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !Object.keys(turns(combat).swallowed ?? {}).some(m => swallowedBy(combat, { id: m }, t)) && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = { square: squareOf(t, scene), size: sizeOf(t) };
-    await save(combat, id, { log: { [i]: { trampled: downNow(tok) && !same(at, step.to) ? [] : entered(route, sizeOf(tok), who) } } });
+    const at = get().moved?.to ?? squareOf(tok, scene), route = step.route.slice(0, endOfRun(step, at, get().moved?.cost) + 1), most = SIZE_ORDER.indexOf(abilityList(tok.actor).find(a => a.id === step.item)?.trample?.cat ?? "med"), who = {};
+    for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && SIZE_ORDER.indexOf(t.actor.size) <= most && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !insideAny(t, combat) && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = { square: squareOf(t, scene), size: sizeOf(t) };
+    await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who) } } });
   }
   return get().trampled.length ? runArea(combat, id, i, step, tok) : "next";
 }
@@ -6890,6 +6912,7 @@ function ableReactor(combat, t, kind = "other", open = new Set(openReactions(com
     can't tell, so Visioner's record is all there is. */
 function reactorSees(combat, t, by) {
   let state = null;
+  if (insideAny(by, combat)) return null;   /* 0.76.0: swallowed, it is out of everyone's reach, the monster it is in included */
   if (!seesFloor(t, by)) return null;   /* on another floor: someone in the room under it is no trigger (0.68.2) */
   if (onFightScene(combat) && t.object && by.object) { try { state = sense(combat, t, turns(combat).memory?.[t.id] ?? {}).find(o => o.id === by.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | reaction sight`, e); } }
   if (state == null) { if (!perceivesNow(t, by) || (levelOf(t) && onFightScene(combat) && wallHit("sight", t.getCenterPoint(), by.getCenterPoint(), levelOf(t)))) return null; try { state = visionerApi()?.getVisibility(t.id, by.id) ?? "observed"; } catch { state = "observed"; } }
@@ -7172,6 +7195,7 @@ async function runReaction(combat, id) {
   if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
     const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
     const step = r.reaction.stepTo && await ensureScene(combat, tok) ? await scuttleTo(combat, tok).catch(() => null) : null;   /* worked out anew: others may have moved */
+    if (!step && r.reaction.auto) return save(combat, id, { go: false, "reaction.auto": false, "reaction.stepTo": null });   /* no Step gains anything any more: hers to choose, nothing spent */
     await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }), ...(step ? { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`requests.${id}.steps`]: [step] } : {}) });
     if (!step) return end(r.reaction.moves ? `Move ${tok.name}: ${r.reaction.moves} {Their} reaction is spent.` : `Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`);
     let went; try { went = await runMove(combat, id, 0, step, tok); } catch (e) { if (e?.gone) throw e; console.error(e); went = "ask"; await addNote(combat, id, e.message); }
@@ -7276,8 +7300,11 @@ function noteCarried(combat) { for (const c of combat.combatants) for (const it 
 const walks = new Map();
 const changedFloor = (doc, movement) => { const now = levelOf(doc)?.id, from = movement.origin?.level; return !!now && !!from && from !== now; };
 export function onTokenMoved(doc, movement) {
-  if (!isRunner() || !movement || ["undo", "config", "paste"].includes(movement.method)) return;
+  if (!isRunner() || !movement) return;
   const combat = fightOf(doc); if (!combat || !doc.actor?.isOfType?.("creature")) return;
+  /* 0.76.0: whoever it has swallowed comes along, an undo and a floor change included; one that is carried makes no move of its own */
+  if (!movement.pending?.waypoints?.length) bringInside(combat, doc).catch(e => console.warn(`${ID} | swallowed`, e));
+  if (["undo", "config", "paste"].includes(movement.method) || insideAny(doc, combat)) return;
   if (changedFloor(doc, movement)) { walks.delete(movement.chain?.[0]); stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]);
@@ -7285,7 +7312,6 @@ export function onTokenMoved(doc, movement) {
      first part is one square isn't a Step), and each part offers what its own squares leave. */
   const walk = wholeWalk(walks, movement, clock()), full = walk.first ? squaresAlong([sq(movement.origin), ...way.map(sq), ...(movement.pending?.waypoints ?? []).map(sq)]) : walk.full; walk.full = full;
   if (route.length < 2) return;
-  if (!movement.pending?.waypoints?.length) bringInside(combat, doc).catch(e => console.warn(`${ID} | swallowed`, e));   /* 0.76.0 */
   if (!movement.pending?.waypoints?.length) offerSteps(combat, doc).catch(e => { if (!e?.gone) console.warn(`${ID} | steps`, e); });   /* 0.75.0: a move that ended, whole */
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
   /* PF2e's "travel" is walking out of an encounter, and a token keeps its last move's action: a creature's first drag in a fight after moving

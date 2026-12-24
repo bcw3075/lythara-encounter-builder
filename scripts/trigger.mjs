@@ -13,7 +13,7 @@ const ENDS = new RegExp(`^an? (?:([\\w-]+) )?(ally|creature|enemy) ends (?:a mov
 /* 0.76.0: blows, friends attacked, someone coming beside it, and the rider of a mount */
 const HITS = new RegExp(`^an? (?:creature|enemy|foe) hits(?: or touches)? (the [\\w' -]+?|it|them)$`, "i");
 const HURTS = [
-  [new RegExp(`^an? (adjacent )?(?:creature|enemy|foe) damages (the [\\w' -]+?|it|them)( with a melee (?:Strike|attack))?$`, "i"), m => ({ who: m[2], adjacent: !!m[1], melee: !!m[3] })],
+  [new RegExp(`^an? (adjacent )?(?:creature|enemy|foe) damages (the [\\w' -]+?|it|them)( with a (non-reach )?melee (?:Strike|attack))?$`, "i"), m => ({ who: m[2], adjacent: !!m[1] || !!m[4], melee: !!m[3] })],
   [new RegExp(`^(the [\\w' -]+?|it|they) takes? damage from an? (melee Strike|melee attack|adjacent (?:creature|enemy|foe))$`, "i"), m => ({ who: m[1], adjacent: /^adjacent/i.test(m[2]), melee: /^melee/i.test(m[2]) })],
 ];
 const FRIEND = new RegExp(`^an? (?:creature|enemy|foe) (?:within|in) (?:reach of ${ONE}'s ([\\w-]+)|${ONE}'s reach|reach) (attacks|damages|hits) one of ${ONE}'s allies$`, "i");
