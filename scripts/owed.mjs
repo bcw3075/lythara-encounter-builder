@@ -134,8 +134,8 @@ export function owedWords(rec, { all = false } = {}) {
   const text = { card: () => `${onIt}: use its chat card.`, place: () => `${it}: place its ${rec.w} from its chat card, then do what the card says.`,
     area: () => `${onIt}: its area is on the map. Do the rest from its chat card.`, hid: () => `${it} also caught ${on}, hidden from the players: ${rec.n ? "roll the save and apply the result" : "apply it"} yourself.`,
     norows: () => `${onIt}: roll the save${who.length > 1 ? "s" : ""} and apply the result yourself.`,
-    result: () => `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its chat card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its chat card.`,
-    beyond: () => `${onIt}: apply anything its text gives beyond its damage.`, rider: () => `${it} ${rec.n === 3 ? "critically " : ""}hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
+    result: () => rec.n == null ? `${onIt}: apply ${who.length > 1 ? "each one's result" : "that result"} from its chat card.` : `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its chat card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its chat card.`,
+    beyond: () => rec.n && rec.w ? `${onIt} also: ${rec.w}` : `${onIt}: apply anything its text gives beyond its damage.`, rider: () => `${it} ${rec.n === 3 ? "critically " : ""}hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
     dmg: () => one && [2, .5].includes(share(one)) ? `${it}: press ${share(one) === 2 ? "Double" : "Half"} on its damage card for ${on} (${amount(one)} damage in all).` : one ? `${it}: apply ${share(one) === 1 ? "" : `${SHARE[share(one)]} damage, `}${amount(one)}${share(one) === 1 ? " damage" : ""} to ${on} from its damage card.` : `${it}: apply its damage from the damage card: ${listWords(who.map(([t, n]) => `${n} ${SHARE[share(t)] ?? "full"} (${amount(t)})`))}.`,
     heal: () => `${it}: give ${on} ${rec.n} HP from its card.`,
     push: () => `${it}: move ${on} ${rec.n > 5 ? "up to " : ""}${rec.n} feet straight away from ${me}.`, pull: () => `${it}: move ${on} up to ${rec.n} feet closer to ${me}, still within reach.`, down: () => rec.w,
@@ -143,7 +143,7 @@ export function owedWords(rec, { all = false } = {}) {
     effect: () => `Put ${rec.w} on ${on || "the creature it is for"}${rec.m ? ` from ${it}'s card` : ""}.`, shield: () => `Raise ${on}'s shield from the sheet: it didn't go up.`,
     sheet: () => `Mark ${it} as used on ${on}'s sheet (its slot, or one use).`, rule: () => rec.w }[rec.s]?.() ?? rec.w ?? it;
   const how = rec.hw ? who.map(([t]) => rec.hw[t]).filter(Boolean).join(" ") : "";
-  return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
+  return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w && !rec.n ? `Its text: “${rec.w}”` : "" };
 }
 /** The warning on a line whose damage landed on somebody else. */
 export const wrongWords = (rec, { past = false } = {}) => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}.${past ? "" : ` If that was a mistake, undo it on ${rec.bad?.nm ?? "that creature"}'s damage card.`}`; };

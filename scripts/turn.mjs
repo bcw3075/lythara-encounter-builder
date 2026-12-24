@@ -21,6 +21,19 @@ export const INTERACT_MAX = 120, GRABBED_FLAT = 5;
 /** A basic save's damage by the target's degree of success, 0 critical failure to 3 critical success: double, full, half, none. Rules: Basic Saving Throws
     (https://2e.aonprd.com/Rules.aspx?ID=2297). */
 export const SAVE_MULT = [2, 1, 0.5, 0];
+/** What the Conditions Manager says it would do with a power's or a spell's save (its `api.saveReads`), as the step carries it (0.73.0): { shares: how
+    much of the rolled damage each degree takes, when the save isn't a basic one but its results say it ("takes half damage"); cm: the manager answers the
+    save, its conditions and its own dice }. shares only when they can be trusted: never more for a better save (a result's text can carry the wrong
+    heading), one damage roll before the results, and none of it persistent (half of that isn't "no persistent damage"). */
+export function saveParts(reads, { basic = false, damaging = false, damages = 1, lasting = false } = {}) {
+  const deg = reads?.degrees; if (!deg) return {};
+  const base = [0, 1, 2, 3].map(d => deg[d]?.base ?? (d === 3 ? 0 : null)), sound = base.every(b => b != null) && base.every((b, d) => !d || b <= base[d - 1]) && base[1] > 0;
+  return { ...(!basic && damaging && damages === 1 && !lasting && sound ? { shares: base } : {}), ...([0, 1, 2, 3].some(d => deg[d]) || reads.immunity ? { cm: true } : {}) };
+}
+/** The share of the rolled damage a save's degree takes: by the step's own results, else a basic save's. */
+export const saveShare = (degree, shares = null) => (shares ?? SAVE_MULT)[degree] ?? 0;
+/** Does the module roll and apply this step's damage by its save? */
+export const rollsDamage = step => !!step?.damaging && (!!step.basic || !!step.shares);
 /** Abilities that follow a Strike (Rhea, 2026-11-07: run for real). Each needs the monster's last action to be a successful Strike that lists it, and is an
     Athletics check that neither applies nor counts toward the multiple attack penalty. Rules: Grab, Knockdown, Push, Pull, and the Improved ones as free
     actions (https://2e.aonprd.com/MonsterAbilities.aspx: IDs 45, 46, 47, 71, 66). Grapple https://2e.aonprd.com/Actions.aspx?ID=2376, Trip ID 2382,
@@ -745,12 +758,14 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   { const imm = t?.ally && !area ? immuneHit(t.immune, traits) : null;   /* review 1: an area aimed at a friend is judged by what it catches */   /* 0.47.0 live test: a mindless friend is immune to a mental buff; 0.47.2 (2026-11-28 live recheck): and to a mental heal (Soothe on a mindless zombie healed it) */
     if (imm) return no(`${t.name ?? tLabel} is immune to ${imm} effects, so ${sp.name} would do nothing to them.`); }
   /* a basic save area that deals damage runs for real (Rhea, 2026-11-07): everyone in it saves and takes damage by their own degree */
-  const mode = vMode ?? (vArea && area ? (ctx.saveRows || !vital.hurts ? "area" : "card") : one && sp.attack ? "attack" : one && sp.save && ctx.saveRows ? "save" : missiles ? "missiles" : buff ? "buff" : area && !sp.variants && !sp.attack && sp.save?.basic && sp.damaging && ctx.saveRows ? "area" : "card");
+  const mode = vMode ?? (vArea && area ? (ctx.saveRows || !vital.hurts ? "area" : "card") : one && sp.attack ? "attack" : one && sp.save && ctx.saveRows ? "save" : missiles ? "missiles" : buff ? "buff" : area && !sp.variants && !sp.attack && sp.save && ctx.saveRows && sp.later !== "only" ? "area" : "card");   /* 0.73.0: an area whose save comes later (Acid Storm: "begins its turn in the area") asks none as it is cast */
   const isAttack = traits.includes("attack");
   const vSave = (vMode === "save" ? vPick?.save : vArea && mode === "area" ? vArea.save : null) ?? sp.save ?? null;   /* review 1: the variant's save (Lay on Hands' base item has none) */
+  /* 0.73.0: an area's save is the Conditions Manager's too once it answers powers (`cmPowers`), and a result's own share of the damage is applied */
+  const own = (mode === "save" || mode === "area") && !vPick?.overlay && !vMode && !vArea ? saveParts(sp.reads?.() ?? null, { basic: !!sp.save?.basic, damaging: !!sp.damaging, damages: 1, lasting: !!sp.lastingDamage }) : {};
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
     ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
-    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...(mode === "save" && ctx.cmSaves && !vPick?.overlay ? { cm: true } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
+    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
     ...(vMode === "save" ? { castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}), ...(vArea && mode === "area" ? { overlay: vArea.overlay, castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}),
@@ -784,7 +799,9 @@ export function nextCastFlat(rec = {}, flats = []) {
     (its slot or use is spent and its card posted), then a flat check for a concealed or hidden target, then by mode: "attack" rolls the spell attack and,
     for a damaging spell that hits, its damage; "save" waits for the target's save ("wait") and, for a basic save, rolls the damage and applies it by
     degree; "card" (after a flat check at a creature it can't see clearly), and anything a non-damaging or non-basic spell does, is the GM's ("gm"). */
-export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, damaging = false, basic = false, effect = false, effectOnFail = false } = {}) {
+export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, damaging = false, basic = false, effect = false, effectOnFail = false, shares = null, settle = false } = {}) {
+  /* 0.73.0: a save handed to the Conditions Manager ends with its answer read back ("settle") */
+  const done = () => settle && rec.cast?.handed && !rec.settled ? "settle" : "next";
   if (!rec.castStarted) return "cast";
   if (!rec.cast) return "ask";
   /* a buff (0.47.0, P-1): its effect goes on, once; a healing spell's own effect (Lay on Hands) goes on before the healing is rolled */
@@ -803,23 +820,23 @@ export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, da
   } else {
     if (!rec.save) return "save";
     /* 0.64.0: a save spell handed to the Conditions Manager at its cast (its degree's damage and conditions are its job): nothing left for the GM */
-    if (!damaging || !basic) return rec.cast?.handed ? "next" : "gm";
+    if (!damaging || !(basic || shares)) return rec.cast?.handed ? done() : "gm";
     /* Lay on Hands at an undead foe (0.47.0): its effect (the AC penalty) goes on when the save fails, before the damage */
     if (effectOnFail && rec.save.degree != null && rec.save.degree <= 1 && putOn()) return putOn();
-    if (SAVE_MULT[rec.save.degree] === 0) return "next";
+    if (saveShare(rec.save.degree, shares) === 0) return done();
   }
   if (!rec.damageStarted) return "damage";
   if (!rec.damage) return "ask";
-  if (!apply && !rec.applying) return "next";
+  if (!apply && !rec.applying) return done();
   if (!rec.applying) return "apply";
-  return rec.applied ? "next" : "ask";
+  return rec.applied ? done() : "ask";
 }
 /** What to do next with an area spell the module placed (Rhea, 2026-11-07), from its record; never repeated. Cast (with the caught creatures targeted, so
     Toolbelt gives each a row), then place PF2e's area (found again if it already exists, so safe after a reload). Mode "card": the GM resolves it from
     there. Mode "area" (a damaging basic save): every caught creature with a row saves ("save": the glue rolls what it may and waits for players), the
     damage is rolled once and applied to each by its own degree, then an instant area is removed; a lasting one stays for the GM.
     rec.rows: the caught creatures with a row on the card; rec.saves: { tokenId: degree }; rec.applying / rec.applied: { tokenId: true }. */
-export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false } = {}) {
+export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false, rolls = true, shares = null, settle = false } = {}) {
   if (!rec.castStarted) return "cast";
   if (!rec.cast) return "ask";
   /* an area buff (0.47.0, P-1: Bless, Courageous Anthem): its effect goes on the friends it caught, with no area left on the map */
@@ -828,13 +845,14 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
   if (mode !== "area" || rec.noRows) return "gm";
   const ids = rec.rows ?? [], mends = rec.mends ?? [];   /* mends (0.47.0, P-2): the friends Heal or Harm with 3 actions heals, with no save */
   if (ids.some(id => rec.saves?.[id] == null)) return "save";
-  const hurt = ids.filter(id => SAVE_MULT[rec.saves[id]] > 0);
+  const hurt = rolls ? ids.filter(id => saveShare(rec.saves[id], shares) > 0) : [];
   if (hurt.length || mends.length) {
     if (!rec.damageStarted) return "damage";
     if (!rec.damage) return "ask";
     if (apply || rec.applying) for (const id of hurt) if (!rec.applied?.[id]) return rec.applying?.[id] ? "ask" : "apply";
     if (apply || rec.mending) for (const id of mends) if (!rec.mended?.[id]) return rec.mending?.[id] ? "ask" : "mend";
   }
+  if (settle && rec.cast.handed && ids.length && !rec.settled) return "settle";   /* 0.73.0: the Conditions Manager's answers read back */
   if (!lasting && !rec.removed) return "remove";
   return "next";
 }
@@ -842,7 +860,7 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
     show creatures the monster doesn't perceive. */
 export const forThinker = (steps = []) => steps.map(s => s?.area?.hits ? { ...s, area: Object.fromEntries(Object.entries(s.area).filter(([k]) => k !== "hits")) } : s);
 /** Who an area hurts and by how much: { tokenId: multiplier } for each caught creature whose save lets damage through. */
-export const areaHurt = (rec = {}) => Object.fromEntries((rec.rows ?? []).filter(id => SAVE_MULT[rec.saves?.[id]] > 0).map(id => [id, SAVE_MULT[rec.saves[id]] * (rec.siphon ? 0.5 : 1)]));   /* Shadow Siphon (0.36.0): half */
+export const areaHurt = (rec = {}, shares = null) => Object.fromEntries((rec.rows ?? []).filter(id => saveShare(rec.saves?.[id], shares) > 0).map(id => [id, saveShare(rec.saves[id], shares) * (rec.siphon ? 0.5 : 1)]));   /* Shadow Siphon (0.36.0): half */
 /** Where an area was aimed, in words. */
 export const aimText = (area, forms = IT) => pro(aimTextIt(area), forms);
 function aimTextIt(area) {
@@ -865,7 +883,7 @@ export const drainGain = (slug, dealt) => { const d = DRAIN_SPELLS[slug]; const 
 /** What the caster's temporary HP becomes: the larger of what it has and the best gain (they never add up). */
 export const drainTemp = (has, gains) => Math.max(Math.max(0, Number(has) || 0), ...Object.values(gains ?? {}).map(g => Number(g) || 0));
 /** The damage multiplier a spell step applies: double on a spell attack's critical hit; by degree for a basic save. */
-export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : SAVE_MULT[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
+export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
 /** A spell's actions from PF2e's "time": "2", "1 to 3", "1 or 2", "free"; null for a reaction or anything longer than a turn. */
 export function spellActions(time = "") {
   const t = String(time).trim().toLowerCase();
@@ -911,8 +929,9 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   }
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
-  const mode = A.save?.basic && A.damaging && ctx.saveRows ? "area" : "card";
-  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0,
+  /* 0.73.0: a save that isn't basic, or with no damage, runs too: rolled or asked for each, its results applied by the Conditions Manager or left as one line */
+  const mode = A.save && ctx.saveRows && A.later !== "only" ? "area" : "card", parts = mode === "area" ? saveParts(ab.reads?.() ?? null, { basic: !!A.save.basic, damaging: !!A.damaging, damages: A.damages ?? 1 }) : {}; if (!ctx.cmPowers) delete parts.cm;
+  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0, ...parts, ...(A.later === "also" ? { later: true } : {}),
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
 /** 0.65.0 (the Darkmoon Vale game, item 4: Battle Medicine rolled with the wrong creature's Medicine, and no immunity): the Treat Wounds DC a healer
@@ -1021,6 +1040,17 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "effect", effect: ab.allyEffect, effectName: ab.allyEffectName ?? ab.name, target: step.target, targetName: t.name ?? step.target } };
     }
     if (isAttack && t && walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9): an attack ability at one creature */
+    /* 0.73.0: a power that asks one creature one save (Worry, Terrifying Croak) runs for real: its save rolled or asked, its damage by degree, its conditions
+       the Conditions Manager's. A requirement the module can't read ("its last action was ...") keeps it a card, so it is never used against its own rules */
+    const P = ab.savePower;
+    if (P && P.needs !== "other" && ctx.saveRows && !t?.ally) {
+      if (!t) return no(`${ab.name} needs "target": the creature {they} {uses|use} it on.`);
+      const name = t.name ?? step.target;
+      if (P.needs === "held" && !t.held) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
+      if (P.needs !== "held" && (P.range || P.reach)) { const far = P.reach ? ctx.reach ?? 5 : P.range, d = distanceTo(t, P.reach ? far : null); if (d > far) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${P.reach ? "reach" : "range"} (${far} ft).`); if (walled(t)) return no(wallWords({ name })); }
+      const parts = saveParts(ab.reads?.() ?? null, { basic: P.save.basic, damaging: P.damaging, damages: P.damages, lasting: P.lasting }); if (!ctx.cmPowers) delete parts.cm;
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+    }
     return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
   }
   if (ctx.cantAttack) return no(ctx.cantAttack);
@@ -1154,7 +1184,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
   if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
-  if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
+  if (step.do === "ability" && (step.area?.aim || step.mode === "save")) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
@@ -1414,6 +1444,9 @@ export function stepLabels(steps = [], spent = 0, { reaction = false } = {}) {
   });
 }
 /* written with markers and given the monster's own pronoun on the way out (forms: pronoun.mjs `formsOf`; "it" when none is given) */
+/** What a save does with its results, in words (0.73.0): the damage the module applies, the conditions the Conditions Manager puts on, what is left to the GM. */
+const saveName = s => `${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save`;
+const eachSaves = s => `Each rolls a ${saveName(s)}${rollsDamage(s) ? " and takes damage by degree" : ""}${s.cm ? `${rollsDamage(s) ? "; " : ", and "}the Conditions Manager applies ${rollsDamage(s) ? "the rest of " : ""}each result` : rollsDamage(s) ? "" : ", and you apply each result"}.`;
 /** A resolved step in plain words, for the card. */
 export const describeStep = (s, forms = IT) => pro(describeStepIt(s), forms);
 function describeStepIt(s) {
@@ -1432,6 +1465,7 @@ function describeStepIt(s) {
   if (s.do === "ability") {
     const flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
     if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
+    if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
     if (s.mode === "blast") return `${s.itemName} (${s.element}, ${s.blastActions ?? 1} action${(s.blastActions ?? 1) === 1 ? "" : "s"}, ${s.melee ? "melee" : "ranged"}) at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "self") return `${s.itemName}: ${s.selfCheck ? `a ${s.selfCheck[0].toUpperCase()}${s.selfCheck.slice(1)} check, and on a success ` : ""}puts ${s.effectName ?? "its effect"} on {themself}.`;
@@ -1444,7 +1478,7 @@ function describeStepIt(s) {
     if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing and applies it.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
-      return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
+      return s.mode === "area" ? `${s.itemName}: ${what}. ${eachSaves(s)}` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
     return `${s.itemName}${s.targetName ? ` at ${s.targetName}` : ""}${s.variant ? `, attack ${s.variant + 1}` : ""}: its card goes to chat for you to apply${s.flat ? ` (a DC ${s.flat} flat check if it targets)` : ""}.`;
   }
   if (s.do === "spell") {
@@ -1457,10 +1491,10 @@ function describeStepIt(s) {
       if (s.mode === "buff") return `${head}: a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}: ${s.effectName ?? "its effect"} goes on {them} and every friend in it.`;
       if (s.mode === "area" && s.vital) return `${head}: a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}. It heals every ${s.vital.mends} creature in it, friend or foe${s.vital.hurts ? ` and every ${s.vital.hurts} creature rolls a basic ${(s.save ?? "fortitude")[0].toUpperCase() + (s.save ?? "fortitude").slice(1)} save and takes damage by degree` : ""}.`;
       const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
-      if (s.mode === "area") return `${head}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.`;
+      if (s.mode === "area") return `${head}: ${what}. ${eachSaves(s)}`;
       return `${head}: ${what}. The area is placed; its card goes to chat for you to apply.`;
     }
-    if (s.mode === "save") return `${head} at ${s.targetName}: a ${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save${flat}${s.damaging && s.basic ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
+    if (s.mode === "save") return `${head} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     return `${head}${s.targetName ? `${s.area ? " aimed at" : " at"} ${s.targetName}` : ""}${flat}: its card goes to chat for you to apply${s.area ? ` (place its ${s.area.size}-foot ${s.area.type})` : ""}${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}.`;
   }
   if (s.do === "sustain") return `Sustains ${s.itemName}.`;
