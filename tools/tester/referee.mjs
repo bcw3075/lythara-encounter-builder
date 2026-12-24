@@ -159,7 +159,10 @@ export function judgeCase(rec) {
     const venom = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.damageTaken || x?.type === "damage-taken").reduce((n, x) => n + (x.text.includes(a.name) ? Number(/stage \d+: .*takes (\d+) damage/.exec(x.text)?.[1] ?? 0) : 0), 0);
     const lost = pool(a) - pool(z) - venom; if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
     const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed));
-    if (shielded && lost <= want) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
+    /* a reaction took some of it off: what PF2e's own card says was taken is then the most that may be gone (a planted 3 once hid inside a champion's resistance) */
+    if (shielded && lost <= want) { const said = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => (x?.damageTaken || x?.type === "damage-taken") && x.text.includes(a.name)).map(x => Number(/takes (\d+) damage/.exec(x.text)?.[1] ?? NaN)), sum = said.reduce((n, x) => n + x, 0) - venom;
+      if (said.length && lost > sum) f("G-2", "fault", "the damage isn't what was rolled, less the reaction", { want: `${sum} by its card`, got: `${lost} lost by ${a.name}` }); return; }
+    if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
   function conditions(read, outcome, a, z, f, S) {
     if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
