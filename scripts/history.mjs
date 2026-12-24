@@ -35,10 +35,11 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
   const flat = rec.flat?.blind ? "struck at the square {they} believed {their} target was in (a pointed-out square {they} misread): nothing was there, and to {them} that reads as a hidden creature's flat check failing" : rec.flat ? `flat check ${rec.flat.total} vs DC ${rec.flat.dc}: ${rec.flat.ok ? "passed" : "failed, the action is spent"}` : rec.flatStarted ? "flat check rolled, result not recorded" : "";
   const damage = () => { if (!rec.damage) return ""; tag(rec.damage.message); const c = card(rec.damage.message); return `damage ${c?.total ?? "?"}${c?.label ? ` ${c.label}` : ""}${rec.applied ? (Array.isArray(rec.hp) ? `, applied: ${hpWords(target ?? "target", rec.hp)}` : ", applied") : rec.applying ? ", applying (not confirmed)" : ", not applied (apply it from the card)"}`; };
   let text = "";
+  const own = Object.entries(rec.own ?? {}).map(([why, o]) => o.total == null ? `flat check (${why}) rolled, result not recorded` : `flat check (${why}) ${o.total} vs DC ${o.dc}: ${o.ok ? "passed" : `failed, the ${step.do === "ability" ? "action" : "spell"} is lost`}`);
   if (step.do === "strike") {
     if (rec.attack) { tag(rec.attack.message); }
     const atk = rec.attack ? `${vs(card(rec.attack.message))}${card(rec.attack.message)?.total != null ? ": " : ""}${OUTCOMES[rec.attack.degree] ?? "unknown"}${rec.attack.ammoLeft != null ? ` (${rec.attack.ammoLeft} left)` : ""}` : rec.started ? "attack started, no result recorded" : "";
-    text = join([flat, atk, damage()]);
+    text = join([flat, atk, damage(), rec.riders?.took?.length ? `the Conditions Manager asks the save against ${rec.riders.took.join(", ")}` : ""]);
   } else if (isMove(step)) {
     const got = rec.moved?.to;
     text = !got ? (rec.started ? "move started, not finished" : "") : `${same(got, step.to) ? "arrived at" : `stopped at`} ${sq(got)}${rec.moved.cost != null ? ` (${rec.moved.cost} ft charged)` : ""}${!same(got, step.to) ? `, short of ${sq(step.to)}` : ""}`;
@@ -61,16 +62,15 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
   else if (step.do === "interact") { tag(rec.posted?.message); text = join([flat, rec.opened ? "opened the door" : rec.posted ? "its card posted for you to apply" : rec.started ? "card started, not confirmed" : ""]); }
   else if (step.do === "delay") text = rec.moved ? `turn ended; back in the order right after ${n.nameOf(step.after) ?? step.after}` : rec.ended ? "turn ended; {their} place in the order may not have moved (check the tracker)" : "";
   else if (step.do === "hide" || step.do === "seek") { tag(rec.card?.message); const c = card(rec.card?.message); text = join([c?.total != null ? `secret roll ${c.total}` : "", rec.applied === "applied" ? "Visioner applied the result" : rec.applied === "none" ? "Visioner changed nothing" : rec.gm ? "left to you on its card" : ""]); }
-  else if (step.do === "ability" && !(rec.cast || rec.castStarted)) {
+  else if (step.do === "ability" && step.mode !== "save" && !step.area?.aim) {
     tag(rec.posted?.message); if (rec.check) tag(rec.check.message);
     const c = card(rec.check?.message), eff = rec.effects ? join([rec.effects.target?.length ? `${target ?? "target"}: ${rec.effects.target.join(", ")}` : "", rec.effects.self?.length ? `{themself}: ${rec.effects.self.join(", ")}` : "", rec.effects.gm ? "the rest is yours" : ""]) : "";
     if (rec.attack) tag(rec.attack.message);
     const a = card(rec.attack?.message), blast = step.mode === "blast" && rec.attack ? `${vs(a)}${a?.total != null ? ": " : ""}${OUTCOMES[rec.attack.degree] ?? "unknown"}` : "";   /* Elemental Blast (0.46.0) */
     const put = (step.mode === "self" || step.mode === "effect") && rec.effected ? `${step.effectName ?? "its effect"} put on ${step.mode === "effect" ? target ?? "the target" : "{themself}"}` : "";
-    text = join([flat, rec.check ? `${vs(c, "DC")}${c?.total != null ? ": " : ""}${CHECK_OUTCOMES[rec.check.degree] ?? "unknown"}` : "", blast, eff, damage(), put, rec.posted && step.mode !== "self" && step.mode !== "effect" ? (step.mode === "hold" ? "kept hold" : "its card posted for you to apply") : ""]);
+    text = join([...own, flat, rec.check ? `${vs(c, "DC")}${c?.total != null ? ": " : ""}${CHECK_OUTCOMES[rec.check.degree] ?? "unknown"}` : "", blast, eff, damage(), put, rec.posted && step.mode !== "self" && step.mode !== "effect" ? (step.mode === "hold" ? "kept hold" : "its card posted for you to apply") : ""]);
   } else if (step.do === "spell" || step.do === "ability") {   /* 0.73.0: an ability with a save runs as a spell does */
     tag(rec.cast?.message);
-    const own = Object.entries(rec.own ?? {}).map(([why, o]) => o.total == null ? `flat check (${why}) rolled, result not recorded` : `flat check (${why}) ${o.total} vs DC ${o.dc}: ${o.ok ? "passed" : "failed, the spell is lost"}`);
     const parts = [...own, rec.cast ? (step.do === "ability" ? "used" : "cast") : rec.castStarted ? (step.do === "ability" ? "use started" : "casting started") : "", flat];
     if (rec.attack) { tag(rec.attack.message); const c = card(rec.attack.message); parts.push(`${vs(c)}${c?.total != null ? ": " : ""}${OUTCOMES[rec.attack.degree] ?? "unknown"}`); }
     if (rec.save) { const s = tid && look.save?.(rec.cast?.message, tid); parts.push(`${target ?? "target"}'s save ${s?.total != null ? `${vs(s, "DC")}: ` : ""}${CHECK_OUTCOMES[rec.save.degree] ?? "unknown"}`); }

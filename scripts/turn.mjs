@@ -784,9 +784,22 @@ export function missileFormula(formula, n) {
 }
 /** The flat checks a caster owes before its spell goes off, from its own conditions (0.70.0): [{ why, dc }]. Stupefied: DC 5 plus its value for any spell
     (Player Core pg. 447). Grabbed: DC 5 for a manipulate action (pg. 445). Deafened: DC 5 for an auditory one (pg. 443). One failed loses the spell. */
-export function castFlats({ stupefied = 0, grabbed = false, deafened = false, traits = [] } = {}) {
-  return [stupefied > 0 ? { why: "stupefied", dc: 5 + stupefied } : null, grabbed && traits.includes("manipulate") ? { why: "grabbed", dc: GRABBED_FLAT } : null,
+export function castFlats({ stupefied = 0, grabbed = false, deafened = false, traits = [], spell = true } = {}) {   /* 0.73.0: a power (spell: false) owes the same two; only casting is lost to stupefied */
+  return [spell && stupefied > 0 ? { why: "stupefied", dc: 5 + stupefied } : null, grabbed && traits.includes("manipulate") ? { why: "grabbed", dc: GRABBED_FLAT } : null,
     deafened && traits.includes("auditory") ? { why: "deafened", dc: DEAF_FLAT } : null].filter(Boolean);
+}
+/** What its own conditions cost a monster (0.73.0), for its packet: only what their numbers don't already say (slowed and stunned are in its actions).
+    conds: ["stupefied 2", "grabbed"]. Rules: Player Core pg. 442 to 447. */
+export function conditionRisks(conds = []) {
+  const have = new Map(conds.map(c => { const [, k, n] = /^(.*?)(?: (\d+))?$/.exec(String(c)); return [k, Number(n) || 0]; })), out = [], say = (k, w) => { if (have.has(k)) out.push(`${k}: ${w}`); };
+  say("stupefied", `each spell it casts is lost on a flat check below ${5 + (have.get("stupefied") || 1)}`);
+  say("grabbed", `can't leave its square, and an action with the manipulate trait is lost on a flat check below ${GRABBED_FLAT}`);
+  say("restrained", "can't leave its square, and can't use attack or manipulate actions except to Escape or Force Open");
+  say("deafened", `an action with the auditory trait is lost on a flat check below ${DEAF_FLAT}`);
+  say("sickened", "can't drink or eat willingly; Retch may lower it");
+  say("fleeing", "must spend its actions getting away from what it flees");
+  say("confused", "attacks whoever is near, with Strikes, friend or foe");
+  return out;
 }
 /** Where those checks stand in the step's record (`rec.own`, by `why`): { roll } the next one, "ask" when one was under way at a reload, "lost" when one
     failed, "cast" when all are passed. */
@@ -1184,7 +1197,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
   if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
-  if (step.do === "ability" && (step.area?.aim || step.mode === "save")) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
+  if (step.do === "ability" && (step.area?.aim || step.mode === "save" || Object.values(rec.own ?? {}).some(o => o.ok === false))) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
@@ -1199,7 +1212,7 @@ function doneStepIt(step, rec = {}) {
 
 /** How a spell step came out, in words the thinker and the GM read. */
 function spellResult(step, rec = {}) {
-  const cost = Object.entries(rec.own ?? {}).find(([, o]) => o.ok === false)?.[0]; if (cost) return `lost before it was cast: failed the flat check for being ${cost}`;   /* its own condition cost it the spell (0.70.0) */
+  const cost = Object.entries(rec.own ?? {}).find(([, o]) => o.ok === false)?.[0]; if (cost) return step.do === "ability" ? `lost before it was used: failed the flat check for being ${cost}` : `lost before it was cast: failed the flat check for being ${cost}`;   /* its own condition cost it the spell (0.70.0) */
   if (!rec.cast) return "unknown";
   if (rec.flat && !rec.flat.ok) return "flat check failed";
   if (step.mode === "card" || rec.noRows) return "card posted for the GM to apply";
