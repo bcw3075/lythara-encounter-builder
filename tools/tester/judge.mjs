@@ -57,12 +57,14 @@ export function judgeScript(rec) {
   const c = rec.case, out = [], add = (check, sev, sig, x = {}) => out.push({ check, sev, sig, creature: rec.creature, item: c.id, want: null, got: null, step: null, ...x });
   /* a wait of the module's that never ended is a fault; anything else that stopped the case is the tester's own trouble */
   if (rec.stall) add("G-5", rec.stalled ? "fault" : "unsure", `stopped: ${String(rec.stall).replace(/\d+/g, "#").slice(0, 90)}`, { got: rec.stall });
+  let left = false;   /* a condition that was left to the GM isn't there, so what the script says of its life means nothing */
   for (const [n, t] of rec.turns.entries()) {
+    if (left) break;
     const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
     const gm = S => !!(S && (["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events, shown: S.playerSees == null ? null : { [t.me?.me]: S.playerSees } });
     const facts = (list, span, label, handed = false) => { if (!span && rec.stall && t === rec.turns.at(-1)) return;   /* the stop is said once, above */
-      for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue;
+      for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue; if (handed && f.has && c.id.startsWith("life:")) left = true;
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
@@ -96,7 +98,9 @@ function rigged(rec, def, t) {
   const seen = span => cardsOf(span, rec.msgs), id = r => rec.roles[r], NO = "a die asked for never came", OTHER = "the die came and the degree is another";
   for (const S of t.me?.steps ?? []) { const w = def.want?.[S.i]; if (!w) continue; const m = seen(S).find(x => x.token === id(t.who) && ["attack-roll", "spell-attack-roll", "skill-check"].includes(x.type));
     if (m && m.outcome !== w) return { why: (S.dice?.draws ?? []).some(d => d.set) || !S.dice ? OTHER : NO, want: `step ${S.i + 1}: ${w}`, got: m.outcome }; }
-  for (const [k, d] of (def.do ?? []).entries()) if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
+  for (const [k, d] of (def.do ?? []).entries()) if (d.power || d.hand) { const it = t.items[k], want = `${d.power ?? d.hand}${d.degree ? `: ${d.degree}` : ""}`; if (it?.error) return { why: NO, want, got: it.error }; if (!d.degree) continue;
+      const m = seen(it?.span).find(x => ["skill-check", "perception-check"].includes(x.type) && x.token === id(t.who)); if (!m) return { why: NO, want, got: "no check rolled" }; if (m.outcome !== d.degree) return { why: OTHER, want, got: m.outcome }; }
+    else if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
     if (it?.face && it.face.want !== it.face.got) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
   const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
