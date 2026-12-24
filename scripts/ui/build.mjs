@@ -11,6 +11,7 @@ import { askBuild, clearAsk, markApplied } from "../askangel.mjs";
 import { ASK_TTL_S, askLive, costWords, launchId, waitWords } from "../askprompt.mjs";
 import { mergeBrief } from "../minds.mjs";
 import { ROOM_WAIT_S, offersRooms } from "../room.mjs";
+import { placePreview } from "./places.mjs";
 import { ID, ROOM_BY, applyReplace, clear, clearPreview, findCreatures, ledgerFor, partyLevels, partySize, place, prepare, prepareReplace, setManualTreasure, showPreview, suggestedLevel, threatOf } from "../builder.mjs";
 
 const STYLE = `.leb-build .window-content{padding:0}.leb-build form.leb-form{display:flex;flex-direction:column;flex:1;min-height:0;gap:0}.leb-build .leb-scroll{flex:1;min-height:0;overflow-y:auto;padding:.5rem 1rem .75rem}
@@ -191,7 +192,7 @@ export class BuildApp extends Placed(Held(foundry.applications.api.ApplicationV2
     else if (a === "askClear") { await clearAsk(this.scene); this.draft = ""; this.render(); }
     else if (a === "preview") { /* out of the way while she looks at the map */
       await this.minimize(); this.previewing = true;
-      let r; try { r = await previewLoop(this.scene, (s, room) => prepare(this.scene, this.brief, { seed: s, room }), place, "Build this?"); } catch (e) { this.previewing = false; await this.maximize(); throw e; }   /* a brief prepare refuses must not leave the window minimized (0.39.10) */
+      let r; try { r = await previewLoop(this.scene, (s, room, pins) => prepare(this.scene, this.brief, { seed: s, room, pins }), place, "Build this?"); } catch (e) { this.previewing = false; await this.maximize(); throw e; }   /* a brief prepare refuses must not leave the window minimized (0.39.10) */
       this.previewing = false; if (!r && this.takeAnswer()) this.render();   /* an answer that came during the Preview (review 6) */
       if (r) { this.close(); ui.notifications.info(`Placed ${r.tokens} creatures: ${r.threat.rating}, ${r.threat.xp} XP.`); for (const w of r.warnings) ui.notifications.warn(w, { escape: true });   /* 0.55.0 (EBS-7): names from the brief as text */ } else await this.maximize(); }
   }
@@ -232,7 +233,8 @@ const PREVIEW_DIALOG = `${ID}-preview`;
     the builder's pick first, Angel's when it comes (unless the GM clicked a room), "Pick another room" and "Use the whole map". */
 async function previewLoop(scene, makePrep, apply, title, moving = false) {
   if (canvas.scene?.id !== scene.id) await scene.view();
-  let seed = null, room, ask = null, angel = null, interrupted = false, timer = null, gmChose = false;
+  const first = await makePrep(null); if (first.building) return placePreview(scene, first, makePrep, apply, title, p => describe(p, moving), moving);   /* a place with rooms and floors has its own window */
+  let ready = first, seed = null, room, ask = null, angel = null, interrupted = false, timer = null, gmChose = false;
   /* a fresh id for each dialog (live test build 2: a dialog opened again at once under the id of the one just closing never showed, and the
      Preview hung), and this Preview's own, so Angel's answer closes only its dialog (review 7) */
   let dialogId = null, shown = 0;
@@ -247,7 +249,7 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
   try {
     for (;;) {
       interrupted = false;
-      let made = room; const prep = await makePrep(seed, room); seed = prep.seed;
+      let made = room; const prep = ready ?? await makePrep(seed, room); ready = null; seed = prep.seed;
       if (room !== made) continue;   /* Angel's pick came while this layout was being made */
       if (room === undefined) made = room = prep.room;
       await clearPreview(scene); await showPreview(prep);
@@ -277,7 +279,7 @@ async function previewLoop(scene, makePrep, apply, title, moving = false) {
   } finally { Hooks.off("updateScene", hook); clearTimeout(timer); try { await clearPreview(scene); } finally { if (ask != null) await dropRoomAsk(scene, ask).catch(() => {}); } }
 }
 export async function askReplace(scene) {
-  const r = await previewLoop(scene, s => prepareReplace(scene, s), applyReplace, "Move them here?", true);
+  const r = await previewLoop(scene, (s, room, pins) => prepareReplace(scene, s, { room, pins }), applyReplace, "Move them here?", true);
   if (r) { ui.notifications.info(`Moved ${r.moved} creatures.`); for (const w of r.warnings) ui.notifications.warn(w, { escape: true });   /* 0.55.0 (EBS-7): names from the brief as text */ }
 }
 export async function askClear(scene) {

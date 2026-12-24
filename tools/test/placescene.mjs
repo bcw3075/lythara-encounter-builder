@@ -1,9 +1,10 @@
 /* A stand-in for a scene Angel's Map Generator built, made from its real generator (MAPGEN_REPO, default ../angel-map-generator): the walls, difficult
    ground and stairs as its writer makes them, on Foundry-shaped documents, so the builder's own reading (`readBuilding`, `prepare`) runs on real
    places without Foundry. */
-import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
-const here = path.dirname(fileURLToPath(import.meta.url)); export const MAPGEN_REPO = path.resolve(process.env.MAPGEN_REPO ?? path.join(here, "../../../angel-map-generator"));
-const from = f => import(pathToFileURL(path.join(MAPGEN_REPO, "scripts", f)).href);
+/* in a browser (the window pictures) the test server serves the generator under /mapgen/ */
+const inNode = typeof process !== "undefined" && !!process.versions?.node;
+export const MAPGEN_REPO = !inNode ? new URL("/mapgen/", import.meta.url).href : process.env.MAPGEN_REPO ? new URL(`file://${process.env.MAPGEN_REPO.replace(/\/?$/, "/")}`).href : new URL("../../../angel-map-generator/", import.meta.url).href;
+const from = f => import(new URL(`scripts/${f}`, MAPGEN_REPO).href);
 const MG = "angel-map-generator", LEB = "lythara-encounter-builder", PX = 100, OX = 200, OY = 300;
 const { placeFromBrief, BUILDINGS } = await from("brief.mjs"), { foundryWalls } = await from("place.mjs"), { furnitureWalls, slowRegion } = await from("fight.mjs"), { fightRead } = await from("fightread.mjs"), { levelsSeen } = await from("castle.mjs");
 export { placeFromBrief, BUILDINGS, fightRead };

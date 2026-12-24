@@ -35,7 +35,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
     const f = b.floors[r.floor], m = f.model;
     for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
     if (found.bed) bedUsed.add(found.bed);
-    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
+    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
 
     function spot(r) {
       const f = b.floors[r.floor], m = f.model, inside = new Set(r.squares), others = placed.filter(q => q.floor === r.floor), here = others.filter(q => q.room === r.n);

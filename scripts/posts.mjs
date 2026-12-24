@@ -68,8 +68,8 @@ function meeting(b, H, mood, quiet) {
   for (const k of H.squares) { if (!Number.isFinite(f.feet[k]) || m.occupied[k] || f.bad.has(k)) continue; const i = k % m.cols, j = Math.floor(k / m.cols), edge = Math.min(i, j, m.cols - 1 - i, m.rows - 1 - j), v = Math.abs(f.feet[k] - want) + Math.max(0, 3 - edge) * 8 + (quiet ? 1 : -1) * f.seen[k] * 25; if (v < low) { low = v; best = [i, j]; } }
   return best;
 }
-/** A room for each creature. creatures: the expanded list ({ key, group, n, role, state, label, anchor, leader }); pins: { key: room number } the GM's own;
-    all: a room number for everyone else, or null. Answers { posts: { key: { n, why, by } }, heart: { n, why }, feet: walking feet from the heart
+/** A room for each creature. creatures: the expanded list ({ key, group, n, role, state, label, anchor, leader }); pins: { key: room number, or { n, by, why } }: the GM's own, or
+    Angel's (by "angel": left aside where the creature doesn't fit); all: a room number for everyone else, or null. Answers { posts: { key: { n, why, by } }, heart: { n, why }, feet: walking feet from the heart
     [floor][square], warnings }. */
 export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null } = {}) {
   const warnings = [], posts = {}, room = n => b.rooms.find(r => r.n === n) ?? null, used = new Map(b.rooms.map(r => [r.n, { w: 0, who: [] }]));
@@ -77,14 +77,16 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
   if (!heart) return { posts, heart: null, feet: null, warnings: ["This place has no room anyone can stand in."] };
   const H = heart.room, middle = meeting(b, H, mood, creatures.filter(c => c.state !== "alert").length > creatures.length / 2), feet = walkOver(b, b.floors.map((_, k) => k === H.floor ? [middle] : [])), from = new Map(b.rooms.map(r => [r.n, Math.min(...r.squares.map(k => feet[r.floor][k]))]));
   /* on the party's way to the heart: no more than a square or two round */
-  const route = r => r.near != null && H.near != null && r.near + from.get(r.n) <= Math.max(H.near, 0) + 20, doors = r => r.ways.filter(w => !w.shut);
+  const route = r => r.near != null && H.near != null && r.near + from.get(r.n) <= Math.max(H.near, 0) + 20;
   const indoors = b.rooms.filter(r => !r.outside && r !== H && route(r) && !r.party && useFor(r) !== "high").sort((x, y) => x.near - y.near), front = H.outside ? (H.ward ? indoors.find(r => useFor(r) === "guard") : null) ?? H : indoors.find(r => from.get(r.n) <= TOGETHER) ?? H;
   /* up on a castle's walls, looking down on the fight: near by eye, however long the walk */
   const above = r => useFor(r) === "high" && H.outside && b.floors[H.floor].sees?.includes(r.floor) && Math.min(...r.squares.map(k => Math.hypot(k % b.floors[r.floor].model.cols - middle[0], Math.floor(k / b.floors[r.floor].model.cols) - middle[1]))) * 5 <= TOGETHER;
   const put = (c, r, why, by) => { posts[c.key] = { n: r.n, why, by }; const u = used.get(r.n); u.w += weight(c.n); u.who.push(c); };
   const order = creatures.map((c, k) => [c, k]).sort((x, y) => (x[0].leader ? 0 : ORDER[x[0].role] ?? 9) - (y[0].leader ? 0 : ORDER[y[0].role] ?? 9) || x[1] - y[1]);
-  /* the GM's own first, so the others fill in round them */
-  for (const [c] of order) { const r = pins[c.key] != null ? room(pins[c.key]) : null; if (!r) continue; put(c, r, "your pick", "gm");
+  /* the chosen ones first, so the others fill in round them */
+  for (const [c] of order) { const p = pins[c.key], own = p != null && typeof p === "object" ? p : { n: p, by: "gm", why: "your pick" }, r = p != null ? room(own.n) : null; if (!r) continue;
+    if (own.by === "angel" && !takes(r, c.n)) { warnings.push(`${c.label}: too big for ${r.name}, Angel's pick, so the builder chose.`); continue; }
+    put(c, r, own.why ?? "", own.by ?? "gm");
     if (!takes(r, c.n)) warnings.push(`${c.label}: ${r.comesIn === "none" ? "nothing gets in there" : `too big for ${r.name}`}, by the ways in and the free ground.`); }
   for (const [c, k] of order) { if (posts[c.key]) continue;
     if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
