@@ -4,6 +4,7 @@ import { boot, guard, sleep } from "./page.mjs";
 import { faceFor } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase } from "./referee.mjs";
+import { attachFights } from "./fights.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", BRIDGE = "Angel Bridge", PLAYER = "Test Player", PX = 100, FOLDER = "bench-out";
 const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["Ezren (Level 1)", "caster"], ["Merisiel (Level 1)", "sneak"], ["Seelah (Level 1)", "champion"]];
@@ -190,5 +191,6 @@ export function attach(B) {
   B.reboot = async ref => { W.stop = true; for (let t = 0; t < 600 && W.on; t++) await sleep(100); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "boot", { ref }, 30000); return boot(ref); };
   B.stop = () => { W.stop = true; return "stopping"; };
   B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
+  attachFights(B, { actorOf, party, scene });
   return B;
 }

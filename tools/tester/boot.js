@@ -1,7 +1,7 @@
 /* Starts the tester on a page (PF2 Test only). It is the command of the world's macro "bench:boot", run with REF, a commit of this repo: the page reads the files from GitHub at that commit,
    so what runs is what is committed. The modules import each other by name; a page can't import from raw.githubusercontent.com (its type is plain
    text), so each file becomes a blob and the names are pointed at the blobs. */
-const FILES = ["rules.mjs", "referee.mjs", "page.mjs", "cases.mjs", "host.mjs"];
+const FILES = ["rules.mjs", "referee.mjs", "page.mjs", "cases.mjs", "fights.mjs", "host.mjs"];
 if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw new Error("The tester runs in PF2 Test only.");
 window.__bench?.quit?.();
 const url = {};
