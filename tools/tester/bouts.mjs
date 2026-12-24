@@ -143,22 +143,22 @@ export function attachBouts(B, H) {
       if (r) { turn.idle = "asked again more than eight times"; await H.giveUp(r.id).catch(() => {}); }
     }
     /** Waits for the API's plan. Answers the request as it then stands, or null when there is nothing to press. An API that is slow, busy or stopped is never the
-        module's fault: the turn is handed on, counted in rec.noAnswer, and four such turns in a row end the run. */
+        module's fault: the first call that fails or never answers ends the paid run, by name. */
     async function answered(turn, T, r, who) {
-      let q = r, tries = r.tries ?? 0, end = Date.now() + (turn.n < 2 ? 300000 : 180000), capped = null, woken = null, hands = 0;
+      let q = r, tries = r.tries ?? 0, end = Date.now() + (turn.n < 2 ? 300000 : 180000), capped = null, woken = null;
       const keep = () => Object.assign(T, { ms: Date.now() - T.at, state: q?.state ?? "gone", by: plain(q?.by), plan: plain(q?.plan), verdict: q?.verdict ?? null, triesUsed: tries }), stop = why => { keep(); return Object.assign(new Error(`the API stopped: ${why}`), { api: true }); };
-      const none = async why => { keep(); T.gaveUp = why; turn.idle = "no plan was taken"; await H.giveUp(r.id).catch(() => {}); return null; }, silent = async why => { rec.noAnswer = (rec.noAnswer ?? 0) + 1; O.silent = (O.silent ?? 0) + 1; if (O.silent >= 4) throw stop(`four turns in a row with no plan (${why})`); return none(why); };
-      const rest = async ms => { for (const to = Date.now() + ms; Date.now() < to && Date.now() < until;) { stopped(); await H.sleep(Math.min(10000, ms)); } };
+      const none = async why => { keep(); T.gaveUp = why; turn.idle = "no plan was taken"; await H.giveUp(r.id).catch(() => {}); return null; };
       for (;;) { stopped(); await tend(); q = H.latest(who); if (H.now() !== who || !q) { keep(); T.end = "the turn moved on"; return null; } if (q.id !== r.id) { keep(); return q; }
         if ((q.tries ?? 0) > tries) { tries = q.tries; end = Date.now() + 180000; T.refused.push({ why: q.verdict ?? null, plan: plain(q.plan) }); }
-        const waiting = ["requested", "submitted"].includes(q.state); if (!waiting) { O.silent = 0; keep(); return q; }
+        const waiting = ["requested", "submitted"].includes(q.state); if (!waiting) { keep(); return q; }
         if (q.gaveUp || q.state === "requested" && tries >= 2) return none(q.verdict ?? "its plans were refused"); if (Date.now() > until) return none("out of time");
         const note = H.apiNote(); if (note?.state === "stopped" || note?.state === "no-key") throw stop(note.reason || note.state);
         /* the bridge stops at so many calls an hour, on purpose. It is woken only when that hour is over by the clock: the calls it counts aren't all on the fight's record */
         if (note?.state === "capped") { capped ??= Date.now(); O.at = `${rec.id}: the bridge's calls for this hour are used up`; end = Date.now() + 180000; if (woken) { if (Date.now() - woken > 90000) throw stop(note.reason); } else if (Date.now() - capped > 3660000) { woken = Date.now(); await H.wake(r.id); } await H.sleep(10000); continue; }
         capped = woken = null;
-        if (q.handedOff && q.state === "requested") { if (++hands > 3) return silent(q.handedOff.reason ?? "handed on"); (T.handed ??= []).push(q.handedOff.reason ?? null); await rest([30000, 120000, 300000][hands - 1]); if (H.latest(who)?.id === r.id && H.latest(who).handedOff && !H.apiNote()) await H.wake(r.id); end = Date.now() + 180000; await H.sleep(3000); continue; }
-        if (Date.now() > end) return silent("no answer in three minutes"); await H.sleep(200); }
+        /* a call that failed is never sent again unseen: it may have cost money (Rhea, 2026-12-24: "You really need to not waist $ like that") */
+        if (q.handedOff && q.state === "requested") { (T.handed ??= []).push(q.handedOff.reason ?? null); rec.noAnswer = (rec.noAnswer ?? 0) + 1; throw stop(`a call failed: ${q.handedOff.reason ?? "handed on"}`); }
+        if (Date.now() > end) { rec.noAnswer = (rec.noAnswer ?? 0) + 1; throw stop("no answer in three minutes"); } await H.sleep(200); }
     }
     /* the fight waits for the hour to have room again, so the bridge's own stop isn't reached */
     async function pace(room = 16) { const all = () => [...(O.uses ?? []), ...spentHere()]; for (const at = O.at; lastHour(all(), Date.now()) > perHour - room && Date.now() < until;) { stopped(); O.at = `${at ?? rec.id}, waiting: ${perHour} calls in the last hour`; await H.sleep(10000); } }
