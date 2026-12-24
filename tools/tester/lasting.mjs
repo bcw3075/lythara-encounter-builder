@@ -119,7 +119,8 @@ export const LASTING = [
     { who: "guard", endSaves: { guard: save("fortitude", 14, "failure") }, over: [rolls("guard", 1), { on: "guard", effect: "Giant Centipede Venom (stage 3)" }] },
     { who: "me", do: [] },
     { who: "guard", endSaves: { guard: save("fortitude", 14, "failure") }, note: "the sixth round: asked again or already over, both are right" },
-    { who: "me", note: "gone by the end of round 7 at the latest, with its conditions; the exact turn is not judged", over: [{ on: "guard", noEffect: "Giant Centipede Venom" }, { on: "guard", hasnt: "off-guard" }, { on: "guard", hasnt: "clumsy" }, { on: "guard", hasnt: "fatigued" }] }] },
+    { who: "me", do: [] },
+    { who: "guard", note: "gone by the end of round 7 at the latest, with its conditions; the exact turn is not judged", over: [{ on: "guard", noEffect: "Giant Centipede Venom" }, { on: "guard", hasnt: "off-guard" }, { on: "guard", hasnt: "clumsy" }, { on: "guard", hasnt: "fatigued" }] }] },
   { id: "venom:vn-4", creature: "Giant Wasp", check: "C-7", note: "a stage with no effect, and Paralyzed", text: "Giant Wasp Venom: Saving Throw DC 19 fortitude Maximum Duration 6 rounds Stage 1 no effect (1 round) Stage 2 Clumsy 2 (1 round) Stage 3 Paralyzed (1 round)", at: { me: [4, 8], guard: [6, 8] }, pre: { hp: { guard: 200 } }, turns: [
     { who: "me", steps: [bite("stinger")], want: ["success"], saves: { guard: save("fortitude", 19, "failure") }, after: [[{ on: "guard", hasnt: "clumsy" }, { on: "guard", hasnt: "paralyzed" }, rolls("guard", 1), { on: "guard", effect: "Giant Wasp Venom (stage 1)" }]] },
     { who: "guard", endSaves: { guard: save("fortitude", 19, "criticalFailure") }, over: [{ on: "guard", has: "paralyzed" }, { on: "guard", hasnt: "clumsy" }, rolls("guard", 1), { on: "guard", effect: "Giant Wasp Venom (stage 3)" }] },

@@ -82,8 +82,11 @@ export function attach(B) {
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));
   /* a save rolled from a card's own button is written on that card, with or without a message of its own: judge.mjs counts either, once */
-  const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Set();
-  hook("updateChatMessage", m => variantsOf(m).forEach((v, n) => { for (const [token, s] of Object.entries(v?.saves ?? {})) { const key = `${m.id}|${n}|${token}`; if (!s?.success || savesSeen.has(key)) continue; savesSeen.add(key); put("save", { msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }); } }));
+  const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Map();
+  const newSaves = m => variantsOf(m).flatMap((v, n) => Object.entries(v?.saves ?? {}).flatMap(([token, s]) => { const key = `${m.id}|${n}|${token}`, now = `${s?.value}:${s?.success}`; if (!s?.success || savesSeen.get(key) === now) return []; savesSeen.set(key, now); return [{ key, msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }]; }));
+  for (const m of game.messages) newSaves(m);   /* those already there aren't this case's */
+  /* a reroll takes the first one's place */
+  hook("updateChatMessage", m => { for (const e of newSaves(m)) { const old = tape?.find(x => x.k === "save" && x.key === e.key); if (old) Object.assign(old, e); else put("save", e); } });
 
   /* ---------- one case ---------- */
   const fight = () => game.combats.find(c => c.getFlag(NS, "bench")), reqs = () => fight()?.getFlag(RUNNER, "turns")?.requests ?? {};

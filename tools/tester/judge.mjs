@@ -21,7 +21,7 @@ export const HANDED = /apply|from its card|by hand|yours to|select only|play the
 /** The cards of one span. A save written on the card that asked it (a "save" on the tape) counts as one too, unless a message of its own says the same. */
 export function cardsOf(span, msgs) {
   const events = span?.events ?? [], cards = events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), used = new Set();
-  for (const e of events) if (e.k === "save") { const twin = cards.find(m => !used.has(m) && m.type === "saving-throw" && m.token === e.token && m.outcome === e.degree && (m.dc == null || e.dc == null || m.dc === e.dc)); if (twin) { used.add(twin); continue; }
+  for (const e of events) if (e.k === "save") { const twin = cards.find(m => !used.has(m) && m.type === "saving-throw" && m.token === e.token && m.outcome === e.degree && (m.dc == null || e.dc == null || m.dc === e.dc) && (m.rolls[0]?.total ?? e.total) === (e.total ?? m.rolls[0]?.total)); if (twin) { used.add(twin); continue; }
     const own = { type: "saving-throw", token: e.token, dc: e.dc, outcome: e.degree, mods: [], text: "", rolls: [{ total: e.total }] }; used.add(own); cards.push(own); }
   return cards;
 }
@@ -62,7 +62,7 @@ export function judgeScript(rec) {
     const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
     const gm = S => !!(S && (["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events });
-    const facts = (list, span, label, handed = false) => { if (!span && rec.stall) return;   /* the stop is said once, above */
+    const facts = (list, span, label, handed = false) => { if (!span && rec.stall && t === rec.turns.at(-1)) return;   /* the stop is said once, above */
       for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue;
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
@@ -101,6 +101,6 @@ function rigged(rec, def, t) {
     if (it?.face && it.face.want !== it.face.got) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
   const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
-  for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
+  for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked && !rec.stall) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
   return null;
 }

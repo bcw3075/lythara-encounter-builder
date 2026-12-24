@@ -42,7 +42,7 @@ export function attachRounds(B, H) {
     const open = () => H.saveCards().filter(s => !pressed.has(s.card));
     /* presses what is open and answers how many. Started from inside a wait too, so never twice at once */
     const tend = () => tending ??= (async () => { let n = 0; for (const s of open()) { pressed.add(s.card); n++; const d = degreeFor(s.token, s.type, s.dc), f = d ? faceFor(d, modOf(s.token, s.type), s.dc) : null;
-      if (!await B.ask(PLAYER, "pressCard", { card: s.card, label: "Save", q: f ? { "*": [f] } : {} })) turn.errors.push("a save's card has no Save button on the player's page"); } return n; })().catch(e => { turn.errors.push(e.message); return 0; }).finally(() => { tending = null; });
+      if (!await B.ask(PLAYER, "pressCard", { card: s.card, label: "Save", q: f ? { "*": [f] } : {} })) { if (d) turn.saves.at(-1).asked = false; turn.errors.push("a save's card has no Save button on the player's page"); } } return n; })().catch(e => { turn.errors.push(e.message); return 0; }).finally(() => { tending = null; });
     const settle = async ms => { await H.quiet(ms); await H.settled(); while (await tend()) await H.quiet(CALM); };
 
     const order = [...new Set([...c.turns.map(t => t.who), "me", ...PARTY, ...also.map((_, n) => `also${n + 1}`)])];
