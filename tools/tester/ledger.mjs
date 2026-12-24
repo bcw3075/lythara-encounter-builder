@@ -17,6 +17,13 @@ export const keepsOwed = v => { const m = /^(\d+)\.(\d+)/.exec(v ?? ""); return 
 
 const cond = (t, s) => t?.conds?.find(c => c.slug === s) ?? null, pool = t => t ? t.hp + t.temp : 0, middle = l => { const s = [...l].sort((a, b) => a - b); return s.length ? s[Math.floor(s.length / 2)] : null; };
 const COST = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, hide: 1, sneak: 1, seek: 1, interact: 1, sustain: 1, "command-animal": 1, "point-out": 1 };
+/** OW-1 (Encounter Builder 0.72.0 on, `turns.owed`): every step handed back to the GM has a record of its own; r and i say of which step. What the module says it
+    left (claim.left) counts too. Rightly without one: a step stopped before anything was done, and a move or a Strike with nothing left to do. */
+export function notOwed(steps, owed, version) {
+  if (owed == null && !keepsOwed(version)) return []; const l = Object.values(owed ?? {}).filter(o => o && typeof o === "object");
+  return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do)) && !l.some(o => o.r === S.req && o.i === S.i))
+    .map(S => ({ check: "OW-1", sev: "fault", sig: "a step went back to the GM and isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: null, got: `${S.state}: ${S.note ?? S.said ?? ""} (${l.length} records, none for this step)` }));
+}
 /** Actions a step costs, by the packet's own words; null when they can't be read. */
 export function costOf(step, packet) {
   if (step.do === "ability") { const a = packet?.you?.abilities?.find(x => x.id === step.item); return a?.cost == null ? null : Number(a.cost); }
@@ -93,13 +100,12 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       for (const sub of T.subs) { const l = judgeCase(sub).filter(f => ALLOWED.includes(f.check));
         /* a turn that hung is said once, and what an error says once a fight */
         push(n, l.filter(f => { if (f.check !== "G-15") return true; if (seen.has(f.sig)) return false; seen.add(f.sig); return true; }));
-        for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; if (S.state === "manual" || S.state === "stopped") { handed++; } if (S.req && (S.state === "manual" || S.state === "stopped" || S.claim?.left)) back.push([S.req, S.i, S.step.item ?? S.step.do]); if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
+        for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; if (S.state === "manual" || S.state === "stopped") { handed++; } back.push(S); if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
       /* what changed between one judged step and the next, and after the last, belongs to nobody: it came late or twice */
       { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? T.end; if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
-      /* OW-1 (Encounter Builder 0.72.0 on, turns.owed): every step handed back has a record of its own; r and i say of which step. What the module says it left (claim.left) counts too */
-      if ((T.owed && typeof T.owed === "object") || (T.owed == null && keepsOwed(rec.versions?.["lythara-encounter-builder"]))) { const l = Object.values(T.owed ?? {}).filter(o => o && typeof o === "object"); for (const [r, i, what] of back) if (!l.some(o => o.r === r && o.i === i)) add("OW-1", "fault", "a step went back to the GM and isn't on the list of what is owed", { step: i, item: what, got: `${l.length} records, none for this step` }); }
+      for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }

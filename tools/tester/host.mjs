@@ -7,6 +7,7 @@ import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
 import { attachRounds } from "./rounds.mjs";
 import { attachBouts } from "./bouts.mjs";
+import { notOwed } from "./ledger.mjs";
 import { bookOf } from "./report.mjs";
 import { attachGrid } from "./grid.mjs";
 
@@ -172,7 +173,7 @@ export function attach(B) {
     const gen = game.settings.get(RUNNER, "brain")?.generation ?? 0, ans = await api.fight.submitPlan(fight(), r.id, plan, { by: "chat", model: "script", generation: gen });
     rec.plan = plan; rec.answer = ans;
     if (ans.state !== "ready") { rec.end = "refused"; return finish(rec, start); }
-    await runSteps(rec, c, m, t);
+    await runSteps(rec, c, m, t); rec.owed = JSON.parse(JSON.stringify(fight()?.getFlag(RUNNER, "turns")?.owed ?? null));
     const last = latest(m.id); rec.end = last?.state ?? "gone"; rec.endNote = last?.note ?? null; rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) };
     if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {});
     /* the turn's end: the conditions that change with it */
@@ -208,7 +209,7 @@ export function attach(B) {
 
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
-  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = judgeCase(rec); return rec; };
+  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version).map(f => ({ ...f, sev: "unsure", creature: rec.creature }))]; return rec; };
   const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
   B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
   const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
