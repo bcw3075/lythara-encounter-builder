@@ -1324,7 +1324,7 @@ export async function onRunnerReady(opts = {}) {
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
-  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
+  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); owedLater(combat); /* her lines may have been closed while this page was away */ } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
 }
 async function catchUp(combat, opts = {}) {
   /* 0.57.0 (EB-29): a fight begun before the module was on, or whose start this page missed, gets its route here */

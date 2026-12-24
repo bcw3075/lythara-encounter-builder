@@ -1,0 +1,44 @@
+---
+feature: hand-overs
+files: [scripts/owed.mjs, scripts/ui/owed.mjs]
+functions: [fight.mjs:owe, fight.mjs:addOwed, fight.mjs:leave, fight.mjs:oweDamage, fight.mjs:blockHow, fight.mjs:sayHow, fight.mjs:strikeSplashes, fight.mjs:originOf, fight.mjs:fightNow, fight.mjs:closeSeen, fight.mjs:owedOn, fight.mjs:cardOrigin, fight.mjs:onOwedCard, fight.mjs:onOwedCardUpdate, fight.mjs:onOwedItem, fight.mjs:onOwedMove, fight.mjs:onOwedFallen, fight.mjs:onOwedGone, fight.mjs:closeOwed, fight.mjs:owedSettled, fight.mjs:owedLater, fight.mjs:cardOwed, fight.mjs:effectOwed, fight.mjs:noRowsWhy, fight.mjs:followUpOwed, fight.mjs:riderOwed, fight.mjs:noLonger]
+dependsOn: [turn-loop, card-ui, score, history]
+since: 0.72.0
+---
+What a monster's step leaves to the GM: a line that stays under "Yours to do" until the module sees it done, or she presses Done or Skip.
+
+## Decisions
+- **Why (Rhea, 2026-12-23):** conditions not applying and powers "not hitting right" were partly the GM's own share of a step getting lost: it was a sentence in the turn's note, and the next press wiped it. This release (ER-C1) changes how that share is written, shown and counted; nothing about what the module runs or what a monster chooses (that is ER-C2 and ER-C3).
+- **The next press doesn't close a line (the project's coordinator, 2026-12-23, hers to change).** It undoes B-9 of 0.33.2, which was Angel's own fix, because the press was also how a missed one vanished.
+- **A line follows the fight for one round (Angel, told to Rhea 2026-12-23, hers to change):** until the creature that left it begins its next turn. After that it counts as left open. Worked out from the round, never written.
+- **Three ends are never mixed:** seen done by the module, ticked done by her, skipped. A ticked line is never shown as proof. "No longer possible" is a fourth, the module's own.
+- **The module closes a line only on evidence that names this creature and this source.** Anything less waits for her press. A wrong "done" is worse than one press more.
+- **Auto waits where it waited before, and no longer than needed:** a line marked as holding Auto lets it go on by itself once every line of that step is closed, or ends the turn if it was the last step. Nothing that didn't hold Auto holds it now.
+- **Select picks who receives the thing, never the acting monster:** PF2e's Apply buttons act on the selected tokens.
+- **How to apply something is part of the damage line** (a Shield Block's option, a splash): as a note it went at the next step while the line stayed.
+
+## How it works
+- **The record** is `turns.owed.<key>` on the Combat's flag: the request and step it came from, the pattern (`PATTERNS`, owed.mjs, which gives its kind), the receivers' token ids and names, the acting creature, the chat card, an amount or slug. The key is the request, the step and the pattern, so a reload can't make it twice and a re-plan can't either. A site in fight.mjs makes one with `leave` or `owe`, in the step's own write.
+- **The kinds:** `hp`, `cond` and `move` can be seen done; `card` and `judge` close only by a press. A "Not certain" reaction is its own request and only counted (`unsureOffer`).
+- **Seen done** (the runner's page only): damage or healing by PF2e's damage-taken card on that token with the same origin as the line's card, also when nothing got through; a condition or effect by its slug landing on that creature; a push, pull or drop by the token's distance, only while the creature that owes it is still up. Undoing the damage opens the line again. A creature that is deleted, or an NPC already at 0 HP, closes its share as no longer possible.
+- **The wrong creature:** the same origin's damage on a creature that isn't owed it marks the line (`bad`); it closes nothing, and goes first on the card in the warning colour until it is undone.
+- **On the card** (`owedLines`, `owedHTML`): wrong creature first, then this turn's lines that hold Auto, this turn's others, then earlier turns' ("From Dire Wolf's turn:"). Four show, the rest fold.
+- **Select** (`aimPlan`, `aimOwed`) works on her own page: views the creature's floor, selects and targets the receivers, shows the card. A creature it can't select is named. Its targets come off when the line closes, if they are still exactly the ones it set.
+- **Auto goes on** in `owedSettled`, looked at after every change of the fight, when a step ends, when Auto is ticked and when the runner's page loads. Never at a point where she is changing the plan.
+
+## Checks
+- (ho-u) {unit} `tools/test/owed.mjs` (ow-1 to ow-37): the records, what closes, reopens or marks one, the words, the order, Select's plan. ow-3 reads fight.mjs and fails on any note that hands something to the GM outside its allow-list. `loop.mjs` lp-50 to lp-68: written in the step's own write, Auto going on once, End turn. `score.mjs` sc-50 to sc-55.
+- (ho-1) {live} Fights with a card-mode power, a Strike with a rider and a push: every one is a line, none twice; the tester's rules after every step.
+- (ho-2) {live} Faults on purpose: one left undone is on the card, in the End turn question and on the score card; one applied to the wrong token shows the warning and closes nothing, and undoing it clears the warning.
+- (ho-3) {live} Select by real clicks on the GM's page while another page is the runner: the right tokens selected and targeted, a hidden one, one on another floor, a deleted one.
+- (ho-4) {live} The runner's page reloads with a line open; the turn is moved on by the tracker; the token is deleted; End Encounter.
+- (ho-5) {live} Seen done with PF2e's own Apply button, Toolbelt's row button, healing, a condition put on from the token, a pushed token dragged; undo opens it again; Auto goes on by itself after each.
+
+## Traps
+- PF2e's undo sets `flags.pf2e.appliedDamage.isReverted` with a message update; nothing got through is `appliedDamage` null, and the card is still posted.
+- A damage card the module rolls with no item carries no origin (Trip's 1d6, a potion used up): that line can only be pressed done.
+- **A wrong amount closes as seen:** full pressed for half is not this ledger's to catch.
+- Words that reach a line are names, never a pronoun marker; a brace in a name is escaped for the window's marker net.
+
+## Open items
+- Which tokens Toolbelt's and PF2e's save buttons act on was read in their code, not tried live.

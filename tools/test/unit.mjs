@@ -3146,7 +3146,7 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
     && "requests.a.go" in Tk.keepManualTurns(rq, { "requests.a.go": false }) && Tk.keepManualTurns(rq, { "requests.a.state": "manual" })["requests.a.state"] === "manual");
   const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8");
   check("0.54.0 (EB-2, EB-8, EB-37): each fight is caught up in its own try; withPackets lets the packet hold go when its work ends; a save resumes with resume: true",
-    /for \(const combat of game\.combats\.filter\(c => c\.started\)\) try \{ await catchUp\(combat, opts\); \} catch/.test(f) && /finally \{ releasePackets\(\); \}/.test(f) && !/setTimeout\(\(\) => \{ packetsBuilding/.test(f)
+    /for \(const combat of game\.combats\.filter\(c => c\.started\)\) try \{ await catchUp\(combat, opts\); owedLater\(combat\);[^\n]*\} catch/.test(f) && /finally \{ releasePackets\(\); \}/.test(f) && !/setTimeout\(\(\) => \{ packetsBuilding/.test(f)
     && (f.match(/doIt\(combat, [a-zA-Z.]+, \{ resume: true \}\)/g) ?? []).length === 5);   /* 5 since 0.57.0 (EB-46: onTokenGone) */
 }
 {
