@@ -3,6 +3,8 @@
 import { feetBetween } from "./thinker.mjs";
 const SIZE = { 1: "med", 2: "lg", 3: "huge", 4: "grg" }, words = x => JSON.stringify(x ?? "").toLowerCase();
 const foes = (T, p) => (p.perceived ?? []).map(x => ({ p: x, t: Object.values(T.start.tokens).find(t => t.side === "party" && t.sq.join() === x.square?.join()) })).filter(x => x.t);
+/* an aim is worked out for an area that harms, and only where a foe can be caught in it */
+const num = x => Number(/\d+/.exec(typeof x === "string" ? x : x?.shape ?? "")?.[0] ?? 0), reachOf = a => num(a.range ?? (a.area?.range == null ? null : String(a.area.range))) + num(a.area);
 const say = slug => new RegExp(slug.replace(/-/g, "[- ]"));
 /** each: (turn, packet) -> [[in the world, in the packet, what]], one entry a thing it could be told */
 export const FACTS = [
@@ -12,7 +14,7 @@ export const FACTS = [
   { id: "a foe's raised shield", each: (T, p) => foes(T, p).filter(({ t }) => t.shield?.raised).map(({ p: x }) => [true, /shield[^,"]*(raised|up)|raised[^,"]*shield/.test(words(x)), words(x.gear)]) },
   { id: "its own raised shield", each: (T, p) => T.start.tokens[T.who].shield?.raised ? [[true, /up already|raised/.test(words((p.you.abilities ?? []).find(a => a.id === "raise-a-shield")) + words(p.you.conditions)), ""]] : [] },
   { id: "how far each foe is", each: (T, p) => foes(T, p).map(({ p: x, t }) => { const m = T.start.tokens[T.who], d = feetBetween({ square: m.sq, size: SIZE[m.w] }, { square: t.sq, size: SIZE[t.w] }); return [true, x.distance === d, `${x.label}: ${x.distance}, really ${d}`]; }) },
-  { id: "the best aim of an area", each: (T, p) => [...(p.you.abilities ?? []), ...(p.you.spells ?? [])].filter(a => a.area && !a.recharging && a.usesLeft !== 0 && (p.perceived ?? []).length).map(a => [true, !!a.bestAims?.length, a.id]) },
+  { id: "the best aim of an area", each: (T, p) => [...(p.you.abilities ?? []), ...(p.you.spells ?? [])].filter(a => a.area && (a.save || a.damage || a.baseDamage) && !a.recharging && a.usesLeft !== 0 && (p.perceived ?? []).some(x => x.distance <= reachOf(a))).map(a => [true, !!a.bestAims?.length, a.id]) },
   { id: "that it is held", each: (T, p) => T.start.tokens[T.who].conds.some(c => ["grabbed", "restrained"].includes(c.slug)) ? [[true, /grabbed|restrained/.test(words(p.you.conditions)), ""]] : [] }
 ];
 export function toldOf(recs) {
