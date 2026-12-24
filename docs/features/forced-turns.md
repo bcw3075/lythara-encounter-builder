@@ -10,8 +10,8 @@ Conditions that take a monster's choices away: Fleeing and Confused. The module 
 ## Decisions
 - **Fleeing (Player Core pg. 444):** every action goes on getting away. Moves, Stand, Escape, opening a door, letting go of something and speech are allowed; everything else is refused, a Delay above all. A move that ends nearer to what it flees than it began is refused; one that ends as near isn't, because the way out can bend. Doing nothing is allowed: a cornered creature has nowhere to go.
 - **Whom it flees is read from the condition's origin,** or that of the effect that put it on, and told only when it perceives them. Not known: any move will do.
-- **Confused (pg. 443): the module rolls whom it attacks, in the open** (the coordinator's pick for Rhea, hers to overrule). Once a turn, among the creatures it perceives, friend or foe, that one move and its reach get to; none there, the nearest. The fallen only when nobody stands. Kept for the turn; rolled again only when that creature is dead or out of its sight.
-- **What it may do then:** a Strike or a cantrip that deals damage at that creature, and what brings it there (a move that ends nearer, Stand, draw, reload, a door, Escape). Doing nothing with the target in reach of a Strike is refused.
+- **Confused (pg. 443): the module rolls whom it attacks, in the open** (the coordinator's pick for Rhea, hers to overrule). Once a turn, among the creatures it perceives, friend or foe, that one move (on foot, flying or swimming) and its reach get to; none there, the nearest. The fallen only when nobody stands. Kept for the turn; rolled again only when that creature is dead or out of its sight.
+- **What it may do then:** a Strike or a cantrip that deals damage at that creature, and what brings it there (a move that ends nearer, Stand, draw, reload, a door, Escape). Doing nothing, or stopping with actions left, is refused while the target is in reach of a Strike.
 - **Fleeing comes first** when it is both.
 
 ## How it works
@@ -20,7 +20,7 @@ Conditions that take a monster's choices away: Fleeing and Confused. The module 
 - A friend can be the Strike's target only when it is that pick.
 
 ## Checks
-- (fo-1) {unit} fc-1 to fc-4 and the loop's lp-137 to lp-137c pass.
+- (fo-1) {unit} fc-1 to fc-4 and the loop's lp-137 to lp-137e pass.
 - (fo-2) {live} Fear's critical failure on a ticked monster: its plan only gets away from the caster; "from" names them.
 - (fo-3) {live,player} A confused monster with a friend and a foe beside it: the roll in the chat, the Strike at whoever it picked, and the player's page names nobody they can't see.
 

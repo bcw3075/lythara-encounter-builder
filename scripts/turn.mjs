@@ -339,7 +339,9 @@ function checkPlanIt(plan, ctx) {
       const cost = r.step.mode === "hold" ? 1 : r.cost ?? abilityCost(ab);
       if (cost > left) return { ok: false, reason: `${at}: no actions left${cost > 1 ? ` (${ab.name} takes ${cost})` : ""}.` };
       left -= cost; usedNow.add(ab.id); if (ab.usesLeft != null) uses[ab.id] = (ab.id in uses ? uses[ab.id] : ab.usesLeft) - 1;
-      steps.push({ ...r.step, actions: cost });
+      /* a card power that Interacts to reload (Running Reload): what each weapon in its hands still owes goes down by one (0.75.0) */
+      const loads = ab.loads && r.step.mode === "card" ? (ctx.strikes ?? []).filter(s => s.reload && owes(s) && !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon))) : []; for (const s of loads) toLoad[s.id] = owes(s) - 1;
+      steps.push({ ...r.step, actions: cost, ...(loads.length ? { loads: loads.map(s => s.id) } : {}) });
       if (r.step.mapCounts) attacks++;
       if (r.step.attack) took = tookProne = false;
       if (r.step.check === "grapple") grabbed.add(r.step.target);
@@ -701,8 +703,10 @@ function checkPlanIt(plan, ctx) {
     return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
-  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
+  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => !x.power && (x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride)).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
     if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
+  /* a confused creature uses all its actions to attack (0.75.0): no stopping early with its target in reach (a later part of a power is checked alone, so not then) */
+  if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
 /** One spell step, checked. Rhea, 2026-11-07: a spell attack at one creature and a save spell at one creature run for real (the module casts, rolls the
@@ -1151,6 +1155,11 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
 }
 /** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
     entry of `done` (a re-planned turn). strikes: what checkPlan gets, for the Strike's effects and reach. */
+/** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
+export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
+const TALK = ["say", "order"];
+/** The same among a plan's steps before step i, with its record; null when there is none (`lastAction` then looks at what was done before the plan). */
+export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex(s => !TALK.includes(s?.do)); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
 export function lastAction({ step = null, rec = {}, done = null, strikes = [] } = {}) {
   const strike = (item, target, hit) => { const s = strikes.find(x => x.id === item); return { do: "strike", item, target, effects: s?.effects ?? [], reach: s?.reach ?? 5, ranged: !!s?.ranged, hit }; };
   if (step) return step.do !== "strike" ? { do: step.do } : strike(step.item, step.target, rec?.flat && !rec.flat.ok ? false : rec?.attack ? rec.attack.degree >= 2 : null);
@@ -1501,6 +1510,8 @@ export function nextClimb(rec = {}, step = {}, elev = 0) {
   if (step.dc && !rec.climb) return rec.climbStarted ? "ask" : "roll";
   return "move";
 }
+/** A request's plan with what each step was found to cost (the plan as written doesn't say it for a power, an ability or a spell), for its labels. */
+export const costed = r => (r?.plan?.steps ?? r?.steps ?? []).map((s, i) => r?.steps?.[i]?.do === s?.do && r.steps[i].actions != null ? { ...s, actions: r.steps[i].actions } : s);
 /** The plan card's label for each step, by what it costs (0.29.1, R-1; Rhea, 2026-11-12: "Free: / Action 1: / Action 2: / Action 3:" in place of
     1, 2, 3, 4): a free step "Free", a one-action step "Action n", a two- or three-action step "Actions n–m", counting on from the actions this turn
     already spent (a re-plan carries on the count); a monster's reaction "Reaction"; a step that does nothing, and a Delay (no action at all), have no label. */

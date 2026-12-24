@@ -15,6 +15,8 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - **Hidden until the attack (Pounce):** it doesn't come out of hiding before the move, and stale hiding isn't swept until the Strike is made. The rest of hiding is the stealth feature's.
 - **What a hit adds is a line for the GM** ("knocked Prone", "pushed 10 feet"), once, a critical one only on a critical hit.
 
+- **A Stride inside a power is no Stride for Haste (Player Core: its extra action is for a Strike or a Stride alone).**
+
 ## How it works
 - `abilityList` gives an ability `parts` when nothing else runs it, the reading is sure and the creature has the Strike and the Speed (`partsFor`). The packet says `runs`, in words.
 - The plan names the power once: `to`, `target`, `strike` (which, when there are several), `then` (a second move's square), `height` (a Fly). `checkPlan` calls `expandParts` first, and the answer's `expanded` is what `judgeNow` keeps as the plan. Each part carries `power: { of, k, first, half, … }`; a plan can't set it (`cleanPlan`), and `checkPlanIt` reads the numbers from the creature's own ability.
@@ -24,7 +26,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - The GM's Change may move a power's square or target, or leave the whole power out, never a part of it (`tornPower`).
 
 ## Checks
-- (ppw-1) {unit} pp-1 to pp-10 and the loop's lp-120 to lp-123 pass.
+- (ppw-1) {unit} pp-1 to pp-14 and the loop's lp-120 to lp-123 pass.
 - (ppw-2) {live} A Lion's Pounce: its card, one Stride, one Strike, its 1 action counted, and the next Strike at its second attack's penalty.
 - (ppw-3) {live} A Boar Charge of 20 feet or more shows +2 circumstance "Boar Charge" on the attack card; a shorter one doesn't.
 - (ppw-4) {live} A Sudden Charge stopped by a player's Reactive Strike that knocks it out of reach: the Strike is dropped with its note and the action is spent.
@@ -37,3 +39,6 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 
 ## Open items
 - A Strike in the middle of a move, two Strikes in one move, and a changed damage are still cards (the second half of this work).
+- Clicking Scurry's "or Climbs" isn't offered: the power runs as its Stride.
+- A Pounce begun in the air, or at a creature already adjacent, needs a square to go to and can be refused.
+- A power stopped between its card and its first move, whose plan is then changed by the GM: its use is spent and the new plan may ask for it again.

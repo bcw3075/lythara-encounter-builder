@@ -1,7 +1,7 @@
 ---
 feature: ammunition
 files: []
-functions: [fight.mjs:rangedWeapons, fight.mjs:ammoOf, fight.mjs:shotsFor, fight.mjs:ammoFields, fight.mjs:takeAmmo, fight.mjs:rangedLoads, fight.mjs:reloadOf, fight.mjs:unload, fight.mjs:reloadWeapon]
+functions: [fight.mjs:rangedWeapons, fight.mjs:ammoOf, fight.mjs:shotsFor, fight.mjs:ammoFields, fight.mjs:takeAmmo, fight.mjs:rangedLoads, fight.mjs:reloadOf, fight.mjs:unload, fight.mjs:reloadWeapon, fight.mjs:handPlayed]
 dependsOn: [strike-damage]
 since: 0.10.0
 ---
@@ -12,6 +12,8 @@ Monster ammunition: the module takes the shot's ammunition itself around PF2e Ra
 
 - **A monster reloads (0.75.0, rule K-11).** Until then a sling shot three times a turn, or the turn stopped for the GM at an Interact. The module counts it: a Strike with a `reload-1` or `reload-2` trait owes that many Interacts after each shot. A weapon in hand when the fight starts is loaded (Angel's call, hers to overrule).
 - **A shot lost to a hidden target's flat check, or at a square where nobody is, still empties the weapon** (Player Core, hidden: what the attack costs is spent).
+- **A power that Interacts to reload loads too (0.75.0, bug check):** Running Reload, Double Reload and Trick Attack are cards the GM plays, and the shot after one was refused as not loaded. `reloadsIn` reads the text; each weapon in hand owes one less. Not one that also Strikes (Feline Skirmish: it may end either way).
+- **After a turn the GM played by hand its weapons count as loaded:** the module didn't see what was shot or loaded in it.
 - **A free hand to reload isn't checked:** a monster's sheet often has every weapon in hand at once, so it would refuse reloads that are fine.
 
 ## How it works

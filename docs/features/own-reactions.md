@@ -1,7 +1,7 @@
 ---
 feature: own-reactions
 files: [scripts/trigger.mjs]
-functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:onStayedUp, fight.mjs:offerSteps]
+functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:onStayedUp, fight.mjs:offerSteps, fight.mjs:lapse]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.75.0
 ---
@@ -13,20 +13,22 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **Only what is read whole.** `readReaction` gives `sure` when it knows the trigger and every part of the effect, with no Requirements ("aware of the attack" is read as seeing the attacker) and no Frequency. 23 texts of the core creatures; `tools/test/triggers.json` holds each with its reading. What comes after the attack ("After the attack resolves, the crab can Stride") is a line for the GM.
 - **PF2e's card keeps its own result.** The line under it is what the table goes by, and it never says the AC to the players; the GM's card does.
 - **Ferocity changes the damage's own write, so nobody reads 0 HP:** no Dead mark, no "fell" line, no Strike as it falls. Not for a death effect, a disintegrated creature or massive damage (twice its Hit Points), nor when the GM types 0.
-- **An offer waiting on the GM's card doesn't keep Ferocity away:** the reaction isn't spent until it is used, so it goes on this, and the offer lapses. Two attacks arriving together get one dodge.
+- **An offer waiting on the GM's card keeps neither the dodge nor Ferocity away:** the reaction isn't spent until it is used, so it goes on this, and the offer lapses (`lapse`). Two attacks arriving together get one dodge.
 - **Only those who see it read of it.** The dodge, Ferocity and a reload are things it is seen doing: a player who can't see the creature doesn't get the line (`sayToAll` with `shows`), but for the dodge the attacker does, from "An unseen creature": they must know their hit is a miss.
 - **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none. Do it spends the reaction and the GM moves the token.
 
 ## How it works
 - `onActionCard` hands every attack roll to `dodgeAttack`: the target's token must be ticked, in the fight and able to react (`ableReactor`, shared with Reactive Strike). The bonus adds only what it beats of the circumstance bonuses already in the AC and of cover (`acAdds`), a status bonus adds whole; `dodged` compares and keeps a step PF2e gave the attack for other reasons.
-- An attack rolled again (a hero point) is the same attack: `dodges` remembers the last dodge by attacker, and the raised AC holds for it.
+- An attack rolled again (a hero point) is the same attack: `dodges` remembers the last dodge by attacker, and the raised AC holds for it. It is the same attack only when the weapon is the same and the dodged attack's card is gone (PF2e takes the first card away on a reroll): a later attack rolled again gets no dodge. The taken reaction keeps that card's id, for a page that reloaded between the two.
+- With the runner away nothing keeps a creature up: nobody would spend the reaction or raise Wounded. If Foundry refuses the runner's record, Wounded and the line still follow.
 - `beforeFallen` runs on the page that applies the damage (`preUpdateActor`), writes 1 HP and the flag `stay1`; the runner's `onStayedUp` spends the reaction, raises Wounded and says it. A death effect is known from `applyDamage`'s roll options (`slain`).
 - Each taken reaction is a finished request (`reaction.took`), so it is on the GM's card until the turn moves on and in the History.
 
 ## Checks
-- (own-1) {unit} mr-2 to mr-6b and the loop's lp-124 to lp-132 pass.
+- (own-1) {unit} mr-2 to mr-6b and the loop's lp-124 to lp-132, lp-143 to lp-146 and lp-151 to lp-155 pass.
 - (own-2) {live,player} A player attacks a ticked Burglar and rolls between its AC and AC+2: the line says a miss, the GM's card says the AC, the second attack isn't dodged; the reaction is back at the Burglar's turn.
-- (own-3) {live,player} The same attack rolled again with a hero point.
+- (own-3) {live,player} The same attack rolled again with a hero point: the first card is gone and the dodge holds. Then the second attack of the round rolled again: no dodge.
+- (own-8) {live} First of all: a Boar on an unlinked token taken to 0 HP by a damage card. Does Foundry call `preUpdateActor` for such a token's actor, so that Ferocity happens at all?
 - (own-4) {live} A Boar taken to 0 HP by a damage card: 1 HP, Wounded 1, no Dead mark, not defeated in the tracker; the next blow kills it. The card's undo button afterwards.
 - (own-5) {live} The damage applied from another GM's page.
 - (own-6) {live} A goblin ends its Stride beside another with a player's character near: the offer, Do it, Skip.

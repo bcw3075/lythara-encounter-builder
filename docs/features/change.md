@@ -1,7 +1,7 @@
 ---
 feature: change
 files: []
-functions: [fight.mjs:askAngel, fight.mjs:changePlan, fight.mjs:cancelChange, fight.mjs:runChange, fight.mjs:notePeople, fight.mjs:previewNote, fight.mjs:noteRefusal, fight.mjs:sendNote, fight.mjs:useEdit, turn.mjs:changeProblem, turn.mjs:editableParts, turn.mjs:applyEdits, turn.mjs:noteForThinker, turn.mjs:planPrint, turn.mjs:nameWords, turn.mjs:foldName, turn.mjs:foldChar, turn.mjs:foldMap]
+functions: [turn.mjs:costed, fight.mjs:askAngel, fight.mjs:changePlan, fight.mjs:cancelChange, fight.mjs:runChange, fight.mjs:notePeople, fight.mjs:previewNote, fight.mjs:noteRefusal, fight.mjs:sendNote, fight.mjs:useEdit, turn.mjs:changeProblem, turn.mjs:editableParts, turn.mjs:applyEdits, turn.mjs:noteForThinker, turn.mjs:planPrint, turn.mjs:nameWords, turn.mjs:foldName, turn.mjs:foldChar, turn.mjs:foldMap]
 dependsOn: [turn-loop, card-ui, brain, history]
 since: 0.19.0
 ---

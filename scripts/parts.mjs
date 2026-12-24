@@ -93,6 +93,7 @@ function partSteps(step, ab, { ctx, here, elev, routes }) {
     /* two Steps: the square between is one that a Step can reach and leave again */
     if (kind === "step" && p.x === 2 && at && near(at, to) > 1) {
       const far = q => Math.hypot(q[0] - at[0], q[1] - at[1]) + Math.hypot(q[0] - to[0], q[1] - to[1]), round = [-1, 0, 1].flatMap(dx => [-1, 0, 1].map(dy => [at[0] + dx, at[1] + dy])).filter(q => near(q, at) === 1 && near(q, to) === 1).sort((p, q) => far(p) - far(q));   /* the straightest first */
+      if (Array.isArray(step.then) && Array.isArray(step.to) && near(step.to, at) === 1 && near(step.to, to) === 1) round.unshift([...step.to]);   /* its own square between, when it named one */
       const via = round.find(q => { const a = ctx.route?.(at, q, routes, { step: true, kind: "step" }); if (!a?.ok || a.cost > 5) return false; const b = ctx.route(q, to, [...routes, a.route], { step: true, kind: "step" }); return b.ok && b.cost <= 5; });
       if (!via) return { reason: `two Steps don't get {them} to [${to[0]}, ${to[1]}] (5 feet each, never into difficult terrain).` };
       made(k, { do: "step", to: via }, { half: 1 }); made(k, { do: "step", to: [...to] }, { half: 2 }); at = to; continue;
@@ -101,6 +102,9 @@ function partSteps(step, ab, { ctx, here, elev, routes }) {
   }
   return { steps: out };
 }
+/** Does a power's text have its user Interact to reload (Running Reload, Double Reload)? Not one that also Strikes with it (Feline Skirmish: loaded and shot
+    again, in any order), a friend's reload, or a troop's volley (no Interact, and its weapons never owe one). */
+export const reloadsIn = text => String(text ?? "").split(/\n|(?<=[.!?])\s+/).some(s => /\bInteracts? to (?:draw or )?reload\b/.test(s) && !/\bStrikes?\b|\bally\b|\bwithout a free hand\b/.test(s));
 /** A plan with each such power's step written out as its parts: { steps, nums (each step's number in the plan as written), changed } or { ok: false, reason }. */
 export function expandParts(plan, ctx) {
   const list = plan?.steps ?? [], steps = [], nums = []; let changed = false, here = ctx?.me?.square ?? null, elev = Number(ctx?.me?.elev) || 0; const routes = [];

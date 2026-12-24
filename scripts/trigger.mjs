@@ -13,7 +13,7 @@ const ENDS = new RegExp(`^an? (?:([\\w-]+) )?(ally|creature|enemy) ends a move a
 const AC = new RegExp(`\\b(?:gains?|gaining|giving [\\w' ]+?) a \\+(\\d) (circumstance|status) bonus to (?:${MINE} )?AC against the triggering attack(?:,? and (after the attack .+))?$`, "i");
 const clean = s => String(s ?? "").replace(/\s+/g, " ").replace(/[\s.;,]+$/, "").trim();
 /** One reaction read. text: its words (`readable` of its localized description). Returns null without a trigger, else { when, does, sure, ... }:
-    when "targeted" (kind "melee" | "ranged" | null, physical, sees, adjacent, hit: only once hit), "zero" (it falls to 0 HP) or "moveEnds" (trait, side);
+    when "targeted" (kind "melee" | "ranged" | null, physical, sees, adjacent, strike: a Strike and no spell, hit: only once hit), "zero" (it falls to 0 HP) or "moveEnds" (trait, side);
     does "ac" ({ n, status, after: what else its text gives, in words, each { w, on: "miss" | "hit" | null } }), "stay1" (up to its Wounded value) or "step". */
 export function readReaction(text) {
   const t = String(text ?? ""), trig = clean(/\bTrigger\b:?\s*([^\n]*)/i.exec(t)?.[1]), body = /\bEffect\b:?\s*([\s\S]*)$/i.exec(t)?.[1]; if (!trig || body == null) return null;
@@ -22,7 +22,7 @@ export function readReaction(text) {
   const aware = /^the [\w' -]+? (?:is|are) aware of the attack$/i.test(needs), limited = /\bFrequency\b/i.test(t) || (!!needs && !aware);
   let m = null, x = null; for (const [re, make] of TARGETED) if ((m = re.exec(trig))) { x = make(m); break; }
   if (!x && (m = HIT.exec(trig))) x = { who: m[1], sees: true, hit: true };
-  if (x && !OTHER.test(x.who)) Object.assign(out, { when: "targeted", kind: /^(melee|ranged)$/i.test(x.kind ?? "") ? x.kind.toLowerCase() : null, sees: x.sees || aware, ...(x.physical ? { physical: true } : {}), ...(x.adjacent ? { adjacent: true } : {}), ...(x.hit ? { hit: true } : {}) });
+  if (x && !OTHER.test(x.who)) Object.assign(out, { when: "targeted", kind: /^(melee|ranged)$/i.test(x.kind ?? "") ? x.kind.toLowerCase() : null, sees: x.sees || aware, ...(x.physical ? { physical: true } : {}), ...(x.adjacent ? { adjacent: true } : {}), ...(/\bStrike\b/.test(trig) ? { strike: true } : {}), ...(x.hit ? { hit: true } : {}) });
   else if ((m = /^(the [\w' -]+?|it) (?:is|would be) reduced to 0 (?:HP|Hit Points)$/i.exec(trig)) && !OTHER.test(m[1])) out.when = "zero";
   else if ((m = ENDS.exec(trig))) Object.assign(out, { when: "moveEnds", side: m[2].toLowerCase() === "enemy" ? "foe" : m[2].toLowerCase() === "ally" ? "ally" : null, ...(m[1] ? { trait: m[1].toLowerCase() } : {}) });
   const first = clean(all[0]), rest = all.slice(1).filter(s => clean(s));
@@ -36,7 +36,7 @@ export function readReaction(text) {
 /** Does an attack set off such a reaction? attack: { ranged, spell, seen (it sees the attacker), dist (feet), hit }. */
 export function targetedBy(read, { ranged = false, spell = false, seen = true, dist = 5, hit = false } = {}) {
   if (read?.when !== "targeted") return false;
-  return !(read.kind && (read.kind === "ranged") !== ranged) && !(read.physical && spell) && !(read.sees && !seen) && !(read.adjacent && dist > 5) && !(read.hit && !hit);
+  return !(read.kind && (read.kind === "ranged") !== ranged) && !((read.physical || read.strike) && spell) && !(read.sees && !seen) && !(read.adjacent && dist > 5) && !(read.hit && !hit);
 }
 /** The degree of an attack against the raised AC. degree: PF2e's own (its card may hold a step up or down of its own, which is kept); dc: the AC it rolled
     against; add: what the reaction adds to it; against: degreeAgainst. */

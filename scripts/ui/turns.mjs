@@ -1,7 +1,7 @@
 /* The Monster Turns window: GM only. Who's ticked, and the plan card for the turn in hand. PF2e HUD's tracker is left alone. */
 import { LINE_LABEL, MINDS } from "../minds.mjs";
 import { BAND_GO, HELD_LABEL } from "../bands.mjs";
-import { CHANGEABLE, untouched, NOTE_MAX, SIDES, WORD, applyEdits, idlePlan, plainSquares, changeProblem, planPrint, describeChanges, describeStep, editableParts, finishedOf, isMove, listWords, stepLabels, tookTurn, mainButton, noteWords } from "../turn.mjs";
+import { CHANGEABLE, untouched, NOTE_MAX, SIDES, WORD, applyEdits, idlePlan, plainSquares, changeProblem, planPrint, describeChanges, describeStep, editableParts, finishedOf, isMove, listWords, stepLabels, costed, tookTurn, mainButton, noteWords } from "../turn.mjs";
 import { tickGroups, groupChanges } from "./ticks.mjs";
 import { esc } from "../journal.mjs";
 /* her own words and names, never read for pronoun markers by the window's net (0.32.0 review 2): a brace as an HTML entity isn't a marker */
@@ -220,7 +220,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
         if (s.do === "point-out") { const p = pointCard(c, r.id, i); return p ? `<div class="leb-box leb-box-info"><b>${esc(p.title)}</b>${p.lines.map(l => `<div>· ${esc(l.name)}: ${esc(l.text)}${l.gm ? ` <span class="leb-dim">(${esc(l.gm)})</span>` : ""}</div>`).join("")}</div>` : ""; }
         return ""; };
       const costTags = stepLabels(r.steps ?? [], r.spent, { reaction: !!r.reaction }), tag = i => costTags[i] ? `<b>${esc(costTags[i])}:</b> ` : "";   /* not `labels`: that name is the fight's label map above, which also() reads (0.33.1, review) */   /* R-1: by what each step costs */
-      const planLabels = stepLabels(r.plan?.steps ?? r.steps ?? [], r.spent, { reaction: !!r.reaction }), planTag = i => planLabels[i] ? `<b>${esc(planLabels[i])}:</b> ` : "";   /* the Change panel lists the plan's own steps (review 7) */
+      const planLabels = stepLabels(costed(r), r.spent, { reaction: !!r.reaction }), planTag = i => planLabels[i] ? `<b>${esc(planLabels[i])}:</b> ` : "";   /* the Change panel lists the plan's own steps (review 7) */
       const spentLine = (s, i) => { const rec = r.log?.[i] ?? {}; if (!(i < pos || rec.cast || rec.posted)) return ""; const w = leftWords(tok?.actor, s, r.packet); return w ? ` <span class="leb-left">(${esc(w)})</span>` : ""; };   /* 0.46.0: what it has left once one is spent */
       const steps = r.steps ? `<ul class="leb-steps">${r.steps.map((s, i) => `<li class="${i < pos ? "leb-done" : i === pos && !["requested", "done"].includes(r.state) ? "leb-next" : ""}">${i < pos ? `<i class="fa-solid fa-check leb-ok"></i>` : ""}${tag(i)}${esc(named(describeStep(s, formsFor(c, r.tokenId))) + also(s))}${spentLine(s, i)}${stepBox(s, i)}</li>`).join("")}</ul>` : "";
       /* the Change button (Rhea, 2026-11-09: "Note and step edits"): the steps still to come, each with what can be changed, and a note to Angel */
@@ -562,7 +562,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
       if (a === "confirmnote") { if (!d.preview) { d.preview = previewNote(c, id, d.note); return this._showNote(); }   /* the note was changed after its preview (0.33.1, review): she sees it again before it goes */
         await askAngel(c, id, d.note, d.fp); notePress(c, id, "Send note to Angel"); }
       else { const raw = (r?.plan?.steps ?? []).slice(r?.pos ?? 0), steps = applyEdits(raw, d.edits);
-        const half = raw.findIndex((s, k) => Object.values(d.edits[k] ?? {}).includes(null)); if (half >= 0) { const l = stepLabels(r?.plan?.steps ?? r?.steps ?? [], r?.spent, { reaction: !!r?.reaction })[(r?.pos ?? 0) + half]; return ui.notifications.warn(`${l || `Step ${(r?.pos ?? 0) + half + 1}`}: a square needs both numbers.`); }
+        const half = raw.findIndex((s, k) => Object.values(d.edits[k] ?? {}).includes(null)); if (half >= 0) { const l = stepLabels(costed(r), r?.spent, { reaction: !!r?.reaction })[(r?.pos ?? 0) + half]; return ui.notifications.warn(`${l || `Step ${(r?.pos ?? 0) + half + 1}`}: a square needs both numbers.`); }
         if (JSON.stringify(steps) === JSON.stringify(raw)) return ui.notifications.warn("Nothing is changed yet.");
         await changePlan(c, id, steps, d.fp); notePress(c, id, "Use my changes"); }
       d.preview = null;   /* the draft stays until the change is accepted, so a refusal can be fixed; a note's new request drops it */
