@@ -119,7 +119,7 @@ export function matchTaken(list, card, taken = new Set(), now = 0) {
   const waiting = others.filter(x => openFor(x.rec).length), theirs = waiting.find(x => exact(x, openFor(x.rec))) ?? (!hers.length && waiting.length === 1 ? waiting[0] : null); if (theirs) return { wrong: theirs.key };
   if (hers.length) return null;
   /* no mistake: nobody named, a splash, a creature it also names, or a power she plays from its card, which may reach more than the one it was aimed at */
-  const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), open = could.findLast(just) ?? could.find(x => !endOf(x.rec));   /* the right one and a wrong one in the same press: the line may be closed already */
+  const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), unpaid = could.filter(x => !endOf(x.rec)), open = could.findLast(just) ?? unpaid.find(x => exact(x, openFor(x.rec))) ?? unpaid[0];   /* the right one and a wrong one in the same press: the line may be closed already */
   if (!open || could.some(x => !x.rec.t?.length || x.rec.sp || LOOSE.has(x.rec.s) || x.rec.t.includes(card.token))) return null;
   return { wrong: open.key };
 }

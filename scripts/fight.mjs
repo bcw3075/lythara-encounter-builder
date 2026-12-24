@@ -3701,8 +3701,8 @@ async function closeSeen(combat, key, rec, how, token) {
   const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
-/** A line that no longer follows her but was opened again by an undo: the same source put on that creature once more closes it, so the counts stay true. */
-const againOn = (combat, card) => { const x = owedAll(turns(combat), fightNow(combat)).findLast(x => !x.live && x.rec.k === "hp" && (x.rec.s === "heal") === card.healing && x.rec.c?.[card.token] === null && card.origin && cardOrigin(x.rec) === card.origin); return x ? { close: x.key } : null; };
+/** A line that no longer follows her but was opened again by an undo: the same source put on that creature once more closes it, so the counts stay true. exact: only its very amount, when it could also be another line's on the wrong creature. */
+const againOn = (combat, card, exact) => { const x = owedAll(turns(combat), fightNow(combat)).findLast(x => !x.live && x.rec.k === "hp" && (x.rec.s === "heal") === card.healing && x.rec.c?.[card.token] === null && card.origin && cardOrigin(x.rec) === card.origin && (!exact || Math.floor((x.rec.n ?? 0) * (x.rec.sh?.[card.token] ?? 1)) === card.took)); return x ? { close: x.key } : null; };
 /** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
 async function wrongSeen(combat, key, rec, id, tok) {
   const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
@@ -3716,7 +3716,7 @@ export function onOwedCard(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
   const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
   const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
-  const live = matchTaken(list, card, closingNow, Date.now()), hit = live?.close ? live : againOn(combat, card) ?? live, rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const live = matchTaken(list, card, closingNow, Date.now()), hit = live?.close ? live : againOn(combat, card, !!live) ?? live, rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
   const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
   done.catch(e => console.warn(`${ID} | left for the GM`, e));
 }
@@ -3778,6 +3778,18 @@ async function owedSettled(combat) {   /* autoHeld: only a turn Auto itself woul
   } finally { settlingOwed.delete(key); }
 }
 const owedLater = combat => { owedSettled(combat).catch(e => console.error(`${ID} | left for the GM`, e)); };
+/** What the Conditions Manager leaves to the GM of a save handed to it (TF-14), read from its rows on the card, a moment after the save: a line for her, or
+    null when it did it all. No answer in time after a failure is a line too. Read before the save is recorded, so a reload reads it again. */
+async function handedLeft(m, target, degree, ow) {
+  const CM = "angel-conditions-manager", mine = k => k === target.id || String(k ?? "").startsWith(`${target.id}-`);
+  const read = () => {
+    const all = Object.entries(game.messages.get(m)?.flags?.[CM]?.spellSaves ?? {}).filter(([k, x]) => x && mine(k)), now = all.filter(([, x]) => x.degree === degree && !x.undone); if (all.length) return now.length ? now.flatMap(([, x]) => x.rows ?? []) : null;
+    const last = target.actor?.flags?.[CM]?.lastSpellSave; return last?.card === m && mine(last.slot) ? last.rows ?? [] : null; };
+  let rows = read(); for (const end = Date.now() + (degree < 2 ? 4000 : 1000); !rows && Date.now() < end; rows = read()) await sleep(100);
+  const left = [...new Set((rows ?? []).filter(x => ["gm", "rest"].includes(x.state) && x.text).map(x => String(x.text).replace(/[.\s]+$/, "")))];
+  if (left.length) return { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager leaves this to you: ${left.join("; ")}.` };
+  return rows || degree >= 2 ? null : { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager put nothing on for the ${CHECK_OUTCOMES[degree]}. Look at the card, and apply what it gives.` };
+}
 /** The save stage: the target's save from its row, rolled by the module for a creature no player owns, one whose player is offline, or when the GM pressed
     Roll it for them; otherwise "wait" for the player. "saved" once it's in. */
 async function awaitSave(combat, id, i, step, tok, target) {
@@ -3801,9 +3813,9 @@ async function awaitSave(combat, id, i, step, tok, target) {
   { const fa = await saveAfter(combat, id, i, step, tok, { [target.id]: degree }); if (typeof fa === "string") return fa; degree = fa.saves[target.id] ?? degree; stopAfter = fa.stop; }
   /* 0.64.0 (review 1, 2): handed to the Conditions Manager, the result is its job (it reads the row's degree); a reaction that changed the degree is the GM's */
   const handed = !!get().cast?.handed, m = card.id, ow = { it: step.itemName, to: target, by: tok, m };
-  const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : null
+  const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : await handedLeft(card.id, target, degree, ow)
     : !step.damaging || !step.basic ? { ...ow, s: "result", n: degree, w: SAVE_WORD(step.save), h: true } : riderOwed(step, tok, { ...ow, dg: { [target.id]: CHECK_OUTCOMES[degree] } });
-  const gm = handed && degree === rolled ? `The Conditions Manager applies ${step.target}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
+  const gm = handed && degree === rolled && !mine ? `The Conditions Manager applies ${step.target}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
   /* the result, a Roll it for them it made unnecessary, and the GM's note in one save */
   await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}), ...owe(combat, id, i, mine) });
   return stopAfter ? "stopped" : "saved";
