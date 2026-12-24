@@ -45,6 +45,8 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
             const job = role(c);
+            /* a loose knot, never a file of three side by side */
+            if (n === 1 && here.some(q => q.n === 1 && Math.abs(q.i - i) + Math.abs(q.j - j) === 1 && here.some(o => o.n === 1 && (o.i === 2 * q.i - i && o.j === 2 * q.j - j || o.i === 2 * i - q.i && o.j === 2 * j - q.j)))) s -= 1.6;
             /* the one a room is about: a priest at the altar, a dead lord by the tomb */
             const focus = c.leader && f.focus.length ? Math.min(...f.focus.filter(q => post.cue !== "rite" || q.kind === "altar").map(q => reachTo(q, x, y))) : 9; if (focus <= 1.1) s += post.cue === "rite" ? 6 - Math.min(...f.focus.filter(q => q.kind === "altar").map(q => dist(q.at))) * .8 - (focus <= 0 ? 4 : 0) : 1.5;
             if (f.panes.has(k) && !open && job !== "guard") s -= c.state === "hidden" ? 2.6 : c.leader ? 1 : 0;
@@ -54,7 +56,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               /* in the open of the room they are seen the moment somebody steps in: flat to the door's own wall, or behind something */
               if (!open && door && sees && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > n / 2 + .6) s -= 2.6 - Math.min(.8, m.cover[k] * .8); }
             if (open && post.mood === "patrol") { s += (f.path.has(k) ? 1.8 : 0) - Math.max(0, 40 - feet) * .06 - (gap < .8 ? 1.2 : 0) - dE * .2; }
-            else if (c.state === "unaware" && job !== "guard") { const seat = f.seats.length ? Math.min(...f.seats.map(q => reachTo(q, x, y) - (q.sit ? .6 : 0))) : 9; s += seat <= -.3 ? 2.6 : seat <= .8 ? 1.4 : -Math.min(1, (seat - .8) * .2);
+            else if (c.state === "unaware" && !["guard", "beast"].includes(job)) { const seat = f.seats.length ? Math.min(...f.seats.map(q => reachTo(q, x, y) - (q.sit ? .6 : 0))) : 9; s += seat <= -.3 ? 2.6 : seat <= .8 ? 1.4 : -Math.min(1, (seat - .8) * .2);
               if (door && r === H && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
               /* at a rite they fill the pews from the altar back, a little apart */
               if (post.cue === "rite" && !c.leader) { const altar = f.focus.filter(q => q.kind === "altar"); if (altar.length) s -= Math.min(...altar.map(q => reachTo(q, x, y))) * .12; if (gap < .8) s -= .9; }
@@ -66,7 +68,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               - (c.leader && c.state === "alert" && door && !open && front.some(q => Math.hypot(q.i + .5 - door.at[0], q.j + .5 - door.at[1]) > dE - 1) ? 1.8 : 0)   /* and has their people in front */
               + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
             else if (job === "ambusher") s += m.cover[k] * 1.3 - Math.abs(dE - 3) * .3;
-            else if (job === "beast") s -= Math.abs(dE - 5) * .15;
+            else if (job === "beast") { const master = here.filter(q => q.role !== "beast").map(q => dist([q.i + q.n / 2, q.j + q.n / 2]) - (q.n + n) / 2); if (master.length) s -= Math.max(0, Math.min(...master) - 1) * .35; else s -= Math.abs(dE - 5) * .15; }
             else s += -Math.abs(dE - 4.5) * .22 + (sees ? .5 : 0) - m.cover[k] * .2; }
           /* on a wall or a roof over the fight: at the edge that looks down on it */
           if (watched) { const [ux, uy] = [watched[0] - x, watched[1] - y], l = Math.hypot(ux, uy) || 1, over = [1, 2].some(t => !inside.has(m.idx(Math.floor(x + ux / l * t), Math.floor(y + uy / l * t)))); s += (over ? 3 : 0) - dist(watched) * .12 - (role(c) === "ranged" ? Math.min(dE, 12) * .14 : 0); }
