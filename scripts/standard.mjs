@@ -31,3 +31,18 @@ export function rendUnmet(rend, { last, target, name = target, strikes = [] }) {
   if (last.target !== target || last.prev.target !== target) return `it needs ${need}, and {their} last two weren't both at ${name}`;
   return last.hit === false || last.prev.hit === false ? `it needs ${need}, and one of {their} two missed` : null;
 }
+/* ---------- an aura behind a switch (TF-15) ----------
+   Some auras PF2e draws only while a switch on the sheet is on ("moaning", "starry-presence"). Most start on; an action that starts one, and a grothlut's
+   moan, start off, and nothing in PF2e turns them on. */
+const wants = (pred, option) => (Array.isArray(pred) ? pred : []).some(p => p === option);
+/** An item's switch for its own aura, or null. item: { kind, rules, text }. Returns { domain, option, starts: "use" (an action starts it) or "senses" (by itself,
+    once it senses someone), ends: "start" or "end" (of its next turn), a number of rounds, or null (until it is ended), again: using it again ends it,
+    asks: "now" when its text also has those inside save at once; whole: its saves are all it does }. */
+export function auraSwitch({ kind = "passive", rules = [], text = "" } = {}) {
+  const auras = rules.filter(r => r?.key === "Aura"), sw = rules.find(r => r?.key === "RollOption" && r.toggleable && auras.some(a => wants(a.predicate, r.option))); if (!sw) return null;
+  const t = String(text).replace(/\s+/g, " "), starts = ["action", "free"].includes(kind) ? "use" : /\bdoes not begin \w+ until (?:it|they) senses?\b/i.test(t) ? "senses" : null; if (!starts) return null;
+  const till = /\blasts? until the (start|beginning|end) of [^.]*?\bnext turn\b/i.exec(t)?.[1]?.toLowerCase() ?? (/\bas long as [^.]*\bSustains\b/.test(t) ? "end" : null), mins = /\bfor (\d+) (minute|round)s?\b/i.exec(t.replace(/[^.]*\b(?:can't|cannot)\b[^.]*\./gi, ""));
+  return { domain: sw.domain ?? "all", option: sw.option, starts, ends: starts === "senses" ? null : till ? (till === "end" ? "end" : "start") : mins ? Number(mins[1]) * (/^m/i.test(mins[2]) ? 10 : 1) : null, ...(/\bcan end [^.]* by taking this action again\b/i.test(t) ? { again: true } : {}), ...(/\bcreatures? (?:that's|that is|within \d+ feet) (?:in|of)\b/i.test(t) ? { asks: "now" } : /@Check\[/.test(t) && !/\bgains?\b|\bdifficult terrain\b/i.test(t) ? { whole: true } : {}) };
+}
+/** Is an aura the module switched on over now? a: its record { ends, round, armed }; at: { now, ended: whether its turn begins or has just ended, round }. */
+export const auraOver = (a, { now = false, ended = false, round = 0 } = {}) => (a.ends === "start" && now) || (a.ends === "end" && ended && !!a.armed) || (typeof a.ends === "number" && now && round >= a.round + a.ends);

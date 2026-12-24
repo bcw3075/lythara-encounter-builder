@@ -20,7 +20,7 @@ import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, rende
 import { apart, overlaid } from "./kept.mjs";
 import { needsFor, needsOf } from "./needs.mjs";
 import { confusedChoices } from "./forced.mjs";
-import { nameHolds, rendOf, swallowOf, trampleOf } from "./standard.mjs";
+import { auraOver, auraSwitch, nameHolds, rendOf, swallowOf, trampleOf } from "./standard.mjs";
 import { lessToggled, reloadsIn, strikesMade, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
 import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, strikeAfter, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
@@ -502,7 +502,37 @@ function standardPowers(actor, list, strikeNames) {
   for (const a of list) { if (!a.item || a.kind !== "action") continue; const raw = a.item.system.description?.value;
     const has = r => r && strikeNames.some(n => nameHolds(r.w, n)) ? r : null, slug = a.item.slug ?? game.pf2e.system.sluggify(a.item.name);
     const got = slug === "rend" ? { rend: has(rendOf(raw)) } : slug === "swallow-whole" ? { swallow: swallowOf(raw) } : slug === "trample" ? { trample: has(trampleOf(raw)) } : null;
-    if (got && Object.values(got)[0]) { Object.assign(a, got); delete a.needs; delete a.savePower; } }
+    if (got && Object.values(got)[0]) { Object.assign(a, got); delete a.needs; delete a.savePower; }
+    /* TF-15: an action that starts an aura: those who enter it or start their turn there are asked by the aura itself, so its own card asks nobody */
+    const aura = switchOf(a.item); if (aura) { a.aura = aura; if (aura.asks !== "now") { delete a.savePower; delete a.areaAb; } } }
+}
+const switchOf = item => { try { return auraSwitch({ kind: item.system?.actionType?.value ?? "passive", rules: item.system?.rules ?? [], text: readable(localized(item.system?.description?.value)) }); } catch (e) { console.warn(`${ID} | aura`, e); return null; } };
+/** What a use sets going besides its card: the wait before the next one, and the aura it starts. */
+async function afterUse(combat, id, i, ab, tok, record, get) {
+  await startRecharge(combat, id, i, ab, tok, record, get);
+  if (!ab.aura || get().aura) return;
+  const off = !!ab.aura.again && !!tok.actor.rollOptions?.[ab.aura.domain]?.[ab.aura.option], done = await setAura(combat, tok, ab.item, ab.aura, !off);
+  await record({ aura: off ? "off" : "on" }); if (!done) await addNote(combat, id, `I couldn't turn ${tok.name}'s ${ab.name} aura ${off ? "off" : "on"}: tick its switch on the sheet (Actions).`);
+}
+/** Turn an aura's switch, and keep when it ends. True once PF2e has it so. */
+async function setAura(combat, tok, item, sw, on) {
+  const got = await tok.actor.toggleRollOption(sw.domain, sw.option, item.id, on).catch(e => { console.warn(`${ID} | aura`, e); return null; });
+  if (got === null) return false;
+  await saveTurns(combat, { [`auras.${tok.id}.${item.id}`]: on ? whole({ domain: sw.domain, option: sw.option, ends: sw.ends, round: combat.round }) : null }); return true;
+}
+/** Auras the module switched on that are over at this change of turn. all: the fight is over (or `all` names the one creature leaving it). */
+async function endAuras(combat, { ended = null, now = null, all = false } = {}) {
+  const change = {};
+  for (const [t, list] of Object.entries(turns(combat).auras ?? {})) for (const [item, a] of Object.entries(list ?? {})) { if (!a || (typeof all === "string" && all !== t)) continue;
+    if (!all && !auraOver(a, { now: now === t, ended: ended === t, round: combat.round })) { if (now === t && a.ends === "end" && !a.armed) change[`auras.${t}.${item}.armed`] = true; continue; }
+    const tok = sceneOf(combat)?.tokens.get(t); await tok?.actor?.toggleRollOption?.(a.domain, a.option, item, false)?.catch?.(e => console.warn(`${ID} | aura`, e)); change[`auras.${t}.${item}`] = null; }
+  if (Object.keys(change).length && game.combats.has(combat.id)) await saveTurns(combat, change);
+}
+/** A grothlut starts moaning by itself, at no cost, at its first turn with an enemy it senses. */
+async function startAuras(combat, tok) {
+  for (const item of tok.actor?.itemTypes?.action ?? []) { const sw = switchOf(item); if (sw?.starts !== "senses" || turns(combat).auras?.[tok.id]?.[item.id] || tok.actor.rollOptions?.[sw.domain]?.[sw.option]) continue;
+    if (!sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).some(o => canTarget(o.state) && !o.pointed && !isDeadNow(o.token.actor))) continue;
+    if (await setAura(combat, tok, item, sw, true)) await sayToAll(tok, `${enemyName(tok)} starts ${sw.option}.`, { shows: true }); }
 }
 /** An ability's own healing of itself (0.65.0): the formula of its one healing @Damage link when its text says it regains Hit Points and holds no
     other roll, check, save or effect link; else null. */
@@ -647,6 +677,7 @@ function abilitiesOf(actor, began = null) {
     ...(a.medicine ? { medicine: !a.medicine.toolkit ? "needs a healer's toolkit held or worn, and there is none: it can't be used" : !a.medicine.dc ? "needs Medicine training: it can't be used" : `a Medicine check (+${a.medicine.mod}) against DC ${a.medicine.dc} at a friend within reach or itself ("target"): 2d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} HP on a success, 4d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} on a critical success, 1d8 damage on a critical failure; then that creature is immune to this healer's Battle Medicine for a day (allies marked "immune to your Battle Medicine" can't get it). The module rolls, heals and adds the immunity` } : {}),
     ...(a.consumable ? { heals: `${a.consumable.formula} HP to itself or a friend within ${a.consumable.reach} feet ("target"; a dying friend too)${a.consumable.held ? "" : ": it isn't in hand, so the cost includes drawing it"}. The module uses it up, rolls the healing and applies it` } : {}),
     ...(a.raiseShield ? { shield: `the shield goes up: +${a.raiseShield.ac} AC until the start of the next turn${a.raiseShield.block ? `, and Shield Block (a reaction) can then take Hardness ${a.raiseShield.hardness} off a physical blow` : ""}${a.raiseShield.raised ? "; it is up already, so raising it again wastes the action" : ""}` } : {}),
+    ...(a.aura ? { aura: pro(`the module turns its aura on${a.aura.again ? " (using it again ends it)" : a.aura.ends === "start" ? " until {their} next turn starts" : a.aura.ends === "end" ? " until {their} next turn ends" : ""}`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     text: a.consumable ? `${a.name} (${a.cost} action${a.cost === 1 ? "" : "s"}): ${a.consumable.held ? "" : "draw it (Interact), then "}drink it or feed it to a creature within reach (Interact).` : a.item ? plainText(a.item.system.description?.value, localize, { level: actor.level }) : a.raiseShield ? "Raise a Shield (1 action): you lift your shield, gaining its circumstance bonus to AC until the start of your next turn." : a.retch ? "Retch (1 action): you try to recover from being sickened." : a.escape ? "Escape (1 action, attack): you try to get free of being grabbed, immobilized or restrained." : "" }));
 }
 /* ---------- spells ---------- */
@@ -1167,6 +1198,7 @@ async function onTurnChange(combat) {
        in bright light) */
     await sweeping; await honestHiding(tok, { both: true }).catch(e => console.warn(`${ID} | stale hiding`, e));   /* after the turn-change sweep, never beside it (review 4) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
+    await startAuras(combat, tok).catch(e => console.warn(`${ID} | auras`, e));
     /* with the fight-start look's packets, one at a time (0.33.0): two packets built at once could give one label to two creatures */
     const failed = await withPackets(async () => {
       if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
@@ -2526,7 +2558,7 @@ async function openPower(combat, id, i, step, tok) {
   const message = await watched(() => game.pf2e.rollItemMacro(ab.item.uuid, null)).catch(e => { console.warn(`${ID} | ${step.power.name}`, e); return null; });
   await record({ card: message?.id ?? null });
   if (!message) await addNote(combat, id, `${step.power.name}'s card didn't come: mark its use on ${tok.name}'s sheet if it has a limit.`);
-  await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.power.name} can be used again: hold it back yourself until then`, i));
+  await afterUse(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.power.name} can be used again: hold it back yourself until then`, i));
 }
 /** What a charge adds to its Strike's roll (0.75.0): its text's bonus, when the move before it went far enough. PF2e shows it on the card and stacks it. */
 function powerBonus(r, i, step) {
@@ -3330,11 +3362,11 @@ async function runAbility(combat, id, i, step, tok, target) {
         await record({ started: true });
         /* PF2e's own use: its card, a frequency use, a self-effect button. A Grab with no item of its own (a Strike's attack effect) gets a plain card. */
         const message = await watched(() => ab.item ? game.pf2e.rollItemMacro(ab.item.uuid, null) : ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(ab.name)}</strong>: keeps hold of ${esc(target?.name ?? "the creature held")}.</p>` }));   /* names escaped (0.33.1, review) */
-        await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
+        await afterUse(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
         /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
         const kept = step.mode === "hold" && target?.actor && cmApi() && await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
-        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, step.mode === "card" ? { ...owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }), ...Object.fromEntries((step.loads ?? []).map(k => [`loaded.${tok.id}.${k}`, Math.max(0, (Number(turns(combat).loaded?.[tok.id]?.[k]) || 0) - 1)])) } : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
+        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, step.mode === "card" && ab.aura?.whole && get().aura === "on" && cmApi()?.asksOpen ? {} : step.mode === "card" ? { ...owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }), ...Object.fromEntries((step.loads ?? []).map(k => [`loaded.${tok.id}.${k}`, Math.max(0, (Number(turns(combat).loaded?.[tok.id]?.[k]) || 0) - 1)])) } : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
       } else if (now === "effect") {
         /* 0.46.0: the effect goes on (itself for a self-effect, the friend for one its text gives), once: PF2e's own card may already have put it on */
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
@@ -4261,7 +4293,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (isAb) {
           const message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null)); if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
           await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } } }, step.rest?.length ? owe(combat, id, i, { s: "rule", d: "rest", it: step.itemName, to: tok, by: tok, m: message.id, w: `${step.itemName} can also take ${listWords(step.rest.map(l => sceneOf(combat).tokens.get(tokenIdOf(combat, request(combat, id), l))?.name ?? l))}, held too: roll that save and apply it from its card.` }) : {});
-          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
+          await afterUse(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
           continue;
         }
         /* 0.47.0 (P-2): Heal or Harm at a foe is cast as its own variant ("vs. Undead", "vs. Living"), so its card shows that version and its save */
@@ -4574,7 +4606,7 @@ async function runArea(combat, id, i, step, tok) {
           message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null));
           if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
           /* a breath weapon's recharge (0.47.1), once its card is in (0.57.0, EB-46: a card that failed left it locked out of what it never used) */
-          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
+          await afterUse(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
         } else {
           const cast = step.castOverlay && step.overlay ? spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? spell : spell;
           message = await watched(async () => { const card = waitFor(pending, "spell-cast"); await entry.cast(cast, { rank: step.rank, consume: !step.sustain }); return card; });   /* a Sustain spends no slot (0.46.0) */
@@ -5585,6 +5617,7 @@ async function dropRxEffects(combat, ends, ownerId = null) {
 export async function dropFightFx(combat, gone = null) {
   if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
   if (!combat?.started) return;   /* an encounter that never ran made none */
+  await endAuras(combat, { all: gone?.id ?? true }).catch(e => console.warn(`${ID} | auras`, e));
   const seen = new Set(), elsewhere = a => game.combats.some(c => c.id !== combat.id && c.started && c.combatants.some(x => x.token?.actor?.uuid === a.uuid));   /* in another fight: its turns there end them */
   for (const t of [...(combat?.combatants ?? []).map(c => c.token), gone]) { const a = t?.actor; if (!a || seen.has(a.uuid) || elsewhere(a)) continue; seen.add(a.uuid);
     const ids = (a.itemTypes?.effect ?? []).filter(e => { const w = e.getFlag?.(ID, "rxEnd"); return w && w !== "fight" && (!gone || t.id === gone.id || (w === "byTurn" && e.getFlag(ID, "rxBy") === gone.id)); }).map(e => e.id);
@@ -7222,6 +7255,7 @@ async function turnReactions(combat, ended = null) {
   if (!isRunner()) return;
   const change = {};
   for (const r of openReactions(combat)) if (r.state === "ready" && !running.has(r.id)) { change[`requests.${r.id}.state`] = "done"; change[`requests.${r.id}.lapsed`] = true; change[`requests.${r.id}.go`] = false; }
+  await endAuras(combat, { ended, now: tidOf(combat.combatant) }).catch(e => console.warn(`${ID} | auras`, e));
   const now = tidOf(combat.combatant); if (now && turns(combat).reacted?.[now]) change[`reacted.${now}`] = null;
   if (now && turns(combat).rx?.[now]) change[`rx.${now}`] = null;   /* a party member's reaction comes back when its turn begins (0.27.0) */
   if (now && turns(combat).ready?.[now]) change[`ready.${now}`] = null;   /* a readied action lasts until the start of that character's next turn (0.35.0) */
@@ -7438,6 +7472,7 @@ export function onFallen(actor, change) {
   const mine = ofActor(actor);   /* review 4: by id, not by object */
   const fights = game.combats.filter(c => c.started && c.combatants.some(mine)), combat = fights.find(c => c.active) ?? fights[0]; if (!combat) return;
   for (const c of combat.combatants.filter(mine)) { const t = c.token; if (!t || t.hidden || (t.actor?.hitPoints?.value ?? 1) > 0) continue;
+    swallowerFell(combat, c, t).catch(e => console.warn(`${ID} | swallowed`, e));
     const key = `${combat.id}|${t.id}|${combat.round}`, was = turns(combat).fell?.[t.id];   /* review 5: healed and felled in a later round, it may react again */
     if (fellSeen.has(key) || (was && was.round === combat.round)) continue;
     const f = fallingOf(t.actor); if (!f) continue;   /* 0.56.0 (EB-25): the next token, not the end */
@@ -7453,6 +7488,12 @@ function ownTurnAttacks(combat, tok) {
   const r = currentRequest(combat) ?? finishedOf(turns(combat).requests, combat.round, combat.combatant?.id); if (!r || r.reaction || r.tokenId !== tok.id || !Array.isArray(r.steps)) return 0;
   const pos = r.pos ?? 0, upto = r.state === "done" ? r.steps.length : pos + (r.state === "running" && Object.keys(r.log?.[pos] ?? {}).length ? 1 : 0);
   return Math.max(0, Math.min(2, (r.attacks ?? 0) + spentBy(r.steps.slice(0, upto), r.log).attacks));
+}
+/** A monster went down with someone inside it (0.76.0): how they get out is said once, on the GM's card. */
+async function swallowerFell(combat, c, t) {
+  const inside = insideOf(combat, t).filter(x => !turns(combat).swallowed[t.id][x.id].fell); if (!inside.length) return;
+  const id = foundry.utils.randomID(8), who = listWords(inside.map(x => x.name));
+  await saveTurns(combat, { ...Object.fromEntries(inside.map(x => [`swallowed.${t.id}.${x.id}.fell`, true])), [`requests.${id}`]: { ...tookRequest(combat, c, null, null, `${who} ${inside.length > 1 ? "are" : "is"} still inside ${t.name}. Creatures beside the body can cut ${inside.length > 1 ? "each of them" : who} free with 3 actions in all. Then take Effect: Engulf and Swallow Whole off, and put the token beside ${t.name}.`), reaction: whole({ by: null, gate: "falling", sure: false, kind: "fell", falling: "Swallow Whole", strike: null }) } });
 }
 async function offerFalling(combat, c, t, f) {
   const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;

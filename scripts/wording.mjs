@@ -45,6 +45,12 @@ export function abilityWait(html, name = "", { frequency = false, others = [] } 
     if (!frequency) { const f = /\bFrequency:? (?:only )?once (?:per|every|an?|each) (?:(\d+|one|ten) )?(turn|round|minute|hour|day)s?\b/i.exec(s) ?? /\bcan (?:use|take) (?:this (?:ability|action)|it) only once (?:per|a|each) (?:(\d+) )?(turn|round|minute|hour|day)s?\b/i.exec(s);
       if (f) return waitOf(f[1] ?? "1", f[2]); }
   }
+  /* 0.76.0: limits said by what it gives or needs. "A chupacabra can't Suck Blood again while it is quickened in this way": as long as the text says that lasts;
+     "until it spends at least an hour feeding", "loses their glow for 24 hours; during this time they can't use Dazzling Burst again": out for that long */
+  const t = readable(html).replace(/\s+/g, " "), said = re => { const m = re.exec(t); return m && mine(m[1]) ? m : null; };
+  if (said(/\b(?:can't|cannot) ([^.;]{1,60}?) again while (?:it|they|he|she) (?:is|are) \w+ in this way\b/i)) { const m = new RegExp(String.raw`\bfor ${amount}\b`, "i").exec(t); if (m) return waitOf(m[1], m[2]); }
+  const until = said(new RegExp(String.raw`\b(?:can't|cannot) ([^.;]{1,60}?) again until [^.;]*?\b(\d+|an?|one) (hour|day)s?\b`, "i")); if (until) return waitOf(until[2], until[3]);
+  const during = new RegExp(String.raw`\bfor ${amount}; during this time (?:it|they|he|she) (?:can't|cannot) ([^.;]{1,60}?) again\b`, "i").exec(t); if (during && mine(during[3])) return waitOf(during[1], during[2]);
   return null;
 }
 const waitOf = (n, unit) => { const k = String(n).toLowerCase(), times = UNIT[unit.toLowerCase()] ?? 1; return { dice: String(NUMBER[k] ?? k), times }; };
