@@ -30,11 +30,15 @@ export const weight = n => n <= 1 ? 1 : n * n * .75;
 export const capacity = r => Math.max(1, Math.floor(r.clear / EACH));
 const windowScore = (d, [lo, hi]) => d < lo ? Math.max(-1, 1 - (lo - d) / Math.max(10, lo) * 2) : d > hi ? Math.max(-1, 1 - (d - hi) / 40) : 1;
 const plain = s => String(s ?? "").toLowerCase().replace(/^the /, "").trim();
-/** The room a text names ("asleep in the wine cellar"), the longest name first, or null. */
-export function roomNamed(b, text) {
-  const t = plain(text).replace(/[’]/g, "'"); if (!t) return null;
-  const hits = b.rooms.filter(r => r.name && !/^room \d+$/.test(r.name) && r.name !== "outside").map(r => [r, plain(r.name)]).filter(([, w]) => new RegExp(`(^|[^a-z])${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}([^a-z]|$)`).test(t)).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
-  return hits[0]?.[0] ?? null;
+/* what a room may be called: its name, that name without what stands in brackets, and what the brackets say it is ("the main room (kitchen and hearth)") */
+const COMPASS = /^(north|south|east|west)([- ](east|west))?( \d+)?$/;
+const callings = name => { const full = plain(name), [, main, more] = /^(.*?)\s*\((.*)\)$/.exec(full) ?? [null, full, ""]; return [...new Set([full, main, ...more.split(/ and |, /).filter(w => w && !COMPASS.test(w))])]; };
+/** The room a text names ("asleep in the wine cellar"), the longest name first, or null; one it only passes ("past the smithy", "outside the barn") is not
+    named. loose: the text is only a room's name as somebody typed it, so "kitchen" finds "the lower kitchen" too. */
+export function roomNamed(b, text, { loose = false } = {}) {
+  const t = plain(text).replace(/[’]/g, "'"); if (!t) return null; const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), rooms = b.rooms.filter(r => r.name && !/^room \d+$/.test(r.name) && r.name !== "outside");
+  const hits = rooms.flatMap(r => callings(r.name).filter(w => new RegExp(`(?<!\\b(past|round|around|outside|near|behind|beyond|towards?|from)( of)? (the )?)(?<![a-z])${esc(w)}(?![a-z])`).test(t)).map(w => [r, w])).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
+  return hits[0]?.[0] ?? (loose ? rooms.find(r => new RegExp(`(?<![a-z])${esc(t)}(?![a-z])`).test(plain(r.name))) : null) ?? null;
 }
 /* what the brief's words say is going on, and the rooms it goes on in (the Map Generator's purposes) */
 const CUES = [
@@ -109,7 +113,7 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
   const moved = new Map(), spots = mood === "ambush" && !H.outside ? Math.max(2, hides(b, H)) : Infinity;
   for (const [c, k] of order) { if (posts[c.key]) continue;
     if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
-    const named = roomNamed(b, c.anchor); if (named) { put(c, named, "the brief puts them there", "brief"); continue; }
+    const named = roomNamed(b, c.anchor, { loose: true }); if (c.anchor && !named && !warnings.some(w => w.includes(`"${c.anchor}"`))) warnings.push(`This place has no "${c.anchor}", so the builder chose a room for whoever the brief puts there.`); if (named) { put(c, named, "the brief puts them there", "brief"); continue; }
     if (c.anchor) warnings.push(`${c.label}: no ${c.anchor} in this place.`);
     const asleep = c.state === "asleep", easy = c.state === "unaware", reach = asleep ? Infinity : easy && mood === "lair" ? LAIR_REACH : TOGETHER, big = weight(c.n);
     let best = null;

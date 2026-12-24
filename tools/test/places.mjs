@@ -3,8 +3,8 @@
    every kind and size, mood, start and creature size. Run: node tools/test/places.mjs (quick: a sample of the sweep). The sweep
    runs in four processes, each with every fourth kind. */
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { BUILDINGS, C, LEVEL, globals, placeFromBrief, sceneOf } from "./placescene.mjs";
-const { applyReplace, place, prepare, prepareReplace, readBuilding, roomFacts, summary } = await import("../../scripts/builder.mjs"), { inwardOf, takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
+import { BUILDINGS, C, LEVEL, globals, live, placeFromBrief, sceneOf } from "./placescene.mjs";
+const { applyReplace, clear, clearPreview, place, prepare, prepareReplace, readBuilding, roomFacts, showPreview, summary } = await import("../../scripts/builder.mjs"), { inwardOf, takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
 const { MIN_FEET, cacheSpot } = await import("../../scripts/stand.mjs"), { PLACE_PROMPT, cleanPlaceAnswer, placeAsk } = await import("../../scripts/postask.mjs"), { MOODS, STATES } = await import("../../scripts/brief.mjs"), { whoHtml } = await import("../../scripts/ui/places.mjs");
 let ok = 0, bad = 0; const t = (name, pass, got) => { if (pass) ok++; else { bad++; if (bad <= 40) console.log(`FAIL ${name}${got !== undefined ? `: ${JSON.stringify(got)?.slice(0, 300)}` : ""}`); } };
 const quick = process.argv.includes("quick"), SHARDS = 4, shard = process.argv.find(a => /^shard=/.test(a))?.slice(6);
@@ -32,6 +32,7 @@ if (shard === "0") {
   const c = await prepare(s, { name: "Cellar", mood: "lair", creatures: [row("m", 2, "brute", "unaware", { anchor: "cellar" })] }, { seed: 1 });
   t("a room the brief names is used", c.plan.placed.every(x => /cellar/.test(roomOf(c, x).name)), c.plan.placed.map(x => roomOf(c, x).name));
   t("the text of the brief can name the heart", (await prepare(s, { name: "K", mood: "lair", doing: "They are cooking in the kitchen", creatures: [row("m", 2, "brute", "unaware")] }, { seed: 1 })).building.rooms.find(r => r.name === "the kitchen").n === (await prepare(s, { name: "K", mood: "lair", doing: "They are cooking in the kitchen", creatures: [row("m", 2, "brute", "unaware")] }, { seed: 1 })).post.heart.n);
+  t("a place the brief names that isn't here is said", (await prepare(s, { name: "C", mood: "lair", creatures: [row("m", 2, "brute", "unaware", { anchor: "cave" })] }, { seed: 1 })).warnings.filter(w => /no "cave"/.test(w)).length === 1);
   t("roomNamed: a word inside another word is no room", roomNamed(b, "the cellarer waits") === null);
   const sm = await summary(s); t("summary: rooms by name and floor, JSON-safe", sm.rooms.length === b.rooms.length && sm.floors.length === 3 && JSON.parse(JSON.stringify(sm)).rooms[0].name && roomFacts(b)[0].room === 1);
   /* pins, everyone in one room, Angel's rooms */
@@ -48,6 +49,10 @@ if (shard === "0") {
   t("Angel's prompt promises only what the ask holds", /holds well/.test(PLACE_PROMPT) && "holds" in ask.rooms[0] && "tooBigFor" in ask.rooms[0] && "builderPick" in ask.creatures[0]);
   const html = whoHtml(p, {}); t("the window: a line a creature, a button a floor, nothing undefined", (html.match(/data-who=/g) ?? []).length === 5 && (html.match(/data-floor=/g) ?? []).length === 3 && !/undefined|null|NaN/.test(html), html.match(/.{30}(undefined|null|NaN).{20}/)?.[0]);
   const at = cacheSpot(p.building, p.post, p.plan.placed); t("a cache: in a store, a cellar or a private room", at && ["store", "den", "sleep"].includes(p.building.rooms.find(r => r.n === at[3]).use), at); }
+{ const b = await readBuilding(sceneFor("inn", "medium")), fb = await readBuilding(sceneFor("farm", "medium")), sb = await readBuilding(sceneFor("smithy", "medium")), name = (x, w, o) => roomNamed(x, w, o)?.name ?? null;
+    t("a room by what its brackets say, or without them", /^the main room/.test(name(fb, "They cook in the kitchen")) && /^the main room/.test(name(fb, "asleep in the main room")) && /smithy/.test(name(sb, "at work in the workshop")));
+    t("a room only passed by isn't named", name(sb, "A patrol goes past the smithy") === null && name(fb, "wolves outside the barn") === null && name(fb, "wolves in the barn") === "the barn");
+    t("a room's kind as typed finds one; a text has to name it whole", /bedroom/.test(name(b, "bedroom", { loose: true })) && name(b, "a cave", { loose: true }) === null && name(b, "cellarer", { loose: true }) === null); }
 { const s = sceneFor("castle", "small"), p = await prepare(s, { name: "Gate", mood: "standoff", creatures: [row("m", 4, "brute", "alert"), row("m", 3, "ranged", "alert"), row("g", 2, "guard", "alert")] }, { seed: 1 });
   t("castle: they face the party in the ward", roomOf(p, { room: p.post.heart.n }).ward, roomOf(p, { room: p.post.heart.n }).name);
   t("castle: bowmen on the walls look down on it", p.plan.placed.filter(q => q.group === 1).some(q => roomOf(p, q).use === "high"), p.plan.placed.filter(q => q.group === 1).map(q => roomOf(p, q).name)); }
@@ -78,6 +83,37 @@ if (shard === "0") {
   t("a lord facing the party: at the back of the hall, away from the windows", p.plan.placed.filter(q => q.room === lord.room).every(q => q.approach <= lord.approach) && !f.panes.has(f.model.idx(lord.i, lord.j)), p.plan.placed.map(q => [q.label, q.approach])); }
 { let at = 0, n = 0; for (let seed = 1; seed <= 8; seed++) { const p = await prepare(sceneFor("house", "large"), { name: "Trap", mood: "ambush", creatures: [row("m", 4, "brute", "hidden")] }, { seed }); for (const q of p.plan.placed) { n++; const f = p.building.floors[q.floor]; if (f.panes.has(f.model.idx(q.i, q.j))) at++; } }
   t("hidden ones keep from the windows: one in four at most, where the room has nothing better", at <= n / 4, [at, n]); }
+/* previewed, placed, moved and cleared, on Foundry-shaped documents */
+for (const [kind, size] of [["inn", "medium"], ["keep", "medium"], ["smithy", "small"]]) {
+  const s = sceneFor(kind, size), brief = { name: "Den", mood: "lair", notes: [{ title: "A clue", text: "Look here", anchor: "kitchen" }], treasureMode: "list", treasure: [{ coins: { gp: 5 }, on: "cache" }, { uuid: "Item.Ring", name: "Ring", on: "cache" }], bands: [{ key: "g", leader: { row: 1, n: 0 } }],
+    creatures: [row("m", 3, "brute", "asleep", { band: "g" }), row("c", 1, "caster", "unaware", { band: "g" }), row("g", 2, "guard", "alert", { adjust: "elite" }), row("m", 1, "ambusher", "hidden"), row("l", 1, "brute", "alert")] };
+  const w = live(s), hand = (await s.createEmbeddedDocuments("Drawing", [{ x: 0, y: 0 }]))[0], many = s.levels.size > 1, who = `${kind} placed`;
+  const p = await prepare(s, brief, { seed: 3 }), heights = d => !many || d.elevation === s.levels.get(d.level ?? d.levels[0]).elevation.base;
+  await showPreview(p); const drawn = w.kinds.Drawing.filter(d => d.id !== hand.id);
+  t(`${who}: a drawing for each, the cache and the way in, on its floor`, drawn.length === p.plan.placed.length + 2 && drawn.every(d => d.hidden && (!many || d.levels.length === 1) && heights(d)), drawn.length);
+  const r = await place(p), mine = s.tokens.filter(x => x.getFlag("lythara-encounter-builder", "built") === r.buildId), of = q => s.tokens.find(x => x.getFlag("lythara-encounter-builder", "key") === q.key);
+  t(`${who}: the preview went, the GM's own drawing stayed`, w.kinds.Drawing.size === 1 && w.kinds.Drawing.has(hand.id));
+  t(`${who}: every token where the preview had it, on its floor`, p.plan.placed.every(q => { const x = of(q); return x && x.x === p.ox + q.i * p.px && x.y === p.oy + q.j * p.px && (!many || x.level === q.level) && heights(x); }));
+  t(`${who}: named as the preview named them`, p.plan.placed.every(q => of(q).name === p.list.find(c => c.key === q.key).label), p.plan.placed.map(q => [of(q).name, q.label]));
+  t(`${who}: the sleepers sleep, the hidden are hidden, the leader leads`, p.plan.placed.every(q => of(q).hidden === (q.state === "hidden") && of(q).actor.conditions.includes("unconscious") === (q.state === "asleep") && of(q).getFlag("lythara-encounter-builder", "leader") === (q.key === "c1-0")));
+  const cache = mine.find(x => x.getFlag("lythara-encounter-builder", "cache")), cd = drawn.find(d => d.text === "Cache");
+  t(`${who}: the cache where the preview had it, with its treasure`, cache.x === cd.x && cache.y === cd.y && heights(cache) && cache.actor.coins[0].gp === 5 && cache.actor.made[0].name === "Ring");
+  t(`${who}: the note on its room's floor`, w.kinds.Note.size === (p.building.rooms.some(x => /kitchen/.test(x.name)) ? 1 : 0) && w.kinds.Note.contents.every(heights), [w.kinds.Note.size, r.warnings]);
+  const pages = JSON.stringify([...w.journal.contents[0].pages].map(x => x.text)); t(`${who}: the journal says who starts where`, !/undefined|NaN/.test(pages) && p.plan.placed.every(q => pages.includes(of(q).name)), pages.match(/.{40}(undefined|NaN).{10}/)?.[0]);
+  /* moved: the party comes in elsewhere; one of them is gone since */
+  const gone = p.plan.placed.find(q => q.role === "guard"); await s.deleteEmbeddedDocuments("Token", [of(gone).id]);
+  const again = await prepareReplace(s, 9), keyOf = q => again.building.rooms.find(x => x.n === q.room).key, was = Object.fromEntries(p.plan.placed.map(q => [q.key, p.building.rooms.find(x => x.n === q.room).key]));
+  t(`${who}: moving keeps each in its room`, again.plan.placed.every(q => keyOf(q) === was[q.key]), again.plan.placed.filter(q => keyOf(q) !== was[q.key]).map(q => [was[q.key], keyOf(q)]));
+  t(`${who}: nobody is moved onto the cache`, again.plan.placed.every(q => !(q.level === (many ? cache.level : null) && (cache.x - p.ox) / p.px >= q.i && (cache.x - p.ox) / p.px < q.i + q.n && (cache.y - p.oy) / p.px >= q.j && (cache.y - p.oy) / p.px < q.j + q.n)));
+  const to = again.building.rooms.find(x => !x.outside && x.free > 12 && x.key !== was["c0-0"] && x.use !== "shut"), told = await prepareReplace(s, 9, { pins: { "c0-0": to.n } }), m = await applyReplace(told);
+  t(`${who}: her own room for one of them, and the one that is gone stays gone`, told.plan.placed.find(q => q.key === "c0-0").room === to.n && m.moved === p.plan.placed.length - 1 && !of(gone) && !told.list.some(c => c.key === gone.key), m);
+  t(`${who}: moved to the square, floor and height the plan says`, told.plan.placed.filter(q => q.key !== gone.key).every(q => { const x = of(q); return x.x === p.ox + q.i * p.px && x.y === p.oy + q.j * p.px && (!many || x.level === q.level) && heights(x); }) && w.log.some(x => /"teleport":true/.test(x)));
+  t(`${who}: the next move starts from there`, (z => z.building.rooms.find(x => x.n === z.plan.placed.find(q => q.key === "c0-0").room).key === to.key)(await prepareReplace(s, 21)));
+  /* placed again over it, then cleared */
+  const p2 = await prepare(s, brief, { seed: 4 }), r2 = await place(p2); t(`${who}: placing again replaces the first`, s.tokens.filter(x => x.getFlag("lythara-encounter-builder", "built") === r.buildId).length === 0 && s.tokens.size === p2.plan.placed.length + 1 && w.journal.size === 1 && Object.keys(w.store.treasure.builds).join() === r2.buildId);
+  await clear(s, { quiet: true }); t(`${who}: Clear leaves nothing but what was there`, s.tokens.size === 0 && w.kinds.Note.size === 0 && w.kinds.Drawing.size === 1 && w.journal.size === 0 && w.actors.size === 0 && !Object.keys(w.store.treasure.builds).length && !s.getFlag("lythara-encounter-builder", "build"), [s.tokens.size, w.actors.size]); }
+for (const [type, after] of [["Actor", 1], ["Token", 3], ["JournalEntry", 0]]) { const s = sceneFor("inn", "medium"), w = live(s, { fail: { type, after } }), p = await prepare(s, { name: "Den", mood: "lair", treasureMode: "none", creatures: [row("m", 3, "brute", "asleep"), row("c", 1, "caster", "unaware")] }, { seed: 3 });
+  const said = await place(p).then(() => null, e => e.message); w.heal(); await clear(s, { quiet: true }); t(`cut off making a ${type}: said, and Clear finds the rest`, /refused/.test(said) && s.tokens.size === 0 && w.actors.size === 0 && w.journal.size === 0 && !Object.keys(w.store.treasure.builds).length, [said, s.tokens.size, w.actors.size]); }
 /* the party on a floor, and drawn scenes */
 { const s0 = sceneFor("inn", "medium"), b0 = await readBuilding(s0), up = b0.rooms.find(r => r.floor === 1 && r.use === "sleep"), [i, j] = up.centre, s = sceneFor("inn", "medium", { party: [["upper", i, j]] }), p = await prepare(s, { name: "D", mood: "ambush", creatures: [row("m", 3, "brute", "alert")] }, { seed: 1 });
   t("the party upstairs: counted from there", p.building.floors[p.building.at].id !== "ground" && p.building.rooms.find(r => r.party)?.floor === p.building.at && p.plan.placed.every(q => q.approach >= MIN_FEET), [p.building.at, p.plan.placed.map(q => q.approach)]);

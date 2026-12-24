@@ -200,8 +200,8 @@ async function listedTreasure(brief, carriers) {
 /* ---------- planning a build (nothing is created) ---------- */
 /** Everything a build will do. Nothing is written until place(). On a place with rooms and floors (readBuilding) each creature gets a room of its own
     choosing (posts.mjs): room is then a room for everyone, or null, and pins the rooms already chosen, { creature key: room number or { n, by, why } }. Elsewhere room (0.42.0, F-6): left out, the builder's own pick by the numbers; null, the
-    whole map; { n, by, why }, that room (by "angel" or "gm"). */
-export async function prepare(scene, rawBrief, { seed = null, except = null, room, pins = {} } = {}) {
+    whole map; { n, by, why }, that room (by "angel" or "gm"). only: the keys of the creatures to plan for, all when null. */
+export async function prepare(scene, rawBrief, { seed = null, except = null, room, pins = {}, only = null } = {}) {
   gmOnly();
   /* placing replaces this map's build, so what it placed isn't in the way and its treasure doesn't count against the new one */
   const old = scene.getFlag(ID, "build"); except ??= new Set(old ? scene.tokens.filter(t => t.getFlag(ID, "built") === old.id).map(t => t.id) : []);
@@ -210,7 +210,7 @@ export async function prepare(scene, rawBrief, { seed = null, except = null, roo
   const info = await resolveCreatures(brief), { read, why, model, px, ox, oy } = building ? { read: null, why: "", model: building.floors[building.at].model, px: building.px, ox: building.ox, oy: building.oy } : await readMap(scene, { except });
   const level = fightLevel(brief); brief.partyLevel = level;
   const threat = threatOf(levelsOf(brief, info), level, brief.claimedXP);
-  const s = seed ?? (Math.floor(Math.random() * 1e6) + 1), list = expandCreatures(brief, c => info.get(c.uuid));
+  const s = seed ?? (Math.floor(Math.random() * 1e6) + 1); let list = expandCreatures(brief, c => info.get(c.uuid));
   const early = [], rooms = building ? building.rooms : roomList(model), roomAuto = building ? null : suggestRoom(rooms, list, brief.mood); let post = null;
   for (const c of list) c.leader = brief.bands.some(x => x.key === brief.creatures[c.group].band && x.leader?.row === c.group && x.leader.n === Number(c.key.split("-")[1]));
   let chosen = room === undefined ? (roomAuto ? { ...roomAuto, by: "builder" } : null) : room;
@@ -219,6 +219,7 @@ export async function prepare(scene, rawBrief, { seed = null, except = null, roo
   if (building) { const kind = c => `${c.label}|${brief.creatures[c.group].adjust}`, all = Map.groupBy(list, kind), seen = new Map();
     for (const c of list) { const k = kind(c), n = (seen.get(k) ?? 0) + 1; seen.set(k, n); if (all.get(k).length > 1) c.num = n; }
     for (const c of list) { const a = brief.creatures[c.group].adjust; c.label = `${a ? `${a[0].toUpperCase()}${a.slice(1)} ` : ""}${c.label}${c.num ? ` ${c.num}` : ""}`; } }
+  if (only) list = list.filter(c => only.has(c.key));
   if (building) post = postAll(building, list, { mood: brief.mood, seed: s, text: `${brief.doing} ${brief.beat}`, pins, all: chosen?.n ?? null });
   const plan = building ? standAll(building, list, post, { seed: s }) : layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...(post?.warnings ?? []), ...plan.warnings];
   if (why) warnings.unshift(why);
@@ -343,7 +344,7 @@ async function placeNow(prep) {
   /* map notes only where the brief asks; a clue players may find needs OBSERVER on its own page (DEVELOPING.md) */
   const noteData = [], warnings = [];
   if (cacheLost) warnings.push("No free square was found for the cache, so it was put in the map's top-left corner: move it where it belongs.");
-  for (const n of brief.notes) { const named = prep.building && !n.at ? roomNamed(prep.building, n.anchor) : null, a = n.at || named ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? named?.centre ?? a?.at, lv = named ? prep.building.floors[named.floor] : prep.building?.floors[0]; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
+  for (const n of brief.notes) { const named = prep.building && !n.at ? roomNamed(prep.building, n.anchor, { loose: true }) : null, a = n.at || named ? null : prep.model.anchors.find(x => x.kind === n.anchor), at = n.at ?? named?.centre ?? a?.at, lv = named ? prep.building.floors[named.floor] : prep.building?.floors[0]; if (!at) { warnings.push(`Note "${n.title}": no ${n.anchor} on this map.`); continue; }
     const [page] = await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: n.title, type: "text", sort: 900000 + noteData.length, ownership: { default: n.player ? CONST.DOCUMENT_OWNERSHIP_LEVELS.OBSERVER : CONST.DOCUMENT_OWNERSHIP_LEVELS.INHERIT }, text: { content: paragraphs(n.text), format: CONST.JOURNAL_ENTRY_PAGE_FORMATS.HTML } }]);
     noteData.push({ ...(lv?.level ? { levels: [lv.level], elevation: lv.elev } : {}), x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
@@ -385,11 +386,12 @@ export async function clear(scene, { quiet = false } = {}) {
 export async function prepareReplace(scene, seed = null, { pins = {}, room = null } = {}) {
   /* 0.57.0 (EB-18): the brief the build was made from; a build from before 0.57.0 has none stored and uses the map's brief, as it did */
   const b = scene.getFlag(ID, "build"), brief = b?.brief ?? scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
-  const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id).map(t => t.id));
+  const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id && !t.getFlag(ID, "cache")).map(t => t.id));   /* the cache stays where it is, so nobody is moved onto it */
   const moving = { ...brief, treasureMode: "none" }; if (!b.posts) return prepare(scene, moving, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
   /* on a place with rooms everyone keeps their room and finds another square in it, round where the party is now */
   const now = await readBuilding(scene, { except: mine }), kept = Object.fromEntries(Object.entries(b.posts).flatMap(([k, key]) => { const r = now?.rooms.find(x => x.key === key); return r ? [[k, { n: r.n, by: "kept", why: "where they were" }]] : []; }));
-  return prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins } });
+  const there = new Set(scene.tokens.filter(t => mine.has(t.id)).map(t => t.getFlag(ID, "key"))); if (!there.size) throw new Error("None of this build's creatures are on the map any more.");   /* one deleted since has no line and takes nobody's square */
+  return prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there });
 }
 export async function applyReplace(prep) {
   gmOnly();   /* 0.55.0 (EBS-17) */
