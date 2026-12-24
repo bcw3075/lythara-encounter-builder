@@ -8,12 +8,14 @@ export const PLANTS = {
   shield: { at: "edge", check: "C-9e", sig: "shield is still raised", what: "a raised shield is raised again as its bearer's turn begins" },
   burn: { at: "edge", check: "C-6", sig: "done twice", what: "persistent damage is done a second time" },
   stunned: { at: "edge", check: "C-5e", sig: "stunned isn't paid", what: "stunned 1 is put back once its bearer's turn has paid it" },
-  far: { at: "edge", check: "L-0", sig: "sickened changed between turns", what: "somebody far off is suddenly sickened between two turns" }
+  far: { at: "edge", check: "L-0", sig: "sickened changed between turns", what: "somebody far off is suddenly sickened between two turns" },
+  grip: { at: "edge", check: "C-3b", sig: "outlasts the end of the gripper's next turn", what: "a grab that has just run out is put back on" },
+  lasting: { at: "edge", check: "L-1", sig: "bench-lasting never ended", late: true, what: "an effect of 1 round whose clock is set back at each change of turn" }
 };
 export function planter(kinds, H) {
-  const left = new Set(kinds ?? []), done = [], note = (kind, turn, more = {}) => { left.delete(kind); done.push({ kind, turn, check: PLANTS[kind].check, ...more }); }, lose = (id, n) => { const a = H.token(id).actor, h = a.system.attributes.hp; return h.temp >= n ? a.update({ "system.attributes.hp.temp": h.temp - n }) : a.update({ "system.attributes.hp.value": h.value - n }); };
+  const left = new Set(kinds ?? []), done = []; let old = null; const note = (kind, turn, more = {}) => { left.delete(kind); done.push({ kind, turn, check: PLANTS[kind].check, ...more }); }, lose = (id, n) => { const a = H.token(id).actor, h = a.system.attributes.hp; return h.temp >= n ? a.update({ "system.attributes.hp.temp": h.temp - n }) : a.update({ "system.attributes.hp.value": h.value - n }); };
   const wait = async f => { for (let t = 0; t < 12000; t += 50) { const v = f(); if (v) return v; await H.sleep(50); } return null; }, one = k => left.has(k) ? k : null;
-  const hits = (f, d) => f.check === d.check && f.turn === d.turn && new RegExp(PLANTS[d.kind].sig, "i").test(f.sig) && (!d.token || !f.token || f.token === d.token);
+  const hits = (f, d) => f.check === d.check && (PLANTS[d.kind].late ? f.turn >= d.turn : f.turn === d.turn) && new RegExp(PLANTS[d.kind].sig, "i").test(f.sig) && (!d.token || !f.token || f.token === d.token);
   return { done, left: () => [...left],
     /* the fault of a hit needs a hit: the first Strike planned is made one */
     wish: (steps, want) => { const i = steps.findIndex(x => x.do === "strike"); if (left.has("extra") && i >= 0) want[i] = "success"; return want; },
@@ -26,6 +28,9 @@ export function planter(kinds, H) {
     /* something that has to be there before the turn ends */
     async ready(n, who, side, next) { if (side === "party" && one("stunned") && !H.token(next)?.actor.hasCondition("stunned")) { await H.token(next).actor.increaseCondition("stunned", { value: 1 }); return { kind: "stunned", who: next }; } if (side !== "monster") return null; const a = H.token(who)?.actor; if (one("frightened")) { await a.increaseCondition("frightened", { value: 2 }); return { kind: "frightened", who }; } if (one("burn")) { await a.createEmbeddedDocuments("Item", [{ ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject(), system: { ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject().system, persistent: { formula: "1", damageType: "fire", dc: 15 } } }]); return { kind: "burn", who }; } return null; },
     async edge(n, set, next, P, up) { const from = H.mark();
+      /* its clock set back each time, so PF2e never ends it; the judge says so once its round is long over */
+      if (old) await H.token(old.token)?.actor.items.get(old.id)?.update({ "system.start.value": game.time.worldTime }); else if (one("lasting")) { const token = P.find(x => x !== next) ?? P[0], [e] = await H.token(token).actor.createEmbeddedDocuments("Item", [{ type: "effect", name: "Bench lasting", img: "icons/svg/clockwork.svg", system: { slug: "bench-lasting", duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, start: { value: game.time.worldTime, initiative: null } } }]); old = { token, id: e.id }; note("lasting", n, { token }); }
+      if (left.has("grip")) { const held = P.filter(x => H.token(x)?.actor.hasCondition("grabbed")); if (held.length) { let gone = null; for (let t = 0; t < 2500 && !gone; t += 50) { gone = H.since(from).find(e => e.k === "item-" && e.slug === "grabbed" && held.includes(e.token)); if (!gone) await H.sleep(50); } if (gone && !H.token(gone.token).actor.hasCondition("grabbed")) { await H.token(gone.token).actor.increaseCondition("grabbed"); note("grip", n, { token: gone.token }); } } }
       if (set?.kind === "frightened") { if (!await wait(() => H.since(from).some(e => e.k === "item~" && e.token === set.who && e.slug === "frightened" && e.value === 1))) return; await H.token(set.who).actor.increaseCondition("frightened", { value: 2 }); return note("frightened", n, { token: set.who }); }
       if (set?.kind === "stunned") { const a = H.token(set.who).actor; if (!await wait(() => H.now() === set.who && !a.hasCondition("stunned"))) return; await a.increaseCondition("stunned", { value: 1 }); return note("stunned", n, { token: set.who }); }
       if (set?.kind === "burn") { if (!await wait(() => H.since(from).some(e => e.k === "hp" && e.token === set.who && e.now < e.was))) return; await H.sleep(300); await lose(set.who, 2); return note("burn", n, { token: set.who }); }
