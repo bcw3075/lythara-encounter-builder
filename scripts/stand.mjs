@@ -73,7 +73,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
             else if (job === "guard") s -= Math.abs(dE - 2) * .55 + (inDoorway && dE < 4 ? .4 : 0);
             else if (job === "ranged") s += (lane ? -1 : 0) - (door && !open ? Math.max(0, 4 - dE) * .6 : 0) + Math.min(dE, 12) * .14 + (sees && !watched ? 1.6 : c.state === "unaware" || watched ? 0 : -1.5) + m.cover[k] * .5;
             else if (job === "caster") { const front = here.filter(q => ["guard", "brute", "beast"].includes(q.role)); s += (open ? -Math.abs(dE - 3) * .25 : Math.min(dE, c.leader ? 12 : 6) * .17) + (sees ? c.leader ? .2 : .6 : 0) - (c.leader && r.ways.some(w => w !== door && w.at && dist(w.at) < 2.5) ? .8 : 0) + m.cover[k] * (c.leader && c.state === "alert" ? .1 : .7)
-              - (c.leader && c.state === "alert" && door && !open ? Math.abs((x - door.at[0]) * inward[1] - (y - door.at[1]) * inward[0]) * .15 : 0)   /* a leader who is ready faces the door down the room */
+              - (c.leader && c.state === "alert" && door && !open ? Math.abs((x - door.at[0]) * inward[1] - (y - door.at[1]) * inward[0]) * .35 : 0)   /* a leader who is ready faces the door down the room */
               - (c.leader && c.state === "alert" && door && !open && front.some(q => Math.hypot(q.i + .5 - door.at[0], q.j + .5 - door.at[1]) > dE - 1) ? 1.8 : 0)   /* and has their people in front */
               + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
             else if (job === "ambusher") s += m.cover[k] * 1.3 - Math.abs(dE - 3) * .3;
