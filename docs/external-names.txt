@@ -190,3 +190,4 @@ api.strikeHit
 api.saveReads
 dyingCard.monster
 dying.mjs
+dyingCard.words.monster
