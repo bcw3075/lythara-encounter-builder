@@ -1251,7 +1251,9 @@ async function leaveWaiting(combat) {
     if (!["saves", "fled"].includes(r.state) || (r.round === combat.round && r.combatantId === combat.combatant?.id)) continue;
     if (r.state === "fled") { change[`requests.${id}.state`] = "done"; change[`requests.${id}.extend`] = null; change[`requests.${id}.note`] = [r.note, "The turn moved on while {they} stood at the map's edge."].filter(Boolean).join(" "); continue; }
     const step = r.steps?.[r.pos ?? 0];
-    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}: apply what's left from its card.`].filter(Boolean).join(" ");
+    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}.`].filter(Boolean).join(" ");
+    { const scene = sceneOf(combat), l = r.log?.[r.pos ?? 0] ?? {}, ids = l.waiting?.length ? l.waiting : [Object.entries(turns(combat).labels ?? {}).find(([, v]) => v === step?.target)?.[0]];   /* what is left of it follows her (0.72.0) */
+      if (step) Object.assign(change, owe(combat, id, r.pos ?? 0, { s: "card", it: step.itemName ?? "A spell", to: ids.map(t => scene?.tokens.get(t)).filter(Boolean), by: scene?.tokens.get(r.tokenId), m: l.cast?.message })); }
   }
   if (Object.keys(change).length) await saveTurns(combat, change);
 }
@@ -2359,7 +2361,7 @@ async function runStrike(combat, id, i, step, tok, target) {
         { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), m: get().attack.message }); }
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
-        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, oweDamage(combat, id, i, step, tok, target, message, { splash: strikeSplashes(strike) })); await packOff(tok).catch(e => console.warn(`${ID} | pack attack`, e));
+        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, oweDamage(combat, id, i, step, tok, target, message, { splash: strikeSplashes(strike), how: get().shieldBlock ? blockHow(target) : "" })); await packOff(tok).catch(e => console.warn(`${ID} | pack attack`, e));
         if (applySetting()) await markApplied(message);
         else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), ...strikeFacts(strike) }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply") {
@@ -2901,7 +2903,14 @@ const addOwed = (combat, id, i, specs) => save(combat, id, {}, owe(combat, id, i
 const leave = (combat, id, i, words, to = null, more = {}) => addOwed(combat, id, i, { s: "rule", w: words, to, ...more });
 /** Damage rolled and, with automatic damage off, left to her: a record beside the damage card in the same write. share: what the roll counts for against
     this creature (2 for a spell attack's critical hit, a half after a save). */
-const oweDamage = (combat, id, i, step, tok, target, message, { share = 1, splash = false } = {}) => applySetting() || !message || !target ? {} : owe(combat, id, i, { s: "dmg", it: step.itemName, to: target, by: tok, m: message.id, n: Math.floor(message.rolls?.[0]?.total ?? 0), ...(share !== 1 ? { sh: { [target.id]: share } } : {}), splash });
+const oweDamage = (combat, id, i, step, tok, target, message, { share = 1, splash = false, how = "" } = {}) => applySetting() || !message || !target ? {} : owe(combat, id, i, { s: "dmg", it: step.itemName, to: target, by: tok, m: message.id, n: Math.floor(message.rolls?.[0]?.total ?? 0), ...(share !== 1 ? { sh: { [target.id]: share } } : {}), splash, how });
+const blockHow = target => `${target.name} used Shield Block: use the card's Shield Block button.`;
+/** How to apply a creature's damage, on the line that asks for it, so it lasts as long as the line does; with no such line, a note. */
+async function sayHow(combat, id, i, target, words) {
+  const [key, rec] = Object.entries(turns(combat).owed ?? {}).find(([, x]) => x?.r === id && x.i === i && x.s === "dmg" && openFor(x).includes(target.id)) ?? [];
+  if (!rec) return addNote(combat, id, words); const was = rec.hw?.[target.id]; if (was?.includes(words)) return;
+  await saveTurns(combat, { [`owed.${key}.hw.${target.id}`]: [was, words].filter(Boolean).join(" ") });
+}
 /** A bomb's splash is put on others from the same card, so damage on somebody else is no mistake there. */
 const strikeSplashes = strike => !!strike?.item && (!!strike.item.system?.splashDamage?.value || [...(strike.item.system?.traits?.value ?? [])].some(t => /^splash/.test(t)));
 /** The origin PF2e puts on a card, for a roll the module makes itself and leaves to her to apply: the damage-taken card then names its source. */
@@ -5872,7 +5881,7 @@ async function hitGate(combat, id, i, step, tok, target, what, get) {
     if (check && add) { degree = degreeAgainst(check.total, check.dice?.[0]?.total, dc); if (degree !== rec.attack.degree) { change.attack = { ...rec.attack, degree, was: rec.attack.degree, against: dc }; await addNote(combat, id, `Reactive Shield: against AC ${dc} ${step.itemName}'s ${OUTCOMES[rec.attack.degree]} becomes a ${OUTCOMES[degree]}.`);
       if (degree < 2) await sayToAll(target, missWords(target.name, "Reactive Shield")); } }
   }
-  if (used("shield-block") && degree >= 2) { change.shieldBlock = true; if (!applySetting()) await addNote(combat, id, `${target.name} used Shield Block: apply the damage with the card's Shield Block option.`); }
+  if (used("shield-block") && degree >= 2) { change.shieldBlock = true; }   /* with automatic damage off the damage's own line says it (0.72.0) */
   /* Moment B (0.37.0): carried out once; a reload in the middle leaves it to the GM rather than roll or apply it again (review 3) */
   let stop = false; const scene = sceneOf(combat), rxHit = {}, mineB = res.list.filter(y => y.answer === "done" && RX3.has(y.slug));
   if (mineB.length && rec.rxHitStarted) { await addNote(combat, id, `The page reloaded while the reactions to ${tok.name}'s hit were carried out (${mineB.map(x => `${x.name}'s ${x.reaction}`).join(", ")}): check the chat for a roll or effect already made and finish them yourself.`); await save(combat, id, { log: { [i]: { ...change, rxHit: rec.rxHit ?? null } } }); return degree < 2 ? "missed" : "ask"; }
@@ -6106,7 +6115,7 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
   if (hm.repent) parts.length = 0;   /* nothing was applied: no "takes 0" line (review 11) */
   const taken = fullDamage({ dealt, was, now: hpNow(target) });   /* the full damage, as PF2e's card gives it (0.38.0), not only the HP lost */
   if (parts.length) { const line = byHand ? `${target.name}: ${parts.join("; ")}.` : `${target.name} takes ${taken ?? "?"} (the hit was ${hit}; ${parts.join("; ")}).`;
-    await sayToAll(target, line); await addNote(combat, id, byHand ? `Apply ${tok.name}'s damage to ${target.name} with ${parts.join("; ")}.` : line); }
+    await sayToAll(target, line); if (byHand) await sayHow(combat, id, i, target, `For ${target.name}: ${parts.join("; ")}.`); else await addNote(combat, id, line); }
   /* armor broken (destroyed if it was already damaged), by Sacrifice Armor */
   if (hm.sacrifice) { const armor = target.actor?.wornArmor; try { if (armor) { const hp = armor.system?.hp ?? {}, damaged = (hp.value ?? 0) < (hp.max ?? 0); await armor.update({ "system.hp.value": damaged ? 0 : Math.min(hp.value ?? 0, armor.system?.hp?.brokenThreshold ?? Math.floor((hp.max ?? 0) / 2)) }); if (damaged) await addNote(combat, id, `${target.name}'s ${armor.name} was already damaged, so Sacrifice Armor destroyed it.`); } }
     catch (e) { todo.push(`break ${target.name}'s armor yourself (${e.message})`); } }
@@ -6152,8 +6161,8 @@ async function harmByHand(combat, id, i, tok, hits) {
     /* the damage is already rolled and the step doesn't come back here, so a question cut short is the GM's to finish (review 3) */
     if (typeof hg === "string" && hg !== "stopped") { if (hg !== "manual") await leave(combat, id, i, "The reactions to this damage weren't finished: ask them yourself before you apply it."); return hg; }   /* "stopped" (0.38.0): her instructions for the other rows are still given (review 3) */
     for (const h of hits) if (h.target) { const mine = request(combat, id).log?.[i]?.harm?.[h.target.id], d = mine?.drop;
-      if (mine?.spellBlock) await addNote(combat, id, `${h.target.name} used Shield Block: apply the damage with the card's Shield Block option.`);   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
-      if (d) await addNote(combat, id, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
+      if (mine?.spellBlock) await sayHow(combat, id, i, h.target, blockHow(h.target));   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
+      if (d) await sayHow(combat, id, i, h.target, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
       await afterHarm(combat, id, i, tok, h.target, { hit: h.hit, byHand: true });
       if (harmFor(combat, id, i, h.target, h.hit).repent) await noLonger(combat, id, i, "dmg", h.target.id); }   /* it repented: nothing is to be applied (0.72.0) */
     if (hg === "stopped") return "stopped"; }

@@ -6,6 +6,7 @@
      creature's name, by: its token, m: the card's message id, n: an amount, a degree or a distance, sh: { token: share }, on: [what would show it done],
      p: where the receiver stood, w: words, h: 1 when it holds Auto, at,
      c: { token: how it was settled there }, e: the same for a record that names nobody, ea: when, eb: who pressed, bad: { t, nm, m } }
+   hw: { token: how to apply it there } on a damage line.
    How a line was settled: "s" seen by the module (a chat card's id says so too), "d" ticked by the GM, "k" skipped, "x" no longer needed. A null is
    nothing: a record is opened again by writing null over what closed it. */
 import { CHECK_OUTCOMES, OUTCOMES, listWords } from "./turn.mjs";
@@ -24,7 +25,7 @@ export function owedRec(r, i, spec, at) {
   const to = (Array.isArray(spec.to) ? spec.to : [spec.to]).filter(Boolean), out = { r, i, k: PATTERNS[spec.s], s: spec.s, it: short(spec.it, NAME), t: to.map(x => x.id), nm: to.map(x => short(x.name, NAME)), at };
   if (spec.by) { out.by = spec.by.id; out.bn = short(spec.by.name, NAME); }
   for (const k of ["m", "n", "sh", "on", "p"]) if (spec[k] != null) out[k] = spec[k];
-  if (spec.w) out.w = short(spec.w, WORDS); if (spec.h) out.h = 1; if (spec.splash) out.sp = 1;
+  if (spec.w) out.w = short(spec.w, WORDS); if (spec.h) out.h = 1; if (spec.splash) out.sp = 1; if (spec.how) out.hw = Object.fromEntries(out.t.map(t => [t, short(spec.how, WORDS)]));
   return out;
 }
 /** The change that makes these records, by path under `turns`; a record already there, open or closed, is left alone. */
@@ -121,7 +122,8 @@ export function owedWords(rec, { all = false } = {}) {
     choice: () => `${it} went badly wrong: ${rec.n ? `if ${me} was holding ${rec.w}, that ends. ` : ""}${rec.w} may grab ${me} or make ${me} fall prone. Put on ${me} the one chosen.`,
     effect: () => `Put ${rec.w} on ${on || "the creature it is for"}${rec.m ? ` from ${it}'s card` : ""}.`, shield: () => `Raise ${on}'s shield from the sheet: it didn't go up.`,
     sheet: () => `Take one use of ${it} off ${on}'s sheet.`, rule: () => rec.w }[rec.s]?.() ?? rec.w ?? it;
-  return { text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
+  const how = rec.hw ? who.map(([t]) => rec.hw[t]).filter(Boolean).join(" ") : "";
+  return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
 }
 /** The warning on a line whose damage landed on somebody else. */
 export const wrongWords = rec => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} went onto ${rec.bad?.nm ?? "another creature"}, not ${on}. Undo it on ${rec.bad?.nm ?? "that creature"}'s card, then apply it to ${on}.`; };
