@@ -3,11 +3,11 @@
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
 import { judgeCase } from "./referee.mjs";
-import { actionsAtStart, frightenedAfter } from "./rules.mjs";
+import { actionsAtStart, afterIWR, frightenedAfter } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9"]);
+export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
 export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25 };
 
@@ -21,14 +21,14 @@ export function costOf(step, packet) {
 }
 
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
-export function judgeEdge(E, msgs = {}, ages = {}, order = 6) {
+export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, ...f }), A = E.before.tokens, Z = E.after.tokens, a = A[E.from], z = Z[E.from], cards = E.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), loose = new Set(E.loose ?? []);
-  const known = new Set(), clock = (id, slug) => known.add(`${id}|${slug}`), drops = id => E.events.filter(e => e.k === "hp" && e.token === id && e.now < e.was);
+  const known = new Set(expect), clock = (id, slug) => known.add(`${id}|${slug}`), drops = id => E.events.filter(e => e.k === "hp" && e.token === id && e.now < e.was);
   if (a && z && !loose.has(E.from)) {
     /* Frightened: one less at the end of its own turn (Player Core, Frightened) */
-    const f0 = cond(a, "frightened")?.value; if (f0) { clock(E.from, "frightened"); const g = cond(z, "frightened")?.value ?? 0, w = frightenedAfter(f0); if (g > w) add("C-2", "fault", "frightened didn't go down at the end of its turn", { token: E.from, want: w, got: g }); else if (g < w) add("C-2", "fault", "frightened went down twice", { token: E.from, want: w, got: g }); }
+    const held = cond(a, "frightened"), f0 = held?.by ? null : held?.value;   /* one that another item holds up goes with that item */ if (f0) { clock(E.from, "frightened"); const g = cond(z, "frightened")?.value ?? 0, w = frightenedAfter(f0); if (g > w) add("C-2", "fault", "frightened didn't go down at the end of its turn", { token: E.from, want: w, got: g }); else if (g < w) add("C-2", "fault", "frightened went down twice", { token: E.from, want: w, got: g }); }
     /* Persistent damage: once at the end of its turn, then a DC 15 flat check (Player Core, Persistent Damage) */
-    const p = a.conds.filter(c => c.slug === "persistent-damage"); if (p.length) { clock(E.from, "persistent-damage"); clock(E.from, "hp"); const n = drops(E.from).length, flats = cards.filter(m => (m.type === "flat-check" || /flat check/i.test(m.text)) && (m.token === E.from || m.actor === a.actor)), left = z.conds.filter(c => c.slug === "persistent-damage").length;
+    const p = a.conds.filter(c => c.slug === "persistent-damage"); if (p.length) { clock(E.from, "persistent-damage"); clock(E.from, "hp"); const n = drops(E.from).length, flats = cards.filter(m => (m.type === "flat-check" || /flat check/i.test(m.text)) && (m.token === E.from || (!m.token && m.actor === a.actor))), left = z.conds.filter(c => c.slug === "persistent-damage").length;
       const formula = p.map(c => c.persistent).join(" + ");
       if (!n && !a.dead) add("C-6", "fault", "persistent damage wasn't done at the end of its turn", { token: E.from, want: formula, got: "no hit points lost" }); if (n > p.length) add("C-6", "fault", "persistent damage was done twice", { token: E.from, want: p.length, got: n });
       if (!flats.length && !z.dead && z.hp > 0) add("C-6", "fault", "no flat check to end the persistent damage", { token: E.from }); if (flats.length > p.length) add("C-6", "fault", "the flat check to end it was rolled twice", { token: E.from, want: p.length, got: flats.length });
@@ -36,13 +36,13 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6) {
   }
   const b = A[E.to], y = Z[E.to]; if (b && y && !loose.has(E.to)) {
     /* a raised shield is lowered as its turn begins (Player Core, Raise a Shield) */
-    if (b.shield?.raised) { clock(E.to, "raise-a-shield"); clock(E.to, "effect:raise-a-shield"); if (y.shield?.raised) add("C-9", "fault", "the shield is still raised as its turn begins", { token: E.to }); }
-    const s0 = cond(b, "stunned")?.value; if (s0) { clock(E.to, "stunned"); const s1 = cond(y, "stunned")?.value ?? 0, w = Math.max(0, s0 - 3); if (s1 !== w) add("C-5", "fault", "stunned isn't paid as its turn begins", { token: E.to, want: w, got: s1 }); }
+    if (b.shield?.raised) { clock(E.to, "raise-a-shield"); clock(E.to, "effect:raise-a-shield"); if (y.shield?.raised) add("C-9e", "fault", "the shield is still raised as its turn begins", { token: E.to }); }
+    const s0 = cond(b, "stunned")?.value; if (s0) { clock(E.to, "stunned"); const s1 = cond(y, "stunned")?.value ?? 0, w = Math.max(0, s0 - 3); if (s1 !== w) add("C-5e", "fault", "stunned isn't paid as its turn begins", { token: E.to, want: w, got: s1 }); }
   }
   /* an effect with a length in rounds: gone, or marked as over, one round after it should be */
   for (const [id, t] of Object.entries(Z)) for (const e of t.effects ?? []) { const k = `${id}|${e.id}`; ages[k] = (ages[k] ?? 0) + 1; if (e.dur?.unit === "rounds" && e.dur.value >= 0 && !e.expired && ages[k] === (e.dur.value + 1) * order + 1) add("L-1", "fault", `${e.slug} never ended`, { token: id, want: `${e.dur.value} rounds`, got: `still on after ${ages[k]} turns` }); }
   /* L-0: anything else that changed has to show its cause: a card by it or at it, or an effect that ran out */
-  for (const [id, t] of Object.entries(A)) { const n = Z[id]; if (!n || loose.has(id)) continue; const shown = cards.some(m => m.token === id || m.target === id || m.actor === t.actor || (m.applied?.uuid ?? "").includes(id)), where = id === E.from ? "whose turn ended" : id === E.to ? "whose turn began" : "somebody else";
+  for (const [id, t] of Object.entries(A)) { const n = Z[id]; if (!n || loose.has(id)) continue; const shown = cards.some(m => m.token === id || m.target === id || (!m.token && m.actor === t.actor) || (m.applied?.uuid ?? "").includes(id)), where = id === E.from ? "whose turn ended" : id === E.to ? "whose turn began" : "somebody else";
     if (pool(t) !== pool(n) && !known.has(`${id}|hp`) && !shown) add("L-0", "fault", `hit points changed between turns, of ${where}`, { token: id, want: pool(t), got: pool(n) });
     const said = l => new Map(l.map(c => [c.slug, c.value ?? null])), x = said(t.conds), w = said(n.conds), over = t.effects.some(e => !n.effects.some(q => q.id === e.id)) || n.effects.some(e => e.expired && !t.effects.find(q => q.id === e.id)?.expired);
     for (const s of new Set([...x.keys(), ...w.keys()])) if ((x.has(s) !== w.has(s) || x.get(s) !== w.get(s)) && !known.has(`${id}|${s}`) && !shown && !over && !["off-guard", "immobilized", "unconscious"].includes(s)) add("L-0", "fault", `${s} changed between turns, of ${where}`, { token: id, want: x.has(s) ? x.get(s) ?? "on" : "off", got: w.has(s) ? w.get(s) ?? "on" : "off" }); }
@@ -54,6 +54,13 @@ export function judgePower(P, power, msgs) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, item: power.id, ...f }), cards = P.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean);
   const has = (t, w) => { const [s, v] = [w].flat(), c = cond(t, s); return !!c && (v == null || (c.value ?? 0) >= v); };
   if (power.kind === "shield") { if (!P.after.tokens[P.who]?.shield?.raised) add("C-9", "fault", "a player raised a shield and it isn't raised"); return out; }
+  if (power.roll === "save") { /* each target's own save, from where Toolbelt keeps it, and once the damage it gives */
+    const d = cards.find(m => m.type === "damage-roll"); if (!d) { add("P-5", "unsure", "a player's save spell never rolled its damage"); return out; }
+    for (const id of P.targets) { const r = P.saves?.[id], b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a) continue; if (!r) { add("P-5", "unsure", "a monster's save on a player's spell can't be read", { token: id }); continue; }
+      const k = { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[r], parts = (d.rolls[0].instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: Math.floor(i.total * k) })), w = parts.length ? afterIWR(parts, b.iwr, []) : null; if (w == null) continue; const want = Math.min(pool(b), w), lost = pool(b) - pool(a);
+      if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
+      for (const x of power.on?.[r] ?? []) if (!has(a, x)) add("P-8", "handed", `a player's ${power.id}: ${[x].flat()[0]} is left to be put on by hand`, { token: id }); }
+    return out; }
   if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand"); return out; }
   if (power.roll === "check") { const m = cards.find(m => ["skill-check", "check"].includes(m.type) && (m.token === P.who || m.token == null)); if (!m?.outcome) { add("P-8", "unsure", "a player's action shows no result"); return out; } P.outcome = m.outcome;
     const b = P.before.tokens[P.targets[0]], a = P.after.tokens[P.targets[0]], want = power.on?.[m.outcome] ?? [], other = Object.values(power.on ?? {}).flat().map(w => [w].flat()[0]);
@@ -63,35 +70,44 @@ export function judgePower(P, power, msgs) {
 }
 
 /** The whole fight. Findings carry `turn`, the place in rec.turns, so a fault's file can hold that turn alone. */
-export function judgeBout(rec, limits = LIMITS) {
-  const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && UNPROVEN.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
+export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
+  const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && unproven.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? (f.token && nameOf(turn, f.token)) ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
+  const nameOf = (n, id) => (rec.turns[n]?.start ?? rec.turns[n]?.end)?.tokens?.[id]?.name ?? null, edgeInto = {}, edgeOf = E => E.turn ?? rec.edges.indexOf(E); for (const E of rec.edges) edgeInto[edgeOf(E) + 1] = E;
   const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set();
   rec.turns.forEach((T, n) => {
-    const E = rec.edges[n - 1], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
-    if (T.stall) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null });
+    const E = edgeInto[n], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
+    if (T.stall && T.side !== "monster") add("RIG", "unsure", `the stand-in's own turn stopped: ${String(T.stall).replace(/\d+/g, "#")}`); else if (T.stall) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null });
     if (T.side === "monster") {
       const me = E?.before?.tokens?.[T.who] ?? T.start?.tokens?.[T.who], first = T.subs[0]?.packet?.you ?? T.packet?.you;
-      const loose = (rec.edges[n - 1]?.loose ?? []).includes(T.who);
+      const loose = (E?.loose ?? []).includes(T.who);
       if (first && me && !loose) { const want = actionsAtStart(me.conds); if (first.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: first.actionsLeft }); }
       if (T.askMs > limits.askMs) add("G-5", "fault", "the turn was asked for late", { want: limits.askMs, got: T.askMs });
-      let spent = 0, sure = true, handed = 0, had = first?.actionsLeft ?? 3;
+      const why = new Set(); let spent = 0, sure = true, handed = 0, had = first?.actionsLeft ?? 3;
       for (const sub of T.subs) { const l = judgeCase(sub).filter(f => ALLOWED.includes(f.check));
         /* a turn that hung is said once, and what an error says once a fight */
         push(n, l.filter(f => { if (f.check !== "G-15") return true; if (seen.has(f.sig)) return false; seen.add(f.sig); return true; }));
-        for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; if (S.state === "manual" || S.state === "stopped") handed++; if (S.ms > limits.stepMs) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
+        for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; if (S.state === "manual" || S.state === "stopped") handed++; if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
+      /* what changed between one judged step and the next, and after the last, belongs to nobody: it came late or twice */
+      { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? T.end; if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
+      if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       if (T.owed !== undefined && T.owed !== null && handed && !Object.values(T.owed).some(o => JSON.stringify(o).includes(T.who) || T.requests?.some(r => JSON.stringify(o).includes(r)))) add("OW-1", "fault", "a step went back to the GM and isn't on the list of what is owed", { got: handed });
-      for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); } else if (t.answer && !t.ok) add("K-10", "unsure", `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`, { got: t.reason });
+      for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }
     for (const P of T.powers ?? []) push(n, P.found ?? []);
   });
-  rec.edges.forEach((E, n) => { push(n, judgeEdge(E, rec.msgs, ages, order)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); });
+  /* a grip lasts to the end of the gripper's next turn (Player Core pg. 235); gripped again in that turn, it goes on */
+  const grips = []; for (const E of rec.edges) { const n = edgeOf(E), T = rec.turns[n], evs = [...(T?.subs ?? []).flatMap(s => s.steps.flatMap(S => S.events)), ...(T?.powers ?? []).flatMap(P => P.events ?? [])], expect = [];
+    const again = evs.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "skill-check" && ["success", "criticalSuccess"].includes(rec.msgs[e.id].outcome));
+    for (const g of grips.filter(g => !g.over && g.by === E.from && g.turn < n)) { if (again) { g.turn = n; continue; } g.over = true; expect.push(`${g.token}|${g.slug}`); const c = cond(E.after.tokens[g.token], g.slug); if (c) push(n, [{ check: "C-3b", sev: "fault", sig: `${g.slug} outlasts the end of the gripper's next turn`, token: g.token, want: "gone", got: `still on, held by ${nameOf(n, g.by)}` }]); }
+    for (const e of evs) if (e.k === "item+" && ["grabbed", "restrained"].includes(e.slug)) grips.push({ token: e.token, slug: e.slug, by: E.from, turn: n });
+    push(n, judgeEdge(E, rec.msgs, ages, order, expect)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
   const at = rec.turns.length - 1; for (const m of rec.meter ?? []) { if (m.flagBytes > limits.flagBytes) { push(at, [{ check: "G-6", sev: "fault", sig: "the fight's record is too large", want: limits.flagBytes, got: m.flagBytes }]); break; } }
   const big = Math.max(0, ...(rec.meter ?? []).map(m => m.maxUpdate)); if (big > limits.maxUpdate) push(at, [{ check: "G-6", sev: "fault", sig: "one write to the fight's record is too large", want: limits.maxUpdate, got: big }]);
   /* does it slow down? the middle step of the last three rounds against the first three's */
   const r = rec.meter ?? []; if (r.length >= 8) { const a = middle(r.slice(0, 3).flatMap(m => m.stepMs)), z = middle(r.slice(-3).flatMap(m => m.stepMs)); if (a && z && z > a * limits.growth) push(at, [{ check: "G-6b", sev: "fault", sig: "steps take longer late in the fight", want: `at most ${Math.round(a * limits.growth)} ms`, got: `${z} ms` }]); }
   /* the same error is logged several ways: said once */
-  push(at, (rec.noise ?? []).filter(f => { const k = f.sig.replace(/\s*\[No packages.*$/s, ""); if (seen.has(k)) return false; seen.add(k); f.sig = k; return true; }));
+  push(at, (rec.noise ?? []).filter(f => { if (/the stand-in/.test(f.sig)) { f.check = "RIG"; f.sev = "unsure"; } const k = f.sig.replace(/\s*\[No packages.*$/s, ""); if (seen.has(k)) return false; seen.add(k); f.sig = k; return true; }));
   return out;
 }

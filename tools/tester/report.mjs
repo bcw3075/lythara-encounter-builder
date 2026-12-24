@@ -12,10 +12,11 @@ const NOTE = {
 };
 export const TABLE = Object.keys(NOTE);
 /** marks: { "T-3": { state: "run" | "read only", n: { bouts, turns, steps, facts }, note? } } from each part. findings: with `t`, the checks they speak for. */
-export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0 }) {
+export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0, ends = [] }) {
   const rows = TABLE.map(t => { const m = marks[t], mine = findings.filter(f => (f.t ?? []).includes(t)), count = s => mine.filter(f => f.sev === s).length;
-    return { t, state: m ? m.state : "not looked at", n: { ...(m?.n ?? {}), faults: count("fault"), unsure: count("unsure"), handed: count("handed") }, note: m ? m.note ?? NOTE[t] : "" }; });
+    const ran = m && Object.values(m.n ?? {}).some(v => v > 0);   /* begun and nothing judged isn't "run" */
+    return { t, state: ran ? m.state : "not looked at", n: { ...(m?.n ?? {}), faults: count("fault"), unsure: count("unsure"), handed: count("handed") }, note: ran ? m.note ?? NOTE[t] : "" }; });
   const words = r => r.state === "not looked at" ? "" : Object.entries(r.n).map(([k, v]) => `${v} ${k}`).join(", ");
-  const text = [`Tested on: ${Object.entries(versions).map(([k, v]) => `${k} ${v ?? "off"}`).join(", ") || "not noted"}. Turns that hung: ${stalls}.`, "", "| Check | State | Counts | What it leaves out |", "|---|---|---|---|", ...rows.map(r => `| ${r.t} | ${r.state} | ${words(r)} | ${r.note} |`), "", ...["fault", "unsure", "handed"].flatMap(s => { const g = {}; for (const f of findings.filter(f => f.sev === s)) (g[`${f.check}: ${f.sig}`] ??= []).push(f); const l = Object.entries(g).sort((a, b) => b[1].length - a[1].length); return l.length ? [`**${{ fault: "Faults", unsure: "To look at (the tester isn't sure)", handed: "Left to the GM" }[s]}**`, ...l.slice(0, 40).map(([k, x]) => `- ${k} (${x.length}, first at ${x[0].where ?? "?"})`), ""] : []; })].join("\n");
+  const text = [`Tested on: ${Object.entries(versions).map(([k, v]) => `${k} ${v ?? "off"}`).join(", ") || "not noted"}. Turns that hung: ${stalls}.`, ...(ends.length ? [`Fights: ${ends.map(e => `${e.id} (${e.end}, ${e.turns} turns)`).join("; ")}.`] : []), "", "| Check | State | Counts | What it leaves out |", "|---|---|---|---|", ...rows.map(r => `| ${r.t} | ${r.state} | ${words(r)} | ${r.note} |`), "", ...["fault", "unsure", "handed"].flatMap(s => { const g = {}; for (const f of findings.filter(f => f.sev === s)) (g[`${f.check}: ${f.sig}`] ??= []).push(f); const l = Object.entries(g).sort((a, b) => b[1].length - a[1].length); return l.length ? [`**${{ fault: "Faults", unsure: "To look at (the tester isn't sure)", handed: "Left to the GM" }[s]}**`, ...l.slice(0, 40).map(([k, x]) => `- ${k} (${x.length}, first at ${x[0].where ?? "?"})`), ""] : []; })].join("\n");
   return { rows, text };
 }

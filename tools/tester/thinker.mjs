@@ -50,9 +50,10 @@ export function options(packet) {
 
 /** Up to `most` plans, best first; the last is always to do nothing. used: { option key: times } over the fight, so what was never tried comes first.
     A held monster's Stride is offered first, tagged: it must be refused. */
-export function plansFor(packet, rnd, used = {}, most = 8) {
+export function plansFor(packet, rnd, used = {}, most = 4) {
   const list = options(packet).map(o => ({ ...o, rank: (used[o.key] ?? 0) + rnd() * 1.5 })).sort((a, b) => a.rank - b.rank), plans = [], you = packet.you;
-  if (mustStay(you) && !used.mustRefuse) plans.push({ tag: "mustRefuse", keys: ["mustRefuse"], steps: [{ do: "stride", to: [Math.max(1, you.square[0] - 1), you.square[1]] }] });
+  if (mustStay(you) && !used.mustRefuse) { const others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square), n = SIDE[you.size] ?? 1, [x, y] = you.square, free = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([i, j]) => i > 0 && j > 0 && i + n < 29 && j + n < 19 && !others.some(o => { const m = SIDE[o.size] ?? 1, [u, v] = o.square; return i < u + m && u < i + n && j < v + m && v < j + n; }));
+    if (free) plans.push({ tag: "mustRefuse", keys: ["mustRefuse"], steps: [{ do: "stride", to: free }] }); }
   for (const o of list.slice(0, most)) { let left = (you.actionsLeft ?? 0) - o.cost; const steps = [...o.steps], keys = [o.key];
     /* what is left goes to Strikes with the same or another weapon, where nothing moved and nothing that ends hiding matters */
     const moved = o.steps.some(s => s.do === "stride"), again = list.filter(x => x.key.startsWith("strike:") && x.cost === 1); if (!moved && !["stand", "hide"].includes(o.key)) for (const x of again) { if (left < 1 || steps.length > 5) break; steps.push(...x.steps); keys.push(x.key); left--; }

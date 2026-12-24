@@ -28,7 +28,7 @@ export function judgeCase(rec) {
   if (rec.end === "refused") { add("K-10", "fault", `refused: ${String(rec.answer?.reason ?? "").replace(/\d+/g, "#").slice(0, 70)}`, { want: "accepted (all of it was offered)", got: rec.answer?.reason }); return noise(rec, add), out; }
 
   /* ---- each step ---- */
-  let attacks = 0;
+  let attacks = c.attacksBefore ?? 0;   /* a turn planned again goes on counting */
   for (const S of rec.steps) {
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
     const msgs = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
@@ -41,8 +41,9 @@ export function judgeCase(rec) {
       if (pool(a) !== pool(z)) f("G-1", "fault", "a bystander's hit points changed", { want: `${by(id)} ${pool(a)}`, got: pool(z) });
       const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); if (ka !== kz && !s.area) f("G-1", "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
 
+    const reacted = new Set((S.asked ?? []).filter(a => a.kind === "reaction").flatMap(a => a.list ?? []).map(x => x.token));
     /* G-7: every roll is the acting creature's, or the one saving */
-    for (const m of msgs) if (ROLLS.includes(m.type) && m.token && m.token !== rec.me && !["saving-throw", "flat-check"].includes(m.type) && !S.asked?.some(a => a.kind === "reaction")) f("G-7", "fault", "a roll made by someone else", { want: by(rec.me), got: `${by(m.token)}: ${m.text.slice(0, 80)}` });
+    for (const m of msgs) if (ROLLS.includes(m.type) && m.token && m.token !== rec.me && !["saving-throw", "flat-check"].includes(m.type) && !reacted.has(m.token) && !(S.reacting ?? []).includes(m.token)) f("G-7", "fault", "a roll made by someone else", { want: by(rec.me), got: `${by(m.token)}: ${m.text.slice(0, 80)}` });
 
     /* the degree on a card, worked out again from its die, total and DC */
     for (const m of msgs) if (m.dc != null && m.outcome && m.rolls[0]?.total != null && dieOf(m).length === 1) { const d = degreeOf({ total: m.rolls[0].total, die: dieOf(m)[0], dc: m.dc }); if (d !== m.outcome && d !== m.unadjusted && m.type !== "flat-check") f("G-11", "fault", "the degree is wrong", { want: d, got: `${m.outcome} (${m.rolls[0].total} against ${m.dc})` }); }
@@ -67,7 +68,9 @@ export function judgeCase(rec) {
             off = surprise || OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, cover = c.board === "cover" ? [0, 1, 2, 4] : [0];
           /* `ac` is the sheet's own number: PF2e has already counted off-guard there when the condition is on the sheet */
           const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) wants.add(T0.ac + k - o); void status; void acStatus;
-          if (!wants.has(attack.dc)) f("G-12", "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
+          /* in a fight nobody arranged it may be flanked, or have a creature in the line: the card says the first, and the second only moves the number by cover's own amounts */
+          const flanked = c.board === "bout" && (attack.options ?? []).includes("target:condition:off-guard"), d12 = attack.dc - T0.ac + (flanked && !off ? 2 : 0), maybe = c.board === "bout" && ([1, 2, 4].includes(d12) || (off && [1, 2, 4].includes(d12 + 2)));
+          if (!wants.has(attack.dc) && !(flanked && d12 === 0)) f("G-12", maybe ? "unsure" : "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
           if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
         }
         /* the attack bonus: the stat block's, less the multiple attack penalty and its own conditions' */
@@ -149,7 +152,7 @@ export function judgeCase(rec) {
     const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
     const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed));
-    if (shielded) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
+    if (shielded && lost <= want) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
   function conditions(read, outcome, a, z, f, S) {
     if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }

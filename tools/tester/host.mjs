@@ -260,6 +260,10 @@ export function attach(B) {
     /* ten at a time: a hundred at once froze the Runner's page (2026-12-24) */
     sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
     tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
+    /** The world's pause put back as it was, and the tape off. */
+    rest: async () => { tape = null; if (W.unpaused) { await game.togglePause(true, { broadcast: true }); W.unpaused = false; } },
+    /* each target's degree on a spell's card, from where Toolbelt keeps it */
+    savesOn: id => { const f = game.messages.get(id)?.flags?.["pf2e-toolbelt"]?.targetHelper ?? {}, out = {}, look = o => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) { const d = v?.success ?? v?.outcome ?? v?.degreeOfSuccess; if (scene().tokens.has(k) && d != null) out[k] = typeof d === "number" ? ["criticalFailure", "failure", "success", "criticalSuccess"][d] : d; else look(v); } }; look(f); return out; },
     itemsOf, handled: f => { const g = f.sev === "handed" ? W.handed : W.groups, k = sig(f), had = !!g[k]; g[k] ??= { n: 0, sev: f.sev, first: f.where, want: f.want, got: f.got }; g[k].n++; g[k].last = f.where; return !had; } };
   /** PF2e's roll windows off for the tester's two accounts while it plays, and back as they were after. */
   let before = null; B.dialogs = async back => { const U = ["Angel", PLAYER].map(n => game.users.getName(n)), K = ["showCheckDialogs", "showDamageDialogs"], S = "flags.pf2e.settings";

@@ -41,12 +41,14 @@ export function start({ ref = "" } = {}) {
 
   /* ---- the dice: the next d20 of a stage shows the face asked for; every other die, and every modifier and degree, is Foundry's and PF2e's own ----
      The number is given through CONFIG.Dice.randomUniform for that one die, and the page's own source is put back at once. */
+  /* a fight played from a seed: while B.rand is there every die nobody chose a face for comes from it, so the same seed rolls the same. One wrapper, put on once
+     and taken off as the tester quits: two rolls at the same moment could otherwise leave it behind. */
+  const base = CONFIG.Dice.randomUniform, dice = () => B.rand ? B.rand() : base(); CONFIG.Dice.randomUniform = dice; B.rand = null; B.seed = (s, who) => { B.rand = s == null ? null : seeded(mix(s, who)); };
+  B.off.push(() => { B.rand = null; if (CONFIG.Dice.randomUniform === dice) CONFIG.Dice.randomUniform = base; });
   const Die = foundry.dice.terms.Die, roll = Die.prototype.roll;
   Die.prototype.roll = async function (...a) {
     const take = this.faces === 20 ? (B.q[B.stage]?.length ? B.stage : B.q["*"]?.length ? "*" : null) : null;
-    /* a fight played from a seed: every die nobody chose a face for comes from it, so the same seed rolls the same (B.rand: null outside such a fight) */
-    if (take == null && B.rand) { const real = CONFIG.Dice.randomUniform, rand = B.rand; CONFIG.Dice.randomUniform = () => rand(); try { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false, seed: true }); return r; } finally { CONFIG.Dice.randomUniform = real; } }
-    if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false }); return r; }
+    if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false, ...(B.rand ? { seed: true } : {}) }); return r; }
     const face = B.q[take].shift(), real = CONFIG.Dice.randomUniform; let used = false;
     CONFIG.Dice.randomUniform = () => { if (used) return real(); used = true; CONFIG.Dice.randomUniform = real; return uniformFor(face); };
     try { const r = await roll.apply(this, a); B.draws.push({ stage: B.stage, face: r?.result, want: face, set: true }); return r; } finally { CONFIG.Dice.randomUniform = real; }
@@ -75,7 +77,7 @@ export function start({ ref = "" } = {}) {
   /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
   const asks = {
     arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
-    seed: ({ s }) => { B.rand = s == null ? null : seeded(mix(s, game.user.name)); return true; },
+    seed: ({ s }) => { B.seed(s, game.user.name); return true; },
     /* one more face behind those already there: a save the module's own page is about to roll */
     add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
@@ -94,7 +96,8 @@ export function start({ ref = "" } = {}) {
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
     /* a party member's own power, used as its player uses it: the targets marked, then the action or the spell of its own sheet. Answers the card it posted */
     act: async ({ who, kind, slug, targets = [], face = null }) => { const t = canvas.tokens.get(who); if (!t) throw new Error("not on this page's map"); const seen = new Set(game.messages.map(m => m.id)), a = t.actor; canvas.tokens.setTargets(targets, { mode: "replace" }); t.control({ releaseOthers: true }); B.q = face ? { "*": [face] } : {}; B.stage = null;
-      if (kind === "shield") await game.pf2e.actions.raiseAShield({ actors: [a] });
+      if (kind === "shield") { const old = a.itemTypes.effect.filter(e => e.slug === "effect-raise-a-shield").map(e => e.id); if (old.length) await a.deleteEmbeddedDocuments("Item", old);   /* PF2e's own action lowers a shield that is up */
+        await game.pf2e.actions.raiseAShield({ actors: [a] }); }
       else if (kind === "spell") { const sp = a.itemTypes.spell.find(s => s.slug === slug && s.spellcasting); if (!sp) throw new Error(`no ${slug} on the sheet`); await sp.spellcasting.cast(sp, { rank: sp.rank }); }
       else await game.pf2e.actions.get(slug).use({ actors: [a] });
       for (let k = 0; k < 30; k++) { const m = game.messages.contents.find(m => !seen.has(m.id) && m.speaker?.token === who); if (m) return { card: m.id }; if (kind === "shield") break; await sleep(100); } return { card: null }; },
