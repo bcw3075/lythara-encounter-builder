@@ -24,6 +24,6 @@ export function cleanPlaceAnswer(a, ask) {
   const o = parsed(a), rooms = o && typeof o === "object" ? o.rooms : null; if (!rooms || typeof rooms !== "object") return { error: 'An answer is {"rooms": {"<creature id>": <room number>}, "why": "<one sentence>"}.' };
   const posts = {};
   for (const c of ask.creatures ?? []) { const n = Number(Object.hasOwn(rooms, c.id) ? rooms[c.id] : NaN), r = (ask.rooms ?? []).find(x => x.room === n); if (r && !(r.tooBigFor ?? []).includes(c.id) && !(r.partyStartsHere && !r.outside) && !r.closedOff) posts[c.id] = n; }
-  if (!Object.keys(posts).length) return { error: "None of the rooms in the answer are in this place." };
+  if (!Object.keys(posts).length) return { error: "None of the rooms in the answer can be used here." };
   return { posts, why: String(o.why ?? "").replace(/\s+/g, " ").trim().slice(0, 320) || "Angel gave no reason." };
 }

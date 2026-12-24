@@ -392,11 +392,11 @@ export async function prepareReplace(scene, seed = null, { pins = {}, room = nul
   const b = scene.getFlag(ID, "build"), brief = b?.brief ?? scene.getFlag(ID, "brief"); if (!b || !brief) throw new Error("This map has no build to move.");
   const mine = new Set(scene.tokens.filter(t => t.getFlag(ID, "built") === b.id && !t.getFlag(ID, "cache")).map(t => t.id));   /* the cache stays where it is, so nobody is moved onto it */
   const moving = { ...brief, treasureMode: "none" }; const now = await readBuilding(scene, { except: mine });
-  if (!now) return prepare(scene, moving, { seed, except: mine, room: b.room ?? null });   /* the room it was built in (0.42.0); none before */
+  if (!now) { const prep = await prepare(scene, moving, { seed, except: mine, room: b.room ?? null }); if (b.posts) prep.warnings.unshift("This map no longer reads as a place with rooms (is the Map Generator off?), so nobody's room could be kept."); return prep; }   /* the room it was built in (0.42.0); none before */
   /* on a place with rooms everyone keeps their room and finds another square in it, round where the party is now */
   const roomAt = (level, [i, j]) => { const f = now.floors.find(x => (x.level ?? null) === level); return f?.model.inMap(i, j) ? now.rooms.find(r => r.n === f.roomOf[f.model.idx(i, j)]) : null; }, kept = {}, lost = [], tokens = scene.tokens.filter(t => mine.has(t.id)), there = new Set(tokens.map(t => t.getFlag(ID, "key")));
   /* a build from before rooms were kept has none: the room each stands in now */
-  for (const t of tokens) { const k = t.getFlag(ID, "key"), was = b.posts?.[k] ?? { level: levelOf(t)?.id ?? null, at: footprint(t, now.ox, now.oy, now.px)[0] }, r = (was.key && now.known ? now.rooms.find(x => x.key === was.key) : null) ?? roomAt(was.level, was.at);
+  for (const t of tokens) { const k = t.getFlag(ID, "key"), was = b.posts?.[k]?.at ? b.posts[k] : { level: levelOf(t)?.id ?? null, at: footprint(t, now.ox, now.oy, now.px)[0] }, r = (was.key && now.known ? now.rooms.find(x => x.key === was.key) : null) ?? roomAt(was.level, was.at);
     if (r) kept[k] = { n: r.n, by: "kept", why: "where they were" }; else if (!room && !pins[k]) lost.push(t.name); }
    if (!there.size) throw new Error("None of this build's creatures are on the map any more.");   /* one deleted since has no line and takes nobody's square */
   const prep = await prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there });

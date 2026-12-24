@@ -59,7 +59,7 @@ export async function showRoomPicture(sceneId) {
     : [{ model: one, list: roomList(one), walls: [...scene.walls], src: scene.levels?.contents?.[0]?.background?.src ?? scene.background?.src ?? null }];
   const { cols, rows } = shows[0].model, single = Math.max(10, Math.min(28, Math.floor(1100 / Math.max(cols, rows))));
   /* several floors: in as many columns as draw them largest, all of it on this page, or the worker's picture of it would be cut off */
-  const fit = n => Math.min(28, Math.floor((document.documentElement.clientWidth - 40 - 8 * n) / (cols * n)), Math.floor((document.documentElement.clientHeight - 60 - 26 * Math.ceil(shows.length / n)) / (rows * Math.ceil(shows.length / n)))), across = shows.map((_, k) => k + 1).reduce((a, n) => fit(n) > fit(a) ? n : a, 1), cell = shows.length > 1 ? Math.max(5, fit(across)) : single;
+  const fit = n => Math.min(28, Math.floor((document.documentElement.clientWidth - 40 - 8 * n) / (cols * n)), Math.floor((document.documentElement.clientHeight - 60 - 26 * Math.ceil(shows.length / n)) / (rows * Math.ceil(shows.length / n)))), across = shows.map((_, k) => k + 1).reduce((a, n) => fit(n) > fit(a) ? n : a, 1), cell = shows.length > 1 ? Math.max(3, fit(across)) : single;
   document.getElementById(PICTURE)?.remove();
   const el = document.createElement("div"); el.id = PICTURE; el.style.cssText = "position:fixed;right:8px;top:8px;z-index:100000;background:#fff;color:#000;padding:6px;border:2px solid #333;font:12px sans-serif";
   const head = document.createElement("div"); head.textContent = `Angel is picking a room on "${scene.name}": rooms numbered in circles, walls red, doors orange, the party's way in blue.`; head.style.marginBottom = "4px";

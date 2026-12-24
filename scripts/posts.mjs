@@ -37,7 +37,7 @@ const callings = name => { const full = plain(name), [, main, more] = /^(.*?)\s*
     named. loose: the text is only a room's name as somebody typed it, so "kitchen" finds "the lower kitchen" too. */
 export function roomNamed(b, text, { loose = false } = {}) {
   const t = plain(text).replace(/[’]/g, "'"); if (!t) return null; const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), rooms = b.rooms.filter(r => r.name && !/^room \d+$/.test(r.name) && r.name !== "outside");
-  const hits = rooms.flatMap(r => callings(r.name).filter(w => new RegExp(`(?<!\\b(past|pass(?:es|ing)?|leav(?:es|ing)|round|around|outside|near|behind|beyond|towards?|from)( of)? (the )?)(?<![a-z])${esc(w)}(?![a-z])`).test(t)).map(w => [r, w])).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
+  const hits = rooms.flatMap(r => callings(r.name).filter(w => new RegExp(`(?<!\\b(past|pass(?:es|ed|ing)?(?: by| through)?|(?:walk|go|ride|march)(?:s|es|ing)? by|in front|leav(?:es|ing)|round|around|outside|near|behind|beyond|towards?|from)( of)? (the )?)(?<![a-z])${esc(w)}(?![a-z])`).test(t)).map(w => [r, w])).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
   return hits[0]?.[0] ?? (loose ? rooms.find(r => new RegExp(`(?<![a-z])${esc(t)}(?![a-z])`).test(plain(r.name))) : null) ?? null;
 }
 /** The piece of furniture (or the well in the yard) a word names, on a place the Map Generator built: { room, at: [x, y] }, or null. */
@@ -105,12 +105,14 @@ function meeting(b, H, mood, quiet) {
 export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null } = {}) {
   const warnings = [], posts = {}, room = n => b.rooms.find(r => r.n === n) ?? null, used = new Map(b.rooms.map(r => [r.n, { w: 0, who: [] }]));
   const forced = all != null ? room(all) : null, pinned = c => { const p = pins[c.key], own = p != null && typeof p === "object" ? p : { n: p, by: "gm", why: "your pick" }, r = p != null ? room(own.n) : null; return r ? { r, own } : null; };
+  /* the room the brief keeps one in: by its name, or by a thing that stands in it */
+  const keptBy = new Map(creatures.filter(c => c.anchor).map(c => { const r = roomNamed(b, c.anchor, { loose: true }); return [c.key, r ? { room: r } : pieceNamed(b, c.anchor)]; }));
   let heart = forced ? { room: forced, why: "" } : heartOf(b, creatures, { mood, seed, text });
-  /* where the rooms already chosen put more of them than are left, the fight is there */
-  if (heart && !forced) { const n = new Map([[heart.room, creatures.filter(c => !pinned(c)).length]]); for (const c of creatures) { const p = pinned(c); if (p && (p.own.by !== "angel" || takes(p.r, c.n))) n.set(p.r, (n.get(p.r) ?? 0) + 1); }
+  /* where the rooms already chosen put more of them than are left, the fight is there (never in a room nobody walks out of) */
+  if (heart && !forced) { const n = new Map([[heart.room, 0]]), put = r => n.set(r, (n.get(r) ?? 0) + 1); for (const c of creatures) { const p = pinned(c), r = p && (p.own.by !== "angel" || takes(p.r, c.n)) ? p.r : keptBy.get(c.key)?.room; put(r && r.near != null && useFor(r) !== "shut" ? r : heart.room); }
     const [r] = [...n].reduce((a, x) => x[1] > a[1] ? x : a); if (r !== heart.room) heart = { room: r, why: "" }; }
   if (!heart) return { posts, heart: null, feet: null, warnings: ["This place has no room anyone can stand in."] };
-  const cue = cueOf(text), indoorsSaid = INDOORS.test(text) && !heart.room.outside, upSaid = UPSTAIRS.test(text) && b.floors[heart.room.floor].elev > b.floors[b.at].elev, H = heart.room, middle = meeting(b, H, mood, creatures.filter(c => c.state !== "alert").length > creatures.length / 2), feet = walkOver(b, b.floors.map((_, k) => k === H.floor ? [middle] : [])), from = new Map(b.rooms.map(r => [r.n, Math.min(...r.squares.map(k => feet[r.floor][k]))]));
+  const cue = cueOf(text), indoorsSaid = INDOORS.test(text) && (!heart.room.outside || heart.room.ward), upSaid = UPSTAIRS.test(text) && b.floors[heart.room.floor].elev > b.floors[b.at].elev, H = heart.room, middle = meeting(b, H, mood, creatures.filter(c => c.state !== "alert").length > creatures.length / 2), feet = walkOver(b, b.floors.map((_, k) => k === H.floor ? [middle] : [])), from = new Map(b.rooms.map(r => [r.n, Math.min(...r.squares.map(k => feet[r.floor][k]))]));
   /* on the party's way to the heart: no more than a square or two round */
   const route = r => r.near != null && H.near != null && r.near + from.get(r.n) <= Math.max(H.near, 0) + 20;
   const indoors = b.rooms.filter(r => !r.outside && r !== H && route(r) && !r.party && useFor(r) !== "high").sort((x, y) => x.near - y.near), front = H.outside ? (H.ward ? indoors.find(r => useFor(r) === "guard") : null) ?? H : indoors.find(r => from.get(r.n) <= TOGETHER) ?? H;
@@ -121,12 +123,12 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
   /* the chosen ones first, so the others fill in round them */
   for (const [c] of order) { const pin = pinned(c); if (!pin) continue; const { r, own } = pin;
     if (own.by === "angel" && !takes(r, c.n)) { warnings.push(`${c.label}: too big for ${r.name}, Angel's pick, so the builder chose.`); continue; }
-    put(c, r, own.why ?? "", own.by ?? "gm");
+    put(c, r, own.why ?? "", own.by ?? "gm"); const by = keptBy.get(c.key); if (by?.at && by.room === r) posts[c.key].at = by.at;
     if (!takes(r, c.n)) warnings.push(`${c.label}: ${r.comesIn === "none" ? "nothing gets in there" : `too big for ${r.name}`}, by the ways in and the free ground.`); }
   const moved = new Map(), spots = mood === "ambush" && !H.outside ? Math.max(2, hides(b, H)) : Infinity;
   for (const [c, k] of order) { if (posts[c.key]) continue;
     if (forced) { put(c, forced, "", "all"); if (!takes(forced, c.n)) warnings.push(`${c.label}: ${forced.comesIn === "none" ? `nothing gets into ${forced.name}` : `too big for ${forced.name}`}, by the ways in and the free ground.`); continue; }
-    const piece = roomNamed(b, c.anchor, { loose: true }) ? null : pieceNamed(b, c.anchor), named = piece?.room ?? roomNamed(b, c.anchor, { loose: true }); if (c.anchor && !named && !warnings.some(w => w.includes(`"${c.anchor}"`))) warnings.push(`This place has no "${c.anchor}", so the builder chose a room for whoever the brief puts there.`); if (named) { put(c, named, "the brief puts them there", "brief"); if (piece) posts[c.key].at = piece.at; continue; }
+    const kept = keptBy.get(c.key), named = kept?.room; if (c.anchor && !named && !warnings.some(w => w.includes(`"${c.anchor}"`))) warnings.push(`This place has no "${c.anchor}", so the builder chose a room for whoever the brief puts there.`); if (named) { put(c, named, "the brief puts them there", "brief"); if (kept.at) posts[c.key].at = kept.at; continue; }
     const asleep = c.state === "asleep", easy = c.state === "unaware", reach = asleep ? Infinity : easy && mood === "lair" ? LAIR_REACH : TOGETHER, big = weight(c.n);
     let best = null;
     /* near enough and fitting; then fitting, wherever; then anywhere at all */
