@@ -110,7 +110,7 @@ export function attach(B) {
     const f = a.system.resources?.focus; if (f?.max && f.value !== f.max) await a.update({ "system.resources.focus.value": f.max }); };
   /* c.at (a script's own places by role: me, guard ...), c.also ([name, square, { run }]: other monsters), c.pre.run and c.pre.auto are a script's only */
   /** The bench's fights gone: from the Runner's page, where no question is asked; what is left (that page has no tester, or didn't answer) from this one. */
-  async function endFights() { if (!fight()) return; if (!B.bare) await B.ask(BRIDGE, "endFights", {}, 30000).catch(() => {}); for (const x of game.combats.filter(c => c.getFlag(NS, "bench"))) await x.delete({ [RUNNER]: { asked: true } }).catch(() => {}); }
+  async function endFights() { if (!fight()) return; if (!B.bare) await B.ask(BRIDGE, "endFights", { ids: game.combats.filter(c => c.getFlag(NS, "bench")).map(c => c.id) }, 30000).catch(() => {}); for (const x of game.combats.filter(c => c.getFlag(NS, "bench"))) await x.delete({ [RUNNER]: { asked: true } }).catch(() => {}); }
   async function arrange(actor, c) {
     guard(); await endFights();
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);

@@ -86,7 +86,7 @@ export function start({ ref = "" } = {}) {
     add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
     errors: () => B.errors.splice(0),
-    endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
+    endFights: async ({ ids = null } = {}) => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY] && (!ids || ids.includes(x.id)));   /* asked late, it must not end the next fight */ for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
     fighters: () => game.combats.find(x => x.flags?.[NS]?.[KEY])?.combatants.size ?? 0,
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     /* what a case left open is closed, so it is reported once and not by every case after it */

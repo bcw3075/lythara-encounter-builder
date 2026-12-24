@@ -157,13 +157,15 @@ export function judgeCase(rec) {
     const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
     /* the first stage of a venom lands in the middle of the Strike that carries it, on a card of its own */
     const told = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => (x?.damageTaken || x?.type === "damage-taken") && x.text.includes(a.name)), venoms = told.filter(x => /stage \d+: /.test(x.text)), venom = venoms.reduce((n, x) => n + (takenBy(x.text) ?? 0), 0);
-    if (venoms.length > 1) f("G-2", "fault", "a venom's first stage landed twice in one step", { want: 1, got: `${venoms.length} on ${a.name}` });
+    const hits = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.type === "attack-roll" && x.target === a.id && ["success", "criticalSuccess"].includes(x.outcome)).length;
+    if (venoms.length > Math.max(1, hits)) f("G-2", "fault", "a venom's first stage landed twice in one step", { want: 1, got: `${venoms.length} on ${a.name}` });
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
     const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`));
     /* a reaction that lowers damage was used: what PF2e's own card says was taken is then exactly what must be gone (a planted 3 once hid inside a champion's resistance) */
     if (lowered && lost <= want) { const said = told.map(x => takenBy(x.text)), sum = Math.min(pool(a), said.reduce((n, x) => n + x, 0));
       if (!said.length || said.includes(null)) { if (lost !== want && !("expect" in rec.case)) f("G-2", "unsure", "a reaction lowered the damage and no card says by how much", { want: `at most ${want}`, got: `${lost} lost by ${a.name}` }); }
       else if (lost !== sum) f("G-2", "fault", "the damage isn't what was rolled, less the reaction", { want: `${sum} by its card`, got: `${lost} lost by ${a.name}` });
+      else if (lost > 0 && lost === want0 + venom && !("expect" in rec.case)) f("G-2", "unsure", "a reaction that lowers damage was used and nothing came off", { want: `less than ${want}`, got: lost });
       return; }
     if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }

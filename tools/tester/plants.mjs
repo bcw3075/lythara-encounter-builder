@@ -17,17 +17,18 @@ export const PLANTS = {
 };
 const gone = () => foundry.data.operators.ForcedDeletion.create();
 export function planter(kinds, H) {
-  const left = new Set(kinds ?? []), done = []; let heavy = false; const note = (kind, turn, more = {}) => { left.delete(kind); done.push({ kind, turn, check: PLANTS[kind].check, ...more }); }, lose = (id, n) => { const a = H.token(id).actor, h = a.system.attributes.hp; return h.temp >= n ? a.update({ "system.attributes.hp.temp": h.temp - n }) : a.update({ "system.attributes.hp.value": h.value - n }); };
+  const left = new Set(kinds ?? []), done = []; let heavy = 0; const note = (kind, turn, more = {}) => { left.delete(kind); done.push({ kind, turn, check: PLANTS[kind].check, ...more }); }, lose = (id, n) => { const a = H.token(id).actor, h = a.system.attributes.hp; return h.temp >= n ? a.update({ "system.attributes.hp.temp": h.temp - n }) : a.update({ "system.attributes.hp.value": h.value - n }); };
   const wait = async f => { for (let t = 0; t < 12000; t += 50) { const v = f(); if (v) return v; await H.sleep(50); } return null; }, one = k => left.has(k) ? k : null;
-  const hits = (f, d) => f.check === d.check && (PLANTS[d.kind].late ? f.turn >= d.turn : f.turn === d.turn) && new RegExp(PLANTS[d.kind].sig, "i").test(f.sig) && (!d.token || !f.token || f.token === d.token);
+  const hits = (f, d) => !!PLANTS[d.kind] && f.check === d.check && (PLANTS[d.kind].late ? f.turn >= d.turn : f.turn === d.turn) && new RegExp(PLANTS[d.kind].sig, "i").test(f.sig) && (!d.token || !f.token || f.token === d.token);
   /* the step's end is hidden: the request says "running" again the moment it is done */
   const hang = async (n, id) => { const was = JSON.stringify(H.request(id)?.pos ?? 0); if (!await wait(() => { const q = H.request(id); return q && (JSON.stringify(q.pos ?? 0) !== was || !["ready", "running", "submitted", "saves"].includes(q.state)); })) return; await H.fight()?.update({ [`${H.reqPath(id)}.state`]: "running" }); note("hang", n); };
+  const safe = (kind, f) => async (n, ...a) => { try { return await f(n, ...a); } catch (e) { done.push({ kind, turn: n, error: e.message }); } };   /* a plant that fails is noted and costs no fight */
   return { done, left: () => [...left],
     /* the fault of a hit needs a hit: the first Strike planned is made one */
     wish: (steps, want) => { const i = steps.findIndex(x => x.do === "strike"); if (left.has("extra") && i >= 0) want[i] = "success"; return want; },
     /* before a turn's list of what is owed is read: the record of one step handed back goes */
-    async owed(n, turn) { if (!one("unowed")) return; const back = turn.subs.flatMap(s => s.steps).filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left)), S = back.find(x => Object.values(H.owed() ?? {}).some(o => o?.r === x.req && o.i === x.i)); if (!S) return;
-      const keys = Object.entries(H.owed()).filter(([, o]) => o?.r === S.req && o.i === S.i).map(([k]) => k); await H.fight().update(Object.fromEntries(keys.map(k => [`${H.flagPath}.turns.owed.${k}`, gone()]))); note("unowed", n); },
+    owed: safe("unowed", async (n, turn) => { if (!one("unowed")) return; const back = turn.subs.flatMap(s => s.steps).filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left)), S = back.find(x => Object.values(H.owed() ?? {}).some(o => o?.r === x.req && o.i === x.i)); if (!S) return;
+      const keys = Object.entries(H.owed()).filter(([, o]) => o?.r === S.req && o.i === S.i).map(([k]) => k); await H.fight().update(Object.fromEntries(keys.map(k => [`${H.flagPath}.turns.owed.${k}`, gone()]))); note("unowed", n); }),
     /* beside a step that is being pressed: one plant a turn, so each is seen alone */
     step(n, sub, P, id) { if (one("hang") && n > 6) return hang(n, id).catch(e => done.push({ kind: "hang", turn: n, error: e.message })); const s = sub.case.steps, strike = s.find(x => x.do === "strike"), t = sub.labels?.[strike?.target], from = H.mark(), kind = !strike || !t ? null : sub.case.want[s.indexOf(strike)] === "success" ? one("extra") ?? one("speaker") : one("speaker") ?? one("bystander"); if (!kind) return Promise.resolve();
       return (async () => { const cardOf = type => H.since(from).filter(e => e.k === "msg").map(e => game.messages.get(e.id)).find(m => m?.flags?.pf2e?.context?.type === type);
@@ -36,8 +37,8 @@ export function planter(kinds, H) {
         note(kind, n); })().catch(e => done.push({ kind, turn: n, error: e.message })); },
     /* something that has to be there before the turn ends */
     async ready(n, who, side, next) { if (side === "party" && one("stunned") && !H.token(next)?.actor.hasCondition("stunned")) { await H.token(next).actor.increaseCondition("stunned", { value: 1 }); return { kind: "stunned", who: next }; } if (side !== "monster") return null; const a = H.token(who)?.actor; if (one("frightened")) { await a.increaseCondition("frightened", { value: 2 }); return { kind: "frightened", who }; } if (one("burn")) { await a.createEmbeddedDocuments("Item", [{ ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject(), system: { ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject().system, persistent: { formula: "1", damageType: "fire", dc: 15 } } }]); return { kind: "burn", who }; } return null; },
-    async edge(n, set, next, P, up) { const from = H.mark();
-      if (heavy) { heavy = false; await H.fight()?.update({ [`${H.flagPath}.bench`]: gone() }); } else if (one("big")) { await H.fight().update({ [`${H.flagPath}.bench`]: "x".repeat(300000) }); heavy = true; note("big", n); }
+    edge: safe("edge", async (n, set, next, P, up) => { const from = H.mark();
+      if (heavy) { /* until a round has ended with it, so the record's size is read too */ if (H.round() > heavy) { heavy = 0; await H.fight()?.update({ [`${H.flagPath}.bench`]: gone() }); } } else if (one("big")) { await H.fight().update({ [`${H.flagPath}.bench`]: "x".repeat(300000) }); heavy = H.round(); note("big", n); }
       if (one("lasting")) { const token = P.find(x => x !== next) ?? P[0], [e] = await H.token(token).actor.createEmbeddedDocuments("Item", [{ type: "effect", name: "Bench lasting", img: "icons/svg/clockwork.svg", system: { slug: "bench-lasting", duration: { value: 1, unit: "rounds", expiry: "turn-start", sustained: false }, start: { value: game.time.worldTime + 86400, initiative: null } } }]); if (e) note("lasting", n, { token }); }
       if (left.has("grip")) { const held = P.filter(x => H.token(x)?.actor.hasCondition("grabbed")); if (held.length) { let gone = null; for (let t = 0; t < 2500 && !gone; t += 50) { gone = H.since(from).find(e => e.k === "item-" && e.slug === "grabbed" && held.includes(e.token)); if (!gone) await H.sleep(50); } if (gone && !H.token(gone.token).actor.hasCondition("grabbed")) { await H.token(gone.token).actor.increaseCondition("grabbed"); note("grip", n, { token: gone.token }); } } }
       if (set?.kind === "frightened") { if (!await wait(() => H.since(from).some(e => e.k === "item~" && e.token === set.who && e.slug === "frightened" && e.value === 1))) return; await H.token(set.who).actor.increaseCondition("frightened", { value: 2 }); return note("frightened", n, { token: set.who }); }
@@ -45,9 +46,9 @@ export function planter(kinds, H) {
       if (set?.kind === "burn") { if (!await wait(() => H.since(from).some(e => e.k === "hp" && e.token === set.who && e.now < e.was))) return; await H.sleep(300); await lose(set.who, 2); return note("burn", n, { token: set.who }); }
       /* the effect itself, put on once the turn has changed: the action would lower a shield that is up */
       if (up && one("shield")) { const a = H.token(next).actor, e = a.itemTypes.effect.find(x => x.slug === "effect-raise-a-shield")?.toObject(); if (!e || !await wait(() => H.now() === next && !a.itemTypes.effect.some(x => x.slug === "effect-raise-a-shield"))) return; delete e._id; await a.createEmbeddedDocuments("Item", [e]); return note("shield", n, { token: next }); }
-      if (!up && one("far")) { const id = P.find(x => x !== next && x !== H.now() && !H.token(x).actor.hasCondition("sickened")); await H.token(id).actor.increaseCondition("sickened", { value: 1 }); note("far", n, { token: id }); } },
+      if (!up && one("far")) { const id = P.find(x => x !== next && x !== H.now() && !H.token(x).actor.hasCondition("sickened")); await H.token(id).actor.increaseCondition("sickened", { value: 1 }); note("far", n, { token: id }); } }),
     /* what was planted against what was raised: caught when its own check raised something on that turn */
     result: findings => done.map(d => ({ ...d, caught: !d.error && findings.some(f => hits(f, d)), also: [...new Set(findings.filter(f => f.turn === d.turn && !hits(f, d)).map(f => `${f.check}: ${f.sig}`))] })) };
 }
 /** The judge's checks no planted fault has been written for: a report says so. */
-export const UNPLANTED = ["G-4", "G-6b", "P-5", "P-8", "P-9", "C-9", "L-0 on hit points"];
+export const UNPLANTED = ["G-4", "G-6b", "P-5", "P-8", "P-9", "C-9", "G-6 (cards in a turn)", "L-0 on hit points"];
