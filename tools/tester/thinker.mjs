@@ -19,19 +19,41 @@ export function squaresBy(you, foe, others, reach, speed) {
 const actionsIn = (s, most) => { const n = [...String(s ?? "").matchAll(/\d/g)].map(Number).filter(x => x <= 3); if (!n.length) return null; const fit = n.filter(x => x <= most); return / to |-|–/.test(String(s)) && n.length > 1 ? (most >= n[0] ? Math.min(most, n.at(-1), 2) : null) : fit[0] ?? null; };
 export const mustStay = you => (you.conditions ?? []).map(c => plain(typeof c === "string" ? c : c.slug ?? c.name)).some(c => /grabbed|restrained|immobilized/.test(c));
 
+/** A power the module does as its moves and a Strike (0.75.0): `runs` says in words which fields it takes and how far its first move goes. */
+export function runsStep(a, { you, foes, others, melee, held }) {
+  const hits = /Strike at "target"/.test(a.runs), goes = /to "to"/.test(a.runs), feet = Number(/up to (\d+) feet/.exec(a.runs)?.[1] ?? 5), s = melee[0]; if ((hits && !s) || (goes && held)) return null;
+  for (const f of foes.slice(0, 3)) { const reach = s?.reach ?? 5, to = goes ? squaresBy(you, f, others, reach, feet).find(q => !hits || feetBetween({ square: q, size: you.size }, f) <= reach) : null;
+    if (goes ? !to : hits && f.d > reach) continue; return { do: "ability", item: a.id, ...(to ? { to } : {}), ...(hits ? { target: f.label, ...(/"strike": which one/.test(a.runs) ? { strike: s.id } : {}) } : {}) }; }
+  return null;
+}
+/** Fleeing and Confused leave it no choice (0.75.0): away from what it fears, or at the one creature the module rolled, friend or foe. */
+function forced({ you, perceived = [], allies = [] }, held, prone, others) {
+  const at = you.fleeing ? you.fleeing.from : you.confused.target, all = [...perceived, ...allies].filter(o => o.square), it = all.find(o => o.label === at) ?? null, list = []; const put = (key, cost, steps) => { if (cost <= (you.actionsLeft ?? 0)) list.push({ key, cost, steps }); };
+  if (prone) put("stand", 1, [{ do: "stand" }]);
+  if (you.fleeing) { if (held || prone) return list; const from = it ?? all.filter(o => /^E/.test(o.label)).sort((a, b) => feetBetween(you, a) - feetBetween(you, b))[0]; if (!from) return list;
+    const now = feetBetween(you, from), far = squaresBy(you, from, others, Infinity, you.speed ?? 25).map(to => ({ to, d: feetBetween({ square: to, size: you.size }, from) })).filter(o => o.d > now).sort((a, b) => b.d - a.d)[0]; if (far) put("flee-from", 1, [{ do: "stride", to: far.to }]); return list; }
+  if (!it) return list; const d = feetBetween(you, it), ready = (you.strikes ?? []).filter(s => !s.sheathed && s.range == null && s.reach !== 0);
+  for (const s of ready) if (d <= (s.reach ?? 5)) put(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: at }]);
+  if (!list.some(o => o.key.startsWith("strike:")) && !held && !prone && ready[0]) { const to = squaresBy(you, it, others, ready[0].reach ?? 5, you.speed ?? 25)[0]; if (to) { const n = feetBetween({ square: to, size: you.size }, it) <= (ready[0].reach ?? 5) ? (you.actionsLeft ?? 0) - 1 : 0; put("stride", 1 + n, [{ do: "stride", to }, ...Array(n).fill({ do: "strike", item: ready[0].id, target: at })]); } }   /* a confused creature may not stop with the target in reach */
+  return list;
+}
+
 /** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
 export function options(packet) {
   const you = packet.you, left = you.actionsLeft ?? 0, out = [], add = (key, cost, steps) => { if (cost <= left) out.push({ key, cost, steps }); }, conds = JSON.stringify(you.conditions ?? []).toLowerCase(), held = mustStay(you);
   const foes = (packet.perceived ?? []).filter(p => /^E/.test(p.label) && p.square && !GONE.test(p.healthWord ?? "")).map(p => ({ ...p, d: feetBetween(you, p) })).sort((a, b) => a.d - b.d || a.label.localeCompare(b.label)), others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square);
-  const strikes = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0), melee = strikes.filter(s => s.range == null), ranged = strikes.filter(s => s.range != null), num = v => Number(String(typeof v === "object" ? v?.increment ?? v?.max ?? 30 : v).match(/\d+/)?.[0] ?? 30);
+  if (you.fleeing || you.confused) return forced(packet, held, /prone/.test(conds), others);
+  const strikes = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0 && !s.toLoad), melee = strikes.filter(s => s.range == null), ranged = strikes.filter(s => s.range != null), num = v => Number(String(typeof v === "object" ? v?.increment ?? v?.max ?? 30 : v).match(/\d+/)?.[0] ?? 30);
   if (/prone/.test(conds) && !/restrained|unconscious/.test(conds)) add("stand", 1, [{ do: "stand" }]);
   const follow = s => (you.abilities ?? []).filter(a => a.followUp && (s.effects ?? []).some(e => e.replace(/^improved-/, "") === a.id.replace(/^improved-/, "")));
   for (const s of melee) for (const f of foes.filter(f => f.d <= (s.reach ?? 5)).slice(0, 2)) { add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]); for (const a of follow(s)) add(`follow:${a.id}`, 1 + (Number(a.cost) || 0), [{ do: "strike", item: s.id, target: f.label }, { do: "ability", item: a.id, target: f.label }]); }
+  for (const s of you.strikes ?? []) if (s.toLoad) add(`reload:${s.id}`, 1, [{ do: "interact", reload: s.id }]);
   for (const s of ranged) for (const f of foes.filter(f => f.d <= num(s.range) * 2 && f.d > 5).slice(0, 2)) add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]);
   if (!held && foes[0] && !/prone/.test(conds)) for (const s of melee.slice(0, 1)) { const f = foes.find(f => f.d > (s.reach ?? 5)); if (f) for (const to of squaresBy(you, f, others, s.reach ?? 5, you.speed ?? 25).slice(0, 3)) { const at = feetBetween({ square: to, size: you.size }, f) <= (s.reach ?? 5); add("stride", at ? 2 : 1, [{ do: "stride", to }, ...(at ? [{ do: "strike", item: s.id, target: f.label }] : [])]); if (at) add("stride", 1, [{ do: "stride", to }]); } }
   for (const a of you.abilities ?? []) {
     if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost);
     if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.escape || a.medicine) continue;
+    if (a.runs) { const step = runsStep(a, { you, foes, others, melee, held: held || /prone/.test(conds) }); if (step) add(`ability:${a.id}`, c, [step]); continue; }
     const step = { do: "ability", item: a.id }; if (a.area) { const b = a.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
     else if (a.effect) { if (/already on/.test(a.effect)) continue; if (/friend it targets/.test(a.effect)) { const f = (packet.allies ?? [])[0]; if (!f) continue; step.target = f.label; } } else if (!a.heals && !a.retch && foes[0]) step.target = foes[0].label;
     add(`ability:${a.id}`, c, [step]);
@@ -56,7 +78,7 @@ export function plansFor(packet, rnd, used = {}, most = 4) {
     if (free) plans.push({ tag: "mustRefuse", keys: ["mustRefuse"], steps: [{ do: "stride", to: free }] }); }
   for (const o of list.slice(0, most)) { let left = (you.actionsLeft ?? 0) - o.cost; const steps = [...o.steps], keys = [o.key];
     /* what is left goes to Strikes with the same or another weapon, where nothing moved and nothing that ends hiding matters */
-    const moved = o.steps.some(s => s.do === "stride"), again = list.filter(x => x.key.startsWith("strike:") && x.cost === 1); if (!moved && !["stand", "hide"].includes(o.key)) for (const x of again) { if (left < 1 || steps.length > 5) break; steps.push(...x.steps); keys.push(x.key); left--; }
+    const moved = o.steps.some(s => s.do === "stride"), again = list.filter(x => x.key.startsWith("strike:") && x.cost === 1 && !(you.strikes ?? []).find(s => `strike:${s.id}` === x.key)?.reload);   /* one that must be loaded again isn't shot twice */ if (!moved && !["stand", "hide"].includes(o.key)) for (const x of again) { if (left < 1 || steps.length > 5) break; steps.push(...x.steps); keys.push(x.key); left--; }
     plans.push({ tag: null, keys, steps }); if (steps.length > o.steps.length) plans.push({ tag: null, keys: [o.key], steps: o.steps }); }
   plans.push({ tag: "rest", keys: [], steps: [{ do: "none" }] }); return plans.map(p => ({ ...p, steps: p.steps.map(s => ({ ...s, why: "test" })) }));
 }

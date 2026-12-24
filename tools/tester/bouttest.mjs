@@ -1,5 +1,5 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
-import { feetBetween, options, plansFor, squaresBy } from "./thinker.mjs";
+import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
 import { mix, seeded } from "./rules.mjs";
 import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
@@ -17,6 +17,13 @@ export function boutTests(check) {
   check("thinker: distance counts from a large creature's near side", feetBetween({ square: [6, 6], size: "lg" }, { square: [6, 8], size: "med" }) === 5 && feetBetween({ square: [1, 1], size: "med" }, { square: [3, 3], size: "med" }) === 15);
   check("thinker: the same seed gives the same plans", JSON.stringify(all(pk())) === JSON.stringify(all(pk()))); check("thinker: another seed, another order", JSON.stringify(plansFor(pk(), seeded(1))) !== JSON.stringify(plansFor(pk(), seeded(2))));
   check("thinker: only what the packet offers", dos(pk()).filter(s => s.item).every(s => ["jaws", "grab", "breath"].includes(s.item)), dos(pk()));
+  /* 0.75.0: what a fleeing, a confused and an unloaded monster may do, and a power done as its moves and Strike */
+  { const E3 = { label: "E3", square: [10, 6], size: "med" }, away = dos(pk({ size: "med", fleeing: { from: "E3" } }, [E3])).filter(s => s.do !== "none"); check("thinker: a fleeing monster only gets away", away.length > 0 && away.every(s => s.do === "stride" && feetBetween({ square: s.to, size: "med" }, E3) > 20), away);
+    const mad = all({ ...pk({ size: "med", confused: { target: "F1" } }, [E3]), allies: [{ label: "F1", square: [6, 12], size: "med" }] }); check("thinker: a confused monster goes only at the one rolled, a friend too", mad[0].steps[0].do === "stride" && mad.flatMap(p => p.steps).filter(s => s.target).every(s => s.target === "F1") && mad[0].steps.length === 3, mad);
+    check("thinker: confused with nobody to attack, it does nothing", dos(pk({ confused: { target: null } })).every(s => s.do === "none"));
+    const sling = n => ({ size: "med", strikes: [{ id: "sling", range: 50, reload: 1, ...(n ? { toLoad: n } : {}) }], abilities: [] }); check("thinker: an unloaded weapon is loaded, not shot", options(pk(sling(1))).some(o => o.steps[0].reload === "sling") && !options(pk(sling(1))).some(o => o.key === "strike:sling")); check("thinker: one shot a loading", all(pk(sling(0))).every(p => p.steps.filter(s => s.do === "strike").length < 2));
+    const runs = 'Stride (up to 35 feet) to "to", then a melee Strike at "target" ("strike": which one)', pounce = runsStep({ id: "pounce", runs }, { you: you({ size: "med" }), foes: [{ ...E2, d: 50 }, { ...E3, d: 20 }], others: [E2, E3], melee: [{ id: "claw", reach: 5 }], held: false }); check("thinker: a Pounce ends beside its target", pounce?.target === "E3" && pounce.strike === "claw" && feetBetween({ square: pounce.to, size: "med" }, E3) === 5, pounce);
+    check("cost: the first part of a power pays for it", costOf({ do: "stride", actions: 1, power: { first: true } }) === 1 && costOf({ do: "strike", actions: 0, power: { k: 1 } }) === 0); }
   check("thinker: the last plan is to do nothing", all(pk()).at(-1).steps[0].do === "none"); check("thinker: a follow-up comes straight after its Strike", all(pk()).every(p => p.steps.every((s, n) => s.item !== "grab" || p.steps[n - 1]?.do === "strike")));
   check("thinker: no plan costs more than it has", [3, 2, 1].every(n => all(pk({ actionsLeft: n })).every(p => p.steps.reduce((c, s) => c + (costOf(s, pk({ actionsLeft: n })) ?? 0), 0) <= n)));
   check("thinker: an area goes at its best aim", options(pk()).find(o => o.key === "ability:breath")?.steps[0].toward?.join() === "9,6");

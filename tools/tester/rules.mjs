@@ -53,6 +53,8 @@ export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d
 /** The circumstance bonus from cover already in a Strike's DC, by its card. */
 const coverIn = (options = []) => Math.max(0, ...options.map(o => Number(/cover-bonus:(\d+)$/.exec(o)?.[1] ?? 0)));
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
+/** Ferocity and its kin: a blow that would have ended it left it at 1 hit point, one more wounded (0.75.0 does it by itself). want: what the blow should have taken. */
+export const keptUp = (a, z, want) => { const w = t => t.conds.find(c => c.slug === "wounded")?.value ?? 0; return z.hp === 1 && want >= a.hp + a.temp && w(z) === w(a) + 1; };
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,

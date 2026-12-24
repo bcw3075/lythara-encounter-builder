@@ -3,7 +3,7 @@
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
 import { judgeCase, kind } from "./referee.mjs";
-import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter } from "./rules.mjs";
+import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter, keptUp } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
@@ -40,6 +40,7 @@ export function handedOver(steps, owed, msgs = {}, version = null) {
 }
 /** Actions a step costs, by the packet's own words; null when they can't be read. */
 export function costOf(step, packet) {
+  if (step.power) return step.power.first ? step.actions ?? null : 0;   /* a power done as steps of its own (0.75.0): the first pays for all of it */
   if (step.do === "ability") { const a = packet?.you?.abilities?.find(x => x.id === step.item); return a?.cost == null ? null : Number(a.cost); }
   if (step.do === "spell") { if (step.actions) return Number(step.actions); const n = String(packet?.you?.spells?.find(x => x.id === step.item)?.actions ?? "").match(/\d/g); return n?.length === 1 ? Number(n[0]) : null; }
   return COST[step.do] ?? 0;
@@ -106,7 +107,7 @@ export function judgePower(P, power, msgs) {
     const d = cards.find(m => m.type === "damage-roll"); if (!d) { add("P-5", "unsure", "a player's save spell never rolled its damage"); return out; }
     for (const id of P.targets) { const r = P.saves?.[id], b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a) continue; if (!r) { add("P-5", "unsure", "a monster's save on a player's spell can't be read", { token: id }); continue; }
       const k = { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[r], parts = (d.rolls[0].instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: Math.floor(i.total * k) })), w = parts.length ? afterIWR(parts, b.iwr, []) : null; if (w == null) continue; const want = Math.min(pool(b), w), lost = pool(b) - pool(a);
-      if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
+      if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want && !keptUp(b, a, want)) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
       for (const x of power.on?.[r] ?? []) if (!has(a, x)) add("P-8", "handed", `a player's ${power.id}: ${[x].flat()[0]} is left to be put on by hand`, { token: id }); }
     return out; }
   if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand"); return out; }
