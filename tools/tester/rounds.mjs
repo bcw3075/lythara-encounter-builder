@@ -113,7 +113,7 @@ export function attachRounds(B, H) {
       else if (d.hurt != null) await H.hurt(who, d.hurt === "all" ? who.actor.system.attributes.hp.value : d.hurt, d.type ?? "slashing");
       else if (d.heal) await H.heal(who, d.heal);
       else if (d.give) await H.give(who.actor, d.give);
-      else if (d.take) for (const x of d.take) await who.actor.decreaseCondition(x, { forceRemove: true });
+      else if (d.take) for (const x of d.take) await H.takeOff(who.actor, x);
       else if (d.iwr !== undefined) await H.wear(who.actor, d.iwr && [{ key: d.iwr[0], type: d.iwr[1], ...(d.iwr[2] ? { value: d.iwr[2] } : {}) }]);
       else if (d.wait) await H.sleep(d.wait * 1000);
       else if (d.as === "gm") { out.found = await H.pressLast(d.press); if (!out.found && !d.gone) out.error = `no card has the button "${d.press}"`; }

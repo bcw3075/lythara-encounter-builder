@@ -326,6 +326,13 @@ export function attach(B) {
     for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) return false; b.click(); await sleep(1200); return true; };
   H.limit = limit; H.fight = fight; H.reqPath = id => `flags.${RUNNER}.turns.requests.${id}`; H.flagPath = `flags.${RUNNER}`; H.active = () => !!game.users.activeGM?.isSelf; H.request = id => reqs()[id] ?? null; H.skill = (t, s) => s === "perception" ? t.actor.perception.mod : t.actor.skills?.[s]?.mod ?? 0; H.dcOf = (t, s) => s === "stealth" ? t.actor.skills.stealth.dc.value : t.actor.saves[s].dc.value;
   /* a monster's own basic action as a GM plays it: the token selected, the foe targeted, PF2e's action */
+  /** Takes a condition off for a case. One that an effect put on ("Grabbed by Dire Wolf") is locked by it in PF2e, so the effect goes, and the condition with it. */
+  H.takeOff = async (actor, slug) => {
+    const all = () => actor.itemTypes.condition.filter(c => c.slug === slug), by = new Set(all().map(c => c.flags?.pf2e?.grantedBy?.id).filter(id => actor.items.get(id)?.type === "effect"));
+    if (by.size) await actor.deleteEmbeddedDocuments("Item", [...by]);
+    if (all().length) await actor.decreaseCondition(slug, { forceRemove: true });
+    if (all().length) throw new Error(`${slug} would not come off`);
+  };
   H.byHand = async (t, p, foe, face) => { canvas.tokens.get(t.id).control({ releaseOthers: true }); canvas.tokens.setTargets(foe ? [foe.id] : [], { mode: "replace" }); B.q = face ? { "*": [face] } : {}; B.stage = null; const go = p.kind === "shield" ? game.pf2e.actions.raiseAShield({ actors: [t.actor] }) : game.pf2e.actions.get(p.slug).use({ actors: [t.actor] }); await Promise.race([go, sleep(15000).then(() => { throw new Error(`${p.id} wasn't rolled in 15 s (a window that waits?)`); })]); await sleep(800); canvas.tokens.setTargets([], { mode: "replace" }); };
   B.book = bookOf(H);
   attachRounds(B, H); attachBouts(B, H); attachGrid(B, H);
