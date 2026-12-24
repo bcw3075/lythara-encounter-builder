@@ -24,7 +24,7 @@ The score card: how a fight ran, counted from its own record, at the top of the 
 - `outcomeOf` reads a stopped turn's note: `MOVED_ON` (the GM went on) or `HANDED_BACK`. A unit test reads every stop in fight.mjs and fails on a note in neither.
 
 ## Checks
-- (sco-u) {unit} `tools/test/score.mjs`: every number against small fights written by hand; sc-34 to sc-39 (the first review's cases), lp-43 (the stamps make no write of their own), lp-44 (a fault in a stamp never costs the turn).
+- (sco-u) {unit} `tools/test/score.mjs`: every number against small fights written by hand; sc-34 to sc-39 (the first review's cases), sc-40 and sc-41 (two slips a scripted fight showed), lp-43 (the stamps make no write of their own), lp-44 (a fault in a stamp never costs the turn).
 - (sco-1) {live} A chat-route fight, one monster on Auto and one by presses: turns, outcomes, refusals with their reason, presses and seconds on the card equal a count kept apart from the module (seconds within 1).
 - (sco-2) {live} Seeded: a hand-back, a refused plan, a reaction answered 20 s after it was asked, a 30 s pause of the game, Play it myself: each shows where it belongs.
 - (sco-3) {live,player} Marking a turn wrong and taking it back by real clicks in the History; Test Player can't open the History or the saved entry.

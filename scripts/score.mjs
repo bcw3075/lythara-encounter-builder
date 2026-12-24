@@ -64,8 +64,11 @@ function secondsOf(turn, parts, marks, pz, comesBack = false) {
   if (!start || start.guess) return { why: "its start isn't in the record" };
   if (mine.length > 1 && !turn.back && !comesBack) return { why: "the turn order was stepped back" };
   /* the next turn's start; for a finished turn with none in the record (the last of the fight), its own last stamp */
-  const next = marks.find(m => m.at > start.at), L = parts.at(-1), end = next ? next.guess ? null : next.at : L.state === "done" ? tls.at(-1)?.at(-1)?.at ?? null : null;
-  const ev = [{ at: start.at, s: "t" }]; parts.forEach((p, i) => { ev.push({ at: p.nbAt ?? p.at ?? start.at, s: "q" }); ev.push(...tls[i]); }); ev.sort((a, b) => a.at - b.at);
+  /* a turn that already was, marked again while this one goes on: the order moved under it (a creature that dropped changes its place), it didn't end */
+  const own = Math.max(0, ...parts.map(p => p.at ?? 0), ...tls.flat().map(e => e.at)), before = new Set(marks.filter(m => m.at <= start.at).map(m => m.key));
+  const next = marks.find(m => m.at > start.at && !(before.has(m.key) && own > m.at + 1000)), L = parts.at(-1), end = next ? next.guess ? null : next.at : L.state === "done" ? tls.at(-1)?.at(-1)?.at ?? null : null;
+  /* a new plan is asked for a moment before the old one's last stamp is written: it counts from that stamp */
+  const ev = [{ at: start.at, s: "t" }]; parts.forEach((p, i) => { ev.push({ at: Math.max(p.nbAt ?? p.at ?? start.at, i ? tls[i - 1].at(-1)?.at ?? 0 : 0), s: "q" }); ev.push(...tls[i]); }); ev.sort((a, b) => a.at - b.at);
   const inside = end == null ? ev : ev.filter(e => e.at <= end); if (end != null) inside.push({ at: end, s: "end" });
   const s = { plan: 0, module: 0, people: 0, you: 0, pause: 0, paused: 0, yours: 0 }, back = ms => ms == null || ms < 0 || ms > LONGEST ? null : ms / 1000; let split = true;
   for (let i = 0; i < inside.length - 1; i++) {
