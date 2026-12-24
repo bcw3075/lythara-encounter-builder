@@ -1,7 +1,7 @@
 ---
 feature: hand-overs
 files: [scripts/owed.mjs, scripts/ui/owed.mjs]
-functions: [fight.mjs:owe, fight.mjs:addOwed, fight.mjs:leave, fight.mjs:oweDamage, fight.mjs:blockHow, fight.mjs:sayHow, fight.mjs:strikeSplashes, fight.mjs:originOf, fight.mjs:fightNow, fight.mjs:closeSeen, fight.mjs:owedOn, fight.mjs:cardOrigin, fight.mjs:onOwedCard, fight.mjs:onOwedCardUpdate, fight.mjs:onOwedItem, fight.mjs:onOwedMove, fight.mjs:onOwedFallen, fight.mjs:onOwedGone, fight.mjs:closeOwed, fight.mjs:owedSettled, fight.mjs:owedLater, fight.mjs:cardOwed, fight.mjs:effectOwed, fight.mjs:noRowsWhy, fight.mjs:followUpOwed, fight.mjs:riderOwed, fight.mjs:noLonger]
+functions: [fight.mjs:landed, fight.mjs:owe, fight.mjs:addOwed, fight.mjs:leave, fight.mjs:oweDamage, fight.mjs:blockHow, fight.mjs:sayHow, fight.mjs:strikeSplashes, fight.mjs:originOf, fight.mjs:fightNow, fight.mjs:closeSeen, fight.mjs:owedOn, fight.mjs:cardOrigin, fight.mjs:onOwedCard, fight.mjs:onOwedCardUpdate, fight.mjs:onOwedItem, fight.mjs:onOwedMove, fight.mjs:onOwedFallen, fight.mjs:onOwedGone, fight.mjs:closeOwed, fight.mjs:owedSettled, fight.mjs:owedLater, fight.mjs:cardOwed, fight.mjs:effectOwed, fight.mjs:noRowsWhy, fight.mjs:followUpOwed, fight.mjs:riderOwed, fight.mjs:noLonger]
 dependsOn: [turn-loop, card-ui, score, history]
 since: 0.72.0
 ---

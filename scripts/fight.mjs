@@ -242,6 +242,9 @@ const placeOf = (tok, scene) => {
   const px = scene.grid.size, d = scene.dimensions, f = v => Math.round(v * 1e6) / 1e6, x = f((tok.x - d.sceneX) / px), y = f((tok.y - d.sceneY) / px), w = Number(tok.width) || 1;
   return (tok.isTiny ?? w < 1) ? { pos: [Math.floor(x), Math.floor(y)], span: 1 } : { pos: [x, y], span: Math.max(1, w) };
 };
+/** The token where its last move ends. While it glides there (Foundry's move hook runs before the glide) its x, y and elevation still say where it
+    was; what is saved says where it goes (0.72.0). */
+const landed = tok => new Proxy(tok, { get: (t, k) => ["x", "y", "elevation"].includes(k) ? t._source?.[k] ?? t[k] : k === "segments" ? Array.from(t.segments ?? []).map(landed) : Reflect.get(t, k, t) });
 /** Is the token off the grid (its top-left corner between squares)? Its square is then the one it rounds to, while distances are from where it is. */
 const offGrid = (tok, scene) => { const { pos } = placeOf(tok, scene); return !Number.isInteger(pos[0]) || !Number.isInteger(pos[1]); };
 /** How many squares a side a token covers: 1 for Medium and smaller, 2 for Large... */
@@ -6842,8 +6845,8 @@ async function offerSteps(combat, mover) {
   for (const c of combat.combatants) { const t = c.token, a = t?.actor;
     if (!t || t.id === mover.id || c.defeated || !t.getFlag?.(ID, "run") || !ableReactor(combat, t) || ["immobilized", "grabbed", "restrained", "prone"].some(k => a.hasCondition?.(k))) continue;
     const read = ownReactions(a).find(x => x.when === "moveEnds" && x.does === "step"); if (!read) continue;
-    if ((read.side === "ally" && !a.isAllyOf?.(mover.actor)) || (read.side === "foe" && !a.isEnemyOf?.(mover.actor)) || (read.trait && ![...(mover.actor?.traits ?? [])].includes(read.trait)) || feetBetween(t, mover, scene) > 5 || !perceivesNow(t, mover)) continue;
-    if (!combat.combatants.some(x => x.token && !x.defeated && !x.token.hidden && x.token.actor?.isEnemyOf?.(a) && !isDown(x.token.actor) && feetBetween(t, x.token, scene) <= 10 && perceivesNow(t, x.token))) continue;
+    if ((read.side === "ally" && !a.isAllyOf?.(mover.actor)) || (read.side === "foe" && !a.isEnemyOf?.(mover.actor)) || (read.trait && ![...(mover.actor?.traits ?? [])].includes(read.trait)) || feetBetween(landed(t), landed(mover), scene) > 5 || !perceivesNow(t, mover)) continue;
+    if (!combat.combatants.some(x => x.token && !x.defeated && !x.token.hidden && x.token.actor?.isEnemyOf?.(a) && !isDown(x.token.actor) && feetBetween(landed(t), landed(x.token), scene) <= 10 && perceivesNow(t, x.token))) continue;
     change[`requests.${foundry.utils.randomID(8)}`] = { ...tookRequest(combat, c, mover, null, null), state: "ready", reaction: whole({ by: mover.id, gate: "own", sure: false, kind: "", byHand: read.name, strike: null, auto: false }) }; asked.push(t.id); offering.add(t.id); }   /* `offering`: two moves ending together make one offer */
   try { if (asked.length) await saveTurns(combat, change); } finally { for (const id of asked) offering.delete(id); }
 }

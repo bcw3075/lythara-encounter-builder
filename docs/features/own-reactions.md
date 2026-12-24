@@ -39,6 +39,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - (own-9) {live} With the Conditions Manager that asks `reactionReady`: a ticked Boar falls at the second blow of a round, and at the first when its reaction went on something else. {unit} lp-158.
 
 ## Traps
+- In Foundry's `moveToken` hook a token's x and y are still the old ones: `offerSteps` reads places through `landed()`. Without it Goblin Scuttle was offered by where the ally stood before its move (found by reading, 2026-12-24, after ER-C1 saw the same live).
 - `sense` only knows a creature's enemies, so an ally that sets off a reaction is asked of `perceivesNow`.
 - PF2e's undo on the damage card gives back what it dealt, so after Ferocity the creature can have 1 HP more than before the blow. The reaction and the Wounded aren't given back either: a corrected blow then takes it down (known, not fixed).
 - A dodge, Ferocity and a Step count as `others` in `reacted`: an extra reaction that is only for Reactive Strikes doesn't pay for them.
