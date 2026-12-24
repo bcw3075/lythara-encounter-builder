@@ -25,6 +25,8 @@ export function attachRounds(B, H) {
     const tok = r => { const t = H.token(R[r]); if (!t) throw new Error(`${r} isn't on the map`); return t; };
     for (const [r, add] of Object.entries(c.pre?.traits ?? {})) await H.wear(tok(r).actor, [{ key: "ActorTraits", add }]);
     for (const [r, list] of Object.entries(c.pre ?? {})) if (R[r]) await H.give(tok(r).actor, list);
+    /* a switch on the sheet (a grothlut that moans) */
+    for (const [r, o] of Object.entries(c.pre?.on ?? {})) { const a = tok(r).actor, i = a.items.find(i => (i.system.rules ?? []).some(x => x.key === "RollOption" && x.option === o)); await a.toggleRollOption(i?.system.rules.find(x => x.option === o)?.domain ?? "all", o, i?.id ?? null, true); }
     for (const [r, hp] of Object.entries(c.pre?.hp ?? {})) await H.setHp(tok(r).actor, hp);
     await H.quiet(300, 3000); await H.clearErrors(); H.tapeOn(); await B.ask(PLAYER, "play", { react: c.react ?? "pass", saves: false, foe: m.id });
     const offers = new Map(), look = () => { for (const o of H.offers()) if (!offers.has(o.id)) offers.set(o.id, { ...o, at: H.mark() }); };

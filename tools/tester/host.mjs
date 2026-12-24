@@ -1,7 +1,7 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
 import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
-import { faceFor } from "./rules.mjs";
+import { faceFor, splitParts } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
@@ -100,6 +100,8 @@ export function attach(B) {
   for (const [n, k] of [["createItem", "item+"], ["deleteItem", "item-"], ["updateItem", "item~"]]) hook(n, i => { const t = mine(i.actor); if (t && ["condition", "effect"].includes(i.type)) put(k, { token: t.id, id: i.id, slug: i.slug ?? i.name, type: i.type, value: i.system.value?.value ?? i.badge?.value ?? null }); });
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));
+  /* one press runs a whole power (0.75.0: Pounce is a Stride and a Strike), so its parts are told apart where the fight's record says that one is over */
+  let watched = null; hook("updateCombat", c => { if (!watched || c !== fight()) return; const p = reqs()[watched.id]?.pos ?? 0; if (p > watched.pos && partOf(watched.steps, p)) { watched.pos = p; watched.cuts.push({ pos: p, t: Date.now(), mark: tape.length, snap: snap() }); } });
   /* a save rolled from a card's own button is written on that card, with or without a message of its own: judge.mjs counts either, once */
   const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Map();
   const newSaves = m => variantsOf(m).flatMap((v, n) => Object.entries(v?.saves ?? {}).flatMap(([token, s]) => { const key = `${m.id}|${n}|${token}`, now = `${s?.value}:${s?.success}`; if (!s?.success || savesSeen.get(key) === now) return []; savesSeen.set(key, now); return [{ key, msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }]; }));
@@ -148,24 +150,28 @@ export function attach(B) {
 
   /** What a request's note says now and didn't before: it grows from step to step. */
   const said = (now, was) => (!now ? null : was && now.startsWith(was) ? now.slice(was.length).trim() || null : now);
-  /** The accepted plan's steps, one press at a time, each with what it changed. */
+  const partOf = (steps, p) => !!steps[p]?.power && !steps[p].power.first && steps[p - 1]?.power?.of === steps[p].power.of;
+  /** The accepted plan's steps, one press at a time, each with what it changed; a power's parts apart, though one press runs them all. */
   async function runSteps(rec, c, m, t) {
     for (let i = 0, guardN = 0; guardN < 8; guardN++) {
       const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
       const step = r.steps[i], S = { i, req: r.id, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
-      await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
+      let q0 = facesFor(c, i, step, m, t, S); for (let k = i + 1; partOf(r.steps, k); k++) q0 = { ...q0, ...facesFor(c, k, r.steps[k], m, t, S) }; S.faces = q0;
+      const w = watched = { id: r.id, pos: i, steps: r.steps, cuts: [] }; await B.ask(BRIDGE, "arm", { q: q0 }); B.q = {}; B.draws = [];
+      try {
       const did = await limit(api.fight.doIt(fight(), r.id), 45000, "Do it").then(() => null, e => { if (!e.stall) throw e; return e.message; }); const pressed = new Set();
       const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
       if (did) S.stall = did; else try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); c.tend?.(); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
       S.over = true; await limit(Promise.resolve(S.rolling), 8000, "a save").catch(() => {}); delete S.rolling;
-      await quiet(c.calm ?? 700); while (await c.tend?.()) await quiet(c.calm); const q = latest(m.id);   /* a script's saves are asked on cards of their own, after the step */
+      await quiet(c.calm ?? 700); while (await c.tend?.()) await quiet(c.calm); } finally { watched = null; } const q = latest(m.id);   /* a script's saves are asked on cards of their own, after the step */
       Object.assign(S, { said: said(q?.note, r.note), after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
       for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
       S.asked = await B.ask(PLAYER, "asked").catch(() => []);
       if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
+      rec.steps.push(...splitParts(S, w.cuts, r.steps, reqs()[r.id]?.log, c.want));
       /* pressed, and the module asked for a new plan instead (a follow-up whose hit missed): nothing was done, so there is no step to judge */
       if (c.board === "bout" && !S.stall && S.newRequest && S.state === "requested" && !S.events.length) { (rec.dropped ??= []).push(S); break; }
-      rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
+      rec.steps.push(S); i = S.i; if (S.stall || S.newRequest || S.state !== "ready") break;
     }
   }
 

@@ -21,7 +21,7 @@ export const mustStay = you => (you.conditions ?? []).map(c => plain(typeof c ==
 
 /** A power the module does as its moves and a Strike (0.75.0): `runs` says in words which fields it takes and how far its first move goes. */
 export function runsStep(a, { you, foes, others, melee, held }) {
-  const hits = /Strike at "target"/.test(a.runs), goes = /to "to"/.test(a.runs), feet = Number(/up to (\d+) feet/.exec(a.runs)?.[1] ?? 5), s = melee[0]; if ((hits && !s) || (goes && held)) return null;
+  const named = /\ba ([^"(,]*?) ?Strike at "target"/.exec(a.runs)?.[1].toLowerCase() ?? null, hits = /Strike at "target"/.test(a.runs), goes = /"to"/.test(a.runs), feet = Number(/up to (\d+) feet/.exec(a.runs)?.[1] ?? (/\b2 Steps/.test(a.runs) ? 10 : 5)), s = named && named !== "melee" ? melee.find(m => `${m.id} ${m.name ?? ""}`.toLowerCase().includes(named)) : melee[0]; if ((hits && !s) || (goes && held)) return null;
   for (const f of foes.slice(0, 3)) { const reach = s?.reach ?? 5, to = goes ? squaresBy(you, f, others, reach, feet).find(q => !hits || feetBetween({ square: q, size: you.size }, f) <= reach) : null;
     if (goes ? !to : hits && f.d > reach) continue; return { do: "ability", item: a.id, ...(to ? { to } : {}), ...(hits ? { target: f.label, ...(/"strike": which one/.test(a.runs) ? { strike: s.id } : {}) } : {}) }; }
   return null;
@@ -32,9 +32,12 @@ function forced({ you, perceived = [], allies = [] }, held, prone, others) {
   if (prone) put("stand", 1, [{ do: "stand" }]);
   if (you.fleeing) { if (held || prone) return list; const from = it ?? all.filter(o => /^E/.test(o.label)).sort((a, b) => feetBetween(you, a) - feetBetween(you, b))[0]; if (!from) return list;
     const now = feetBetween(you, from), far = squaresBy(you, from, others, Infinity, you.speed ?? 25).map(to => ({ to, d: feetBetween({ square: to, size: you.size }, from) })).filter(o => o.d > now).sort((a, b) => b.d - a.d)[0]; if (far) put("flee-from", 1, [{ do: "stride", to: far.to }]); return list; }
-  if (!it) return list; const d = feetBetween(you, it), ready = (you.strikes ?? []).filter(s => !s.sheathed && s.range == null && s.reach !== 0);
-  for (const s of ready) if (d <= (s.reach ?? 5)) put(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: at }]);
-  if (!list.some(o => o.key.startsWith("strike:")) && !held && !prone && ready[0]) { const to = squaresBy(you, it, others, ready[0].reach ?? 5, you.speed ?? 25)[0]; if (to) { const n = feetBetween({ square: to, size: you.size }, it) <= (ready[0].reach ?? 5) ? (you.actionsLeft ?? 0) - 1 : 0; put("stride", 1 + n, [{ do: "stride", to }, ...Array(n).fill({ do: "strike", item: ready[0].id, target: at })]); } }   /* a confused creature may not stop with the target in reach */
+  /* a confused one spends every action on it: a plan that stops early is refused */
+  if (!it) return list; const left = you.actionsLeft ?? 0, d = feetBetween(you, it), can = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0 && !s.toLoad), ready = can.filter(s => s.range == null), up = prone ? 1 : 0; list.length = 0;
+  const near = s => d <= (s.range == null ? s.reach ?? 5 : Number(String(typeof s.range === "object" ? s.range?.increment ?? s.range?.max ?? 30 : s.range).match(/\d+/)?.[0] ?? 30));
+  for (const s of can) if (near(s) && left > up) { const steps = up ? [{ do: "stand" }] : []; while (steps.length < left) steps.push({ do: "strike", item: s.id, target: at }, ...Array(Number(s.reload) || 0).fill({ do: "interact", reload: s.id })); put(`strike:${s.id}`, left, steps.slice(0, left)); }
+  if (prone && !list.length) put("stand", 1, [{ do: "stand" }]);
+  if (!list.length && !held && !prone && ready[0]) { const to = squaresBy(you, it, others, ready[0].reach ?? 5, you.speed ?? 25)[0]; if (to) { const n = feetBetween({ square: to, size: you.size }, it) <= (ready[0].reach ?? 5) ? (you.actionsLeft ?? 0) - 1 : 0; put("stride", 1 + n, [{ do: "stride", to }, ...Array(n).fill({ do: "strike", item: ready[0].id, target: at })]); } }   /* a confused creature may not stop with the target in reach */
   return list;
 }
 

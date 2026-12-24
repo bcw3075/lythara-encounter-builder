@@ -6,7 +6,7 @@ import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
 import { scoreOf } from "../../scripts/score.mjs";
-import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, mapOf, readText, uniformFor } from "./rules.mjs";
+import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, mapOf, readText, splitParts, uniformFor } from "./rules.mjs";
 let good = 0, bad = 0; const check = (name, ok, extra) => { if (ok) good++; else { bad++; console.log("FAIL", name, JSON.stringify(extra)); } }, copy = o => JSON.parse(JSON.stringify(o));
 
 const NAMES = { G: "Grabbed", S: "Stunned", F: "Frightened" };
@@ -36,10 +36,14 @@ caught("G-2", "damage applied twice", hit({ after: world({}, { hp: 12 }) })); ca
 { const v = n => ({ type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `Venom, stage 1: 1d4 poison ${world().tokens.T.name} takes ${n} damage.` }), m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), v(4)]; clean("a venom's first stage in the middle of the Strike", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 4 }) })); caught("G-2", "a venom's first stage that took too much", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 6 }) })); }
 caught("G-1", "a bystander hurt", hit({ after: world({}, { hp: 21 }, { hp: 25 }) })); caught("G-1", "a bystander's conditions", hit({ after: world({}, { hp: 21 }, { conds: [cond("prone")] }) }));
 caught("G-11", "a hit called a miss", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "failure")] })); caught("G-9", "the wrong creature rolled at", hit({ msgs: [d20("attack-roll", 10, 12, 18, "success", { target: "B" }), dmg(9)] }));
-/* a power done as steps of its own (0.75.0) */
-{ const charge = (mod, o = {}) => { const d = d20("attack-roll", 10, 14, 18, "success"); if (mod) d.mods.push(["power-part", mod, "circumstance"]); return hit({ step: { ...STRIKE, power: { of: "charge", k: 1, bonus: { n: 2, ifMoved: 20 } }, ...o }, msgs: [d, dmg(9)] }); };
-  clean("a charge's +2 on its card", charge(2)); caught("G-13", "a +2 no modifier explains", charge(0)); caught("G-13", "a +2 on a power that gives none", charge(2, { power: { of: "x", k: 1 } }));
-  const none = (power, claim) => hit({ step: { ...STRIKE, power }, after: world(), msgs: [], extra: { events: [], claim } }); clean("a later part that no longer reaches is left out", none({ of: "charge", k: 1 }, { dropped: "out of reach" })); caught("G-3", "a first part with no roll", none({ of: "charge", k: 0, first: true }, { dropped: "out of reach" })); caught("G-3", "a later part with no roll and no word of it", none({ of: "charge", k: 1 }, {})); }
+/* a power done as steps of its own (0.75.0): one press runs a Stride and a Strike, told apart by the moment the first was over */
+{ const P = (k, more = {}) => ({ of: "charge", k, n: 2, ...(k ? {} : { first: true }), ...more }), bonus = { n: 2, ifMoved: 20 };
+  const charge = ({ feet = 25, mod = 2, hurt = 21, dropped = null, late = null } = {}) => { const at = [6, 6 - feet / 5], w0 = world({ sq: at }), w1 = world({ sq: [6, 6] }), w2 = world({ sq: [6, 6] }, { hp: dropped ? 30 : hurt }), d = d20("attack-roll", 10, 14, 18, "success"); if (mod) d.mods.push(["power-part", mod, "circumstance"]);
+    const r = rec({ step: { do: "stride", to: [6, 6], actions: 1, power: P(0) }, before: w0, after: w2, msgs: dropped ? [] : [d, dmg(9)] }), S = r.steps[0], steps = [S.step, { ...STRIKE, power: P(1, { bonus }) }]; S.from = 10; S.events = [{ k: "move", t: 1 }, ...(dropped ? [] : r.steps[0].events)]; S.asked = [];
+    r.steps = [...splitParts(S, [{ pos: 1, t: 5, mark: 11, snap: w1 }], steps, { 0: { moved: { to: [6, 6] } }, ...(dropped ? { 1: { dropped } } : {}) }), S]; if (late) late(r); return r; };
+  check("a power's parts are told apart", charge().steps.map(S => `${S.i} ${S.step.do} ${S.events.length}`).join() === "0 stride 1,1 strike 2", charge().steps.map(S => [S.i, S.step.do, S.events.length]));
+  clean("a charge that hits, +2 after 25 feet", charge()); clean("a charge of 15 feet without the +2", charge({ feet: 15, mod: 0, late: r => { r.msgs.m0.rolls[0].total -= 2; } })); caught("G-13", "a charge whose +2 was left off", charge({ mod: 0, late: r => { r.msgs.m0.rolls[0].total -= 2; } })); caught("G-13", "a +2 after 15 feet", charge({ feet: 15 }));
+  caught("G-2", "a charge whose damage was done twice", charge({ hurt: 12 })); clean("a Strike left out because it no longer reaches", charge({ dropped: "out of reach" })); caught("G-3", "a Strike of a charge that never came, and no word of it", charge({ dropped: "x", late: r => { r.steps[1].claim = {}; } })); }
 /* Ferocity: 1 hit point left and one more wounded */
 { const at = hp => ({ before: world({}, { hp: 5 }), after: world({}, { hp, conds: [cond("wounded", 1)] }) }); clean("a blow that Ferocity outlived", hit(at(1))); caught("G-2", "a blow that left 2 of 5", hit(at(2))); caught("G-2", "1 hit point left and not wounded", hit({ ...at(1), after: world({}, { hp: 1 }) })); }
 caught("G-12", "the wrong AC", hit({ msgs: [d20("attack-roll", 10, 12, 21, "success"), dmg(9)] })); caught("G-13", "no penalty for being frightened", hit({ before: world({ conds: [cond("frightened", 2)] }), after: world({ conds: [cond("frightened", 2)] }, { hp: 21 }) })); clean("a frightened hit", hit({ before: world({ conds: [cond("frightened", 2)] }), after: world({ conds: [cond("frightened", 2)] }, { hp: 21 }), msgs: [d20("attack-roll", 10, 10, 18, "success"), dmg(9)] }));

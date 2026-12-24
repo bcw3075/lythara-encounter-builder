@@ -3,7 +3,7 @@
    didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
    docs/encounter-runner-checks.md in the private repo.
    A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
-import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, frightenedAfter, keptUp, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
+import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, feetMoved, frightenedAfter, keptUp, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
 
 const has = (t, slug) => t?.conds.some(c => c.slug === slug), val = (t, slug) => t?.conds.find(c => c.slug === slug)?.value ?? null, pool = t => t ? t.hp + t.temp : 0;
 const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw", "perception-check", "flat-check", "damage-roll"];
@@ -33,14 +33,14 @@ export function judgeCase(rec) {
   if (rec.end === "refused") { add("K-10", "fault", `refused: ${String(rec.answer?.reason ?? "").replace(/\d+/g, "#").slice(0, 70)}`, { want: "accepted (all of it was offered)", got: rec.answer?.reason }); return noise(rec, add), out; }
 
   /* ---- each step ---- */
-  let atStart = null, attacks = c.attacksBefore ?? 0, pending = 0;   /* a turn planned again goes on counting */
+  let went = null, began = null, attacks = c.attacksBefore ?? 0, pending = 0;   /* a turn planned again goes on counting */
   for (const S of rec.steps) {
     attacks += pending; pending = attackWithNoRoll(S, rec) ? 1 : 0;
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
     const msgs = cardsOf(S, rec.msgs), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
-    /* a power done as steps of its own (0.75.0). One whose Strikes only count once it is over: each is rolled as if it were the first of them */
-    const part = s.power ?? null, cut = !!part && !part.first && !!S.claim?.dropped; if (part?.first) atStart = attacks; else if (!part) atStart = null;
-    const before = part?.after ? atStart : attacks, given = part?.bonus?.n && attackMod(msgs, "power-part") === part.bonus.n ? part.bonus.n : 0;
+    /* a power done as steps of its own (0.75.0): what a charge adds is due when its moves went far enough (one planned again halfway: by the card) */
+    const part = s.power ?? null, cut = !!part && !part.first && !!S.claim?.dropped; if (part?.first) { went = 0; began = M0.sq; } else if (!part) went = began = null; if (went != null && s.to) went += feetMoved(s, M0.sq, M1.sq);
+    const b = part?.bonus, far0 = b?.start && began ? feetMoved(null, began, M0.sq, true) : went, given = !b?.n ? 0 : far0 == null ? attackMod(msgs, "power-part") ?? 0 : !b.ifMoved || far0 >= b.ifMoved ? b.n : 0;
     if (S.stall) f("G-5", "fault", "the step never ended", { got: `${S.state}: ${S.note ?? ""}` });
     if (S.dice?.left && !(c.flat && (c.flat.face ?? 12) < c.flat.dc)) f("RIG", "unsure", "a die asked for was never rolled", { got: JSON.stringify(S.faces) });
 
@@ -85,8 +85,8 @@ export function judgeCase(rec) {
           if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
         }
         /* the attack bonus: the stat block's, less the multiple attack penalty and its own conditions' */
-        const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? 5 * Math.max(Math.abs(M0.sq[0] - T0.sq[0]), Math.abs(M0.sq[1] - T0.sq[1])) : 0, far = inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0, want = it.bonus + mapOf(before ?? attacks, agile) - p.penalty - far + given, got = attack.rolls[0].total - dieOf(attack)[0];
-          if (p.sure && before != null && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${before + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); }
+        const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? 5 * Math.max(Math.abs(M0.sq[0] - T0.sq[0]), Math.abs(M0.sq[1] - T0.sq[1])) : 0, far = inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0, want = it.bonus + mapOf(attacks, agile) - p.penalty - far + given, got = attack.rolls[0].total - dieOf(attack)[0];
+          if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); }
         attacks++;
         const hit = ["success", "criticalSuccess"].includes(fell), doubled = s.do === "spell" && fell === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         if (T0 && T1) {
@@ -122,7 +122,7 @@ export function judgeCase(rec) {
     if (S.i > 0 && ["hide", "sneak"].includes(rec.steps[S.i - 1]?.step.do) && !["hide", "sneak", "step"].includes(s.do)) for (const id of rec.party) { const now = Z[id]?.sees?.[rec.me]; if (["hidden", "undetected", "unnoticed"].includes(now)) f("S-2", "fault", `still ${now} after it ${s.do === "strike" ? "Struck" : "acted"}`, { want: "observed", got: `${by(id)}: ${now}` }); }
 
     if (s.do === "stand" && has(M1, "prone")) f("C-9", "fault", "it stood up and is still prone");
-    if (["stride", "step"].includes(s.do) && s.to && M1.sq.join() !== s.to.join()) f("K-2", "fault", "it isn't where the step ends", { want: s.to.join(), got: M1.sq.join() });
+    if (["stride", "step"].includes(s.do) && s.to && !cut && M1.sq.join() !== s.to.join()) f("K-2", "fault", "it isn't where the step ends", { want: s.to.join(), got: M1.sq.join() });
 
     /* the players' side: who was asked, once, and what pressing or passing did */
     if ("expect" in c && S.i === 0) { const win = (S.asked ?? []).filter(x => x.kind === "window" && x.buttons?.some(b => /pass/i.test(b))), about = win.filter(x => c.expect && `${x.text} ${x.buttons.join(" ")}`.includes(c.expect));
