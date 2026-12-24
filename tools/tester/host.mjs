@@ -3,8 +3,9 @@
 import { boot, guard, sleep } from "./page.mjs";
 import { faceFor } from "./rules.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
-import { judgeCase } from "./referee.mjs";
+import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
+import { attachRounds } from "./rounds.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", BRIDGE = "Angel Bridge", PLAYER = "Test Player", PX = 100, FOLDER = "bench-out";
 const PARTY = [["Valeros (Level 1)", "guard"], ["Kyra (Level 1)", "healer"], ["Ezren (Level 1)", "caster"], ["Merisiel (Level 1)", "sneak"], ["Seelah (Level 1)", "champion"]];
@@ -18,7 +19,7 @@ const COLS = 30, ROWS = 20, SPOT = {
 const sneakTo = (where, [i, j], speed) => where === "$COVER2" ? [i, j + 1] : [i, j - Math.max(1, Math.min(3, Math.floor(speed / 10)))];
 
 export function attach(B) {
-  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, judged: 0, skipped: 0, stalled: 0 }, groups: {}, handed: {} };
+  const api = game.modules.get(RUNNER).api, vis = () => game.modules.get("pf2e-visioner")?.api, W = B.world = { log: [], on: false, findings: [], counts: { cases: 0, stalled: 0 }, groups: {}, handed: {} };
   const names = Object.fromEntries(game.packs.get("pf2e.conditionitems").index.map(i => [i._id, i.name]));
   const say = (...a) => { W.log.push([Date.now(), ...a]); if (W.log.length > 300) W.log.shift(); };
   const scene = () => game.scenes.find(s => s.getFlag(NS, "bench") === "board"), at = ([i, j]) => { const d = scene().dimensions; return { x: d.sceneX + i * PX, y: d.sceneY + j * PX }; };
@@ -89,6 +90,11 @@ export function attach(B) {
 
   const put1 = async (list, spots) => { await Promise.all(list.map((t, n) => t.update({ x: at(spots[n]).x, y: at(spots[n]).y, elevation: 0, hidden: false }, { teleport: true, animate: false }))); };
   const mend = async a => { const l = a.itemTypes.shield.filter(i => i.system.hp.value < i.system.hp.max).map(i => ({ _id: i.id, "system.hp.value": i.system.hp.max })); if (l.length) await a.updateEmbeddedDocuments("Item", l); };   /* a shield broken by the last case is rightly never offered to block */
+  /* what each holds from the start: fists are always ready, so a sheathed sword would never be used */
+  const HELD = { guard: { longsword: 1, "wooden-shield": 1 }, healer: { scimitar: 1 }, sneak: { shortbow: 2 }, caster: { staff: 1 }, champion: { longsword: 1, "steel-shield": 1 } };
+  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? {}; for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); }
+    const ammo = a.items.find(i => i.type === "ammo"), bow = a.items.find(i => i.slug === "shortbow"); if (ammo && bow) { await ammo.update({ "system.quantity": 50 }); if (bow.system.selectedAmmoId !== ammo.id) await bow.update({ "system.selectedAmmoId": ammo.id }); } };   /* no choice of arrows to answer in the middle of a shot */
+  /* c.at (a script's own places by role: me, guard ...), c.also ([name, square, { run }]: other monsters), c.pre.run and c.pre.auto are a script's only */
   async function arrange(actor, c) {
     if (fight()) await B.ask(BRIDGE, "endFights");
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
@@ -96,14 +102,33 @@ export function attach(B) {
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
     for (const a of P) { await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined });   /* first: Dying taken off at 0 HP leaves Unconscious behind */
       for (let k = 0; k < 4; k++) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (!gone.length) break; await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {}); }
-      await mend(a); }
+      await mend(a); await arm(a); }
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
-    await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]]);   /* the champion stands by the one that is hit only where a case asks it */
-    const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: false } } }]);
+    await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]].map((q, n) => c.at?.[PARTY[n][1]] ?? q));   /* the champion stands by the one that is hit only where a case asks it */
+    const [m] = await s.createEmbeddedDocuments("Token", [{ ...(await actor.getTokenDocument(at(c.at?.me ?? (c.board === "cover" && wide > 1 ? [b.me[0] - wide + 1, b.me[1]] : b.me)))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: c.pre?.run !== false, auto: !!c.pre?.auto } } }]), also = [];
+    for (const [n, square, { run = false } = {}] of c.also ?? []) also.push((await s.createEmbeddedDocuments("Token", [{ ...(await (await actorOf(n)).getTokenDocument(at(square))).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run, auto: false } } }]))[0]);
     await vis()?.clearAllAVSOverrides?.().catch?.(() => {});
-    return { m, T: P.map(a => s.tokens.find(t => t.actorId === a.id)) };
+    return { m, T: P.map(a => s.tokens.find(t => t.actorId === a.id)), also };
   }
   const give = async (a, list) => { for (const x of list ?? []) { const [slug, v] = Array.isArray(x) ? x : [x, null]; const had = await a.increaseCondition(slug, v ? { value: v } : {}); if (v && had && had.value !== v) await a.increaseCondition(slug, { value: v }); } };
+
+  /** The accepted plan's steps, one press at a time, each with what it changed. */
+  async function runSteps(rec, c, m, t) {
+    for (let i = 0, guardN = 0; guardN < 8; guardN++) {
+      const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
+      const step = r.steps[i], S = { i, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
+      await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
+      await api.fight.doIt(fight(), r.id); const pressed = new Set();
+      const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
+      try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
+      await quiet(700); const q = latest(m.id);
+      Object.assign(S, { after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
+      for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
+      S.asked = await B.ask(PLAYER, "asked").catch(() => []);
+      if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
+      rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
+    }
+  }
 
   /** Runs one case to its end and answers its record. */
   async function play(name, c) {
@@ -121,40 +146,29 @@ export function attach(B) {
     if (!r.packet) { rec.end = "no packet"; return finish(rec, start); }
     rec.labels = r.labels ?? {};
     const lab = id => Object.entries(r.labels ?? {}).find(([, v]) => v === id)?.[0];
-    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
+    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (o.at === "$CORNER") o.at = [sq(t)[0], sq(t)[1] + 1]; if (o.to === "$FOE") o.to = sq(t); if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
     const plan = { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps: c.steps.map(fill) };
     if (c.offer) { rec.end = "offer"; return finish(rec, start); }
     const gen = game.settings.get(RUNNER, "brain")?.generation ?? 0, ans = await api.fight.submitPlan(fight(), r.id, plan, { by: "chat", model: "script", generation: gen });
     rec.plan = plan; rec.answer = ans;
     if (ans.state !== "ready") { rec.end = "refused"; return finish(rec, start); }
-    for (let i = 0, guardN = 0; guardN < 8; guardN++) {
-      r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
-      const step = r.steps[i], S = { i, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
-      await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
-      await api.fight.doIt(fight(), r.id); const pressed = new Set();
-      const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
-      try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
-      await quiet(700); const q = latest(m.id);
-      Object.assign(S, { after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
-      for (const e of S.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" });
-      S.asked = await B.ask(PLAYER, "asked").catch(() => []);
-      if (c.board === "cover") { const p = await B.ask(PLAYER, "sees", { ids: [m.id] }).catch(() => null); S.playerSees = p?.[m.id] ?? null; }
-      rec.steps.push(S); if (S.stall || S.newRequest || S.state !== "ready") break;
-    }
+    await runSteps(rec, c, m, t);
     const last = latest(m.id); rec.end = last?.state ?? "gone"; rec.endNote = last?.note ?? null; rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) };
+    if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {});
     /* the turn's end: the conditions that change with it */
     const E = { before: snap(), from: tape.length }; if (fight()?.combatant?.tokenId === m.id) { await fight().nextTurn(); await quiet(900); } E.after = snap(); E.events = tape.slice(E.from); for (const e of E.events) if (e.k === "msg") rec.msgs[e.id] = card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" }); rec.turnEnd = E;
     return finish(rec, start);
   }
   B.answerNow = op => op === "windows" ? [...foundry.applications.instances.values()].filter(a => a.hasFrame).map(a => a.title) : null;
+  const itemsOf = name => Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
   async function finish(rec, start) { rec.ms = Date.now() - start; rec.errors = { gm: B.errors.splice(0), bridge: await B.ask(BRIDGE, "errors").catch(() => []), player: await B.ask(PLAYER, "errors").catch(() => []) };
-    rec.items = Object.fromEntries((game.actors.find(a => a.getFlag(NS, "benchOf") === rec.creature)?.items ?? []).filter(i => ["melee", "action", "spell"].includes(i.type)).map(i => [i.id, { name: i.name, type: i.type, slug: i.slug, html: i.system.description?.value ?? "", bonus: i.system.bonus?.value ?? null, traits: i.system.traits?.value ?? [], effects: i.system.attackEffects?.value ?? [], save: i.system.defense?.save ?? null }]));
+    rec.items ??= itemsOf(rec.creature);
     const ids = (tape ?? []).filter(e => e.k === "msg").map(e => e.id).filter(id => game.messages.has(id)); if (ids.length) await ChatMessage.deleteDocuments(ids).catch(() => {}); tape = null; return rec; }
 
   /* the GM at the table, standing in: rolls a save the module asks for, answers what only a person can. What it had to do is itself counted. */
   function standIn(q, S, pressed, c) {
     if (q?.state === "saves") for (const id of q.log?.[q.pos ?? 0]?.waiting ?? []) if (!pressed.has(id)) { pressed.add(id); S.saves = [...(S.saves ?? []), id];
-      const dc = q.log[q.pos ?? 0]?.cast?.dc ?? q.steps[q.pos ?? 0]?.dc ?? S.dc ?? null, tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(S.want, mod, dc) : null;
+      const dc = q.log[q.pos ?? 0]?.cast?.dc ?? q.steps[q.pos ?? 0]?.dc ?? S.dc ?? null, tok = scene().tokens.get(id), save = q.steps[q.pos ?? 0]?.save, mod = tok?.actor?.saves?.[save]?.mod, f = dc != null && mod != null ? faceFor(c.saves?.[id]?.degree ?? S.want, mod, dc) : null;
       S.saveFace = { dc, mod, save, f }; B.stage = null; B.q = f ? { "*": [f] } : {};
       /* the player rolls it from their own window: told the face first, then to press */
       if (c.playerSave && tok?.testUserPermission(game.users.getName(PLAYER), "OWNER")) { B.q = {}; B.ask(PLAYER, "arm", { q: f ? { "*": [f] } : {} }).then(() => B.ask(PLAYER, "play", { saves: true, keep: true })).catch(e => say("player save", e.message)); continue; }
@@ -174,7 +188,8 @@ export function attach(B) {
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
   B.run = async (name, c) => { const rec = await play(name, c); rec.findings = judgeCase(rec); return rec; };
-  B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: y.strikes ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
+  const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
+  B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
   const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
   B.save = async () => upload("state.json", { runId: W.runId, ref: B.ref, at: W.at, list: W.list, counts: W.counts, groups: W.groups, handed: W.handed, stalls: W.stalls, saved: Date.now() }).catch(e => say("save", e.message));
   B.loop = async ({ creatures = CREATURES.map(c => c.name), only = null, runId = `run-${Date.now().toString(36)}`, resume = null, max = Infinity } = {}) => {
@@ -193,6 +208,28 @@ export function attach(B) {
   B.reboot = async ref => { W.stop = true; for (let t = 0; t < 600 && W.on; t++) await sleep(100); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "boot", { ref }, 30000); return boot(ref); };
   B.stop = () => { W.stop = true; return "stopping"; };
   B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
-  attachFights(B, { actorOf, party, scene, mend });
+  attachFights(B, { actorOf, party, scene, mend, arm });
+  /* what a script of several turns needs (rounds.mjs) */
+  const seenBy = async cb => { for (let k = 0; k < 40; k++) { if (await B.ask(BRIDGE, "fighters") === cb.combatants.size) return; await sleep(500); } throw new Error("the Runner's page doesn't see who fights"); };   /* TF-7: a page that reloads as the fight is made never sees them */
+  attachRounds(B, { PLAYER, BRIDGE, give, quiet, snap, latest, runSteps,
+    setScene: async c => arrange(await actorOf(c.creature), { board: "open", ...c }), token: id => scene().tokens.get(id), setHp: (a, hp) => a.update({ "system.attributes.hp.value": hp, "system.attributes.hp.temp": 0 }),
+    clearErrors: async () => { B.errors.length = 0; await B.ask(BRIDGE, "errors"); await B.ask(PLAYER, "errors"); }, tapeOn: () => { hp.clear(); for (const x of tokens()) hp.set(x.id, hpOf(x.actor)); tape = []; },
+    mark: () => tape.length, since: n => tape.slice(n), keepCards: (rec, events) => { for (const e of events) if (e.k === "msg") rec.msgs[e.id] ??= card(game.messages.get(e.id) ?? { flags: {}, rolls: [], whisper: [], flavor: "", content: "" }); },
+    begin: async ids => { const cb = await Combat.create({ scene: scene().id, active: true, flags: { [NS]: { bench: true }, [RUNNER]: { route: "chat" } } }); await cb.createEmbeddedDocuments("Combatant", ids.map((id, n) => ({ tokenId: id, sceneId: scene().id, actorId: scene().tokens.get(id).actorId, initiative: 40 - n }))); await seenBy(cb); await cb.startCombat(); },
+    now: () => fight()?.combatant?.tokenId ?? null, nextUp: () => { const f = fight(); return f.turns[(f.turn + 1) % f.turns.length]?.tokenId ?? null; }, next: async () => { await sleep(900); await fight().nextTurn(); await sleep(800); },   /* faster than 1.5 s apart skips turns */
+    planned: id => !!scene().tokens.get(id)?.getFlag(RUNNER, "run"), asked: (id, old) => until(() => { const q = latest(id); return q && q.id !== old && (q.packet || q.state !== "requested" || q.note) ? q : null; }, 25000, "the turn to be asked for"),
+    submit: (r, steps) => api.fight.submitPlan(fight(), r.id, { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }),
+    runSteps: async (sub, me, t) => { await runSteps(sub, sub.case, scene().tokens.get(me), scene().tokens.get(t)); sub.end = latest(me)?.state ?? "gone"; },
+    subRecord: (rec, r, me, c) => ({ id: rec.id, creature: rec.creature, case: c, me, target: rec.roles.guard, party: PARTY.map(([, x]) => rec.roles[x]), names, items: rec.items ??= itemsOf(rec.creature), labels: r.labels ?? {}, packet: r.packet, asked: { state: r.state, note: r.note ?? null }, first: snap(), steps: [], refusals: [], msgs: rec.msgs }),
+    ac: t => t.actor.system.attributes.ac.value, agile: S => !!S.item?.traits?.has?.("agile"), move: (t, square) => t.update(at(square), { animate: false }),
+    hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); },
+    applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
+    offers: () => Object.entries(reqs()).filter(([, q]) => q.reaction && !q.reaction.took && ["ready", "requested"].includes(q.state)).map(([id, q]) => ({ id, token: q.tokenId, state: q.state })), press: (id, which) => which === "skip" ? api.fight.skipReaction(fight(), id) : api.fight.doReaction(fight(), id),
+    finish: async rec => { rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) }; if (rec.windows.bridge.length) await B.ask(BRIDGE, "shut").catch(() => {}); return finish(rec, rec.started ?? Date.now()); },
+    noise: noiseOf,
+    loop: async (list, run, { runId = `scripts-${Date.now().toString(36)}`, from = 0 } = {}) => { if (W.on || B.fights?.on) return "already running"; guard(); Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: from }, list: list.map(c => `${c.creature}/${c.id}`), stalls: [], started: Date.now(), error: null });
+      try { await B.show(); for (; W.at.case < list.length; W.at.case++) { if (W.stop || B.stopped) return "stopped"; W.now = W.list[W.at.case]; W.beat = Date.now();
+        try { const rec = await run(list[W.at.case]); W.counts.cases++; for (const f of rec.findings) await keep(f, rec); } catch (e) { if (e.message === "stopped") throw e; W.counts.stalled++; W.stalls.push([W.now, e.message]); say("stall", W.now, e.message); await sleep(2000); } if (W.at.case % 5 === 4) await B.save(); }
+        return "finished"; } catch (e) { W.error = e.message; return e.message; } finally { W.on = false; await B.save(); } } });
   return B;
 }
