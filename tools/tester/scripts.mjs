@@ -1,0 +1,135 @@
+/* Scripted cases: what one plan in one turn can't show (cases.mjs does those). Each is a short scene of several turns with the facts that must be true
+   in Foundry's own documents, worked out by hand from the stat block and the rules, never from the module. Pure data; judge.mjs says what a fact means.
+
+   { id, creature, check (docs/encounter-runner-checks.md in the private repo), text (the words it rests on), at, also, pre, turns }
+   at: { role: [column, row] }. Left out: the monster at 6,6, the guard next to it, the others 30 feet and more away. also: [[name, square, { run }]], other monsters.
+   pre: { role: [condition or [condition, value]], hp: { role: n }, run: false (not ticked for Angel), auto: true }.
+   turns, in order: { who, start, steps + want + saves + after + refuse | do, end, startSaves }. Whoever is named first acts first; who isn't named passes.
+     steps: a plan's, with the stat block's names and "$role" as a target. want and after go by the steps really run: a Pounce is two, a Boar Charge two.
+     refuse: true (the plan must be turned down; why: a word its reason has, so a plan turned down for something else isn't taken for it) or "may" (turned
+     down or stopped in time: the facts hold either way).
+     do: { strike, margin (the attack's total less the AC), n (which attack of the turn, from 0), apply }, { move }, { hurt, type }, { give }, { take }, { press }; on: whom, if not `who`.
+     start: facts from the last scripted thing to the turn's start; after: over that step; end: over the whole turn. */
+const G = "$guard", strike = (item, target = G) => ({ do: "strike", item, target }), power = (item, more = { target: G }) => ({ do: "ability", item, ...more });
+const NOTHING = [{ on: "guard", lost: 0 }], DODGED = "attack is now a miss", ok = "success", no = "failure";
+const refused = (creature, id, steps, why, text, more = {}) => ({ id: `need:${id}`, creature, check: "K-9", text, ...more, turns: [{ who: "me", steps, refuse: true, why, end: NOTHING }] });
+const hit = (more = {}) => ({ strike: "longsword", margin: 0, ...more }), dodges = [{ said: DODGED, times: 1 }], stays = [{ said: "Nimble Dodge|Scurry|Avoid the Swat|Scuttle|Evade|Deflecting Gale", times: 0 }];
+
+export const SCRIPTS = [
+  /* ---------- a power whose requirement isn't met ---------- */
+  refused("Dire Wolf", "worry-nobody-held", [power("worry")], "hold|held|grab|grip", "Worry: has a creature Grabbed or Restrained in its jaws"),
+  refused("Python", "constrict-nobody-held", [power("constrict")], "hold|held|grab|grip", "Constrict: damage to creatures Grabbed or Restrained by it"),
+  refused("Giant Leech", "blood-drain-nobody-held", [power("blood-drain")], "hold|held|grab|grip", "Blood Drain: has a living creature Grabbed or Restrained"),
+  refused("Crocodile", "death-roll-nobody-held", [power("death-roll")], "hold|held|grab|grip", "Death Roll: must have a creature Grabbed"),
+  refused("Leopard", "maul-nobody-held", [power("maul")], "hold|held|grab|grip", "Maul: two claw Strikes against a creature it has Grabbed (said in the text, with no Requirements line)"),
+  refused("Festrog", "feast-first", [power("feast")], "last|nothing yet", "Feast: last action was a jaws Strike that damaged a living creature"),
+  refused("Festrog", "feast-after-a-claw", [strike("claw"), power("feast")], "last|claw", "Feast: the last action must be a jaws Strike"),
+  refused("Festrog", "feast-one-action-late", [strike("jaws"), strike("claw"), power("feast")], "last|claw", "Feast: the last action, not an earlier one"),
+  refused("Urdefhan Warrior", "wicked-bite-first", [power("wicked-bite")], "last|nothing yet", "Wicked Bite: damaged a creature with a jaws Strike on their last action"),
+  refused("Palace Guard", "crowd-control-after-a-fist", [strike("fist"), power("crowd-control")], "last|fist", "Crowd Control: last action was a successful halberd Strike"),
+  refused("Kobold Cavern Mage", "display-without-a-spell", [power("inspiring-display", { target: "$also1" })], "spell", "Inspiring Display: previous action was to Cast a Spell", { also: [["Kobold Warrior", [4, 6]]] }),
+  refused("Kobold Scout", "scamper-nobody-near", [power("scamper", {})], "next to|adjacent", "Scamper: is adjacent to at least one enemy", { at: { guard: [6, 10] } }),
+  refused("Vanara Disciple", "spring-up-standing", [power("spring-up", {})], "prone", "Spring Up: is Prone"),
+  /* the requirement hangs on a die: the plan is sound, and the power must not come if the die says no */
+  { id: "need:worry-after-a-miss", creature: "Dire Wolf", check: "K-9", text: "Grab: last action was a successful Strike. Worry: has a creature Grabbed", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab"), power("worry")], want: [no], refuse: "may", end: [...NOTHING, { on: "guard", hasnt: "grabbed" }, { card: { type: "skill-check", by: "me" }, times: 0 }, { card: { type: "saving-throw", by: "guard" }, times: 0 }] }] },
+  { id: "need:worry-after-a-lost-grab", creature: "Dire Wolf", check: "K-9", text: "Worry: has a creature Grabbed; a failed Grapple holds nobody (Player Core pg. 235)", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab"), power("worry")], want: [ok, no], refuse: "may", after: [[{ on: "guard", lost: ">0" }], [{ on: "guard", hasnt: "grabbed" }]], end: [{ card: { type: "saving-throw", by: "guard" }, times: 0 }, { card: { type: "damage-roll", by: "me" }, times: 1 }] }] },
+  { id: "need:knockdown-after-grab", creature: "Dire Wolf", check: "K-9", text: "Knockdown: the last action was a successful Strike; after a Grab it was the Grab", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab"), power("knockdown")], want: [ok, ok], refuse: "may", end: [{ on: "guard", hasnt: "prone" }] }] },
+  { id: "need:feast-after-a-miss", creature: "Festrog", check: "K-9", text: "Feast: a jaws Strike that damaged a living creature", turns: [
+    { who: "me", steps: [strike("jaws"), power("feast")], want: [no], refuse: "may", end: [...NOTHING, { on: "me", temp: 0 }] }] },
+  { id: "need:crowd-control-after-a-miss", creature: "Palace Guard", check: "K-9", text: "Crowd Control: a successful halberd Strike", turns: [
+    { who: "me", steps: [strike("halberd"), power("crowd-control")], want: [no], refuse: "may", end: [...NOTHING, { on: "guard", moved: 0 }] }] },
+  /* and when it is met, it works */
+  { id: "need:worry-met", creature: "Dire Wolf", check: "K-9", text: "Worry: 1d10+2 piercing, basic Fortitude DC 20; a failure takes it all", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab"), power("worry")], want: [ok, ok, no], saves: { guard: { type: "fortitude", dc: 20, degree: no } }, after: [[{ on: "guard", lost: ">0" }], [{ on: "guard", has: "grabbed" }], [{ on: "guard", lost: ">0" }, { on: "guard", has: "grabbed" }, { card: { type: "saving-throw", by: "guard" }, times: 1 }]] }] },
+  { id: "need:feast-met", creature: "Festrog", check: "K-9", text: "Feast: 1d4 slashing, and temporary Hit Points equal to the damage dealt", turns: [
+    { who: "me", steps: [strike("jaws"), power("feast")], want: [ok], after: [[{ on: "guard", lost: ">0" }], [{ on: "guard", lost: ">0" }, { on: "me", temp: ">0" }]] }] },
+  { id: "need:spring-up-met", creature: "Vanara Disciple", check: "K-9", text: "Spring Up: Stands, then can Step twice", pre: { me: ["prone"] }, turns: [
+    { who: "me", steps: [power("spring-up", {})], after: [[{ on: "me", hasnt: "prone" }]] }] },
+  { id: "need:held-next-turn", creature: "Python", check: "K-9", text: "Grabbed lasts until the end of the grabber's next turn, so Constrict (1d8, basic Fortitude DC 17) can open that turn", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab")], want: [ok, ok], after: [[], [{ on: "guard", has: "grabbed" }]] },
+    { who: "guard", start: [{ on: "guard", has: "grabbed" }], do: [] },
+    { who: "me", start: [{ on: "guard", has: "grabbed" }], steps: [power("constrict")], saves: { guard: { type: "fortitude", dc: 17, degree: no } }, after: [[{ on: "guard", lost: ">0" }]] },
+    { who: "guard", start: [{ on: "guard", hasnt: "grabbed" }], do: [] }] },
+  { id: "need:suck-blood-twice", creature: "Chupacabra", check: "K-9", text: "Can't Suck Blood again while quickened in this way (1 minute)", turns: [
+    { who: "me", steps: [strike("jaws"), power("grab"), power("suck-blood")], want: [ok, ok], after: [[], [{ on: "guard", has: "grabbed" }], [{ on: "me", has: "quickened" }]] },
+    { who: "guard", do: [{ give: ["quickened"], on: "me" }] },   /* the GM's part, if the power was left to them */
+    { who: "me", steps: [power("suck-blood")], refuse: true, why: "quicken|again|minute", end: NOTHING }] },
+
+  /* ---------- a monster's own reactions ---------- */
+  ...[["Burglar", "Nimble Dodge"], ["Wererat", "Nimble Dodge"], ["Acrobat", "Nimble Dodge"], ["Giant Fly", "Avoid the Swat"], ["Giant Crab", "Scuttle"], ["Giant Cockroach", "Scurry"]].map(([creature, name]) => (
+    { id: `own:dodge-once-a-round`, creature, check: "K-19", text: `${name}: +2 circumstance bonus to AC against the triggering attack; one reaction a round, back at its own turn`, turns: [
+      { who: "guard", do: [hit({ margin: 1, after: dodges }), { ...hit({ n: 1, margin: 0 }), after: stays }] },
+      { who: "me", start: [], steps: [{ do: "none" }] },
+      { who: "guard", do: [hit({ margin: 0, after: dodges })] }] })),
+  { id: "own:dodge-still-a-hit", creature: "Wererat", check: "K-19", text: "+2: an attack 2 over the AC still hits, and the reaction is spent", turns: [
+    { who: "guard", do: [hit({ margin: 2, after: [{ said: "attack is still a hit", times: 1 }] }), { ...hit({ n: 1, margin: 0 }), after: stays }] }] },
+  { id: "own:dodge-a-critical", creature: "Giant Cockroach", check: "K-19", text: "+2: 10 over the AC is a critical hit, 8 over is a hit", turns: [
+    { who: "guard", do: [hit({ margin: 10, after: [{ said: "attack is now a hit", times: 1 }] })] }] },
+  { id: "own:dodge-an-arrow", creature: "Acrobat", check: "K-19", text: "Nimble Dodge: a melee or ranged attack", turns: [
+    { who: "sneak", do: [{ strike: "shortbow", margin: 1, after: dodges }] }] },
+  { id: "own:scurry-not-an-arrow", creature: "Giant Cockroach", check: "K-19", text: "Scurry: targeted by a melee attack, so an arrow doesn't set it off and the reaction is still there", turns: [
+    { who: "sneak", do: [{ strike: "shortbow", margin: 1, after: stays }] }, { who: "guard", do: [hit({ margin: 1, after: dodges })] }] },
+  { id: "own:gale-only-ranged", creature: "Sylph Sneak", check: "K-19", text: "Deflecting Gale: a physical ranged attack, +3 status bonus", turns: [
+    { who: "guard", do: [hit({ margin: 1, after: stays })] }, { who: "sneak", do: [{ strike: "shortbow", margin: 2, after: dodges }] }] },
+  { id: "own:evade-one", creature: "Compsognathus Swarm", check: "K-19", text: "Evade: +1 against an adjacent enemy's Strike", turns: [
+    { who: "guard", do: [hit({ margin: 0, after: dodges })] }] },
+  { id: "own:evade-one-is-not-two", creature: "Compsognathus Swarm", check: "K-19", text: "Evade: +1, so 1 over the AC still hits", turns: [
+    { who: "guard", do: [hit({ margin: 1, after: [{ said: "attack is still a hit", times: 1 }] })] }] },
+  { id: "own:dodge-blinded", creature: "Wererat", check: "K-19", text: "Nimble Dodge: the wererat can see the attacker", pre: { me: ["blinded"] }, turns: [{ who: "guard", do: [hit({ margin: 1, after: stays })] }] },
+  { id: "own:dodge-stunned", creature: "Wererat", check: "K-19", text: "Stunned: can't act, so no reactions", pre: { me: [["stunned", 1]] }, turns: [{ who: "guard", do: [hit({ margin: 1, after: stays })] }] },
+  { id: "own:dodge-not-hers", creature: "Burglar", check: "K-19", text: "A monster the GM plays is never touched", pre: { run: false }, turns: [{ who: "guard", do: [hit({ margin: 1, after: stays })] }] },
+  ...["Boar", "Orc Scrapper", "Badger"].map(creature => (
+    { id: "own:ferocity-two-rounds", creature, check: "K-20", text: "Ferocity: reduced to 0 HP, remains at 1 HP and Wounded goes up by 1; one reaction a round", turns: [
+      { who: "guard", do: [{ hurt: "all", on: "me", after: [{ on: "me", hp: 1 }, { on: "me", has: ["wounded", 1] }, { on: "me", dead: false }, { said: "refuses to fall", times: 1 }] }] },
+      { who: "me", start: [{ on: "me", hp: 1 }], steps: [{ do: "none" }] },
+      { who: "guard", do: [{ hurt: "all", on: "me", after: [{ on: "me", hp: 1 }, { on: "me", has: ["wounded", 2] }, { on: "me", dead: false }] }, { hurt: 5, on: "me", after: [{ on: "me", dead: true }] }] }] })),
+  { id: "own:ferocity-by-a-blow", creature: "Boar", check: "K-20", text: "The same from a player's own Strike and its damage card", pre: { hp: { me: 1 } }, turns: [
+    { who: "guard", do: [hit({ margin: 3, apply: true, after: [{ on: "me", hp: 1 }, { on: "me", has: ["wounded", 1] }, { on: "me", dead: false }] })] }] },
+  { id: "own:ferocity-wounded-3", creature: "Boar", check: "K-20", text: "When it is Wounded 3, it can no longer use this ability", pre: { me: [["wounded", 3]] }, turns: [{ who: "guard", do: [{ hurt: "all", on: "me", after: [{ on: "me", dead: true }] }] }] },
+  { id: "own:ferocity-massive", creature: "Orc Scrapper", check: "K-20", text: "Damage of twice its maximum Hit Points in one blow kills at once (18 HP, 36 damage)", turns: [{ who: "guard", do: [{ hurt: 36, on: "me", after: [{ on: "me", dead: true }] }] }] },
+  { id: "own:ferocity-not-hers", creature: "Boar", check: "K-20", text: "A monster the GM plays is never touched", pre: { run: false }, turns: [{ who: "guard", do: [{ hurt: "all", on: "me", after: [{ on: "me", dead: true }] }] }] },
+  { id: "own:scuttle", creature: "Goblin Warrior", check: "K-21", text: "Goblin Scuttle: a goblin ally ends a move action adjacent to the goblin; the goblin Steps", at: { guard: [6, 8] }, also: [["Goblin Warrior", [2, 6]]], turns: [
+    { who: "also1", do: [{ move: [5, 6], after: [{ offer: "me", times: 1 }] }, { press: "do", on: "me" }, { move: [5, 7], after: [{ offer: "me", times: 0 }] }] }] },
+  { id: "own:scuttle-not-a-goblin", creature: "Goblin Warrior", check: "K-21", text: "The mover must be a goblin", at: { guard: [6, 8] }, also: [["Wolf", [2, 6]]], turns: [
+    { who: "also1", do: [{ move: [5, 6], after: [{ offer: "me", times: 0 }] }] }] },
+  ...["Hobgoblin Soldier", "Skeletal Champion"].flatMap(creature => [
+    { id: "own:reactive-strike-offered", creature, check: "K-22", text: "Reactive Strike: a creature within reach leaves a square during a move action. No multiple attack penalty, and one a round", at: { healer: [7, 6] }, turns: [
+      { who: "guard", do: [{ move: [6, 13], after: [{ offer: "me", times: 1 }, { card: { type: "attack-roll", by: "me" }, times: 0 }] }, { press: "do", on: "me", after: [{ card: { type: "attack-roll", by: "me", target: "guard", map: 0 }, times: 1 }] }] },
+      { who: "healer", do: [{ move: [13, 6], after: [{ offer: "me", times: 0 }] }] }] },
+    { id: "own:reactive-strike-auto", creature, check: "K-22", text: "With Auto ticked it is taken at once", pre: { auto: true }, turns: [
+      { who: "guard", do: [{ move: [6, 13], after: [{ card: { type: "attack-roll", by: "me", target: "guard", map: 0 }, times: 1 }] }] }] },
+    { id: "own:reactive-strike-a-step", creature, check: "K-22", text: "A Step doesn't trigger reactions", turns: [
+      { who: "guard", do: [{ move: [6, 8], after: [{ offer: "me", times: 0 }, { card: { type: "attack-roll", by: "me" }, times: 0 }] }] }] }]),
+  { id: "own:shield-block", creature: "Hobgoblin Soldier", check: "K-7", text: "Shield Block: the damage less the shield's Hardness (wooden shield: 3), one reaction a round", turns: [
+    { who: "me", steps: [power("raise-a-shield", {})] },
+    { who: "guard", do: [hit({ margin: 1, apply: true, after: [{ on: "me", lost: "rolled", less: 3 }] }), hit({ n: 1, margin: 1, apply: true, after: [{ on: "me", lost: "rolled" }] })] }] },
+
+  /* ---------- two powers in one turn ---------- */
+  { id: "two:pounce-twice", creature: "Leopard", check: "K-10", text: "Pounce: Strides and makes a Strike. Each Strike counts toward the multiple attack penalty (claw: agile, -4)", at: { guard: [6, 10] }, turns: [
+    { who: "me", steps: [power("pounce", { to: [6, 9], target: G, strike: "claw" }), power("pounce", { to: [7, 9], target: G, strike: "claw" })], want: ["", ok, "", ok],
+      after: [[{ on: "me", moved: 15 }], [{ card: { type: "attack-roll", by: "me", map: 0 }, times: 1 }, { on: "guard", lost: ">0" }], [{ on: "me", moved: 5 }], [{ card: { type: "attack-roll", by: "me", map: -4 }, times: 1 }, { on: "guard", lost: ">0" }]] }] },
+  { id: "two:pounce-then-grab", creature: "Leopard", check: "K-9", text: "Grab: the last action was a successful Strike that lists Grab. Pounce's Strike is a part of Pounce, and a jaws hit", at: { guard: [6, 10] }, turns: [
+    { who: "me", steps: [power("pounce", { to: [6, 9], target: G, strike: "jaws" }), power("grab")], want: ["", ok, ok], after: [[], [{ on: "guard", lost: ">0" }], [{ on: "guard", has: "grabbed" }]] }] },
+  { id: "two:charge-then-strike", creature: "Boar", check: "K-10", text: "Boar Charge: Strides twice, then a tusk Strike with +2 circumstance if it moved at least 20 feet; the next Strike is its second attack", at: { guard: [6, 12] }, turns: [
+    { who: "me", steps: [power("boar-charge", { to: [6, 11], target: G }), strike("tusk")], want: ["", ok, ok],
+      after: [[{ on: "me", moved: 25 }], [{ card: { type: "attack-roll", by: "me", map: 0, circumstance: 2 }, times: 1 }], [{ card: { type: "attack-roll", by: "me", map: -5, circumstance: 0 }, times: 1 }]] }] },
+  { id: "two:short-charge", creature: "Boar", check: "K-10", text: "Boar Charge: no bonus under 20 feet", at: { guard: [6, 9] }, turns: [
+    { who: "me", steps: [power("boar-charge", { to: [6, 8], target: G })], want: ["", ok], after: [[{ on: "me", moved: 10 }], [{ card: { type: "attack-roll", by: "me", circumstance: 0 }, times: 1 }]] }] },
+  { id: "two:knockdown-then-strike", creature: "Wolf", check: "K-10", text: "Knockdown neither applies nor counts toward the multiple attack penalty: the Strike after it is the second attack", turns: [
+    { who: "me", steps: [strike("jaws"), power("knockdown"), strike("jaws")], want: [ok, ok, ok], after: [[{ on: "guard", lost: ">0" }], [{ on: "guard", has: "prone" }, { card: { type: "skill-check", by: "me", map: 0 }, times: 1 }], [{ card: { type: "attack-roll", by: "me", map: -5 }, times: 1 }]] }] },
+  { id: "two:crowd-control-then-strike", creature: "Palace Guard", check: "K-10", text: "Crowd Control neither applies nor counts toward the multiple attack penalty", turns: [
+    { who: "me", steps: [strike("halberd"), power("crowd-control"), strike("halberd")], want: [ok, "", ok], after: [[{ on: "guard", lost: ">0" }], [], [{ card: { type: "attack-roll", by: "me", map: -5 }, times: 1 }]] }] },
+  { id: "two:scurry-twice", creature: "Shriezyx", check: "G-10", text: "Clicking Scurry: once per round", at: { guard: [6, 10] }, turns: [
+    { who: "me", steps: [power("clicking-scurry", { to: [6, 9], target: G }), power("clicking-scurry", { to: [7, 9], target: G })], refuse: true, why: "uses left|once|already", end: NOTHING }] },
+  { id: "two:scurry-each-round", creature: "Shriezyx", check: "G-10", text: "Clicking Scurry: once per round, so it is there again on its next turn", at: { guard: [6, 10] }, turns: [
+    { who: "me", steps: [power("clicking-scurry", { to: [6, 9], target: G })], want: ["", ok], after: [[], [{ on: "guard", lost: ">0" }]] },
+    { who: "guard", do: [] },
+    { who: "me", steps: [power("clicking-scurry", { to: [7, 9], target: G })], want: ["", ok], after: [[{ on: "me", moved: 5 }], [{ on: "guard", lost: ">0" }]] }] },
+  { id: "two:spell-then-display", creature: "Kobold Cavern Mage", check: "K-9", text: "Inspiring Display after Casting a Spell: another kobold within 30 feet gains 4 temporary Hit Points until the start of the mage's next turn", also: [["Kobold Warrior", [4, 6]]], turns: [
+    { who: "me", steps: [{ do: "spell", item: "tangle-vine", target: G }, power("inspiring-display", { target: "$also1" })], after: [[], [{ on: "also1", temp: 4 }]] },
+    { who: "guard", do: [] },
+    { who: "me", start: [{ on: "also1", temp: 0 }], steps: [{ do: "none" }] }] }
+];

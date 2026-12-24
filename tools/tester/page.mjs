@@ -63,15 +63,16 @@ export function start({ ref = "" } = {}) {
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
     errors: () => B.errors.splice(0),
     endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
+    fighters: () => game.combats.find(x => x.flags?.[NS]?.[KEY])?.combatants.size ?? 0,
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
     sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
-    /* a party member's Strike in a whole fight (fights.mjs): the player targets, rolls, and on a hit rolls the damage */
-    strike: async ({ who, foe, slug, n }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
-      const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (d == null || d < 2) return { degree: d };
+    /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
+    strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
+      const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })

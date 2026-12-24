@@ -183,3 +183,5 @@ function noise(rec, add) {   /* PF2e 8.7.2 says "Failed to parse damage formula"
   for (const [page, list] of Object.entries(rec.errors ?? {})) for (const e of list.filter(e => !/^Failed to parse damage formula "(?:\{\})?"/.test(e.text)).slice(0, 5)) add("G-15", "fault", `an error on the ${page} page: ${e.text.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e.text });
   for (const [page, list] of Object.entries(rec.windows ?? {})) for (const w of list ?? []) if (!/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History|Hero Point Handler/i.test(w)) add("G-15", "fault", `a window left open on the ${page} page: ${w.slice(0, 50)}`, {});
 }
+/** Only the errors and windows a record holds, as findings (a script's own, judge.mjs). */
+export function noiseOf(rec) { const out = []; noise(rec, (check, sev, sig, f = {}) => out.push({ check, sev, sig, creature: rec.creature, item: null, want: null, got: null, step: null, ...f })); return out; }
