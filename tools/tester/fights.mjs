@@ -2,6 +2,7 @@
    the party played by a fixed script. The script is the same every time, so a change in the numbers comes from the monsters. It plays simply on purpose: go to the
    nearest foe it can see, Strike twice, heal whoever is lowest. Runs on Angel's page; the players' rolls, reactions and saves are made on Test Player's page. */
 import { sleep } from "./page.mjs";
+import { table } from "./table.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", PLAYER = "Test Player", BRIDGE = "Angel Bridge", PX = 100;
 /* the bench's board (host.mjs): open ground west, a wall on x = 21 from y = 5 to 11, a dark room south-west. at: squares */
@@ -65,7 +66,7 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
         if (t && T.some(x => x.id === t.id)) { await partyTurn(now, t).catch(e => F.party.push(`${t.name}: ${e.message}`)); if (fight() && `${fight().round}.${fight().turn}` === k) await fight().nextTurn(); } }
       else if (Date.now() - since > 150000) { const r = Object.values(reqs(now)).filter(r => r.tokenId === t?.id).at(-1); stalls.push({ at: F.at, state: r?.state ?? null, note: r?.note ?? null }); await now.nextTurn(); }
     }
-    const f = fight(), score = f ? api.fight.score(f) : null, turns = f?.getFlag(RUNNER, "turns") ?? {}; const out = { id: def.id, route, end, rounds: f?.round ?? null, score, stalls, party: F.party, packets, uses: turns.apiUse ?? {}, record: turns };
+    const f = fight(), score = f ? api.fight.score(f) : null, turns = f?.getFlag(RUNNER, "turns") ?? {}; const out = { id: def.id, route, end, rounds: f?.round ?? null, score, stalls, party: F.party, packets, uses: turns.apiUse ?? {}, record: turns, fight: f ? { round: f.round, turn: f.turn, current: f.combatant?.id ?? null, order: f.turns.map(c => ({ id: c.id, tokenId: c.tokenId, name: c.name, npc: c.actor?.type === "npc" })) } : null };
     F.last = f?.id ?? null; return out;
   }
   const upload = async (dir, file, data) => { const FP = foundry.applications.apps.FilePicker.implementation; await FP.createDirectory("data", dir).catch(() => {}); await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
@@ -78,5 +79,7 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
       if (!keep) { await fight()?.delete({ [RUNNER]: { asked: true } }); await ChatMessage.deleteDocuments(game.messages.filter(m => !chat.has(m.id)).map(m => m.id)).catch(() => {}); } }
       return "finished"; } catch (e) { F.error = `${e.message} ${(e.stack ?? "").split("\n")[1] ?? ""}`; return F.error; } finally { F.on = false; }
   };
+  /** The table of one or more runs, counted by the installed module's card. */
+  F.table = async runs => { const FP = foundry.applications.apps.FilePicker.implementation, outs = []; for (const r of [runs].flat()) for (const f of (await FP.browse("data", `bench-out/${r}`, { extensions: [".json"] })).files) outs.push(await (await fetch(`${f}?${Date.now()}`)).json()); const { scoreOf } = await import(foundry.utils.getRoute(`modules/${RUNNER}/scripts/score.mjs`)); return table(outs, scoreOf); };
   F.status = () => ({ on: F.on, run: F.runId, now: F.now, at: F.at, done: F.done.length, spent: F.spent, error: F.error });
 }

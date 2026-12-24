@@ -1,6 +1,8 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
 import { judgeCase } from "./referee.mjs";
+import { acts, table } from "./table.mjs";
+import { scoreOf } from "../../scripts/score.mjs";
 import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, mapOf, readText, uniformFor } from "./rules.mjs";
 let good = 0, bad = 0; const check = (name, ok, extra) => { if (ok) good++; else { bad++; console.log("FAIL", name, JSON.stringify(extra)); } }, copy = o => JSON.parse(JSON.stringify(o));
 
@@ -70,4 +72,11 @@ check("a face for each degree", ["criticalSuccess", "success", "failure", "criti
 check("numbers", actionsAtStart([cond("slowed", 1), cond("stunned", 2)]) === 1 && actionsAtStart([cond("quickened")]) === 4 && mapOf(1, true) === -4 && mapOf(2, false) === -10 && frightenedAfter(1) === 0 && attackPenalty([cond("frightened", 1), cond("prone")]).penalty === 3);
 check("resistance and weakness", afterIWR([{ type: "fire", total: 6 }], { immunities: [], weaknesses: [{ type: "fire", value: 5 }], resistances: [] }, []) === 11 && afterIWR([{ type: "fire", total: 6 }], { immunities: [{ type: "fire" }], weaknesses: [], resistances: [] }, []) === 0);
 check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.conditions[0].value === 2);
+/* ---------- the table of whole fights ---------- */
+{ const foe = (label, distance, more = {}) => ({ label, distance, conditions: [], healthWord: "Hurt", ...more }), pk = (mind, steps, foes) => ({ who: "t", round: 1, packet: { mind: { pick: { mind } }, you: { name: "Wolf", strikes: [{ reach: 5 }] }, perceived: foes }, plan: { steps } }), down = foe("E1", 5, { healthWord: "Down" }), hitE1 = [{ do: "strike", target: "E1" }];
+  const of = p => acts({ id: "f", packets: { a: p } }).map(x => x.act); check("table: striking the fallen with another in reach is counted, and allowed for an animal", of(pk("cunning", hitE1, [down, foe("E2", 5)]))[0] === "struck a fallen foe with another in reach" && /allowed/.test(of(pk("animal", hitE1, [down, foe("E2", 5)]))[0]));
+  check("table: not when nobody else is in reach, nor a standing foe", !of(pk("cunning", hitE1, [down, foe("E2", 30)])).length && !of(pk("cunning", hitE1, [foe("E1", 5), foe("E2", 5)])).length); check("table: a Mindless monster that hides", of(pk("mindless", [{ do: "hide" }], []))[0]?.startsWith("a Mindless"));
+  const T0 = 1798074000000, k = n => (T0 + n * 1000).toString(36), r = (c, at) => ({ combatantId: c, tokenId: `t${c}`, round: 1, at: T0 + at * 1000, state: "done", pos: 1, autoEnd: true, packet: { you: {} }, plan: {}, steps: [{ do: "strike" }], log: { 0: { started: true, attack: { degree: 2 } } }, refused: c === "b" ? { 1: { reason: "Step 1: no" } } : {}, tl: { [k(at + 5)]: "r0a", [k(at + 6)]: "g0a", [k(at + 10)]: "d1a" } });
+  const outs = [{ id: "f", end: "x", rounds: 2, record: { requests: { x: r("a", 0), y: r("b", 12) }, marks: { [k(0)]: "1.a", [k(12)]: "1.b", [k(24)]: "2.p" }, apiUse: { x: { requestId: "x", cost: .01, seconds: 4 }, look: { cost: .06 } } }, fight: { round: 2, turn: 0, current: "p", order: [] }, packets: {} }], all = table(outs, scoreOf).at(-1);
+  check("table: turns, refusals, seconds and cost of a run", all.turns === 2 && all.refused === 1 && all.plans === 3 && all.toPlan[0] === 5 && all.toEnd[0] === 12 && all.cost === .07 && all.costTurn === .035 && all.untimed === 0, all); }
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
