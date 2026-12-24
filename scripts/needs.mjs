@@ -1,13 +1,13 @@
 /* What a power requires (0.75.0): its Requirements line read into a few states the module can check, the rest left as words. Before this the thinker was told
    "the module can't read them", and a power used without its requirement went to the GM's screen as a card nobody should have had to turn down. Pure.
-   needsOf: null with no Requirements line, else { text, needs, sure }. Every need in it must hold; sure only when the whole sentence was read. */
+   needsOf: null with no Requirements line ("the requirements of the Disarm action" in a sentence is none), else { text, needs, sure }. Every need in it must hold; sure only when the whole sentence was read. */
 const SIZES = ["tiny", "small", "medium", "large", "huge", "grg"], SIZE = "tiny|small|medium|large|huge";
 const HAS = "(?:has|have|must have)", THEIR = "(?:its|their|his|her)", LAST = "(?:last|previous|most recent) action(?: this turn)?";
 const rows = [
   /* a creature it has in its grip */
   [new RegExp(`^${HAS} (?:a|at least one) (?:(living) )?(?:(${SIZE}) or smaller )?creature (?:grabbed|restrained)(?: or restrained)?(?: (?:in|with|by) (?:one of )?${THEIR} [\\w ]+)?$`), m => held(m[2], m[1])],
   [/^has grabbed a creature$/, () => held()],
-  [/^begins its turn with a target its size or smaller grabbed$/, () => ({ ...held(), mySize: true })],
+  [/^begins its turn with a target its size or smaller grabbed$/, () => ({ ...held(), mySize: true, start: true })],
   /* what it did just before */
   [new RegExp(`^(?:(?:${THEIR}|the) )?${LAST} was a successful (?:([\\w' -]+?) )?strike$`), m => struck(m[1])],
   [new RegExp(`^(?:${THEIR} )?${LAST} was a (?:([\\w' -]+?) )?strike that (?:hit|dealt damage(?: to ${THEIR} target)?|damaged (?:${THEIR} opponent|an? (?:(living) )?(?:creature|opponent)))$`), m => struck(m[1], m[2])],
@@ -27,7 +27,7 @@ const held = (size, living) => ({ k: "held", ...(size ? { size } : {}), ...(livi
 const struck = (said, living) => { const [, kind, w] = /^(?:(melee|ranged)\b ?)?(.*)$/.exec(said ?? ""); return { k: "lastStrike", ...(kind ? { kind } : {}), ...(w ? { w } : {}), ...(living ? { living: true } : {}) }; };
 const VERBS = "has|have|must have|is|are|begins|hit|damaged|hasn't";
 export function needsOf(text) {
-  const m = /\bRequirements?\b:?\s*([^\n]*)/i.exec(String(text ?? "")); if (!m) return null;
+  const m = /\bRequirements?\b:?\s*([^\n]*)/.exec(String(text ?? "")); if (!m) return null;
   const line = m[1].replace(/\s+/g, " ").trim().replace(/[.;\s]+$/, ""); if (!line) return null;
   const low = line.toLowerCase().replace(/[’‘]/g, "'"), needs = []; let sure = true;
   /* "A creature is Grabbed or Restrained by the drover's lasso": the grip told from the other side */
@@ -58,7 +58,7 @@ const LIVING = t => !t?.undead && !t?.notLiving;
 function unmet(n, f) {
   const seen = t => !((t.flat ?? 0) >= 11), small = (t, size) => !seen(t) || rank(t.cat) < 0 || rank(t.cat) <= rank(size);   /* a hidden creature's size isn't its to know */
   if (n.k === "held") {
-    if (f.gripsNow) return null;
+    if (f.gripsNow) return n.start ? "{they} must have held {their} target since {their} turn began" : null;
     const size = n.size ?? (n.mySize ? f.me?.cat : null), fits = t => t.held && (!size || small(t, size)) && (!n.living || LIVING(t));
     if (f.target && !f.target.ally ? fits(f.target) : (f.grips ?? []).some(fits)) return null;
     const t = f.target?.held ? f.target : (f.grips ?? []).find(x => x.held);

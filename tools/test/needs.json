@@ -39,7 +39,7 @@
 "The festrog has nothing in their hands": [{"k":"hands","n":2}],
 "The fetchling is in dim light": null,
 "The martial artist has both hands free": [{"k":"hands","n":2}],
-"The giant amoeba begins its turn with a target its size or smaller Grabbed": [{"k":"held","mySize":true}],
+"The giant amoeba begins its turn with a target its size or smaller Grabbed": [{"k":"held","mySize":true,"start":true}],
 "The giant dragonfly has a Medium or smaller creature Grabbed in its mandibles": [{"k":"held","size":"medium"}],
 "The giant leech has a living creature Grabbed or Restrained": [{"k":"held","living":true}],
 "The giant maggot has Grabbed a creature": [{"k":"held"}],
