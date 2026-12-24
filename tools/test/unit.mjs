@@ -2372,7 +2372,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Mv2.routeWords({ why: "same" }, [2, 2], 25, "stride", she) === "she is already at [2, 2]." && Mv2.routeWords({ why: "same" }, [2, 2], 25) === "it is already at [2, 2]." && Pn.hasMarker(Mv2.routeWordsIt({ why: "same" }, [2, 2], 25)));
 }
 /* ---------- the API route (0.31.0): route.mjs, and what brain.mjs and history.mjs gained ---------- */
-{ const Rt = await import("../../scripts/route.mjs"), Br3 = await import("../../scripts/brain.mjs"), Hi3 = await import("../../scripts/history.mjs");
+{ const Rt = await import("../../scripts/route.mjs"), Br3 = await import("../../scripts/brain.mjs"), apiFightWords = (t = {}) => Rt.apiTotalWords(Rt.apiTotal(Object.values(t.apiUse ?? {})));
   check("rt-1 the model rule (q-28-api)", Rt.modelFor({ leads: true }).model === "opus" && Rt.modelFor({ leads: true }).why === "leads {their} band"
     && Rt.modelFor({ casts: true, level: 4, partyLevel: 2 }).model === "opus" && Rt.modelFor({ casts: true, level: 3, partyLevel: 2 }).model === "sonnet"
     && Rt.modelFor({ casts: false, level: 9, partyLevel: 2 }).model === "sonnet" && Rt.modelFor({ casts: true, level: null, partyLevel: 2 }).model === "sonnet"
@@ -2401,9 +2401,9 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Rt.modelFor({ pick: "fable", leads: true }).rule === "opus" && Rt.modelName("fable") === "Fable" && Rt.modelName("claude-fable-5-2") === "Fable 5.2");
   check("rt-7 the fight's API total counts every answer the worker kept, landed or not, and says when no price is known", (() => {
     const t = { apiUse: { a: { model: "claude-sonnet-5-5", cost: 0.02 }, b: { model: "claude-opus-5-5", cost: 0.04 }, c: { model: "claude-sonnet-5-5", cost: 0.01 } }, requests: { a: { by: { by: "api", model: "x", usage: { cost: 9 } } } } };
-    return Hi3.apiUseWords(t) === "Angel through the API this fight: 3 answers, 7¢ (Sonnet 2, Opus 1)." && Hi3.apiUseWords({ requests: { a: { by: { by: "api" } } } }) === "" && Hi3.apiUseWords({}) === ""
-      && Hi3.apiUseWords({ apiUse: { a: { model: "claude-new-6", cost: null } } }) === "Angel through the API this fight: 1 answer, no price known (New 1)."
-      && Hi3.apiUseWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
+    return apiFightWords(t) === "Angel through the API this fight: 3 answers, 7¢ (Sonnet 2, Opus 1)." && apiFightWords({ requests: { a: { by: { by: "api" } } } }) === "" && apiFightWords({}) === ""
+      && apiFightWords({ apiUse: { a: { model: "claude-new-6", cost: null } } }) === "Angel through the API this fight: 1 answer, no price known (New 1)."
+      && apiFightWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
   check("rt-8 a handed-on choice keeps its own number to answer with", /"seq": 41 }/.test(Br3.choiceOut({ seq: 77, choiceSeq: 41, kind: "choice", combatId: "c", requestId: "r" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith)
     && /"seq": 41 }/.test(Br3.choiceOut({ seq: 41, choiceSeq: 41, kind: "choice" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith) && Br3.cleanMeta({ by: "api", model: "claude-opus-5-5", usage: { in: 10, out: 5, seconds: 2, cost: 0.01 } }).usage.cost === 0.01);
   check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 56);

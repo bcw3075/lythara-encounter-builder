@@ -2,7 +2,8 @@
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
-import { HistoryApp, onPreDeleteCombat, saveHistory } from "./ui/history.mjs";
+import { HistoryApp, onPreDeleteCombat, saveHistory, scoreNow } from "./ui/history.mjs";
+import { TIME_TOKEN } from "./history.mjs";
 import { onReactionPrompt, reopenAsks } from "./ui/react.mjs";
 import { drawChip, registerChip } from "./ui/chip.mjs";
 import { addStyle, registerPlaces } from "./ui/frame.mjs";
@@ -13,7 +14,7 @@ import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
 import { hasMarker, pro } from "./pronoun.mjs";
 import { dropLibraryCache, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindLayers, mindOf, mindRows, pronounOf, rowProfile, setLines, partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRecords, partyRelink, partySet, partySuggest } from "./library.mjs";
-import { clearEscape, dropFightFx, noteBeat, bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList, apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel, acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow, startOf, wakeOnHarm, applyDamageWrap, dropFromBadge, onFallen, onTokenGone, onPreTokenGone, barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onRegionAsk, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onRunnerChanged, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls } from "./fight.mjs";
+import { onGamePause, markWrong, clearEscape, dropFightFx, noteBeat, bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList, apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel, acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow, startOf, wakeOnHarm, applyDamageWrap, dropFromBadge, onFallen, onTokenGone, onPreTokenGone, barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onRegionAsk, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onRunnerChanged, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
@@ -66,6 +67,9 @@ Hooks.once("init", () => {
   registerPlaces();   /* where each window was last, per browser (0.68.0) */
   /* the main button of Monster Turns from the keyboard (0.68.0): N for next, changed in Configure Controls; the button shows the key it has */
   game.keybindings.register(ID, "mainStep", { name: "Monster Turns: do the next step", hint: "Presses the main button of the Monster Turns window while it is open and the button is lit.", editable: [{ key: "KeyN" }], restricted: true, onDown: () => turnsApp?.pressMain() ?? false });
+  /* 0.70.0 (F12): the table's time zone, learned at the first save of a history, and the clock times on saved pages told in each reader's own */
+  game.settings.register(ID, "historyZone", { scope: "world", config: false, type: String, default: "" });
+  CONFIG.TextEditor?.enrichers?.push({ pattern: TIME_TOKEN, enricher: async m => { const d = new Date(Number(m[1])), el = document.createElement("span"); el.className = "leb-time"; el.textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); el.dataset.tooltip = d.toLocaleString(); return el; } });
   registerDing();   /* the turn sound, on or off per browser (0.52.0) */
   game.settings.register(ID, "treasure", { scope: "world", config: false, type: Object, default: { manual: {}, builds: {} } });
 });
@@ -139,7 +143,7 @@ Hooks.on("updateChatMessage", (message, change) => { onMessageUpdate(message, ch
 Hooks.on("preUpdateCombatant", (combatant, change, options) => { keepTurn(combatant, change, options); });
 Hooks.on("updateCombatant", (combatant, change, options, userId) => { saveTurn(combatant, options, userId); noteChange(combatant); });
 Hooks.on("renderChatMessageHTML", (message, html) => { onRenderMessage(message, html); try { maskUnseen(message, html); } catch (e) { console.warn(`${ID} | unseen`, e); } try { onRenderOrder(message, html); onRenderSay(message, html); } catch (e) { console.warn(`${ID} | order line`, e); } });
-Hooks.on("pauseGame", () => { redrawTurns(); });   /* the card says when Auto is waiting on the pause */
+Hooks.on("pauseGame", paused => { try { onGamePause(!!paused); } catch (e) { console.warn(`${ID} | score pause`, e); } redrawTurns(); });   /* the card says when Auto is waiting on the pause */
 /* 0.57.0 (EB-29): one updateCombat handler, its parts in a fixed order, each kept apart so one error doesn't stop the rest:
    the chip, the turn ding on a player's page (0.52.0), the windows and the runner's turn work, then the party record (0.45.0): the first turn
    (combatStart's round 1) and any turn change combatTurnChange misses; the record's own guard skips the same change heard twice */
@@ -199,7 +203,7 @@ Hooks.once("ready", () => {
   game.modules.get(ID).api = { readMap, summary, findCreatures, submitBrief, prepare, place, build, clear, nextToParty, room: { pending: roomPending, show: showRoomPicture, answer: answerRoom },
     /* Ask Angel (0.43.0, F-7): the bridge's API worker reads the oldest unanswered ask with `ask.pending(skip)`, calls `ask.tool(sceneId, name, input)` for
        the module's tools (reads only) and hands in its reply and brief with `ask.answer(sceneId, seq, answer, meta)`; the GM's window fills itself, nothing is placed */
-    ask: { pending: askPending, tool: askTool, answer: answerAsk }, fight: { current: currentRequest, busy, reactions: openReactions, doReaction, skipReaction, partyReactions: { list: partyReactors, set: setReactionUsed }, ready: { list: readiedNow, act: readyAct }, barriers: { list: barriersOf, remove: removeBarrier }, choose: chooseFor, perceived, submitPlan, doIt, hold, playMyself, askAgain, askAngel, changePlan, rollFor, waitForEvent, checkPlan: checkOnly, reportFailure, state: fightState, saveHistory, openHistory, memory: { of: notebookOf, preview: previewRemember, add: rememberAdd, cross: rememberCross },
+    ask: { pending: askPending, tool: askTool, answer: answerAsk }, fight: { current: currentRequest, busy, reactions: openReactions, doReaction, skipReaction, partyReactions: { list: partyReactors, set: setReactionUsed }, ready: { list: readiedNow, act: readyAct }, barriers: { list: barriersOf, remove: removeBarrier }, choose: chooseFor, perceived, submitPlan, doIt, hold, playMyself, askAgain, askAngel, changePlan, rollFor, waitForEvent, checkPlan: checkOnly, reportFailure, state: fightState, saveHistory, openHistory, score: scoreNow, mark: markWrong, memory: { of: notebookOf, preview: previewRemember, add: rememberAdd, cross: rememberCross },
       /* the leader's orders (0.28.0): `orders.preview(combat, tokenId)` says whether that creature may give one now and who would hear it;
          `orders.give(combat, tokenId, order)` is the GM's Give orders box (never Angel's door: Angel's leader orders from its plan, with an "order"
          step); `orders.hear` is her call on one member for this round; `orders.log` and `orders.words` read the band log */

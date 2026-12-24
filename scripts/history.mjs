@@ -2,9 +2,10 @@
    it, in full detail (totals against AC or DC, degrees, damage, HP), with the GM's own presses, refusals, re-plans and stalls. Built afresh from the
    Combat flag every time, so nothing extra is kept while the fight runs; numbers on chat cards are read through `look`, and the record keeps what a
    card can't say (HP before and after). GM only: never sent to the thinker. Pure: no Foundry globals. */
+import { WRONG, wrongKey } from "./score.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
-import { apiTotal, apiTotalWords, byWords } from "./route.mjs";
+import { byWords } from "./route.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
@@ -119,9 +120,6 @@ function partOf(id, r, look, n) {
     remembered: (r.packet ?? r.kept)?.notebook ? (nb => [...(nb.remembers ?? []), ...(nb.alliesDid ?? []).map(x => `Ally: ${x}`), ...(nb.side ? [nb.side] : [])])((r.packet ?? r.kept).notebook).map(x => n.named(x)) : [] };
 }
 
-/** What the API cost this fight, in words for the top of the History (0.31.0), or "": every answer the API gave, as the bridge's worker kept it
-    on the fight (`apiUse`), whether its plan landed, was refused or was ignored (review 8). */
-export function apiUseWords(t = {}) { return apiTotalWords(apiTotal(Object.values(t.apiUse ?? {}))); }
 /** The whole fight, by round. `bandLog` (0.28.0): the band log in the GM's words ([{ key, r, k, by, from, text, msg }], fight.mjs `bandLogWords`);
     an order the GM gave and every fall of a leader get a line of their own in their round (an order from a plan is a step of that plan).
     t: the Combat's turns flag. fight: { round, turn (index), order: [{ id, name, npc }] } in initiative order (npc: a monster, not one on the party's side); names: tokenId → name.
@@ -160,10 +158,15 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
 }
 
 /* ---------- HTML: the window and the journal page ---------- */
+/** A time on a saved page (0.70.0, F12): a token main.mjs's enricher turns into the reader's own clock, whoever saved the page and wherever. */
+export const timeToken = ms => Number.isFinite(ms) && ms > 0 ? `@LebTime[${Math.round(ms)}]` : "";
+export const TIME_TOKEN = /@LebTime\[(\d{10,16})\]/g;
+/** The date of the game night: the table's own zone, six hours back, so a night that runs past midnight stays one night. */
+export function nightOf(ms, zone) { const f = z => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", ...(z ? { timeZone: z } : {}) }).format(new Date(ms - 6 * 3600000)); try { return f(zone); } catch { return f(null); } }
 const clock = ms => { if (!ms) return ""; const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-function partHTML(p, esc, { links }) {
+function partHTML(p, esc, { links, time = clock }) {
   const link = cards => links && cards?.length ? ` ${cards.map(id => `<a class="leb-h-card" data-message="${esc(id)}" title="Show this roll's card in chat"><i class="fa-solid fa-comment-dots"></i></a>`).join("")}` : "";
-  const head = `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${clock(p.at)}` : ""})</span>` : ""}</p>`;
+  const head = `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${time(p.at)}` : ""})</span>` : ""}</p>`;
   const plan = p.plan.length ? `<ol class="leb-h-steps">${p.plan.map(s => `<li>${esc(s.text)}${s.why ? ` <span class="leb-h-why">— ${esc(s.why)}</span>` : ""}</li>`).join("")}</ol>` : "";
   const lines = p.lines.map(l => l.kind === "step" ? `<li class="leb-h-act"><b>${l.n}.</b> ${esc(l.text)}${l.why ? ` <span class="leb-h-why">— ${esc(l.why)}</span>` : ""}<br><span class="leb-h-res">→ ${esc(l.result)}</span>${link(l.cards)}</li>`
     : l.kind === "refused" ? `<li class="leb-h-warn">${esc(l.text)}${l.plan ? `<br><span class="leb-h-by">${esc(p.their ?? "Its")} plan: ${esc(l.plan.reason || "")} ${esc(l.plan.steps.join("; "))}</span>` : ""}</li>`
@@ -181,17 +184,22 @@ export function notebooksHTML(books = [], esc, { fold = true, open = () => false
   return kept.length ? `${fold ? `<section class="leb-h-round"><h3>What they remember now</h3>` : "<h2>What they remembered at the end</h2>"}${kept.map(one).join("")}${fold ? "</section>" : ""}` : "";
 }
 /** The window's HTML. open(key) says whether a turn is unfolded. */
-export function historyHTML(rounds, esc, { links = true, open = () => true } = {}) {
+export function historyHTML(rounds, esc, { links = true, open = () => true, wrong = null } = {}) {   /* wrong: the turns the GM marked, or null for no marking (0.70.0) */
   if (!rounds.length) return "<p><em>Nothing yet: monster turns show here as they happen.</em></p>";
   return rounds.map(rd => `<section class="leb-h-round"><h3>Round ${rd.round}</h3>${rd.turns.map(t => t.angel
-    ? `<details class="leb-h-turn${t.current ? " leb-h-cur" : ""}" data-key="${esc(t.key)}" ${open(t.key, t) ? "open" : ""}><summary><b>${esc(t.name)}</b>${t.current ? " (now)" : ""}${t.parts.length > 1 ? ` <span class="leb-h-by">· asked ${t.parts.length - 1} more time${t.parts.length > 2 ? "s" : ""}</span>` : ""}</summary>${t.parts.map(p => partHTML(p, esc, { links })).join('<hr class="leb-h-sep">')}</details>`
+    ? `<details class="leb-h-turn${t.current ? " leb-h-cur" : ""}" data-key="${esc(t.key)}" ${open(t.key, t) ? "open" : ""}><summary><b>${esc(t.name)}</b>${t.current ? " (now)" : ""}${t.parts.length > 1 ? ` <span class="leb-h-by">· asked ${t.parts.length - 1} more time${t.parts.length > 2 ? "s" : ""}</span>` : ""}</summary>${t.parts.map(p => partHTML(p, esc, { links })).join('<hr class="leb-h-sep">')}${wrong && !t.reaction ? wrongHTML(t.key, wrong[wrongKey(t.key)], esc, open) : ""}</details>`
     : t.band ? `<p class="leb-h-gm leb-h-band"><i class="fa-solid fa-bullhorn"></i> ${esc(t.name)}${links && t.cards?.length ? ` ${t.cards.map(id => `<a class="leb-h-card" data-message="${esc(id)}" title="Show this order's line in chat"><i class="fa-solid fa-comment-dots"></i></a>`).join("")}` : ""}</p>`
     : `<p class="leb-h-gm"><b>${esc(t.name)}</b>: ${t.returned ? "brought back into the fight." : "played by the GM."}</p>`).join("")}</section>`).join("");
+}
+/** "That was wrong" on a turn (0.70.0): one press opens the kinds, one more marks it. The score counts the marks, and the thread that reads the fight afterwards starts from them. */
+function wrongHTML(key, mark, esc, open) {
+  if (mark?.kind) return `<p class="leb-h-mark"><span class="leb-h-warn">You marked this turn as wrong: ${esc((WRONG[mark.kind] ?? WRONG.other).toLowerCase())}.</span> <button type="button" data-wrong="${esc(key)}">Take it back</button></p>`;
+  return `<details class="leb-h-nb leb-h-mark" data-key="wrong:${esc(key)}"${open(`wrong:${key}`, {}) ? " open" : ""}><summary>Something was wrong here</summary><div>${Object.entries(WRONG).map(([k, w]) => `<button type="button" data-wrong="${esc(key)}" data-kind="${k}">${esc(w)}</button>`).join("")}</div></details>`;
 }
 /** The journal page: the same, plain, everything unfolded, no buttons. */
 export function journalHTML(rounds, esc, { title = "", when = "" } = {}) {
   const body = rounds.map(rd => `<h2>Round ${rd.round}</h2>${rd.turns.map(t => t.angel
-    ? `<h3>${esc(t.name)}</h3>${t.parts.map(p => partHTML(p, esc, { links: false })).join("<hr>")}`
+    ? `<h3>${esc(t.name)}</h3>${t.parts.map(p => partHTML(p, esc, { links: false, time: timeToken })).join("<hr>")}`
     : t.band ? `<p><em>${esc(t.name)}</em></p>`
     : `<p><b>${esc(t.name)}</b>: ${t.returned ? "brought back into the fight." : "played by the GM."}</p>`).join("")}`).join("");
   return `<p><em>${esc(title)}${when ? ` · ${esc(when)}` : ""}</em></p>${body || "<p>No monster turns were recorded.</p>"}`;

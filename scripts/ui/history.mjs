@@ -8,8 +8,12 @@ import { esc } from "../journal.mjs";
 import { SPEECH_LOG } from "../speech.mjs";
 import { COMMAND_LOG } from "../command.mjs";
 import { SIDE_LOG } from "../sides.mjs";
-import { apiUseWords, historyHTML, historyOf, journalHTML, namer, notebooksHTML } from "../history.mjs";
-import { acceptEscapeLines, bandLogWords, escapeOffers, notebookOf, runnerName, sceneOf } from "../fight.mjs";
+import { historyHTML, historyOf, journalHTML, namer, nightOf, notebooksHTML, timeToken } from "../history.mjs";
+import { scoreHTML, scoreOf } from "../score.mjs";
+import { LOOK_ID } from "../look.mjs";
+import { PROMPT_VERSION } from "../prompt.mjs";
+import { describeChanges } from "../turn.mjs";
+import { fightRoute, markWrong, acceptEscapeLines, bandLogWords, escapeOffers, notebookOf, runnerName, sceneOf } from "../fight.mjs";
 import { bookPrint } from "../memory.mjs";
 import { MINDS } from "../minds.mjs";
 import { pronounOf } from "../library.mjs";
@@ -22,13 +26,20 @@ const STYLE = `.leb-history .window-content{padding:0}.leb-history .leb-scroll{f
 .leb-history details{padding:.25rem 0 .25rem .625rem;margin:.125rem 0;border-left:3px solid var(--leb-line)}.leb-history details.leb-h-cur{border-left-color:var(--color-warm-1)}.leb-history summary{cursor:var(--cursor-pointer)}.leb-history details.leb-h-nb{border:none;padding:0 0 0 .25rem}.leb-history details.leb-h-nb ul{padding-left:1rem}
 .leb-history .leb-h-plan{margin:.25rem 0}.leb-history ol,.leb-history ul{margin:.125rem 0 .25rem 1.125rem;padding:0}.leb-history .leb-h-why,.leb-history .leb-h-grey{color:var(--color-form-hint);font-style:italic}.leb-history .leb-h-by,.leb-history .leb-h-gm,.leb-history .leb-h-press,.leb-history .leb-h-api{color:var(--color-form-hint)}.leb-history .leb-h-press{list-style:"\\23F5  "}.leb-history .leb-h-gm{margin:.25rem 0}
 .leb-history .leb-h-warn,.leb-history .leb-h-stall,.leb-history .leb-h-end,.leb-history .leb-h-note{color:var(--leb-warn)}
-.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
+.leb-history .leb-h-card{margin-left:.25rem;cursor:var(--cursor-pointer)}.leb-history .leb-h-mark{margin:.25rem 0}.leb-history .leb-h-mark div{display:flex;flex-wrap:wrap;gap:.25rem;padding:.25rem 0}.leb-history .leb-h-mark button{flex:0 0 auto;width:auto}.leb-history .leb-h-score{border-bottom:1px solid var(--leb-line);padding-bottom:.375rem}.leb-history .leb-h-score p{margin:.25rem 0}.leb-history hr.leb-h-sep{margin:.375rem 0;border-color:var(--leb-line)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
 
+const namesOf = combat => Object.fromEntries((sceneOf(combat)?.tokens.contents ?? []).map(t => [t.id, t.name]));
+const orderOf = combat => ({ round: combat.round, turn: combat.turn, current: combat.combatant?.id ?? null, order: combat.turns.map(c => ({ id: c.id, tokenId: tidOf(c), name: c.token?.name ?? c.name, npc: !!c.actor?.isOfType?.("npc") && c.actor.alliance !== "party" })) });
+/** How the fight ran, counted (0.70.0, score.mjs): worked out from the fight's own record each time it is asked for, never kept on the fight. */
+export function scoreNow(combat, { uptoRound } = {}) {
+  const t = combat.getFlag(ID, "turns") ?? {}, names = namesOf(combat), n = namer(t.labels ?? {}, names);
+  return scoreOf(t, orderOf(combat), { names, uptoRound, say: why => n.named(describeChanges(why, n.nameOf)), route: fightRoute(combat), lookId: LOOK_ID, build: { module: game.modules.get(ID)?.version ?? null, prompt: PROMPT_VERSION } });
+}
+const scoreCard = (combat, opts) => { try { const n = namer(combat.getFlag(ID, "turns")?.labels ?? {}, namesOf(combat)); return scoreHTML(scoreNow(combat), esc, { ...opts, named: x => (n.plain ?? n.named)(x) }); } catch (e) { console.error(`${ID} | score`, e); return ""; } };   /* a fault in the counting never costs the History */
 /** What the history needs from a fight: the Combat flag, the order, names, and card numbers. */
 export function rounds(combat) {
-  const scene = sceneOf(combat), names = Object.fromEntries((scene?.tokens.contents ?? []).map(t => [t.id, t.name]));
-  const fight = { round: combat.round, turn: combat.turn, current: combat.combatant?.id ?? null, order: combat.turns.map(c => ({ id: c.id, tokenId: tidOf(c), name: c.token?.name ?? c.name, npc: !!c.actor?.isOfType?.("npc") && c.actor.alliance !== "party" })) };
-  return historyOf(combat.getFlag(ID, "turns") ?? {}, fight, names, look(names), bandLogWords(combat), Object.fromEntries(sceneOf(combat)?.tokens.map(t => { try { return [t.id, pronounOf(t, combat)]; } catch (e) { console.warn(`${ID} | pronoun`, e); return [t.id, undefined]; } }) ?? []));
+  const names = namesOf(combat);
+  return historyOf(combat.getFlag(ID, "turns") ?? {}, orderOf(combat), names, look(names), bandLogWords(combat), Object.fromEntries(sceneOf(combat)?.tokens.map(t => { try { return [t.id, pronounOf(t, combat)]; } catch (e) { console.warn(`${ID} | pronoun`, e); return [t.id, undefined]; } }) ?? []));
 }
 /** Numbers read off chat cards: a roll's total, the DC or AC it was against (GM only), and damage types; a save on Toolbelt's row. Null when the card is gone. */
 function look(names) {
@@ -53,9 +64,13 @@ async function showCard(id) {
 }
 
 /* ---------- saving to the journal ---------- */
-const today = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-const hhmm = ms => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
-/** One closed folder, one entry per game night (this browser's date), one page per fight: saving the same fight again replaces its page. GM-only (no ownership). */
+/** The table's time zone (0.70.0, F12): learned from the first GM's own browser that saves a history; the runner's page may sit in another zone. */
+async function tableZone() {
+  const mine = Intl.DateTimeFormat().resolvedOptions().timeZone; let zone = ""; try { zone = game.settings.get(ID, "historyZone"); } catch { return mine; }
+  if (!zone && game.user.name !== runnerName()) { await game.settings.set(ID, "historyZone", mine).catch(e => console.warn(`${ID} | time zone`, e)); return mine; }
+  return zone || mine;
+}
+/** One closed folder, one entry per game night (the table's date, `nightOf`), one page per fight: saving the same fight again replaces its page. GM-only (no ownership). */
 const saving = new Map();   /* 0.55.0 (EB-44): one save per fight at a time on this page: a second press, or End Encounter's save, waits for it */
 export function saveHistory(combat) {
   if (!game.user.isGM) return Promise.reject(new Error("Only a GM can save the history."));
@@ -70,15 +85,16 @@ async function saveHistoryNow(combat) {
   const party = partyRecordOf(combat);
   if (!reqs.length && !nbs.length && !logged && !Object.keys(party.members).length) throw new Error("There's no monster turn, notebook or party turn to save yet.");
   const folder = game.folders.find(f => f.type === "JournalEntry" && f.getFlag(ID, "history")) ?? await Folder.implementation.create({ name: "Monster Turns history", type: "JournalEntry", sorting: "a", flags: { [ID]: { history: true } } });
-  const date = today(), name = `Monster Turns · ${date}`;
+  const date = nightOf(Date.now(), await tableZone()), name = `Monster Turns · ${date}`;
   const entry = game.journal.find(e => e.folder?.id === folder.id && e.getFlag(ID, "historyDate") === date) ?? await JournalEntry.implementation.create({ name, folder: folder.id, flags: { [ID]: { historyDate: date } } });
-  const first = reqs.length ? Math.min(...reqs.map(r => r.at ?? Date.now())) : Date.now(), title = `${sceneOf(combat)?.name ?? "A fight"} · ${hhmm(first)}`;
-  const content = journalHTML(rounds(combat), esc, { title, when: `${date}, ${reqs.length} plan${reqs.length === 1 ? "" : "s"}, round ${combat.round}` }) + notebooksHTML(nbs, esc, { fold: false }) + partyRecordHTML(party, esc);
-  /* saved again after midnight: the page stays in the night it was first saved */
+  const first = reqs.length ? Math.min(...reqs.map(r => r.at ?? Date.now())) : Date.now();
+  /* saved again after midnight: the page stays in the night it was first saved, under the name it has */
   const page = game.journal.filter(e => e.folder?.id === folder.id).flatMap(e => e.pages.contents).find(p => p.getFlag(ID, "historyCombat") === combat.id);
+  const title = page?.name ?? `${sceneOf(combat)?.name ?? "A fight"} · fight ${entry.pages.size + 1}`, score = scoreNow(combat);   /* no clock time in a name: a name can't be told in each reader's own time */
+  const content = scoreCard(combat, { fold: false }) + journalHTML(rounds(combat), esc, { title, when: `${date}, began ${timeToken(first)}, ${reqs.length} plan${reqs.length === 1 ? "" : "s"}, round ${combat.round}` }) + notebooksHTML(nbs, esc, { fold: false }) + partyRecordHTML(party, esc);
   /* the party record rides on the page's flag (0.45.0): what the daily check reads (library.mjs `partyRecords`) */
-  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party) });
-  else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party } } }]);
+  if (page) await page.update({ name: title, "text.content": content, [`flags.${ID}.partyRecord`]: whole(party), [`flags.${ID}.score`]: whole(score) });
+  else await entry.createEmbeddedDocuments("JournalEntryPage", [{ name: title, type: "text", text: { content, format: 1 }, flags: { [ID]: { historyCombat: combat.id, partyRecord: party, score } } }]);
   await combat.update({ [`flags.${ID}.turns.historySaved`]: signature(combat.getFlag(ID, "turns")?.requests, combat.getFlag(ID, "notebook"), combat.getFlag(ID, "turns")?.orders?.log, combat.getFlag(ID, "partyLog")) }, { render: false, [ID]: { quiet: true } });
   return entry;
 }
@@ -160,7 +176,7 @@ export class HistoryApp extends Placed(Held(foundry.applications.api.Application
     const rds = rounds(c), last = rds.at(-1)?.round;
     const open = (key, t) => this.folds.has(key) ? this.folds.get(key) : t.current || rds.find(r => r.turns.includes(t))?.round === last;
     const saved = c.getFlag(ID, "turns")?.historySaved;
-    return `<div class="leb-scroll">${(() => { const w = apiUseWords(c.getFlag(ID, "turns") ?? {}); return w ? `<p class="leb-h-api">${esc(w)}</p>` : ""; })()}${historyHTML(rds, esc, { open })}${notebooksHTML(notebooks(c), esc, { open: key => !!this.folds.get(key) })}</div><div class="leb-foot"><span class="leb-dim leb-gap">${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>`;
+    return `<div class="leb-scroll">${scoreCard(c, { open: !!this.folds.get("score") })}${historyHTML(rds, esc, { open: (key, t) => key.startsWith("wrong:") ? !!this.folds.get(key) : open(key, t), wrong: c.getFlag(ID, "turns")?.wrong ?? {} })}${notebooksHTML(notebooks(c), esc, { open: key => !!this.folds.get(key) })}</div><div class="leb-foot"><span class="leb-dim leb-gap">${esc(sceneOf(c)?.name ?? "")} · round ${c.round}${saved ? (unsaved(c) ? " · changed since saved" : " · saved") : ""}</span><button type="button" data-do="save"><i class="fa-solid fa-book"></i> Save to journal</button></div>`;
   }
   _replaceHTML(html, content) {
     const was = content.querySelector(".leb-scroll"), atEnd = !was || was.scrollHeight - was.scrollTop - was.clientHeight < 40, top = was?.scrollTop ?? 0;
@@ -171,6 +187,8 @@ export class HistoryApp extends Placed(Held(foundry.applications.api.Application
     /* only a click counts as the GM folding: drawing an open <details> fires "toggle" too, which would pin every default-open turn open */
     root.querySelectorAll("details[data-key] > summary").forEach(sm => sm.addEventListener("click", () => { const d = sm.parentElement; this.folds.set(d.dataset.key, !d.open); }));
     root.querySelectorAll("[data-message]").forEach(a => a.addEventListener("click", ev => { ev.preventDefault(); showCard(a.dataset.message); }));
+    root.querySelectorAll("[data-wrong]").forEach(b => b.addEventListener("click", ev => { ev.preventDefault(); if (!c || b.disabled) return; b.disabled = true; this.folds.delete(`wrong:${b.dataset.wrong}`);
+      markWrong(c, b.dataset.wrong, b.dataset.kind ?? null).then(() => this.render()).catch(e => { b.disabled = false; ui.notifications.error(e.message); }); }));
     root.querySelector('[data-do="save"]')?.addEventListener("click", ev => { ev.preventDefault(); const b = ev.currentTarget; if (!c || b.disabled) return; b.disabled = true;   /* 0.55.0 (EB-44): one press, one save */
       saveHistory(c).then(e => { ui.notifications.info(`Saved to "${e.name}".`); this.render(); }).catch(e => { b.disabled = false; ui.notifications.error(e.message); }); });
   }
