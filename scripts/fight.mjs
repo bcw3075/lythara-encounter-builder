@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -818,6 +818,8 @@ function spellsOf(book) {
 /** The spell a step casts, found again by its entry and item. */
 const spellFor = (actor, step) => { const entry = actor.spellcasting?.get(step.entryId); const spell = entry?.spells?.get(step.spellId) ?? actor.items.get(step.spellId); return entry && spell ? { entry, spell } : null; };
 const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?.(c));
+/** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then another's Grab). */
+const holdsNow = (combat, tok, target) => { if (!turns(combat).grips?.[tok.id]?.[target?.id] || !isHeld(target.actor)) return false; const by = cmApi()?.holdersOf?.(target.actor) ?? []; return !by.length || by.includes(tok.id); };
 /* Allies know where each other are, by default. */
 /* Pack Attack and its kin (0.46.1): a toggleable "pack-attack" damage option, on when the target is within reach of at least two of the
    attacker's allies (2e.aonprd.com, e.g. the wolf). Allies that are down don't count (a guess: the rule says only "allies"). Set on or off before every damage roll. */
@@ -1112,7 +1114,7 @@ const lastTurn = new Map();
    no turn has ended (the same rule `closeLeftWaiting` keeps by not running on a step back) */
 const steppedBack = new Set();
 /** A fight is over: nothing of it is kept on this page. */
-export const onCombatGone = combat => { turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
+export const onCombatGone = combat => { hitsLeft(combat); turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
   for (const id of Object.keys(combat?.getFlag?.(ID, "turns")?.requests ?? {})) { waited.delete(id); reloadedRuns.delete(id); }
   for (const c of combat?.combatants ?? []) hpSeen.delete(tidOf(c)); };   /* 0.39.10: the next fight's HP baseline starts from its own first turn, not from where this one ended */
 /** The current combatant was deleted (Let them get away, or the GM removing it): the turn number stays the same, so core hands the turn to the next
@@ -1384,7 +1386,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
   const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersNear(combat, tok)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
@@ -2330,7 +2332,7 @@ const stopAiming = () => { if (game.user.targets.size) canvas.tokens?.setTargets
 async function strikeSettled(combat, id, i, step, tok, target) {
   const l = request(combat, id)?.log?.[i] ?? {}; if (!l.attack?.handed || l.riders || !(l.attack.degree >= 2)) return;
   const dealt = l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
-  let got = null; try { got = await cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }); } catch (e) { console.warn(`${ID} | strike riders`, e); }
+  let got = null; try { got = await answered(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }), 15000); } catch (e) { console.warn(`${ID} | strike riders`, e); }
   if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length ? owe(combat, id, i, { ...ow, w: listWords(more) }) : {}); return; }
   const left = (got.left ?? []).filter(x => !x.nothing), said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
   await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length ? owe(combat, id, i, { ...ow, w: listWords([...new Set(said)]) }) : {});
@@ -2340,6 +2342,12 @@ async function looseHits(combat, id) {
   const r = request(combat, id), scene = sceneOf(combat), tok = scene?.tokens.get(r?.tokenId); if (!tok) return;
   for (const [i, l] of Object.entries(r.log ?? {})) { const step = r.steps?.[i]; if (step?.do !== "strike" || !l?.attack?.handed || l.riders) continue;
     const target = scene.tokens.get(tokenIdOf(combat, r, step.target)); if (target) await strikeSettled(combat, id, Number(i), step, tok, target).catch(e => console.warn(`${ID} | strike riders`, e)); }
+}
+/** The fight ended between a hit and its damage: its venom and riders are asked all the same (nothing can be written on a fight that is gone). */
+function hitsLeft(combat) {
+  if (!isRunner()) return;
+  for (const r of Object.values(turns(combat)?.requests ?? {})) for (const l of Object.values(r?.log ?? {})) if (l?.attack?.handed && !l.riders && l.attack.degree >= 2)
+    Promise.resolve(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt: null })).catch(e => console.warn(`${ID} | strike riders`, e));
 }
 async function runStrike(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
@@ -3814,26 +3822,30 @@ async function awaitSave(combat, id, i, step, tok, target) {
   }
   if (degree == null) { if (!get().waiting) await save(combat, id, { log: { [i]: { waiting: [target.id] } } }); return "wait"; }
   /* Moment F after the result (0.38.0): the reactions to it, before the damage; one may change the degree */
-  let stopAfter = false;
-  const rolled = degree;
+  let stopAfter = false, rolled = degree;
   { const fa = await saveAfter(combat, id, i, step, tok, { [target.id]: degree }); if (typeof fa === "string") return fa; degree = fa.saves[target.id] ?? degree; stopAfter = fa.stop; }
+  /* 0.73.0 (the bug check): a hero point spent while those reactions were asked: the card's result now, unless a reaction changed it */
+  { const now = savedDegree(game.messages.get(card.id) ?? card, target.id); if (now != null && now !== rolled && degree === rolled) degree = rolled = now; }
   /* 0.64.0 (review 1, 2): handed to the Conditions Manager, the result is its job (it reads the row's degree); a reaction that changed the degree is the GM's */
   const handed = !!get().cast?.handed, m = card.id, ow = { it: step.itemName, to: target, by: tok, m };
   const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : null
     : !rollsDamage(step) ? { ...ow, s: "result", n: degree, w: SAVE_WORD(step.save), h: true } : riderOwed(step, tok, { ...ow, dg: { [target.id]: CHECK_OUTCOMES[degree] } });
-  const gm = handed && degree === rolled && !settles() ? `The Conditions Manager applies ${step.target}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
+  const gm = handed && degree === rolled && !settles() ? `The Conditions Manager applies ${target.name}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
   /* the result, a Roll it for them it made unnecessary, and the GM's note in one save */
   await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree, ...(degree !== rolled ? { rolled } : {}) }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}), ...owe(combat, id, i, mine) });
+  rerolled(combat, game.messages.get(card.id) ?? card);
   return stopAfter ? "stopped" : "saved";
 }
 /* ---------- saves the Conditions Manager answers (0.73.0) ---------- */
+/** An answer from another module, never waited for past `ms`: null when it doesn't come. */
+const answered = (ask, ms) => { let t; return Promise.race([Promise.resolve(ask), new Promise(done => { t = setTimeout(done, ms, null); })]).finally(() => clearTimeout(t)); };
 const settles = () => typeof cmApi()?.saveSettled === "function", ANSWER_MS = 6000;
 /** Once every save of a step handed to the Conditions Manager is in, what it did is read back from the card (`saveSettled`), so nothing is said to be done
     that wasn't: its words go in the note, what it leaves (and what the text gives whatever the save) is a line for the GM, and a creature it didn't answer
     for is a line that holds the turn. saves: { tokenId: degree }. Reading again changes nothing, so a reload may run it twice. */
 async function settleSaves(combat, id, i, step, tok, saves) {
-  const cm = cmApi(), rec = request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat), m = rec.cast?.message, ids = Object.keys(saves).filter(t => saves[t] != null && scene.tokens.get(t));
-  const got = Object.fromEntries(await Promise.all(ids.map(async t => [t, await Promise.resolve(cm?.saveSettled?.(m, t, { stat: step.save, wait: Math.min(20000, ANSWER_MS + 1500 * (ids.length - 1)), base: rollsDamage(step) })).catch(e => { console.warn(`${ID} | save settled`, e); return null; }) ?? null])));
+  const cm = cmApi(), rec = request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat), m = rec.cast?.message, ids = Object.keys(saves).filter(t => saves[t] != null && scene.tokens.get(t)), wait = Math.min(20000, ANSWER_MS + 1500 * (ids.length - 1));
+  const got = Object.fromEntries(await Promise.all(ids.map(async t => [t, await answered(cm?.saveSettled?.(m, t, { stat: step.save, wait, base: rollsDamage(step) }), wait + 3000).catch(e => { console.warn(`${ID} | save settled`, e); return null; }) ?? null])));
   const of = list => list.map(t => scene.tokens.get(t)), dg = Object.fromEntries(ids.map(t => [t, CHECK_OUTCOMES[saves[t]]])), ow = { it: step.itemName, by: tok, m, dg }, late = ids.filter(t => !got[t]), specs = [];
   if (late.length) specs.push({ ...ow, s: "result", d: "late", to: of(late), h: true, how: "The Conditions Manager didn't answer." });
   const words = new Map(); for (const t of ids) { const w = (got[t]?.left ?? []).join(" "); if (w) words.set(w, [...(words.get(w) ?? []), t]); }
@@ -3842,7 +3854,7 @@ async function settleSaves(combat, id, i, step, tok, saves) {
   const none = more ? unaffected(asText(raw)) : [], always = ids.filter(t => !none.includes(saves[t]));
   if (more && always.length) specs.push({ ...ow, s: "beyond", d: "always", n: 1, to: of(always), w: more });
   /* its damage has no share a result gives it (Hallucinatory Breath: a save with no "basic" in PF2e's data): never dropped without a word */
-  if (step.damaging && !rollsDamage(step) && ids.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(ids), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card and apply it by each one's result (${ids.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).` });
+  if (step.damaging && !rollsDamage(step) && ids.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(ids), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card, which says who takes it, how much and when (${ids.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).` });
   const on = ids.flatMap(t => got[t]?.on ?? []).join(" ");
   await save(combat, id, { log: { [i]: { settled: Object.fromEntries(ids.map(t => [t, got[t] ? (got[t].on ?? []).join(" ") || "nothing" : "no answer"])) } }, ...(on ? { note: joinNote(combat, id, on) } : {}) }, owe(combat, id, i, specs));
 }
@@ -3920,7 +3932,7 @@ async function runSpell(combat, id, i, step, tok, target) {
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
-        if (step.needsHold && !(turns(combat).grips?.[tok.id]?.[target?.id] && isHeld(target.actor))) return "noHold";   /* the Grab before it failed, or the grip is broken */
+        if (step.needsHold && !(holdsNow(combat, tok, target))) return "noHold";   /* the Grab before it failed, or the grip is broken */
         if (target) aimAt(target); else stopAiming();   /* Toolbelt puts a row on the card for each of the runner's targets */
         /* 0.64.0: a single-target save spell's result is the Conditions Manager's when it takes the job now (its degree's damage and conditions) */
         const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes(isAb ? "powerSaves" : "spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
@@ -4140,20 +4152,23 @@ async function awaitAreaSaves(combat, id, i, step, tok) {
   const r = request(combat, id), m = game.messages.get(card.id); let saves = Object.fromEntries(rows.filter(t => scene.tokens.get(t)).map(t => [t, savedDegree(m, t)]));
   /* Moment F after the results (0.38.0): the reactions to them, before the damage; one may change a degree */
   let stopAfter = false;
-  { const fa = await saveAfter(combat, id, i, step, tok, saves); if (typeof fa === "string") return fa; saves = fa.saves; stopAfter = fa.stop; }
+  const rolledAs = { ...saves };
+  { const fa = await saveAfter(combat, id, i, step, tok, saves); if (typeof fa === "string") return fa; saves = { ...fa.saves }; stopAfter = fa.stop; }
+  for (const t of Object.keys(saves)) { const now = savedDegree(game.messages.get(card.id) ?? card, t); if (now != null && now !== rolledAs[t] && saves[t] === rolledAs[t]) saves[t] = rolledAs[t] = now; }   /* a hero point spent meanwhile, as for one creature */
   /* what the monster learns: the saves of creatures it knows of, by label */
   const known = new Map([...Object.entries(r.labels ?? {}).map(([l, t]) => [t, l]), ...Object.entries(alliesByLabel(combat, tok)).map(([l]) => [tokenIdOf(combat, r, l), l])]);
   const results = Object.entries(saves).filter(([t]) => known.has(t)).map(([t, d]) => `${known.get(t)} ${CHECK_OUTCOMES[d]}`).join(", ");
   /* 0.73.0: what is left to her: nothing yet when the Conditions Manager has them (`settleSaves` says), every result when nothing here applies it */
-  const handed = !!get().cast?.handed, to = Object.keys(saves).map(t => scene.tokens.get(t)), changed = to.filter(t => saves[t.id] !== savedDegree(m, t.id));
+  const handed = !!get().cast?.handed, to = Object.keys(saves).map(t => scene.tokens.get(t)), changed = to.filter(t => saves[t.id] !== rolledAs[t.id]);
   const ow = { it: step.itemName, to, by: tok, m: card.id, dg: Object.fromEntries(Object.entries(saves).map(([t, d]) => [t, CHECK_OUTCOMES[d]])) };
-  const gm = handed ? changed.map(t => ({ ...ow, to: t, s: "rule", w: `A reaction made ${t.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[saves[t.id]]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[savedDegree(m, t.id)]}: put it right from its card.` }))
+  const gm = handed ? changed.map(t => ({ ...ow, to: t, s: "rule", w: `A reaction made ${t.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[saves[t.id]]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolledAs[t.id]]}: put it right from its card.` }))
     : !to.length ? [] : rollsDamage(step) || step.vital ? [riderOwed(step, tok, ow)] : [{ ...ow, s: "result", h: true }];
   /* Interposing Earth's barrier outlives a save that takes no damage: since 0.35.0 it stands on the map (Rhea, q-36), between the caster and the monster */
   const stands = (r.gates?.[i]?.before?.list ?? []).filter(x => x.answer === "done" && x.slug === "interposing-earth" && !(saveShare(saves[x.token], step.shares) > 0));
   for (const x of stands) { const caster = scene.tokens.get(x.token); if (caster) await raiseBarrier(combat, id, i, caster, tok, x.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); gm.push({ s: "rule", to: caster, w: `${x.name}'s earth barrier should stand for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.` }); }); }
-  await saveTurns(combat, { [`requests.${id}.log.${i}.saves`]: saves, ...(changed.length ? { [`requests.${id}.log.${i}.rolled`]: Object.fromEntries(changed.map(t => [t.id, savedDegree(m, t.id)])) } : {}), [`requests.${id}.log.${i}.rows`]: Object.keys(saves), [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.log.${i}.results`]: results,
+  await saveTurns(combat, { [`requests.${id}.log.${i}.saves`]: saves, ...(changed.length ? { [`requests.${id}.log.${i}.rolled`]: Object.fromEntries(changed.map(t => [t.id, rolledAs[t.id]])) } : {}), [`requests.${id}.log.${i}.rows`]: Object.keys(saves), [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.log.${i}.results`]: results,
     ...Object.fromEntries(rows.map(t => [`requests.${id}.rollFor.${t}`, null])), ...owe(combat, id, i, gm) });
+  rerolled(combat, game.messages.get(card.id) ?? card);
   return stopAfter ? "stopped" : "saved";
 }
 /** An ability's damage (0.48.0): its card's own inline damage link (the n-th, as `abilityArea` counted them), clicked on this page's chat log as a person
@@ -4294,13 +4309,19 @@ function saveArrived(combat, r) {
   return !!card && (rec.waiting ?? []).some(t => savedDegree(card, t) != null);
 }
 /** A save rolled again (a hero point) after this module dealt its damage (0.73.0): the Conditions Manager puts its own part right by itself, the damage is
-    a line for the GM, once for each creature. */
+    one line for the GM for each creature, put right when it is rolled yet again. */
 function rerolled(combat, message) {
   for (const [id, r] of Object.entries(turns(combat).requests ?? {})) for (const [i, l] of Object.entries(r?.log ?? {})) {
-    if (l?.cast?.message !== message.id || !(l.saves || l.save?.degree != null)) continue; const step = r.steps?.[i], scene = sceneOf(combat); if (!rollsDamage(step)) continue;
+    if (l?.cast?.message !== message.id || !(l.saves || l.save?.degree != null)) continue; const step = r.steps?.[i], scene = sceneOf(combat), change = {}, more = [];
     const was = l.saves ?? { [tokenIdOf(combat, r, step.target)]: l.save.degree }, said = t => l.rolled?.[t] ?? l.save?.rolled ?? was[t];
-    for (const t of Object.keys(was)) { const now = savedDegree(message, t), tok = scene?.tokens.get(t); if (now == null || !tok || now === said(t) || saveShare(now, step.shares) === saveShare(was[t], step.shares)) continue;
-      addOwed(combat, id, Number(i), { s: "rule", d: `again-${t}`, it: step.itemName, to: tok, m: message.id, w: `${tok.name} rolled the save against ${step.itemName} again: ${CHECK_OUTCOMES[now]} now, and the damage was worked out for a ${CHECK_OUTCOMES[was[t]]}. Put the damage right from its damage card.` }).catch(e => console.warn(`${ID} | reroll`, e)); }
+    for (const t of Object.keys(was)) { const now = savedDegree(message, t), tok = scene?.tokens.get(t); if (now == null || !tok) continue; const again = now !== said(t), told = l.settled?.[t];
+      /* the History says the new result: what the Conditions Manager had said of the first one is off again */
+      const words = `${tok.name} rolled the save again: ${CHECK_OUTCOMES[now]}`; if (told != null && told !== words && (again || / rolled the save again: /.test(told))) change[`requests.${id}.log.${i}.settled.${t}`] = words;
+      if (!rollsDamage(step)) continue;
+      const spec = { s: "rule", d: `again-${t}`, it: step.itemName, to: tok, m: message.id, w: `${tok.name} rolled the save against ${step.itemName} again: ${CHECK_OUTCOMES[now]} now, and the damage was worked out for a ${CHECK_OUTCOMES[was[t]]}. Put the damage right from its damage card.` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
+      if (!again || saveShare(now, step.shares) === saveShare(was[t], step.shares)) { if (rec) Object.assign(change, closeChange(key, rec, "f", { at: Date.now() })); }   /* rolled back to what the damage was dealt for */
+      else if (!rec) more.push(spec); else if (!rec.w?.includes(`again: ${CHECK_OUTCOMES[now]} now`)) Object.assign(change, { [`owed.${key}.w`]: spec.w, [`owed.${key}.c.${t}`]: null }); }
+    if (more.length || Object.keys(change).length) saveTurns(combat, { ...change, ...(more.length ? owe(combat, id, Number(i), more) : {}) }).catch(e => console.warn(`${ID} | reroll`, e));
   }
 }
 /** A spell's card changed: a save on its Toolbelt row may be what a waiting turn needs. Runner only. */
