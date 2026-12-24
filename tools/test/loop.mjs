@@ -299,16 +299,18 @@ for (const [n, y, src, want] of [["lp-75 a push is seen by where the token lands
     check("lp-122 a charge of 25 ft carries its +2 circumstance to the roll, one of 15 ft doesn't", far.w.with[0].length === 1 && far.w.with[0][0].modifier === 2 && far.w.with[0][0].type === "circumstance" && !little.w.with[0].length, `${far.seen} | ${little.seen}`);
     check("lp-123 a charge that hits leaves its own words on one line; a miss none", prone.w.lines().length === 1 && prone.w.lines()[0].s === "beyond" && /knocked Prone/.test(prone.w.lines()[0].w) && !miss.w.lines().length, `${prone.seen} | ${miss.seen}`); }
   /* ---------- a change Foundry doesn't take (0.75.0): the turn read its own record, so what was done was done again ---------- */
-{ const play = async (how, n, many) => { const w = hit(), real = w.combat.update.bind(w.combat); let k = 0;
+{ const play = async (how, n, many) => { const w = hit(), real = w.combat.update.bind(w.combat); let k = 0, first = null;
     w.combat.update = async c => { k++; if (k >= n && k < n + many) { if (how === "throws") throw new Error("refused"); return undefined; } return real(c); };
-    for (let p = 0; p < 6 && w.req().state !== "done"; p++) { await w.f.doIt(w.combat, "r").catch(() => {}); await sleep(30); }
-    return { at: `${how} ${n}`, rolls: w.stamps.length, asked: w.calls.length, hp: w.hero.actor.hitPoints.value, steps: w.log.filter(x => x === "step 1").length, state: w.req().state, note: w.req().note }; };
+    for (let p = 0; p < 6 && w.req().state !== "done"; p++) { await w.f.doIt(w.combat, "r").catch(() => {}); await sleep(30); first ??= { state: w.req().state, note: w.req().note }; }
+    return { first, at: `${how} ${n}`, rolls: w.stamps.length, asked: w.calls.length, hp: w.hero.actor.hitPoints.value, steps: w.log.filter(x => x === "step 1").length, state: w.req().state, note: w.req().note }; };
   const every = (many, last = 14) => Promise.all(["silent", "throws"].flatMap(how => Array.from({ length: last }, (_, i) => play(how, i + 1, many)))), warn = console.warn, err = console.error; console.warn = console.error = () => {};
   const once = await every(1), lost = await every(3); console.warn = warn; console.error = err;
   const wrong = l => l.filter(x => !(x.rolls === 1 && x.hp === 5 && x.asked === 1 && x.steps === 1 && x.state === "done"));
   check("lp-140 any one change refused, in words or in silence: one attack roll, damage once, the venom asked once, the next step once", !wrong(once).length, JSON.stringify(wrong(once)));
   const twice = lost.filter(x => x.rolls > 1 || x.hp < 5 || x.asked > 1 || x.steps > 1); check("lp-141 refused for longer than the second try: nothing is ever done twice", !twice.length, JSON.stringify(twice));
-  check("lp-142 and pressed again, the turn ends or has stopped in words, never left running", lost.every(x => x.state === "done" || (x.state === "stopped" && /may not have finished|didn't save/.test(x.note ?? ""))), JSON.stringify(lost.filter(x => x.state !== "done"))); }
+  check("lp-142 and pressed again, the turn ends or has stopped in words, never left running", lost.every(x => x.state === "done" || (x.state === "stopped" && /may not have finished|didn't save/.test(x.note ?? ""))), JSON.stringify(lost.filter(x => x.state !== "done")));
+  const toldWrong = lost.filter(x => x.state === "done" && x.first.state === "stopped" && (!/then press Do it to carry on/.test(x.first.note) || /may not have finished/.test(x.first.note)));
+  check("lp-147 (tl-15) whenever Do it can go on, the stop says to press it and never to play the rest by hand", !toldWrong.length && lost.some(x => x.state === "done" && /press Do it/.test(x.first.note ?? "")), JSON.stringify(toldWrong)); }
 }
 /* what the save against a rider leaves comes minutes after the hit, on its own card (0.73.0, found live 2026-12-24) */
 { const w = world({ requests: { r: { state: "done", combatantId: "m", tokenId: "tm", round: 1, turn: 0, pos: 1, labels: { E1: "tp" }, log: { 0: { attack: { message: "a1", degree: 3 } } }, steps: [{ do: "strike", itemName: "Jaws", target: "E1" }] } },
