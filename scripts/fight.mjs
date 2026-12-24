@@ -20,7 +20,7 @@ import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, rende
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, unconditional } from "./wording.mjs";
+import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -2273,7 +2273,7 @@ export function onPreCreateMessage(message) {
   const pending = boxFor(message.speaker?.token); if (!pending) return;
   const stamp = { [`flags.${CONDITIONS_MANAGER}.handled`]: true };
   /* 0.49.0 (cm-7): one job on the card handed to the Conditions Manager: its Retch or Escape (the step says), a Strike's poison (any attack card) */
-  if (pending.handOver) stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = pending.handOver;
+  if (pending.handOver) { stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = pending.handOver; if (pending.handBase) stamp[`flags.${CONDITIONS_MANAGER}.handBase`] = true; }   /* handBase (0.73.0): this module deals each result's share of the damage */
   else if (message.flags?.pf2e?.context?.type === "attack-roll") stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = "poison";
   /* 0.48.1: Workbench's flag only while Workbench is on (a world without it has no use for it) */
   if (game.modules.get(WORKBENCH)?.active && (pending.all || message.flags?.pf2e?.context?.type === "attack-roll")) stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
@@ -3833,13 +3833,16 @@ const settles = () => typeof cmApi()?.saveSettled === "function", ANSWER_MS = 60
     for is a line that holds the turn. saves: { tokenId: degree }. Reading again changes nothing, so a reload may run it twice. */
 async function settleSaves(combat, id, i, step, tok, saves) {
   const cm = cmApi(), rec = request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat), m = rec.cast?.message, ids = Object.keys(saves).filter(t => saves[t] != null && scene.tokens.get(t));
-  const got = Object.fromEntries(await Promise.all(ids.map(async t => [t, await Promise.resolve(cm?.saveSettled?.(m, t, { stat: step.save, wait: ANSWER_MS, base: rollsDamage(step) })).catch(e => { console.warn(`${ID} | save settled`, e); return null; }) ?? null])));
+  const got = Object.fromEntries(await Promise.all(ids.map(async t => [t, await Promise.resolve(cm?.saveSettled?.(m, t, { stat: step.save, wait: Math.min(20000, ANSWER_MS + 1500 * (ids.length - 1)), base: rollsDamage(step) })).catch(e => { console.warn(`${ID} | save settled`, e); return null; }) ?? null])));
   const of = list => list.map(t => scene.tokens.get(t)), dg = Object.fromEntries(ids.map(t => [t, CHECK_OUTCOMES[saves[t]]])), ow = { it: step.itemName, by: tok, m, dg }, late = ids.filter(t => !got[t]), specs = [];
   if (late.length) specs.push({ ...ow, s: "result", d: "late", to: of(late), h: true, how: "The Conditions Manager didn't answer." });
   const words = new Map(); for (const t of ids) { const w = (got[t]?.left ?? []).join(" "); if (w) words.set(w, [...(words.get(w) ?? []), t]); }
   let k = 0; for (const [w, list] of words) specs.push({ ...ow, s: "beyond", d: `left${k++}`, n: 1, to: of(list), w });
-  const item = itemOfStep(step, tok), more = item && !DRAIN_SPELLS[step.item] ? unconditional(plainText(item.system?.description?.value, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null })) : "";
-  if (more && ids.length) specs.push({ ...ow, s: "beyond", d: "always", n: 1, to: of(ids), w: more });
+  const item = itemOfStep(step, tok), asText = html => plainText(html, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null }), raw = localized(item?.system?.description?.value), more = item && !DRAIN_SPELLS[step.item] ? unconditional(asText(noLists(raw))) : "";
+  const none = more ? unaffected(asText(raw)) : [], always = ids.filter(t => !none.includes(saves[t]));
+  if (more && always.length) specs.push({ ...ow, s: "beyond", d: "always", n: 1, to: of(always), w: more });
+  /* its damage has no share a result gives it (Hallucinatory Breath: a save with no "basic" in PF2e's data): never dropped without a word */
+  if (step.damaging && !rollsDamage(step) && ids.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(ids), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card and apply it by each one's result (${ids.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).` });
   const on = ids.flatMap(t => got[t]?.on ?? []).join(" ");
   await save(combat, id, { log: { [i]: { settled: Object.fromEntries(ids.map(t => [t, got[t] ? (got[t].on ?? []).join(" ") || "nothing" : "no answer"])) } }, ...(on ? { note: joinNote(combat, id, on) } : {}) }, owe(combat, id, i, specs));
 }
@@ -3917,9 +3920,10 @@ async function runSpell(combat, id, i, step, tok, target) {
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
+        if (step.needsHold && !(turns(combat).grips?.[tok.id]?.[target?.id] && isHeld(target.actor))) return "noHold";   /* the Grab before it failed, or the grip is broken */
         if (target) aimAt(target); else stopAiming();   /* Toolbelt puts a row on the card for each of the runner's targets */
         /* 0.64.0: a single-target save spell's result is the Conditions Manager's when it takes the job now (its degree's damage and conditions) */
-        const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes(isAb ? "powerSaves" : "spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) pending.handOver = isAb ? "powerSaves" : "spellSaves";
+        const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes(isAb ? "powerSaves" : "spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
         await record({ castStarted: true });
         if (isAb) {
           const message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null)); if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
@@ -4088,7 +4092,7 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
        gets on its save only for a Region with `displayMeasurements` on and `highlightMode` "coverage"; with it off, no trunk gave cover to any save */
     /* Toolbelt's Template Helper opens its "target the tokens in this area?" dialog for any spell area its own user creates; on the runner's page nobody can
        click it (found live 2026-11-07), and the module targets the creatures itself, so it's told to skip (its own flag, read in its createRegion hook) */
-    flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting } } } }]);
+    flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting || !!step.later } } } }]);
   return made;
 }
 /** Instant areas go once they're done (Rhea, 2026-11-07); lasting ones stay for the GM. This drops instant card-mode areas, which the GM resolves from
@@ -4199,7 +4203,7 @@ async function runArea(combat, id, i, step, tok) {
         const mends = step.vital ? caught.filter(t => (step.vital.mends === "any" || kind(t) === step.vital.mends) && live(t) && !scene.tokens.get(t)?.hidden) : [], hidden = caught.filter(t => scene.tokens.get(t)?.hidden && (!step.vital || kind(t) === step.vital.hurts || ((step.vital.mends === "any" || kind(t) === step.vital.mends) && live(t))));   /* Skeptic's Defense (0.38.0): no row, no save, no damage */
         aimAll(rows.map(t => scene.tokens.get(t)));
         /* 0.73.0: each one's result is the Conditions Manager's when it takes the job now */
-        const handed = !!step.cm && step.mode === "area" && !step.castOverlay && rows.length > 0 && settles() && cmDoes(isAb ? "powerSaves" : "spellSaves"); if (handed) pending.handOver = isAb ? "powerSaves" : "spellSaves";
+        const handed = !!step.cm && step.mode === "area" && !step.castOverlay && rows.length > 0 && settles() && cmDoes(isAb ? "powerSaves" : "spellSaves"); if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
         await record({ castStarted: true, caught: ids, rows, ...(mends.length ? { mends } : {}), ...(rows.length ? {} : { results: "" }) });
         let message;
         if (isAb) {
@@ -4216,7 +4220,7 @@ async function runArea(combat, id, i, step, tok) {
         const names = list => listWords(list.map(t => scene.tokens.get(t)?.name ?? "someone"));
         const words = safe.length ? `${step.itemName}'s text asks no save of ${names(safe)}, so ${safe.length === 1 ? "that one has" : "they have"} no row: its card says if it does anything else for ${safe.length === 1 ? "that one" : "them"}.` : "", of = list => list.map(t => scene.tokens.get(t)).filter(Boolean), ow = { it: step.itemName, by: tok, m: message.id };
         await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) },
-          owe(combat, id, i, [step.mode === "card" ? { ...ow, s: "area", to: of(rows), h: true } : null, hidden.length ? { ...ow, s: "hid", to: of(hidden), n: (isAb ? step.save : spell.system.defense?.save?.statistic) ? 1 : 0 } : null,
+          owe(combat, id, i, [step.mode === "card" && step.later !== "only" ? { ...ow, s: "area", to: of(rows), h: true } : null, hidden.length ? { ...ow, s: "hid", to: of(hidden), n: (isAb ? step.save : spell.system.defense?.save?.statistic) ? 1 : 0 } : null,
             step.later ? { ...ow, s: "rule", to: tok, w: `${step.itemName}'s area stays on the map: a creature that goes in or takes a turn there later saves as its card says.` } : null]));
       } else if (now === "effect") {
         /* an area buff (0.47.0, P-1): its effect on itself and on each friend it caught, none of them hidden from it by the GM; an effect that spreads itself
@@ -4545,6 +4549,8 @@ async function runTurn(combat, requestId) {
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
       let result; try { result = await work(); } catch (e) { console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
+      /* 0.73.0: a result nobody answered for, or damage left to the GM, waits for her as any step left to her does */
+      if (result === "next" && request(combat, requestId).log?.[i]?.settled && Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i && x.h && !endOf(x))) result = "gm";
       if (!["wait", "held", "castHeld", "stopped", "gm"].includes(result)) await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
       else if (result === "gm" && !request(combat, requestId).log?.[i]?.noRows) await dropEarthCover(combat, { recognizeOnly: true }).catch(e => console.warn(`${ID} | recognize`, e));   /* 0.39.10: not when the card had no rows, where the GM rolls the save herself and its bonuses must stay */   /* the save is rolled: Recognize Spell's +1 goes (seen live in test build 1: it stayed to the turn's end) */   /* Interposing Earth's cover lasts for the step it answered */
       if (result === "stopped") return save(combat, requestId, { state: "stopped" });
@@ -4562,6 +4568,8 @@ async function runTurn(combat, requestId) {
         const spent = result === "noShotSpent";   /* after a flat check the action is spent: no free reroll */
         return replan(combat, { ...request(combat, requestId), id: requestId }, spent ? i + 1 : i, [{ who: "me", what: "noShot", item: step.itemName, why: "no ammunition it can use", spent }], tok);
       }
+      /* a power that needs a hold, planned with the Grab before it, and the Grab failed (0.73.0): nothing was used, so ask again with the action unspent */
+      if (result === "noHold") return replan(combat, { ...request(combat, requestId), id: requestId }, i, [{ who: "me", what: "noHold", item: step.itemName, target: step.target }], tok);
       /* a save the player rolls: the turn waits, with no timer, until their row on the spell's card has it (or the GM presses Roll it for them) */
       if (result === "wait") return save(combat, requestId, { state: request(combat, requestId).state === "manual" ? "manual" : "saves" });
       if (result === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} may not have finished. ${isMove(step) ? "Put the monster where {they} should be" : step.do in POSTURES ? "Check whether {they} {is|are} prone" : step.do === "take-cover" ? "Check whether {they} {is|are} Taking Cover" : step.do === "interact" ? "Check the chat for {their} Interact card" : step.do === "order" ? "Check the chat for {their} order" : step.do === "say" ? "Check the chat for what {they} said, and {their} row for a yield" : step.do === "command-animal" ? "Check the chat for {their} Nature check, and the animal's row for the command" : step.do === "point-out" ? "Check {their} card: {their} allies may not have been told" : step.do === "delay" ? "Check the tracker: {their} turn should have ended and {their} place moved to just after the creature {they} {waits|wait} for" : step.do === "ability" ? "Check the chat, HP and conditions" : step.do === "spell" ? "Check the chat, the spell's slot or use, HP and conditions" : step.do in STEALTH_WORD ? `Check {their} ${STEALTH_WORD[step.do]} card and apply Visioner's results if they aren't${step.do === "sneak" ? ", and where {they} {stands|stand}" : ""}` : step.do === "strike" && tok.actor?.type === "npc" && rangedOn() && strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike?.item?.isRanged ? "Check the chat, HP and {their} ammunition (the module takes a monster's ammunition after the roll)" : "Check the chat and HP"}, then play the rest yourself.`.trim() });

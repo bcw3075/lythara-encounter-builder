@@ -320,7 +320,7 @@ function checkPlanIt(plan, ctx) {
       steps.push({ ...r.step, actions: cost });
       if (r.step.mapCounts) attacks++;
       if (r.step.attack) took = tookProne = false;
-      last = { do: "ability", item: ab.id, target: r.step.target ?? null };   /* a free action is an action too: a second follow-up can't come after it */
+      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
     if (COSTS[step.do] > left) return { ok: false, reason: `${at}: no actions left.` };
@@ -765,7 +765,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   const own = (mode === "save" || mode === "area") && !vPick?.overlay && !vMode && !vArea ? saveParts(sp.reads?.() ?? null, { basic: !!sp.save?.basic, damaging: !!sp.damaging, damages: 1, lasting: !!sp.lastingDamage }) : {};
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
     ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
-    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
+    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : mode === "card" && area && sp.later === "only" ? { later: "only" } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
     ...(vMode === "save" ? { castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}), ...(vArea && mode === "area" ? { overlay: vArea.overlay, castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}),
@@ -943,8 +943,8 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
   /* 0.73.0: a save that isn't basic, or with no damage, runs too: rolled or asked for each, its results applied by the Conditions Manager or left as one line */
-  const mode = A.save && ctx.saveRows && A.later !== "only" ? "area" : "card", parts = mode === "area" ? saveParts(ab.reads?.() ?? null, { basic: !!A.save.basic, damaging: !!A.damaging, damages: A.damages ?? 1 }) : {}; if (!ctx.cmPowers) delete parts.cm;
-  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0, ...parts, ...(A.later === "also" ? { later: true } : {}),
+  const mode = A.save && ctx.saveRows && A.later !== "only" ? "area" : "card", parts = mode === "area" ? saveParts(ab.reads?.() ?? null, { basic: !!A.save.basic, damaging: !!A.damaging, damages: A.damages ?? 1, lasting: !!A.lasting }) : {}; if (!ctx.cmPowers) delete parts.cm;
+  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0, ...parts, ...(A.later === "also" ? { later: true } : A.later === "only" ? { later: "only" } : {}),
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
 /** 0.65.0 (the Darkmoon Vale game, item 4: Battle Medicine rolled with the wrong creature's Medicine, and no immunity): the Treat Wounds DC a healer
@@ -1059,11 +1059,12 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     if (P && P.needs !== "other" && ctx.saveRows && !t?.ally) {
       if (!t) return no(`${ab.name} needs "target": the creature {they} {uses|use} it on.`);
       const name = t.name ?? step.target;
-      if (P.needs === "held" && !t.held) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
+      const soon = P.needs === "held" && !t.held && last?.grips === step.target;   /* the Grab just before it in this plan: looked at again before it is used */
+      if (P.needs === "held" && !t.held && !soon) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
       if (P.needs !== "held" && (P.range || P.reach)) { const far = P.reach ? ctx.reach ?? 5 : P.range, d = distanceTo(t, P.reach ? far : null); if (d > far) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${P.reach ? "reach" : "range"} (${far} ft).`); if (walled(t)) return no(wallWords({ name })); }
       const parts = saveParts(ab.reads?.() ?? null, { basic: P.save.basic, damaging: P.damaging, damages: P.damages, lasting: P.lasting }); if (!ctx.cmPowers) delete parts.cm;
       const rest = P.many ? Object.entries(ctx.targets ?? {}).filter(([l, x]) => l !== step.target && x.held).map(([l]) => l) : [];
-      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, ...(rest.length ? { rest } : {}), mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, ...(rest.length ? { rest } : {}), ...(P.needs === "held" ? { needsHold: true } : {}), mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
     }
     return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
   }
@@ -1283,6 +1284,7 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
     case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
+    case "noHold": return say(`${who} {has|have} no hold on ${nameOf(c.target) ?? c.target}, so {they} couldn't use {their} ${c.item}; the action isn't spent.`);
     case "noShot": return say(`${who} couldn't shoot {their} ${c.item ?? "weapon"}${c.why ? ` (${c.why})` : ""}; ${c.spent ? "the action is spent ({their} flat check was rolled)" : "the action isn't spent"}.`);
     case "barrier": return `An earth barrier rose or fell on the map${nameOf === LABELS ? `: "barriers" in the packet shows the slabs standing now` : ""}.`;   /* 0.35.0 */
     case "hurt": return say(`${who} ${was} hurt.`);
