@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, readTaken, seenCond, seenMove, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedLive, readTaken, seenCond, seenMove, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
 import { castFlats, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -344,7 +344,7 @@ async function critRecharge(combat, id, tok) {
   await addNote(combat, id, `The critical hit recharged ${listWords(ready.map(a => a.name))}: ${tok.name} can use it again.${choice ? ` Its text gives a choice, and I took the recharge: "${choice}"` : ""}`);
 }
 /** Something the runner couldn't write down, said to the GM instead of only the console (0.67.0): what is hers to keep in mind. */
-const unkept = (combat, id, e, what, i = null) => { console.warn(`${ID} | not kept`, e); return (i != null ? leave(combat, id, i, `I couldn't keep ${what}.`, sceneOf(combat)?.tokens.get(request(combat, id)?.tokenId)) : addNote(combat, id, `I couldn't keep ${what}.`)).catch(() => {}); };   /* i: the step it is hers to mind for (0.72.0) */
+const unkept = (combat, id, e, what, i = null) => { console.warn(`${ID} | not kept`, e); return (i != null ? leave(combat, id, i, `I couldn't keep ${what}.`, null) : addNote(combat, id, `I couldn't keep ${what}.`)).catch(() => {}); };   /* i: the step it is hers to mind for (0.72.0) */
 /** After a use: roll the recharge and keep it (once a step: the record says so), with a line for the GM. */
 async function startRecharge(combat, id, i, ab, tok, record, get) {
   const wait = ab.item && waitOf(ab.item, tok.actor); if (!wait || get().recharge) return;
@@ -2896,7 +2896,7 @@ const addNote = (combat, id, words) => save(combat, id, { note: joinNote(combat,
    A thing she has to do in Foundry herself is a record under `turns.owed`, never only a sentence in the note: it stays on her card until it is seen to
    happen or she closes it. Made in the step's own write, under a key a reload makes again, so nothing is owed twice. */
 /** The change that makes records for a step: spread into `saveTurns`, or given to `save` as its fourth argument. specs: one or several (`owedRec`). */
-const owe = (combat, id, i, specs) => { try { return oweChange(turns(combat).owed, id, i, [typeof specs === "function" ? specs() : specs].flat().filter(Boolean).map(x => x.w ? { ...x, w: voiced(combat, turns(combat).requests?.[id]?.tokenId, x.w) } : x), Date.now()); } catch (e) { console.error(`${ID} | left for the GM`, e); return {}; } };
+const owe = (combat, id, i, specs) => { try { return oweChange(turns(combat).owed, id, i, [typeof specs === "function" ? specs() : specs].flat().filter(Boolean).map(x => ({ ...x, by: x.by ?? sceneOf(combat)?.tokens.get(turns(combat).requests?.[id]?.tokenId), ...(x.w ? { w: voiced(combat, turns(combat).requests?.[id]?.tokenId, x.w) } : {}) })), Date.now()); } catch (e) { console.error(`${ID} | left for the GM`, e); return {}; } };
 /** The same where nothing else is written at that moment. */
 const addOwed = (combat, id, i, specs) => save(combat, id, {}, owe(combat, id, i, specs));
 /** A thing left to her in words of its own. to: the creature it is about, if one. */
@@ -3695,7 +3695,7 @@ export const fightNow = combat => ({ round: combat.round, turn: combat.turn ?? 0
 /** Closed by a card a moment ago and not yet written: two cards in one instant never close the same line. */
 const closingNow = new Set();
 async function closeSeen(combat, key, rec, how, token) {
-  const mark = `${key}.${token}${how === "x" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
+  const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
 const owedOn = tok => { if (!isRunner() || !tok) return null; const combat = fightOn(tok.parent?.id); return combat && Object.keys(turns(combat).owed ?? {}).length ? combat : null; };
@@ -3714,7 +3714,7 @@ export function onOwedCard(message) {
 export function onOwedCardUpdate(message, change) {
   if (!isRunner() || !foundry.utils.getProperty(change, "flags.pf2e.appliedDamage.isReverted")) return;
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
-  const back = undoneChange(turns(combat).owed, message.id, leadOf(tok).id, { stands: !!tok.actor && !isDeadNow(tok.actor) }); if (Object.keys(back).length) saveTurns(combat, back).catch(e => console.warn(`${ID} | left for the GM`, e));
+  const back = undoneChange(turns(combat).owed, message.id, leadOf(tok).id, { stands: !!tok.actor && !isDeadNow(tok.actor), live: key => { const x = turns(combat).owed[key]; return owedLive(x, turns(combat).requests?.[x.r], fightNow(combat)); } }); if (Object.keys(back).length) saveTurns(combat, back).catch(e => console.warn(`${ID} | left for the GM`, e));
 }
 /** A condition or an effect put on a creature. */
 export function onOwedItem(item) {
@@ -3739,14 +3739,14 @@ export function onOwedFallen(actor, change) {
 }
 function onOwedGone(tok, { removed = false } = {}) {
   const combat = owedOn(tok); if (!combat) return; if (!removed && !(tok.actor && isDeadNow(tok.actor))) return;
-  for (const x of owedAll(turns(combat), fightNow(combat))) if (x.open && openFor(x.rec).includes(tok.id) && (removed || x.rec.s === "dmg")) closeSeen(combat, x.key, x.rec, "x", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
+  for (const x of owedAll(turns(combat), fightNow(combat))) if (x.open && openFor(x.rec).includes(tok.id) && (removed || x.rec.s === "dmg")) closeSeen(combat, x.key, x.rec, removed ? "x" : "f", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
 }
-/** Her Done or Skip on a line, from any GM's page. how: "done" or "skip". */
+/** Her Done or Skip on a line, or "right": the warning on it was no mistake. From any GM's page. */
 export async function closeOwed(combat, key, how) {
-  if (!game.user.isGM) throw new Error("Only a GM can do this."); if (!["done", "skip"].includes(how)) throw new Error(`Done or Skip, not "${how}".`);
-  const rec = turns(combat).owed?.[key], change = closeChange(key, rec, how === "done" ? "d" : "k", { at: Date.now(), user: game.user.name }); if (!Object.keys(change).length) return false;   /* closed a moment ago, by the module or another GM */
+  if (!game.user.isGM) throw new Error("Only a GM can do this."); const [mark, said] = { done: ["d", "Done"], skip: ["k", "Skip"], right: ["right", "Not a mistake"] }[how] ?? []; if (!mark) throw new Error(`Done or Skip, not "${how}".`);
+  const rec = turns(combat).owed?.[key], change = closeChange(key, rec, mark, { at: Date.now(), user: game.user.name }); if (!Object.keys(change).length) return false;   /* closed a moment ago, by the module or another GM */
   const r = turns(combat).requests?.[rec.r];
-  await saveTurns(combat, { ...change, ...(r ? { [`requests.${rec.r}.presses.${Date.now()}`]: { do: how === "done" ? "Done" : "Skip", owed: key, user: game.user.name, pos: rec.i + 1 } } : {}) });
+  await saveTurns(combat, { ...change, ...(r ? { [`requests.${rec.r}.presses.${Date.now()}`]: { do: said, owed: key, user: game.user.name, pos: rec.i + 1 } } : {}) });
   return true;
 }
 /** Auto goes on by itself once everything a step left her is dealt with (0.72.0): it waited for nothing else. The last step's: Auto ends the turn, as it

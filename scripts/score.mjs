@@ -2,7 +2,7 @@
    History reads (history.mjs), and answers every number; `scoreHTML` words them for the top of the History and for the saved page. `tlEntry` is the one
    stamp the runner adds to writes it makes anyway. A number the record can't prove is null, and `notKnown` says why. Design and reasons: docs/features/score.md. */
 import { apiTotal, apiTotalWords, cents } from "./route.mjs";
-import { owedAll, owedCounts, owedWords, unsureOffer, wrongWords } from "./owed.mjs";
+import { owedAll, owedCounts, owedWords, unsureOffer, wentWrong, wrongWords } from "./owed.mjs";
 
 /* ---------- the timeline: one short entry for each change of a request's state or step ---------- */
 const LETTER = { requested: "q", submitted: "s", ready: "r", running: "g", saves: "v", held: "h", stopped: "x", manual: "m", done: "d", fled: "f" };
@@ -133,7 +133,7 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
     refused: { n: refused.length, plans: ran.reduce((n, x) => n + x.plans, 0), byReason: group(refused, x => x.reasonKey, x => ({ reason: x.reason })) }, nudges: ran.reduce((n, x) => n + x.nudged, 0), secondPairs: ran.reduce((n, x) => n + x.secondPair, 0),
     replans: { n: replans.length, byGm: replans.filter(x => x.byGm).length, sameRest: replans.filter(x => x.sameRest).length, byCause: group(replans, x => x.words ?? x.cause) }, byHand: ran.reduce((n, x) => n + x.byHand, 0),
     /* list: what came to nothing (its round is over and nobody closed it) or went onto the wrong creature */
-    owed: { ...owedCounts(left, offers), list: left.filter(x => (!x.end && !x.live) || x.rec.bad).map(x => ({ key: keyOf({ id: x.rec.r, ...x.req }), name: x.rec.bn ?? names[x.req?.tokenId] ?? "A monster", round: x.req?.round, wrong: !!x.rec.bad, text: x.rec.bad ? wrongWords(x.rec) : owedWords(x.rec).text })) },
+    owed: { ...owedCounts(left, offers), list: left.filter(x => (!x.end && !x.live) || wentWrong(x.rec)).map(x => ({ key: keyOf({ id: x.rec.r, ...x.req }), name: x.rec.bn ?? names[x.req?.tokenId] ?? "A monster", round: x.req?.round, wrong: wentWrong(x.rec), text: wentWrong(x.rec) ? wrongWords(x.rec) : owedWords(x.rec).text })) },
     s: Object.fromEntries(["toPlan", "toFirstAction", "toEnd", "plan", "thinking", "handOver", "module", "runner", "people", "you", "pause", "paused"].map(k => [k, sec(k)])), presses: { off: pressOf("off"), on: pressOf("on"), mixed: pressOf("mixed").turns },
     cost: { fight: uses.some(u => Number.isFinite(u.cost)) ? apiTotal(uses).cost ?? null : null, perTurn: priced.length ? priced.reduce((n, x) => n + x.cost, 0) / priced.length : null, look: lookId ? costOf([lookId]) : null, n: priced.length, words: apiTotalWords(apiTotal(uses)) },
     wrong: turns.filter(x => x.wrong).map(x => ({ key: x.key, name: x.name, round: x.round, kind: x.wrong.kind })), doubts: ran.filter(x => x.doubts.length).map(x => ({ key: x.key, name: x.name, round: x.round, doubts: x.doubts })) },

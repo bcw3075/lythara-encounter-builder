@@ -23,7 +23,7 @@ import { changeWords, lineName, lookEndWords, lookWho, openItems } from "../look
 import { namer } from "../history.mjs";
 import { pro } from "../pronoun.mjs";
 import { owedLines } from "../owed.mjs";
-import { OWED_STYLE, aimOwed, askEndTurn, dropAim, owedHTML } from "./owed.mjs";
+import { OWED_STYLE, aimOwed, askEndTurn, dropAim, keepAim, owedHTML } from "./owed.mjs";
 /* a creature's own pronoun, for `pro` (0.30.1): every card and row is written about its creature with markers and turned here */
 const formsFor = (c, id) => { try { return pronounOf(sceneOf(c)?.tokens.get(id), c); } catch (e) { console.warn(`${ID} | pronoun`, e); return undefined; } };   /* undefined reads as "it" */
 /* 0.68.0 (Rhea's window redesign): only Foundry's own variables and the shared look of frame.mjs, so both themes work; what matters stands out by
@@ -426,7 +426,7 @@ export class TurnsApp extends Placed(foundry.applications.api.ApplicationV2) {
   }
   /** What the monsters' steps left for her (0.72.0): every open line, on whoever's card is up, with what the turn does once they are dealt with. */
   _owedBox(c, r) {
-    const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; if (!lines.length) return "";
+    const lines = c.started ? owedLines(c.getFlag(ID, "turns") ?? {}, fightNow(c)) : []; keepAim(lines.map(x => x.key)); if (!lines.length) return "";
     /* only a turn that is waiting for these very lines says what comes next; one waiting with nothing listed has its own words in the note */
     const wait = r && (r.gmWait && r.state === "ready" ? "step" : r.gmEnded && r.state === "done" ? "end" : null), held = wait && lines.some(x => x.holds && x.r === r.id && x.step === (r.pos ?? 0) - 1), auto = !!sceneOf(c)?.tokens.get(r?.tokenId)?.getFlag(ID, "auto");
     const tail = !held ? "" : auto ? wait === "end" ? "Auto ends the turn when these are done." : "Auto goes on when these are done." : wait === "end" ? "" : `Then press “${mainButton(r).label}”.`;
