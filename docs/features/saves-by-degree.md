@@ -1,7 +1,7 @@
 ---
 feature: saves-by-degree
 files: []
-functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:hitsLeft]
+functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:hitsLeft, fight.mjs:aurasAsked]
 dependsOn: [turn-loop, abilities, areas, spells, hand-overs]
 since: 0.73.0
 ---
@@ -18,6 +18,8 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **Poison is asked when the blow is settled, not when the attack is rolled:** a hit that a reaction turned into a miss, or that dealt no damage, poisons nobody.
 - **A power owes its user's own flat checks** (Player Core pg. 443 and 445: grabbed for manipulate, deafened for auditory). Failed: the action is spent and nothing is posted, so its use isn't counted; the card says so.
 
+- **A monster's aura** (0.74.0): its saves are the Conditions Manager's to ask (its aura-saves.md). After a move of its own the turn waits for the players it came over, as long as for a reaction plus 2 seconds (with no countdown: until they roll, or Hold), then goes on and names who hasn't rolled (`aurasAsked`).
+
 ## How it works
 - **Reading:** `savePower` (area.mjs) for a power at one creature, `abilityArea` for one with an area, `savesLater` and `unconditional` (wording.mjs) for when the save is asked and what the text gives whatever the result. `saveParts` turns the Conditions Manager's read into the step's `shares` and `cm`.
 - **Running:** `runSpell` and `runArea` run abilities too. The cast card is stamped `handOver: "powerSaves"` (or `"spellSaves"`). After the saves and the damage comes the stage "settle": `settleSaves` waits up to 6 seconds (1.5 more for each further creature, 20 at most) for each creature's answer, all at once, and writes the lines left over in one save. A line marked `h` (no answer, damage left to the GM) makes Auto wait, as any step left to the GM does. The card is also stamped `handBase` when the Runner deals the results' shares of the damage, so the Conditions Manager doesn't say them again.
@@ -28,7 +30,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
 
 ## Checks
-- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-114, `owed.mjs` ow-60 and ow-61.
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-118, `owed.mjs` ow-60 and ow-61.
 - (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
 - (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
 - (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
