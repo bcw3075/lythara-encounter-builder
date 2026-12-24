@@ -2338,13 +2338,14 @@ const stopAiming = () => { if (game.user.targets.size) canvas.tokens?.setTargets
 /** A Strike's hit is settled (0.73.0): the Conditions Manager hears what the blow became, and asks the saves against its poison and its other riders;
     what it leaves is a line for the GM. Its own mark on the attack's card makes a second call (a reload) harmless. A blow that hurt nobody (no HP lost, no
     temporary HP either) says so; with the damage left to the GM it isn't known (null). */
+/* a hit that PF2e's data gives no damage and no ability (a cave worm's Regurgitate names its own in its text) is never passed over in silence: its line has no words of its own, and owed.mjs says to read the text */
 async function strikeSettled(combat, id, i, step, tok, target) {
   const l = request(combat, id)?.log?.[i] ?? {}; if (!l.attack?.handed || l.riders || !(l.attack.degree >= 2)) return;
   const dealt = l.harmless ? false : l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
   let got = null; try { got = await answered(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }), 15000); } catch (e) { console.warn(`${ID} | strike riders`, e); }
-  if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length ? owe(combat, id, i, { ...ow, w: listWords(more) }) : {}); return; }
-  const left = (got.left ?? []).filter(x => !x.nothing), said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
-  await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length ? owe(combat, id, i, { ...ow, w: listWords([...new Set(said)]) }) : {});
+  if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length || l.harmless ? owe(combat, id, i, { ...ow, w: more.length ? listWords(more) : null }) : {}); return; }
+  const left = (got.left ?? []).filter(x => !x.nothing), bare = l.harmless && !(got.took ?? []).length && !(got.left ?? []).length, said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
+  await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length || bare ? owe(combat, id, i, { ...ow, w: bare ? null : listWords([...new Set(said)]) }) : {});
 }
 /** Hits whose riders were never settled (0.73.0): the GM took the turn over, or it moved on, between a Strike's hit and its damage. */
 async function looseHits(combat, id) {
@@ -2399,12 +2400,12 @@ async function runStrike(combat, id, i, step, tok, target) {
         /* Interposing Earth's barrier outlives a miss: since 0.35.0 it stands on the map as a wall with its picture (Rhea, q-36) */
         if (raised.earth && degree < 2) await raiseBarrier(combat, id, i, target, tok, raised.earth.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); return leave(combat, id, i, `${target.name}'s earth barrier should stand between ${target.name} and ${tok.name} for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`); });
       } else if (now === "damage") {
-        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
+        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: strike.item?.dealsDamage === false ? ["none"] : damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
         if (hr === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
-        /* a camel's Spit: PF2e posts no damage card, so none is waited for (0.73.0) */
+        /* a camel's Spit: PF2e posts no damage card, so none is waited for, and a block has nothing to take (0.73.0) */
         const degree = get().attack.degree, harmless = strike.item?.dealsDamage === false; aimAt(target); await record(harmless ? { harmless: true } : { damageStarted: true });
         if (degree === 3) await critRecharge(combat, id, tok).catch(e => unkept(combat, id, e, `what ${tok.name}'s critical hit recharged: check its text`));
-        if (!get().attack.handed) { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), n: get().attack.degree, m: get().attack.message }); }
+        if (!get().attack.handed) { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), n: get().attack.degree, m: get().attack.message }); else if (harmless) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, n: degree, m: get().attack.message }); }
         if (harmless) continue;
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
