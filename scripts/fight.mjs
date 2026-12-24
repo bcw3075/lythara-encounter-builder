@@ -4362,7 +4362,7 @@ export function onRiderSave(message) {
   if (!isRunner()) return; const got = cmApi()?.riderLeft?.(message); if (!got) return;
   for (const combat of fights()) for (const [id, r] of Object.entries(turns(combat)?.requests ?? {})) for (const [i, l] of Object.entries(r?.log ?? {})) {
     if (!l?.attack || l.attack.message !== got.hit) continue; const step = r.steps?.[i], scene = sceneOf(combat), target = scene?.tokens.get(tokenIdOf(combat, r, step?.target)); if (!target) continue;
-    const spec = { s: "rule", d: `rider-${got.card}`, it: step.itemName, to: target, m: message.id, rd: combat.round, tu: combat.turn ?? 0, w: `${got.name || target.name} got a ${CHECK_OUTCOMES[got.degree] ?? "result"} against ${got.source}: ${got.left.join(" ")}` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
+    const spec = { s: "rule", d: `rider-${got.card}`, it: step.itemName, to: target, m: message.id, rd: combat.round, tu: combat.turn ?? 0, w: `${got.name || target.name} got a ${CHECK_OUTCOMES[got.degree] ?? "result"} against ${got.source}: ${got.left.map(x => x.replace(/^It\b/, got.name || target.name)).join(" ")}` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
     const change = !got.left.length ? (rec && rec.c?.[target.id] == null ? closeChange(key, rec, "f", { at: Date.now() }) : {}) : !rec ? owe(combat, id, Number(i), spec) : rec.m !== message.id ? { [`owed.${key}.w`]: spec.w.slice(0, 500), [`owed.${key}.m`]: message.id, [`owed.${key}.rd`]: spec.rd, [`owed.${key}.tu`]: spec.tu, [`owed.${key}.c.${target.id}`]: null } : {};
     if (Object.keys(change).length) saveTurns(combat, change).catch(e => console.warn(`${ID} | left for the GM`, e)); return;
   }
