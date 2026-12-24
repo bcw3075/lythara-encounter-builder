@@ -8,7 +8,7 @@ import { buildModel, summarise } from "../../scripts/mapread.mjs";
 import { hiddenNextTo, layout, nearestFree } from "../../scripts/place.mjs";
 import { PACKET_SCHEMA, actionsFor, assignLabels, canTarget, seesWords, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions, worse } from "../../scripts/perceive.mjs";
 import { BEAT_GRACE_MS, LISTEN_MS, MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, lightOf, slowOf, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
-import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier } from "../../scripts/turn.mjs";
+import { castFlats, nextCastFlat, CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier } from "../../scripts/turn.mjs";
 import * as Wd from "../../scripts/wording.mjs";
 const { spellRange, spellTargets } = Wd, rechargeDice = html => Wd.abilityWait(html)?.dice ?? null;
 import { glimpseLeftWords, applyEdits, MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
@@ -805,6 +805,13 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
     && /restrained/.test(checkPlan({ steps: [sp("ignition", "E1")] }, { ...sctx, cantAttack: "it is restrained, so it can't attack." }).reason ?? ""));
   check("can't act", /paralyzed/.test(checkPlan({ steps: [sp("shield")] }, { ...sctx, cantAct: "it is paralyzed and can't act." }).reason ?? ""));
   check("an attack spell ends Take Cover", endsCover([{ do: "take-cover" }, { do: "spell", attack: true }], { 1: { castStarted: true } }) && !endsCover([{ do: "take-cover" }, { do: "spell" }], { 1: { castStarted: true } }));
+  /* a caster's own flat checks (0.70.0, C-14 to C-16) */
+  check("stupefied owes DC 5 plus its value for any spell", JSON.stringify(castFlats({ stupefied: 2 })) === '[{"why":"stupefied","dc":7}]' && !castFlats({}).length);
+  check("grabbed owes DC 5 for a manipulate spell only, deafened for an auditory one only", castFlats({ grabbed: true, traits: ["manipulate"] })[0]?.dc === 5 && !castFlats({ grabbed: true, deafened: true, traits: ["concentrate"] }).length && castFlats({ deafened: true, traits: ["auditory"] })[0]?.why === "deafened");
+  { const F = castFlats({ stupefied: 1, grabbed: true, traits: ["manipulate"] });
+    check("each flat check is rolled once, in order, and one failed loses the spell", nextCastFlat({}, F).roll.why === "stupefied" && nextCastFlat({ own: { stupefied: { dc: 6 } } }, F) === "ask" && nextCastFlat({ own: { stupefied: { dc: 6, total: 9, ok: true } } }, F).roll.why === "grabbed"
+      && nextCastFlat({ own: { stupefied: { dc: 6, total: 2, ok: false } } }, F) === "lost" && nextCastFlat({ own: { stupefied: { ok: true }, grabbed: { ok: true } } }, F) === "cast" && nextCastFlat({}, []) === "cast");
+    check("a lost spell reads as a failed flat check, to the thinker and in the history", doneStep({ do: "spell", item: "fear", rank: 1 }, { own: { stupefied: { dc: 6, total: 2, ok: false } } }).result === "flat check failed" && /flat check \(stupefied\) 2 vs DC 6: failed, the spell is lost/.test(stepResult({ do: "spell", item: "fear" }, { own: { stupefied: { dc: 6, total: 2, ok: false } } }).text)); }
   /* where a spell step stands */
   const A = { mode: "attack", damaging: true, apply: true };
   check("spell attack stages", nextSpell({}, A) === "cast" && nextSpell({ castStarted: true }, A) === "ask" && nextSpell({ castStarted: true, cast: {} }, A) === "attack" && nextSpell({ castStarted: true, cast: {}, started: true }, A) === "ask"

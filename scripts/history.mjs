@@ -67,7 +67,8 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
     text = join([flat, rec.check ? `${vs(c, "DC")}${c?.total != null ? ": " : ""}${CHECK_OUTCOMES[rec.check.degree] ?? "unknown"}` : "", blast, eff, damage(), put, rec.posted && step.mode !== "self" && step.mode !== "effect" ? (step.mode === "hold" ? "kept hold" : "its card posted for you to apply") : ""]);
   } else if (step.do === "spell") {
     tag(rec.cast?.message);
-    const parts = [rec.cast ? "cast" : rec.castStarted ? "casting started" : "", flat];
+    const own = Object.entries(rec.own ?? {}).map(([why, o]) => o.total == null ? `flat check (${why}) rolled, result not recorded` : `flat check (${why}) ${o.total} vs DC ${o.dc}: ${o.ok ? "passed" : "failed, the spell is lost"}`);
+    const parts = [...own, rec.cast ? "cast" : rec.castStarted ? "casting started" : "", flat];
     if (rec.attack) { tag(rec.attack.message); const c = card(rec.attack.message); parts.push(`${vs(c)}${c?.total != null ? ": " : ""}${OUTCOMES[rec.attack.degree] ?? "unknown"}`); }
     if (rec.save) { const s = tid && look.save?.(rec.cast?.message, tid); parts.push(`${target ?? "target"}'s save ${s?.total != null ? `${vs(s, "DC")}: ` : ""}${CHECK_OUTCOMES[rec.save.degree] ?? "unknown"}`); }
     if (rec.saves) parts.push(`saves: ${Object.entries(rec.saves).map(([t, d]) => { const s = look.save?.(rec.cast?.message, t); return `${look.name?.(t) ?? "someone"} ${s?.total != null ? `${vs(s, "DC")} ` : ""}${CHECK_OUTCOMES[d] ?? "no result"}`; }).join(", ") || "nobody caught"}`);

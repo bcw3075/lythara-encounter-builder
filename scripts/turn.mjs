@@ -767,6 +767,19 @@ export function missileFormula(formula, n) {
   const m = String(formula ?? "").replace(/\s+/g, "").match(/^(\d*)d(\d+)(?:\+(\d+))?$/); if (!m || !(n >= 1)) return null;
   const dice = (Number(m[1]) || 1) * n, plus = (Number(m[3]) || 0) * n; return `${dice}d${m[2]}${plus ? `+${plus}` : ""}`;
 }
+/** The flat checks a caster owes before its spell goes off, from its own conditions (0.70.0): [{ why, dc }]. Stupefied: DC 5 plus its value for any spell
+    (Player Core pg. 447). Grabbed: DC 5 for a manipulate action (pg. 445). Deafened: DC 5 for an auditory one (pg. 443). One failed loses the spell. */
+export function castFlats({ stupefied = 0, grabbed = false, deafened = false, traits = [] } = {}) {
+  return [stupefied > 0 ? { why: "stupefied", dc: 5 + stupefied } : null, grabbed && traits.includes("manipulate") ? { why: "grabbed", dc: GRABBED_FLAT } : null,
+    deafened && traits.includes("auditory") ? { why: "deafened", dc: DEAF_FLAT } : null].filter(Boolean);
+}
+/** Where those checks stand in the step's record (`rec.own`, by `why`): { roll } the next one, "ask" when one was under way at a reload, "lost" when one
+    failed, "cast" when all are passed. */
+export function nextCastFlat(rec = {}, flats = []) {
+  const own = rec.own ?? {}; if (Object.values(own).some(o => o.ok === false)) return "lost";
+  if (Object.values(own).some(o => o.ok == null)) return "ask";
+  const next = flats.find(x => !own[x.why]); return next ? { roll: next } : "cast";
+}
 /** What to do next with a spell step, from its record. Never repeated: when the record can't tell whether a stage finished, "ask". The spell is cast first
     (its slot or use is spent and its card posted), then a flat check for a concealed or hidden target, then by mode: "attack" rolls the spell attack and,
     for a damaging spell that hits, its damage; "save" waits for the target's save ("wait") and, for a basic save, rolls the damage and applies it by
@@ -1156,6 +1169,7 @@ function doneStepIt(step, rec = {}) {
 
 /** How a spell step came out, in words the thinker and the GM read. */
 function spellResult(step, rec = {}) {
+  if (Object.values(rec.own ?? {}).some(o => o.ok === false)) return "flat check failed";   /* its own condition cost it the spell (0.70.0) */
   if (!rec.cast) return "unknown";
   if (rec.flat && !rec.flat.ok) return "flat check failed";
   if (step.mode === "card" || rec.noRows) return "card posted for the GM to apply";
