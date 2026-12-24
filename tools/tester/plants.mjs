@@ -7,6 +7,7 @@ export const PLANTS = {
   frightened: { at: "edge", check: "C-2", sig: "frightened didn't go down", what: "frightened is put back up as its bearer's turn ends" },
   shield: { at: "edge", check: "C-9e", sig: "shield is still raised", what: "a raised shield is raised again as its bearer's turn begins" },
   burn: { at: "edge", check: "C-6", sig: "done twice", what: "persistent damage is done a second time" },
+  stunned: { at: "edge", check: "C-5e", sig: "stunned isn't paid", what: "stunned 1 is put back once its bearer's turn has paid it" },
   far: { at: "edge", check: "L-0", sig: "sickened changed between turns", what: "somebody far off is suddenly sickened between two turns" }
 };
 export function planter(kinds, H) {
@@ -14,6 +15,8 @@ export function planter(kinds, H) {
   const wait = async f => { for (let t = 0; t < 12000; t += 50) { const v = f(); if (v) return v; await H.sleep(50); } return null; }, one = k => left.has(k) ? k : null;
   const hits = (f, d) => f.check === d.check && f.turn === d.turn && new RegExp(PLANTS[d.kind].sig, "i").test(f.sig) && (!d.token || !f.token || f.token === d.token);
   return { done, left: () => [...left],
+    /* the fault of a hit needs a hit: the first Strike planned is made one */
+    wish: (steps, want) => { const i = steps.findIndex(x => x.do === "strike"); if (left.has("extra") && i >= 0) want[i] = "success"; return want; },
     /* beside a step that is being pressed: one plant a turn, so each is seen alone */
     step(n, sub, P) { const s = sub.case.steps, strike = s.find(x => x.do === "strike"), t = sub.labels?.[strike?.target], from = H.mark(), kind = !strike || !t ? null : sub.case.want[s.indexOf(strike)] === "success" ? one("extra") ?? one("speaker") : one("speaker") ?? one("bystander"); if (!kind) return Promise.resolve();
       return (async () => { const cardOf = type => H.since(from).filter(e => e.k === "msg").map(e => game.messages.get(e.id)).find(m => m?.flags?.pf2e?.context?.type === type);
@@ -21,9 +24,10 @@ export function planter(kinds, H) {
         else { const m = await wait(() => cardOf("attack-roll")); if (!m) return; const other = P.find(id => id !== t); if (kind === "bystander") await lose(other, 3); else { const o = m.toObject(); delete o._id; await ChatMessage.create({ ...o, speaker: { ...o.speaker, token: other, actor: H.token(other).actorId, alias: "Bench" } }); } }
         note(kind, n); })().catch(e => done.push({ kind, turn: n, error: e.message })); },
     /* something that has to be there before the turn ends */
-    async ready(n, who, side) { if (side !== "monster") return null; const a = H.token(who)?.actor; if (one("frightened")) { await a.increaseCondition("frightened", { value: 2 }); return { kind: "frightened", who }; } if (one("burn")) { await a.createEmbeddedDocuments("Item", [{ ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject(), system: { ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject().system, persistent: { formula: "1", damageType: "fire", dc: 15 } } }]); return { kind: "burn", who }; } return null; },
+    async ready(n, who, side, next) { if (side === "party" && one("stunned") && !H.token(next)?.actor.hasCondition("stunned")) { await H.token(next).actor.increaseCondition("stunned", { value: 1 }); return { kind: "stunned", who: next }; } if (side !== "monster") return null; const a = H.token(who)?.actor; if (one("frightened")) { await a.increaseCondition("frightened", { value: 2 }); return { kind: "frightened", who }; } if (one("burn")) { await a.createEmbeddedDocuments("Item", [{ ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject(), system: { ...game.pf2e.ConditionManager.getCondition("persistent-damage").toObject().system, persistent: { formula: "1", damageType: "fire", dc: 15 } } }]); return { kind: "burn", who }; } return null; },
     async edge(n, set, next, P, up) { const from = H.mark();
       if (set?.kind === "frightened") { if (!await wait(() => H.since(from).some(e => e.k === "item~" && e.token === set.who && e.slug === "frightened" && e.value === 1))) return; await H.token(set.who).actor.increaseCondition("frightened", { value: 2 }); return note("frightened", n, { token: set.who }); }
+      if (set?.kind === "stunned") { const a = H.token(set.who).actor; if (!await wait(() => H.now() === set.who && !a.hasCondition("stunned"))) return; await a.increaseCondition("stunned", { value: 1 }); return note("stunned", n, { token: set.who }); }
       if (set?.kind === "burn") { if (!await wait(() => H.since(from).some(e => e.k === "hp" && e.token === set.who && e.now < e.was))) return; await H.sleep(300); await lose(set.who, 2); return note("burn", n, { token: set.who }); }
       /* the effect itself, put on once the turn has changed: the action would lower a shield that is up */
       if (up && one("shield")) { const a = H.token(next).actor, e = a.itemTypes.effect.find(x => x.slug === "effect-raise-a-shield")?.toObject(); if (!e || !await wait(() => H.now() === next && !a.itemTypes.effect.some(x => x.slug === "effect-raise-a-shield"))) return; delete e._id; await a.createEmbeddedDocuments("Item", [e]); return note("shield", n, { token: next }); }

@@ -10,12 +10,17 @@ export function judgeBox(b) {
   const out = [], add = (check, sig, f = {}) => out.push({ check, sev: "unsure", sig: `${b.state} x ${b.event}: ${sig}`, creature: b.creature, item: b.event, want: null, got: null, step: null, where: `grid/${b.state}/${b.event}`, ...f });
   if (!b.reached) return out; const cards = b.events.filter(e => e.k === "msg").map(e => ({ at: e.t, ...b.msgs[e.id] }));
   if (b.fight) for (const [id, l] of Object.entries(b.reqs)) if (id !== b.turnOf) for (const s of l) if (LIVE.includes(s)) add("I-1", `the turn of one who isn't on is still ${s}`, { got: s });
+  /* its own turn, stuck: nothing runs any more and it says it does */
+  if (b.fight) for (const s of b.reqs[b.turnOf] ?? []) if (["submitted", "running"].includes(s)) add("I-6", `its own turn hangs at ${s}`, { got: s });
+  if (b.event === "change" && b.state === "planned" && b.steps?.[0] !== "stride") add("I-6", "a change to a waiting plan wasn't taken", { want: "stride", got: `${b.steps ?? "no plan"}: ${b.said ?? ""}` });
+  if (b.open) add("I-4", "a reaction's question is still open on the player's page");
   const mine = cards.filter(m => m.type === "attack-roll" && m.token === b.me); if (mine.length > 1) add("I-2", "one Strike rolled more than once", { want: 1, got: mine.length });
   for (const id of new Set(b.events.filter(e => e.k === "hp" && e.now < e.was).map(e => e.token))) { const n = b.events.filter(e => e.k === "hp" && e.token === id && e.now < e.was && !e.bench).length - (b.event === "drop-target" && id === b.target ? 1 : 0); if (n > 1) add("I-2", "one step took hit points twice", { want: 1, got: n }); }
+  for (const [id, n] of Object.entries([...cards.filter(m => m.type === "saving-throw").map(m => m.token), ...b.events.filter(e => e.k === "save").map(e => `${e.token} on its card`)].reduce((o, k) => ({ ...o, [k]: (o[k] ?? 0) + 1 }), {}))) if (n > 1) add("I-2", "one save rolled more than once", { want: 1, got: `${n}: ${id}` });
   for (const id of b.gone) if (cards.some(m => m.at > b.from + 1500 && ["attack-roll", "damage-roll", "saving-throw"].includes(m.type) && (m.target === id || m.token === id))) add("I-3", "something was still rolled for one that is gone or down");
   for (const [page, l] of Object.entries(b.errors ?? {})) for (const e of [...new Set((l ?? []).map(e => e.text).filter(t => !/Failed to parse damage formula|jb2a|Invalid Asset/i.test(t)))].slice(0, 3)) add("I-4", `an error on the ${page} page: ${e.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e });
   for (const [page, l] of Object.entries(b.windows ?? {})) for (const w of l ?? []) if (w && !/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History|Hero Point Handler/i.test(w)) add("I-4", `a window left open on the ${page} page: ${w.slice(0, 50)}`);
-  if (b.event === "next" && !b.askedNext) add("I-5", "the next monster was never asked");
+  if (["next", "delete-me"].includes(b.event) && !b.askedNext) add("I-5", "the next monster was never asked");
   return out;
 }
 
@@ -44,29 +49,35 @@ export function attachGrid(B, H) {
       else if (event === "twice") { const go = state === "save" ? () => api.fight.rollFor(f, id, H.latest(x.me)?.log?.[0]?.waiting?.[0] ?? x.target) : () => api.fight.doIt(f, id); const a = go(); await H.sleep(50); const b = go(); for (const p of [a, b]) await Promise.resolve(p).catch(e => { x.said = e.message; }); }
       else if (event === "reload") { const u = game.users.getName(BRIDGE); await B.ask(BRIDGE, "reload"); B.bare = true; await until(() => !u.active, 15000); if (!await until(() => u.active, 60000)) throw new Error("the Runner's page didn't come back"); await H.sleep(12000); }
     } catch (e) { x.said = e.message; }   /* a refusal in words is an answer: kept, not judged */
+    /* only a change and a second press may be refused in words; anything else that threw is an event that never happened */
+    x.failed = x.said && (!["change", "twice"].includes(event) || /is not a function|Cannot read|undefined|didn't answer/.test(x.said)) ? `the event itself failed: ${x.said}` : null;
     return gone;
   }
   async function box(state, event) {
     const rec = { state, event, started: Date.now(), msgs: {}, gone: [], reqs: {}, events: [] }; if (H.fight()) await H.endFight();
-    let x; try { x = await reach(state); } catch (e) { if (e.message === "stopped") throw e; x = { why: e.message }; }
+    let x; try { x = await reach(state); } catch (e) { if (e.message === "stopped" || e.guard) throw e; x = { why: e.message }; }
     Object.assign(rec, { reached: !!x.reached, why: x.reached ? null : x.why ?? "not reached", creature: x.creature, me: x.me, target: x.target });
     if (x.reached) { rec.before = H.snap(); rec.from = Date.now(); rec.gone = await fire(event, state, x); rec.said = x.said ?? x.pressError ?? null;
-      if (event === "next") rec.askedNext = !!await until(() => { const q = H.latest(x.second); return q && (q.packet || q.note); }, 25000); await H.quiet(2500, 30000);
-      rec.after = H.snap(); rec.fight = !!H.fight(); rec.turnOf = H.now(); for (const id of [x.me, x.second]) rec.reqs[id] = H.reqsOf(id).filter(r => !r.reaction).map(r => r.state); rec.end = plain(H.latest(x.me)?.state); rec.note = H.latest(x.me)?.note ?? null; rec.events = H.since(0); H.keepCards(rec, rec.events);
+      if (x.failed) Object.assign(rec, { reached: false, why: x.failed });
+      if (["next", "delete-me"].includes(event)) rec.askedNext = !!await until(() => { const q = H.latest(x.second); return q && (q.packet || q.note); }, 25000); await H.quiet(2500, 30000);
+      /* the question to the player: where the turn is still on it is answered now, and what follows is waited for; where it is over, an open one is a fault */
+      if (state === "reaction" && await B.ask(PLAYER, "waiting")) { if (H.fight() && H.now() === x.me) { await B.ask(PLAYER, "play", { react: "pass", saves: false }); await until(() => !["running", "submitted"].includes(H.latest(x.me)?.state), 30000); await H.quiet(2500, 30000); } rec.open = await B.ask(PLAYER, "waiting"); }
+      rec.steps = (H.latest(x.me)?.steps ?? []).map(s => s.do);       rec.after = H.snap(); rec.fight = !!H.fight(); rec.turnOf = H.now(); for (const id of [x.me, x.second]) rec.reqs[id] = H.reqsOf(id).filter(r => !r.reaction).map(r => r.state); rec.end = plain(H.latest(x.me)?.state); rec.note = H.latest(x.me)?.note ?? null; rec.events = H.since(0); H.keepCards(rec, rec.events);
       rec.errors = { gm: B.errors.splice(0), bridge: await B.ask(BRIDGE, "errors").catch(() => []), player: await B.ask(PLAYER, "errors").catch(() => []) }; rec.windows = { gm: B.answerNow("windows"), bridge: await B.ask(BRIDGE, "windows").catch(() => []) }; }
+    if (x.failed) rec.reached = false;
     await B.ask(PLAYER, "play", { react: "pass", saves: true }).catch(() => {}); await H.sleep(600); const ids = H.since(0).filter(e => e.k === "msg").map(e => e.id); H.tapeOff(); if (H.fight()) await H.endFight(); await B.ask(PLAYER, "shut").catch(() => {}); await B.ask(BRIDGE, "shut").catch(() => {}); await H.sweep(ids);
     rec.findings = judgeBox(rec); rec.ms = Date.now() - rec.started; return rec;
   }
   const plain = v => JSON.parse(JSON.stringify(v ?? null));
   /** Every box, or those named "state/event"; the Runner's page reloading comes last, since the tester is gone from that page after it (boot it again). */
   O.run = async ({ runId = `grid-${Date.now().toString(36)}`, only = null, reload = false } = {}) => {
-    if (O.on || W.on || B.bouts?.on || B.fights?.on) return "already running"; H.guard(); Object.assign(O, { on: true, stop: false, boxes: [], findings: [], error: null, runId, started: Date.now() }); Object.assign(W, { stop: false, runId, dir: null, groups: {}, handed: {}, stalls: [] });
+    if (B.busy()) return "already running"; H.guard(); Object.assign(O, { on: true, stop: false, boxes: [], findings: [], error: null, runId, started: Date.now() }); Object.assign(W, { stop: false, runId, dir: null, groups: {}, handed: {}, stalls: [] });
     const list = EVENTS.filter(e => e !== "reload" || reload).flatMap(e => STATES.map(s => [s, e])).filter(([s, e]) => !(e === "twice" && ["asked", "refused", "handed", "reaction"].includes(s)) && (!only || new RegExp(only).test(`${s}/${e}`)));
-    try { await B.show(); await B.dialogs(false); for (const [s, e] of list) { if (O.stop) return "stopped"; O.now = `${s}/${e}`; O.beat = Date.now(); const rec = await box(s, e); O.last = rec; O.boxes.push({ box: O.now, reached: rec.reached, why: rec.why, said: rec.said, end: rec.end, note: rec.note, faults: rec.findings.length, ms: rec.ms }); for (const f of rec.findings) { H.handled(f); O.findings.push(f); if (rec.findings[0] === f) await H.upload(`${s}-${e}.json`, rec).catch(() => {}); } }
+    try { await B.show(); await B.dialogs(false); for (const [s, e] of list) { if (O.stop) return "stopped"; O.now = `${s}/${e}`; O.beat = Date.now(); const rec = await box(s, e); O.last = rec; O.boxes.push({ box: O.now, reached: rec.reached, why: rec.why, said: rec.said, end: rec.end, note: rec.note, faults: rec.findings.length, ms: rec.ms }); B.book.count("T-8", rec.reached ? { boxes: 1 } : { "boxes not reached": 1 }); for (const f of rec.findings) { H.handled(f); O.findings.push(f); B.book.add(f, ["T-8"]); if (rec.findings[0] === f) await H.upload(`${s}-${e}.json`, rec).catch(() => {}); } await H.upload("state.json", { runId, boxes: O.boxes, findings: O.findings, report: B.book.out() }).catch(() => {}); }
       return "finished"; } catch (e) { O.error = e.message; return e.message; } finally { await H.endFight().catch(() => {}); await H.rest().catch(() => {}); await B.dialogs(true).catch(() => {}); O.on = false; await H.upload("state.json", { runId, boxes: O.boxes, findings: O.findings }).catch(() => {}); }
   };
   /** One state, held still for a picture (T-10); `rest` ends it. */
-  O.pose = async state => { await B.show(); await B.dialogs(false); const x = await reach(state); return { reached: !!x.reached, why: x.why ?? null, state: H.latest(x.me)?.state ?? null }; };
+  O.pose = async state => { if (B.busy()) return "already running"; await B.show(); await B.dialogs(false); const x = await reach(state); return { reached: !!x.reached, why: x.why ?? null, state: H.latest(x.me)?.state ?? null }; };
   O.rest = async () => { await B.ask(PLAYER, "play", { react: "pass", saves: true }).catch(() => {}); await H.sleep(800); const ids = H.since(0).filter(e => e.k === "msg").map(e => e.id); H.tapeOff(); await H.endFight(); await H.sweep(ids); await H.rest(); await B.dialogs(true); };
   O.status = () => ({ on: O.on, now: O.now, done: O.boxes.length, findings: O.findings.length, error: O.error, beat: O.beat ? Math.round((Date.now() - O.beat) / 1000) : null });
 }

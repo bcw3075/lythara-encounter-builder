@@ -3,20 +3,31 @@
 const NOTE = {
   "T-2": "On the bench's own board and party, with its wrong tokens selected and targeted, a window open and 300 old cards. One player away: not looked at (it needs a fourth user).",
   "T-3": "Twelve rounds on the free route: the record's growth and the Runner's own work. The API's thinking time isn't in it.",
-  "T-4": "Conditions and their ends, as they came up in the fights and in the written cases.",
-  "T-5": "What a monster is told was held against the board. Whether the real thinker uses it was not tried.",
-  "T-6": "Hiding and being found, written cases on the board with a wall.",
+  "T-4": "Conditions and their ends: turn changes in fights with a condition or a raised shield to end, and the written cases from three sources. Sickened has no case of its own; persistent damage has none by hand or by a player.",
+  "T-5": "What a monster is told was held against the board ('not told' is what the world had and the packet didn't). Not held against it: what is in hand, cover, being found while hiding, being in the air. Whether the real thinker uses it was not tried.",
+  "T-6": "Hiding and being found, written cases on the board with a wall. How many presses the GM needs and whether the hidden roll's card shows to players weren't counted; Visioner was on.",
   "T-7": "The bench party's own powers, made on a player's page. The real party's sheets were not used.",
-  "T-8": "Things that happen in the middle of a turn, a box at a time.",
+  "T-8": "Things that happen in the middle of a turn, a box at a time. Not tried: the world reloading, the active GM dropping out. A box has no seed: it repeats by its name.",
   "T-10": "Pictures read by someone who hasn't seen the code."
 };
 export const TABLE = Object.keys(NOTE);
 /** marks: { "T-3": { state: "run" | "read only", n: { bouts, turns, steps, facts }, note? } } from each part. findings: with `t`, the checks they speak for. */
 export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0, ends = [] }) {
   const rows = TABLE.map(t => { const m = marks[t], mine = findings.filter(f => (f.t ?? []).includes(t)), count = s => mine.filter(f => f.sev === s).length;
-    const ran = m && Object.values(m.n ?? {}).some(v => v > 0);   /* begun and nothing judged isn't "run" */
+    const ran = m && Object.entries(m.n ?? {}).some(([k, v]) => v > 0 && !/^not |not (judged|reached)$/.test(k));   /* begun and nothing judged isn't "run" */
     return { t, state: ran ? m.state : "not looked at", n: { ...(m?.n ?? {}), faults: count("fault"), unsure: count("unsure"), handed: count("handed") }, note: ran ? m.note ?? NOTE[t] : "" }; });
   const words = r => r.state === "not looked at" ? "" : Object.entries(r.n).map(([k, v]) => `${v} ${k}`).join(", ");
   const text = [`Tested on: ${Object.entries(versions).map(([k, v]) => `${k} ${v ?? "off"}`).join(", ") || "not noted"}. Turns that hung: ${stalls}.`, ...(ends.length ? [`Fights: ${ends.map(e => `${e.id} (${e.end}, ${e.turns} turns)`).join("; ")}.`] : []), "", "| Check | State | Counts | What it leaves out |", "|---|---|---|---|", ...rows.map(r => `| ${r.t} | ${r.state} | ${words(r)} | ${r.note} |`), "", ...["fault", "unsure", "handed"].flatMap(s => { const g = {}; for (const f of findings.filter(f => f.sev === s)) (g[`${f.check}: ${f.sig}`] ??= []).push(f); const l = Object.entries(g).sort((a, b) => b[1].length - a[1].length); return l.length ? [`**${{ fault: "Faults", unsure: "To look at (the tester isn't sure)", handed: "Left to the GM" }[s]}**`, ...l.slice(0, 40).map(([k, x]) => `- ${k} (${x.length}, first at ${x[0].where ?? "?"})`), ""] : []; })].join("\n");
   return { rows, text };
+}
+
+/** One report for all that was run since the pages were loaded: fights, written cases and boxes. H.versions: what it ran on. */
+export function bookOf(H) {
+  const B = { marks: {}, findings: [], ends: [], stalls: 0 };
+  B.count = (t, more) => { const n = (B.marks[t] ??= { state: "run", n: {} }).n; for (const [k, v] of Object.entries(more)) n[k] = (n[k] ?? 0) + v; };
+  B.add = (f, t) => { if (B.findings.length < 5000) B.findings.push({ check: f.check, sev: f.sev, sig: f.sig, where: f.where, t }); };
+  /* a written case: judged, or stopped by the tester's own trouble, which says nothing about the module */
+  B.script = (c, rec) => { const rig = rec.findings.some(f => f.check === "RIG") || rec.stall, t = /^T-/.test(c.check ?? "") ? c.check : "T-4"; B.count(t, rig ? { "cases not judged": 1 } : { cases: 1 }); for (const f of rec.findings) B.add({ ...f, where: `${c.creature}/${c.id}` }, [t]); };
+  B.out = () => reportOf({ ...B, versions: H.versions() });
+  return B;
 }

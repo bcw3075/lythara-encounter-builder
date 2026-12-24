@@ -7,8 +7,8 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 /** The tester only ever runs in PF2 Test, and stops when anyone but its own three accounts is there. Called before every write. */
 export const ACCOUNTS = ["Angel", "Angel Bridge", "Test Player"];
 export function guard() {
-  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw new Error("The tester runs in PF2 Test only.");
-  const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw new Error("Someone else is in the world: the tester stopped.");
+  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw Object.assign(new Error("The tester runs in PF2 Test only."), { guard: true });
+  const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw Object.assign(new Error("Someone else is in the world: the tester stopped."), { guard: true });
 }
 
 /** A creature moved as its player moves it: dragged along, so the module and the other mods see a real move and not a script's. */
