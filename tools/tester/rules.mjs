@@ -1,0 +1,80 @@
+/* The rules the referee judges by, written apart from the module on purpose: it never imports from scripts/. Pure: no Foundry globals.
+   Sources: Player Core on https://2e.aonprd.com/ (the page is named beside each rule). */
+
+export const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
+
+/** Degree of success (Player Core pg. 401): 10 over or under the DC is a critical; a natural 20 is one better, a natural 1 one worse. */
+export function degreeOf({ total, die, dc }) {
+  let d = total >= dc + 10 ? 3 : total >= dc ? 2 : total <= dc - 10 ? 0 : 1;
+  if (die === 20) d++; else if (die === 1) d--;
+  return DEGREES[Math.max(0, Math.min(3, d))];
+}
+/** A face of the d20 that gives that degree, or null when none does. 2 to 19 first: a natural 1 or 20 also moves the degree by itself. */
+export function faceFor(degree, mod, dc) {
+  for (const f of [...Array(18).keys()].map(i => i + 2).sort((a, b) => Math.abs(a - 10.5) - Math.abs(b - 10.5)).concat([20, 1])) if (degreeOf({ total: f + mod, die: f, dc }) === degree) return f;
+  return null;
+}
+/** The number the page's random source must give for a die of n faces to show f (Foundry: a high number rolls low). */
+export const uniformFor = (f, n = 20) => 1 - (f - 0.5) / n;
+
+/** Damage after immunity, weakness and resistance (Player Core pg. 408): each type on its own, the highest weakness and the highest resistance that apply. Answers
+    null when an entry has an exception or a condition this can't read: then the referee says "can't judge", never "wrong". */
+const PHYSICAL = ["bludgeoning", "piercing", "slashing", "bleed"], ENERGY = ["acid", "cold", "electricity", "fire", "sonic", "force", "vitality", "void"];
+const applies = (type, dmg, traits) => type === "all-damage" || type === dmg || (type === "physical" && PHYSICAL.includes(dmg)) || (type === "energy" && ENERGY.includes(dmg)) || traits.includes(type);
+export function afterIWR(instances, iwr = {}, traits = []) {
+  const all = [...(iwr.immunities ?? []), ...(iwr.weaknesses ?? []), ...(iwr.resistances ?? [])];
+  const PLAIN = new Set([...PHYSICAL, ...ENERGY, "physical", "energy", "all-damage", "poison", "mental", "spirit", "critical-hits", "precision"]);
+  let sum = 0;
+  for (const { type, total } of instances) {
+    if (!(total > 0)) continue;
+    for (const e of all) if ((e.exceptions?.length || e.doubleVs?.length) && applies(e.type, type, traits)) return null;
+    /* "cold iron", "holy", "area damage" and the like may or may not apply: only a creature with such an entry is not judged */
+    if (all.some(e => !PLAIN.has(e.type) && !isEffectWord(e.type) && !applies(e.type, type, traits))) return null;
+    if ((iwr.immunities ?? []).some(e => applies(e.type, type, traits))) continue;
+    const top = list => Math.max(0, ...(list ?? []).filter(e => applies(e.type, type, traits)).map(e => e.value ?? 0));
+    sum += Math.max(0, total + top(iwr.weaknesses) - top(iwr.resistances));
+  }
+  return sum;
+}
+/* immunities to conditions and kinds of effect say nothing about damage */
+const EFFECT_WORDS = ["paralyzed", "unconscious", "sleep", "death-effects", "disease", "bleed", "fatigued", "sickened", "drained", "doomed", "petrified", "healing", "nonlethal-attacks", "nonlethal", "visual", "auditory", "olfactory", "emotion", "fear-effects", "controlled", "confused", "blinded", "deafened", "dazzled", "prone", "grabbed", "restrained", "stunned", "slowed", "swarm-mind", "polymorph", "possession", "magic", "enfeebled", "clumsy", "stupefied", "fascinated", "off-guard", "critical-hits", "precision", "death", "curse", "inhaled", "grappled", "illusion", "object-immunities", "trip", "swarm-attached", "auditory", "area-damage", "splash-damage"];
+const isEffectWord = t => EFFECT_WORDS.includes(t) && t !== "area-damage" && t !== "splash-damage";
+
+/** Actions a creature has at the start of its turn (Player Core pg. 435, 445): 3, one more when quickened, less the larger of slowed's value and stunned's. */
+export function actionsAtStart(conds) {
+  const v = s => conds.find(c => c.slug === s)?.value ?? (conds.some(c => c.slug === s) ? 1 : 0);
+  if (["paralyzed", "unconscious", "petrified"].some(s => conds.some(c => c.slug === s))) return 0;
+  return Math.max(0, 3 + (v("quickened") ? 1 : 0) - Math.max(v("slowed"), v("stunned")));
+}
+/** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
+export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
+
+/** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
+    clumsy for a Dexterity one. The two status penalties don't add: the worst counts. */
+export function attackPenalty(conds, { ranged = false, finesse = false } = {}) {
+  const v = s => conds.find(c => c.slug === s)?.value ?? 0, status = [v("frightened"), v("sickened"), ranged || finesse ? 0 : v("enfeebled"), ranged ? v("clumsy") : 0];
+  return { penalty: Math.max(...status) + (conds.some(c => c.slug === "prone") ? 2 : 0), sure: !(finesse && (v("clumsy") || v("enfeebled"))) };
+}
+/** Everything that makes a creature off-guard to an attacker (Player Core pg. 443), or lowers its AC. */
+export const OFF_GUARD = ["off-guard", "prone", "grabbed", "restrained", "paralyzed", "unconscious", "blinded", "confused"];
+export function acStatus(conds) { const v = s => conds.find(c => c.slug === s)?.value ?? 0; return Math.max(v("frightened"), v("sickened"), v("clumsy")) + (conds.some(c => c.slug === "unconscious") ? 4 : 0); }
+
+/** What the end of its own turn does to a creature's conditions: frightened 1 less (Player Core pg. 444). */
+export const frightenedAfter = n => Math.max(0, n - 1);
+
+/** What a stat block's text says each degree does: { criticalSuccess: { conditions: [{ slug, value }], none }, ... }, read from its own HTML. `sure` is false where
+    a link sits in a sentence with a condition ("if", "unless"), which a reader has to judge. `names`: the conditions' ids and names. */
+export function readText(html, names = {}) {
+  const t = String(html ?? "").replace(/\s+/g, " "), out = { degrees: {}, sure: true, links: [] };
+  const marks = [...t.matchAll(/<strong>\s*(Critical Success|Success|Failure|Critical Failure)\s*<\/strong>/gi)];
+  const links = s => [...s.matchAll(/@UUID\[Compendium\.pf2e\.conditionitems\.(?:Item\.)?([^\]]+)\](?:\{([^}]*)\})?/g)].map(m => {
+    const words = m[2] ?? names[m[1]] ?? m[1], n = /(\d+)\s*$/.exec(words), name = words.replace(/\s*\d+\s*$/, "");
+    const from = Math.max(s.lastIndexOf(". ", m.index), s.lastIndexOf("<p>", m.index), 0), to = s.indexOf(". ", m.index) < 0 ? s.length : s.indexOf(". ", m.index), sentence = s.slice(from, to);
+    return { slug: slugOf(name), value: n ? Number(n[1]) : null, sure: !/\b(if|unless|already|no longer|immune|instead|until it|can't|while|or)\b/i.test(sentence.replace(/<[^>]+>/g, "")) };
+  });
+  for (const [i, m] of marks.entries()) { const key = camel(m[1]), part = t.slice(m.index + m[0].length, marks[i + 1]?.index ?? t.length).split(/<hr|<h[1-6]/)[0]; out.degrees[key] = { conditions: links(part), text: part.replace(/<[^>]+>/g, "").trim(), asBefore: /as (?:success|failure|critical)/i.test(part) }; }
+  out.links = links(marks.length ? t.slice(0, marks[0].index) : t);
+  return out;
+}
+const camel = s => s.replace(/^C/, "c").replace(/^S/, "s").replace(/^F/, "f").replace(/ /g, "");
+export const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");

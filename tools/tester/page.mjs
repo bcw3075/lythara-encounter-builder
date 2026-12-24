@@ -1,0 +1,68 @@
+/* The part of the tester every page runs: the guard, the dice, the mailbox between pages and what a page can be asked to do. Nothing here judges. */
+import { uniformFor } from "./rules.mjs";
+
+const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
+export const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/** The tester only ever runs in PF2 Test, and stops when anyone but its own three accounts is there. Called before every write. */
+export const ACCOUNTS = ["Angel", "Angel Bridge", "Test Player"];
+export function guard() {
+  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw new Error("The tester runs in PF2 Test only.");
+  const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw new Error("Someone else is in the world: the tester stopped.");
+}
+
+export function start({ ref = "" } = {}) {
+  guard();
+  const B = { ref, errors: [], draws: [], stages: [], q: {}, stage: null, off: [], hooks: [] };
+  const on = (name, fn) => { const id = Hooks.on(name, (...a) => { try { return fn(...a); } catch (e) { console.warn("bench |", e); } }); B.hooks.push([name, id]); };
+
+  /* ---- errors this page shows ---- */
+  const note = (kind, text) => { if (B.errors.length < 400) B.errors.push({ t: Date.now(), kind, text: String(text).slice(0, 300) }); };
+  const onErr = e => note("error", e.message ?? e.reason?.message ?? e.reason), was = console.error;
+  window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
+  console.error = (...a) => { note("console", a.map(x => x?.message ?? (typeof x === "string" ? x : "")).join(" ")); was.apply(console, a); };
+  B.off.push(() => { window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); console.error = was; });
+
+  /* ---- the dice: the next d20 of a stage shows the face asked for; every other die, and every modifier and degree, is Foundry's and PF2e's own ----
+     The number is given through CONFIG.Dice.randomUniform for that one die, and the page's own source is put back at once. */
+  const Die = foundry.dice.terms.Die, roll = Die.prototype.roll;
+  Die.prototype.roll = async function (...a) {
+    const take = this.faces === 20 ? (B.q[B.stage]?.length ? B.stage : B.q["*"]?.length ? "*" : null) : null;
+    if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false }); return r; }
+    const face = B.q[take].shift(), real = CONFIG.Dice.randomUniform; let used = false;
+    CONFIG.Dice.randomUniform = () => { if (used) return real(); used = true; CONFIG.Dice.randomUniform = real; return uniformFor(face); };
+    try { const r = await roll.apply(this, a); B.draws.push({ stage: B.stage, face: r?.result, want: face, set: true }); return r; } finally { CONFIG.Dice.randomUniform = real; }
+  };
+  B.off.push(() => { Die.prototype.roll = roll; });
+  on(`${RUNNER}.step`, stage => { B.stage = stage; B.stages.push(stage); });   /* returns nothing: `false` would stop the step */
+
+  /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
+  const asks = {
+    arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
+    draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
+    errors: () => B.errors.splice(0),
+    endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
+    windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
+    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
+    view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
+    cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
+  };
+  B.answer = async (op, data) => { if (!asks[op]) throw new Error(`no ${op}`); return asks[op](data ?? {}); };
+  let last = null;
+  on("updateUser", async (u, change) => {
+    const m = change?.flags?.[NS]?.[KEY]; if (!m || u.name !== "Angel" || u.isSelf) return;
+    const mail = u.getFlag(NS, KEY); if (mail?.to !== game.user.name || mail.seq === last) return; last = mail.seq;
+    let out; try { guard(); out = { ok: true, value: await B.answer(mail.op, JSON.parse(mail.data ?? "{}")) }; } catch (e) { out = { ok: false, error: e.message }; }
+    await game.user.setFlag(NS, KEY, { seq: mail.seq, out: JSON.stringify(out) });
+  });
+  /** Ask another page (from Angel's page only). */
+  let seq = 0;
+  B.ask = async (to, op, data = {}, wait = 15000) => {
+    const me = `${Date.now()}.${++seq}`, user = game.users.getName(to);
+    await game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) });
+    for (let t = 0; t < wait; t += 50) { const f = user.getFlag(NS, KEY); if (f?.seq === me) { const o = JSON.parse(f.out); if (!o.ok) throw new Error(`${to}: ${o.error}`); return o.value; } await sleep(50); }
+    throw new Error(`${to} didn't answer ${op}`);
+  };
+  B.quit = () => { B.stopped = true; for (const [n, id] of B.hooks) Hooks.off(n, id); for (const f of B.off) f(); };
+  return B;
+}
