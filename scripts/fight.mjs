@@ -1366,6 +1366,7 @@ export async function onRunnerReady(opts = {}) {
   for (const c of game.combats) for (const [id, r] of Object.entries(turns(c).requests ?? {})) if (r && !["done", "manual", "fled"].includes(r.state)) reloadedRuns.add(id);
   if (game.paused) onGamePause(true);
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
+  await clearAreas().catch(e => console.warn(`${ID} | area`, e));
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
   for (const combat of game.combats) checkEmpty(combat);
@@ -4205,6 +4206,7 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
     /* Toolbelt's Template Helper opens its "target the tokens in this area?" dialog for any spell area its own user creates; on the runner's page nobody can
        click it (found live 2026-11-07), and the module targets the creatures itself, so it's told to skip (its own flag, read in its createRegion hook) */
     flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting || !!step.later } } } }]);
+  if (!game.combats.has(combat.id)) await clearAreas(combat);   /* the fight was deleted while it was being placed */
   return made;
 }
 /** Instant areas go once they're done (Rhea, 2026-11-07); lasting ones stay for the GM. This drops instant card-mode areas, which the GM resolves from
@@ -4213,6 +4215,15 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
 async function dropInstantAreas(combat, keep = null) {
   const ids = sceneOf(combat)?.regions.filter(r => { const a = r.flags?.[ID]?.area; return a?.combat === combat.id && !a.lasting && a.mode !== "area" && !(keep && a.request === keep.id && a.step >= (keep.pos ?? 0)); }).map(r => r.id) ?? [];
   if (ids.length) await sceneOf(combat).deleteEmbeddedDocuments("Region", ids);
+}
+/** A fight that is gone takes its instant areas with it (0.74.1, TF-16): one kept for the GM because the turn moved on during its saves stayed on the map
+    for good. Lasting ones stay the GM's. With no fight given (the runner's start): those of every fight that is gone. */
+export async function clearAreas(combat = null) {
+  if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
+  for (const scene of game.scenes) {
+    const ids = scene.regions.filter(r => { const a = r.flags?.[ID]?.area; return a && !a.lasting && (combat ? a.combat === combat.id : !game.combats.has(a.combat)); }).map(r => r.id);
+    if (ids.length) await scene.deleteEmbeddedDocuments("Region", ids).catch(e => console.warn(`${ID} | area`, e));
+  }
 }
 /** Roll several creatures' saves on a card through Toolbelt's own buttons: the d20 once for those no player owns, then each player's row. Waits for all. */
 async function rollSavesOnCard(message, targets) {
