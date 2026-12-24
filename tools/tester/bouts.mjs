@@ -20,7 +20,11 @@ export const BOUTS = [
   { id: "brutes", monsters: [["Ogre Warrior", 6, 5], ["Ogre Warrior", 6, 9]], party: field },
   { id: "cultist", monsters: [["Grioth Cultist", 4, 7], ["Skeleton Guard", 7, 8]], party: field },
   { id: "stench", monsters: [["Xulgath Warrior", 6, 5], ["Xulgath Warrior", 6, 9]], party: field },
-  { id: "fire", monsters: [["Fire Scamp", 6, 5], ["Hobgoblin Soldier", 6, 9]], party: field }
+  { id: "fire", monsters: [["Fire Scamp", 6, 5], ["Hobgoblin Soldier", 6, 9]], party: field },
+  { id: "venom", monsters: [["Viper", 6, 5], ["Giant Centipede", 6, 7], ["Giant Scorpion", 5, 9]], party: field },
+  { id: "croak", monsters: [["Boggard Warrior", 6, 5], ["Boggard Swampseer", 5, 8], ["Grioth Cultist", 4, 6]], party: field },
+  { id: "breath", monsters: [["Hell Hound", 6, 5], ["River Drake", 6, 9]], party: field },
+  { id: "grips", monsters: [["Python", 6, 7], ["Dire Wolf", 5, 9], ["Giant Scorpion", 5, 4]], party: field }
 ];
 
 /** The lines Auto waits for: every open one of the step just played, while the module itself says it waits for the GM (`gmWait`, or a last step's `gmEnded` with `autoHeld`). */

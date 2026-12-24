@@ -1,7 +1,7 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, squaresBy } from "./thinker.mjs";
 import { mix, seeded } from "./rules.mjs";
-import { costOf, judgeBout, judgeEdge, judgePower } from "./ledger.mjs";
+import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
 import { attackWithNoRoll } from "./referee.mjs";
@@ -31,6 +31,12 @@ export function boutTests(check) {
   const fr = n => ({ A: { conds: [c("frightened", n)] } }), hp = (was, now) => ({ k: "hp", token: "A", was, now }), flat = total => ({ F: { type: "flat-check", token: "A", text: "", rolls: [{ total }] } }), burn = c("persistent-damage", null, { persistent: "1d6" }), msg = { k: "msg", id: "F" };
   check("clock: frightened 2 goes to 1", ids(edge(fr(2), fr(1))) === ""); check("clock: frightened 1 is gone", ids(edge(fr(1), {})) === ""); check("clock: frightened that stays is caught", ids(edge(fr(2), fr(2))) === "C-2"); check("clock: frightened down by 2 is caught", judgeEdge(edge(fr(2), {}))[0]?.sig === "frightened went down twice");
   check("clock: persistent damage once, the flat check fails", ids(edge({ A: { conds: [burn] } }, { A: { hp: 17, conds: [burn] } }, [hp(20, 17), msg], {}), flat(9)) === ""); check("clock: persistent damage ends on 15", ids(edge({ A: { conds: [burn] } }, { A: { hp: 17 } }, [hp(20, 17), msg]), flat(15)) === ""); check("clock: it burns on after a 15", ids(edge({ A: { conds: [burn] } }, { A: { hp: 17, conds: [burn] } }, [hp(20, 17), msg]), flat(15)) === "C-6"); check("clock: gone after a 14", ids(edge({ A: { conds: [burn] } }, { A: { hp: 17 } }, [hp(20, 17), msg]), flat(14)) === "C-6");
+  { const v = (stage, more = {}) => ({ effects: stage ? [{ id: "v", name: "Venom", aff: { stage, last: 3, turnsLeft: 1, endsIn: 30, ...more } }] : [] }), sv = (...l) => l.map(outcome => ({ outcome })), sig = (a, z, s) => venomEdge(a, z, s).map(f => f.sig).join();
+    check("venom: a failure goes up, a success down, the last stage stays, below the first it is over", !sig(v(1), v(2), sv("failure")) && !sig(v(2), v(1), sv("success")) && !sig(v(3), v(3), sv("criticalFailure")) && !sig(v(1), v(0), sv("criticalSuccess")));
+    check("venom: a stage that didn't move, one that moved the wrong way", /doesn't follow/.test(sig(v(1), v(1), sv("failure"))) && /doesn't follow/.test(sig(v(2), v(3), sv("success"))));
+    check("venom: no save, and two for one", /wasn't rolled/.test(sig(v(1), v(1), [])) && /too often/.test(sig(v(1), v(2), sv("failure", "failure"))));
+    check("venom: its longest time is up, or more turns to go: not judged", !sig(v(1, { endsIn: 0 }), v(0), []) && !sig(v(1, { turnsLeft: 2 }), v(1), []));
+    check("venom: read in a whole change of turn, by its victim's own save", judgeEdge({ ...edge({ A: v(1) }, { A: v(1) }, [{ k: "msg", id: "m", t: 1 }]) }, { m: { type: "saving-throw", outcome: "failure", token: "A", rolls: [], text: "" } }).some(f => f.check === "C-7") && judgeEdge(edge({ A: v(1) }, { A: v(2) }, [{ k: "msg", id: "m", t: 1 }]), { m: { type: "saving-throw", outcome: "failure", token: "B", rolls: [], text: "" } }).some(f => /wasn't rolled/.test(f.sig))); }
   check("clock: persistent damage twice", judgeEdge(edge({ A: { conds: [burn] } }, { A: { hp: 14, conds: [burn] } }, [hp(20, 17), hp(17, 14), msg]), flat(9)).some(f => /twice/.test(f.sig))); check("clock: persistent damage never", judgeEdge(edge({ A: { conds: [burn] } }, { A: { conds: [burn] } }, [msg]), flat(9)).some(f => /wasn't done/.test(f.sig)));
   check("clock: a shield still up as its turn begins", ids(edge({ B: { shield: { raised: true } } }, { B: { shield: { raised: true } } })) === "C-9e" && ids(edge({ B: { shield: { raised: true } } }, {})) === "");
   check("clock: stunned 1 is paid, stunned 5 leaves 2", ids(edge({ B: { conds: [c("stunned", 1)] } }, {})) === "" && ids(edge({ B: { conds: [c("stunned", 5)] } }, { B: { conds: [c("stunned", 2)] } })) === "" && ids(edge({ B: { conds: [c("stunned", 1)] } }, { B: { conds: [c("stunned", 1)] } })) === "C-5e");

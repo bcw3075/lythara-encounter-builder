@@ -7,7 +7,7 @@ import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter } from "./rules
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);
+export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5", "C-7"]);
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
 export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25, askGrowth: 1.5, bytesARound: 2, effects: 2 };
 /** How a fight may end by itself; any other end is raised. */
@@ -45,6 +45,17 @@ export function costOf(step, packet) {
   return COST[step.do] ?? 0;
 }
 
+const BY = { criticalSuccess: -2, success: -1, failure: 1, criticalFailure: 2 };
+/** a, z: the victim before and after its turn's end; saves: its own saving throws in between. Not judged: a stage with more than its last turn to go, and a venom that
+    ran out its longest time. With two venoms at once only the number of saves is judged: a save doesn't say whose it is. */
+export function venomEdge(a, z, saves) {
+  const due = (a.effects ?? []).filter(e => e.aff?.stage > 0 && (e.aff.turnsLeft ?? 1) <= 1 && !(e.aff.endsIn != null && e.aff.endsIn <= 6)), out = [], add = (sig, want, got, item) => out.push({ check: "C-7", sev: "fault", sig, want, got, item }); if (!due.length) return out;
+  const names = due.map(e => e.name).join(", "); if (saves.length < due.length) add("a venom's save wasn't rolled at the end of its victim's turn", due.length, saves.length, names); else if (saves.length > due.length) add("a venom's save was rolled too often at the end of one turn", due.length, saves.length, names);
+  if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) return out;
+  const want = Math.max(0, Math.min(aff.last, aff.stage + BY[saves[0].outcome])), got = z.effects?.find(e => e.id === id)?.aff?.stage ?? 0; if (got !== want) add(`a venom's stage doesn't follow its save (${saves[0].outcome})`, `stage ${want}, from ${aff.stage}`, `stage ${got}`, name);
+  return out;
+}
+
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
 export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, ...f }), A = E.before.tokens, Z = E.after.tokens, a = A[E.from], z = Z[E.from], cards = E.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), loose = new Set(E.loose ?? []);
@@ -59,6 +70,8 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = []) {
       if (!flats.length && !z.dead && z.hp > 0) add("C-6", "fault", "no flat check to end the persistent damage", { token: E.from }); if (flats.length > p.length) add("C-6", "fault", "the flat check to end it was rolled twice", { token: E.from, want: p.length, got: flats.length });
       const total = flats[0]?.rolls?.[0]?.total; if (p.length === 1 && flats.length === 1 && total != null) { if (total >= 15 && left) add("C-6", "fault", "the flat check succeeded and it still burns", { token: E.from, want: "gone", got: total }); if (total < 15 && !left && z.hp > 0) add("C-6", "fault", "the flat check failed and it is gone", { token: E.from, want: "still on", got: total }); } }
   }
+  /* a venom whose stage lasts a round: one save at the end of its victim's turn, and the stage goes by that save (Player Core, Afflictions) */
+  if (a && z && !loose.has(E.from) && !a.dead && a.hp > 0) out.push(...venomEdge(a, z, cards.filter(m => m.type === "saving-throw" && m.outcome && (m.token === E.from || (!m.token && m.actor === a.actor)))).map(f => ({ ...f, token: E.from })));
   const b = A[E.to], y = Z[E.to]; if (b && y && !loose.has(E.to)) {
     /* a raised shield is lowered as its turn begins (Player Core, Raise a Shield) */
     if (b.shield?.raised) { clock(E.to, "raise-a-shield"); clock(E.to, "effect:raise-a-shield"); if (y.shield?.raised) add("C-9e", "fault", "the shield is still raised as its turn begins", { token: E.to }); }
