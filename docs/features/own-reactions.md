@@ -1,0 +1,39 @@
+---
+feature: own-reactions
+files: [scripts/trigger.mjs]
+functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:beforeFallen, fight.mjs:onStayedUp, fight.mjs:offerSteps]
+dependsOn: [reactions, strike-damage, turn-loop]
+since: 0.75.0
+---
+A monster's own reactions with no choice in them, taken by the module: AC against an attack (Nimble Dodge and its kin) and staying up at 1 HP (Ferocity). Goblin Scuttle is offered.
+
+## Decisions
+- **A monster Angel runs takes them by itself, Auto ticked or not (0.75.0; Angel's pick, hers to overrule).** As its Shield Block since 0.65.0: the attack or the damage is happening now, so there is no moment to ask. A monster not ticked for Angel is never touched: its reactions stay in the GM's list with their triggers.
+- **It dodges the first attack of its kind each round and never looks at the roll.** The trigger is being targeted. Waiting for a roll that the dodge would turn is a bonus the rules don't give. (Retract Body's own trigger is being hit.)
+- **Only what is read whole.** `readReaction` gives `sure` when it knows the trigger and every part of the effect, with no Requirements ("aware of the attack" is read as seeing the attacker) and no Frequency. 23 texts of the core creatures; `tools/test/triggers.json` holds each with its reading. What comes after the attack ("After the attack resolves, the crab can Stride") is a line for the GM.
+- **PF2e's card keeps its own result.** The line under it is what the table goes by, and it never says the AC to the players; the GM's card does.
+- **Ferocity changes the damage's own write, so nobody reads 0 HP:** no Dead mark, no "fell" line, no Strike as it falls. Not for a death effect, a disintegrated creature or massive damage (twice its Hit Points), nor when the GM types 0.
+- **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none. Do it spends the reaction and the GM moves the token.
+
+## How it works
+- `onActionCard` hands every attack roll to `dodgeAttack`: the target's token must be ticked, in the fight and able to react (`ableReactor`, shared with Reactive Strike). The bonus adds only what it beats of the circumstance bonuses already in the AC and of cover (`acAdds`), a status bonus adds whole; `dodged` compares and keeps a step PF2e gave the attack for other reasons.
+- An attack rolled again (a hero point) is the same attack: `dodges` remembers the last dodge by attacker, and the raised AC holds for it.
+- `beforeFallen` runs on the page that applies the damage (`preUpdateActor`), writes 1 HP and the flag `stay1`; the runner's `onStayedUp` spends the reaction, raises Wounded and says it. A death effect is known from `applyDamage`'s roll options (`slain`).
+- Each taken reaction is a finished request (`reaction.took`), so it is on the GM's card until the turn moves on and in the History.
+
+## Checks
+- (own-1) {unit} mr-2 to mr-6b and the loop's lp-124 to lp-132 pass.
+- (own-2) {live,player} A player attacks a ticked Burglar and rolls between its AC and AC+2: the line says a miss, the GM's card says the AC, the second attack isn't dodged; the reaction is back at the Burglar's turn.
+- (own-3) {live,player} The same attack rolled again with a hero point.
+- (own-4) {live} A Boar taken to 0 HP by a damage card: 1 HP, Wounded 1, no Dead mark, not defeated in the tracker; the next blow kills it. The card's undo button afterwards.
+- (own-5) {live} The damage applied from another GM's page.
+- (own-6) {live} A goblin ends its Stride beside another with a player's character near: the offer, Do it, Skip.
+- (own-7) {live} Burglar and Boar not ticked for Angel: nothing happens, and both reactions are in the list.
+
+## Traps
+- `sense` only knows a creature's enemies, so an ally that sets off a reaction is asked of `perceivesNow`.
+- PF2e's undo on the damage card gives back what it dealt, so after Ferocity the creature can have 1 HP more than before the blow.
+
+## Open items
+- An attack the module itself rolls at a monster (a party-side NPC on Auto) isn't dodged.
+- Reactions with a Strike, a save, a resistance or a move, and picking Goblin Scuttle's square: the second half of this work.

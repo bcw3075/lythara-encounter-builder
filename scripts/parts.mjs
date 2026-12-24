@@ -54,6 +54,12 @@ export function partsFor(read, { strikes = [], speeds = {} } = {}) {
   for (const p of read.parts) if (p.do === "strike" ? !strikes.some(s => fits(p, s)) : !(speeds[p.do === "step" ? "stride" : p.do] > 0) && !(p.or && speeds[p.or] > 0)) return null;
   return read;
 }
+/** The same without the numbers PF2e adds itself: the creature's sheet has a toggle for the power ("Gallop") and it is on now, so its Speed and its attacks
+    hold them already. rules: the item's own; on: (domain, option) => is it on. */
+export function lessToggled(read, rules = [], on = () => false) {
+  if (!read || !rules.some(r => r?.key === "RollOption" && r.toggleable && on(r.domain ?? "all", r.option)) || !rules.some(r => r?.key === "FlatModifier")) return read;
+  return { ...read, parts: read.parts.map(({ plus, bonus, ...p }) => p) };
+}
 /** How far a part goes, in feet, for a creature of that Speed. */
 export const partFeet = (part, speed) => { const f = ((Number(speed) || 0) + (part?.plus ?? 0)) * (part?.x ?? 1); return Math.floor((part?.feet ? Math.min(part.feet, f) : f) / 5) * 5; };
 const VERB = { stride: "Stride", step: "Step", fly: "Fly", swim: "Swim", strike: "Strike" };

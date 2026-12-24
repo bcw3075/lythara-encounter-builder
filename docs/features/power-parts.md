@@ -24,7 +24,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - The GM's Change may move a power's square or target, or leave the whole power out, never a part of it (`tornPower`).
 
 ## Checks
-- (ppw-1) {unit} pp-1 to pp-9 and the loop's lp-120 to lp-123 pass.
+- (ppw-1) {unit} pp-1 to pp-10 and the loop's lp-120 to lp-123 pass.
 - (ppw-2) {live} A Lion's Pounce: its card, one Stride, one Strike, 2 actions counted, and the next Strike at its second attack's penalty.
 - (ppw-3) {live} A Boar Charge of 20 feet or more shows +2 circumstance "Boar Charge" on the attack card; a shorter one doesn't.
 - (ppw-4) {live} A Sudden Charge stopped by a player's Reactive Strike that knocks it out of reach: the Strike is dropped with its note and the action is spent.
@@ -32,7 +32,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - (ppw-6) {live} A hidden Lion Pounces: its target is off-guard to the Strike, and the lion is seen after it.
 
 ## Traps
-- PF2e gives many of these powers a toggle on the sheet ("Gallop", "Boar Charge") that adds the same bonus by a rule element. A circumstance bonus to a roll doesn't stack with the module's, but a Speed toggle left on would count its feet twice: leave the toggles off on a creature Angel runs.
+- PF2e gives many of these powers a toggle on the sheet ("Gallop", "Boar Charge") that adds the same bonus by a rule element. With it on, the creature's Speed and attacks hold the bonus already, so `lessToggled` leaves the module's out (pp-10).
 - An order to a band has a `part` of its own ("objective"), so a step's part of a power is called `power`.
 
 ## Open items
