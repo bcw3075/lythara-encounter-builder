@@ -11,6 +11,19 @@ export function guard() {
   const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw new Error("Someone else is in the world: the tester stopped.");
 }
 
+/** A creature moved as its player moves it: dragged along, so the module and the other mods see a real move and not a script's. */
+export async function walk(id, to) {
+  if (game.paused) throw new Error("the game is paused");
+  const t = canvas.tokens.get(id)?.document; if (!t) throw new Error("not on this page's map");
+  return t.move([{ x: to.x, y: to.y, elevation: t.elevation, action: "walk" }], { method: "dragging" });
+}
+/** A chat card's own button, pressed. `card`: a message's id. Answers false when the card has no such button. */
+export async function pressCard(card, label, wait = 3000) {
+  const find = () => [...document.querySelectorAll(`[data-message-id="${card}"] button`)].find(b => b.textContent.trim().startsWith(label) && !b.disabled);
+  for (let t = 0; t < wait && !find(); t += 100) await sleep(100);
+  const b = find(); if (!b) return false; b.click(); return true;
+}
+
 /** The boot (boot.js) is kept in a macro, so a page can be started, or moved to newer code, by naming a commit. */
 export const boot = ref => new (Object.getPrototypeOf(async function () {}).constructor)("REF", game.macros.getName("bench:boot").command)(ref);
 
@@ -60,6 +73,8 @@ export function start({ ref = "" } = {}) {
   /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
   const asks = {
     arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
+    /* one more face behind those already there: a save the module's own page is about to roll */
+    add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
     errors: () => B.errors.splice(0),
     endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
@@ -74,6 +89,7 @@ export function start({ ref = "" } = {}) {
     strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
       const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
+    walk: ({ id, to }) => walk(id, to), pressCard: ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; return pressCard(card, label); },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };
@@ -85,9 +101,10 @@ export function start({ ref = "" } = {}) {
     let out; try { guard(); out = { ok: true, value: await B.answer(mail.op, JSON.parse(mail.data ?? "{}")) }; } catch (e) { out = { ok: false, error: e.message }; }
     await game.user.setFlag(NS, KEY, { seq: mail.seq, out: JSON.stringify(out) });
   });
-  /** Ask another page (from Angel's page only). */
-  let seq = 0;
-  B.ask = async (to, op, data = {}, wait = 15000) => {
+  /** Ask another page (from Angel's page only). One question at a time: each page has one place for a question and one for an answer. */
+  let seq = 0, line = Promise.resolve();
+  B.ask = (...a) => { const mine = line.then(() => askNow(...a)); line = mine.catch(() => {}); return mine; };
+  const askNow = async (to, op, data = {}, wait = 15000) => {
     const me = `${Date.now()}.${++seq}`, user = game.users.getName(to);
     await game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) });
     for (let t = 0; t < wait; t += 50) { const f = user.getFlag(NS, KEY); if (f?.seq === me) { const o = JSON.parse(f.out); if (!o.ok) throw new Error(`${to}: ${o.error}`); return o.value; } await sleep(50); }
