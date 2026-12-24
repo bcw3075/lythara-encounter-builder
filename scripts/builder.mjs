@@ -92,6 +92,17 @@ export async function readMap(scene, { except = new Set(), level = null, entry =
   return { read, why, model, px, ox, oy };
 }
 const MAPGEN = "angel-map-generator";
+/* on a tall piece: the square is walled up, or alone in its walls, or a piece stands on it and nothing leads off (prisoners in a cell are none of these) */
+function stuckAt(model, plan, [i, j]) {
+  const k = model.idx(i, j); if (model.blocked[k] || model.roomOf.filter(r => r === model.roomOf[k]).length <= 1) return true;
+  const on = (plan?.pieces ?? []).find(p => i + .5 > p.x && i + .5 < p.x + p.w && j + .5 > p.y && j + .5 < p.y + p.h); return !!on && model.roomOf.filter(r => r === model.roomOf[k]).length <= Math.ceil(on.w) * Math.ceil(on.h);
+}
+/* the nearest free square beside it, in the same room where the plan says which that is */
+function besidePiece(model, plan, [i, j]) {
+  const has = (q, x, y) => x + .5 > q.x && x + .5 < q.x + q.w && y + .5 > q.y && y + .5 < q.y + q.h, room = (plan?.rooms ?? []).filter(q => has(q, i, j)).sort((a, c) => a.w * a.h - c.w * c.h)[0]; let best = null, low = Infinity;
+  for (let k = 0; k < model.cols * model.rows; k++) { const x = k % model.cols, y = Math.floor(k / model.cols), d = Math.hypot(x - i, y - j); if (d >= low || !model.fits(x, y, 1) || stuckAt(model, plan, [x, y])) continue; if (plan && (room ? !has(room, x, y) : plan.rooms.some(q => has(q, x, y)))) continue; low = d; best = [x, y]; }
+  return best ?? nearestFree(model, [i, j], 1, new Set());
+}
 /** The place on this scene as rooms on floors (building.mjs), or null for a map the builder reads as one open map: one floor, and not built by Angel's
     Map Generator. With several floors each is read on its own; what a room is comes from the Map Generator's fight read where it built the scene. */
 export async function readBuilding(scene, { except = new Set() } = {}) {
@@ -113,7 +124,7 @@ export async function readBuilding(scene, { except = new Set() } = {}) {
   for (const [k, l] of levels.entries()) {
     let { model } = await readMap(scene, { except, level: l, entry: floorsOf[k].map(inside) }); const plan = planOf(l);
     /* a party token on a pillar or a tall piece can't walk off it: counted from the nearest free square, or nobody would seem reachable */
-    if (floorsOf[k].length && model.approach.filter(Number.isFinite).length <= floorsOf[k].length) { const near = floorsOf[k].map(s => nearestFree(model, inside(s), 1, new Set())).filter(Boolean); if (near.length) ({ model } = await readMap(scene, { except, level: l, entry: near })); }
+    if (floorsOf[k].length && floorsOf[k].every(s => stuckAt(model, plan, inside(s)))) { const near = floorsOf[k].map(s => besidePiece(model, plan, inside(s))).filter(Boolean); if (near.length) ({ model } = await readMap(scene, { except, level: l, entry: near })); }
     model.entry.source = given;
     const stairs = regionsOn(scene, l).filter(r => r.behaviors.some(b => b.type === "changeLevel" && !b.disabled)).map(r => ({ squares: model.costs.flatMap((_, q) => r.testPoint({ x: ox + (q % cols + .5) * px, y: oy + (Math.floor(q / cols) + .5) * px, elevation: elevOf(l) }) ? [q] : []), to: levels.flatMap((o, z) => o && z !== k && (!r.levels?.size || r.levels.has(o.id)) ? [z] : []) })).filter(s => s.squares.length && s.to.length);
     floors.push({ id: plan?.id ?? l?.id ?? "map", name: l?.name ?? plan?.name ?? "The map", level: l?.id ?? null, elev: elevOf(l), model, stairs, plan, read: plan ? fight[plan.id] ?? null : null, yard: !plan || plan.outside === "yard", paths: plan ? kept.model.yard?.paths ?? [] : [], sees: levels.flatMap((o, z) => o?.visibility?.levels?.has?.(l?.id) ? [z] : []) });
@@ -204,7 +215,7 @@ async function listedTreasure(brief, carriers) {
 /** Everything a build will do. Nothing is written until place(). On a place with rooms and floors (readBuilding) each creature gets a room of its own
     choosing (posts.mjs): room is then a room for everyone, or null, and pins the rooms already chosen, { creature key: room number or { n, by, why } }. Elsewhere room (0.42.0, F-6): left out, the builder's own pick by the numbers; null, the
     whole map; { n, by, why }, that room (by "angel" or "gm"). only: the keys of the creatures to plan for, all when null. */
-export async function prepare(scene, rawBrief, { seed = null, except = null, room, pins = {}, only = null } = {}) {
+export async function prepare(scene, rawBrief, { seed = null, except = null, room, pins = {}, only = null, heartWas = null } = {}) {
   gmOnly();
   /* placing replaces this map's build, so what it placed isn't in the way and its treasure doesn't count against the new one */
   const old = scene.getFlag(ID, "build"); except ??= new Set(old ? scene.tokens.filter(t => t.getFlag(ID, "built") === old.id).map(t => t.id) : []);
@@ -223,7 +234,7 @@ export async function prepare(scene, rawBrief, { seed = null, except = null, roo
     for (const c of list) { const k = kind(c), n = (seen.get(k) ?? 0) + 1; seen.set(k, n); if (all.get(k).length > 1) c.num = n; }
     for (const c of list) { const a = brief.creatures[c.group].adjust; c.label = `${a ? `${a[0].toUpperCase()}${a.slice(1)} ` : ""}${c.label}${c.num ? ` ${c.num}` : ""}`; } }
   if (only) list = list.filter(c => only.has(c.key));
-  if (building) post = postAll(building, list, { mood: brief.mood, seed: s, text: `${brief.doing} ${brief.beat}`, pins, all: chosen?.n ?? null });
+  if (building) post = postAll(building, list, { mood: brief.mood, seed: s, text: `${brief.doing} ${brief.beat}`, pins, all: chosen?.n ?? null, heartWas });
   const plan = building ? standAll(building, list, post, { seed: s }) : layout(model, list, { seed: s, mood: brief.mood, room: inRoom?.id ?? null }), warnings = [...early, ...(post?.warnings ?? []), ...plan.warnings];
   if (why) warnings.unshift(why);
   /* 0.54.0 (EB-14): nothing placed is no encounter: the Preview says so, and `place` refuses it (no cache, ledger line or journal) */
@@ -287,6 +298,8 @@ export async function place(prep) {
 const onFloor = p => p?.level ? { level: p.level, elevation: p.elev ?? 0 } : {};
 /* each creature's room for a later Re-place: its key, which stays the same while the Map Generator's place does, and the square and floor they were
    given, which finds the room again where the keys don't (walls changed by hand, the Map Generator switched off) */
+/* the room the fight was planned in, so moving them doesn't plan it anew */
+const heartKey = prep => prep.rooms.find(r => r.n === prep.post?.heart?.n)?.key ?? null;
 const postKeys = prep => Object.fromEntries(prep.plan.placed.map(p => [p.key, { key: prep.rooms.find(r => r.n === p.room).key, level: p.level ?? null, at: [p.i, p.j] }]));
 async function placeNow(prep) {
   const { scene, brief, plan, treasure, px, ox, oy, level, seed } = prep;
@@ -353,7 +366,7 @@ async function placeNow(prep) {
     noteData.push({ ...(lv?.level ? { levels: [lv.level], elevation: lv.elev } : {}), x: ox + (at[0] + .5) * px, y: oy + (at[1] + .5) * px, entryId: entry.id, pageId: page.id, text: n.title, iconSize: 40, texture: { src: "icons/svg/book.svg" }, flags: flag }); }
   if (noteData.length) await scene.createEmbeddedDocuments("Note", noteData);
   /* records (the ledger line went in right after the tokens, 0.60.0) */
-  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, ...(prep.building ? { posts: postKeys(prep) } : {}), brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
+  const update = { [`flags.${ID}.build`]: whole({ id: buildId, seed, threat, rev: prep.read?.rev ?? null, at: Date.now(), entry: entry.id, room: prep.room ? { n: prep.room.n, by: prep.room.by, why: prep.room.why } : null, ...(prep.building ? { posts: postKeys(prep), heart: heartKey(prep) } : {}), brief }), [`flags.${ID}.brief`]: whole(brief) };   /* whole (0.60.0, EB-52); the brief as built (0.57.0, EB-18): Re-place lays out what was built, not a brief handed in since */
   if (!scene.journal) { update.journal = entry.id; update.journalEntryPage = entry.pages.contents.find(p => p.name === "Overview")?.id ?? null; }
   await scene.update(update);
   if (threat.rating !== prep.threat.rating) warnings.push(`Threat changed once the real tokens were counted: ${prep.threat.rating} became ${threat.rating}.`);
@@ -396,10 +409,10 @@ export async function prepareReplace(scene, seed = null, { pins = {}, room = nul
   /* on a place with rooms everyone keeps their room and finds another square in it, round where the party is now */
   const roomAt = (level, [i, j]) => { const f = now.floors.find(x => (x.level ?? null) === level); return f?.model.inMap(i, j) ? now.rooms.find(r => r.n === f.roomOf[f.model.idx(i, j)]) : null; }, kept = {}, lost = [], tokens = scene.tokens.filter(t => mine.has(t.id)), there = new Set(tokens.map(t => t.getFlag(ID, "key")));
   /* a build from before rooms were kept has none: the room each stands in now */
-  for (const t of tokens) { const k = t.getFlag(ID, "key"), was = b.posts?.[k]?.at ? b.posts[k] : { level: levelOf(t)?.id ?? null, at: footprint(t, now.ox, now.oy, now.px)[0] }, r = (was.key && now.known ? now.rooms.find(x => x.key === was.key) : null) ?? roomAt(was.level, was.at);
+  for (const t of tokens) { const k = t.getFlag(ID, "key"), was = Array.isArray(b.posts?.[k]?.at) ? b.posts[k] : { level: levelOf(t)?.id ?? null, at: footprint(t, now.ox, now.oy, now.px)[0] }, r = (was.key && now.known ? now.rooms.find(x => x.key === was.key) : null) ?? roomAt(was.level, was.at);
     if (r) kept[k] = { n: r.n, by: "kept", why: "where they were" }; else if (!room && !pins[k]) lost.push(t.name); }
    if (!there.size) throw new Error("None of this build's creatures are on the map any more.");   /* one deleted since has no line and takes nobody's square */
-  const prep = await prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there });
+  const prep = await prepare(scene, moving, { seed, except: mine, room, pins: room ? pins : { ...kept, ...pins }, only: there, heartWas: now.known && !room ? now.rooms.find(r => r.key === b.heart)?.n ?? null : null });
   if (lost.length) prep.warnings.unshift(`${lost.join(", ")}: the room they were in isn't there any more, so the builder chose.`);
   return prep;
 }
@@ -409,7 +422,7 @@ export async function applyReplace(prep) {
   const b = scene.getFlag(ID, "build"), ups = [], movement = {};
   for (const p of plan.placed) { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); if (!t) continue; ups.push({ _id: t.id, x: ox + p.i * px, y: oy + p.j * px, ...onFloor(p) }); movement[t.id] = { constrainOptions: { ignoreWalls: true, ignoreCost: true } }; }
   if (ups.length) await scene.updateEmbeddedDocuments("Token", ups, prep.building ? { animate: false, teleport: true } : { animate: false, movement });
-  await scene.update({ [`flags.${ID}.build.seed`]: plan.seed, ...(prep.building ? { [`flags.${ID}.build.posts`]: postKeys(prep) } : {}) });
+  await scene.update({ [`flags.${ID}.build.seed`]: plan.seed, ...(prep.building ? { [`flags.${ID}.build.posts`]: postKeys(prep), [`flags.${ID}.build.heart`]: heartKey(prep) } : {}) });
   return { moved: ups.length, warnings: [...prep.warnings, ...nextToParty(scene)] };
 }
 /** Store a brief on the map for the Build dialog to pick up, written in a chat. Nothing is placed. */

@@ -66,6 +66,13 @@ function planRooms(model, plan, list, yard) {
   return { of, purpose: k => [...owner].find(([, q]) => q === k)?.[0].purpose ?? null, open: new Set(open) };
 }
 
+/* is at least half the map's edge a wall? */
+function edgeWalled(m) {
+  let n = 0; for (let i = 0; i < m.cols; i++) for (const [j, to] of [[0, -.5], [m.rows - 1, m.rows + .5]]) n += m.blocked[m.idx(i, j)] || m.walkBlocked([i + .5, j + .5], [i + .5, to]);
+  for (let j = 0; j < m.rows; j++) for (const [i, to] of [[0, -.5], [m.cols - 1, m.cols + .5]]) n += m.blocked[m.idx(i, j)] || m.walkBlocked([i + .5, j + .5], [to, j + .5]);
+  return n >= m.cols + m.rows;
+}
+
 /** Everything about the place. floors, the ground floor first: { id, name, level (its Foundry level's id, or null), elev, model (mapread's), stairs:
     [{ squares: [k], to: [floor index] }], plan (the Map Generator's floor) and read (its fight read of it), or neither, yard (is there ground outside
     the rooms), paths (that ground's, [{ x, y, w, h }]), sees: [floor index] this floor is looked down on from }; at: the floor most of the party is on; each floor's model has the party's squares on that
@@ -101,8 +108,9 @@ export function buildingOf(floors, { at = 0 } = {}) {
       if (free.length < MIN_FREE) return;
       const mx = sx / squares.length, my = sy / squares.length, d2 = k => Math.hypot(k % m.cols - mx, Math.floor(k / m.cols) - my), from = free.filter(k => !reach || Number.isFinite(f.feet[k])), centre = (from.length ? from : free).reduce((a, k) => d2(k) < d2(a) ? k : a);
       const beds = f.beds.filter(x => x.squares.some(k => of[k] === q));
-      /* a scene somebody drew: the space along much of the map's edge is the open ground, on its lowest floor above the cellars (the first of the list) */
-      const ground = !f.read && f.index === 0 && squares.filter(k => { const i = k % m.cols, j = Math.floor(k / m.cols); return !i || !j || i === m.cols - 1 || j === m.rows - 1; }).length >= (m.cols + m.rows) / 2;
+      /* a scene somebody drew: the space along much of the map's edge is the open ground, on its lowest floor above the cellars (the first of the list);
+         but a map cut to the building has walls along its edge, and nothing outside them */
+      const walled = !f.read && f.index === 0 && edgeWalled(m); const ground = !f.read && f.index === 0 && !walled && squares.filter(k => { const i = k % m.cols, j = Math.floor(k / m.cols); return !i || !j || i === m.cols - 1 || j === m.rows - 1; }).length >= (m.cols + m.rows) / 2;
       const room = { n: b.rooms.length + 1, key: `${f.id}/${r.id}`, floor: f.index, name: r.name ?? (ground ? "outside" : null), outside: !!r.outside || open.has(q) || ground, ward: open.has(q), use: null, squares, size: squares.length, free: free.length, clear: free.filter(k => !m.costs[k]).length, near: reach ? Math.round(near) : null,
         seen: +(squares.reduce((a, k) => a + f.seen[k], 0) / squares.length).toFixed(2), centre: [centre % m.cols, Math.floor(centre / m.cols)], beds: beds.length, party: start.some(([i, j]) => m.inMap(i, j) && of[m.idx(i, j)] === q), light: r.light ?? null, hold: (r.hold ?? []).filter(h => h.at), holds: r.holds ?? null, comesIn: r.comesIn ?? null, high: false };
       room.use = room.outside ? "outside" : useOf(purpose(q), beds.length); room.purpose = room.outside ? null : purpose(q); room.high = room.use === "high"; room.name ??= `room ${room.n}`;

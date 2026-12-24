@@ -44,10 +44,18 @@ export function roomNamed(b, text, { loose = false } = {}) {
 export function pieceNamed(b, word) {
   const t = plain(word).replace(/^(a|an|by|near|at) (the )?/, ""); if (!t) return null; const re = new RegExp(`(?<![a-z])${t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![a-z])`);
   const all = b.floors.flatMap(f => (f.plan?.pieces ?? []).map(p => ({ f, p, own: p.kind === t }))).filter(({ p, own }) => own || re.test(plain(p.label))).sort((x, y) => y.own - x.own);
-  for (const { f, p } of all) { const at = [p.x + p.w / 2, p.y + p.h / 2], m = f.model; let best = null, low = Infinity;
-    for (const r of b.rooms) if (r.floor === f.index) for (const k of r.squares) { const d = Math.hypot(k % m.cols + .5 - at[0], Math.floor(k / m.cols) + .5 - at[1]); if (d < low) { low = d; best = r; } }
-    if (best && low <= Math.max(p.w, p.h) / 2 + 1.5) return { room: best, at }; }
-  return null;
+  const found = all.flatMap(({ f, p }) => { const at = [p.x + p.w / 2, p.y + p.h / 2], room = roomRound(b, f, p, at); return room ? [{ room, at }] : []; });
+  /* one people can walk to before one in a cell or behind a locked door */
+  return found.find(x => useFor(x.room) !== "shut" && x.room.near != null) ?? found.find(x => useFor(x.room) !== "shut") ?? found[0] ?? null;
+}
+/* the room a piece stands in: the one whose walls are round its middle (a deep oven's nearest free square can lie on the far side of the wall); in the
+   open, the nearest */
+function roomRound(b, f, p, at) {
+  const m = f.model, here = b.rooms.filter(r => r.floor === f.index), rects = (f.plan?.rooms ?? []).filter(q => at[0] > q.x && at[0] < q.x + q.w && at[1] > q.y && at[1] < q.y + q.h).sort((x, y) => x.w * x.h - y.w * y.h);
+  for (const q of rects) { let best = null, most = 0; for (const r of here) { const n = r.squares.filter(k => { const x = k % m.cols + .5, y = Math.floor(k / m.cols) + .5; return x > q.x && x < q.x + q.w && y > q.y && y < q.y + q.h; }).length; if (n > most) { most = n; best = r; } } if (best) return best; }
+  if (rects.length) return null;
+  let best = null, low = Infinity; for (const r of here) if (r.outside || !f.plan?.rooms) for (const k of r.squares) { const d = Math.hypot(k % m.cols + .5 - at[0], Math.floor(k / m.cols) + .5 - at[1]); if (d < low) { low = d; best = r; } }
+  return low <= Math.max(p.w, p.h) / 2 + 1.5 ? best : null;
 }
 /* what the brief's words say is going on, and the rooms it goes on in (the Map Generator's purposes) */
 const CUES = [
@@ -68,15 +76,20 @@ const beside = (a, b) => a.ways.some(w => w.to === b.n && !w.shut) || b.ways.som
 /* how well a bedroom suits a chief who takes a room for their own: the best one in the house, not the maid's closet or the children's beds */
 const chamberFit = r => /\b(best|great|lord|lady|master|keeper|innkeeper|shopkeeper|captain|guest)/.test(r.name) ? .5 : /\b(child\w*|maid|servants?|apprentices?|farmhands?|closet|stair)\b/.test(r.name) || ["store", "stairroom", "corridor"].includes(r.purpose) ? -1 : r.beds > 1 ? -.4 : 0;
 
+/* does it open into the rest of the place? */
+const leads = r => r.near != null || r.ways.some(w => !w.shut);
+
 /** The heart: { room, why }, or null when no room will do. */
 export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } = {}) {
   const W = HEART[mood] ?? HEART.ambush, win = MOOD_WINDOW[mood] ?? MOOD_WINDOW.default, awake = creatures.filter(c => c.state !== "asleep"), who = awake.length >= creatures.length / 2 ? awake : creatures, abed = who !== awake;
   const named = roomNamed(b, text), cue = cueOf(text), indoorsSaid = INDOORS.test(text), upSaid = UPSTAIRS.test(text), need = who.reduce((a, c) => a + weight(c.n), 0), beasts = who.filter(c => c.role === "beast").length > who.length / 2, deepest = Math.max(1, ...b.rooms.map(r => r.near ?? 0)), quiet = who.filter(c => c.state !== "alert").length > who.length / 2;
+  /* every door in is locked: the party has to break one, and they are inside all the same */
+  const shutOut = b.rooms.every(r => r.outside || r.near == null);
   let best = null;
   for (const r of b.rooms) { const use = useFor(r); if (use === "shut" && r !== named) continue;
     let s = W[use] ?? 0; const can = who.filter(c => takes(r, c.n)).length / who.length;
     if (r === named) s += 8; if (cue?.rooms.includes(r.purpose)) s += 2.5; if (r.outside && !r.ward && indoorsSaid) s -= 4; if (upSaid && b.floors[r.floor].elev > b.floors[b.at].elev) s += 3;
-    if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= 8;
+    if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= shutOut && leads(r) ? 0 : 8;
     s -= (1 - can) * 6; s += Math.min(1, capacity(r) / (need + PARTY)) * 3.5 - (r.free < need ? 2 : 0);
     if (mood === "lair") s += (r.near ?? 0) / deepest * (abed ? .2 : 1.2); else if (r.outside && r.size >= 100) s += .5; else if (r.near != null) s += windowScore(r.near, win) * 1.2;
     if (r.ways.filter(w => !w.shut).length > 1) s += mood === "chase" ? 1.5 : .3;
@@ -105,15 +118,16 @@ function meeting(b, H, mood, quiet) {
 /** A room for each creature. creatures: the expanded list ({ key, group, n, role, state, label, anchor, leader }); pins: { key: room number, or { n, by, why } }: the GM's own, or
     Angel's (by "angel": left aside where the creature doesn't fit); all: a room number for everyone else, or null. Answers { posts: { key: { n, why, by, at: the piece they keep by } }, heart: { n, why }, feet: walking feet from the heart
     [floor][square], warnings }. */
-export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null } = {}) {
+export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null, heartWas = null } = {}) {
   const warnings = [], posts = {}, room = n => b.rooms.find(r => r.n === n) ?? null, used = new Map(b.rooms.map(r => [r.n, { w: 0, who: [] }]));
   const forced = all != null ? room(all) : null, pinned = c => { const p = pins[c.key], own = p != null && typeof p === "object" ? p : { n: p, by: "gm", why: "your pick" }, r = p != null ? room(own.n) : null; return r ? { r, own } : null; };
   /* the room the brief keeps one in: by its name, or by a thing that stands in it */
   const keptBy = new Map(creatures.filter(c => c.anchor).map(c => { const r = roomNamed(b, c.anchor, { loose: true }); return [c.key, r ? { room: r } : pieceNamed(b, c.anchor)]; }));
-  let heart = forced ? { room: forced, why: "" } : heartOf(b, creatures, { mood, seed, text });
-  /* where the rooms already chosen put more of them than are left, the fight is there (never in a room nobody walks out of) */
-  if (heart && !forced) { const n = new Map([[heart.room, 0]]), put = r => n.set(r, (n.get(r) ?? 0) + 1); for (const c of creatures) { const p = pinned(c), r = p && (p.own.by !== "angel" || takes(p.r, c.n)) ? p.r : keptBy.get(c.key)?.room; put(r && r.near != null && useFor(r) !== "shut" ? r : heart.room); }
-    const [r] = [...n].reduce((a, x) => x[1] > a[1] ? x : a); if (r !== heart.room) heart = { room: r, why: "" }; }
+  let heart = forced ? { room: forced, why: "" } : room(heartWas) ? { room: room(heartWas), why: "" } : heartOf(b, creatures, { mood, seed, text });
+  /* where the rooms already chosen put more than half of those awake (or of all, when most sleep), and no more than a third stay at the heart, the fight is
+     there; never in a room nobody walks out of, unless all of them are in it */
+  if (heart && !forced) { const n = new Map([[heart.room, 0]]), put = r => n.set(r, (n.get(r) ?? 0) + 1); const awake = creatures.filter(c => c.state !== "asleep"), who = awake.length >= creatures.length / 2 ? awake : creatures; for (const c of who) { const p = pinned(c), r = p && (p.own.by !== "angel" || takes(p.r, c.n)) ? p.r : keptBy.get(c.key)?.room; put(r ?? heart.room); }
+    const [r] = [...n].reduce((a, x) => x[1] > a[1] ? x : a); if (r !== heart.room && (n.get(r) === who.length || n.get(r) > who.length / 2 && n.get(heart.room) <= who.length / 3 && leads(r) && useFor(r) !== "shut")) heart = { room: r, why: "" }; }
   if (!heart) return { posts, heart: null, feet: null, warnings: ["This place has no room anyone can stand in."] };
   const cue = cueOf(text), indoorsSaid = INDOORS.test(text) && (!heart.room.outside || heart.room.ward), upSaid = UPSTAIRS.test(text) && b.floors[heart.room.floor].elev > b.floors[b.at].elev, H = heart.room, middle = meeting(b, H, mood, creatures.filter(c => c.state !== "alert").length > creatures.length / 2), feet = walkOver(b, b.floors.map((_, k) => k === H.floor ? [middle] : [])), from = new Map(b.rooms.map(r => [r.n, Math.min(...r.squares.map(k => feet[r.floor][k]))]));
   /* on the party's way to the heart: no more than a square or two round */

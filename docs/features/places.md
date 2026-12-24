@@ -17,6 +17,8 @@ Build Encounter on a place with rooms and floors: each creature gets a room and 
 - **An ambush springs where the party steps in,** not in the passage behind, where all but one would queue at a door. Two wait beside the door, the rest behind something or in the next room; none at a window.
 - **The party's way in, when it isn't on the map,** is on the path before the gate, else before the front door.
 - **Leaders:** in a lair a room of their own behind; facing the party, at the back by the hearth or the dais with their people in front; at a rite before the altar.
+- **The fight's middle stays put.** It follows the rooms the GM, Angel or the brief chose only when more than half of those awake are elsewhere and no more than a third are left. The build keeps it (`build.heart`), so moving everyone round the party doesn't plan it anew. Locked outer doors don't push a gang out of its home.
+- **A thing's room is the one whose walls are round it** (the plan's), not the nearest free square's: a deep oven's lies over the wall.
 - **A chief's own room** is a good one: the best bed, the keeper's or the lord's before the maid's closet, the children's chamber or a cellar, even when that means walking further (Map Generator 0.18.0's houses put those nearer the hall). A gang at home never makes the roof its hall.
 - **Every room the Map Generator can make has a use** (`USE_OF` in building.mjs). A new release's new rooms fall back on their size until they are added; `tools/test/places.mjs` fails on any it doesn't know.
 - **The cache** lies in a strong room, the chief's own room, beside sleepers, or a store; a beast's where it lies; with no room for it, on the ground by them.
