@@ -10,7 +10,7 @@ export const FIGHTS = [
   { id: "pack", why: "Animals that hunt together", monsters: [["Wolf", 4, 4], ["Wolf", 4, 8], ["Wolf", 6, 12], ["Wolf", 8, 3]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] },
   { id: "goblins", why: "Cunning skirmishers with a caster, round a wall", monsters: [["Goblin Warrior", 19, 5], ["Goblin Warrior", 19, 10], ["Goblin Commando", 18, 7], ["Goblin Pyro", 17, 8]], party: [[25, 7], [27, 8], [28, 6], [26, 10], [26, 5]] },
   { id: "caster", why: "A caster behind two guards", monsters: [["Grioth Cultist", 4, 7], ["Skeleton Guard", 7, 6], ["Skeleton Guard", 7, 9]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] },
-  { id: "brute", why: "One big monster", monsters: [["Ogre Warrior", 6, 7]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] }
+  { id: "brute", why: "Two big monsters", monsters: [["Ogre Warrior", 6, 5], ["Ogre Warrior", 6, 9]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] }
 ];
 
 export function attachFights(B, { actorOf, party, scene, mend }) {
@@ -34,7 +34,7 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
     if (role === "healer" && hurt && acts >= 2 && (t.actor.getFlag(NS, "heals") ?? 0) < 4) { await t.actor.setFlag(NS, "heals", (t.actor.getFlag(NS, "heals") ?? 0) + 1); const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), r = await new D("(1d8+8)[healing]").evaluate(); await hurt.actor.applyDamage({ damage: r, token: hurt }); acts -= 2; }
     let n = 0; for (let k = 0; k < 6 && acts > 0; k++) {
       const foes = scene().tokens.contents.filter(o => o.getFlag(NS, "bench") === "monster" && alive(o) && seesIt(t, o)).sort((a, b) => far(t, a) - far(t, b)), foe = foes[0]; if (!foe) break;
-      const has = s => s.type === "strike" && s.ready !== false, S = t.actor.system.actions.filter(has), melee = S.find(s => !s.item?.isRanged), ranged = S.find(s => s.item?.isRanged), near = role === "guard" || role === "champion" || role === "healer" || !ranged, use = near || far(t, foe) <= 1 ? melee : ranged; if (!use) break;
+      const has = s => s.type === "strike" && s.ready !== false, S = t.actor.system.actions.filter(has).sort((a, b) => (a.slug === "basic-unarmed") - (b.slug === "basic-unarmed")), melee = S.find(s => !s.item?.isRanged), ranged = S.find(s => s.item?.isRanged), near = role === "guard" || role === "champion" || role === "healer" || !ranged, use = near || far(t, foe) <= 1 ? melee : ranged; if (!use) break;
       if ((near && far(t, foe) > 1) || (!near && far(t, foe) > 12)) { if (!await go(t, foe, near ? 1 : 6)) break; acts--; continue; }
       if (n >= 2) break;
       const out = await B.ask(PLAYER, "strike", { who: t.id, foe: foe.id, slug: use.slug, n }, 25000).catch(e => ({ error: e.message })); n++; acts--; if (out?.error) { F.party.push(`${t.name}: ${out.error}`); break; }
@@ -43,11 +43,14 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
     }
     return "played";
   }
+  /* what each holds from the start: fists are always ready, so a sheathed sword would never be used */
+  const HELD = { guard: { longsword: 1, "wooden-shield": 1 }, healer: { scimitar: 1 }, sneak: { shortbow: 2 }, caster: { staff: 1 }, champion: { longsword: 1, "steel-shield": 1 } };
+  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? {}; for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); } };
   /** One fight to its end. route: "api" or "chat". Answers { score, packets, rounds, end }. */
   async function play(def, { route, rounds }) {
     const old = fight(); if (old) await old.delete({ [RUNNER]: { asked: true } }); const s = scene(); await s.deleteEmbeddedDocuments("Token", s.tokens.contents.filter(t => t.actor?.type === "npc").map(t => t.id));
     const P = party(), T = [];
-    for (const [n, a] of P.entries()) { const gone = a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone).catch(() => {}); await mend(a); await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 0, [`flags.${NS}.heals`]: 0 }); const t = s.tokens.find(x => x.actorId === a.id); if (t) await t.update({ x: def.party[n][0] * PX, y: def.party[n][1] * PX, hidden: false }, { teleport: true, animate: false }); T.push(t); }
+    for (const [n, a] of P.entries()) { const gone = a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone).catch(() => {}); await mend(a); await arm(a); await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 0, [`flags.${NS}.heals`]: 0 }); const t = s.tokens.find(x => x.actorId === a.id); if (t) await t.update({ x: def.party[n][0] * PX, y: def.party[n][1] * PX, hidden: false }, { teleport: true, animate: false }); T.push(t); }
     const M = []; for (const [name, i, j] of def.monsters) { const a = await actorOf(name), [m] = await s.createEmbeddedDocuments("Token", [{ ...(await a.getTokenDocument({ x: i * PX, y: j * PX })).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: true } } }]); M.push(m); }
     await B.ask(PLAYER, "play", { react: "react", saves: true, foe: M[0].id });
     const c = await Combat.create({ scene: s.id, active: true, flags: { [NS]: { bench: true, benchFight: def.id }, [RUNNER]: { route } } });
@@ -68,7 +71,8 @@ export function attachFights(B, { actorOf, party, scene, mend }) {
   /** Several fights in a row. most: stops before the next fight once this much was spent (dollars, from the fights' own record). */
   F.run = async ({ ids = FIGHTS.map(f => f.id), route = "api", rounds = 6, times = 1, runId = `fights-${Date.now().toString(36)}`, most = 3, keep = false } = {}) => {
     if (F.on || B.world.on) return "already running"; Object.assign(F, { on: true, stop: false, done: [], error: null, runId, spent: 0 });
-    try { await B.show(); for (let n = 0; n < times; n++) for (const id of ids) { if (F.stop) return "stopped"; if (F.spent >= most) return `stopped at $${F.spent.toFixed(2)}`; const def = FIGHTS.find(f => f.id === id); F.now = `${id} ${n + 1}`; const chat = new Set(game.messages.map(m => m.id)), out = await play(def, { route, rounds });
+    try { await B.show(); if (game.paused) await game.togglePause(false, { broadcast: true });   /* Auto waits while the game is paused */
+      for (let n = 0; n < times; n++) for (const id of ids) { if (F.stop) return "stopped"; if (F.spent >= most) return `stopped at $${F.spent.toFixed(2)}`; const def = FIGHTS.find(f => f.id === id); F.now = `${id} ${n + 1}`; const chat = new Set(game.messages.map(m => m.id)), out = await play(def, { route, rounds });
       F.spent += Object.values(out.uses).reduce((a, u) => a + (u?.cost ?? 0), 0); await upload(`bench-out/${runId}`, `${id}-${n + 1}.json`, out); F.done.push({ id, end: out.end, rounds: out.rounds, stalls: out.stalls, party: out.party, total: out.score?.total ?? null });
       if (!keep) { await fight()?.delete({ [RUNNER]: { asked: true } }); await ChatMessage.deleteDocuments(game.messages.filter(m => !chat.has(m.id)).map(m => m.id)).catch(() => {}); } }
       return "finished"; } catch (e) { F.error = `${e.message} ${(e.stack ?? "").split("\n")[1] ?? ""}`; return F.error; } finally { F.on = false; }

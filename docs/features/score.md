@@ -33,6 +33,7 @@ The score card: how a fight ran, counted from its own record, at the top of the 
 
 ## Traps
 - **The record is written from two browsers.** A stamp is only made on the runner's page and after `keepManual`: a dropped write leaves none.
+- **A fight made while the game was already paused** has no pause hook to start its count (a live fight, 2026-12-23, put 28 s of a pause under "carrying out the actions"): `pausesOf` starts it at the fight's first write.
 
 ## Open items
 - Seconds need the runner's page: a turn the GM drives entirely from another page has its presses counted and its stamps from the runner's answers to them.

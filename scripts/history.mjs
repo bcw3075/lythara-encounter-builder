@@ -163,7 +163,7 @@ export const timeToken = ms => Number.isFinite(ms) && ms > 0 ? `@LebTime[${Math.
 export const TIME_TOKEN = /@LebTime\[(\d{10,16})\]/g;
 /** The date of the game night: the table's own zone, six hours back, so a night that runs past midnight stays one night. */
 export function nightOf(ms, zone) { const f = z => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", ...(z ? { timeZone: z } : {}) }).format(new Date(ms - 6 * 3600000)); try { return f(zone); } catch { return f(null); } }
-const clock = ms => { if (!ms) return ""; const d = new Date(ms); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const clock = ms => ms ? new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";   /* the reader's own way of writing a time, as on the saved page */
 function partHTML(p, esc, { links, time = clock }) {
   const link = cards => links && cards?.length ? ` ${cards.map(id => `<a class="leb-h-card" data-message="${esc(id)}" title="Show this roll's card in chat"><i class="fa-solid fa-comment-dots"></i></a>`).join("")}` : "";
   const head = `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${time(p.at)}` : ""})</span>` : ""}</p>`;

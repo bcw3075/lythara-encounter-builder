@@ -92,7 +92,8 @@ export function onGamePause(paused) {
     if (paused) { if (!pausedNow.has(c.id)) pausedNow.set(c.id, Date.now()); continue; }
     const from = pausedNow.get(c.id); pausedNow.delete(c.id); if (from) pauseEnds.set(c.id, [...(pauseEnds.get(c.id) ?? []), [from.toString(36), Date.now() - from]]); }
 }
-const pausesOf = (combat, at = "") => { const l = pauseEnds.get(combat.id); if (!l) return {}; pauseEnds.delete(combat.id); return Object.fromEntries(l.map(([k, ms]) => [`${at}pz.${k}`, ms])); };
+const pausesOf = (combat, at = "") => { if (game.paused && !pausedNow.has(combat.id)) pausedNow.set(combat.id, Date.now());   /* paused since before the fight was made, or before this page loaded: counted from its first write */
+  const l = pauseEnds.get(combat.id); if (!l) return {}; pauseEnds.delete(combat.id); return Object.fromEntries(l.map(([k, ms]) => [`${at}pz.${k}`, ms])); };
 /** When a turn began, for the score: the key its mark is written under. guess: found late (after a reload, a step back), so the time isn't its start. */
 const turnMark = (combat, guess = false) => ({ [`marks.${Date.now().toString(36)}`]: `${combat.round}.${combat.combatant.id}${guess ? ".g" : ""}` });
 /** The GM marks a monster's turn as wrong (0.70.0), or takes the mark back (kind null): one press in the History, or `api.fight.mark`. Read by score.mjs. */
