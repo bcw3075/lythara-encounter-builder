@@ -185,3 +185,10 @@ holdersOf
 data-pf2-dc
 regionShapeCenter
 registerTemplate
+api.saveSettled
+api.riderLeft
+api.strikeHit
+api.saveReads
+dyingCard.monster
+dying.mjs
+dyingCard.words.monster

@@ -42,13 +42,13 @@ function balancedEnd(t, from) {
 const safe = v => { try { return String(v); } catch { return "?"; } };
 /** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
     reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
-export function cleanPlan(raw) {
+export function cleanPlan(raw, { more = 0 } = {}) {   /* more: steps that are parts of one power, over the limit (0.75.0, the GM's Change) */
   let p = raw, p0 = "";
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
   if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(safe(p.schema), 10)}.`);
   if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
-  if (p.steps.length > MAX_STEPS) return bad(`A plan has at most ${MAX_STEPS} steps.`);
+  if (p.steps.length > MAX_STEPS + more) return bad(`A plan has at most ${MAX_STEPS} steps.`);
   const steps = [];
   for (const [n, s] of p.steps.entries()) {
     const at = `Step ${n + 1}`;
@@ -58,6 +58,9 @@ export function cleanPlan(raw) {
     if (s.item != null) { if (typeof s.item !== "string" || !ITEM.test(s.item)) return bad(`${at}: "${text(safe(s.item), 30)}" isn't an id.`); out.item = s.item; }
     if (s.target != null) { if (typeof s.target !== "string" || !(LABEL.test(s.target) || (s.do === "strike" && SLAB.test(s.target)))) return bad(`${at}: "${text(safe(s.target), 30)}" isn't a label like E1${s.do === "strike" ? " or B1" : ""}.`); out.target = s.target; }   /* an earth barrier's label, for a Strike only (0.35.0, found live) */
     if (s.to != null) { if (!Array.isArray(s.to) || s.to.length !== 2 || !s.to.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "to" is a square, [x, y].`); out.to = [...s.to]; }
+    /* a power made of parts (0.75.0): which Strike it makes, and the square of its second move. "power" is the module's own and never read from a plan */
+    if (s.strike != null) { if (typeof s.strike !== "string" || !ITEM.test(s.strike)) return bad(`${at}: "strike" is the id of one of its Strikes.`); out.strike = s.strike; }
+    if (s.then != null) { if (!Array.isArray(s.then) || s.then.length !== 2 || !s.then.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "then" is a square, [x, y].`); out.then = [...s.then]; }
     /* a spell's rank (0 is never a rank, but a cantrip's own rank is given as is) and, for a spell cast with a choice of actions, how many */
     /* a Climb's tree, when it names one of several beside it (0.15.0) */
     if (s.tree != null) { if (!Array.isArray(s.tree) || s.tree.length !== 2 || !s.tree.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "tree" is a tree's square, [x, y].`); out.tree = [...s.tree]; }
@@ -75,6 +78,8 @@ export function cleanPlan(raw) {
     if (s.what != null) { if (typeof s.what !== "string") return bad(`${at}: "what" is a few words of text.`); const w = text(s.what, 120); if (w) out.what = w; }
     /* a closed door an Interact opens (0.47.1, F1): the door's segment as the packet's ground.walls lists it, [ax, ay, bx, by] in square corners */
     if (s.door != null) { if (s.do !== "interact" || !Array.isArray(s.door) || s.door.length !== 4 || !s.door.every(v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1000)) return bad(`${at}: "door" goes on an interact step, as the door's segment [ax, ay, bx, by] from "ground.walls".`); out.door = [...s.door]; }
+    /* a weapon an Interact reloads (0.75.0): the Strike made with it */
+    if (s.reload != null) { if (s.do !== "interact" || typeof s.reload !== "string" || !ITEM.test(s.reload)) return bad(`${at}: "reload" goes on an interact step, as the id of one of its Strikes.`); out.reload = s.reload; }
     if (s.after != null) { if (typeof s.after !== "string" || !LABEL.test(s.after)) return bad(`${at}: "after" isn't a label like E1.`); out.after = s.after; }
     /* a Burrow that comes up to the surface at its end (0.16.0) */
     if (s.up != null) { if (typeof s.up !== "boolean") return bad(`${at}: "up" is true or false.`); if (s.up) out.up = true; }

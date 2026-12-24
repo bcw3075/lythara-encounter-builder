@@ -9,6 +9,7 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 
 ## Decisions
 - **What the GM reads of it (0.68.0):** `seesWords` is Monster Turns' "Sees" row: names, with how well only where a creature isn't plainly seen, then whom it last knew of and when. The packet itself is unchanged.
+- **What its conditions cost it (0.73.0, schema 23):** `you.risks`, short sentences for stupefied, grabbed, restrained, deafened, sickened, fleeing and confused; left out when there are none ([saves-by-degree](saves-by-degree.md)).
 - **Texts without markup (0.67.0, schema 22):** `workOut` and `plainText` turn PF2e's inline rolls, links and embeds into words, at the spell's own rank.
 - **Schema 21 (0.66.0):** a harmful area spell or area ability carries "bestAims" (the aims from where it stands that catch the most foes it perceives and none of its friends; labels only). The working out is in `spells.md`.
 - **Schema 20 (0.65.0):** abilities may carry `medicine` (Battle Medicine: its check, DC and what it heals), `heals` (a healing potion or elixir, id `use-<slug>`, or an ability that heals only itself); an ally may carry `bmImmune` ("immune to your Battle Medicine"). The plan check's allies carry `unhurt` and `bmImmune` (never the packet's HP: only "unhurt").
@@ -29,6 +30,9 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 - **0.50.0 adds two fields of its own to `you`:** `noFlee` (the GM forbids fleeing in this fight, fleeing.md) and `stealth.foundBy` (labels of foes that have acted on it since it last hid, stealth.md). Both name only itself or labels.
 - **A health list with only its two ends (0.57.0, EB-27):** a hurt creature reads "Hurt" between them, not "???".
 
+- **A monster knows its own body (0.75.0):** `you.weak`, `resist`, `immune` in the sheet's words, `senses` besides plain sight, `traits` from a short list (mindless, swarm, troop, ooze, incorporeal, aquatic, amphibious) and `being` when undead or a construct (`selfFacts`). Each only when it has any. Nothing about anyone else was added.
+- **A sheathed two-handed weapon says `hands: 2` (0.75.0, the tester's TF-3):** the plan to draw it with a shield held was refused only after it was made.
+
 ## How it works
 - **A party member's own profile (0.45.0, schema 13):** a party member Angel plays whose page in the Party section has lines gets `mind` from that page (`profile: "party"`, `pronoun`, then each line it has in the page's order, each through the name gate, a learned line ending "(seen in N fights)") in place of the layered profile (`docs/features/party-minds.md`).
 - **Flanking (0.44.0, schema 12):** `flank` comes after `memory`: the squares that flank a foe with an ally and their danger, who flanks the monster now and its ways out, as its mind is told them; labels, squares and fixed words only, built from what it perceives; left out when there is nothing to say and for a Mindless creature (`docs/features/flanking.md`).
@@ -46,7 +50,7 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 Worked out by the module, on the runner, with the fight open. Visioner can't answer it alone: with its automatic system off it says "observed" for a pair with no record, walls or no walls, and a monster token isn't a vision source (tested). Rules: Perception and Detection (https://2e.aonprd.com/Rules.aspx?ID=2400), Light (https://2e.aonprd.com/Rules.aspx?ID=2401).
 - **Inputs, per pair (`sense`):** `actor.perception.senses` plus hearing, which PF2e doesn't list on NPCs and the rules give no fixed range; core's `testCollision` centre to centre for sight and for sound; the light at the target; blinded, dazzled, deafened on the monster; invisible and concealed on the target; Visioner's stored state.
 - **Light (`lightOn`, `lightAt`):** the scene's level by PF2e's own thresholds (`ScenePF2e.isBright` at 3/4, `isDark` at 1/4), raised by any source whose shape holds the point. A darkness source wins. `GlobalLightSource` doesn't count: PF2e's rule-based levels decide what the scene gives.
-- **Visioner on top:** a stored Concealed, Hidden, Undetected or Unnoticed counts if it's worse than what the senses say. A stored Observed says nothing, because it's also the answer for no record. With its automatic system on, its answer is used directly.
+- **Visioner on top:** a stored Concealed, Hidden, Undetected or Unnoticed counts if it's worse than what the senses say. A stored Observed says nothing, because it's also the answer for no record. With its automatic system on, its answer is used directly, but not "observed" or "concealed" for a creature that is blinded (0.75.0 live test: a wererat blinded just before the fight stayed "observed" at everyone for the whole turn and dodged a blow it couldn't see): then its own senses decide.
 - **Hearing makes most things Hidden:** a creature it can't see but can hear is hidden at its exact square, however far, unless a wall blocks sound (Survey Sheet's trunks don't) or Visioner has it undetected from a Sneak. That's the rules with no made-up limit.
 - **Who counts:** tokens on the scene that are creatures, not core-hidden, and `isEnemyOf` the monster, in the fight or not. Allies are `isAllyOf`, known by default; a brief's "no shared knowledge" isn't built.
 - **The packet (`packetOf`):** observed and concealed show square, size, gear, visible conditions, health word, distance, cover. Hidden shows the square only. Undetected isn't listed; if it has memory, a `memory` line with `lastSeen` and round. Unnoticed: nothing. Everything about others goes through `packetOf`, field by field, so HP, AC, saves, level and names can't get in. `you` is the monster's own sheet. Text in it is data, never instruction. `schema` is checked by whoever reads it.
@@ -76,7 +80,7 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 **What goes in the packet**
 | State | What the monster's packet shows |
 |---|---|
-| Observed, concealed | Square, size, visible gear, visible conditions, health word |
+| Observed, concealed | Square, size, visible gear (a shield that is up says "(raised)", since 0.75.0), visible conditions, health word |
 | Hidden | The exact square only: a hidden creature's space is known [RULES] |
 | Undetected | Not listed. If seen earlier: `lastSeen` square and round, which may be wrong, as the rules intend |
 | Unnoticed | Nothing at all |
@@ -118,6 +122,8 @@ Record every id below in the release's change record when this feature, or a fea
 - (pk-2) {live} Scan a real packet for PC names, HP, AC, level, saves and slots outside `you`, and for a party member's name inside `mind` (0.24.0: a line a GM or Angel wrote goes through the name gate).
 - (pk-3) {live} A real Hide changes it, through Visioner's Apply All.
 - (pk-4) {live} Flat checks: pass, fail, and stopped by the `.step` hook then resumed, with one flat card.
+- (pk-shield) {live} A character raises their shield, then a monster that sees them plans: "(raised)" stands after the shield in `gear`, and is gone at the character's next turn. {unit} lp-159.
+- (pk-blind) {live} A creature blinded as the fight begins, while Visioner still says "observed": it isn't asked to dodge an attacker it can't see, and its packet lists that one as hidden.
 - (pk-walls) {live} On a scene with Foundry walls, a monster's packet carries `ground.walls` with the walls near it, and the thinker's plan goes round them.
 
 ## Traps

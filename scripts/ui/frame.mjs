@@ -14,7 +14,15 @@ const LOOK = `.leb-ui{--leb-warn:color-mix(in srgb,var(--color-level-warning) 46
 .leb-ui textarea{font-family:inherit}.leb-ui textarea::placeholder,.leb-ui input::placeholder{color:color-mix(in srgb,var(--color-form-hint) 85%,transparent);font-style:italic;opacity:1}
 .leb-ui .leb-foot{flex:0 0 auto;display:flex;gap:.5rem;align-items:center;padding:.5rem 1rem;border-top:1px solid var(--leb-line)}.leb-ui .leb-foot button{flex:0 0 auto;width:auto}.leb-ui .leb-foot .leb-gap{flex:1}
 .leb-ui .leb-sec{margin:.75rem 0 .375rem;padding:0 0 .125rem;border-bottom:1px solid var(--leb-line);font-family:var(--font-sans);font-size:var(--font-size-16);font-weight:bold;color:var(--color-text-emphatic)}
-.leb-ui a[data-action],.leb-ui a[data-do],.leb-ui a[data-party],.leb-ui a[data-nbs]{text-decoration:underline;cursor:var(--cursor-pointer)}`;
+.leb-ui a[data-action],.leb-ui a[data-do],.leb-ui a[data-party],.leb-ui a[data-nbs]{text-decoration:underline;cursor:var(--cursor-pointer)}.chat-message.leb-h-flash{outline:2px solid var(--color-level-warning)}`;
+/** Show a card in chat: scroll the log to it and flash it; if it isn't drawn there (an old one), open it on its own. */
+export async function showCard(id) {
+  const m = game.messages.get(id); if (!m) return ui.notifications.info("That card is no longer in chat.");
+  ui.sidebar?.changeTab?.("chat", "primary");
+  const li = ui.chat?.element?.querySelector(`[data-message-id="${id}"]`);
+  if (li) { li.scrollIntoView({ block: "center", behavior: "smooth" }); li.classList.add("leb-h-flash"); setTimeout(() => li.classList.remove("leb-h-flash"), 2500); return; }
+  const Popout = foundry.applications?.sidebar?.apps?.ChatPopout; if (Popout) new Popout({ message: m }).render(true);
+}
 /** Put a window's style on the page once, with the shared look before it. */
 export function addStyle(id, css) {
   if (!listening) { listening = true; oneButton(document); }   /* every window of ours comes by here first */

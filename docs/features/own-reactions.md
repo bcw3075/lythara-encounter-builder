@@ -1,0 +1,49 @@
+---
+feature: own-reactions
+files: [scripts/trigger.mjs]
+functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse]
+dependsOn: [reactions, strike-damage, turn-loop]
+since: 0.75.0
+---
+A monster's own reactions with no choice in them, taken by the module: AC against an attack (Nimble Dodge and its kin) and staying up at 1 HP (Ferocity). Goblin Scuttle is offered.
+
+## Decisions
+- **A monster Angel runs takes them by itself, Auto ticked or not (0.75.0; Angel's pick, hers to overrule).** As its Shield Block since 0.65.0: the attack or the damage is happening now, so there is no moment to ask. A monster not ticked for Angel is never touched: its reactions stay in the GM's list with their triggers.
+- **It dodges the first attack of its kind each round and never looks at the roll.** The trigger is being targeted. Waiting for a roll that the dodge would turn is a bonus the rules don't give. (Retract Body's own trigger is being hit.)
+- **Only what is read whole.** `readReaction` gives `sure` when it knows the trigger and every part of the effect, with no Requirements ("aware of the attack" is read as seeing the attacker) and no Frequency. 23 texts of the core creatures; `tools/test/triggers.json` holds each with its reading. What comes after the attack ("After the attack resolves, the crab can Stride") is a line for the GM.
+- **PF2e's card keeps its own result.** The line under it is what the table goes by, and it never says the AC to the players; the GM's card does.
+- **Ferocity changes the damage's own write, so nobody reads 0 HP:** no Dead mark, no "fell" line, no Strike as it falls. Not for a death effect, a disintegrated creature or massive damage (twice its Hit Points), nor when the GM types 0.
+- **The Conditions Manager keeps every other monster with Ferocity up (found live, 2026-12-24).** It has done so since its 0.14.4 (its dying feature, with the GM's Undo and "Let it die"), for monsters the GM plays too, and that stands: "never touched" is only what this module does. For a monster Angel runs this module acts first, so there is no second Wounded; once its reaction is spent the Conditions Manager must let it fall, so it asks `reactionReady(actor)` of the `fight` api (true, false, or null: not counted here).
+- **When the Conditions Manager did it for a monster Angel runs** (the GM typed 0, or the runner was away as the blow fell), its card spends the reaction here too (`onKeptUp`), and undoing that card gives it back. The power's name sits at `dyingCard.words.monster`, not `dyingCard.monster` (`card()` in its `dying.mjs`); a character's Orc Ferocity card has none, which tells the two apart. So a typed 0 is final only without the Conditions Manager; there, "Let it die" on its card is.
+- **An offer waiting on the GM's card keeps neither the dodge nor Ferocity away:** the reaction isn't spent until it is used, so it goes on this, and the offer lapses (`lapse`). Two attacks arriving together get one dodge.
+- **Only those who see it read of it.** The dodge, Ferocity and a reload are things it is seen doing: a player who can't see the creature doesn't get the line (`sayToAll` with `shows`), but for the dodge the attacker does, from "An unseen creature": they must know their hit is a miss.
+- **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none. Do it spends the reaction and the GM moves the token.
+
+## How it works
+- `onActionCard` hands every attack roll to `dodgeAttack`: the target's token must be ticked, in the fight and able to react (`ableReactor`, shared with Reactive Strike). The bonus adds only what it beats of the circumstance bonuses already in the AC and of cover (`acAdds`), a status bonus adds whole; `dodged` compares and keeps a step PF2e gave the attack for other reasons.
+- An attack rolled again (a hero point) is the same attack: `dodges` remembers the last dodge by attacker, and the raised AC holds for it. It is the same attack only when the weapon is the same and the dodged attack's card is gone (PF2e takes the first card away on a reroll): a later attack rolled again gets no dodge. The taken reaction keeps that card's id, for a page that reloaded between the two.
+- With the runner away nothing keeps a creature up: nobody would spend the reaction or raise Wounded. If Foundry refuses the runner's record, Wounded and the line still follow.
+- `reactionReady` is for other modules: it reads the reactions as `beforeFallen` does, but at 0 HP too.
+- `beforeFallen` runs on the page that applies the damage (`preUpdateActor`), writes 1 HP and the flag `stay1`; the runner's `onStayedUp` spends the reaction, raises Wounded and says it. A death effect is known from `applyDamage`'s roll options (`slain`).
+- Each taken reaction is a finished request (`reaction.took`), so it is on the GM's card until the turn moves on and in the History.
+
+## Checks
+- (own-1) {unit} mr-2 to mr-6b and the loop's lp-124 to lp-132, lp-143 to lp-146 and lp-151 to lp-155 pass.
+- (own-2) {live,player} A player attacks a ticked Burglar and rolls between its AC and AC+2: the line says a miss, the GM's card says the AC, the second attack isn't dodged; the reaction is back at the Burglar's turn.
+- (own-3) {live,player} The same attack rolled again with a hero point: the first card is gone and the dodge holds. Then the second attack of the round rolled again: no dodge.
+- (own-8) {live} First of all: a Boar on an unlinked token taken to 0 HP by a damage card. Does Foundry call `preUpdateActor` for such a token's actor, so that Ferocity happens at all?
+- (own-4) {live} A Boar taken to 0 HP by a damage card: 1 HP, Wounded 1, no Dead mark, not defeated in the tracker; the next blow kills it. The card's undo button afterwards.
+- (own-5) {live} The damage applied from another GM's page.
+- (own-6) {live} A goblin ends its Stride beside another with a player's character near: the offer, Do it, Skip.
+- (own-7) {live} Burglar and Boar not ticked for Angel: nothing happens, and both reactions are in the list. The Conditions Manager still keeps the Boar up, with its own card.
+- (own-9) {live} With the Conditions Manager that asks `reactionReady`: a ticked Boar falls at the second blow of a round, and at the first when its reaction went on something else. {unit} lp-158.
+
+## Traps
+- In Foundry's `moveToken` hook a token's x and y are still the old ones: `offerSteps` reads places through `landed()`. Without it Goblin Scuttle was offered by where the ally stood before its move (found by reading, 2026-12-24, after ER-C1 saw the same live).
+- `sense` only knows a creature's enemies, so an ally that sets off a reaction is asked of `perceivesNow`.
+- PF2e's undo on the damage card gives back what it dealt, so after Ferocity the creature can have 1 HP more than before the blow. The reaction and the Wounded aren't given back either: a corrected blow then takes it down (known, not fixed).
+- A dodge, Ferocity and a Step count as `others` in `reacted`: an extra reaction that is only for Reactive Strikes doesn't pay for them.
+
+## Open items
+- An attack the module itself rolls at a monster (a party-side NPC on Auto) isn't dodged.
+- Reactions with a Strike, a save, a resistance or a move, and picking Goblin Scuttle's square: the second half of this work.

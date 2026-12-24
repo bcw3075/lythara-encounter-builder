@@ -1,7 +1,7 @@
 ---
 feature: strike-damage
 files: []
-functions: [fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions, fight.mjs:strikeRiders]
+functions: [fight.mjs:resistEffect, fight.mjs:strikesWithIds, fight.mjs:strikesOf, fight.mjs:runStrike, fight.mjs:targetHelperOn, fight.mjs:markApplied, fight.mjs:onRenderMessage, fight.mjs:applyFromCard, fight.mjs:aimAt, fight.mjs:stopAiming, fight.mjs:packAttack, fight.mjs:packOff, fight.mjs:mirrorVia, turn.mjs:isAttack, turn.mjs:strikeIds, turn.mjs:damageOptions, fight.mjs:strikeRiders, fight.mjs:isNonlethal]
 dependsOn: [turn-loop, card-ui, ammunition]
 since: 0.10.0
 ---
@@ -9,6 +9,7 @@ Strikes from a plan, targeting on the runner's account, automatic damage with th
 
 ## Decisions
 - **A blocked Strike (0.67.2, EB-94):** a Strike whose damage is magical can be blocked by a Shield spell as any; see reactions.md.
+- **Since 0.73.0 the Conditions Manager asks what it can of that, once the blow is settled** (`strikeSettled`, [saves-by-degree](saves-by-degree.md)); only what it leaves is said as below.
 - **What a Strike does beyond damage is said (0.67.0, `strikeRiders`):** a hit whose attack effects have rules the module doesn't play (Paralysis, Drain Life: 863 kinds in PF2e's bestiaries) puts the effect's name and text in the GM's note. Grab and its like stay follow-ups, and poisons and diseases stay the Conditions Manager's.
 - **"Down" not "Dead"** for a creature at 0 HP that isn't dead (Rhea).
 - Damage applied automatically with an undo card, protected by D1.
@@ -18,6 +19,8 @@ Strikes from a plan, targeting on the runner's account, automatic damage with th
 - **D1 now includes Auto.** The first matrix used Do it only and passed; Auto then rolled the first attack twice. So run the matrix with Auto too, plus a three-Strike plan with real dice.
 - **Pack Attack is set by the map (0.46.1, the 2026-11-25 playtest).** A monster with a toggleable `pack-attack` damage option (the wolf's Pack Attack) has it switched on before each Strike's damage when the target is within reach of at least two of its allies, and off otherwise (`packAttack`); allies that are down don't count (Angel's reading: the rule says only "allies"). Before, the toggle stayed off and the extra die never came.
 - **Mirror Image is the Conditions Manager's (0.64.0, the 2026-12-12 game review: a monster's attacks at a creature with Mirror Image weren't tracked).** Rules (Archives of Nethys, Mirror Image): a hit has a 1-in-(images + 1) chance to hit the creature, otherwise it hits an image and destroys it; a miss that isn't a critical failure destroys an image; a critical hit on an image destroys it and hits the creature as a success. By the hand-over rule (cm-1) the Conditions Manager owns the images: it rolls the die, takes the image off and writes the line on the attack's card. The Runner only asks it, after the attack's degree is known (Nimble Dodge included) and before any reaction to the hit or damage, through `api.mirrorImage` (`mirrorVia`), when its `handOvers()` lists `mirrorImage`; the answer's degree is the one recorded (an image hit is a failure, a critical on an image a success). Without the Conditions Manager, or with its setting off, nothing changes. A Strike, an Elemental Blast and a spell attack all ask; an attack at an earth barrier doesn't (not a creature).
+
+- **A nonlethal blow at 0 HP says so (0.75.0, rule K-14):** a line for the GM that the character is knocked out, not dying. What PF2e and Workbench put on then hasn't been seen, so nothing is taken off by itself.
 
 ## How it works
 - **Player reactions (0.20.0):** before the attack (Nimble Dodge, and Reactive Strike for a ranged one), after the roll the degree is read again against AC + 2 for a Nimble Dodge used; on a hit before damage (`hitGate`) Shield Block (applied through `applyFromCard`'s `shieldBlockRequest`) and Reactive Shield (the degree read again against the raised shield; a hit that becomes a miss skips damage). The step's record keeps `reacted`, `shieldBlock`, and on a changed degree the attack's `was` (the first degree) and `against` (the AC it was read against). Details: `docs/features/reactions.md`.

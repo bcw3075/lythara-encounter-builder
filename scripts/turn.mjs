@@ -1,6 +1,9 @@
 /* A monster's turn as plain data: what a plan means, whether it's legal, and where a step stands. Pure: no Foundry globals.
    The glue gathers live values first. Every step a plan may hold: Strike, Stride, Step, Crawl, Fly, Swim, Climb, Burrow, Stand, Drop Prone, Take Cover,
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
+import { needsUnmet } from "./needs.mjs";
+import { expandParts, partFeet } from "./parts.mjs";
+import { confusedBar, fleeBar } from "./forced.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
@@ -21,6 +24,19 @@ export const INTERACT_MAX = 120, GRABBED_FLAT = 5;
 /** A basic save's damage by the target's degree of success, 0 critical failure to 3 critical success: double, full, half, none. Rules: Basic Saving Throws
     (https://2e.aonprd.com/Rules.aspx?ID=2297). */
 export const SAVE_MULT = [2, 1, 0.5, 0];
+/** What the Conditions Manager says it would do with a power's or a spell's save (its `api.saveReads`), as the step carries it (0.73.0): { shares: how
+    much of the rolled damage each degree takes, when the save isn't a basic one but its results say it ("takes half damage"); cm: the manager answers the
+    save, its conditions and its own dice }. shares only when they can be trusted: never more for a better save (a result's text can carry the wrong
+    heading), one damage roll before the results, and none of it persistent (half of that isn't "no persistent damage"). */
+export function saveParts(reads, { basic = false, damaging = false, damages = 1, lasting = false } = {}) {
+  const deg = reads?.degrees; if (!deg) return {};
+  const base = [0, 1, 2, 3].map(d => deg[d]?.base ?? (d === 3 ? 0 : null)), sound = base.every(b => b != null) && base.every((b, d) => !d || b <= base[d - 1]) && base[1] > 0;
+  return { ...(!basic && damaging && damages === 1 && !lasting && sound ? { shares: base } : {}), ...([0, 1, 2, 3].some(d => deg[d]) || reads.immunity ? { cm: true } : {}) };
+}
+/** The share of the rolled damage a save's degree takes: by the step's own results, else a basic save's. */
+export const saveShare = (degree, shares = null) => (shares ?? SAVE_MULT)[degree] ?? 0;
+/** Does the module roll and apply this step's damage by its save? */
+export const rollsDamage = step => !!step?.damaging && (!!step.basic || !!step.shares);
 /** Abilities that follow a Strike (Rhea, 2026-11-07: run for real). Each needs the monster's last action to be a successful Strike that lists it, and is an
     Athletics check that neither applies nor counts toward the multiple attack penalty. Rules: Grab, Knockdown, Push, Pull, and the Improved ones as free
     actions (https://2e.aonprd.com/MonsterAbilities.aspx: IDs 45, 46, 47, 71, 66). Grapple https://2e.aonprd.com/Actions.aspx?ID=2376, Trip ID 2382,
@@ -211,7 +227,10 @@ export function doorInReach(c, [x, y], size = 1, reach = 5) {
 }
 export function checkPlan(plan, ctx) {
   /* every reason is written about the monster with markers (pronoun.mjs) and comes out in its own pronoun: ctx.pro, "it" when none is given */
-  const { clip, ...r } = shortened(plan, ctx, checkPlanIt(plan, ctx)); return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
+  /* 0.75.0: a power made of plain actions (Pounce, Gallop) is written out as its parts first; `expanded` in the answer is the plan with them, for the caller to keep */
+  const x = ctx && Array.isArray(plan?.steps) ? expandParts(plan, ctx) : null; if (x && !x.ok) return { ok: false, reason: pro(x.reason, ctx.pro ?? IT) };
+  if (x) plan = { ...plan, steps: x.steps, nums: x.nums };
+  const { clip, ...r } = shortened(plan, ctx, checkPlanIt(plan, ctx)); if (x?.changed && r.ok) r.expanded = x.steps; return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
 }
 /** 0.69.0 (F9 of the dress rehearsal, and the 2026-12-01 live fight, whose ghast was refused twice for it): a Stride one square too long goes as far as
     it can along its own way (`short` in the answer names the plan's step), when every step after it still works from there and the square asked for wasn't one it would hide or Take Cover at; the step
@@ -231,7 +250,7 @@ function checkPlanIt(plan, ctx) {
   const usedNow = new Set();   /* the abilities this plan has used so far (0.67.0) */
   let left = ctx.actions, attacks = ctx.attacksBefore ?? 0, here = ctx.me?.square ?? null, herePos = ctx.me?.pos ?? here, hereElev = Number(ctx.me?.elev) || 0, prone = !!ctx.prone, took = !!ctx.tookCover, tookProne = false, moved = false, sought = false, surfaced = false, opening = false, fled = false, ordered = false, said = false, gaveUp = false, last = ctx.last ?? null; const steps = [], routes = [], uses = {}, pools = {}, shots = {};
   const commanded = new Set(), pointed = new Set();   /* 0.30.0: one command an animal and one Point Out a creature in a plan */
-  const gives = new Set(), sustainedNow = new Set();   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
+  const gives = new Set(), sustainedNow = new Set(), grabbed = new Set();   /* grabbed: whom a Grab earlier in this plan goes at (0.75.0) */   /* 0.46.0: the self-effects its earlier steps put on (by uuid); the spells it Sustains in this plan */
   /* up a tree it climbed (it holds on there: no Stride, Step and the like until it climbs down), and what it holds in its hands */
   let tree = hereElev > 0 && ctx.onTree ? ctx.onTree : null, below = !!ctx.below; if (below) hereElev = 0;   /* its token sits below 0; once up it stands at 0 */ const holding = new Map((ctx.holding ?? []).map(h => [h.id, h.name])), released = new Set(), drawn = new Set(), drawnItem = new Map(), handsOf = new Map((ctx.holding ?? []).map(h => [h.id, Number(h.hands) || 1]));
   let freeHands = Math.max(0, (ctx.hands ?? 2) - [...handsOf.values()].reduce((s, n) => s + n, 0));   /* draw (0.33.2): hands free now, by what it holds */
@@ -245,8 +264,23 @@ function checkPlanIt(plan, ctx) {
   const walled = t => { if (typeof ctx.effect !== "function" || !t || t.slab || t.self || below || !herePos) return false; const p = t.pos ?? t.square; if (!p) return false;
     return !spots(herePos, ctx.me?.parts).some(h => spots(p, t.parts).some(q => ctx.effect(h, ctx.me?.span ?? ctx.me?.size ?? 1, q, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1))); };
   const wallWords = (t, where = "") => `a wall stands between {them} and ${t.name}${where}: nothing {they} {does|do} reaches through it (no line of effect). Move to where nothing solid is in between first.`;
+  /* what a power's requirements are held against, as things stand at that step (0.75.0) */
+  const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
+    grips: Object.values(ctx.targets ?? {}).filter(t => t.held), maybe: Object.values(ctx.targets ?? {}).filter(t => t.maybeHeld), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
+  const toLoad = {};   /* reload actions still owed by each Strike this plan has shot with or loaded (0.75.0) */
+  const owes = s => s.id in toLoad ? toLoad[s.id] : s.unloaded ?? 0;
+  /* Fleeing and Confused take its choices away (0.75.0, forced.mjs): what a move's end does to the distance is measured with the creature on its new square */
+  const forced = step => {
+    if (!ctx.fleeing && !ctx.confused) return null;
+    const label = ctx.fleeing?.from ?? ctx.confused?.target ?? null, t = label ? ctx.targets?.[label] ?? ctx.allies?.[label] ?? null : null, was = t && herePos ? distanceTo(t, null) : null;
+    let will = null; if (was != null && Array.isArray(step.to)) { const keep = [herePos, hereElev]; herePos = step.to; if (step.height != null) hereElev = step.height; will = distanceTo(t, null); [herePos, hereElev] = keep; }
+    const facts = { was, will, ability: step.do === "ability" ? (ctx.abilities ?? []).find(a => a.id === step.item) : null, spell: step.do === "spell" ? (ctx.spells ?? []).find(x => x.id === step.item) : null };
+    const ready = step.do === "none" && left > 0 && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon)) && !(s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) && !owes(s) && (s.shotsLeft == null || (shots[s.stack ?? s.id] ?? 0) < s.shotsLeft) && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
+    return fleeBar(step, ctx.fleeing, facts) ?? confusedBar(step, ctx.fleeing ? null : ctx.confused, { ...facts, ready });
+  };
+  let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
   for (const [n, step] of plan.steps.entries()) {
-    const at = `Step ${n + 1}`;
+    let at = `Step ${plan.nums?.[n] ?? n + 1}`, pw = null; meta = null;
     if (!Object.hasOwn(COSTS, step.do)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
     if (sought) return { ok: false, reason: `${at}: a Seek has to be the plan's last step. You are asked again after it, with what {they} found.` };
     if (opening) return { ok: false, reason: `${at}: opening a door has to be the plan's last step. You are asked again after it, with the door open.` };
@@ -260,6 +294,7 @@ function checkPlanIt(plan, ctx) {
        left alone: some are made for a corpse (Consume Flesh; review 10). */
     const dead = typeof step.target === "string" && ["strike", "point-out"].includes(step.do) ? ctx.targets?.[step.target] : null;   /* a spell: checkSpell, after its own words for Heal, Harm and buffs */
     if (dead?.dead) return { ok: false, reason: `${at}: ${dead.name ?? step.target} is already dead or destroyed: a step aimed at them would do nothing. Aim at a creature still in the fight.` };
+    if (!ctx.cantAct) { const no = forced(step); if (no) return { ok: false, reason: `${at}: ${no}` }; }
     /* Sustain (0.46.0): 1 action, once a round for each spell it is sustaining; an area spell whose Sustain repeats it is aimed again, with no slot spent */
     if (step.do === "sustain") {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
@@ -284,7 +319,7 @@ function checkPlanIt(plan, ctx) {
       if (r.step.actions > left) return { ok: false, reason: `${at}: no actions left${r.step.actions > 1 ? ` (${sp.name} takes ${r.step.actions})` : ""}.` };
       left -= r.step.actions; if (r.pool) pools[r.pool] = (r.pool in pools ? pools[r.pool] : r.poolLeft) - (r.poolCost ?? 1);
       steps.push(r.step);
-      if (r.step.mapCounts) attacks++;
+      attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
       last = { do: "spell", item: sp.id, target: r.step.target ?? null };
       continue;
@@ -297,21 +332,36 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords });
+      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords, facts: () => needFacts(step.target) });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
       const cost = r.step.mode === "hold" ? 1 : r.cost ?? abilityCost(ab);
       if (cost > left) return { ok: false, reason: `${at}: no actions left${cost > 1 ? ` (${ab.name} takes ${cost})` : ""}.` };
       left -= cost; usedNow.add(ab.id); if (ab.usesLeft != null) uses[ab.id] = (ab.id in uses ? uses[ab.id] : ab.usesLeft) - 1;
-      steps.push({ ...r.step, actions: cost });
-      if (r.step.mapCounts) attacks++;
+      /* a card power that Interacts to reload (Running Reload): what each weapon in its hands still owes goes down by one (0.75.0) */
+      const loads = ab.loads && r.step.mode === "card" ? (ctx.strikes ?? []).filter(s => s.reload && owes(s) && !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon))) : []; for (const s of loads) toLoad[s.id] = owes(s) - 1;
+      steps.push({ ...r.step, actions: cost, ...(loads.length ? { loads: loads.map(s => s.id) } : {}) });
+      attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
-      last = { do: "ability", item: ab.id, target: r.step.target ?? null };   /* a free action is an action too: a second follow-up can't come after it */
+      if (r.step.check === "grapple") grabbed.add(r.step.target);
+      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
-    if (COSTS[step.do] > left) return { ok: false, reason: `${at}: no actions left.` };
-    left -= COSTS[step.do];
+    /* a part of a power (0.75.0): read from the creature's own ability, never from the step; the first part pays for the whole and meets its requirements */
+    if (step.power) {
+      const own = (ctx.abilities ?? []).find(a => a.id === step.power.of && a.parts), p = own?.parts.parts[step.power.k], before = n ? steps.at(-1)?.power : ctx.lastPower, first = !!step.power.first;
+      if (!p || (p.do !== step.do && p.or !== step.do) || (!first && !(before?.of === own.id && (before.k < step.power.k || (before.half === 1 && step.power.half === 2))))) return { ok: false, reason: `${at}: that is part of a power, and the rest of it isn't there: change or leave out the whole power.` };
+      if (first) { const no = abilityGate({ ...own, usesLeft: own.id in uses ? uses[own.id] : own.usesLeft, usedNow: usedNow.has(own.id) }, { ctx, last, facts: () => needFacts(null) }); if (no) return { ok: false, reason: `${at}: ${no}` }; }
+      const cost = first ? abilityCost(own) : 0; if (cost > left) return { ok: false, reason: `${at}: no actions left${cost > 1 ? ` (${own.name} takes ${cost})` : ""}.` };
+      if (first) { usedNow.add(own.id); if (own.usesLeft != null) uses[own.id] = (own.id in uses ? uses[own.id] : own.usesLeft) - 1; }
+      const { x, feet, plus, bonus } = p, { after, hidden } = own.parts, hit = step.do === "strike";
+      pw = p; meta = { actions: cost, power: { of: own.id, k: step.power.k, name: own.name, ...(first ? { first: true } : {}), ...(step.power.half ? { half: step.power.half } : {}), ...(hidden ? { hidden: true } : {}), ...(hit && bonus ? { bonus } : {}), ...(hit && after ? { after } : {}), ...(!hit && x ? { x } : {}), ...(!hit && feet ? { feet } : {}), ...(!hit && plus ? { plus } : {}) } };
+      at = `${at} (${own.name}'s ${WORD[step.do] ?? "Strike"})`; left -= cost;
+    } else {
+      if (COSTS[step.do] > left) return { ok: false, reason: `${at}: no actions left.` };
+      left -= COSTS[step.do];
+    }
     if (step.do === "none") { steps.push({ do: "none" }); last = { do: "none" }; continue; }
     if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
     /* an order to its band (0.28.0, Rhea's R3-3): speech, so it costs no action; one a round; data only (a label or a place: design review 8) */
@@ -387,6 +437,14 @@ function checkPlanIt(plan, ctx) {
     if (step.do === "interact") {
       /* Rules: Interact (Player Core, https://2e.aonprd.com/Actions.aspx?ID=2296): 1 action, manipulate. Restrained bars it; Grabbed asks a DC 5 flat check. */
       if (ctx.cantAttack) return { ok: false, reason: `${at}: {they} {is|are} restrained, so {they} can't Interact (a manipulate action).` };
+      /* reloading (0.75.0): the module does it itself, one Interact for each action the weapon's reload takes */
+      if (step.reload) { const s = (ctx.strikes ?? []).find(x => x.id === step.reload);
+        if (!s) return { ok: false, reason: `${at}: "reload" is the id of a Strike in "you.strikes" that has "reload".` };
+        if (!s.reload) return { ok: false, reason: `${at}: {their} ${s.name} needs no reloading.` };
+        if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && !drawn.has(s.weaponItem))) return { ok: false, reason: `${at}: {their} ${s.name} isn't in {their} hands, so {they} can't reload it.` };
+        if (!owes(s)) return { ok: false, reason: `${at}: {their} ${s.name} is loaded already.` };
+        toLoad[s.id] = owes(s) - 1;
+        steps.push({ do: "interact", reload: s.id, itemName: s.name, what: `${toLoad[s.id] ? "starts to reload" : "reloads"} ${s.name}`, ...(ctx.grabbed ? { flat: GRABBED_FLAT } : {}) }); last = { do: "interact" }; continue; }
       const what = typeof step.what === "string" ? step.what.trim() : "";
       if (!what) return { ok: false, reason: `${at}: an interact needs "what": a few words saying what {they} {does|do} with {their} hands (draw a weapon, open a door, pick something up), for the GM to apply.` };
       /* opening a closed door (0.47.1, F1): the module opens it itself, so the door must be one it knows (ctx.doors), within reach, and the step the plan's last:
@@ -506,11 +564,12 @@ function checkPlanIt(plan, ctx) {
       /* the height it has is always fine, even one the GM set off the 5-ft steps (7 ft): a hover there keeps it up */
       if (height !== hereElev && (!Number.isInteger(height) || height < 0 || height % FT)) return { ok: false, reason: `${at}: "height" is how high {they} {ends|end}, in feet above the ground: 0 or more, in steps of ${FT}.` };
       if (!here || !ctx.route) return { ok: false, reason: `${at}: I can't work out moves here.` };
+      const flyMax = pw ? partFeet(pw, ctx.flySpeed) : ctx.flySpeed;
       let route = [[...here]], cost = 0;
-      if (!same(here, to)) { const way = ctx.route(here, to, routes, { kind: "fly" }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` }; route = way.route; cost = way.cost; }
+      if (!same(here, to)) { const way = ctx.route(here, to, routes, { kind: "fly", ...(pw ? { budget: flyMax } : {}) }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` }; route = way.route; cost = way.cost; }
       const up = heightCost(route.length - 1, height - hereElev), total = cost + up;
-      if (total > ctx.flySpeed) return { ok: false, reason: `${at}: flying to [${to[0]}, ${to[1]}] at ${height} ft up takes ${total} ft (${cost} ft across${up ? `, ${up} ft for the height` : ""}), more than {their} fly Speed of ${ctx.flySpeed} ft. Rising costs double; dropping straight down costs half.` };
-      steps.push({ do: "fly", from: [...here], to: [...to], fromHeight: hereElev, height, route, cost: total }); if (route.length > 1) routes.push(route);
+      if (total > flyMax) return { ok: false, reason: `${at}: flying to [${to[0]}, ${to[1]}] at ${height} ft up takes ${total} ft (${cost} ft across${up ? `, ${up} ft for the height` : ""}), more than ${pw ? `the ${flyMax} ft it allows` : `{their} fly Speed of ${ctx.flySpeed} ft`}. Rising costs double; dropping straight down costs half.` };
+      put({ do: "fly", from: [...here], to: [...to], fromHeight: hereElev, height, route, cost: total }); if (route.length > 1) routes.push(route);
       const shifted = route.length > 1 || height !== hereElev; here = [...to]; herePos = here; hereElev = height; if (shifted) tree = null; moved = moved || shifted; if (shifted) took = tookProne = false; last = { do: "fly" }; continue;   /* Take Cover ends on leaving its space, up or down too, not on a hover */
     }
     if (step.do === "swim") {
@@ -530,14 +589,14 @@ function checkPlanIt(plan, ctx) {
       let route = [[...here]], cost = 0;
       if (same(here, to)) { if (!ctx.waterIn(here)) return { ok: false, reason: `${at}: {they} {isn't|aren't} in deep water at [${here[0]}, ${here[1]}], so there is nothing to swim in.` }; }
       else {
-        const way = ctx.route(here, to, routes, { kind: "swim" }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
+        const way = ctx.route(here, to, routes, { kind: "swim", ...(pw ? { budget: partFeet(pw, ctx.swimSpeed) } : {}) }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
         route = way.route; cost = way.cost;
         if (!route.some(sq => ctx.waterIn(sq))) return { ok: false, reason: `${at}: neither [${here[0]}, ${here[1]}] nor [${to[0]}, ${to[1]}] is deep water, so there is nothing to swim in; Stride instead.` };
       }
       const flowing = route.some(sq => ctx.waterIn(sq) === "flowing"), swimmer = ctx.swimSpeed > 0;
-      const limit = swimmer ? ctx.swimSpeed : swimDistance(ctx.speed ?? 0, flowing ? 2 : 3);
-      if (cost > limit) return { ok: false, reason: swimmer ? `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, more than {their} swim Speed of ${ctx.swimSpeed} ft.` : `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, and with no swim Speed a Swim goes at most ${limit} ft in ${flowing ? "flowing water (on a success; an Athletics check)" : "calm water (an automatic critical success)"}.` };
-      steps.push({ do: "swim", from: [...here], to: [...to], route, cost, water: flowing ? "flowing" : "calm", ...(swimmer ? { swimSpeed: ctx.swimSpeed } : {}), ...(!swimmer && flowing ? { dc: SWIM_DC } : {}), ...(endW ? {} : { out: true }) });
+      const limit = pw ? partFeet(pw, ctx.swimSpeed) : swimmer ? ctx.swimSpeed : swimDistance(ctx.speed ?? 0, flowing ? 2 : 3);
+      if (cost > limit) return { ok: false, reason: swimmer ? `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, more than ${pw ? `the ${limit} ft it allows` : `{their} swim Speed of ${ctx.swimSpeed} ft`}.` : `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, and with no swim Speed a Swim goes at most ${limit} ft in ${flowing ? "flowing water (on a success; an Athletics check)" : "calm water (an automatic critical success)"}.` };
+      put({ do: "swim", from: [...here], to: [...to], route, cost, water: flowing ? "flowing" : "calm", ...(swimmer ? { swimSpeed: ctx.swimSpeed } : {}), ...(!swimmer && flowing ? { dc: SWIM_DC } : {}), ...(endW ? {} : { out: true }) });
       if (route.length > 1) { routes.push(route); moved = true; took = tookProne = false; }
       here = [...to]; herePos = here; last = { do: "swim" }; continue;
     }
@@ -578,7 +637,7 @@ function checkPlanIt(plan, ctx) {
       if (step.do === "crawl" && !prone) return { ok: false, reason: `${at}: {they} {isn't|aren't} prone; Crawl is how a prone creature moves, so Stride or Step instead.` };
       if (step.do !== "crawl" && prone) return { ok: false, reason: `${at}: {they} {is|are} prone, so {they} {has|have} to Stand first (a "stand" step, 1 action) before {they} can ${word}, or Crawl 5 ft.` };
       if (!(ctx.speed > 0)) return { ok: false, reason: `${at}: {they} {has|have} no land Speed.` };
-      const limit = step.do === "sneak" ? sneakSpeed(ctx.speed) : ctx.speed;
+      const limit = step.do === "sneak" ? sneakSpeed(ctx.speed) : pw && !small ? partFeet(pw, ctx.speed) : ctx.speed;
       if (!(limit > 0)) return { ok: false, reason: `${at}: a Sneak moves at half Speed, and half of ${ctx.speed} ft is less than a square.` };
       if (small && ctx.speed < 2 * STEP_FT) return { ok: false, reason: `${at}: a ${word} needs a Speed of at least ${2 * STEP_FT} ft, and {their} Speed is ${ctx.speed} ft.` };
       /* the party's side never flees in a plan (0.18.0): said first, so the refusal names the real reason, not the distance */
@@ -591,12 +650,12 @@ function checkPlanIt(plan, ctx) {
       const inPlace = step.do === "flee" && same(here, step.to) && !steps.some(x => MOVES.includes(x.do)) ? (ctx.edgeAt?.(here, ctx.me?.size ?? 1) ?? []) : [];
       if (inPlace.length) { steps.push({ do: "flee", from: [...here], to: [...here], route: [[...here]], cost: 0, sides: inPlace, inPlace: true }); fled = true; moved = true; last = { do: "flee" }; continue; }
       if (same(here, step.to)) return { ok: false, reason: `${at}: {they} {is|are} already at [${step.to[0]}, ${step.to[1]}]${step.do === "flee" ? ", which isn't on the map's edge" : ""}.` };
-      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do });
+      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}) });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
       if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? way.within(limit) : null;   /* 0.50.0: where it does get to along that way */
         const farthest = near ? ` The farthest {they} can get that way is [${near.square[0]}, ${near.square[1]}] (${near.cost} ft).` : "";
-        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.`) + farthest,
+        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than ${pw ? `the ${limit} ft it allows` : `{their} Speed of ${ctx.speed} ft`}.`) + farthest,
           ...(step.do === "stride" && near && way.cost - limit <= STEP_FT && !same(near.square, here) ? { clip: { n: plan.steps.indexOf(step), to: near.square, wanted: step.to } } : {}) }; }
       let sides = null;
       if (step.do === "flee") {
@@ -606,11 +665,11 @@ function checkPlanIt(plan, ctx) {
       }
       /* a 5-foot Stride is a Step when a Step can go there (0.46.0, Rhea at the live test: "Technically that was a Step, not a Stride"): the same action,
          and it doesn't set off reactions to moving. Not into difficult terrain, and not with a Speed under 10 feet: the Step's own rules. */
-      if (step.do === "stride" && way.cost === STEP_FT && ctx.speed >= 2 * STEP_FT) {
+      if (step.do === "stride" && !pw && way.cost === STEP_FT && ctx.speed >= 2 * STEP_FT) {
         const st = ctx.route(here, step.to, routes, { step: true, kind: "step" });
         if (st.ok && st.cost <= STEP_FT) { steps.push({ do: "step", from: [...here], to: [...step.to], route: st.route, cost: st.cost, fromStride: true, ...(step.wanted ? { wanted: step.wanted } : {}) }); routes.push(st.route); here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: "step" }; continue; }
       }
-      steps.push({ do: step.do, from: [...here], to: [...step.to], ...(step.wanted ? { wanted: step.wanted } : {}), route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
+      put({ do: step.do, from: [...here], to: [...step.to], ...(step.wanted ? { wanted: step.wanted } : {}), route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
       if (step.do === "flee") fled = true;
       here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: step.do }; continue;
     }
@@ -621,14 +680,16 @@ function checkPlanIt(plan, ctx) {
     if (s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) return { ok: false, reason: `${at}: {their} ${s.name} needs both hands to Strike with, and {their} other hand holds ${listWords([...holding.values()].filter(n => n !== s.name)) || "something"}. A "release" step (a free action) drops it first.` };
     if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && released.has(s.id))) return { ok: false, reason: `${at}: {their} ${s.name} is on the ground${s.dropped ? "" : " (released earlier in this plan)"}, so {they} can't Strike with it.` };
     if (step.target == null || step.target === "") return { ok: false, reason: `${at}: a Strike needs "target": a creature {they} {fights|fight}.` };   /* 0.58.0 (EB-54): it read as not knowing of "undefined" */
-    const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target]; if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
+    const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target] ?? (ctx.confused?.target === step.target ? ctx.allies?.[step.target] : null); if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
     const where = steps.some(x => MOVES.includes(x.do)) ? ` from [${here[0]}, ${here[1]}]` : "";
+    if (owes(s)) return { ok: false, reason: `${at}: {their} ${s.name} isn't loaded: ${owes(s) === 1 ? "an interact step" : `${owes(s)} interact steps`} with "reload": "${s.id}" first (1 action${owes(s) === 1 ? "" : " each"}).` };
     /* ammunition: shotsLeft is what the shot's own checks will let through (fight.mjs's ammoOf), counted through the plan */
     if (s.shotsLeft != null) { const k = s.stack ?? s.id, n = (shots[k] ?? 0) + 1; if (n > s.shotsLeft) return { ok: false, reason: `${at}: {they} {has|have} ${s.shotsLeft ? `only ${s.shotsLeft} shot${s.shotsLeft === 1 ? "" : "s"}` : "no shots"} left with ${s.name} (${s.ammo ?? "ammunition"}).` }; shots[k] = n; }
     if (s.ranged) { const d = distanceTo(t, null); if (s.maxRange && d > s.maxRange) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of range of ${s.name} (${s.maxRange} ft).` }; }
-    else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft).` }; }
+    else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft)${s.reach === 0 ? "; reach 0: it must be in its target's own square, and a move may end there" : ""}.` }; }
     if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
-    steps.push({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
+    if (s.reload) toLoad[s.id] = s.reload;
+    put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: (t.ally ? ctx.confused?.flat : t.flat) ?? 0 });
     attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
@@ -642,8 +703,10 @@ function checkPlanIt(plan, ctx) {
     return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
-  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
+  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => !x.power && (x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride)).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
     if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
+  /* a confused creature uses all its actions to attack (0.75.0): no stopping early with its target in reach (a later part of a power is checked alone, so not then) */
+  if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
 /** One spell step, checked. Rhea, 2026-11-07: a spell attack at one creature and a save spell at one creature run for real (the module casts, rolls the
@@ -745,12 +808,14 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   { const imm = t?.ally && !area ? immuneHit(t.immune, traits) : null;   /* review 1: an area aimed at a friend is judged by what it catches */   /* 0.47.0 live test: a mindless friend is immune to a mental buff; 0.47.2 (2026-11-28 live recheck): and to a mental heal (Soothe on a mindless zombie healed it) */
     if (imm) return no(`${t.name ?? tLabel} is immune to ${imm} effects, so ${sp.name} would do nothing to them.`); }
   /* a basic save area that deals damage runs for real (Rhea, 2026-11-07): everyone in it saves and takes damage by their own degree */
-  const mode = vMode ?? (vArea && area ? (ctx.saveRows || !vital.hurts ? "area" : "card") : one && sp.attack ? "attack" : one && sp.save && ctx.saveRows ? "save" : missiles ? "missiles" : buff ? "buff" : area && !sp.variants && !sp.attack && sp.save?.basic && sp.damaging && ctx.saveRows ? "area" : "card");
+  const mode = vMode ?? (vArea && area ? (ctx.saveRows || !vital.hurts ? "area" : "card") : one && sp.attack ? "attack" : one && sp.save && ctx.saveRows ? "save" : missiles ? "missiles" : buff ? "buff" : area && !sp.variants && !sp.attack && sp.save && ctx.saveRows && sp.later !== "only" ? "area" : "card");   /* 0.73.0: an area whose save comes later (Acid Storm: "begins its turn in the area") asks none as it is cast */
   const isAttack = traits.includes("attack");
   const vSave = (vMode === "save" ? vPick?.save : vArea && mode === "area" ? vArea.save : null) ?? sp.save ?? null;   /* review 1: the variant's save (Lay on Hands' base item has none) */
+  /* 0.73.0: an area's save is the Conditions Manager's too once it answers powers (`cmPowers`), and a result's own share of the damage is applied */
+  const own = (mode === "save" || mode === "area") && !vPick?.overlay && !vMode && !vArea ? saveParts(sp.reads?.() ?? null, { basic: !!sp.save?.basic, damaging: !!sp.damaging, damages: 1, lasting: !!sp.lastingDamage }) : {};
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
     ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
-    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...(mode === "save" && ctx.cmSaves && !vPick?.overlay ? { cm: true } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
+    ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : mode === "card" && area && sp.later === "only" ? { later: "only" } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
     ...(vMode === "save" ? { castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}), ...(vArea && mode === "area" ? { overlay: vArea.overlay, castOverlay: true, vital: { mends: vital.mends, hurts: vital.hurts } } : {}),
@@ -769,9 +834,22 @@ export function missileFormula(formula, n) {
 }
 /** The flat checks a caster owes before its spell goes off, from its own conditions (0.70.0): [{ why, dc }]. Stupefied: DC 5 plus its value for any spell
     (Player Core pg. 447). Grabbed: DC 5 for a manipulate action (pg. 445). Deafened: DC 5 for an auditory one (pg. 443). One failed loses the spell. */
-export function castFlats({ stupefied = 0, grabbed = false, deafened = false, traits = [] } = {}) {
-  return [stupefied > 0 ? { why: "stupefied", dc: 5 + stupefied } : null, grabbed && traits.includes("manipulate") ? { why: "grabbed", dc: GRABBED_FLAT } : null,
+export function castFlats({ stupefied = 0, grabbed = false, deafened = false, traits = [], spell = true } = {}) {   /* 0.73.0: a power (spell: false) owes the same two; only casting is lost to stupefied */
+  return [spell && stupefied > 0 ? { why: "stupefied", dc: 5 + stupefied } : null, grabbed && traits.includes("manipulate") ? { why: "grabbed", dc: GRABBED_FLAT } : null,
     deafened && traits.includes("auditory") ? { why: "deafened", dc: DEAF_FLAT } : null].filter(Boolean);
+}
+/** What its own conditions cost a monster (0.73.0), for its packet: only what their numbers don't already say (slowed and stunned are in its actions).
+    conds: ["stupefied 2", "grabbed"]. Rules: Player Core pg. 442 to 447. */
+export function conditionRisks(conds = []) {
+  const have = new Map(conds.map(c => { const [, k, n] = /^(.*?)(?: (\d+))?$/.exec(String(c)); return [k, Number(n) || 0]; })), out = [], say = (k, w) => { if (have.has(k)) out.push(`${k}: ${w}`); };
+  say("stupefied", `each spell it casts is lost on a flat check below ${5 + (have.get("stupefied") || 1)}`);
+  say("grabbed", `can't leave its square, and an action with the manipulate trait is lost on a flat check below ${GRABBED_FLAT}`);
+  say("restrained", "can't leave its square, and can't use attack or manipulate actions except to Escape or Force Open");
+  say("deafened", `an action with the auditory trait is lost on a flat check below ${DEAF_FLAT}`);
+  say("sickened", "can't drink or eat willingly; Retch may lower it");
+  say("fleeing", "must spend its actions getting away from what it flees");
+  say("confused", "attacks whoever is near, with Strikes, friend or foe");
+  return out;
 }
 /** Where those checks stand in the step's record (`rec.own`, by `why`): { roll } the next one, "ask" when one was under way at a reload, "lost" when one
     failed, "cast" when all are passed. */
@@ -784,7 +862,9 @@ export function nextCastFlat(rec = {}, flats = []) {
     (its slot or use is spent and its card posted), then a flat check for a concealed or hidden target, then by mode: "attack" rolls the spell attack and,
     for a damaging spell that hits, its damage; "save" waits for the target's save ("wait") and, for a basic save, rolls the damage and applies it by
     degree; "card" (after a flat check at a creature it can't see clearly), and anything a non-damaging or non-basic spell does, is the GM's ("gm"). */
-export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, damaging = false, basic = false, effect = false, effectOnFail = false } = {}) {
+export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, damaging = false, basic = false, effect = false, effectOnFail = false, shares = null, settle = false } = {}) {
+  /* 0.73.0: a save handed to the Conditions Manager ends with its answer read back ("settle") */
+  const done = () => settle && rec.cast?.handed && !rec.settled ? "settle" : "next";
   if (!rec.castStarted) return "cast";
   if (!rec.cast) return "ask";
   /* a buff (0.47.0, P-1): its effect goes on, once; a healing spell's own effect (Lay on Hands) goes on before the healing is rolled */
@@ -803,23 +883,23 @@ export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, da
   } else {
     if (!rec.save) return "save";
     /* 0.64.0: a save spell handed to the Conditions Manager at its cast (its degree's damage and conditions are its job): nothing left for the GM */
-    if (!damaging || !basic) return rec.cast?.handed ? "next" : "gm";
+    if (!damaging || !(basic || shares)) return rec.cast?.handed ? done() : "gm";
     /* Lay on Hands at an undead foe (0.47.0): its effect (the AC penalty) goes on when the save fails, before the damage */
     if (effectOnFail && rec.save.degree != null && rec.save.degree <= 1 && putOn()) return putOn();
-    if (SAVE_MULT[rec.save.degree] === 0) return "next";
+    if (saveShare(rec.save.degree, shares) === 0) return done();
   }
   if (!rec.damageStarted) return "damage";
   if (!rec.damage) return "ask";
-  if (!apply && !rec.applying) return "next";
+  if (!apply && !rec.applying) return done();
   if (!rec.applying) return "apply";
-  return rec.applied ? "next" : "ask";
+  return rec.applied ? done() : "ask";
 }
 /** What to do next with an area spell the module placed (Rhea, 2026-11-07), from its record; never repeated. Cast (with the caught creatures targeted, so
     Toolbelt gives each a row), then place PF2e's area (found again if it already exists, so safe after a reload). Mode "card": the GM resolves it from
     there. Mode "area" (a damaging basic save): every caught creature with a row saves ("save": the glue rolls what it may and waits for players), the
     damage is rolled once and applied to each by its own degree, then an instant area is removed; a lasting one stays for the GM.
     rec.rows: the caught creatures with a row on the card; rec.saves: { tokenId: degree }; rec.applying / rec.applied: { tokenId: true }. */
-export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false } = {}) {
+export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false, rolls = true, shares = null, settle = false } = {}) {
   if (!rec.castStarted) return "cast";
   if (!rec.cast) return "ask";
   /* an area buff (0.47.0, P-1: Bless, Courageous Anthem): its effect goes on the friends it caught, with no area left on the map */
@@ -828,13 +908,14 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
   if (mode !== "area" || rec.noRows) return "gm";
   const ids = rec.rows ?? [], mends = rec.mends ?? [];   /* mends (0.47.0, P-2): the friends Heal or Harm with 3 actions heals, with no save */
   if (ids.some(id => rec.saves?.[id] == null)) return "save";
-  const hurt = ids.filter(id => SAVE_MULT[rec.saves[id]] > 0);
+  const hurt = rolls ? ids.filter(id => saveShare(rec.saves[id], shares) > 0) : [];
   if (hurt.length || mends.length) {
     if (!rec.damageStarted) return "damage";
     if (!rec.damage) return "ask";
     if (apply || rec.applying) for (const id of hurt) if (!rec.applied?.[id]) return rec.applying?.[id] ? "ask" : "apply";
     if (apply || rec.mending) for (const id of mends) if (!rec.mended?.[id]) return rec.mending?.[id] ? "ask" : "mend";
   }
+  if (settle && rec.cast.handed && ids.length && !rec.settled) return "settle";   /* 0.73.0: the Conditions Manager's answers read back */
   if (!lasting && !rec.removed) return "remove";
   return "next";
 }
@@ -842,7 +923,7 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
     show creatures the monster doesn't perceive. */
 export const forThinker = (steps = []) => steps.map(s => s?.area?.hits ? { ...s, area: Object.fromEntries(Object.entries(s.area).filter(([k]) => k !== "hits")) } : s);
 /** Who an area hurts and by how much: { tokenId: multiplier } for each caught creature whose save lets damage through. */
-export const areaHurt = (rec = {}) => Object.fromEntries((rec.rows ?? []).filter(id => SAVE_MULT[rec.saves?.[id]] > 0).map(id => [id, SAVE_MULT[rec.saves[id]] * (rec.siphon ? 0.5 : 1)]));   /* Shadow Siphon (0.36.0): half */
+export const areaHurt = (rec = {}, shares = null) => Object.fromEntries((rec.rows ?? []).filter(id => saveShare(rec.saves?.[id], shares) > 0).map(id => [id, saveShare(rec.saves[id], shares) * (rec.siphon ? 0.5 : 1)]));   /* Shadow Siphon (0.36.0): half */
 /** Where an area was aimed, in words. */
 export const aimText = (area, forms = IT) => pro(aimTextIt(area), forms);
 function aimTextIt(area) {
@@ -865,7 +946,7 @@ export const drainGain = (slug, dealt) => { const d = DRAIN_SPELLS[slug]; const 
 /** What the caster's temporary HP becomes: the larger of what it has and the best gain (they never add up). */
 export const drainTemp = (has, gains) => Math.max(Math.max(0, Number(has) || 0), ...Object.values(gains ?? {}).map(g => Number(g) || 0));
 /** The damage multiplier a spell step applies: double on a spell attack's critical hit; by degree for a basic save. */
-export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : SAVE_MULT[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
+export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
 /** A spell's actions from PF2e's "time": "2", "1 to 3", "1 or 2", "free"; null for a reaction or anything longer than a turn. */
 export function spellActions(time = "") {
   const t = String(time).trim().toLowerCase();
@@ -911,8 +992,9 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
   }
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
-  const mode = A.save?.basic && A.damaging && ctx.saveRows ? "area" : "card";
-  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0,
+  /* 0.73.0: a save that isn't basic, or with no damage, runs too: rolled or asked for each, its results applied by the Conditions Manager or left as one line */
+  const mode = A.save && ctx.saveRows && A.later !== "only" ? "area" : "card", parts = mode === "area" ? saveParts(ab.reads?.() ?? null, { basic: !!A.save.basic, damaging: !!A.damaging, damages: A.damages ?? 1, lasting: !!A.lasting }) : {}; if (!ctx.cmPowers) delete parts.cm;
+  return { ok: true, ...(most ? { cost: step.actions } : {}), step: { do: "ability", item: ab.id, itemName: ab.name, mode, area, save: A.save.stat, basic: !!A.save.basic, damaging: !!A.damaging, damageAt: most ? A.byActions[step.actions - 1] : A.damageAt ?? 0, ...parts, ...(A.later === "also" ? { later: true } : A.later === "only" ? { later: "only" } : {}),
     ...(t ? { target: step.target, targetName: t.name ?? step.target } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
 }
 /** 0.65.0 (the Darkmoon Vale game, item 4: Battle Medicine rolled with the wrong creature's Medicine, and no immunity): the Treat Wounds DC a healer
@@ -937,14 +1019,23 @@ export function degreeOf(total, dc, die) {
 }
 /** Treat Wounds' (and Battle Medicine's) result by degree: the healing formula, or the damage of a critical failure, or nothing. */
 export const medicineResult = (degree, bonus = 0) => degree === 3 ? { heal: `4d8${bonus ? `+${bonus}` : ""}` } : degree === 2 ? { heal: `2d8${bonus ? `+${bonus}` : ""}` } : degree === 0 ? { hurt: "1d8" } : {};
+/** Why a power can't be used at all just now, or null: its uses, its wait, and what it requires (0.75.0: shared with the parts of a power). t: the creature named. */
+function abilityGate(ab, { ctx, last, facts = null, target = null }) {
+  if (ab.usesLeft === 0) return `${ab.name} has no uses left.`;
+  if (ab.rechargeRound) return ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`;   /* 0.47.1 (F10): a breath weapon's recharge */
+  if (ab.waits && ab.usedNow) return `${ab.name} is in this plan already, and {they} can't use it again so soon.`;   /* 0.67.0: the wait starts at its first use */
+  if (ab.followUp || !ab.needs) return null;
+  /* 0.75.0: its Requirements line, as far as the module can read it (needs.mjs). What it can't is still the thinker's to meet */
+  const t = target ? ctx.targets?.[target] ?? ctx.allies?.[target] ?? null : null;
+  const why = needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last });
+  return why ? `${ab.name} needs this: "${ab.needs.text}". But ${why}.` : null;
+}
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
-function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null }) {
+function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null, facts = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
-  if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
-  if (ab.rechargeRound) return no(ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
-  if (ab.waits && ab.usedNow) return no(`${ab.name} is in this plan already, and {they} can't use it again so soon.`);   /* 0.67.0: the wait starts at its first use */
+  { const why = abilityGate(ab, { ctx, last, facts, target: step.target }); if (why) return no(why); }
   const traits = ab.traits ?? [];
   if (!ab.followUp) {
     if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);
@@ -1021,7 +1112,20 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "effect", effect: ab.allyEffect, effectName: ab.allyEffectName ?? ab.name, target: step.target, targetName: t.name ?? step.target } };
     }
     if (isAttack && t && walled(t)) return no(wallWords({ name: t.name ?? step.target }));   /* 0.55.0 (EB-9): an attack ability at one creature */
-    return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+    /* 0.73.0: a power that asks one creature one save (Worry, Terrifying Croak) runs for real: its save rolled or asked, its damage by degree, its conditions
+       the Conditions Manager's. A requirement the module can't read ("its last action was ...") keeps it a card, so it is never used against its own rules */
+    const P = ab.savePower;
+    if (P && (P.needs !== "other" || (P.asks && ab.needs?.sure)) && ctx.saveRows && !t?.ally) {
+      if (!t) return no(`${ab.name} needs "target": the creature {they} {uses|use} it on.`);
+      const name = t.name ?? step.target;
+      const has = t.held || t.maybeHeld, soon = P.needs === "held" && !has && last?.grips === step.target;   /* the Grab just before it in this plan: looked at again before it is used */
+      if (P.needs === "held" && !has && !soon) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
+      if (P.needs !== "held" && (P.range || P.reach)) { const far = P.reach ? ctx.reach ?? 5 : P.range, d = distanceTo(t, P.reach ? far : null); if (d > far) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${P.reach ? "reach" : "range"} (${far} ft).`); if (walled(t)) return no(wallWords({ name })); }
+      const parts = saveParts(ab.reads?.() ?? null, { basic: P.save.basic, damaging: P.damaging, damages: P.damages, lasting: P.lasting }); if (!ctx.cmPowers) delete parts.cm;
+      const rest = P.many ? Object.entries(ctx.targets ?? {}).filter(([l, x]) => l !== step.target && x.held).map(([l]) => l) : [];
+      return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, ...(rest.length ? { rest } : {}), ...(P.needs === "held" ? { needsHold: true } : {}), mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+    }
+    return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: ab.makes > 1 ? ab.makes : true, variant: Math.min(attacks, 2) } : ab.makes ? { mapCounts: ab.makes } : {}) } };   /* ab.makes: the Strikes its text has the GM roll (0.75.0) */
   }
   if (ctx.cantAttack) return no(ctx.cantAttack);
   const word = CHECK_WORD[ab.followUp], after = last?.do === "strike" && (last.effects ?? []).includes(ab.effect);
@@ -1049,6 +1153,11 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null } };
 }
+const TALK = ["say", "order"];
+/** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
+export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
+/** The same among a plan's steps before step i, with its record; null when there is none (`lastAction` then looks at what was done before the plan). */
+export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex(s => !TALK.includes(s?.do)); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
 /** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
     entry of `done` (a re-planned turn). strikes: what checkPlan gets, for the Strike's effects and reach. */
 export function lastAction({ step = null, rec = {}, done = null, strikes = [] } = {}) {
@@ -1124,8 +1233,8 @@ export function strikeIds(strikes) {
   return strikes.map(s => { const n = (seen.get(s.slug) ?? 0) + 1; seen.set(s.slug, n); return n === 1 ? s.slug : s.ranged ? `${s.slug}-ranged${n > 2 ? `-${n}` : ""}` : `${s.slug}-${n}`; });
 }
 /** What resolved steps used of the turn: actions, and attacks for the multiple attack penalty. */
-export function spentBy(steps = []) {
-  let actions = 0, attacks = 0; for (const s of steps) { actions += s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if (s.do === "strike" || s.mapCounts) attacks++; } return { actions, attacks };
+export function spentBy(steps = [], log = null) {   /* log: the request's; a power's Strike that was dropped made no attack (0.75.0) */
+  let actions = 0, attacks = 0; for (const [k, s] of steps.entries()) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if ((s.do === "strike" || s.mapCounts) && !(s.power && log?.[k]?.dropped)) attacks += Number(s.mapCounts) || 1; } return { actions, attacks };
 }
 export const OUTCOMES = ["critical miss", "miss", "hit", "critical hit"];
 export const CHECK_OUTCOMES = ["critical failure", "failure", "success", "critical success"];
@@ -1135,6 +1244,7 @@ export function doneStep(step, rec = {}, forms = IT) {
   const d = doneStepIt(step, rec); return d && typeof d === "object" ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "result" && typeof v === "string" ? pro(v, forms) : v])) : d;
 }
 function doneStepIt(step, rec = {}) {
+  if (step.power) { const { power, ...rest } = step; return { ...(rec.dropped ? { do: step.do, ...(step.target ? { target: step.target } : {}), result: "not done: it no longer worked, and the action is spent" } : doneStepIt(rest, rec)), of: power.of }; }   /* 0.75.0: a part of a power */
   /* Hide and Sneak are secret rolls (Rhea, 2026-11-07, B): the thinker learns what it did, never whether it worked */
   if (step.do === "hide") return { do: "hide", result: rec.applied ? "hid (whether it worked is secret)" : rec.gm ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "seek") return { do: "seek", aim: step.aim, result: rec.applied ? "searched: what {they} {perceives|perceive} now shows what {they} found" : rec.gm ? "card posted for the GM to apply" : "unknown" };
@@ -1152,9 +1262,9 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "say") return { do: "say", intent: step.intent, result: rec.said ? (step.intent === "yield" ? "yielded: {they} {stands|stand} down" : "said") : rec.skipped ? `not said (${rec.skipped})` : "unknown" };
   if (step.do === "command-animal") { const c = rec.check; return { do: "command-animal", target: step.target, command: step.words, result: rec.skipped ? `not given (${rec.skipped})` : rec.flat && !rec.flat.ok ? "flat check failed (deafened): the command is lost" : c ? `${CHECK_OUTCOMES[c.degree] ?? "unknown"}: ${c.degree >= 2 ? "it will do as told on its next turn" : c.degree === 1 ? "it does nothing on its next turn" : "it does something else on its next turn"}` : "unknown" }; }
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
-  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
+  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.reloaded ? "reloaded" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
-  if (step.do === "ability" && step.area?.aim) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
+  if (step.do === "ability" && (step.area?.aim || step.mode === "save" || Object.values(rec.own ?? {}).some(o => o.ok === false))) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
@@ -1169,7 +1279,7 @@ function doneStepIt(step, rec = {}) {
 
 /** How a spell step came out, in words the thinker and the GM read. */
 function spellResult(step, rec = {}) {
-  const cost = Object.entries(rec.own ?? {}).find(([, o]) => o.ok === false)?.[0]; if (cost) return `lost before it was cast: failed the flat check for being ${cost}`;   /* its own condition cost it the spell (0.70.0) */
+  const cost = Object.entries(rec.own ?? {}).find(([, o]) => o.ok === false)?.[0]; if (cost) return step.do === "ability" ? `lost before it was used: failed the flat check for being ${cost}` : `lost before it was cast: failed the flat check for being ${cost}`;   /* its own condition cost it the spell (0.70.0) */
   if (!rec.cast) return "unknown";
   if (rec.flat && !rec.flat.ok) return "flat check failed";
   if (step.mode === "card" || rec.noRows) return "card posted for the GM to apply";
@@ -1239,6 +1349,7 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
     case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
+    case "noHold": return say(`${who} {has|have} no hold on ${nameOf(c.target) ?? c.target}, so {they} couldn't use {their} ${c.item}; the action isn't spent.`);
     case "noShot": return say(`${who} couldn't shoot {their} ${c.item ?? "weapon"}${c.why ? ` (${c.why})` : ""}; ${c.spent ? "the action is spent ({their} flat check was rolled)" : "the action isn't spent"}.`);
     case "barrier": return `An earth barrier rose or fell on the map${nameOf === LABELS ? `: "barriers" in the packet shows the slabs standing now` : ""}.`;   /* 0.35.0 */
     case "hurt": return say(`${who} ${was} hurt.`);
@@ -1399,6 +1510,8 @@ export function nextClimb(rec = {}, step = {}, elev = 0) {
   if (step.dc && !rec.climb) return rec.climbStarted ? "ask" : "roll";
   return "move";
 }
+/** A request's plan with what each step was found to cost (the plan as written doesn't say it for a power, an ability or a spell), for its labels. */
+export const costed = r => (r?.plan?.steps ?? r?.steps ?? []).map((s, i) => r?.steps?.[i]?.do === s?.do && r.steps[i].actions != null ? { ...s, actions: r.steps[i].actions } : s);
 /** The plan card's label for each step, by what it costs (0.29.1, R-1; Rhea, 2026-11-12: "Free: / Action 1: / Action 2: / Action 3:" in place of
     1, 2, 3, 4): a free step "Free", a one-action step "Action n", a two- or three-action step "Actions n–m", counting on from the actions this turn
     already spent (a re-plan carries on the count); a monster's reaction "Reaction"; a step that does nothing, and a Delay (no action at all), have no label. */
@@ -1407,16 +1520,21 @@ export function stepLabels(steps = [], spent = 0, { reaction = false } = {}) {
   return steps.map(s => {
     if (reaction) return "Reaction";
     if (!s || s.do === "none" || s.do === "delay") return "";   /* Delay is no action at all (review 8) */
-    const cost = s.do === "ability" || s.do === "spell" ? Math.max(0, Number(s.actions ?? 1) || 0) : COSTS[s.do] ?? 0;
+    if (s.power && !s.power.first) return "Same action";   /* 0.75.0: a later part of one power */
+    const cost = s.power || s.do === "ability" || s.do === "spell" ? Math.max(0, Number(s.actions ?? 1) || 0) : COSTS[s.do] ?? 0;
     if (!cost) return "Free";
     const from = n + 1; n += cost;
     return cost === 1 ? `Action ${from}` : `Actions ${from}–${n}`;
   });
 }
 /* written with markers and given the monster's own pronoun on the way out (forms: pronoun.mjs `formsOf`; "it" when none is given) */
+/** What a save does with its results, in words (0.73.0): the damage the module applies, the conditions the Conditions Manager puts on, what is left to the GM. */
+const saveName = s => `${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save`;
+const eachSaves = s => `Each rolls a ${saveName(s)}${rollsDamage(s) ? " and takes damage by degree" : ""}${s.cm ? `${rollsDamage(s) ? "; " : ", and "}the Conditions Manager applies ${rollsDamage(s) ? "the rest of " : ""}each result` : rollsDamage(s) ? "" : ", and you apply each result"}.`;
 /** A resolved step in plain words, for the card. */
 export const describeStep = (s, forms = IT) => pro(describeStepIt(s), forms);
 function describeStepIt(s) {
+  if (s.power) { const { power, ...rest } = s; return `${power.name}: ${describeStepIt(rest)}`; }   /* 0.75.0 */
   if (s.do === "none") return "Does nothing.";
   if (s.do === "fly") return flyWords(s);
   if (s.do === "swim") { const across = s.from && !same(s.from, s.to), way = across ? headingOf(s.from, s.to) : "", how = s.swimSpeed ? "" : s.dc ? ` (flowing water: an Athletics check, DC ${s.dc}; on a failure {they} {makes|make} no progress)` : " (calm water: an automatic critical success)";
@@ -1432,6 +1550,7 @@ function describeStepIt(s) {
   if (s.do === "ability") {
     const flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
     if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
+    if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
     if (s.mode === "blast") return `${s.itemName} (${s.element}, ${s.blastActions ?? 1} action${(s.blastActions ?? 1) === 1 ? "" : "s"}, ${s.melee ? "melee" : "ranged"}) at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "self") return `${s.itemName}: ${s.selfCheck ? `a ${s.selfCheck[0].toUpperCase()}${s.selfCheck.slice(1)} check, and on a success ` : ""}puts ${s.effectName ?? "its effect"} on {themself}.`;
@@ -1439,28 +1558,28 @@ function describeStepIt(s) {
     if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
     if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
-    if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it, heals by the result, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
-    if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls and applies it.`;   /* 0.65.0 */
-    if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing and applies it.`;   /* 0.65.0 */
+    if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it and the HP it gives back, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */
+    if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls it.`;   /* 0.65.0 */
+    if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
     if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
-      return s.mode === "area" ? `${s.itemName}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
+      return s.mode === "area" ? `${s.itemName}: ${what}. ${eachSaves(s)}` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
     return `${s.itemName}${s.targetName ? ` at ${s.targetName}` : ""}${s.variant ? `, attack ${s.variant + 1}` : ""}: its card goes to chat for you to apply${s.flat ? ` (a DC ${s.flat} flat check if it targets)` : ""}.`;
   }
   if (s.do === "spell") {
     const head = s.sustain ? `Sustains ${s.itemName} (1 action)` : `Casts ${s.itemName} (rank ${s.rank}${s.actions !== 2 ? `, ${s.actions} action${s.actions === 1 ? "" : "s"}` : ""})`, flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
     if (s.mode === "attack") return `${head} at ${s.targetName}: a spell attack${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "missiles") return `${head} at ${s.targetName}: ${s.missiles} missile${s.missiles === 1 ? "" : "s"}, which always hit${s.missiles === 1 ? "s" : ""}${flat}.`;
-    if (s.mode === "heal") return `${head} on ${s.targetName}: the healing is rolled and applied${s.effect ? `, and ${s.effectName ?? "its effect"} goes on` : ""}.`;
+    if (s.mode === "heal") return `${head} on ${s.targetName}: the module rolls the healing${s.effect ? `, and ${s.effectName ?? "its effect"} goes on` : ""}.`;
     if (s.mode === "buff" && !s.area?.aim) return `${head}${s.targetName ? ` on ${s.targetName}` : ""}: ${s.effectName ?? "its effect"} goes on ${s.targetName ?? "{themself}"}.`;
     if (s.area?.aim) {
       if (s.mode === "buff") return `${head}: a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}: ${s.effectName ?? "its effect"} goes on {them} and every friend in it.`;
       if (s.mode === "area" && s.vital) return `${head}: a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}. It heals every ${s.vital.mends} creature in it, friend or foe${s.vital.hurts ? ` and every ${s.vital.hurts} creature rolls a basic ${(s.save ?? "fortitude")[0].toUpperCase() + (s.save ?? "fortitude").slice(1)} save and takes damage by degree` : ""}.`;
       const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
-      if (s.mode === "area") return `${head}: ${what}. Each rolls a basic ${s.save[0].toUpperCase() + s.save.slice(1)} save and takes damage by degree.`;
+      if (s.mode === "area") return `${head}: ${what}. ${eachSaves(s)}`;
       return `${head}: ${what}. The area is placed; its card goes to chat for you to apply.`;
     }
-    if (s.mode === "save") return `${head} at ${s.targetName}: a ${s.basic ? "basic " : ""}${s.save[0].toUpperCase() + s.save.slice(1)} save${flat}${s.damaging && s.basic ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
+    if (s.mode === "save") return `${head} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     return `${head}${s.targetName ? `${s.area ? " aimed at" : " at"} ${s.targetName}` : ""}${flat}: its card goes to chat for you to apply${s.area ? ` (place its ${s.area.size}-foot ${s.area.type})` : ""}${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}.`;
   }
   if (s.do === "sustain") return `Sustains ${s.itemName}.`;
@@ -1472,7 +1591,7 @@ function describeStepIt(s) {
   if (s.do === "say") return s.intent === "yield" ? `Yields: {they} {stops|stop} fighting and {gives|give} {themself} up${s.say ? `, saying: “${s.say}”` : " (no words)"}. {Their} turn ends, and Accepted or Fight on is yours to press (free: speaking costs no action).` : `Says to the party (${s.intent === "bargain" ? "a bargain" : "a threat"}): “${s.say}” (free: speaking costs no action).`;
   if (s.do === "command-animal") return `Commands an animal: ${s.target}, ${s.words}${s.flat ? ` (deafened: a DC ${s.flat} flat check first)` : ""}. A Nature check against the animal's Will DC: on a success the animal must do that on its next turn; on a failure it does nothing; on a critical failure what it does is yours to choose.`;
   if (s.do === "point-out") return `Points out ${s.target} to {their} allies${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}: those who see {them} point and understand {them} have ${s.target} hidden at its square; one that only sees the gesture rolls Perception against ${s.target}'s Stealth DC.`;
-  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. ${s.door ? "The module opens the door, and Angel is asked again." : "Its card goes to chat for you to apply."}`;
+  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. ${s.reload ? "The module does this itself." : s.door ? "The module opens the door, and Angel is asked again." : "Its card goes to chat for you to apply."}`;
   if (s.do === "delay") return `Delays until after ${s.after}'s turn: {their} turn ends now, and {they} {comes|come} back into the order right after ${s.after} (free action).`;
   return `${s.itemName} at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${s.flat ? `, after a DC ${s.flat} flat check` : ""}.`;
 }
@@ -1489,7 +1608,7 @@ export function nextAction(rec = {}, { apply = false, flat = 0 } = {}) {
   if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }   /* a failed flat check spends the action on nothing */
   if (!rec.started) return "attack";
   if (!rec.attack) return "ask";
-  if (rec.attack.degree < 2) return "next";
+  if (rec.attack.degree < 2 || rec.harmless) return "next";   /* harmless: a Strike with no damage to roll (0.73.0, a camel's Spit) */
   if (!rec.damageStarted) return "damage";
   if (!rec.damage) return "ask";
   if (!apply && !rec.applying) return "next";

@@ -2,7 +2,7 @@
    API worker, on the runner's page, reads the oldest unanswered ask with `api.ask.pending()` (the map, the party, the window's brief, the map's journal
    notes and the conversation, put together here on the runner's page so no journal text is written into a flag), answers the tools it asks for with
    `api.ask.tool()`, and hands in its reply and brief with `api.ask.answer()`. The GM's window fills itself from the answer; nothing is placed. */
-import { ID, gone, fightLevel, findCreatures, partyLevels, partySize, readMap, threatOf, whole } from "./builder.mjs";
+import { ID, gone, fightLevel, findCreatures, partyLevels, partySize, readBuilding, readMap, summary, threatOf, whole } from "./builder.mjs";
 import { cleanBrief } from "./brief.mjs";
 import { stampBrief, withoutBy } from "./minds.mjs";
 import { adjustedLevel } from "./budget.mjs";
@@ -46,7 +46,7 @@ export async function askPending(skip = []) {
   if (!asks.length) return null;
   const [s, a] = asks[0], brief = cleanBrief(a.brief ?? {});
   let map;
-  try { const { read, why, model: m } = await readMap(s); map = { ...summarise(m, read), why, rooms: roomList(m).map(r => ({ room: r.n, squares: r.size, walkFt: r.near, seenByParty: r.seen, things: r.things, partyStartsHere: r.party })) }; }
+  try { const b = await readBuilding(s); if (b) map = await summary(s); else { const { read, why, model: m } = await readMap(s); map = { ...summarise(m, read), why, rooms: roomList(m).map(r => ({ room: r.n, squares: r.size, walkFt: r.near, seenByParty: r.seen, things: r.things, partyStartsHere: r.party })) }; } }
   catch (e) { map = { unreadable: e.message }; }
   const party = { level: fightLevel(brief), size: partySize(), sheetLevels: partyLevels().map(p => p.level) };
   return { kind: "build", sceneId: s.id, scene: s.name, seq: a.seq, model: a.model ?? "sonnet", system: ASK_PROMPT, tools: ASK_TOOLS,

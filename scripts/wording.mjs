@@ -119,6 +119,37 @@ export function beyondDamage(text, max = 420) {
   const all = keep.join(" "); return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
 }
 
+/** What an ability gives its target whatever the save, from the same reading: the sentences that name no result ("The target becomes Sickened 1",
+    "The area is difficult terrain"). "" when there are none. */
+export function unconditional(text, max = 420) {
+  /* a result's own paragraph, and what a higher rank adds, are no part of it */
+  const body = String(text ?? "").split("\n").filter(l => !/^\s*(?:(?:Critical )?(?:Success|Failure)|Heightened)\b/i.test(l)).join("\n");
+  if (/\broll (?:a |1)?d\d+\b|\bone of the following\b|\bat random\b|\brandomly\b/i.test(body)) return "Its text has a list to roll on or choose from: see its card.";
+  /* "is Dazzled for 1 round and must succeed at a save": the first half comes whatever the save */
+  const all = sentences(beyondDamage(body, Infinity)).map(s => s.replace(/,? (?:and|then) (?:\w+ ){0,3}must (?:succeed|attempt|make)\b.*$/i, ".")).filter(s => !/\b(?:fail|succe|critical|sav(?:e|es|ing)\b|result|already)/i.test(s) && !/^(?:it|they|this(?: effect)?|these|the (?:target|creature|effect)) (?:can|remains?|lasts?)\b/i.test(s)).join(" ");
+  return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
+}
+const LATER_IN = /(?:(?:enters?|starts?|begins?|ends?)(?:,? (?:or|and) )?)+(?:(?:its|their|a|his|her) turns?)?[^.,]*?\b(?:in(?:side)?|within|on) the \w+,?/gi;
+/** A text without its lists and tables: what is in them is chosen or rolled, never all given (Necrotize, Draxie Dust). */
+export const noLists = html => String(html ?? "").replace(/<(ul|ol|table)\b[\s\S]*?<\/\1>/gi, " ");
+/** The results (0 critical failure to 3 critical success) a text calls unaffected: what it gives whatever the save isn't theirs. */
+export const unaffected = text => String(text ?? "").split("\n").flatMap(l => { const m = /^\s*(Critical Success|Success|Failure|Critical Failure)\b[:.]?\s*(?:The|Each|That)? ?\w* ?(?:is|are) (?:unaffected|not affected)\b/i.exec(l); return m ? [{ "critical success": 3, success: 2, failure: 1, "critical failure": 0 }[m[1].toLowerCase()]] : []; });
+/** When an area's save is asked (0.73.0): "only" for one a creature rolls later, starting or ending its turn there or going in (Entangling Flora, Web),
+    so nobody rolls as it appears; "also" when it asks both (Vibrant Pattern); null when it asks once, as it is used. */
+export function savesLater(html) {
+  const later = /\b(?:starts?|starting|begins?|ends?|ending)(?: or (?:starts?|begins?|ends?))? (?:its|their|a|his|her|the) (?:next )?turns?\b|\benter(?:s|ing)?\b|\beach (?:time|round that)\b|\bwhenever\b|\bfirst time\b|\buses? an? [\w ]+ action\b/i;
+  const now = /\b(?:that's|that is|that are|who is|who are) (?:with)?in an? ⟨?[\w-]+⟩?|\bwhen (?:you cast|(?:the|this) (?:spell|ability) is (?:cast|used))\b|\bwhen it (?:appears|is created)\b|\bin(?:side)? the (?:area|emanation|burst|cone|line|aura|cloud)(?:,| or| when| and)|\bcreatures? (?:standing )?in the ⟨?\w+⟩?,? (?:must|takes?)\b/i;
+  const all = sentences(readable(html, { marks: true })).filter(s => !/^(?:Critical )?(?:Success|Failure)\b/.test(s) && !/^Heightened\b/i.test(s)), asks = s => /\bsav(?:e|es|ing throws?)\b/i.test(s) && !/\bnew \b|\bto end\b|\bpenalty to (?:[\w-]+ ){0,4}sav/i.test(s);
+  let first = all.findIndex(asks);
+  /* "... each creature that starts its turn there. It takes 2d10 damage, with a basic save": the sentence before says who and when; and a text whose save is only in PF2e's data (Toxic Cloud) goes by its damage */
+  if (first < 0) { const hurt = all.find(s => /⟨damage⟩|\bdamage\b/.test(s) || /\bcreatures? that (?:ends?|starts?|begins?|enters?)\b/i.test(s)); return hurt && later.test(hurt) && !now.test(hurt) ? "only" : null; }
+  if (first > 0 && /^(?:It|They|That creature|(?:Each|An) affected creature|The creature)\b/.test(all[first]) && later.test(all[first - 1]) && !later.test(all[first])) return now.test(all[first - 1].replace(LATER_IN, " later ")) ? "also" : "only";
+  const rest = all.slice(first + 1).some(s => asks(s) && later.test(s));
+  if (!later.test(all[first])) return rest || all.some((s, k) => k > first && later.test(s) && /\b(?:area|emanation|cloud|aura)\b/i.test(s) && /\b(?:same|affected|must|takes?)\b/i.test(s)) ? "also" : null;
+  /* "each creature that starts its turn in the area" is later, for all that it says "in the area" */
+  return now.test(all[first].replace(LATER_IN, " later ")) ? "also" : "only";
+}
+
 const RANKS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const count = w => /^\d+$/.test(w) ? Number(w) : RANKS.indexOf(w) > 0 ? RANKS.indexOf(w) : null;
 /** A spell's range in feet from PF2e's text: "30 feet", "1,000 feet", a bare "60", "30 feet (see text)" and "30-foot emanation" are their number, "1
@@ -175,12 +206,12 @@ export function extraReactions(html = "") {
 }
 /** "It must use a different head for each reaction": the word (head, weapon, limb), else null. */
 export const oneEach = html => /\bmust use a different (\w+) for each (?:one|reaction|Reactive Strike|Attack of Opportunity)/i.exec(readable(html))?.[1]?.toLowerCase() ?? null;
-/** Is there a reaction left this round for one more of a kind ("strike", "block", or "other": the usual one only)? used: { strike, block } so far; extras: extraReactions of each of its
+/** Is there a reaction left this round for one more of a kind ("strike", "block", or "other": the usual one only)? used: { strike, block, other } so far (other: a dodge, Ferocity, a Step: no extra pays for those); extras: extraReactions of each of its
     items. The usual reaction covers any one that no extra does. */
 export function reactionFree(used = {}, extras = [], kind = "strike") {
   const sum = k => extras.reduce((n, e) => n + (e?.[k] ? e.heads ? 99 : e[k] : 0), 0), now = k => (used[k] ?? 0) + (k === kind ? 1 : 0);
   const over = Math.max(0, now("strike") - sum("strike")) + Math.max(0, now("block") - sum("block"));
-  return Math.max(0, over - sum("either")) + (kind === "other" ? 1 : 0) <= 1;
+  return Math.max(0, over - sum("either")) + (used.other ?? 0) + (kind === "other" ? 1 : 0) <= 1;
 }
 /** Which Strikes a limited Reactive Strike may use: those whose name holds one of the words ("jaws"); every one when none matches (its attack goes by
     another name, so the GM is told instead of the reaction being lost). */

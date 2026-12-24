@@ -2,9 +2,10 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { castFlats, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
+import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
-import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
+import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords } from "./minds.mjs";
@@ -16,10 +17,15 @@ import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOu
 import { namer } from "./history.mjs";
 import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
+import { apart, overlaid } from "./kept.mjs";
+import { needsFor, needsOf } from "./needs.mjs";
+import { confusedChoices } from "./forced.mjs";
+import { lessToggled, reloadsIn, strikesMade, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
+import { dodgeAfter, dodgeWords, dodged, readReaction, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
-import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, spellRange, spellTargets } from "./wording.mjs";
+import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
+import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -44,7 +50,8 @@ function reachRunner() {
   const u = runner(); if (u?.active && game.socket?.connected !== false) return;
   throw new Error(!u || !u.active ? `${u?.name ?? runnerName()} is offline, so that press reached nobody. ${game.user.isGM ? "Press again when it's back." : "Tell the GM, and press again when it's back."}` : "This page has lost its connection to the server, so that press reached nobody. Press again when it's back.");
 }
-const turns = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
+const stored = combat => ({ requests: {}, ...combat.getFlag(ID, "turns") });
+const turns = combat => overlaid(stored(combat), kept.get(combat.id));   /* with what Foundry didn't take yet (0.75.0) */
 /** Is this combatant the creature of `actor`? By id, never by object (0.56.0, EB-23): an unlinked token's actor is a new object from one hook to
     the next. A token's own actor by the token's id; a linked actor by its id. */
 const ofActor = actor => x => !!actor && !!x && (x.actor === actor || (actor.isToken ? !!actor.token?.id && (tidOf(x) === actor.token.id || partsOf(actor.token).some(t => t.id === tidOf(x))) : x.actorId === actor.id && !!x.token?.actorLink));   /* memory can land before the first request */
@@ -56,13 +63,51 @@ export const applySetting = () => game.settings.get(ID, "applyMonsterDamage");
    markers on the way in: nothing with a marker is ever stored. Text about anyone else is turned where it is written. */
 const P = (tok, combat = game.combat ?? null) => { try { return pronounOf(tok, sceneOf(combat) === tok?.parent ? combat : null); } catch (e) { console.warn(`${ID} | pronoun`, e); return IT; } };
 const voiced = (combat, tokenId, text) => typeof text === "string" && text.includes("{") ? pro(text, P(sceneOf(combat)?.tokens.get(tokenId), combat)) : text;
-async function save(combat, id, change) {
-  change = keepManual(turns(combat).requests?.[id], change); if (!change) return;   /* 0.54.0 (EB-7, EB-36): Play it myself is final; nothing writes over it */
+/* Every change to the fight's record goes through here (0.75.0). Foundry can refuse one, with an error or by dropping it without a word, and the turn, which
+   reads its record to know what is done, then did a finished stage again (an attack rolled twice, damage dealt twice). `w` counts this page's writes, so
+   one that didn't land is seen. It is tried once more, then kept on this page (`turns` reads it as stored), the turn stops with words, and the next
+   write sends it first: nothing goes ahead of it, so what is read here never runs out of order. */
+const kept = new Map(), written = new Map(), RETRY_MS = 300, SEND_MS = 10000, NOT_SAVED = "Foundry didn't save the fight's record. Nothing is lost while this page stays open.";
+/* A fight deleted while a monster's turn is being asked or played (0.74.1, TF-9): nothing is sent to the server for it any more, and the run ends
+   without a red line. The write still fails, so a loop that waits for its record never repeats a roll. */
+const goneError = () => Object.assign(new Error("The fight was deleted."), { gone: true });
+const faultIn = what => e => { if (!e?.gone) console.error(`${ID} | ${what}`, e); }, turnFault = faultIn("turn");
+async function send(combat, change) {
+  if (!game.combats.has(combat.id)) { kept.delete(combat.id); throw goneError(); }
+  const me = game.user?.id ?? "gm", n = Math.max(stored(combat).w?.[me] ?? 0, written.get(combat.id) ?? 0) + 1; written.set(combat.id, n); let error = null, timer = null;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer")), SEND_MS); });   /* an answer that never comes counts as refused, so it can't hold up every later write */
+  try { await Promise.race([late, combat.update({ ...Object.fromEntries(Object.entries(change).map(([k, v]) => [`flags.${ID}.turns.${k}`, v])), [`flags.${ID}.turns.w.${me}`]: n }, { render: false, [ID]: { quiet: true } })]); } catch (e) { error = e; } finally { clearTimeout(timer); }
+  if ((stored(combat).w?.[me] ?? 0) >= n) return true;
+  if (!game.combats.has(combat.id)) { kept.delete(combat.id); throw goneError(); }
+  console.warn(`${ID} | the fight's record didn't take a change`, error ?? "(no error)", change); return false;
+}
+/* One write at a time: with two on the way, the later one raised the count and hid that the first was refused. */
+const writing = new Map();
+function write(combat, change) {
+  if (!Object.keys(change).length) return Promise.resolve();
+  const mine = (writing.get(combat.id) ?? Promise.resolve()).catch(() => {}).then(() => writeOne(combat, change)); writing.set(combat.id, mine);
+  const over = () => { if (writing.get(combat.id) === mine) writing.delete(combat.id); }; mine.then(over, over); return mine;
+}
+async function writeOne(combat, change) {
+  const mine = apart(change);
+  for (let t = 0; t < 2; t++) {
+    if (t) await new Promise(r => setTimeout(r, RETRY_MS));
+    let ok = true;
+    for (let first; ok && (first = kept.get(combat.id)?.[0]); ) { ok = await send(combat, keepManualTurns(stored(combat).requests, first)); if (ok) sent(combat.id, first); }
+    const now = keepManualTurns(stored(combat).requests, mine); if (!Object.keys(now).length) return;   /* Play it myself, pressed while this waited its turn, wins */
+    if (ok && await send(combat, now)) return;
+  }
+  kept.set(combat.id, [...(kept.get(combat.id) ?? []), mine]);
+  throw Object.assign(new Error(NOT_SAVED), { notSaved: true });
+}
+const sent = (id, change) => { const left = (kept.get(id) ?? []).filter(c => c !== change); if (left.length) kept.set(id, left); else kept.delete(id); };
+async function save(combat, id, change, more = {}) {   /* more: records for the GM in the same write, by path under `turns` (`owe`, 0.72.0); they stand whoever plays the turn */
+  change = keepManual(turns(combat).requests?.[id], change); if (!change || !Object.keys(change).length) return Object.keys(more).length ? write(combat, more) : undefined;   /* 0.54.0 (EB-7, EB-36): Play it myself is final; nothing writes over it */
   for (const k of ["note", "verdict", "changeVerdict"]) if (typeof change[k] === "string") change = { ...change, [k]: voiced(combat, change.tokenId ?? turns(combat).requests?.[id]?.tokenId, change[k]) };
   if (["state", "pos", "log"].some(k => k in change)) change = { ...change, since: clock() };   /* it moved on: the stall check counts from here */
   const tl = stamp(combat, id, change); if (tl) change = { ...change, tl };
-  await combat.update({ [`flags.${ID}.turns.requests.${id}`]: change, ...pausesOf(combat, "flags.lythara-encounter-builder.turns.") }, { render: false, [ID]: { quiet: true } }); }
-const saveTurns = (combat, change) => combat.update(Object.fromEntries(Object.entries(stamped(combat, keepManualTurns(turns(combat).requests, change))).map(([k, v]) => { const m = /^requests\.([^.]+)\.note$/.exec(k); return [`flags.${ID}.turns.${k}`, m ? voiced(combat, turns(combat).requests?.[m[1]]?.tokenId, v) : v]; })), { render: false, [ID]: { quiet: true } });
+  await write(combat, { [`requests.${id}`]: change, ...more, ...pausesOf(combat) }); }
+const saveTurns = (combat, change) => write(combat, Object.fromEntries(Object.entries(stamped(combat, keepManualTurns(turns(combat).requests, change))).map(([k, v]) => { const m = /^requests\.([^.]+)\.note$/.exec(k); return [k, m ? voiced(combat, turns(combat).requests?.[m[1]]?.tokenId, v) : v]; })));
 const request = (combat, id) => turns(combat).requests[id];
 /* ---------- the score card's stamps (0.70.0, score.mjs) ----------
    Each rides in a write the runner's page makes anyway, never one of its own, and a fault here costs a stamp, never a turn. One clock: this page's. */
@@ -202,6 +247,9 @@ const placeOf = (tok, scene) => {
   const px = scene.grid.size, d = scene.dimensions, f = v => Math.round(v * 1e6) / 1e6, x = f((tok.x - d.sceneX) / px), y = f((tok.y - d.sceneY) / px), w = Number(tok.width) || 1;
   return (tok.isTiny ?? w < 1) ? { pos: [Math.floor(x), Math.floor(y)], span: 1 } : { pos: [x, y], span: Math.max(1, w) };
 };
+/** The token where its last move ends. While it glides there (Foundry's move hook runs before the glide) its x, y and elevation still say where it
+    was; what is saved says where it goes (0.72.0). */
+const landed = tok => new Proxy(tok, { get: (t, k) => ["x", "y", "elevation"].includes(k) ? t._source?.[k] ?? t[k] : k === "segments" ? Array.from(t.segments ?? []).map(landed) : Reflect.get(t, k, t) });
 /** Is the token off the grid (its top-left corner between squares)? Its square is then the one it rounds to, while distances are from where it is. */
 const offGrid = (tok, scene) => { const { pos } = placeOf(tok, scene); return !Number.isInteger(pos[0]) || !Number.isInteger(pos[1]); };
 /** How many squares a side a token covers: 1 for Medium and smaller, 2 for Large... */
@@ -249,7 +297,9 @@ function gearOf(actor, people = null) {
   const named = n => people && (g => g.unknown.length || g.ambiguous.length)(noteForThinker(String(n ?? ""), people.map(p => ({ names: p.names, label: null }))));
   const plain = i => i.system?.baseItem ? String(i.system.baseItem).replace(/-/g, " ") : i.type === "armor" ? "armor" : i.type;
   const show = i => { const n = i.isIdentified === false ? (i.system.identification?.unidentified?.name ?? i._source?.name ?? i.name) : (i._source?.name ?? i.name); return named(n) ? plain(i) : n; };
-  return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(show);
+  /* 0.75.0 (TF-11): anyone who sees the shield sees that it is up. The Shield spell takes the place of the one in the hand in PF2e's data, so that one is known by its own effect */
+  const sh = actor.attributes?.shield, inHand = (actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), own = inHand.find(i => i.id === sh?.itemId), spell = !!sh?.raised && !!sh.itemId && !own, up = i => sh?.raised && (spell ? raiseEffects(actor).length && i === inHand[0] : !sh.itemId || i === own) ? " (raised)" : "";
+  return [...(spell ? ["magical shield (raised)"] : []), ...[...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(i => `${show(i)}${i.type === "shield" ? up(i) : ""}`)];
 }
 /** 0.47.1 (F1): the scene's plain closed doors (not locked, not secret), as { id, c: [ax, ay, bx, by] } in square corners, for an Interact that opens one. */
 function closedDoors(scene, lv = null) {
@@ -263,7 +313,7 @@ function hasteOnly(actor, req, prior = []) {
   const fx = actor.itemTypes?.effect ?? [], haste = fx.some(e => /(^|-)haste$/.test(e.slug ?? "") || /^Spell Effect: Haste$/i.test(e.name ?? ""));
   if (!haste) return false;
   /* review: a recheck in the middle of a plan also counts the plan's own steps carried out so far (prior) */
-  return ![...(req?.done ?? []), ...prior].some(s => s?.do === "strike" || s?.do === "stride" || s?.fromStride);
+  return ![...(req?.done ?? []), ...prior].some(s => !s?.power && !s?.of && (s?.do === "strike" || s?.do === "stride" || s?.fromStride));   /* a power's own Stride isn't the Stride action (0.75.0) */
 }
 /* The actions stunned took at this turn's start: Angel's Conditions Manager does stunned since its 0.7.0 (cm-6) and answers through its API; else
    PF2e Workbench's flag, read from the data, because getFlag throws for a module that is off (0.48.1: with Workbench off, as in a world without it,
@@ -317,14 +367,30 @@ async function takeAmmo(actor, ammo) {
   await it.update({ "system.quantity": Math.max(0, q), ...(max > 1 ? { "system.uses.value": u } : {}) });
   return Math.max(0, q);
 }
+const rangedLoads = () => { try { return rangedOn() && !!game.settings.get(RANGED, "preventFireNotLoadedNPC"); } catch { return false; } };
+/** Reloading (0.75.0): how many Interacts a Strike's weapon takes to load, by its reload trait, and how many it still owes now. A weapon in hand when the
+    fight starts is loaded. Only a monster's: PF2e keeps a character's own loaded rounds. Not a repeating weapon or one with a capacity, nor when
+    Ranged Combat holds monsters to its own loading (its setting "preventFireNotLoadedNPC", off as it comes). Kept at `turns.loaded.<token>.<Strike>`, the Interacts owed. */
+function reloadOf(actor, combat, tok, { id, strike }) {
+  if (actor.type !== "npc" || rangedLoads()) return {};
+  const traits = strike.item?.system?.traits?.value ?? [], n = Number(traits.map(t => /^reload-(\d+)$/.exec(t)?.[1]).find(Boolean)) || 0;
+  if (!n || traits.some(t => t === "repeating" || /^capacity-/.test(t))) return {};
+  const owed = combat && tok ? Number(turns(combat).loaded?.[tok.id]?.[id]) || 0 : 0;
+  return { reload: n, ...(owed ? { unloaded: owed } : {}) };
+}
 async function strikesOf(actor, combat = null, tok = null) {
   const out = []; for (const { id, strike: a } of strikesWithIds(actor)) {
     if (droppedWeapon(actor, a)) continue;   /* its weapon lies on the ground (a Release): "you.dropped" says so */
     let damage = null; try { damage = await a.damage({ getFormula: true }); } catch (e) { console.warn(`${ID} | damage formula`, e); }
-    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
+    const { reload, unloaded } = reloadOf(actor, combat, tok, { id, strike: a });
+    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true, ...(handsFor(weaponOf(actor, a)) === 2 ? { hands: 2 } : {}) } : {}), ...(reload ? { reload } : {}), ...(unloaded ? { toLoad: unloaded } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
   } return out;
 }
 const localize = k => game.i18n.localize(k);
+/** An item's text with PF2e's shared texts put in (Constrict's own words are one @Localize link), its other links left as they are. */
+const localized = html => String(html ?? "").replace(/@Localize\[([^\]]+)\]/g, (_, k) => localize(k));
+/** What the Conditions Manager would do with a save against this item (its `api.saveReads`, 0.73.0), asked only when a plan is checked; null without it. */
+const readsOf = item => () => { try { return cmApi()?.saveReads?.(item) ?? null; } catch (e) { console.warn(`${ID} | save reads`, e); return null; } };
 /** Its recharge, kept on the actor (flags[ID].recharge[id] = { combat, round }): { rechargeRound } while that fight is still before that round. */
 function rechargeOf(actor, id) {
   const r = actor.getFlag?.(ID, "recharge")?.[id]; if (!r) return {};
@@ -342,7 +408,7 @@ async function critRecharge(combat, id, tok) {
   await addNote(combat, id, `The critical hit recharged ${listWords(ready.map(a => a.name))}: ${tok.name} can use it again.${choice ? ` Its text gives a choice, and I took the recharge: "${choice}"` : ""}`);
 }
 /** Something the runner couldn't write down, said to the GM instead of only the console (0.67.0): what is hers to keep in mind. */
-const unkept = (combat, id, e, what) => { console.warn(`${ID} | not kept`, e); return addNote(combat, id, `I couldn't keep ${what}.`).catch(() => {}); };
+const unkept = (combat, id, e, what, i = null) => { if (e?.gone) throw e; console.warn(`${ID} | not kept`, e); return (i != null ? leave(combat, id, i, `I couldn't keep ${what}.`, null) : addNote(combat, id, `I couldn't keep ${what}.`)).catch(() => {}); };   /* i: the step it is hers to mind for (0.72.0) */
 /** After a use: roll the recharge and keep it (once a step: the record says so), with a line for the GM. */
 async function startRecharge(combat, id, i, ab, tok, record, get) {
   const wait = ab.item && waitOf(ab.item, tok.actor); if (!wait || get().recharge) return;
@@ -377,12 +443,17 @@ function shieldUp(actor, began) {
 function abilityList(actor, began = null) {
   const seen = new Map();
   const own = [...(actor.itemTypes?.action ?? []), ...(actor.isOfType?.("npc") ? [] : (actor.itemTypes?.feat ?? []).filter(i => ["action", "free", "reaction"].includes(i.system.actionType?.value)))];   /* a character's actions are mostly feats (0.18.0 review) */
+  const strikeNames = strikesWithIds(actor).map(({ strike }) => String(strike.label ?? strike.item?.name ?? ""));
+  const asksFor = i => { const raw = localized(i.system.description?.value); return /\bRequirement|\b(?:grabbed|restrained)\b/i.test(raw) ? needsFor(needsOf(readable(raw, { marks: true })), strikeNames) : null; };   /* 0.75.0 */
   const list = own.map(i => {
     const slug = i.slug ?? game.pf2e.system.sluggify(i.name), n = (seen.get(slug) ?? 0) + 1; seen.set(slug, n);
     const kind = i.system.actionType?.value ?? "passive", f = i.system.frequency;
     return { item: i, id: n === 1 ? slug : `${slug}-${n}`, name: i.name, kind, cost: kind === "action" ? (i.actionCost?.value ?? i.system.actions?.value ?? 1) : kind === "free" ? 0 : null,
-      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...((w => w && w.own !== false)(waitOf(i, actor)) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
+      traits: [...(i.system.traits?.value ?? [])], usesLeft: f ? (f.value ?? f.max ?? null) : null, followUp: FOLLOW_UPS[slug] ?? null, effect: FOLLOW_UPS[slug] ? slug : null, ...((q => q ? { needs: q } : {})(!FOLLOW_UPS[slug] && ["action", "free"].includes(kind) ? asksFor(i) : null)), ...((w => w && w.own !== false)(waitOf(i, actor)) ? { waits: true } : {}), ...effectsOfAbility(actor, i, slug), ...rechargeOf(actor, n === 1 ? slug : `${slug}-${n}`) };
   });
+  /* 0.75.0: a power that is only moves and a Strike (Pounce, Sudden Charge, Gallop) is done as they are, when nothing else reads it */
+  const gait = speedsFor(actor), blows = strikesWithIds(actor).map(({ id, strike }) => ({ id, name: String(strike.label ?? strike.item?.name ?? ""), ranged: !!strike.item?.isRanged }));
+  for (const a of list) if (a.item && ["action", "free"].includes(a.kind) && !a.followUp && cardOnly(a)) { const makes = strikesMade(readable(localized(a.item.system.description?.value))); if (makes) a.makes = makes; const q = partsFor(powerParts(readable(localized(a.item.system.description?.value))), { strikes: blows, speeds: gait }); if (reloadsIn(readable(localized(a.item.system.description?.value)))) a.loads = true; if (q) a.parts = lessToggled(q, a.item.system.rules ?? [], (d, o) => !!actor.rollOptions?.[d]?.[o]); }
   /* A Strike can list Grab or Knockdown with no matching item on the creature (PF2e's attack effects don't need one): it can still use it, as the rules say */
   /* a Strike whose weapon lies on the ground lends none (u-141, 0.39.9; Rhea, 2026-11-18): the follow-up goes with the Strike that is gone */
   for (const { strike } of strikesWithIds(actor)) for (const e of droppedWeapon(actor, strike) ? [] : strike.item?.system?.attackEffects?.value ?? []) {
@@ -473,9 +544,9 @@ function effectsOfAbility(actor, item, slug) {
       return { selfEffect: uuid, selfEffectName: name, selfOn: hasEffect(actor, uuid) || inStance(actor, name), selfCheck: checks[0][1], ...(stanceBlocked(actor, slug) ? { selfBlocked: true } : {}) }; }
   if (self?.uuid) return { selfEffect: self.uuid, selfEffectName: self.name ?? null, selfOn: hasEffect(actor, self.uuid) };
   /* 0.48.0 (breath weapons and impulses were single-target cards): an action whose text gives one area and one save is aimed and placed like an area spell */
-  { const ar = abilityArea(item.system.description?.value), hp = actor.system?.attributes?.hp;
+  { const ar = abilityArea(localized(item.system.description?.value)), hp = actor.system?.attributes?.hp;
     /* 0.67.0: a troop at a third of its Hit Points or less is down to 2 segments, and its volley's area shrinks (Troop Defenses) */
-    if (ar) return { areaAb: ar.shrunk && hp?.max > 0 && hp.value <= (Number(/(\d+)\s*\(2 segments\)/i.exec(hp.details ?? "")?.[1]) || Math.floor(hp.max / 3)) ? { ...ar, area: ar.shrunk } : ar }; }
+    if (ar) return { areaAb: ar.shrunk && hp?.max > 0 && hp.value <= (Number(/(\d+)\s*\(2 segments\)/i.exec(hp.details ?? "")?.[1]) || Math.floor(hp.max / 3)) ? { ...ar, area: ar.shrunk } : ar, reads: readsOf(item) }; }
   /* 0.65.0 (the Darkmoon Vale game: a kobold's No Retreat, "regains 2d6 Hit Points", was a card the GM applied, once to the wrong creature): an action
      whose only roll is one healing @Damage it "regains" itself, with no check or save, heals itself for real */
   { const sh = selfHealOf(item.system.description?.value); if (sh && !(item.system.traits?.value ?? []).includes("attack")) return { selfHeal: sh }; }
@@ -486,19 +557,24 @@ function effectsOfAbility(actor, item, slug) {
   if (links.length === 1 && /\b(?:another|an? ally|allies|ally)\b/i.test(text) && !/saving throw|\bbasic\b|\bReflex\b|\bFortitude\b|\bWill\b/.test(text)) {
     const r = text.match(/within (\d+) feet/i); out.allyEffect = links[0][1]; out.allyEffectName = links[0][2]; out.allyEffectRange = r ? Number(r[1]) : null; if (/\banother\b/i.test(text)) out.allyEffectOthers = true;   /* review 7: "another kobold" isn't itself */
   }
+  /* 0.73.0: a power that asks one creature one save (Worry, Terrifying Croak) */
+  if (!out.allyEffect) { const P = savePower(localized(text)); if (P) { out.savePower = P; out.reads = readsOf(item); } }
   return out;
 }
 /** Put an effect on a creature, once (0.46.0 for an ability's own effect; shared with spells in 0.47.0): "on" (put on, or already there from PF2e's own
     card), "missing" (its source can't be found) or "choice" (it asks a choice nobody here can answer). self: the creature uses it on itself, so a
     ChoiceSet with one answer it can take is taken. spell: { tok, item, rank } for an effect from a spell: its level is the cast rank (Heroism's bonus,
     Bless's aura size read it) and its origin the caster, as PF2e's own drop sets them (an aura such as Bless's is spread only from its caster's copy). */
-async function putEffect(on, step, { self = false, spell = null, user = null } = {}) {
+async function putEffect(on, step, { self = false, spell = null, user = null, from = null } = {}) {
   if (hasEffect(on, step.effect)) return "on";
   if (spell && immuneTo(on, spell.item)) return "immune";   /* 0.47.0 live test: Courageous Anthem (mental) went on mindless skeletons */
   const src = await fromUuid(step.effect); if (!src) return "missing";
   const data = src.toObject(); delete data._id; data._stats = { ...(data._stats ?? {}), compendiumSource: step.effect };
   if (spell) { if (data.system?.level) data.system.level.value = spell.rank ?? data.system.level.value;
     data.system.context = { origin: { actor: spell.tok.actor.uuid, token: spell.tok.uuid, item: spell.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null }; }
+  /* 0.75.0 live test (Inspiring Display's temporary Hit Points were still there on the mage's next turn): PF2e ends an effect "until the start of your
+     next turn" at the turn of whoever it came from, so a friend's says who that was; with nobody named PF2e waits for the friend's own turn */
+  else if (from && !self) data.system.context = { origin: { actor: from.tok.actor.uuid, token: from.tok.uuid, item: from.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null };
   /* live test: an effect that asks a choice (Thermal Nimbus: cold or fire) opens its dialog on the runner's page, where nobody can answer it */
   /* 0.46.1 (self-run playtest: Kinetic Aura asks its radius, and without Aura Shaping only 10 feet passes): a choice with only one answer this creature
      can take is taken; anything that leaves more than one is still the GM's */
@@ -535,9 +611,15 @@ async function blastDo(actor, step, work) {
   if (was !== want) await set(want);
   try { return await work(new game.pf2e.ElementalBlast(actor)); } finally { if (was !== want) await set(was).catch(e => console.warn(`${ID} | blast cost`, e)); }
 }
+/** Whether using it only puts its card in chat for the GM (0.75.0: the thinker is told, since the turn then waits for her): nothing `checkAbility` runs. */
+const cardOnly = a => ["action", "free"].includes(a.kind) && !(a.followUp || a.blast || a.retch || a.escape || a.medicine || a.consumable || a.selfHeal || a.raiseShield || a.selfEffect || a.groupEffect || a.allyEffect || (a.areaAb && placeable(a.areaAb.area)))
+  && !(a.savePower && targetHelperOn() && (a.savePower.needs !== "other" || (a.savePower.asks && a.needs?.sure)));
+const speedsFor = actor => ({ stride: landSpeed(actor), fly: flySpeedOf(actor), swim: swimSpeedOf(actor) });   /* 0.75.0 */
 /** For the packet: what each ability is, in plain words, with what the module does with a follow-up. */
 function abilitiesOf(actor, began = null) {
   return abilityList(actor, began).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: a.rechargeRound - (game.combat?.round ?? 0) > LONG_WAIT ? "can't be used again this fight" : `can't be used again until round ${a.rechargeRound}` } : {}),
+    ...(a.needs ? { req: a.needs.sure ? "checked" : "judge" } : {}), ...(cardOnly(a) && !a.parts ? { gm: true } : {}),   /* 0.75.0 */
+    ...(a.parts ? { runs: partsWords(a.parts, { speeds: speedsFor(actor), strikes: strikesWithIds(actor).map(({ strike }) => ({ name: String(strike.label ?? strike.item?.name ?? ""), ranged: !!strike.item?.isRanged })) }) } : {}),   /* 0.75.0 */
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
     ...(a.selfHeal ? { heals: `itself only: it regains ${a.selfHeal.formula} HP (no "target"); the module rolls and applies it. Any requirement in its text is yours to meet` } : {}),
@@ -545,7 +627,8 @@ function abilitiesOf(actor, began = null) {
     ...(a.groupEffect ? { effect: `puts ${a.groupEffectName} on whoever uses it and every friend within ${a.groupRange} feet${a.groupRange === 5 ? " (adjacent)" : ""}; any requirement in its text is the thinker's to meet` } : {}),
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
     ...(a.areaAb ? { area: { shape: `a ${a.areaAb.area.size}-foot ${a.areaAb.area.type}`, ...(a.areaAb.range ? { range: a.areaAb.range } : {}), ...(a.areaAb.byActions ? { actions: `1 to ${a.areaAb.byActions.length} ("actions": how many): more actions, more damage, as its text lists` } : {}), ...(a.areaAb.spares?.foes ? { catches: "foes only: its own side is safe in it" } : {}), aim: aimWords(a.areaAb.area.type), save: `${a.areaAb.save.basic ? "basic " : ""}${a.areaAb.save.stat[0].toUpperCase()}${a.areaAb.save.stat.slice(1)}`,
-      how: a.areaAb.save.basic && a.areaAb.damaging ? "the module places it; everyone caught rolls the save and takes damage by degree" : "the module places it and the GM applies it from its card" } } : {}),
+      how: a.areaAb.later === "only" ? "the module places it; its save comes later, as its text says" : a.areaAb.save.basic && a.areaAb.damaging ? "the module places it; everyone caught rolls the save and takes damage by degree" : "the module places it; everyone caught rolls the save and gets its result" } } : {}),
+    ...(a.savePower && !(a.savePower.needs === "other" && !(a.savePower.asks && a.needs?.sure)) ? { saves: `${a.savePower.save.basic ? "basic " : ""}${a.savePower.save.stat[0].toUpperCase()}${a.savePower.save.stat.slice(1)} save by one creature ("target")${a.savePower.needs === "held" ? pro(" {they} {has|have} grabbed or restrained", P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) : a.savePower.reach ? " within reach" : a.savePower.range ? ` within ${a.savePower.range} feet` : ""}; the module rolls or asks it and applies the result` } : {}),
     ...(a.retch ? { retch: pro(`a Fortitude save against DC ${a.retch.dc}: a success lowers {their} sickened ${a.retch.value} by 1, a critical success by 2`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     ...(a.escape ? { escape: pro(`an Athletics, Acrobatics or unarmed check against the DC of the creature holding {them} ("target": that creature); a success ends its hold. It has the attack trait: it counts toward the multiple attack penalty and takes it`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}),
     ...(a.medicine ? { medicine: !a.medicine.toolkit ? "needs a healer's toolkit held or worn, and there is none: it can't be used" : !a.medicine.dc ? "needs Medicine training: it can't be used" : `a Medicine check (+${a.medicine.mod}) against DC ${a.medicine.dc} at a friend within reach or itself ("target"): 2d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} HP on a success, 4d8${a.medicine.bonus ? `+${a.medicine.bonus}` : ""} on a critical success, 1d8 damage on a critical failure; then that creature is immune to this healer's Battle Medicine for a day (allies marked "immune to your Battle Medicine" can't get it). The module rolls, heals and adds the immunity` } : {}),
@@ -606,7 +689,8 @@ function spellData(e, base, id, slug) {
     area: base.system.area?.type ? { type: base.system.area.type, size: base.system.area.value } : null, attack: !!base.isAttack, save: save?.statistic ? { stat: save.statistic, basic: !!save.basic } : null,
     damaging: Object.keys(base.system.damage ?? {}).length > 0, damage: Object.values(base.system.damage ?? {}).map(d => `${d.formula} ${d.type ?? ""}`.trim()).join(" + "),
     variants: !!base.hasVariants && act.min !== act.max, lasting: !!String(base.system.duration?.value ?? "").trim() || !!base.system.duration?.sustained, sustained: !!base.system.duration?.sustained,
-    traits: [...(base.system.traits?.value ?? [])], critText: /critical(ly)? (success|succeed|fail)/i.test(text) || !!beyondDamage(text), ...(spares ? { spares } : {}), dc: e.statistic.dc?.value ?? null, attackMod: e.statistic.check?.mod ?? null, text };
+    traits: [...(base.system.traits?.value ?? [])], critText: /critical(ly)? (success|succeed|fail)/i.test(text) || !!beyondDamage(text), ...(spares ? { spares } : {}), ...(l => l ? { later: l } : {})(base.system.area?.type && save?.statistic ? savesLater(localized(base.system.description?.value)) : null), ...(Object.values(base.system.damage ?? {}).some(d => d?.category === "persistent") ? { lastingDamage: true } : {}),
+    reads: readsOf(base), dc: e.statistic.dc?.value ?? null, attackMod: e.statistic.check?.mod ?? null, text };
 }
 /* ---------- sustained spells (0.46.0; Rhea at the live test: "any spell or ability that requires a sustain needs to be factored in") ----------
    A sustained spell the module casts is written down for its caster (`sustain.<token>.<spell id>`: its entry, item, rank, the round it was cast and last
@@ -806,8 +890,17 @@ function spellsOf(book) {
     traits: s.traits, text: cap(s.text, 900) }));
 }
 /** The spell a step casts, found again by its entry and item. */
+/** What a disrupted step still costs its creature, for the line that leaves it to her: a spell's slot or use (a cantrip costs none), an ability's limited use. */
+const lostCost = (step, actor) => { if (step.do === "spell") return spellFor(actor, step)?.spell.isCantrip ? null : "slot or use"; const f = step.do === "ability" ? actor?.items?.get?.(step.item)?.system?.frequency : null; return f?.max ? "a use" : null; };
 const spellFor = (actor, step) => { const entry = actor.spellcasting?.get(step.entryId); const spell = entry?.spells?.get(step.spellId) ?? actor.items.get(step.spellId); return entry && spell ? { entry, spell } : null; };
 const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?.(c));
+/** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then
+    another's Grab). A grip the Conditions Manager made (`cm`) is over once the manager no longer has it, whatever else grabs the creature since. */
+const holdsNow = (combat, tok, target) => { const grip = turns(combat).grips?.[tok.id]?.[target?.id]; if (!grip || !isHeld(target.actor)) return false;
+  const by = cmApi()?.holdersOf?.(target.actor); return !by || (!by.length && !grip.cm) || by.includes(tok.id); };
+const heldBy = actor => { try { return cmApi()?.holdersOf?.(actor) ?? []; } catch (e) { console.warn(`${ID} | who holds it`, e); return []; } };
+/** Held, and nobody's book says by whom (0.75.0): the GM put Grabbed on by hand, so it may well be this monster's hold, if it reaches that far. */
+const maybeHeld = (combat, tok, target) => isHeld(target?.actor) && !holdsNow(combat, tok, target) && feetBetween(tok, target, sceneOf(combat)) <= Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) && !heldBy(target.actor).length && !Object.entries(turns(combat).grips ?? {}).some(([, g]) => g?.[target.id]);
 /* Allies know where each other are, by default. */
 /* Pack Attack and its kin (0.46.1): a toggleable "pack-attack" damage option, on when the target is within reach of at least two of the
    attacker's allies (2e.aonprd.com, e.g. the wolf). Allies that are down don't count (a guess: the rule says only "allies"). Set on or off before every damage roll. */
@@ -818,7 +911,7 @@ async function packAttack(tok, target) {
   const near = alliesOf(tok.parent, tok).filter(t => t.object && t.id !== target.id && !isDown(t.actor) && t.actor.canAttack !== false).filter(t => {
     const reach = Number(t.actor.getReach?.({ action: "attack" })); const r = Number.isFinite(reach) ? reach : 5;
     return Math.min(...[t, ...partsOf(t)].filter(x => x.object).map(x => x.object.distanceTo(target.object, { reach: r }))) <= r; }).length;
-  const on = near >= 2;
+  const on = near >= 2 && !a.hasCondition?.("confused");   /* confused, it treats no one as its ally */
   await packOff(tok, on, rules);
   return on;
 }
@@ -838,6 +931,8 @@ function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !=
 /* 0.68.2: an ally on a floor that doesn't meet this one isn't there for the turn: not named, healed or flanked with */
 /** The allies a thinker is told of: those the GM hasn't hidden, and a burrowed one (hidden only because it is below ground) unless the GM had hidden it
     before it went down (0.16.0 review). The packet and a Delay use the same list. */
+/** A monster's own conditions, and what they cost it (0.73.0), for its packet. */
+const condsOf = a => { const conditions = (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), risks = conditionRisks(conditions); return { conditions, ...(risks.length ? { risks } : {}) }; };
 const knownAllies = (scene, tok) => alliesOf(scene, tok).filter(a => !a.hidden || (isBelow(a) && !a.getFlag(ID, "burrowed")?.wasHidden));
 /** What its next diagonal costs this turn, 5 or 10 ft: the 5-10 count runs across all its movement in the turn (Rules ID 444), and Foundry keeps that
     movement as the token's history until the turn changes. The thinker can't see the history, so the packet says it. */
@@ -860,7 +955,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const lv = levelOf(tok), { model, read } = await readMap(scene, { level: lv }), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
-  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), conditions: (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
+  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])), !!opts.dry)), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
@@ -1100,7 +1195,7 @@ const lastTurn = new Map();
    no turn has ended (the same rule `closeLeftWaiting` keeps by not running on a step back) */
 const steppedBack = new Set();
 /** A fight is over: nothing of it is kept on this page. */
-export const onCombatGone = combat => { turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
+export const onCombatGone = combat => { hitsLeft(combat); kept.delete(combat?.id); written.delete(combat?.id); turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
   for (const id of Object.keys(combat?.getFlag?.(ID, "turns")?.requests ?? {})) { waited.delete(id); reloadedRuns.delete(id); }
   for (const c of combat?.combatants ?? []) hpSeen.delete(tidOf(c)); };   /* 0.39.10: the next fight's HP baseline starts from its own first turn, not from where this one ended */
 /** The current combatant was deleted (Let them get away, or the GM removing it): the turn number stays the same, so core hands the turn to the next
@@ -1120,7 +1215,7 @@ export function onTurnHandedOn(combat) {
 const LOOK_AGAIN_MS = 1200, looking = new Map();
 function lookLater(combat) {
   clearTimeout(looking.get(combat.id));
-  looking.set(combat.id, setTimeout(() => { looking.delete(combat.id); if (game.combats.get(combat.id)?.started) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }, LOOK_AGAIN_MS));
+  looking.set(combat.id, setTimeout(() => { looking.delete(combat.id); if (game.combats.get(combat.id)?.started) onTurnChange(combat).catch(turnFault); }, LOOK_AGAIN_MS));
 }
 export function onCombatUpdate(combat, change, options = {}) {
   if (!isRunner()) return;
@@ -1137,12 +1232,13 @@ export function onCombatUpdate(combat, change, options = {}) {
   if (ended) closeLeftWaiting(combat).catch(e => console.warn(`${ID} | left waiting`, e));   /* 0.50.0: a request the table played by hand; never on Previous turn (review 3) */
   if (began && !ended) noteHandled(combat);
   if (ended) booked(() => markTurn(combat));   /* fight memory: allies' deeds count from a monster's last turn */   /* when the turn change arrived: `settle` counts from here */
-  if (began && !ended) { onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); lookLater(combat); }   /* stepped back: the creature up now is asked as at any turn start (asked at most once a turn), nothing ends */
-  if (ended) { turnEnded(combat, { ...(combat.previous ?? {}) }).then(() => onTurnChange(combat)).catch(e => console.error(`${ID} | turn`, e));   /* the turn that just ended, read before anything awaits */
+  if (began && !ended) { onTurnChange(combat).catch(turnFault); lookLater(combat); }   /* stepped back: the creature up now is asked as at any turn start (asked at most once a turn), nothing ends */
+  if (ended) { turnEnded(combat, { ...(combat.previous ?? {}) }).then(() => onTurnChange(combat)).catch(turnFault);   /* the turn that just ended, read before anything awaits */
     lookLater(combat); lookCheck(combat).catch(e => console.warn(`${ID} | look`, e)); }   /* the fight-start look (0.33.0): started at the fight's start, dropped once round 1 is over */
   if (began && combat.started) sweeping = sweeping.then(() => sweepHiding(combat)).catch(e => console.warn(`${ID} | stale hiding`, e));   /* 0.51.0: every pair, at each turn change (setting), one sweep at a time */
   fightStart(combat);
   act(combat);
+  if (turns(combat).owed) owedLater(combat);   /* a line closed, or the step that left it just saved (0.72.0) */
 }
 /** What is done once at a fight's start: monsters that start Hidden (B-7, 0.33.2) and their gear (F-3, 0.41.0; a turn waits for it, review 10). */
 function fightStart(combat) {
@@ -1198,7 +1294,7 @@ async function fallIfAloft(combat, prev) {
   /* first, so a second turn change can't make it fall twice; the note says what is under way in case a reload cuts it short */
   await save(combat, lastId, { fell: { from: fall }, note: kept(`${tok.name} didn't Fly this round and is falling ${fall} ft. If {they} still {shows|show} in the air, move {them} to the ground and check {their} HP.`) });
   const release = takeFloor(tok); try {
-  if (!(await ensureScene(combat, tok) && tok.object)) { await save(combat, lastId, { note: kept(`${tok.name} didn't Fly this round and falls ${fall} ft. I couldn't open the map, so move {them} down yourself${what === "fall" ? `; {they} may Arrest the Fall (DC 15), or else {they} {takes|take} ${Math.floor(fall / 2)} bludgeoning damage and {lands|land} prone` : ""}.`) }); return; }
+  if (!(await ensureScene(combat, tok) && tok.object)) { await save(combat, lastId, { note: before }, owe(combat, lastId, 0, { s: "down", it: "Fall", to: tok, by: tok, w: `${tok.name} didn't Fly this round and falls ${fall} ft. I couldn't open the map, so move {them} down yourself${what === "fall" ? `; {they} may Arrest the Fall (DC 15), or else {they} {takes|take} ${Math.floor(fall / 2)} bludgeoning damage and {lands|land} prone` : ""}.` })); return; }
   if (what === "drop") { await watched(() => tok.update({ elevation: baseOf(tok) })); await save(combat, lastId, { fell: { from: fall, dead: true }, note: kept(`${tok.name}'s body fell ${fall} ft to the ground.`) }); return; }
   const actor = tok.actor, stats = [actor.skills?.acrobatics, actor.saves?.reflex].filter(Boolean).sort((a, b) => (b.mod ?? 0) - (a.mod ?? 0));
   let saved = false;
@@ -1234,7 +1330,7 @@ async function sinkNote(combat, prev) {
   const mine = Object.entries(turns(combat).requests ?? {}).filter(([, r]) => !r.reaction && r.combatantId === c.id && r.round === prev.round).sort((a, b) => (a[1].at ?? 0) - (b[1].at ?? 0));
   const wet = await stillInWater(combat, tok);
   if (!shouldSink({ requests: mine.map(([, r]) => r), wet: !!wet, dead: !!tok.actor?.isDead, forward: movedOn(prev, { round: combat.round, turn: combat.turn, combatantId: combat.combatant?.id }) })) return;
-  await save(combat, mine.at(-1)[0], { sank: true, note: joinNote(combat, mine.at(-1)[0], `${tok.name} ended {their} turn in deep ${wet} water without a successful Swim, so by the rules {they} {sinks|sink} 10 ft or the current carries {them}, as you decide. The module keeps swimmers at the surface for now, so it hasn't moved {them}.`) });
+  await save(combat, mine.at(-1)[0], { sank: true }, owe(combat, mine.at(-1)[0], 0, { s: "rule", d: "sink", to: tok, by: tok, w: `${tok.name} ended {their} turn in deep ${wet} water without a successful Swim, so by the rules {they} {sinks|sink} 10 ft or the current carries {them}, as you decide. The module keeps swimmers at the surface for now, so it hasn't moved {them}.` }));
 }
 /** The deep water under a token now ("calm", "flowing" or null), read from the scene's own documents (no canvas needed). */
 async function stillInWater(combat, tok) {
@@ -1244,33 +1340,36 @@ async function stillInWater(combat, tok) {
 /** The turn moved on while a monster's spell waited for a save: that request ends, and the note tells the GM what's left on the card. */
 async function leaveWaiting(combat) {
   const change = {};
+  for (const [id, r] of Object.entries(turns(combat).requests ?? {})) if (["stopped", "held", "manual"].includes(r.state) && !(r.round === combat.round && r.combatantId === combat.combatant?.id)) await looseHits(combat, id);
   for (const [id, r] of Object.entries(turns(combat).requests ?? {})) {
     if (!["saves", "fled"].includes(r.state) || (r.round === combat.round && r.combatantId === combat.combatant?.id)) continue;
     if (r.state === "fled") { change[`requests.${id}.state`] = "done"; change[`requests.${id}.extend`] = null; change[`requests.${id}.note`] = [r.note, "The turn moved on while {they} stood at the map's edge."].filter(Boolean).join(" "); continue; }
     const step = r.steps?.[r.pos ?? 0];
-    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}: apply what's left from its card.`].filter(Boolean).join(" ");
+    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}.`].filter(Boolean).join(" ");
+    { const scene = sceneOf(combat), l = r.log?.[r.pos ?? 0] ?? {}, ids = l.waiting?.length ? l.waiting : [Object.entries(turns(combat).labels ?? {}).find(([, v]) => v === step?.target)?.[0]];   /* what is left of it follows her (0.72.0) */
+      if (step) Object.assign(change, owe(combat, id, r.pos ?? 0, { s: "card", it: step.itemName ?? "A spell", to: ids.map(t => scene?.tokens.get(t)).filter(Boolean), by: scene?.tokens.get(r.tokenId), m: l.cast?.message })); }
   }
   if (Object.keys(change).length) await saveTurns(combat, change);
 }
 function act(combat) {
-  for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x.reaction && x.go && x.state === "ready") doReaction(combat, id).catch(e => console.error(`${ID} | reaction`, e));   /* Do it on a monster's reaction, pressed in another GM's browser */
-  if (Object.keys(ordersOf(combat).pending ?? {}).length) runPending(combat).catch(e => console.error(`${ID} | order`, e));   /* her Give orders box (0.28.0) */
-  if (Object.keys(turns(combat).speech?.pending ?? {}).length) runSpeech(combat).catch(e => console.error(`${ID} | speech`, e));   /* her Speak / Yield box (0.32.0) */
+  for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x.reaction && x.go && x.state === "ready") doReaction(combat, id).catch(faultIn("reaction"));   /* Do it on a monster's reaction, pressed in another GM's browser */
+  if (Object.keys(ordersOf(combat).pending ?? {}).length) runPending(combat).catch(faultIn("order"));   /* her Give orders box (0.28.0) */
+  if (Object.keys(turns(combat).speech?.pending ?? {}).length) runSpeech(combat).catch(faultIn("speech"));   /* her Speak / Yield box (0.32.0) */
   /* Let Angel plan it, after a command critically failed (0.30.0): the turn that waited for her is asked for now */
   { const ct = combat.combatant?.token ?? null, cc = ct ? turns(combat).commands?.[ct.id] : null;
-    if (cc?.angel && cc.used?.round === combat.round && !Object.values(turns(combat).requests ?? {}).some(x => !x.reaction && x.combatantId === combat.combatant.id && x.round === combat.round && !x.delayed && !x.passed)) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }
+    if (cc?.angel && cc.used?.round === combat.round && !Object.values(turns(combat).requests ?? {}).some(x => !x.reaction && x.combatantId === combat.combatant.id && x.round === combat.round && !x.delayed && !x.passed)) onTurnChange(combat).catch(turnFault); }
   const r = currentRequest(combat); if (!r) return;
-  if (r.state === "submitted") judge(combat, r.id).catch(e => console.error(`${ID} | plan`, e));
-  else if (r.state === "saves" && Object.values(r.rollFor ?? {}).some(Boolean)) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));   /* Roll it for them */
-  else if ((r.ask || r.edit) && CHANGEABLE.includes(r.state)) runChange(combat, r.id).catch(e => console.error(`${ID} | change`, e));   /* the Change button (0.19.0), before a press */
-  else if (r.nbEdit && !r.go && CHANGEABLE.includes(r.state)) runRemember(combat, r.id).catch(e => console.error(`${ID} | notebook`, e));   /* her notebook edit (0.25.0): the rest is thought through again */
-  else if (r.go && RESUMABLE.includes(r.state)) doIt(combat, r.id).catch(e => console.error(`${ID} | turn`, e));
+  if (r.state === "submitted") judge(combat, r.id).catch(faultIn("plan"));
+  else if (r.state === "saves" && Object.values(r.rollFor ?? {}).some(Boolean)) doIt(combat, r.id, { resume: true }).catch(turnFault);   /* Roll it for them */
+  else if ((r.ask || r.edit) && CHANGEABLE.includes(r.state)) runChange(combat, r.id).catch(faultIn("change"));   /* the Change button (0.19.0), before a press */
+  else if (r.nbEdit && !r.go && CHANGEABLE.includes(r.state)) runRemember(combat, r.id).catch(faultIn("notebook"));   /* her notebook edit (0.25.0): the rest is thought through again */
+  else if (r.go && RESUMABLE.includes(r.state)) doIt(combat, r.id).catch(turnFault);
   else if (r.state === "fled" && r.extend) runExtend(combat, r.id).catch(e => console.error(`${ID} | extend`, e));
 }
 /** A monster ticked during its own turn. */
 export function onTokenFlag(tok, change) {
   if (!isRunner()) return;
-  if (foundry.utils.getProperty(change, `flags.${ID}.run`)) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) onTurnChange(c).catch(e => console.error(`${ID} | turn`, e));
+  if (foundry.utils.getProperty(change, `flags.${ID}.run`)) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) onTurnChange(c).catch(turnFault);
   /* unticked during its own turn (0.29.1, F-1; Rhea, 2026-11-12: "Close it as Play it myself"): a request nothing of has run yet closes as Play it
      myself would, so a listening chat can't plan for a monster she has taken over. A turn Angel has started is left alone. */
   if (foundry.utils.getProperty(change, `flags.${ID}.run`) === false) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) {
@@ -1278,13 +1377,14 @@ export function onTokenFlag(tok, change) {
     if (r?.tokenId === tok.id && untouched(r) && !running.has(r.id)) playMyself(c, r.id).catch(e => console.error(`${ID} | untick`, e));
   }
   /* its yield ended during its own turn (Fight on, a blow; 0.29.0): it gets the turn the module was passing */
-  if (foundry.utils.hasProperty(change, `flags.${ID}.yieldOver`) && !yieldOf(tok)) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) onTurnChange(c).catch(e => console.error(`${ID} | turn`, e));
+  if (foundry.utils.hasProperty(change, `flags.${ID}.yieldOver`) && !yieldOf(tok)) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) onTurnChange(c).catch(turnFault);
   /* Auto ticked while its plan waits on the card (ready: before its first step, or between steps for Next step): it runs as if Auto had been on from the
      start (Rhea, 2026-11-09), waiting out the game's pause like Auto's own start. A held, stopped or running turn is left as it is. */
   if (foundry.utils.getProperty(change, `flags.${ID}.auto`) === true) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) {
     const r = currentRequest(c);
     /* a pause the GM has to apply an ability's effects in waits for her Next step, Auto or not; read again after the game's pause (0.17.0 review) */
     if (r && autoWaits(r) && r.tokenId === tok.id && !running.has(r.id)) startAuto(c, r, tok);
+    else owedLater(c);   /* what the last step left her is already done: nothing is waited for (0.72.0) */
   }
 }
 /** Whether Auto would carry this request on by itself: its plan is ready and nobody else is waited for. */
@@ -1292,7 +1392,7 @@ const autoWaits = n => n?.state === "ready" && !n.hold && !n.gmWait;
 /** Auto takes a waiting plan up, after the game's pause; everything is read again by then. */
 function startAuto(combat, r, tok) {
   const still = n => autoWaits(n) && (n.pos ?? 0) === (r.pos ?? 0) && !!tok.getFlag(ID, "auto");
-  (async () => { if (!(await pausedAuto(combat, r.id, tok)) && still(request(combat, r.id))) await doIt(combat, r.id); })().catch(e => console.error(`${ID} | turn`, e));
+  (async () => { if (!(await pausedAuto(combat, r.id, tok)) && still(request(combat, r.id))) await doIt(combat, r.id); })().catch(turnFault);
 }
 /** 0.59.0 (EB-29): the `runner` setting changed mid-session (the second pass's safe design). A page that is no longer the runner starts nothing new
     (every handler asks `isRunner()` each time) and a run under way there stops before its next step (`runTurn`). The page that is now the runner
@@ -1308,6 +1408,22 @@ export function onRunnerChanged() {
   handingOver = (async () => { for (let t = 0; t < HANDOVER_MS && runningSomewhere(); t += 500) await sleep(500); if (isRunner()) await onRunnerReady({ handover: true }); })()
     .catch(e => console.error(`${ID} | runner`, e)).finally(() => { handingOver = null; });
 }
+/* 0.74.1 (TF-7): a page that loads while a fight is being made can miss its combatants, and then plays none of its turns. A started fight with nobody in
+   it is compared with the server's copy; if that has creatures, this page loads again, once a fight. */
+const EMPTY_MS = 4000, emptyLook = new Set();
+export function checkEmpty(combat) {
+  if (!isRunner() || !combat?.started || combat.combatants.size || emptyLook.has(combat.id)) return;
+  emptyLook.add(combat.id); setTimeout(() => refill(combat).catch(e => console.warn(`${ID} | empty fight`, e)).then(said => { if (!said) emptyLook.delete(combat.id); }), EMPTY_MS);
+}
+async function refill(combat) {
+  const still = () => game.combats.has(combat.id) && combat.started && !combat.combatants.size; if (!still()) return;
+  const [real] = await CONFIG.DatabaseBackend.get(Combat.implementation, { query: { _id: combat.id }, broadcast: false }); if (!real?.combatants?.size) return;   /* really empty */
+  while (busy()) await sleep(500);   /* another fight's turn or plan first */
+  if (!still()) return;
+  const key = `${ID}.refilled.${combat.id}`;
+  if (window.sessionStorage.getItem(key)) { ui.notifications.error("Encounter Runner: this page can't see who is in the fight, so it plays no monster. End the fight and make it again.", { permanent: true }); return true; }   /* true: said once, not at every turn */
+  window.sessionStorage.setItem(key, "1"); console.warn(`${ID} | this page missed the fight's creatures: loading again`); window.location.reload(); return true;
+}
 /** The runner has just loaded: pick up whatever happened while it was away. A turn left "running" stopped when the page went, so it waits for Do it,
     which carries on from the record and never repeats a step. */
 export async function onRunnerReady(opts = {}) {
@@ -1316,9 +1432,11 @@ export async function onRunnerReady(opts = {}) {
   for (const c of game.combats) for (const [id, r] of Object.entries(turns(c).requests ?? {})) if (r && !["done", "manual", "fled"].includes(r.state)) reloadedRuns.add(id);
   if (game.paused) onGamePause(true);
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
+  await clearAreas().catch(e => console.warn(`${ID} | area`, e));
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
-  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
+  for (const combat of game.combats) checkEmpty(combat);
+  for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); owedLater(combat); /* her lines may have been closed while this page was away */ } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
 }
 async function catchUp(combat, opts = {}) {
   /* 0.57.0 (EB-29): a fight begun before the module was on, or whose start this page missed, gets its route here */
@@ -1354,7 +1472,7 @@ async function catchUp(combat, opts = {}) {
     await onTurnChange(combat); act(combat);
     /* 0.67.2 (EB-90): an Auto plan that was ready and not begun (waiting out the game's pause, or caught between the check and its start) starts now */
     { const n = currentRequest(combat), t = n ? sceneOf(combat)?.tokens.get(n.tokenId) : null; if (n && autoWaits(n) && t?.getFlag(ID, "auto") && !running.has(n.id)) startAuto(combat, n, t); }
-    if (r?.state === "saves" && (!r.hold || saveArrived(combat, r))) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));   /* a save rolled while this page was away */
+    if (r?.state === "saves" && (!r.hold || saveArrived(combat, r))) doIt(combat, r.id, { resume: true }).catch(turnFault);   /* a save rolled while this page was away */
   }
 }
 /** Live values for the legality check. Reach, distance and moves need the canvas on the fight scene. used: what this request's finished steps took. Names
@@ -1364,10 +1482,10 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const actor = tok.actor;
   const holding = heldItems(actor);
   const holders = new Set(cmApi()?.holdersOf?.(actor) ?? []);   /* 0.49.0: who holds it by a Conditions Manager grip (its Escape aims at one of them) */
-  const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)) }; }));
+  const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)), ...reloadOf(actor, combat, tok, { id, strike: a }) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: !!turns(combat).grips?.[tok.id]?.[tokenId] && isHeld(o.token.actor), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token), ...(maybeHeld(combat, tok, o.token) ? { maybeHeld: true } : {}), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
   const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersNear(combat, tok)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
@@ -1387,6 +1505,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     cantAct: cantAct(actor), cantMove: cantMove(actor), cantAttack: cantAttack(actor), prone: !!actor.hasCondition?.("prone"), route,
     tookCover: takingCover(tok), coverFrom, noneSeen: !Object.values(req.labels ?? {}).some(id => { const o = now.get(id); return !!o && SEES.includes(o.state) && !isDown(o.token.actor); }), nearCover: nearCoverFor(scene, levelOf(tok)),
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
+    ...(await forcedNow(combat, tok, req.labels ?? {})),   /* 0.75.0: fleeing from whom, confused at whom */
     grabbed: !!actor.hasCondition?.("grabbed"), fresh: !(req.spent ?? 0) && !used.actions && !(req.done?.length) && !before, order: turnOrder(combat, tok, req),
     /* flee: the map's edges as the scene stands now (an extended map has new bounds), never a stored size */
     edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), mapSize: mapSquares(scene), party: onParty(actor), noFlee: !fleeAllowed(combat),
@@ -1399,13 +1518,51 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     pointOut: pointCtx(combat, tok, req, now),   /* 0.30.0: which of the creatures it perceives it can Point Out (worked out only when a plan asks) */
     orders: orderCtx(combat, tok),   /* 0.28.0: whether it leads a band and may give this round's order */
     speech: speechCtx(combat, tok), yielded: !!yieldOf(tok),   /* 0.29.0: whether it may speak to the party and yield; a yielded monster's plan is refused */
-    abilities: abilityList(actor, req.began ?? null).map(({ item, ...a }) => a), last: lastAction({ ...(before ?? { done: req.done?.at(-1) ?? null }), strikes }),
+    abilities: abilityList(actor, req.began ?? null).map(({ item, ...a }) => a), lastPower: before?.step?.power ?? null, last: lastAction({ ...(before ?? { done: acted(req.done) }), strikes }),
     /* spells: what it can cast now, and for a spell at a friend its allies (not hidden by the GM) and itself, by their labels */
     sustaining: sustainingOf(combat, tok),   /* 0.46.0: the spells it is sustaining */
-    round: combat.round ?? 0, saveRows: targetHelperOn(), cmSaves: cmDoes("spellSaves"), areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
+    round: combat.round ?? 0, saveRows: targetHelperOn(), cmSaves: cmDoes("spellSaves"), cmPowers: cmDoes("powerSaves") && !!cmApi()?.saveSettled, reach: actor.getReach?.({ action: "interact" }) ?? 5, areaOf: areaCheck(combat, tok, req, now),   /* 0.48.0: an ability's area too */
     /* 0.55.0 (EB-9): line of effect from a footprint at a to one at b (squares, maybe fractional off the grid), by the same solid walls an area's is */
     effect: (() => { let walls = null; return (a, an, b, bn) => effectBetween(a, an, b, bn, walls ??= solidWalls(scene, levelOf(tok))); })(),
-    ...(spells ? { spells: await spellBook(actor), reach: actor.getReach?.({ action: "interact" }) ?? 5 } : {}) };   /* touch: the creature's own reach, not a weapon's */
+    ...(spells ? { spells: await spellBook(actor) } : {}) };   /* touch: the creature's own reach, not a weapon's */
+}
+/** Fleeing and Confused (0.75.0), for the plan check and the packet: { fleeing: { from } } (what it flees, by label, when it perceives it; null when that isn't
+    known), { confused: { target } } (the creature it was rolled to attack this turn, by label; null when it perceives no one). */
+async function forcedNow(combat, tok, labels = {}, dry = false) {
+  const a = tok.actor, name = id => Object.entries(labels).find(([, x]) => x === id)?.[0] ?? turns(combat).labels?.[id] ?? null, out = {};
+  if (a?.hasCondition?.("fleeing")) { const from = fleesFrom(tok); out.fleeing = { from: from && perceivesNow(tok, from) ? name(from.id) : null }; }
+  if (a?.hasCondition?.("confused")) { const pick = await confusedAt(combat, tok, dry); if (pick) out.confused = { target: pick.id ? name(pick.id) : null };
+    /* a friend it can't make out well is as hard to hit as a foe */
+    const at = pick?.id ? sceneOf(combat).tokens.get(pick.id) : null; if (at && !at.actor?.isEnemyOf?.(a)) { let flat = 0; try { flat = flatDC(visionerApi()?.getVisibility(tok.id, at.id) ?? "observed"); } catch { /* no word from Visioner: seen */ } if (flat) out.confused.flat = flat; } }
+  return out;
+}
+/** The token a creature flees: the origin of its Fleeing, or of the effect that put it on; null when neither says. */
+function fleesFrom(tok) {
+  const scene = tok.parent;
+  for (const c of tok.actor.conditions?.active ?? []) { if (c.slug !== "fleeing") continue;
+    const by = tok.actor.items.get(c.flags?.pf2e?.grantedBy?.id ?? ""), o = c.system?.context?.origin ?? by?.system?.context?.origin; if (!o) continue;
+    const t = scene.tokens.find(x => (o.token && x.uuid === o.token) || (!o.token && o.actor && x.actor?.uuid === o.actor)); if (t && t.id !== tok.id) return t; }
+  return null;
+}
+/** Whom a confused monster attacks this turn: rolled once a turn, in the open, among the creatures it perceives, friend or foe, that a Stride and its reach
+    get to (else the nearest). Kept for the turn, so asking again never rolls again, unless that creature has died or is out of its sight. Off its own turn: null. */
+async function confusedAt(combat, tok, dry = false) {
+  if (combat.combatant?.token?.id !== tok.id) return null;
+  const scene = sceneOf(combat), had = turns(combat).confusedAt?.[tok.id], ok = t => !!t && t.id !== tok.id && !isDeadNow(t.actor) && sameFloor(tok, t);
+  const foes = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).filter(o => canTarget(o.state) && !o.pointed).map(o => o.token), friends = alliesOf(scene, tok).filter(t => !t.hidden && perceivesNow(tok, t));
+  const all = [...foes, ...friends].filter(ok);
+  if (had?.round === combat.round && (had.id ? all.some(t => t.id === had.id) : !all.length)) return had;
+  const reach = Math.max(5, ...strikesWithIds(tok.actor).filter(x => !x.strike.item?.isRanged).map(x => tok.actor.getReach({ action: "attack", weapon: x.strike.item })));
+  const list = dry ? null : confusedChoices(all.map(t => ({ id: t.id, feet: tokenFeet(tok, t, scene), down: isDown(t.actor) })), Math.max(landSpeed(tok.actor), flySpeedOf(tok.actor), swimSpeedOf(tok.actor)) + reach);
+  if (dry) return null;   /* a look that writes nothing rolls nothing */
+  const roll = list.length > 1 ? await new Roll(`1d${list.length}`).evaluate() : null, n = roll?.total ?? 1, pick = { round: combat.round, id: list[n - 1]?.id ?? null, n, of: list.length };
+  let refused = null; await saveTurns(combat, { [`confusedAt.${tok.id}`]: whole(pick) }).catch(e => { if (e?.gone) throw e; refused = e; });   /* kept before it is shown: a page that reloads between the two never rolls again */
+  if (roll) {
+    /* named as players may read them, as an Interact's card is */
+    const say = playerNamer(combat), as = id => { const l = turns(combat).labels?.[id]; return l ? say.named(l) : "a creature"; }, told = list.map((x, k) => ({ k, w: as(x.id) })).filter(x => x.w !== "someone");   /* one the players can't see isn't told */
+    await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: esc(`Confused: whom ${pro("{they} {attacks|attack}", P(tok, combat))} this turn${told.length ? ` (${told.map(x => `${x.k + 1} ${x.w}`).join(", ")})` : ""}`) }).catch(e => console.warn(`${ID} | confused roll`, e)); }
+  if (refused) throw refused;   /* the roll stands on this page and is written first by the next change */
+  return pick;
 }
 /** What a creature is to Heal and Harm (0.46.0, moved here in 0.47.0): { undead: true }, { notLiving: true } for a construct that isn't living, or nothing
     for a living one. PF2e's own words for it are the actor's `modeOfBeing` ("living", "undead", "construct"); the traits are the fallback. */
@@ -1443,7 +1600,7 @@ const targetHelperOn = () => { try { return !!game.modules.get(TOOLBELT)?.active
 const spanOf = (tok, at = null, me = tok) => { const elev = at != null ? Number(at) || 0 : heightOf(tok, me).elev; return { elev, top: elev + (Number(tok.depth) || sizeOf(tok)) * 5 }; };
 /** Height for distances: PF2e counts the vertical gap when two creatures stand at different elevations. */
 const heightOf = (tok, me = tok) => ({ elev: (Number(tok.elevation) || 0) - baseOf(me), depth: Number(tok.depth) || sizeOf(tok) });
-const hasMove = steps => (steps ?? []).some(s => isMove(s) || s?.do === "climb");   /* a Burrow is a move (0.16.0), so it gets the routes and the soil */   /* a Climb needs the map's trees, which come with the routes */
+const hasMove = steps => (steps ?? []).some(s => isMove(s) || s?.do === "climb" || (s?.do === "ability" && Array.isArray(s.to)));   /* a Burrow is a move (0.16.0), so it gets the routes and the soil */   /* a Climb needs the map's trees, which come with the routes */
 const hasSpell = steps => (steps ?? []).some(s => s?.do === "spell" || s?.do === "sustain");   /* a Sustain may run an area again (0.46.0) */
 /** The creatures a monster knows are there: allies (not hidden by the GM), and those it perceives well enough to know their square. Only these shape
     the routes it's told about, so a refusal never gives away a creature it can't perceive. others: what `sense` gave. */
@@ -1656,7 +1813,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (who.get(`${i},${j}`) !== "enemy") who.set(`${i},${j}`, rel); }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
-  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null,
+  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
@@ -1666,10 +1823,10 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const history = (tok.movementHistory ?? []).map(w => [Math.round((w.x - ox) / px), Math.round((w.y - oy) / px)]);
   const glide = burrowSpeed > 0 && glidesThroughRock(tok.actor) ? glideBounds(scene, model) : null;   /* Earth Glide (0.17.0) */
   const soil = soilOf(scene, model, read, isDeep, glide), occupied = sq => footprintAt(sq, size).some(([i, j]) => !!who.get(`${i},${j}`));
-  const route = (from, to, before = [], { step = false, kind = "stride", surface = false } = {}) => {
+  const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null } = {}) => {
     const prefix = [...history]; for (const r of before) prefix.push(...(prefix.length && same(prefix.at(-1), r[0]) ? r.slice(1) : r));
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
-    const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed;
+    const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = most ?? (fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed);
     if (dig && surface && occupied(to)) return { ok: false, reason: `another creature is at [${to[0]}, ${to[1]}], so {they} can't come up there.` };   /* below ground no one is in its way; where it comes up, anyone it knows of is */
     const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : world);
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
@@ -1678,7 +1835,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     const base = measure(prefix), cost = measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - base + bank;
     /* 0.50.0 (the Darkmoon Vale live fight: two plans in a row asked for a 35-ft Stride on a 30-ft Speed): how far along the same way it does get, for the
        refusal, so the next plan can use that square instead of guessing again. The last square on the way that it can end on, within `limit` feet. */
-    const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq)) continue;
+    const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq) && !world.shares) continue;
       const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base; if (c <= limit) return { square: [...sq], cost: c }; } return null; };
     /* 0.50.0 (Rhea, the Darkmoon Vale live fight: "Stride 30 ft north, reduced to 15 ft by difficult terrain"): the ground the move covers, by the 5-10
        count alone, so the card can say when difficult terrain made it shorter */
@@ -1746,6 +1903,7 @@ export async function judge(combat, requestId) {
     return out;
   }
   catch (e) {   /* a throw while checking left the turn "Checking the plan" for good (0.33.1, review): it stops with the reason on the card */
+    if (e?.gone) return { state: "gone", reason: "The fight is over." };
     console.error(`${ID} | judge`, e);
     /* 0.58.0 (EB-54): an error after the plan was saved (as "ready", or closed as gone) tells the caller what was saved, not "requested" */
     try { const now = request(combat, requestId); if (now?.state === "gone") return { state: "gone", reason: "That turn has moved on." }; if (now && now.state !== "submitted") return answer(now); }
@@ -1776,6 +1934,7 @@ async function judgeNow(combat, requestId) {
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps), clip: true }));
   if (!c.ok) return reject(combat, requestId, c.reason);
   /* 0.69.0 (F9): a Stride that was one square too long is kept as it goes, so the looks to come and the GM's Change start from the same square; the step's own row says it */
+  if (c.expanded) clean.plan.steps = c.expanded;   /* 0.75.0: a Pounce is kept as its Stride and its Strike, so each runs, is looked at and resumes by itself */
   if (c.short) { Object.assign(clean.plan.steps[c.short.n], { to: c.short.to, wanted: c.short.wanted }); }
   /* actions left unused with no word why (0.39.11, the live test): asked once to use them or say why; that ask uses up no try, so it never hands a turn
      to the GM. A plan that still leaves them, or says why, goes ahead and the card says so. */
@@ -2235,11 +2394,13 @@ const CONDITIONS_MANAGER = "angel-conditions-manager";
 function cmApi() { const m = game.modules.get(CONDITIONS_MANAGER); return m?.active && typeof m.api?.handOvers === "function" ? m.api : null; }
 /** Does the Conditions Manager take this job from a card now ("retch", "escape", "poison": its settings decide; 0.49.0 review)? */
 function cmDoes(job) { try { return !!cmApi()?.handOvers().includes(job); } catch { return false; } }
-/** A grip through the Conditions Manager, or the plain condition when it can't make one (0.49.0 review: never a grab recorded with nothing on). */
+/** A grip through the Conditions Manager, or the plain condition when it can't make one (0.49.0 review: never a grab recorded with nothing on). Answers
+    whether the grip is the manager's. */
 async function gripVia(tok, target, what) {
   const r = await cmApi()?.grip(tok, target, what).catch(e => { console.warn(`${ID} | grip`, e); return null; });
-  if (r && ["grip", "regrip", "immune"].includes(r.state)) return;
+  if (r && ["grip", "regrip", "immune"].includes(r.state)) return r.state !== "immune";
   if (!target.actor.hasCondition(what)) await target.actor.increaseCondition(what);
+  return false;
 }
 /** Mirror Image through the Conditions Manager (0.64.0): the degree an attack now has at its target. An image hit is a failure, a critical hit on an
     image a success against the creature, a miss that isn't a critical failure destroys an image and stays a miss. The same degree when the manager
@@ -2256,7 +2417,7 @@ export function onPreCreateMessage(message) {
   const pending = boxFor(message.speaker?.token); if (!pending) return;
   const stamp = { [`flags.${CONDITIONS_MANAGER}.handled`]: true };
   /* 0.49.0 (cm-7): one job on the card handed to the Conditions Manager: its Retch or Escape (the step says), a Strike's poison (any attack card) */
-  if (pending.handOver) stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = pending.handOver;
+  if (pending.handOver) { stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = pending.handOver; if (pending.handBase) stamp[`flags.${CONDITIONS_MANAGER}.handBase`] = true; }   /* handBase (0.73.0): this module deals each result's share of the damage */
   else if (message.flags?.pf2e?.context?.type === "attack-roll") stamp[`flags.${CONDITIONS_MANAGER}.handOver`] = "poison";
   /* 0.48.1: Workbench's flag only while Workbench is on (a world without it has no use for it) */
   if (game.modules.get(WORKBENCH)?.active && (pending.all || message.flags?.pf2e?.context?.type === "attack-roll")) stamp[`flags.${WORKBENCH}.noAutoDamageRoll`] = true;
@@ -2282,9 +2443,27 @@ export const isPrompt = a => a instanceof foundry.applications.api.DialogV2 || /
    once and walks on. Anybody else's move keeps its question, and no question of this kind stops a step. */
 const ownMoves = new Set();
 export function onRegionAsk(app) { const id = regionAskFor(app.id), tok = id && game.scenes.get(id.scene)?.tokens.get(id.token); if (tok && [tok.movement?.id, ...(tok.movement?.chain ?? [])].some(m => ownMoves.has(m))) app.close(); }
+/* 0.74.1 (TF-4): PF2e Summons Assistant asks its own question on the page that cast the spell ("Summon a Light Orb" when a monster casts Light), where
+   nobody can answer it. While a spell or ability of this module's runs here, Light's is answered No (the light is the GM's to describe); any other is
+   closed with a line for the GM. A question that comes at any other moment is a person's own, and stays. */
+/* its questions are plain Foundry dialogs with no class of their own (seen live, 2.21.3), so they are known by its own words: its title, or a sentence in it */
+function summonWords() {
+  const out = new Set(), walk = x => { if (typeof x === "string") { if (x.length > 9) out.add(x); } else for (const v of Object.values(x ?? {})) walk(v); };
+  for (const set of [game.i18n?.translations, game.i18n?._fallback]) walk(set?.["pf2e-summons-assistant"]?.dialog);
+  return [...out];
+}
+const summonAsk = a => { if (!game.modules?.get("pf2e-summons-assistant")?.active) return false;
+  const title = String(a?.title ?? ""), body = String(a?.element?.querySelector?.(".dialog-content")?.textContent ?? ""); return summonWords().some(w => w === title || (w.length > 15 && body.includes(w))); };
+export function onSummonAsk(app) {
+  if (!summonAsk(app) || !isRunner()) return;
+  const at = fights().flatMap(c => Object.entries(turns(c).requests ?? {}).filter(([id]) => running.has(id)).map(([id, r]) => ({ c, id, i: r.pos ?? 0, step: r.steps?.[r.pos ?? 0] }))).find(x => ["spell", "ability"].includes(x.step?.do)); if (!at) return;
+  const light = app.title === game.i18n.localize("pf2e-summons-assistant.dialog.light.title");
+  setTimeout(() => { const no = light && app.element?.querySelector?.('button[data-action="no"]'); if (no) no.click(); else app.close(); }, 0);   /* once the window has finished drawing; No rather than a close, which that module reports as an error */
+  if (!light) leave(at.c, at.id, at.i, `PF2e Summons Assistant asked "${app.title}" for ${at.step.itemName} on a page nobody watches, so I closed it: put what it summons on the map yourself.`).catch(turnFault);
+}
 async function watched(work, ms = STEP_MS) {
   const before = new Set(openWindows()), fresh = () => openWindows().filter(a => !before.has(a));
-  const stops = a => isPrompt(a) && !regionAskFor(a.id);
+  const stops = a => isPrompt(a) && !regionAskFor(a.id) && !summonAsk(a);
   let poll, timer, gaveUp = false;
   const stop = new Promise((_, rej) => {
     poll = setInterval(() => { const p = fresh().find(stops); if (p) rej(new Error(`The window "${p.title ?? p.constructor.name}" opened on ${game.user.name}'s page, where nobody can click it.`)); }, 250);
@@ -2307,16 +2486,63 @@ async function markApplied(message) {
 export function onRenderMessage(message, html) { if (game.user.isGM || !message.getFlag(ID, "autoApplied")) return; for (const el of html.querySelectorAll?.(".damage-application") ?? []) el.remove(); }
 const stopAiming = () => { if (game.user.targets.size) canvas.tokens?.setTargets?.([], { mode: "replace" }); };
 
+/** A Strike's hit is settled (0.73.0): the Conditions Manager hears what the blow became, and asks the saves against its poison and its other riders;
+    what it leaves is a line for the GM. Its own mark on the attack's card makes a second call (a reload) harmless. A blow that hurt nobody (no HP lost, no
+    temporary HP either) says so; with the damage left to the GM it isn't known (null). */
+/* a hit that PF2e's data gives no damage and no ability (a cave worm's Regurgitate names its own in its text) is never passed over in silence: its line has no words of its own, and owed.mjs says to read the text */
+async function strikeSettled(combat, id, i, step, tok, target) {
+  const l = request(combat, id)?.log?.[i] ?? {}; if (!l.attack?.handed || l.riders || !(l.attack.degree >= 2)) return;
+  const dealt = l.harmless ? false : l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
+  let got = null; try { got = await answered(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }), 15000); } catch (e) { console.warn(`${ID} | strike riders`, e); }
+  if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length || l.harmless ? owe(combat, id, i, { ...ow, w: more.length ? listWords(more) : null }) : {}); return; }
+  const left = (got.left ?? []).filter(x => !x.nothing), bare = l.harmless && !(got.took ?? []).length && !(got.left ?? []).length, said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
+  await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length || bare ? owe(combat, id, i, { ...ow, w: bare ? null : listWords([...new Set(said)]) }) : {});
+}
+/** A power made of parts begins (0.75.0): PF2e's own use of it, for its card and its frequency, and the wait before it can be used again. Once: one begun before
+    a reload isn't posted again. */
+async function openPower(combat, id, i, step, tok) {
+  const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}; if (get().cardStarted) return;
+  const ab = abilityList(tok.actor).find(a => a.id === step.power.of); if (!ab?.item) return;
+  await record({ cardStarted: true });
+  const message = await watched(() => game.pf2e.rollItemMacro(ab.item.uuid, null)).catch(e => { console.warn(`${ID} | ${step.power.name}`, e); return null; });
+  await record({ card: message?.id ?? null });
+  if (!message) await addNote(combat, id, `${step.power.name}'s card didn't come: mark its use on ${tok.name}'s sheet if it has a limit.`);
+  await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.power.name} can be used again: hold it back yourself until then`, i));
+}
+/** What a charge adds to its Strike's roll (0.75.0): its text's bonus, when the move before it went far enough. PF2e shows it on the card and stacks it. */
+function powerBonus(r, i, step) {
+  const b = step.power?.bonus; if (!b) return [];
+  const from = partStart(r.steps, i); if (b.ifMoved && r.steps.slice(from, i).reduce((n, s, k) => n + movedFeet(s, r.log?.[from + k], !!b.start), 0) < b.ifMoved) return [];
+  return [new game.pf2e.Modifier({ slug: "power-part", label: step.power.name, modifier: b.n, type: b.n > 0 ? "circumstance" : "untyped" })];
+}
+/** What a power's own text adds to its Strike's hit (0.75.0: "knocked Prone", "pushed 10 feet"), left to the GM on a line, once. */
+async function powerHit(combat, id, i, step, tok, target) {
+  const l = request(combat, id)?.log?.[i] ?? {}, d = l.attack?.degree, more = (step.power?.after ?? []).filter(a => d >= (a.crit ? 3 : 2)); if (!more.length || l.powerHit) return;
+  await save(combat, id, { log: { [i]: { powerHit: true } } }, owe(combat, id, i, { s: "beyond", d: "power", it: step.power.name, to: target, by: tok, m: request(combat, id).log?.[partStart(request(combat, id).steps, i)]?.card ?? null, n: 1, w: more.map(a => plainText(a.w, localize, { level: tok.actor?.level })).join(" ") }));
+}
+/** Hits whose riders were never settled (0.73.0): the GM took the turn over, or it moved on, between a Strike's hit and its damage. */
+async function looseHits(combat, id) {
+  const r = request(combat, id), scene = sceneOf(combat), tok = scene?.tokens.get(r?.tokenId); if (!tok) return;
+  for (const [i, l] of Object.entries(r.log ?? {})) { const step = r.steps?.[i]; if (step?.do !== "strike" || !l?.attack?.handed || l.riders) continue;
+    const target = scene.tokens.get(tokenIdOf(combat, r, step.target)); if (target) await strikeSettled(combat, id, Number(i), step, tok, target).catch(e => console.warn(`${ID} | strike riders`, e)); }
+}
+/** The fight ended between a hit and its damage: its venom and riders are asked all the same (nothing can be written on a fight that is gone). */
+function hitsLeft(combat) {
+  if (!isRunner()) return;
+  for (const r of Object.values(turns(combat)?.requests ?? {})) for (const l of Object.values(r?.log ?? {})) if (l?.attack?.handed && !l.riders && l.attack.degree >= 2)
+    Promise.resolve(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt: null })).catch(e => console.warn(`${ID} | strike riders`, e));
+}
 async function runStrike(combat, id, i, step, tok, target) {
-  const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
+  const record = (change, more) => save(combat, id, { log: { [i]: change } }, more), get = () => request(combat, id).log?.[i] ?? {};
   const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   /* no shot left: before anything is rolled (a flat check first would be a free reroll on the re-plan; found by the 0.9.0 review) */
   const ammo = await ammoOf(tok.actor, strike).catch(() => null), own = !!ammo?.stack;
   if (ammo && !ammo.unreadable && !Object.keys(get()).length && (shotsFor(combat, tok, step.item, ammo) ?? 1) < 1) return "noShot";   /* unreadable: Ranged Combat counts the shot, the card says so (0.33.1, review: null < 1 refused every shot) */
+  const extra = powerBonus(request(combat, id), i, step);   /* 0.75.0: a charge's +2 */
   const rf = rxFlat(combat, id, i, target, !!strike.item?.isRanged), fdc = Math.max(step.flat ?? 0, rf.dc), fwhy = rf.dc > (step.flat ?? 0) ? rf.by : null;   /* Moment A (0.37.0) */
   for (let guard = 0; guard < 8; guard++) {
     const now = nextAction(get(), { apply: applySetting(), flat: fdc });
-    if (now === "next") return "next";
+    if (now === "next") { await strikeSettled(combat, id, i, step, tok, target); await powerHit(combat, id, i, step, tok, target); return "next"; }
     if (now === "ask") return "ask";
     if (!stepGate(now, id)) return "stopped";
     if (now !== "apply" && !(await ensureScene(combat, tok) && tok.object && target.object)) throw new Error(cantOpen());   /* applying needs no canvas */
@@ -2325,14 +2551,14 @@ async function runStrike(combat, id, i, step, tok, target) {
       if (now === "flat") {
         await record({ flatStarted: true });
         const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${fdc}${fwhy ? ` (${esc(fwhy)})` : ""}` }); return r; });
-        await record({ flat: { dc: fdc, total: roll.total, ok: roll.total >= fdc } });
+        await record({ flat: { dc: fdc, total: roll.total, ok: roll.total >= fdc } }, roll.total < fdc ? unload(combat, tok, { id: step.item, strike }) : {});   /* a failed flat check still spends what the attack costs */
         if (roll.total < fdc) await addNote(combat, id, `${step.itemName} at ${step.targetName} failed its DC ${fdc} flat check (${roll.total})${fwhy ? ` (${fwhy})` : ""}. The action is spent.`);
       } else if (now === "attack") {
         aimAt(target); await record({ started: true });
         /* its "no valid ammunition" window, or no roll: nothing was rolled. After a flat check the action is spent (no free reroll), otherwise asked again with it unspent */
         const refused = async () => { await record({ started: false }); return get().flat ? "noShotSpent" : "noShot"; };
-        let shot;
-        try { shot = await watched(async () => { const card = waitFor(pending, "attack-roll"), roll = await strike.variants[step.variant].roll({ event: clickWith("showCheckDialogs"), target: target.object, ...(own ? { options: ["skip-post-processing"] } : {}) }); if (!roll) return { roll: null }; return { message: await card, roll }; }); }
+        let shot; const handed = cmDoes("strikeHit"); if (handed) pending.handOver = "strikeHit";   /* 0.73.0: the Conditions Manager asks nothing at the roll: `strikeSettled` says what the blow became */
+        try { shot = await watched(async () => { const card = waitFor(pending, "attack-roll"), roll = await strike.variants[step.variant].roll({ event: clickWith("showCheckDialogs"), target: target.object, ...(extra.length ? { modifiers: extra } : {}), ...(own ? { options: ["skip-post-processing"] } : {}) }); if (!roll) return { roll: null }; return { message: await card, roll }; }); }
         catch (e) { if (ammo && /ranged combat/i.test(e.message)) return refused(); throw e; }
         if (!shot.roll) { if (ammo) return refused(); throw new Error(`${step.itemName} didn't roll.`); }
         const { message, roll } = shot, left = own ? await takeAmmo(tok.actor, ammo) : null;
@@ -2342,27 +2568,29 @@ async function runStrike(combat, id, i, step, tok, target) {
         const base = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? 0, raised = acRaised(combat, id, i, target), bonus = raised.bonus, check = message.rolls?.[0] ?? roll;
         const add = bonus ? acAdds(bonus, Math.max(circNow(target.actor), coverInDc(message.flags?.pf2e?.context?.options))) : 0, dc = add ? (message.flags?.pf2e?.context?.dc?.value ?? target.actor.armorClass?.value ?? 0) + add : null, degree = add && check ? degreeAgainst(check.total, check.dice?.[0]?.total, dc) : base;
         const mirror = await mirrorVia(combat, id, target, degree, tok, message);   /* 0.64.0: an image may take the hit */
-        await record({ attack: { message: message.id, degree: mirror.degree, ...(degree !== base ? { was: base, against: dc } : {}), ...(mirror.why ? { mirror: { why: mirror.why, rolled: degree } } : {}), ...(left != null ? { ammoLeft: left } : {}) } });
+        await record({ attack: { message: message.id, degree: mirror.degree, ...(handed ? { handed: true } : {}), ...(degree !== base ? { was: base, against: dc } : {}), ...(mirror.why ? { mirror: { why: mirror.why, rolled: degree } } : {}), ...(left != null ? { ammoLeft: left } : {}) } }, unload(combat, tok, { id: step.item, strike }));
         if (degree !== base) await addNote(combat, id, `${raised.by}: against AC ${dc} ${step.itemName}'s ${OUTCOMES[base] ?? "result"} becomes a ${OUTCOMES[degree] ?? "different result"}.`);
         if (base >= 2 && degree < 2) await sayToAll(target, missWords(target.name, raised.by));   /* every reduction says why (Rhea, 2026-11-11) */
         /* Interposing Earth's barrier outlives a miss: since 0.35.0 it stands on the map as a wall with its picture (Rhea, q-36) */
-        if (raised.earth && degree < 2) await raiseBarrier(combat, id, i, target, tok, raised.earth.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); return addNote(combat, id, `${target.name}'s earth barrier should stand between ${target.name} and ${tok.name} for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`); });
+        if (raised.earth && degree < 2) await raiseBarrier(combat, id, i, target, tok, raised.earth.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); return leave(combat, id, i, `${target.name}'s earth barrier should stand between ${target.name} and ${tok.name} for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`); });
       } else if (now === "damage") {
-        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
-        if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
-        const degree = get().attack.degree; aimAt(target); await record({ damageStarted: true });
+        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: strike.item?.dealsDamage === false ? ["none"] : damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
+        if (hr === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
+        /* a camel's Spit: PF2e posts no damage card, so none is waited for, and a block has nothing to take (0.73.0) */
+        const degree = get().attack.degree, harmless = strike.item?.dealsDamage === false; aimAt(target); await record(harmless ? { harmless: true } : { damageStarted: true });
         if (degree === 3) await critRecharge(combat, id, tok).catch(e => unkept(combat, id, e, `what ${tok.name}'s critical hit recharged: check its text`));
-        { const more = strikeRiders(tok.actor, strike); if (more.length) await addNote(combat, id, `${step.itemName} also gives ${listWords(more)} on this ${degree === 3 ? "critical hit" : "hit"}: yours to apply to ${target.name} from ${tok.name}'s sheet.`); }
+        if (!get().attack.handed) { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), n: get().attack.degree, m: get().attack.message }); else if (harmless) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, n: degree, m: get().attack.message }); }
+        if (harmless) continue;
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
-        await record({ damage: { message: message.id } }); await packOff(tok).catch(e => console.warn(`${ID} | pack attack`, e));
+        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, oweDamage(combat, id, i, step, tok, target, message, { splash: strikeSplashes(strike), how: get().shieldBlock ? blockHow(target) : "" })); await packOff(tok).catch(e => console.warn(`${ID} | pack attack`, e));
         if (applySetting()) await markApplied(message);
-        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), ...strikeFacts(strike) }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), ...strikeFacts(strike) }]); if (hb === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply") {
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
         /* the party's reactions to the damage (0.27.0): Glimpse of Redemption, before anything is applied */
         const hit = Math.floor(roll.total), hg = await harmGate(combat, id, i, tok, [{ target, hit, types: typesOf(roll), ...strikeFacts(strike) }]);
-        if (hg === "manual") return "next"; if (hg === "held" || hg === "gone" || hg === "stopped") return hg;
+        if (hg === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hg === "held" || hg === "gone" || hg === "stopped") return hg;
         const hm = harmFor(combat, id, i, target, hit);
         await record({ applying: true }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
@@ -2370,6 +2598,8 @@ async function runStrike(combat, id, i, step, tok, target) {
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock });
+        /* 0.75.0 (rule K-14): a nonlethal blow knocks out, whatever PF2e puts on at 0 HP */
+        if (was > 0 && hpNow(target) === 0 && isNonlethal(strike) && target.actor?.isOfType?.("character")) await leave(combat, id, i, `${step.itemName} is nonlethal, so ${target.name} is knocked out, not dying: Unconscious stays on, and take Dying off if it was put on.`, target);
         /* undo restores HP but not what Workbench and PF2e did at 0 HP (seen in test D1) */
         if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
       }
@@ -2384,7 +2614,23 @@ async function runStrike(combat, id, i, step, tok, target) {
     action doesn't take its own Stride for a change; anything else (an HP change from a reaction, someone now out of sight) still counts. */
 /** A move, with a troop's other tokens brought along (0.67.0, EB-85). Where each of them began is written down first (0.67.1), so a reload or
     a move that fails half way still brings them, and a second run moves none of them twice. */
-async function runMove(combat, id, i, step, tok) {
+const runMove = (combat, id, i, step, tok) => aurasAsked(combat, id, tok, () => runTogether(combat, id, i, step, tok));
+/** A monster with an aura has moved (0.74.0): the Conditions Manager asks the saves of those it came over, and a player's roll takes a moment. The turn
+    waits for it as long as for a reaction (`reactionTimer`, and 2 s more; with no countdown, until it is rolled, or Hold), then goes on and says who
+    hasn't rolled. */
+const AURA_MS = 600;
+async function aurasAsked(combat, id, tok, move) {
+  const open = () => { try { return cmApi()?.asksOpen?.(combat) ?? []; } catch (e) { console.warn(`${ID} | auras`, e); return []; } };
+  if (typeof cmApi()?.asksOpen !== "function" || !(tok.actor?.itemTypes?.action ?? []).some(x => x.system?.traits?.value?.includes?.("aura"))) return move();
+  const had = new Set(open().map(a => a.card)), res = await move(); if (res !== "next") return res;
+  await new Promise(done => setTimeout(done, AURA_MS)); await answered(cmApi()?.asksSettled?.(), 5000).catch(() => null);   /* its cards come from the active GM's page; on that page, once its jobs are done */
+  const secs = reactionTimer(), until = secs ? clock() + secs * 1000 + 2000 : Infinity, waiting = () => open().filter(a => !had.has(a.card));
+  if (!secs && waiting().length) await addNote(combat, id, `Waiting for ${[...new Set(waiting().map(a => a.name))].join(", ")} to roll the save against ${tok.name}'s aura. Hold ends the wait.`);
+  while (waiting().length && clock() < until) { const n = request(combat, id); if (!n || n.state === "manual" || n.hold || turnMovedOn(combat, n)) return res; await new Promise(done => setTimeout(done, 250)); }
+  const left = waiting(); if (left.length) await addNote(combat, id, `${left.map(a => `${a.name} hasn't rolled the save against ${a.source} yet`).join("; ")}: the turn went on, and the Save button on that card still works.`);
+  return res;
+}
+async function runTogether(combat, id, i, step, tok) {
   if (!partsOf(tok).length) return runStride(combat, id, i, step, tok);
   const scene = sceneOf(combat); let was = request(combat, id).log?.[i]?.troopFrom;
   if (!was) { was = { at: squareOf(tok, scene), elev: Number(tok.elevation) || 0, parts: Object.fromEntries(partsOf(tok).map(t => [t.id, squareOf(t, scene)])) }; await save(combat, id, { log: { [i]: { troopFrom: whole(was) } } }); }
@@ -2465,7 +2711,7 @@ async function runStride(combat, id, i, step, tok) {
     : route.slice(1).map(sq => ({ ...at(sq), action }));
   /* player reactions along the way (0.20.0): asked before it leaves the first square in each reactor's reach. A Stride's (Crawl's, flee's) whole route;
      a Fly, Swim or Burrow only where it starts (open item: a flier passing through someone's reach later on its route isn't asked). */
-  const gates = (() => { try { return moveGates(combat, tok, step, route); } catch (e) { console.error(`${ID} | reactions`, e); return []; } })(), wasProne = !!tok.actor?.hasCondition?.("prone");
+  const gates = (() => { try { return moveGates(combat, tok, step, route); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); return []; } })(), wasProne = !!tok.actor?.hasCondition?.("prone");
   /* it can't go on after a reaction if it went down, can't move, or was knocked prone (a Crawl is prone all along: review finding 1) */
   const stopped = () => downNow(tok) || !!cantMove(tok.actor) || (!wasProne && !!tok.actor?.hasCondition?.("prone"));
   if (gates.skipped?.length && !Object.keys(request(combat, id)?.gates?.[i] ?? {}).length) await noteSkipped(combat, id, gates.skipped);
@@ -2769,6 +3015,18 @@ async function openDoor(combat, id, i, step, tok, record, get) {
   await record({ opened: true, posted: true });
   return "opened";
 }
+/** Whether a Strike is nonlethal, by its attack's or its weapon's trait. */
+const isNonlethal = strike => [...(strike?.item?.system?.traits?.value ?? []), ...(strike?.traits ?? []).map(t => t.name)].includes("nonlethal");
+/** What a shot leaves of its weapon's load, for the same write as the attack's record: every reload Interact is owed again. */
+function unload(combat, tok, x) { const n = reloadOf(tok.actor, combat, tok, x).reload; return n ? { [`loaded.${tok.id}.${x.id}`]: n } : {}; }
+/** An Interact that reloads a weapon (0.75.0): one fewer owed, and a line in the chat. In one write with the record, so a reload of the page can't load it twice. */
+async function reloadWeapon(combat, id, i, step, tok, get) {
+  if (get().reloaded) return "next";
+  const owed = Number(turns(combat).loaded?.[tok.id]?.[step.reload]) || 0;
+  await save(combat, id, { log: { [i]: { reloaded: true } } }, { [`loaded.${tok.id}.${step.reload}`]: Math.max(0, owed - 1) });
+  await sayToAll(tok, `${moverName(tok)} ${owed > 1 ? "starts to reload" : "reloads"} ${pro("{their}", P(tok, combat))} ${step.itemName}.`, { shows: true }).catch(e => console.warn(`${ID} | reload`, e));
+  return "next";
+}
 /** Interact: the module can't know what a monster does with its hands, so it posts a card saying what (the thinker's words, labels only) and the GM
     applies it, as for an ability the module can't run. Grabbed: a DC 5 flat check first; a failure spends the action on nothing (Rules: Grabbed). */
 async function runInteract(combat, id, i, step, tok) {
@@ -2777,6 +3035,7 @@ async function runInteract(combat, id, i, step, tok) {
     const rec = get();
     /* a door the module opens (0.47.1, F1); grabbed, it first passes the flat check (review 1) and a failed one asks again, the door still shut */
     if (step.door && step.wallId && (!step.flat || rec.flat?.ok)) return openDoor(combat, id, i, step, tok, record, get);
+    if (step.reload && (!step.flat || rec.flat?.ok)) return reloadWeapon(combat, id, i, step, tok, get);
     const now = nextInteract(rec, { flat: step.flat ?? 0 });
     if (now === "next" && step.door && step.wallId) return "stuck";
     if (now === "next" || now === "gm" || now === "ask") return now;
@@ -2795,7 +3054,8 @@ async function runInteract(combat, id, i, step, tok) {
         const what = foundry.utils.escapeHTML(playerNamer(combat).named(String(step.what ?? "")));
         const message = await watched(() => ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>Interact</strong> <span class="action-glyph">1</span>: ${what}</p>` }));
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
-        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } }, note: joinNote(combat, id, `Apply what {they} {does|do} from the Interact card.`) });
+        const named = namer(turns(combat).labels ?? {}, Object.fromEntries((sceneOf(combat)?.tokens.contents ?? []).map(t => [t.id, t.name]))).named(String(step.what ?? "").trim());   /* her card names everyone */
+        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, owe(combat, id, i, { s: "rule", d: "interact", it: "Interact", by: tok, m: message?.id, h: true, w: `${tok.name}'s Interact${named ? `: ${named.replace(/[.\s]+$/, "")}` : ""}. Carry it out: the module only posted its card.` }));
       }
     } finally { closeBox(pending); }
   }
@@ -2885,6 +3145,29 @@ const DEGREE = { criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 
 const HARM_SAYS = new Set(["glimpse-of-redemption", "weight-of-guilt"]);   /* their own line after the damage says who, what was chosen and what it did (0.69.0, Fable's review) */
 const joinNote = (combat, id, words) => [request(combat, id).note, words].filter(Boolean).join("\n");   /* a line each on her card (0.69.0) */
 const addNote = (combat, id, words) => save(combat, id, { note: joinNote(combat, id, words) });
+/* ---------- what is left for the GM (0.72.0, owed.mjs; docs/features/hand-overs.md) ----------
+   A thing she has to do in Foundry herself is a record under `turns.owed`, never only a sentence in the note: it stays on her card until it is seen to
+   happen or she closes it. Made in the step's own write, under a key a reload makes again, so nothing is owed twice. */
+/** The change that makes records for a step: spread into `saveTurns`, or given to `save` as its fourth argument. specs: one or several (`owedRec`). */
+const owe = (combat, id, i, specs) => { try { return oweChange(turns(combat).owed, id, i, [typeof specs === "function" ? specs() : specs].flat().filter(Boolean).map(x => ({ ...x, by: x.by ?? sceneOf(combat)?.tokens.get(turns(combat).requests?.[id]?.tokenId), ...(x.w ? { w: voiced(combat, turns(combat).requests?.[id]?.tokenId, x.w) } : {}) })), Date.now()); } catch (e) { console.error(`${ID} | left for the GM`, e); return {}; } };
+/** The same where nothing else is written at that moment. */
+const addOwed = (combat, id, i, specs) => save(combat, id, {}, owe(combat, id, i, specs));
+/** A thing left to her in words of its own. to: the creature it is about, if one. */
+const leave = (combat, id, i, words, to = null, more = {}) => addOwed(combat, id, i, { s: "rule", w: words, to, ...more });
+/** Damage rolled and, with automatic damage off, left to her: a record beside the damage card in the same write. share: what the roll counts for against
+    this creature (2 for a spell attack's critical hit, a half after a save). */
+const oweDamage = (combat, id, i, step, tok, target, message, { share = 1, splash = false, how = "" } = {}) => applySetting() || !message || !target ? {} : owe(combat, id, i, { s: "dmg", it: step.itemName, to: target, by: tok, m: message.id, n: Math.floor(message.rolls?.[0]?.total ?? 0), ...(share !== 1 ? { sh: { [target.id]: share } } : {}), splash, how });
+const blockHow = target => `${target.name} used Shield Block: use the card's Shield Block button.`;
+/** How to apply a creature's damage, on the line that asks for it, so it lasts as long as the line does; with no such line, a note. */
+async function sayHow(combat, id, i, target, words) {
+  const [key, rec] = Object.entries(turns(combat).owed ?? {}).find(([, x]) => x?.r === id && x.i === i && x.s === "dmg" && openFor(x).includes(target.id)) ?? [];
+  if (!rec) return addNote(combat, id, words); const was = rec.hw?.[target.id]; if (was?.includes(words)) return;
+  await saveTurns(combat, { [`owed.${key}.hw.${target.id}`]: [was, words].filter(Boolean).join(" ") });
+}
+/** A bomb's splash is put on others from the same card, so damage on somebody else is no mistake there. */
+const strikeSplashes = strike => !!strike?.item && (!!strike.item.system?.splashDamage?.value || [...(strike.item.system?.traits?.value ?? [])].some(t => /^splash/.test(t)));
+/** The origin PF2e puts on a card, for a roll the module makes itself and leaves to her to apply: the damage-taken card then names its source. */
+const originOf = item => !applySetting() && item?.uuid ? { flags: { pf2e: { origin: { uuid: item.uuid, type: item.type, sourceId: item.sourceId ?? null } } } } : {};
 async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
   const ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
@@ -2911,20 +3194,20 @@ async function runAbility(combat, id, i, step, tok, target) {
         }
       } else if (now === "medicine") {
         /* 0.65.0 (the Darkmoon Vale game, item 4): the healer's own Medicine, at the DC the step chose, never the selected token's */
-        const stat = actor.skills?.medicine; if (!stat) { await addNote(combat, id, `${tok.name} has no Medicine to roll: use Battle Medicine from ${pro("{their}", P(tok, combat))} sheet.`); await record({ started: true, rolled: { degree: null } }); return "gm"; }
+        const stat = actor.skills?.medicine; if (!stat) { await leave(combat, id, i, `${tok.name} has no Medicine to roll: use Battle Medicine on ${target?.name ?? "its target"} from ${tok.name}'s sheet.`, target, { by: tok, h: true }); await record({ started: true, rolled: { degree: null } }); return "gm"; }
         if (target?.object) aimAt(target); else stopAiming();   /* this stage skips the canvas check (review 10) */
         await record({ started: true });
         const rolled = await watched(async () => { const c = waitFor(pending, "skill-check"); const roll = await stat.roll({ dc: { value: step.dc }, skipDialog: true, traits: ["healing", "manipulate"], extraRollOptions: ["action:treat-wounds", "action:battle-medicine"], label: `${step.itemName} on ${target?.name ?? "a friend"}` }); return { roll, message: await c }; });
         const degree = rolled.roll?.degreeOfSuccess ?? rolled.message?.rolls?.[0]?.degreeOfSuccess ?? null;
         await record({ rolled: { degree, dc: step.dc, total: rolled.roll?.total ?? null, message: rolled.message?.id ?? null } });
-        if (degree == null) await addNote(combat, id, `I couldn't read ${step.itemName}'s Medicine check: heal ${target?.name ?? "the target"} by its result, and put Battle Medicine Immunity on them.`);
+        if (degree == null) await leave(combat, id, i, `I couldn't read ${step.itemName}'s Medicine check: heal ${target?.name ?? "the target"} by its result, and put Battle Medicine Immunity on.`, target, { by: tok, m: rolled.message?.id, h: true });
       } else if (now === "medheal") {
         const res = medicineResult(get().rolled.degree, step.bonus ?? 0), on = target ?? tok; await record({ healStarted: true });
         if (!res.heal && !res.hurt) { await record({ healed: true }); continue; }
         const roll = await new (CONFIG.Dice.rolls.find(r => r.name === "DamageRoll") ?? Roll)(res.heal ? `(${res.heal})[healing]` : `(${res.hurt})[untyped]`).evaluate();
-        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${res.heal ? "healing" : "a critical failure's damage"} for ${esc(on.name)}` }));
+        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${res.heal ? "healing" : "a critical failure's damage"} for ${esc(on.name)}`, ...originOf(ab?.item) }));
         const amount = Math.max(0, Math.floor(roll.total));
-        if (!applySetting()) { await addNote(combat, id, `${res.heal ? `Heal ${on.name} ${amount} HP` : `Deal ${amount} damage to ${on.name}`} from ${step.itemName}'s card.`); await record({ healed: "gm", amount, ...(res.hurt ? { hurt: true } : {}), card: card?.id ?? null }); continue; }
+        if (!applySetting()) { await save(combat, id, { log: { [i]: { healed: "gm", amount, ...(res.hurt ? { hurt: true } : {}), card: card?.id ?? null } } }, owe(combat, id, i, { s: res.heal ? "heal" : "dmg", it: step.itemName, to: on, by: tok, m: card?.id, n: amount, h: true })); continue; }
         const was = hpNow(on), dying = !!on.actor?.hasCondition?.("dying");
         await watched(() => on.actor.applyDamage({ damage: res.heal ? -amount : roll, token: on, item: ab?.item ?? null }));
         await record({ healed: true, amount, ...(res.hurt ? { hurt: true } : {}), hp: [was, hpNow(on)], card: card?.id ?? null });
@@ -2936,15 +3219,15 @@ async function runAbility(combat, id, i, step, tok, target) {
         const src = await fromUuid(BM_IMMUNE).catch(() => null);
         if (src && on && !bmImmune(on, actor)) { const data = src.toObject(); data.system.context = { origin: { actor: actor.uuid, token: tok.document?.uuid ?? tok.uuid ?? null, item: ab?.item?.uuid ?? null }, target: null, roll: null };
           await watched(() => on.createEmbeddedDocuments("Item", [data])); }
-        else if (!src) await addNote(combat, id, `Put Battle Medicine Immunity on ${(target ?? tok).name}: I couldn't find PF2e's effect.`);
+        else if (!src) await addOwed(combat, id, i, { s: "effect", it: step.itemName, w: "Battle Medicine Immunity", to: target ?? tok, by: tok, on: [BM_IMMUNE, "effect-battle-medicine-immunity", "battle-medicine-immunity"] });
         await record({ immune: true });
       } else if (now === "selfheal") {
         /* 0.65.0: the ability's own healing, rolled and applied to itself (No Retreat's 2d6 went to another creature when applied from the card) */
         await record({ healStarted: true });
         const roll = await new (CONFIG.Dice.rolls.find(r => r.name === "DamageRoll") ?? Roll)(`(${step.formula})[healing]`, actor.getRollData?.() ?? {}).evaluate();
-        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${esc(pro("{they} {regains|regain} Hit Points", P(tok, combat)))}` }));
+        const card = await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${esc(step.itemName)}: ${esc(pro("{they} {regains|regain} Hit Points", P(tok, combat)))}`, ...originOf(ab?.item) }));
         const amount = Math.max(0, Math.floor(roll.total));
-        if (!applySetting()) { await addNote(combat, id, `Heal ${tok.name} ${amount} HP from ${step.itemName}'s roll.`); await record({ healed: "gm", amount, card: card?.id ?? null }); continue; }
+        if (!applySetting()) { await save(combat, id, { log: { [i]: { healed: "gm", amount, card: card?.id ?? null } } }, owe(combat, id, i, { s: "heal", it: step.itemName, to: tok, by: tok, m: card?.id, n: amount, h: true })); continue; }
         const was = hpNow(tok); await watched(() => actor.applyDamage({ damage: -amount, token: tok, item: ab.item ?? null }));
         await record({ healed: true, amount, hp: [was, hpNow(tok)], card: card?.id ?? null });
         if (request(combat, id).seen) await saveTurns(combat, { [`requests.${id}.seen.me.hp`]: hpNow(tok) });
@@ -2959,8 +3242,8 @@ async function runAbility(combat, id, i, step, tok, target) {
         const u = item.system.uses ?? {}, q = Number(item.quantity ?? item.system.quantity) || 1;
         if (u.autoDestroy !== false && (u.value ?? 1) <= 1) { const left = Math.max(q - 1, 0); await watched(() => left <= 0 ? item.delete() : item.update({ "system.quantity": left, "system.uses.value": u.max ?? 1 })); }
         else await watched(() => item.update({ "system.uses.value": Math.max((u.value ?? 1) - 1, 0) }));
-        await record({ rolled: { message: card?.id ?? null }, amount: Math.max(0, Math.floor(roll.total)) });
-        if (!applySetting()) await save(combat, id, { note: joinNote(combat, id, `Apply ${item.name}'s healing (${Math.max(0, Math.floor(roll.total))} HP) to ${on.name} from its card${selectFirst(on.name)}.`) });
+        const amount = Math.max(0, Math.floor(roll.total));
+        await save(combat, id, { log: { [i]: { rolled: { message: card?.id ?? null }, amount } } }, applySetting() ? {} : owe(combat, id, i, { s: "heal", it: item.name, to: on, by: tok, m: card?.id, n: amount, h: true }));
       } else if (now === "apply" && step.mode === "drink") {
         const on = target ?? tok, amount = get().amount ?? 0; await record({ applying: true }); const was = hpNow(on), dying = !!on.actor?.hasCondition?.("dying");
         await watched(() => on.actor.applyDamage({ damage: -amount, token: on, item: ab?.item ?? null }));
@@ -2974,37 +3257,36 @@ async function runAbility(combat, id, i, step, tok, target) {
         const stale = staleRaises(actor, request(combat, id)?.began); if (stale.length) await watched(() => actor.deleteEmbeddedDocuments("Item", stale.map(e => e.id)));
         await watched(async () => game.pf2e.actions.get?.("raise-a-shield")?.use?.({ actors: [actor] }) ?? game.pf2e.actions.raiseAShield({ actors: [actor] }));
         for (let t = 0; t < 3000 && !actor.attributes?.shield?.raised; t += 100) await new Promise(r => setTimeout(r, 100));
-        if (!actor.attributes?.shield?.raised) { await addNote(combat, id, `${tok.name}'s shield didn't go up: raise it from ${pro("{their}", P(tok, combat))} sheet.`); await record({ raiseFailed: true }); return "gm"; }   /* review 1: not "raised" */
+        if (!actor.attributes?.shield?.raised) { await save(combat, id, { log: { [i]: { raiseFailed: true } } }, owe(combat, id, i, { s: "shield", it: "Raise a Shield", to: tok, by: tok, on: ["effect-raise-a-shield", "raise-a-shield"], h: true })); return "gm"; }   /* review 1: not "raised" */
         await record({ raised: true });
       } else if (now === "post") {
         if (target) aimAt(target); else stopAiming();
         await record({ started: true });
         /* PF2e's own use: its card, a frequency use, a self-effect button. A Grab with no item of its own (a Strike's attack effect) gets a plain card. */
         const message = await watched(() => ab.item ? game.pf2e.rollItemMacro(ab.item.uuid, null) : ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(ab.name)}</strong>: keeps hold of ${esc(target?.name ?? "the creature held")}.</p>` }));   /* names escaped (0.33.1, review) */
-        await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
+        await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
         /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
-        if (step.mode === "hold" && target?.actor && cmApi()) await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
-        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, `Apply ${step.itemName}${step.target ? ` to ${step.targetName ?? step.target}` : ""} from its card${step.target ? selectFirst(step.targetName ?? step.target) : ""}.`) } : {}) });
+        const kept = step.mode === "hold" && target?.actor && cmApi() && await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
+        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, step.mode === "card" ? { ...owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }), ...Object.fromEntries((step.loads ?? []).map(k => [`loaded.${tok.id}.${k}`, Math.max(0, (Number(turns(combat).loaded?.[tok.id]?.[k]) || 0) - 1)])) } : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
       } else if (now === "effect") {
         /* 0.46.0: the effect goes on (itself for a self-effect, the friend for one its text gives), once: PF2e's own card may already have put it on */
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
           await record({ effectStarted: true }); const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, on = [];
           const near = [tok, ...alliesOf(scene, tok).filter(a => a.actor && !a.hidden && !isDeadNow(a.actor) && feetBetween(tok, a, scene) <= (step.range ?? 5))];
-          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addNote(combat, id, `${step.effectName} ${put === "missing" ? "couldn't be found" : "asks a choice"}: put it on ${x.name} from ${step.itemName}'s card.`); }
+          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
           await record({ effected: true, effectOn: on }); continue; }
         const on = step.mode === "effect" ? target?.actor : actor; if (!on) return "ask";
         await record({ effectStarted: true });
-        const put = await putEffect(on, step, { self: step.mode === "self" });
-        if (put === "missing") { await addNote(combat, id, `I couldn't find ${step.effectName}: apply it from ${step.itemName}'s card.`); await record({ effected: true }); return "gm"; }
-        if (put === "choice") { await addNote(combat, id, `${step.effectName} asks a choice: apply it to ${on.name} from ${step.itemName}'s card.`); await record({ effected: true }); return "gm"; }
+        const put = await putEffect(on, step, { self: step.mode === "self", from: { tok, item: ab.item } });
+        if (put === "missing" || put === "choice") { await save(combat, id, { log: { [i]: { effected: true } } }, owe(combat, id, i, { ...effectOwed(step, tok, step.mode === "effect" ? target : tok, get().posted?.message, put), h: true })); return "gm"; }
         await record({ effected: true });
       } else if (now === "selfcheck") {
         /* 0.50.0: the stance's own check, at the DC its card gives (PF2e works out "@self.level" and any adjustment on the card it posted) */
         await record({ checkStarted: true });
         const card = game.messages.get(get().posted?.message ?? ""), link = card ? new DOMParser().parseFromString(card.content ?? "", "text/html").querySelector(`[data-pf2-check="${step.selfCheck}"]`) : null;
         const dc = selfCheckDc(link?.dataset, actor.level), stat = actor.skills?.[step.selfCheck] ?? actor.getStatistic?.(step.selfCheck);
-        if (!stat || !Number.isFinite(dc)) { await addNote(combat, id, `I couldn't roll ${step.itemName}'s ${step.selfCheck} check: roll it from its card, and apply ${step.effectName} on a success.`); await record({ selfChecked: { degree: null } }); return "gm"; }
+        if (!stat || !Number.isFinite(dc)) { await save(combat, id, { log: { [i]: { selfChecked: { degree: null } } } }, owe(combat, id, i, { s: "rule", w: `${step.itemName}: roll ${tok.name}'s ${step.selfCheck} check from its card, and put ${step.effectName} on ${tok.name} on a success.`, to: tok, by: tok, m: get().posted?.message, h: true })); return "gm"; }
         const rolled = await watched(async () => { const c = waitFor(pending, "skill-check"); const roll = await stat.roll({ dc: { value: dc }, skipDialog: true, extraRollOptions: [`action:${String(step.item).replace(/-\d+$/, "")}`] }); return { roll, message: await c }; });
         const degree = rolled.roll?.degreeOfSuccess ?? rolled.message?.rolls?.[0]?.degreeOfSuccess ?? null; if (degree == null) return "ask";
         await record({ selfChecked: { degree, dc, total: rolled.roll?.total ?? null, message: rolled.message?.id ?? null } });
@@ -3021,11 +3303,11 @@ async function runAbility(combat, id, i, step, tok, target) {
         await record({ attack: { message: message?.id ?? null, degree: mirror.degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } });
       } else if (now === "damage" && step.mode === "blast") {
         const deg = get().attack.degree;
-        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !!step.melee, strike: false, magic: true, damageTypes: [step.damageType], kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
+        let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !!step.melee, strike: false, magic: true, damageTypes: [step.damageType], kind: step.itemName }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
         if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
         aimAt(target); await record({ damageStarted: true });
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await blastDo(actor, step, eb => eb.damage({ element: step.element, damageType: step.damageType, melee: step.melee, actionCost: step.blastActions ?? 1, outcome: deg === 3 ? "criticalSuccess" : "success", event: clickWith("showDamageDialogs") })); return card; });
-        await record({ damage: { message: message.id } });
+        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, oweDamage(combat, id, i, step, tok, target, message, { how: get().shieldBlock ? blockHow(target) : "" }));
         if (applySetting()) await markApplied(message);
         else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: true, strike: false }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply" && step.mode === "blast") {
@@ -3047,7 +3329,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (roll.total < step.flat) await addNote(combat, id, `${step.itemName} at ${step.target} failed its DC ${step.flat} flat check (${roll.total}). The action is spent.`);
       } else if (now === "check") {
         /* the Strike before it must have hit: the look before this step checks that too, but never roll a follow-up without it */
-        if (step.needsHit) { const r = request(combat, id), prev = i > 0 ? lastAction({ step: r.steps[i - 1], rec: r.log?.[i - 1] ?? {} }) : lastAction({ done: r.done?.at(-1) ?? null });
+        if (step.needsHit) { const r = request(combat, id), prev = lastAction(lastDone(r.steps, r.log, i) ?? { done: acted(r.done) });
           if (prev?.do !== "strike" || prev.hit !== true) { await addNote(combat, id, `${step.itemName} needs the Strike before it to hit, and it didn't.`); return "ask"; } }
         aimAt(target); await record({ started: true, held: isHeld(target.actor) });
         const res = await watched(() => game.pf2e.actions.get(step.check).use({ actors: [actor], target: target.object, event: clickWith("showCheckDialogs") }));
@@ -3056,17 +3338,17 @@ async function runAbility(combat, id, i, step, tok, target) {
       } else if (now === "effects") {
         const rec = get(), o = followUpOutcome(step.check, rec.check.degree, { held: !!rec.held, who: step.target, me: tok.name, forms: P(tok, combat) });
         /* 0.49.0 (cm-7): with Angel's Conditions Manager on, a grab is its grip (it ends at the end of this monster's next turn, when it moves, or on an Escape) */
-        const cm = cmApi();
-        for (const c of o.target) { if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
+        const cm = cmApi(); let theirs = false;
+        for (const c of o.target) { if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { theirs = await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
         for (const c of o.self) if (!actor.hasCondition(c)) await actor.increaseCondition(c);
         /* one save: the record, the GM's instruction, and the grip its own Grab made (only those can be kept hold of later) */
-        await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? { [`requests.${id}.note`]: joinNote(combat, id, o.gm) } : {}),
-          ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round } } : {}) });
+        await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? owe(combat, id, i, () => followUpOwed(combat, step, tok, target, rec, o)) : {}),
+          ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, ...(theirs ? { cm: true } : {}) } } : {}) });
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
         const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), formula = get().effects.damage;
-        const message = await watched(async () => { const roll = await new DamageRoll(formula).evaluate(); return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${foundry.utils.escapeHTML(String(step.itemName ?? ""))}: critical success, ${formula.replace(/\[(\w+)\]/, " $1")}` }); });   /* 0.55.0 (EBS-7): the item's name as text */
-        await record({ damage: { message: message?.id ?? null } });
+        const message = await watched(async () => { const roll = await new DamageRoll(formula).evaluate(); return roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `${foundry.utils.escapeHTML(String(step.itemName ?? ""))}: critical success, ${formula.replace(/\[(\w+)\]/, " $1")}`, ...originOf(ab?.item) }); });   /* 0.55.0 (EBS-7): the item's name as text */
+        await save(combat, id, { log: { [i]: { damage: { message: message?.id ?? null } } } }, oweDamage(combat, id, i, step, tok, target, message, { how: get().shieldBlock ? blockHow(target) : "" }));
         if (applySetting() && message) await markApplied(message);
         else if (message) { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor(message.rolls?.[0]?.total ?? 0), types: typesOf(message.rolls?.[0]), attack: true, strike: false }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply") {
@@ -3138,6 +3420,20 @@ async function applyOnCard(id, kind) {
   }
   throw new Error(`Visioner's ${kind} result didn't come within ${STEP_MS / 1000} seconds.`);
 }
+/** A player's Seek takes effect by itself (0.74.1, TF-8; Rhea, 2026-12-01, on hiding: "I'd like that to all be automatic"): in a started fight the runner's
+    page presses Visioner's Apply Changes on its card, one card at a time, once the dice have rolled. Never a creature Angel runs (its own step
+    does it, or she plays it by hand). Where Visioner wants an area placed first there is no button yet, and the card stays the GM's, as it does if the press fails. */
+const SEEK_WAIT_MS = 1500; let seekLine = Promise.resolve();
+export function onPlayerSeek(message) {
+  const c = message.flags?.pf2e?.context; if (!isRunner() || !c?.options?.includes?.("action:seek") || !message.rolls?.length || !visionerApi()) return;
+  const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null, combat = tok && fightOf(tok); if (!combat?.started || tok.getFlag(ID, "run")) return;
+  seekLine = seekLine.then(async () => {
+    await sleep(SEEK_WAIT_MS);
+    for (let t = 0; busy(); t++) { if (t > 120) return; await sleep(500); }   /* a monster's step has this page and its map: after it, or, past a minute, the GM's press */
+    if (!game.messages.has(message.id) || !game.combats.has(combat.id)) return;   /* rerolled: the new card comes by itself */
+    await holdFloor(tok, async () => { if (await ensureScene(combat, tok, { steal: false }) && tok.object) await applyOnCard(message.id, "seek"); });   /* it has its own time limit; not `watched`, which would close a window somebody opened meanwhile */
+  }).catch(e => console.warn(`${ID} | a player's Seek`, e));
+}
 /** Run a change to a card and wait until the chat log has drawn it again, so a button found after it is the new one. */
 async function redrawn(id, change) {
   const old = cardEl(id); await change();
@@ -3181,7 +3477,7 @@ async function sneakByRules(msgId, tok) {
 }
 async function runStealth(combat, id, i, step, tok) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, kind = step.do, word = STEALTH_WORD[kind];
-  const toGm = async (why) => { await record({ gm: true }); await addNote(combat, id, `${why} ${kind === "sneak" ? `Press Start Sneak on its card, move ${tok.name} to square ${step.to[0]}, ${step.to[1]}, then apply its results` : `Apply its results from its card${kind === "seek" ? ` (only creatures in the ${step.aim.size}-foot ${step.aim.type} it searched)` : ""}`}.`); return "gm"; };
+  const toGm = async (why) => { await save(combat, id, { log: { [i]: { gm: true } } }, owe(combat, id, i, { s: "rule", d: kind, to: tok, by: tok, m: get().card?.message, h: true, w: `${why} ${kind === "sneak" ? `Press Start Sneak on its card, move ${tok.name} to square ${step.to[0]}, ${step.to[1]}, then apply its results` : `Apply its results from its card${kind === "seek" ? ` (only creatures in the ${step.aim.size}-foot ${step.aim.type} it searched)` : ""}`}.` })); return "gm"; };
   for (let guard = 0; guard < 10; guard++) {
     const now = nextStealth(get(), kind);
     if (now === "next") return "next";
@@ -3572,7 +3868,7 @@ export function maskUnseen(message, html) {
 }
 /** The card targets a creature this user owns: PF2e's target, or Toolbelt's Target Helper targets (uuids). */
 function targetsMine(message) {
-  const f = message.flags ?? {}, uuids = [f.pf2e?.context?.target?.token, ...(f[TOOLBELT]?.targetHelper?.targets ?? [])].filter(u => typeof u === "string");
+  const f = message.flags ?? {}, uuids = [f.pf2e?.context?.target?.token, f[ID]?.to, ...(f[TOOLBELT]?.targetHelper?.targets ?? [])].filter(u => typeof u === "string");
   return uuids.some(u => { try { return !!fromUuidSync(u)?.isOwner; } catch { return false; } });
 }
 /** B-8's mask: the sender reads "An unseen creature", with no portrait. */
@@ -3654,17 +3950,116 @@ async function giveUpPart(tok) {
 }
 export function onTokenGone(tok) {
   if (!isRunner() || !tok?.id) return;
+  try { onOwedGone(tok, { removed: true }); } catch (e) { console.warn(`${ID} | left for the GM`, e); }
   for (const combat of game.combats.filter(c => c.started && sceneOf(c)?.id === tok.parent?.id)) {
     const r = currentRequest(combat);
-    if (r?.state === "saves" && !running.has(r.id) && Object.values(r.log ?? {}).some(l => (l?.waiting ?? []).includes(tok.id))) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));
+    if (r?.state === "saves" && !running.has(r.id) && Object.values(r.log ?? {}).some(l => (l?.waiting ?? []).includes(tok.id))) doIt(combat, r.id, { resume: true }).catch(turnFault);
   }
+}
+/* ---------- seen done (0.72.0): the runner's page watches chat, items and moves for what is still left to the GM ---------- */
+/** The fight as owed.mjs reads it: whose turn, and the order. */
+export const fightNow = combat => ({ round: combat.round, turn: combat.turn ?? 0, current: combat.combatant?.id ?? null, order: (combat.turns ?? []).map(c => ({ id: c.id })) });
+/** Closed by a card a moment ago and not yet written: two cards in one instant never close the same line. */
+const closingNow = new Set();
+async function closeSeen(combat, key, rec, how, token) {
+  const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
+  closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
+}
+/** A line that no longer follows her but was opened again by an undo: the same source put on that creature once more closes it, so the counts stay true. exact: only its very amount, when it could also be another line's on the wrong creature. */
+const againOn = (combat, card, exact) => { const x = owedAll(turns(combat), fightNow(combat)).findLast(x => !x.live && x.rec.k === "hp" && (x.rec.s === "heal") === card.healing && x.rec.c?.[card.token] === null && card.origin && cardOrigin(x.rec) === card.origin && (!exact || Math.floor((x.rec.n ?? 0) * (x.rec.sh?.[card.token] ?? 1)) === card.took)); return x ? { close: x.key } : null; };
+/** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
+async function wrongSeen(combat, key, rec, id, tok) {
+  const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
+  closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
+}
+const owedOn = tok => { if (!isRunner() || !tok) return null; const combat = fightOn(tok.parent?.id); return combat && Object.keys(turns(combat).owed ?? {}).length ? combat : null; };
+const cardOrigin = rec => rec.m ? game.messages.get(rec.m)?.flags?.pf2e?.origin?.uuid ?? null : null;
+/** Damage or healing put on a creature from a chat card (PF2e's "damage taken" card): the line that asked for it is done, or the creature is the wrong one. */
+export function onOwedCard(message) {
+  if (!isRunner() || message.flags?.pf2e?.context?.type !== "damage-taken") return;
+  const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
+  const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
+  const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
+  const live = matchTaken(list, card, closingNow, Date.now()), hit = live?.close ? live : againOn(combat, card, !!live) ?? live, rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
+  done.catch(e => console.warn(`${ID} | left for the GM`, e));
+}
+/** That card taken back (PF2e's undo): what it closed is open again. */
+export function onOwedCardUpdate(message, change) {
+  if (!isRunner() || !foundry.utils.getProperty(change, "flags.pf2e.appliedDamage.isReverted")) return;
+  const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
+  const back = undoneChange(turns(combat).owed, message.id, leadOf(tok).id, { stands: !!tok.actor && !isDeadNow(tok.actor), live: key => { const x = turns(combat).owed[key]; return owedLive(x, turns(combat).requests?.[x.r], fightNow(combat)); } }); if (Object.keys(back).length) saveTurns(combat, back).catch(e => console.warn(`${ID} | left for the GM`, e));
+}
+/** A condition or an effect put on a creature. */
+export function onOwedItem(item) {
+  if (!isRunner() || !["condition", "effect"].includes(item?.type) || !item.actor) return;
+  for (const combat of fights()) { const owed = turns(combat).owed; if (!owed) continue; const tok = tokenIn(combat, item.actor); if (!tok) continue;
+    for (const x of owedAll(turns(combat), fightNow(combat))) if (x.open && openFor(x.rec).includes(tok.id) && (x.rec.s !== "choice" || ofThisTurn(x.req, fightNow(combat))) && seenCond(x.rec, { slug: item.slug, name: item.name, sourceId: item.sourceId }))
+      closeSeen(combat, x.key, x.rec, "s", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e)); }
+}
+/** A creature moved: a push or a pull she was asked to make, while it is still that monster's turn (later the creature walks by itself). Moved back to
+    where it stood, the line is open again. */
+export function onOwedMove(doc) {
+  const combat = owedOn(doc); if (!combat) return; const tok = leadOf(doc), scene = sceneOf(combat), now = fightNow(combat);
+  for (const x of owedAll(turns(combat), now)) { if (x.rec.k !== "move" || !x.rec.t.includes(tok.id) || !ofThisTurn(x.req, now)) continue;
+    const by = scene.tokens.get(x.rec.by); if (!by) continue; const to = landed(tok), from = landed(by), [px, py] = squareOf(to, scene), at = { x: px, y: py, feet: feetBetween(from, to, scene), by: squareOf(from, scene) };
+    if (x.open && seenMove(x.rec, at)) closeSeen(combat, x.key, x.rec, "s", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
+    else if (x.rec.c?.[tok.id] === "s" && px === x.rec.p[0] && py === x.rec.p[1]) saveTurns(combat, { [`owed.${x.key}.c.${tok.id}`]: null }).catch(e => console.warn(`${ID} | left for the GM`, e)); }
+}
+/** Damage still owed to a monster that has died (owed again once it stands), or anything owed to a creature taken off the map, is no longer needed. */
+export function onOwedFallen(actor, change) {
+  if (!isRunner() || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp.value")) return; const dead = isDeadNow(actor);
+  for (const combat of fights()) { const tok = turns(combat).owed ? tokenIn(combat, actor) : null; if (!tok) continue; if (dead) { onOwedGone(tok); continue; }
+    const back = standsAgain(owedAll(turns(combat), fightNow(combat)), tok.id); if (Object.keys(back).length) saveTurns(combat, back).catch(e => console.warn(`${ID} | left for the GM`, e)); }
+}
+function onOwedGone(tok, { removed = false } = {}) {
+  const combat = owedOn(tok); if (!combat) return; if (!removed && !(tok.actor && isDeadNow(tok.actor))) return;
+  for (const x of owedAll(turns(combat), fightNow(combat))) if (x.open && openFor(x.rec).includes(tok.id) && (removed || x.rec.s === "dmg")) closeSeen(combat, x.key, x.rec, removed ? "x" : "f", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
+}
+/** Her Done or Skip on a line, or "right": the warning on it was no mistake. From any GM's page. */
+export async function closeOwed(combat, key, how) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this."); const [mark, said] = { done: ["d", "Done"], skip: ["k", "Skip"], right: ["right", "Not a mistake"] }[how] ?? []; if (!mark) throw new Error(`Done or Skip, not "${how}".`);
+  const rec = turns(combat).owed?.[key], change = closeChange(key, rec, mark, { at: Date.now(), user: game.user.name }); if (!Object.keys(change).length) return false;   /* closed a moment ago, by the module or another GM */
+  const r = turns(combat).requests?.[rec.r];
+  await saveTurns(combat, { ...change, ...(r ? { [`requests.${rec.r}.presses.${Date.now()}`]: { do: said, owed: key, user: game.user.name, pos: rec.i + 1 } } : {}) });
+  return true;
+}
+/** Auto goes on by itself once everything a step left her is dealt with (0.72.0): it waited for nothing else. The last step's: Auto ends the turn, as it
+    would have. Without Auto the turn waits for her press, as ever. */
+const settlingOwed = new Set();
+async function owedSettled(combat) {   /* autoHeld: only a turn Auto itself would have ended, never one she finished by hand and ticked Auto later; nor one she stepped back to */
+  if (!isRunner() || !combat?.started || !combat.combatant) return;
+  const t = turns(combat), cur = currentRequest(combat), r = cur ?? finishedOf(t.requests, combat.round, combat.combatant.id); if (!r?.id || !(r.pos > 0)) return;
+  const waits = cur ? r.state === "ready" && r.gmWait && !r.hold : r.state === "done" && r.gmEnded && r.autoHeld && !steppedBack.has(combat.id), tok = sceneOf(combat)?.tokens.get(r.tokenId), key = `${r.id}.${r.pos}`;
+  if (!waits || !tok?.getFlag(ID, "auto") || running.has(r.id) || settlingOwed.has(key) || !stepSettled(t, r.id, r.pos - 1)) return;
+  const changing = x => x.ask || x.edit || Object.values(x.edits ?? {}).some(e => e?.pos === x.pos); if (changing(r)) return;   /* she is changing the plan here, or cut it short here: the going on is hers */
+  settlingOwed.add(key);
+  try {
+    if (!cur) { await save(combat, r.id, { gmEnded: false, autoEnd: true }); return endAfter(combat, r.id); }
+    await pauseBetween(combat, r.id);
+    const n = request(combat, r.id); if (n?.state !== "ready" || !n.gmWait || n.hold || changing(n) || (n.pos ?? 0) !== r.pos || turnMovedOn(combat, n) || !tok.getFlag(ID, "auto") || !stepSettled(turns(combat), r.id, r.pos - 1)) return;   /* read again: a Hold, a press or a line opened again in the pause */
+    await save(combat, r.id, { gmWait: false }); startAuto(combat, { ...request(combat, r.id), id: r.id }, tok);
+  } finally { settlingOwed.delete(key); }
+}
+const owedLater = combat => { owedSettled(combat).catch(e => console.error(`${ID} | left for the GM`, e)); };
+/** What the Conditions Manager leaves to the GM of a save handed to it (TF-14), read from its rows on the card, a moment after the save: a line for her, or
+    null when it did it all. No answer in time after a failure is a line too. Read before the save is recorded, so a reload reads it again. */
+async function handedLeft(m, target, degree, ow) {
+  const CM = "angel-conditions-manager", mine = k => k === target.id || String(k ?? "").startsWith(`${target.id}-`);
+  const read = () => {
+    const all = Object.entries(game.messages.get(m)?.flags?.[CM]?.spellSaves ?? {}).filter(([k, x]) => x && mine(k)), now = all.filter(([, x]) => x.degree === degree && !x.undone); if (all.length) return now.length ? now.flatMap(([, x]) => x.rows ?? []) : null;
+    const last = target.actor?.flags?.[CM]?.lastSpellSave; return last?.card === m && mine(last.slot) ? last.rows ?? [] : null; };
+  let rows = read(); for (const end = Date.now() + (degree < 2 ? 4000 : 1000); !rows && Date.now() < end; rows = read()) await sleep(100);
+  const left = [...new Set((rows ?? []).filter(x => ["gm", "rest"].includes(x.state) && x.text).map(x => String(x.text).replace(/[.\s]+$/, "")))];
+  if (left.length) return { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager leaves this to you: ${left.join("; ")}.` };
+  return rows || degree >= 2 ? null : { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager put nothing on for the ${CHECK_OUTCOMES[degree]}. Look at the card, and apply what it gives.` };
 }
 /** The save stage: the target's save from its row, rolled by the module for a creature no player owns, one whose player is offline, or when the GM pressed
     Roll it for them; otherwise "wait" for the player. "saved" once it's in. */
 async function awaitSave(combat, id, i, step, tok, target) {
   const get = () => request(combat, id).log?.[i] ?? {}, card = game.messages.get(get().cast?.message);
   if (!card) { await addNote(combat, id, `${step.itemName}'s card is gone, so I can't read ${step.target}'s save.`); return "ask"; }
-  if (!card.flags?.[TOOLBELT]?.targetHelper) { await save(combat, id, { log: { [i]: { noRows: true } }, note: joinNote(combat, id, `${step.itemName}'s card has no target rows (is Toolbelt's Target Helper on?): roll ${step.target}'s save and apply it yourself.`) }); return "gm"; }
+  if (!card.flags?.[TOOLBELT]?.targetHelper) { await save(combat, id, { log: { [i]: { noRows: true } }, note: joinNote(combat, id, noRowsWhy(step)) }, owe(combat, id, i, { s: "norows", it: step.itemName, to: target, by: tok, m: card.id, h: true })); return "gm"; }
   let degree = savedDegree(card, target.id);
   if (degree == null) {
     const asked = !!request(combat, id).rollFor?.[target.id], npc = !target.actor?.hasPlayerOwner, rolled = get().rollStarted ?? 0;
@@ -3677,17 +4072,46 @@ async function awaitSave(combat, id, i, step, tok, target) {
   }
   if (degree == null) { if (!get().waiting) await save(combat, id, { log: { [i]: { waiting: [target.id] } } }); return "wait"; }
   /* Moment F after the result (0.38.0): the reactions to it, before the damage; one may change the degree */
-  let stopAfter = false;
-  const rolled = degree;
+  let stopAfter = false, rolled = degree;
   { const fa = await saveAfter(combat, id, i, step, tok, { [target.id]: degree }); if (typeof fa === "string") return fa; degree = fa.saves[target.id] ?? degree; stopAfter = fa.stop; }
+  /* 0.73.0 (the bug check): a hero point spent while those reactions were asked: the card's result now, unless a reaction changed it */
+  { const now = savedDegree(game.messages.get(card.id) ?? card, target.id); if (now != null && now !== rolled && degree === rolled) degree = rolled = now; }
   /* 0.64.0 (review 1, 2): handed to the Conditions Manager, the result is its job (it reads the row's degree); a reaction that changed the degree is the GM's */
-  const gm = get().cast?.handed ? (degree !== rolled ? `A reaction made ${step.target}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` : `The Conditions Manager applies ${step.target}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.`)
-    : !step.damaging || !step.basic ? `Apply ${step.itemName} for ${step.target}'s ${CHECK_OUTCOMES[degree]} ${SAVE_WORD(step.save)} save from its card.`
-    : riderNote(step, tok, `Anything ${step.itemName}'s text gives for ${step.target}'s ${CHECK_OUTCOMES[degree]} beyond its damage is yours to apply from its card.`);
+  const handed = !!get().cast?.handed, m = card.id, ow = { it: step.itemName, to: target, by: tok, m };
+  const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : settles() ? null : await handedLeft(card.id, target, degree, ow)   /* from 0.14.7 on the Conditions Manager answers for itself (settleSaves) */
+    : !rollsDamage(step) ? { ...ow, s: "result", n: degree, w: SAVE_WORD(step.save), h: true } : riderOwed(step, tok, { ...ow, dg: { [target.id]: CHECK_OUTCOMES[degree] } });
+  const gm = handed && degree === rolled && !settles() && !mine ? `The Conditions Manager applies ${target.name}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
   /* the result, a Roll it for them it made unnecessary, and the GM's note in one save */
-  await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}) });
+  await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree, ...(degree !== rolled ? { rolled } : {}) }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}), ...owe(combat, id, i, mine) });
+  rerolled(combat, game.messages.get(card.id) ?? card);
   return stopAfter ? "stopped" : "saved";
 }
+/* ---------- saves the Conditions Manager answers (0.73.0) ---------- */
+/** An answer from another module, never waited for past `ms`: null when it doesn't come. */
+const answered = (ask, ms) => { let t; return Promise.race([Promise.resolve(ask), new Promise(done => { t = setTimeout(done, ms, null); })]).finally(() => clearTimeout(t)); };
+const settles = () => typeof cmApi()?.saveSettled === "function", ANSWER_MS = 6000;
+/** Once every save of a step handed to the Conditions Manager is in, what it did is read back from the card (`saveSettled`), so nothing is said to be done
+    that wasn't: its words go in the note, what it leaves (and what the text gives whatever the save) is a line for the GM, and a creature it didn't answer
+    for is a line that holds the turn. saves: { tokenId: degree }. Reading again changes nothing, so a reload may run it twice. */
+async function settleSaves(combat, id, i, step, tok, saves) {
+  const cm = cmApi(), rec = request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat), m = rec.cast?.message, ids = Object.keys(saves).filter(t => saves[t] != null && scene.tokens.get(t)), wait = Math.min(20000, ANSWER_MS + 1500 * (ids.length - 1));
+  const got = Object.fromEntries(await Promise.all(ids.map(async t => [t, await answered(cm?.saveSettled?.(m, t, { stat: step.save, wait, base: rollsDamage(step) }), wait + 3000).catch(e => { console.warn(`${ID} | save settled`, e); return null; }) ?? null])));
+  const of = list => list.map(t => scene.tokens.get(t)), dg = Object.fromEntries(ids.map(t => [t, CHECK_OUTCOMES[saves[t]]])), ow = { it: step.itemName, by: tok, m, dg }, late = ids.filter(t => !got[t]), specs = [];
+  if (late.length) specs.push({ ...ow, s: "result", d: "late", to: of(late), h: true, how: "The Conditions Manager didn't answer." });
+  const words = new Map(); for (const t of ids) { const w = (got[t]?.left ?? []).join(" "); if (w) words.set(w, [...(words.get(w) ?? []), t]); }
+  const byHand = step.damaging && !rollsDamage(step);   /* then what is left of a result goes in the damage's own line: Phantom Pain's says both in one breath */
+  let k = 0; if (!byHand) for (const [w, list] of words) specs.push({ ...ow, s: "beyond", d: `left${k++}`, n: 1, to: of(list), w });
+  const item = itemOfStep(step, tok), asText = html => plainText(html, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null }), raw = localized(item?.system?.description?.value), more = item && !DRAIN_SPELLS[step.item] ? unconditional(asText(noLists(raw))) : "";
+  const none = more || byHand ? unaffected(asText(raw)) : [], always = ids.filter(t => !none.includes(saves[t]));
+  if (more && always.length) specs.push({ ...ow, s: "beyond", d: "always", n: 1, to: of(always), w: more });
+  /* its damage has no share a result gives it (Hallucinatory Breath: a save with no "basic" in PF2e's data): never dropped without a word */
+  const hurt = byHand ? ids.filter(t => !none.includes(saves[t])) : [];
+  if (hurt.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(hurt), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card, which says who takes it, how much and when (${hurt.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).${[...words].map(([w, list]) => ` ${listWords(of(list).map(t => t.name))}: ${w.replace(/[.\s]*$/, ".")}`).join("")}` });
+  const on = ids.flatMap(t => got[t]?.on ?? []).join(" ");
+  await save(combat, id, { log: { [i]: { settled: Object.fromEntries(ids.map(t => [t, got[t] ? (got[t].on ?? []).join(" ") || "nothing" : "no answer"])) } }, ...(on ? { note: joinNote(combat, id, on) } : {}) }, owe(combat, id, i, specs));
+}
+/** The item a step uses: its ability or its spell. */
+const itemOfStep = (step, tok) => step.do === "ability" ? abilityList(tok.actor).find(a => a.id === step.item)?.item : spellFor(tok.actor, step)?.spell;
 /** The spell as it is rolled (0.46.0): at the rank it was cast at; missiles with one missile's formula times their count; a healing spell's variant by
     its overlay. Null when the missiles' formula can't be multiplied. */
 function spellToRoll(spell, step) {
@@ -3698,17 +4122,27 @@ function spellToRoll(spell, step) {
   if (step.overlay) return spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? null;   /* a healing variant (0.46.0), Heal or Harm's damage by actions (0.47.0) */
   return (step.rank !== spell.rank ? spell.loadVariant?.({ castRank: step.rank }) : null) ?? spell;
 }
-/* what the GM still applies by hand (0.46.0, the live test: PF2e's Apply buttons act on the selected tokens, and all six monsters took the party's damage
-   twice): the target by name, and to select only that token first */
-const selectFirst = name => ` (select only ${name}'s token first: PF2e's buttons act on the selected tokens)`;
-const cardWords = (step) => `Apply ${step.itemName}${step.area ? `: place its ${step.area.size}-foot ${step.area.type}${step.target ? ` aimed at ${step.targetName ?? step.target}` : ""} from its card and resolve it` : `${step.target ? ` to ${step.targetName ?? step.target}` : ""} from its card${step.target ? selectFirst(step.targetName ?? step.target) : ""}`}.`;
+/* what the GM still applies by hand is a line on her card with a Select button (0.72.0): PF2e's Apply buttons act on the selected tokens, and at 0.46.0's
+   live test all six monsters took the party's damage twice */
+const cardOwed = (step, tok, target, m) => ({ s: step.area ? "place" : "card", it: step.itemName, to: target, by: tok, m, h: true, ...(step.area ? { w: `${step.area.size}-foot ${step.area.type}${target ? ` aimed at ${target.name}` : ""}` } : {}) });
+/** An effect the module couldn't put on (not found, or it asks a choice). `d`: each creature's is its own line. */
+const effectOwed = (step, tok, who, m, put) => ({ how: put === "choice" ? "It asks a choice." : put === "missing" ? "The module couldn't find it: if the card has no button for it, put it on by hand." : "", s: "effect", d: who.id, it: step.itemName, w: step.effectName ?? "its effect", to: who, by: tok, m, on: [step.effect, String(step.effectName ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")].filter(Boolean) });
+const noRowsWhy = step => `${step.itemName}'s card has no target rows: is Toolbelt's Target Helper on?`;
+/** What a follow-up's check leaves her (`followUpOutcome`'s `gm`): a push or a pull with where the creature stands now, a choice, or its own words. */
+function followUpOwed(combat, step, tok, target, rec, o) {
+  const ow = { it: step.itemName, by: tok, m: rec.check?.message, h: true }, deg = rec.check?.degree, scene = sceneOf(combat);
+  if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(landed(target), scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(landed(tok), landed(target), scene), ...squareOf(landed(tok), scene)] }; }
+  if (deg === 0 && step.check === "grapple") return { ...ow, s: "choice", to: tok, w: target.name, n: rec.held ? 1 : 0, on: ["grabbed", "prone"] };
+  return { ...ow, s: "rule", to: step.check === "grapple" ? target : tok, w: followUpOutcome(step.check, deg, { held: !!rec.held, who: target.name, me: tok.name, forms: P(tok, combat) }).gm };
+}
 /** Before a spell is cast (0.70.0): the caster's own flat checks (`castFlats`). PF2e rolls none, and the Conditions Manager leaves the runner's monsters
     to this module. "cast" when it may go on; "next" when one failed (the spell is lost: its actions and its slot or use are spent, and no card is
-    posted). A check a reload cut off is read back from its own card in chat; with no card it was never shown, and is rolled. A sustained spell isn't cast again, so it owes none. */
+    posted). Since 0.73.0 a power owes the same two for its own traits (manipulate while grabbed, auditory while deafened): its action is spent and nothing is
+    posted, so PF2e counts no use and starts no recharge. A check a reload cut off is read back from its own card in chat; with no card it was never shown, and is rolled. A sustained spell isn't cast again, so it owes none. */
 async function castChecks(combat, id, i, step, tok) {
-  const get = () => request(combat, id).log?.[i] ?? {}; if (step.sustain || get().castStarted) return "cast";
-  const found = spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
-  const { entry, spell } = found, a = tok.actor, flats = castFlats({ stupefied: a.getCondition?.("stupefied")?.value ?? 0, grabbed: !!a.hasCondition?.("grabbed"), deafened: !!a.hasCondition?.("deafened"), traits: [...(spell.system?.traits?.value ?? [])] });
+  const get = () => request(combat, id).log?.[i] ?? {}, isAb = step.do === "ability"; if (step.sustain || get().castStarted || (isAb && (get().started || get().posted || get().flatStarted || ["check", "hold", "retch", "escape"].includes(step.mode)))) return "cast";   /* a follow-up of its own hit, Retch and Escape owe none */
+  const ab = isAb ? abilityList(tok.actor).find(x => x.id === step.item) : null, found = isAb ? { entry: null, spell: { system: { traits: { value: [...(ab?.traits ?? ab?.item?.system?.traits?.value ?? []), ...(step.mode === "drink" ? ["manipulate"] : [])] } } } } : spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
+  const { entry, spell } = found, a = tok.actor, flats = castFlats({ spell: !isAb, stupefied: a.getCondition?.("stupefied")?.value ?? 0, grabbed: !!a.hasCondition?.("grabbed"), deafened: !!a.hasCondition?.("deafened"), traits: [...(spell.system?.traits?.value ?? [])] });
   for (;;) {
     /* before every roll and before the slot goes: Play it myself, Hold and a turn that moved on all stop it here */
     const r = request(combat, id); if (!r || turnMovedOn(combat, r)) return "castGone"; if (r.state === "manual") return "next"; if (r.hold) return "castHeld";
@@ -3716,47 +4150,58 @@ async function castChecks(combat, id, i, step, tok) {
     if (now === "cast") return now;
     const shown = why => game.messages.contents.findLast(m => { const o = m.flags?.[ID]?.ownFlat; return o?.id === id && o.i === i && o.why === why; })?.rolls?.[0]?.total ?? null;
     if (now === "ask") now = { roll: { ...flats.find(x => get().own?.[x.why] && get().own[x.why].ok == null) ?? Object.entries(get().own).filter(([, o]) => o.ok == null).map(([why, o]) => ({ why, dc: o.dc }))[0] } };
+    if (now === "lost" && isAb) return "next";
     if (now === "lost") {
       if (get().ownSpent === "going") { await addNote(combat, id, `The page reloaded while ${step.itemName} was being taken off {their} sheet: check that its slot or use is spent.`); await save(combat, id, { log: { [i]: { ownSpent: "done" } } }); }
       if (get().ownSpent) return "next";
       await save(combat, id, { log: { [i]: { ownSpent: "going" } } });   /* marked first: spent once, never twice */
       try { await watched(() => entry.cast(spell, { rank: step.rank, consume: true, message: false })); await save(combat, id, { log: { [i]: { ownSpent: "done" } }, note: joinNote(combat, id, `Its actions and its slot or use are spent.`) }); }
-      catch (e) { console.error(`${ID} | lost spell`, e); await addNote(combat, id, `I couldn't spend the slot or use of ${step.itemName}: take it off {their} sheet by hand.`); }
+      catch (e) { console.error(`${ID} | lost spell`, e); await addOwed(combat, id, i, { s: "sheet", it: step.itemName, to: tok, by: tok }); }
       return "next";
     }
     if (!stepGate("own-flat", id)) return "stopped";
     const { why, dc } = now.roll;
     await save(combat, id, { log: { [i]: { own: { [why]: { dc } } } } });
-    const total = shown(why) ?? await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${dc} (${why}, casting a spell): ${r.total >= dc ? "passed" : "failed, the spell is lost"}`, flags: { [ID]: { ownFlat: { id, i, why } } } }); return r.total; }), ok = total >= dc;
+    const total = shown(why) ?? await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${dc} (${why}, ${isAb ? `using ${esc(step.itemName)}` : "casting a spell"}): ${r.total >= dc ? "passed" : `failed, the ${isAb ? "action" : "spell"} is lost`}`, flags: { [ID]: { ownFlat: { id, i, why } } } }); return r.total; }), ok = total >= dc;
     await save(combat, id, { log: { [i]: { own: { [why]: { dc, total, ok } } } } });
-    if (!ok) await addNote(combat, id, `${step.itemName} is lost: {they} {is|are} ${why} and failed the DC ${dc} flat check to cast it (${total}).`);
+    if (!ok) await addNote(combat, id, `${step.itemName} is lost: {they} {is|are} ${why} and failed the DC ${dc} flat check to ${isAb ? "use" : "cast"} it (${total}).${isAb ? " The action is spent; its use, if it has a limit, wasn't counted: yours to rule if it should be." : ""}`);
   }
 }
 async function runSpell(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
-  const found = spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
+  /* 0.73.0: a power that asks one creature a save runs the same stages: its card posted as from its sheet, its damage the card's own link */
+  const isAb = step.do === "ability", ab = isAb ? abilityList(tok.actor).find(a => a.id === step.item) : null;
+  const found = isAb ? (ab?.item ? { entry: null, spell: ab.item } : null) : spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   const { entry, spell } = found;
   for (let guard = 0; guard < 12; guard++) {
-    const now = nextSpell(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), damaging: step.damaging, basic: step.basic, effect: !!step.effect, effectOnFail: !!step.effectOnFail });
+    const now = nextSpell(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), damaging: step.damaging, basic: step.basic, effect: !!step.effect, effectOnFail: !!step.effectOnFail, shares: step.shares ?? null, settle: settles() });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (now === "save" && (get().spared ?? []).includes(target?.id)) { await record({ save: { degree: null, spared: true } }); return "next"; }   /* Skeptic's Defense (0.38.0): it ignores the spell */
     if (now === "save") { const s = await awaitSave(combat, id, i, step, tok, target); if (s === "saved") continue; return s; }
+    if (now === "settle") { await settleSaves(combat, id, i, step, tok, { [target.id]: get().save?.degree }); continue; }
     if (!stepGate(now, id)) return "stopped";
     if (now !== "apply" && now !== "effect" && !(await ensureScene(combat, tok) && tok.object && (!target || target.object))) throw new Error(cantOpen());   /* applying needs no canvas */
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
+        if (step.needsHold && !holdsNow(combat, tok, target) && !maybeHeld(combat, tok, target)) return "noHold";   /* the Grab before it failed, or the grip is broken */
         if (target) aimAt(target); else stopAiming();   /* Toolbelt puts a row on the card for each of the runner's targets */
         /* 0.64.0: a single-target save spell's result is the Conditions Manager's when it takes the job now (its degree's damage and conditions) */
-        const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes("spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) pending.handOver = "spellSaves";
+        const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes(isAb ? "powerSaves" : "spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
         await record({ castStarted: true });
+        if (isAb) {
+          const message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null)); if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
+          await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } } }, step.rest?.length ? owe(combat, id, i, { s: "rule", d: "rest", it: step.itemName, to: tok, by: tok, m: message.id, w: `${step.itemName} can also take ${listWords(step.rest.map(l => sceneOf(combat).tokens.get(tokenIdOf(combat, request(combat, id), l))?.name ?? l))}, held too: roll that save and apply it from its card.` }) : {});
+          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
+          continue;
+        }
         /* 0.47.0 (P-2): Heal or Harm at a foe is cast as its own variant ("vs. Undead", "vs. Living"), so its card shows that version and its save */
         const cast = step.castOverlay && step.overlay ? spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? spell : spell;
         const message = await watched(async () => { const card = waitFor(pending, "spell-cast"); await entry.cast(cast, { rank: step.rank, consume: !step.sustain }); return card; });   /* a Sustain spends no slot (0.46.0) */
         if (cast !== spell) await variantRows(message, step.overlay);
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
-        await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } }, ...(step.mode === "card" ? { note: joinNote(combat, id, cardWords(step)) } : {}) });
-        await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`));
+        await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } } }, step.mode === "card" ? owe(combat, id, i, cardOwed(step, tok, target, message.id)) : {});
+        await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`, i));
       } else if (now === "flat") {
         await record({ flatStarted: true });
         const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${step.flat}` }); return r; });
@@ -3769,7 +4214,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         await record({ effectStarted: true });
         const put = await putEffect(on, step, { self: who === tok, spell: { tok, item: spell, rank: step.rank } });
         if (put === "immune") { await addNote(combat, id, `${who.name} is immune to ${step.itemName} (${immuneTo(on, spell)}), so it did nothing.`); await record({ effected: true, effectOn: [] }); continue; }
-        if (put !== "on") { await addNote(combat, id, put === "missing" ? `I couldn't find ${step.effectName}: put it on ${who.name} from ${step.itemName}'s card.` : `${step.effectName} asks a choice: put it on ${who.name} from ${step.itemName}'s card.`); await record({ effected: true, effectOn: [] }); if (step.mode === "buff") return "gm"; continue; }
+        if (put !== "on") { await save(combat, id, { log: { [i]: { effected: true, effectOn: [] } } }, owe(combat, id, i, { ...effectOwed(step, tok, who, get().cast?.message, put), h: step.mode === "buff" })); if (step.mode === "buff") return "gm"; continue; }
         await record({ effected: true, effectOn: [who === tok ? "itself" : step.target ?? who.name] });
       } else if (now === "attack") {
         aimAt(target); await record({ started: true });
@@ -3777,23 +4222,22 @@ async function runSpell(combat, id, i, step, tok, target) {
         const rolled = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? null;
         if (rolled == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }   /* never a silent critical miss */
         const mirror = await mirrorVia(combat, id, target, rolled, tok, message), degree = mirror.degree;   /* 0.64.0: an image may take the hit */
-        const gm = degree >= 2 && !step.damaging ? `Apply ${step.itemName}'s ${OUTCOMES[degree]} at ${step.target} from its card.`
-          : degree >= 2 && step.critText ? `${step.itemName} ${degree === 3 ? "critically hit" : "hit"} ${step.target}${degree === 3 && applySetting() ? ": its damage is doubled" : ""}; anything else its ${degree === 3 ? "critical success" : "success"} gives is yours to apply from its card.` : null;
-        /* PF2e rolls a spell attack's damage as a hit: with automatic damage off, the GM doubles it */
-        const double = degree === 3 && step.damaging && !applySetting() ? `It was a critical hit: use Double on ${step.itemName}'s damage card.` : null;
-        const words = [gm, double].filter(Boolean).join(" ");
-        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) });
+        const ow = { it: step.itemName, to: target, by: tok, m: message.id, n: degree }, gm = degree < 2 ? null : !step.damaging ? { ...ow, s: "hit", h: true } : step.critText ? { ...ow, s: "beyond", dg: { [target.id]: OUTCOMES[degree] } } : null;
+        const words = degree === 3 && step.damaging && applySetting() ? `${step.itemName} critically hit ${target.name}: its damage is doubled.` : null;
+        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) }, owe(combat, id, i, gm));
       } else if (now === "damage") {
         /* a spell attack's hit (0.27.0): Shield Block against its physical damage, asked before the damage as for a Strike */
-        if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, magic: true, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
+        if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, magic: true, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
           if (hr === "manual") return "next"; if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue; }   /* review 1 (0.37.0): Whisper of Warning can make it a miss */
         aimAt(target); await record({ damageStarted: true });
+        const magic = !isAb || isMagical(spell);
         /* the damage at the rank it was cast at (PF2e reads that from the card's button, which a script has none of) */
-        const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(clickWith("showDamageDialogs"), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
-        await record({ damage: { message: message.id } });
-        if (step.mode === "heal" && !applySetting()) await addNote(combat, id, `Apply ${step.itemName}'s healing to ${target.name} from its card (select only ${target.name}'s token first: PF2e's buttons act on the selected tokens).`);
-        else if (applySetting()) await markApplied(message);
-        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic: true }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok)) : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(clickWith("showDamageDialogs"), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
+        const total = Math.max(0, Math.floor(message.rolls?.[0]?.total ?? 0));
+        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, applySetting() ? {} : step.mode === "heal" ? owe(combat, id, i, { s: "heal", it: step.itemName, to: target, by: tok, m: message.id, n: total }) : oweDamage(combat, id, i, step, tok, target, message, { share: spellMultiplier(step, get()), how: get().shieldBlock ? blockHow(target) : "" }));   /* PF2e rolls a spell attack's damage as a hit: her line says to double it */
+        if (step.mode === "heal" && !applySetting()) continue;
+        if (applySetting()) await markApplied(message);
+        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply" && step.mode === "heal") {
         /* healing (0.46.0): a negative amount, which PF2e's applyDamage takes as healing received (its healing bonuses apply) */
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
@@ -3805,7 +4249,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (dying) await addNote(combat, id, `${target.name} was dying: check Dying and Wounded now that ${target.name} is back above 0 HP.`);
       } else if (now === "apply") {
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
-        const mult = spellMultiplier(step, get()), hit = Math.floor(roll.total * mult), hg = await harmGate(combat, id, i, tok, [{ target, hit, types: typesOf(roll), attack: step.mode === "attack", strike: false, magic: true }]);   /* Glimpse of Redemption (0.27.0) */
+        const mult = spellMultiplier(step, get()), hit = Math.floor(roll.total * mult), hg = await harmGate(combat, id, i, tok, [{ target, hit, types: typesOf(roll), attack: step.mode === "attack", strike: false, magic: !isAb || isMagical(spell) }]);   /* Glimpse of Redemption (0.27.0) */
         if (hg === "manual") return "next"; if (hg === "held" || hg === "gone" || hg === "stopped") return hg;
         const hm = harmFor(combat, id, i, target, hit);
         await record({ applying: true }); const was = hpNow(target);
@@ -3912,7 +4356,8 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
        gets on its save only for a Region with `displayMeasurements` on and `highlightMode` "coverage"; with it off, no trunk gave cover to any save */
     /* Toolbelt's Template Helper opens its "target the tokens in this area?" dialog for any spell area its own user creates; on the runner's page nobody can
        click it (found live 2026-11-07), and the module targets the creatures itself, so it's told to skip (its own flag, read in its createRegion hook) */
-    flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting } } } }]);
+    flags: { pf2e: { messageId: message?.id ?? null, origin, areaShape: spell.system.area?.type ?? step.area.type }, [TOOLBELT]: { targetHelper: { skip: true } }, [ID]: { area: { combat: combat.id, request: id, step: i, mode: step.mode, lasting: !!step.lasting || !!step.later } } } }]);
+  if (!game.combats.has(combat.id)) await clearAreas(combat);   /* the fight was deleted while it was being placed */
   return made;
 }
 /** Instant areas go once they're done (Rhea, 2026-11-07); lasting ones stay for the GM. This drops instant card-mode areas, which the GM resolves from
@@ -3921,6 +4366,15 @@ async function placeArea(combat, id, i, step, tok, spell, message) {
 async function dropInstantAreas(combat, keep = null) {
   const ids = sceneOf(combat)?.regions.filter(r => { const a = r.flags?.[ID]?.area; return a?.combat === combat.id && !a.lasting && a.mode !== "area" && !(keep && a.request === keep.id && a.step >= (keep.pos ?? 0)); }).map(r => r.id) ?? [];
   if (ids.length) await sceneOf(combat).deleteEmbeddedDocuments("Region", ids);
+}
+/** A fight that is gone takes its instant areas with it (0.74.1, TF-16): one kept for the GM because the turn moved on during its saves stayed on the map
+    for good. Lasting ones stay the GM's. With no fight given (the runner's start): those of every fight that is gone. */
+export async function clearAreas(combat = null) {
+  if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
+  for (const scene of game.scenes) {
+    const ids = scene.regions.filter(r => { const a = r.flags?.[ID]?.area; return a && !a.lasting && (combat ? a.combat === combat.id : !game.combats.has(a.combat)); }).map(r => r.id);
+    if (ids.length) await scene.deleteEmbeddedDocuments("Region", ids).catch(e => console.warn(`${ID} | area`, e));
+  }
 }
 /** Roll several creatures' saves on a card through Toolbelt's own buttons: the d20 once for those no player owns, then each player's row. Waits for all. */
 async function rollSavesOnCard(message, targets) {
@@ -3933,18 +4387,18 @@ async function rollSavesOnCard(message, targets) {
   for (const t of rows) { const b = await saveButton(message, t, false); if (!b) throw new Error(`I couldn't find ${t.name}'s row on the spell's card.`); click(b); await settled([t]); }
 }
 /** What a damaging save does beyond the damage the module applies, for the GM (0.67.0, the bug check: 378 of PF2e's 1,135 such abilities and 26 spells did
-    more, such as persistent damage or a push, and nothing said so): its own sentences, or `plain` when only its degrees say so. Null when it does nothing more. */
-function riderNote(step, tok, plain) {
-  const item = step.do === "ability" ? abilityList(tok.actor).find(a => a.id === step.item)?.item : spellFor(tok.actor, step)?.spell;
+    more, such as persistent damage or a push, and nothing said so): a line with its own sentences, or without when only its degrees say so. Null when it does nothing more. */
+function riderOwed(step, tok, ow) {
+  const item = itemOfStep(step, tok);
   const more = item ? beyondDamage(plainText(item.system?.description?.value, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null })) : "";
-  return more ? `${plain} Its text: "${more}"` : step.critText ? plain : null;
+  return more || step.critText ? { ...ow, s: "beyond", w: more || null } : null;
 }
 /** Everyone's saves on an area's card: rolled by the module for creatures no player owns, offline players, and any the GM asked it to roll; a player online
     rolls their own and the turn waits ("wait"), with no timer. "saved" once all are in. */
 async function awaitAreaSaves(combat, id, i, step, tok) {
   const get = () => request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat), card = game.messages.get(get().cast?.message);
   if (!card) { await addNote(combat, id, `${step.itemName}'s card is gone, so I can't read the saves.`); return "ask"; }
-  if (!card.flags?.[TOOLBELT]?.targetHelper) { await save(combat, id, { log: { [i]: { noRows: true } }, note: joinNote(combat, id, `${step.itemName}'s card has no target rows (is Toolbelt's Target Helper on?): roll the saves and apply it yourself.`) }); return "gm"; }
+  if (!card.flags?.[TOOLBELT]?.targetHelper) { await save(combat, id, { log: { [i]: { noRows: true } }, note: joinNote(combat, id, noRowsWhy(step)) }, owe(combat, id, i, { s: "norows", it: step.itemName, to: (get().rows ?? []).map(t => scene.tokens.get(t)).filter(Boolean), by: tok, m: card.id, h: true })); return "gm"; }
   const rows = get().rows ?? [], missing = () => rows.filter(t => savedDegree(game.messages.get(card.id), t) == null);
   const asked = request(combat, id).rollFor ?? {}, rolled = get().rollStarted ?? 0;
   const mine = missing().map(t => scene.tokens.get(t)).filter(t => t && (asked[t.id] || (!rolled && (!t.actor?.hasPlayerOwner || !ownerOnline(t.actor)))));
@@ -3960,16 +4414,23 @@ async function awaitAreaSaves(combat, id, i, step, tok) {
   const r = request(combat, id), m = game.messages.get(card.id); let saves = Object.fromEntries(rows.filter(t => scene.tokens.get(t)).map(t => [t, savedDegree(m, t)]));
   /* Moment F after the results (0.38.0): the reactions to them, before the damage; one may change a degree */
   let stopAfter = false;
-  { const fa = await saveAfter(combat, id, i, step, tok, saves); if (typeof fa === "string") return fa; saves = fa.saves; stopAfter = fa.stop; }
+  const rolledAs = { ...saves };
+  { const fa = await saveAfter(combat, id, i, step, tok, saves); if (typeof fa === "string") return fa; saves = { ...fa.saves }; stopAfter = fa.stop; }
+  for (const t of Object.keys(saves)) { const now = savedDegree(game.messages.get(card.id) ?? card, t); if (now != null && now !== rolledAs[t] && saves[t] === rolledAs[t]) saves[t] = rolledAs[t] = now; }   /* a hero point spent meanwhile, as for one creature */
   /* what the monster learns: the saves of creatures it knows of, by label */
   const known = new Map([...Object.entries(r.labels ?? {}).map(([l, t]) => [t, l]), ...Object.entries(alliesByLabel(combat, tok)).map(([l]) => [tokenIdOf(combat, r, l), l])]);
   const results = Object.entries(saves).filter(([t]) => known.has(t)).map(([t, d]) => `${known.get(t)} ${CHECK_OUTCOMES[d]}`).join(", ");
-  let gm = riderNote(step, tok, `Anything ${step.itemName}'s text gives beyond its damage for each degree is yours to apply from its card.`);
+  /* 0.73.0: what is left to her: nothing yet when the Conditions Manager has them (`settleSaves` says), every result when nothing here applies it */
+  const handed = !!get().cast?.handed, to = Object.keys(saves).map(t => scene.tokens.get(t)), changed = to.filter(t => saves[t.id] !== rolledAs[t.id]);
+  const ow = { it: step.itemName, to, by: tok, m: card.id, dg: Object.fromEntries(Object.entries(saves).map(([t, d]) => [t, CHECK_OUTCOMES[d]])) };
+  const gm = handed ? changed.map(t => ({ ...ow, to: t, s: "rule", w: `A reaction made ${t.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[saves[t.id]]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolledAs[t.id]]}: put it right from its card.` }))
+    : !to.length ? [] : rollsDamage(step) || step.vital ? [riderOwed(step, tok, ow)] : [{ ...ow, s: "result", h: true }];
   /* Interposing Earth's barrier outlives a save that takes no damage: since 0.35.0 it stands on the map (Rhea, q-36), between the caster and the monster */
-  const stands = (r.gates?.[i]?.before?.list ?? []).filter(x => x.answer === "done" && x.slug === "interposing-earth" && !(SAVE_MULT[saves[x.token]] > 0));
-  for (const x of stands) { const caster = scene.tokens.get(x.token); if (caster) await raiseBarrier(combat, id, i, caster, tok, x.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); gm = [gm, `${x.name}'s earth barrier should stand for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`].filter(Boolean).join(" "); }); }
-  await saveTurns(combat, { [`requests.${id}.log.${i}.saves`]: saves, [`requests.${id}.log.${i}.rows`]: Object.keys(saves), [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.log.${i}.results`]: results,
-    ...Object.fromEntries(rows.map(t => [`requests.${id}.rollFor.${t}`, null])), ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}) });
+  const stands = (r.gates?.[i]?.before?.list ?? []).filter(x => x.answer === "done" && x.slug === "interposing-earth" && !(saveShare(saves[x.token], step.shares) > 0));
+  for (const x of stands) { const caster = scene.tokens.get(x.token); if (caster) await raiseBarrier(combat, id, i, caster, tok, x.spell?.rank).catch(e => { console.error(`${ID} | barrier`, e); gm.push({ s: "rule", to: caster, w: `${x.name}'s earth barrier should stand for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.` }); }); }
+  await saveTurns(combat, { [`requests.${id}.log.${i}.saves`]: saves, ...(changed.length ? { [`requests.${id}.log.${i}.rolled`]: Object.fromEntries(changed.map(t => [t.id, rolledAs[t.id]])) } : {}), [`requests.${id}.log.${i}.rows`]: Object.keys(saves), [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.log.${i}.results`]: results,
+    ...Object.fromEntries(rows.map(t => [`requests.${id}.rollFor.${t}`, null])), ...owe(combat, id, i, gm) });
+  rerolled(combat, game.messages.get(card.id) ?? card);
   return stopAfter ? "stopped" : "saved";
 }
 /** An ability's damage (0.48.0): its card's own inline damage link (the n-th, as `abilityArea` counted them), clicked on this page's chat log as a person
@@ -3995,9 +4456,10 @@ async function runArea(combat, id, i, step, tok) {
   const found = isAb ? (ab?.item ? { entry: null, spell: ab.item } : null) : spellFor(tok.actor, step); if (!found) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   const { entry, spell } = found;
   for (let guard = 0; guard < 40; guard++) {
-    const now = nextArea(get(), { mode: step.mode, apply: applySetting(), lasting: !!step.lasting });
+    const now = nextArea(get(), { mode: step.mode, apply: applySetting(), lasting: !!step.lasting || !!step.later, rolls: rollsDamage(step) || !!step.vital, shares: step.shares ?? null, settle: settles() });
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (now === "save") { const s = await awaitAreaSaves(combat, id, i, step, tok); if (s === "saved") continue; return s; }
+    if (now === "settle") { await settleSaves(combat, id, i, step, tok, Object.fromEntries((get().rows ?? []).map(t => [t, get().saves?.[t]]))); continue; }
     if (!stepGate(now, id)) return "stopped";
     if (!["apply", "remove", "mend", "effect"].includes(now) && !(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());   /* applying and removing need no canvas */
     const pending = openBox(tok.id, { all: true });
@@ -4017,24 +4479,26 @@ async function runArea(combat, id, i, step, tok) {
         const rows = step.mode === "buff" ? [] : caught.filter(t => !scene.tokens.get(t)?.hidden && !spared.includes(t) && (!step.vital || (step.vital.hurts && kind(t) === step.vital.hurts && t !== tok.id)));
         const mends = step.vital ? caught.filter(t => (step.vital.mends === "any" || kind(t) === step.vital.mends) && live(t) && !scene.tokens.get(t)?.hidden) : [], hidden = caught.filter(t => scene.tokens.get(t)?.hidden && (!step.vital || kind(t) === step.vital.hurts || ((step.vital.mends === "any" || kind(t) === step.vital.mends) && live(t))));   /* Skeptic's Defense (0.38.0): no row, no save, no damage */
         aimAll(rows.map(t => scene.tokens.get(t)));
+        /* 0.73.0: each one's result is the Conditions Manager's when it takes the job now */
+        const handed = !!step.cm && step.mode === "area" && !step.castOverlay && rows.length > 0 && settles() && cmDoes(isAb ? "powerSaves" : "spellSaves"); if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
         await record({ castStarted: true, caught: ids, rows, ...(mends.length ? { mends } : {}), ...(rows.length ? {} : { results: "" }) });
         let message;
         if (isAb) {
           message = await watched(() => game.pf2e.rollItemMacro(spell.uuid, null));
           if (!message?.id) throw new Error(`${step.itemName}'s card didn't come.`);
           /* a breath weapon's recharge (0.47.1), once its card is in (0.57.0, EB-46: a card that failed left it locked out of what it never used) */
-          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`));
+          await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));
         } else {
           const cast = step.castOverlay && step.overlay ? spell.loadVariant?.({ castRank: step.rank, overlayIds: [step.overlay] }) ?? spell : spell;
           message = await watched(async () => { const card = waitFor(pending, "spell-cast"); await entry.cast(cast, { rank: step.rank, consume: !step.sustain }); return card; });   /* a Sustain spends no slot (0.46.0) */
           if (cast !== spell) await variantRows(message, step.overlay);
-          await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`));
+          await noteSustain(combat, tok, step, spell).catch(e => unkept(combat, id, e, `that ${step.itemName} is being sustained: end it yourself when it isn't`, i));
         }
         const names = list => listWords(list.map(t => scene.tokens.get(t)?.name ?? "someone"));
-        const words = [step.mode === "card" ? `Apply ${step.itemName} from its card${rows.length ? ` to ${names(rows)}` : ""}: its area is on the map.` : null,
-          hidden.length ? `It also caught ${names(hidden)}, hidden from the players, so they have no row: ${(isAb ? step.save : spell.system.defense?.save?.statistic) ? `roll ${hidden.length === 1 ? "that save" : "those saves"} and apply` : "apply"} ${step.itemName} to ${hidden.length === 1 ? "them" : "those"} yourself.` : null,
-          safe.length ? `Its text asks no save of ${names(safe)}, so ${safe.length === 1 ? "that one has" : "they have"} no row: its card says if it does anything else for ${safe.length === 1 ? "that one" : "them"}.` : null].filter(Boolean).join(" ");
-        await save(combat, id, { log: { [i]: { cast: { message: message.id } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) });
+        const words = safe.length ? `${step.itemName}'s text asks no save of ${names(safe)}, so ${safe.length === 1 ? "that one has" : "they have"} no row: its card says if it does anything else for ${safe.length === 1 ? "that one" : "them"}.` : "", of = list => list.map(t => scene.tokens.get(t)).filter(Boolean), ow = { it: step.itemName, by: tok, m: message.id };
+        await save(combat, id, { log: { [i]: { cast: { message: message.id, ...(handed ? { handed: true } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) },
+          owe(combat, id, i, [step.mode === "card" && step.later !== "only" ? { ...ow, s: "area", to: of(rows), h: true } : null, hidden.length ? { ...ow, s: "hid", to: of(hidden), n: (isAb ? step.save : spell.system.defense?.save?.statistic) ? 1 : 0 } : null,
+            step.later ? { ...ow, s: "rule", to: tok, w: `${step.itemName}'s area stays on the map: a creature that goes in or takes a turn there later saves as its card says.` } : null]));
       } else if (now === "effect") {
         /* an area buff (0.47.0, P-1): its effect on itself and on each friend it caught, none of them hidden from it by the GM; an effect that spreads itself
            as an aura (Bless) only on itself, since the aura hands it to the friends inside */
@@ -4042,7 +4506,7 @@ async function runArea(combat, id, i, step, tok) {
         const aura = await spreadsItself(step.effect), caught = (get().caught ?? []).filter(t => t !== tok.id && !scene.tokens.get(t)?.hidden && scene.tokens.get(t)?.actor?.isAllyOf?.(tok.actor) && !isDeadNow(scene.tokens.get(t).actor));   /* review 9: not a GM-hidden one */
         const who = [tok, ...(aura ? [] : caught.map(t => scene.tokens.get(t)))].filter(x => x?.actor), labels = turns(combat).labels ?? {}, on = [], immune = [];
         for (const x of who) { const put = await putEffect(x.actor, step, { self: x === tok, spell: { tok, item: spell, rank: step.rank } });
-          if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else if (put === "immune") immune.push(x.name); else await addNote(combat, id, put === "missing" ? `I couldn't find ${step.effectName}: put it on ${x.name} from ${step.itemName}'s card.` : `${step.effectName} asks a choice: put it on ${x.name} from ${step.itemName}'s card.`); }
+          if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else if (put === "immune") immune.push(x.name); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().cast?.message, put)); }
         await record({ effected: true, effectOn: on });
         if (immune.length) await addNote(combat, id, `${listWords(immune)} ${immune.length === 1 ? "is" : "are"} immune to ${step.itemName}, so ${step.effectName} isn't on ${immune.length === 1 ? "that one" : "them"}.`);
         if (aura) await addNote(combat, id, `${step.effectName} is on ${tok.name}: its aura gives it to ${pro("{their}", P(tok, combat))} allies inside it.`);
@@ -4051,15 +4515,14 @@ async function runArea(combat, id, i, step, tok) {
         await record({ placed: { region: made.id } });
         if (!isAb && spell.system.duration?.sustained) await sustainArea(combat, tok, step, made.id).catch(e => console.warn(`${ID} | sustain`, e));   /* it leaves when the spell ends (0.46.0) */
       } else if (now === "damage") {
-        const hurt = areaHurt(get()); aimAll(Object.keys(hurt).map(t => scene.tokens.get(t)));
+        const hurt = areaHurt(get(), step.shares ?? null); aimAll(Object.keys(hurt).map(t => scene.tokens.get(t)));
         await record({ damageStarted: true });
         const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok))
           : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step) ?? spell; await v.rollDamage(clickWith("showDamageDialogs")); return card; });   /* at its rank, and Heal or Harm's 3-action variant (0.47.0) */
-        /* with automatic damage off the GM applies it: say each creature's share, since the damage card isn't tied to the saves */
+        /* with automatic damage off the GM applies it: her line gives each creature's share, since the damage card isn't tied to the saves */
         const mends = get().mends ?? [];
-        const off = applySetting() ? null : [Object.keys(hurt).length ? `Apply ${step.itemName}'s damage from its card: ${listWords(Object.entries(hurt).map(([t, m]) => `${scene.tokens.get(t)?.name ?? "someone"} ${m === 2 ? "double" : m === 0.5 ? "half" : m === 0.25 ? "a quarter" : "full"}`))}.` : null,
-          mends.length ? `Apply the same amount as healing to ${listWords(mends.map(t => scene.tokens.get(t)?.name ?? "someone"))}.` : null].filter(Boolean).join(" ");
-        await save(combat, id, { log: { [i]: { damage: { message: message.id } } }, ...(off ? { note: joinNote(combat, id, off) } : {}) });
+        const total = Math.max(0, Math.floor(message.rolls?.[0]?.total ?? 0)), of = list => list.map(t => scene.tokens.get(t)).filter(Boolean), ow = { it: step.itemName, by: tok, m: message.id, n: total }, hits = of(Object.keys(hurt)), heals = of(mends);
+        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, applySetting() ? {} : owe(combat, id, i, [hits.length ? { ...ow, s: "dmg", to: hits, sh: hurt } : null, heals.length ? { ...ow, s: "heal", to: heals } : null]));
         if (applySetting()) await markApplied(message);
         else if (Object.keys(hurt).length) { const hb = await harmByHand(combat, id, i, tok, Object.entries(hurt).map(([x, m]) => ({ target: scene.tokens.get(x), hit: Math.floor((message.rolls?.[0]?.total ?? 0) * m), types: typesOf(message.rolls?.[0]), attack: false, strike: false, magic: isMagical(spell) })).filter(h => h.target)); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "mend") {
@@ -4071,7 +4534,7 @@ async function runArea(combat, id, i, step, tok) {
         await saveTurns(combat, { [`requests.${id}.log.${i}.mended.${t}`]: true, [`requests.${id}.log.${i}.hp.${t}`]: [was, hpNow(target)], ...(t === tok.id && request(combat, id).seen ? { [`requests.${id}.seen.me.hp`]: (tok.actor.hitPoints?.value ?? 0) + (tok.actor.hitPoints?.temp ?? 0) } : {}) });   /* its own healing isn't news */
         if (dying) await addNote(combat, id, `${target.name} was dying: check Dying and Wounded now that ${target.name} is back above 0 HP.`);
       } else if (now === "apply") {
-        const rec = get(), hurt = areaHurt(rec), t = Object.keys(hurt).find(x => !rec.applied?.[x]), target = scene.tokens.get(t);
+        const rec = get(), hurt = areaHurt(rec, step.shares ?? null), t = Object.keys(hurt).find(x => !rec.applied?.[x]), target = scene.tokens.get(t);
         const message = game.messages.get(rec.damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
         if (!target) { await record({ applied: { [t]: true } }); continue; }   /* removed from the map: nothing to apply to */
         /* the party's reactions to the damage (0.27.0): one question for everyone it hurts, before any of it is applied (a champion picks which ally) */
@@ -4107,12 +4570,42 @@ function saveArrived(combat, r) {
   const rec = r?.log?.[r.pos ?? 0], card = game.messages.get(rec?.cast?.message);
   return !!card && (rec.waiting ?? []).some(t => savedDegree(card, t) != null);
 }
+/** A save rolled again (a hero point) after this module dealt its damage (0.73.0): the Conditions Manager puts its own part right by itself, the damage is
+    one line for the GM for each creature, put right when it is rolled yet again. */
+function rerolled(combat, message) {
+  for (const [id, r] of Object.entries(turns(combat).requests ?? {})) for (const [i, l] of Object.entries(r?.log ?? {})) {
+    if (l?.cast?.message !== message.id || !(l.saves || l.save?.degree != null)) continue; const step = r.steps?.[i], scene = sceneOf(combat), change = {}, more = [];
+    const was = l.saves ?? { [tokenIdOf(combat, r, step.target)]: l.save.degree }, said = t => l.rolled?.[t] ?? l.save?.rolled ?? was[t];
+    for (const t of Object.keys(was)) { const now = savedDegree(message, t), tok = scene?.tokens.get(t); if (now == null || !tok) continue; const again = now !== said(t), told = l.settled?.[t];
+      /* the History says the new result: what the Conditions Manager had said of the first one is off again */
+      const words = `${tok.name} rolled the save again: ${CHECK_OUTCOMES[now]}.`; if (told != null && told !== words && (again || / rolled the save again: /.test(told))) { change[`requests.${id}.log.${i}.settled.${t}`] = words; const note = change[`requests.${id}.note`] ?? r.note ?? "", said1 = !["nothing", "no answer"].includes(told) && note.includes(told); change[`requests.${id}.note`] = said1 ? note.replace(told, () => words) : [note, words].filter(Boolean).join("\n"); }   /* and the card's note */
+      if (!rollsDamage(step)) continue;
+      const spec = { s: "rule", d: `again-${t}`, it: step.itemName, to: tok, m: message.id, w: `${tok.name} rolled the save against ${step.itemName} again: ${CHECK_OUTCOMES[now]} now, and the damage was worked out for a ${CHECK_OUTCOMES[was[t]]}. Put the damage right from its damage card.` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
+      if (!again || saveShare(now, step.shares) === saveShare(was[t], step.shares)) { if (rec) Object.assign(change, closeChange(key, rec, "f", { at: Date.now() })); }   /* rolled back to what the damage was dealt for */
+      else if (!rec) more.push(spec); else if (rec.c?.[t] === "f" || !rec.w?.includes(`again: ${CHECK_OUTCOMES[now]} now`)) Object.assign(change, { [`owed.${key}.w`]: spec.w, [`owed.${key}.c.${t}`]: null }); }
+    if (more.length || Object.keys(change).length) saveTurns(combat, { ...change, ...(more.length ? owe(combat, id, Number(i), more) : {}) }).catch(e => console.warn(`${ID} | reroll`, e));
+  }
+}
+/** What the save against a hit's rider left to the GM (0.73.0): the Conditions Manager says it on that save's card, which can come minutes after the
+    Strike, so it joins "Left for you" when it comes. Rolled again, the line says the new result, or closes when nothing is left. */
+export function onRiderSave(message) {
+  if (!isRunner()) return; const got = cmApi()?.riderLeft?.(message); if (!got) return;
+  for (const combat of fights()) for (const [id, r] of Object.entries(turns(combat)?.requests ?? {})) for (const [i, l] of Object.entries(r?.log ?? {})) {
+    if (!l?.attack || l.attack.message !== got.hit) continue; const step = r.steps?.[i], scene = sceneOf(combat), target = scene?.tokens.get(tokenIdOf(combat, r, step?.target)); if (!target) continue;
+    const spec = { s: "rule", d: `rider-${got.card}`, it: step.itemName, to: target, m: message.id, rd: combat.round, tu: combat.turn ?? 0, w: `${got.name || target.name} got a ${CHECK_OUTCOMES[got.degree] ?? "result"} against ${got.source}: ${got.left.map(x => x.replace(/^It\b/, got.name || target.name)).join(" ")}` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
+    const change = !got.left.length ? (rec && rec.c?.[target.id] == null ? closeChange(key, rec, "f", { at: Date.now() }) : {}) : !rec ? owe(combat, id, Number(i), spec) : rec.m !== message.id ? { [`owed.${key}.w`]: spec.w.slice(0, 500), [`owed.${key}.m`]: message.id, [`owed.${key}.rd`]: spec.rd, [`owed.${key}.tu`]: spec.tu, [`owed.${key}.c.${target.id}`]: null } : {};
+    if (Object.keys(change).length) saveTurns(combat, change).catch(e => console.warn(`${ID} | left for the GM`, e)); return;
+  }
+}
+/** Riders' saves that came while the runner's page was away: the newest cards looked at once more. A line already there, or ticked, stays as it is. */
+export function ridersMissed() { if (isRunner() && fights().length) for (const m of game.messages.contents.slice(-100)) onRiderSave(m); }
 /** A spell's card changed: a save on its Toolbelt row may be what a waiting turn needs. Runner only. */
 export function onMessageUpdate(message, change) {
   if (!isRunner() || !foundry.utils.hasProperty(change, `flags.${TOOLBELT}`)) return;
   for (const combat of game.combats.filter(c => c.started)) {
+    rerolled(combat, message);
     const r = currentRequest(combat);
-    if (r?.state === "saves" && Object.values(r.log ?? {}).some(l => l?.cast?.message === message.id)) doIt(combat, r.id, { resume: true }).catch(e => console.error(`${ID} | turn`, e));
+    if (r?.state === "saves" && Object.values(r.log ?? {}).some(l => l?.cast?.message === message.id)) doIt(combat, r.id, { resume: true }).catch(turnFault);
   }
 }
 /* what PF2e's own Damage, Half and Double buttons do (applyDamageFromMessage, 8.7.0), for a named target rather than the selected tokens: the roll
@@ -4178,9 +4671,13 @@ export async function doIt(combat, requestId, { resume = false } = {}) {
   if (!clear) { if (running.has(requestId)) return; const words = REACTION_BUSY;
     const note = request(combat, requestId)?.note ?? ""; await save(combat, requestId, { go: false, ...(note.includes(words) ? {} : { note: joinNote(combat, requestId, words) }) }); return; }
   if (running.has(requestId)) return;
-  running.add(requestId); try { await runTurn(combat, requestId); } finally { running.delete(requestId); stopAiming(); }
+  running.add(requestId); try { await runTurn(combat, requestId); } catch (e) {
+    /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running" */
+    if (!e.notSaved) throw e; await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${NOT_SAVED} Check the last step in the chat, then press Do it to carry on.`) }).catch(() => ui.notifications.error(NOT_SAVED));
+  } finally { running.delete(requestId); stopAiming(); }
+  owedLater(combat);   /* what its last step left her may have been dealt with while it still ran (0.72.0) */
   /* a save that landed between reading the card and writing "saves" fired no hook this page would act on: look once more */
-  const n = request(combat, requestId); if (n?.state === "saves" && saveArrived(combat, n)) setTimeout(() => doIt(combat, requestId, { resume: true }).catch(e => console.error(`${ID} | turn`, e)), 0);
+  const n = request(combat, requestId); if (n?.state === "saves" && saveArrived(combat, n)) setTimeout(() => doIt(combat, requestId, { resume: true }).catch(turnFault), 0);
 }
 const autoPause = () => Math.max(0, Number(game.settings.get(ID, "autoPause")) || 0);
 /* Auto ends the monster's turn itself (Rhea, 2026-11-07: "If it's on auto then yes"), END_MS after its last action, so the last roll can be seen. Only
@@ -4203,8 +4700,9 @@ function endAfter(combat, requestId) {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok)) return;   /* Auto read again: unticked in the 2 s, the GM ends it */
+      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && !endOf(x))) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0): the turn waits for her again */
       await combat.nextTurn();
-    } catch (e) { console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
+    } catch (e) { if (!e?.gone) console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
 }
 /* The game's pause pauses Auto (Rhea, 2026-11-08: "Pause would pause all actions"): while `game.paused`, Auto starts no action and ends no turn, and
@@ -4275,8 +4773,10 @@ async function runTurn(combat, requestId) {
         if (turnMovedOn(combat, w)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
       }
       /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
-      { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
+      if (!(step.power?.hidden && !step.power.first)) { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { console.error(`${ID} | look again`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
+      if (look.drop) { await save(combat, requestId, { log: { [i]: { dropped: look.drop } }, note: joinNote(combat, requestId, `${step.power.name}: the ${step.do === "strike" ? `Strike at ${step.targetName}` : WORD[step.do] ?? "rest"} wasn't done (${look.drop.replace(/[.]\s*$/, "")}). The action is spent.`) });
+        if (step.power?.hidden) { const w = honestWords(tok, await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; })); if (w) await addNote(combat, requestId, w); } }   /* kept hidden only for that Strike */
       if (look.gm) { await save(combat, requestId, { nbEdit: null }); return rethinkGm(combat, requestId, i, tok); }
       if (look.changes.length) return replan(combat, { ...request(combat, requestId), id: requestId }, i, look.changes, tok);   /* 0.54.0 (EB-4): a fresh copy, so a note added since `now` (the hiding words above) isn't lost */
       /* a Stride goes by the route just checked: the ground can change under a plan (a wall, someone it can't perceive) without the monster noticing */
@@ -4284,13 +4784,14 @@ async function runTurn(combat, requestId) {
         step = { ...step, to: look.next.to ?? step.to, route: look.next.route, cost: look.next.cost, ...(look.next.wanted ? { wanted: look.next.wanted } : {}) };   /* `to` too: a way grown longer may have been cut short just now (0.69.0) */ r.steps[i] = step; await save(combat, requestId, { steps: r.steps });
       }
       /* an ability as it checks out now: a Grab whose Strike missed may still keep hold of a creature it has grabbed */
+      if (step.power && step.do === "strike" && look.next?.do === "strike" && (look.next.flat !== step.flat || look.next.variant !== step.variant)) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }   /* after the move it may see its target better or worse */
       if (step.do === "ability" && look.next?.do === "ability" && (look.next.mode !== step.mode || look.next.target !== step.target || (step.area?.aim && JSON.stringify(look.next.area) !== JSON.stringify(step.area)))) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* an area as it checks out now: where it stands and who it catches */
       if (step.do === "spell" && step.area?.aim && look.next?.do === "spell" && JSON.stringify(look.next.area) !== JSON.stringify(step.area)) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* someone readied (0.35.0): the step waits a moment for a Now!, then for the readied action; after one, the look runs again */
       { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return; if (rw.took) { i--; continue; } }
       /* out of hiding just before anything but Hide, Sneak, Step or an attack (Rhea, 2026-11-07, A) */
-      if (revealsBefore(step)) await comeOut(combat, requestId, tok, actWords(step)).catch(e => console.warn(`${ID} | out of hiding`, e));
+      if (revealsBefore(step) && !step.power?.hidden && !look.drop) await comeOut(combat, requestId, tok, actWords(step)).catch(e => { if (e?.gone) throw e; console.warn(`${ID} | out of hiding`, e); });
     }
     let work = null, blind = false;
     /* the creature it was aimed at left the map (0.67.2, EB-133, seen live: a spell's first target was deleted while the saves waited, and every Do it stopped
@@ -4303,7 +4804,7 @@ async function runTurn(combat, requestId) {
     if (slab || (step.do === "strike" && request(combat, requestId).log?.[i]?.slab)) work = () => runSlabStrike(combat, requestId, i, step, tok, slab);   /* a Strike at an earth barrier (0.35.0); one done before a reload counts as done */
     else if (step.do === "strike" && step.target?.startsWith?.("B") && !r.labels?.[step.target]) return save(combat, requestId, { state: "stopped", note: `The earth barrier ${tok.name} meant to strike is gone.` });
     else if (step.do === "strike") {
-      const target = sceneOf(combat).tokens.get(r.labels[step.target]); if (!target && !begun()) return lost();
+      const target = sceneOf(combat).tokens.get(tokenIdOf(combat, r, step.target)); if (!target && !begun()) return lost();   /* a confused monster's may be on its own side (0.75.0) */
       /* a creature it knows only from a pointed-out square that is wrong (0.30.0): the blow goes at the empty square */
       blind = !!target && wrongBelief(combat, tok, target); work = !target ? over : blind ? () => runBlindMiss(combat, requestId, i, step, tok, target) : () => runStrike(combat, requestId, i, step, tok, target);
     } else if (step.do in STEALTH_WORD) work = () => runStealth(combat, requestId, i, step, tok);   /* before moves: a Sneak is a move too */
@@ -4323,18 +4824,21 @@ async function runTurn(combat, requestId) {
     else if (step.do === "ability") {
       const target = step.target ? sceneOf(combat).tokens.get(tokenIdOf(combat, r, step.target)) : null; if (step.target && !target && !begun()) return lost();   /* 0.30.0 (B-5): an ally's label too */
       if (target && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName} goes at nothing there. Its action is yours to rule on: play the rest yourself.`) });
-      work = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
+      const use = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : step.mode === "save" ? () => runSpell(combat, requestId, i, step, tok, target) : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
+      work = async () => { const c = await castChecks(combat, requestId, i, step, tok); return c === "cast" ? use() : c; };   /* 0.73.0: its own conditions first */
     } else if (step.do === "spell") {
       const tid = step.target ? tokenIdOf(combat, r, step.target) : null, target = tid ? sceneOf(combat).tokens.get(tid) : null; if (step.target && !target && !begun()) return lost();
       if (target && !step.area?.aim && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName ?? "{their} spell"} goes at nothing there. {Their} action is yours to rule on: play the rest yourself.`) });
       const cast = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : () => runSpell(combat, requestId, i, step, tok, target);
       work = async () => { const c = await castChecks(combat, requestId, i, step, tok); return c === "cast" ? cast() : c; };
     }
+    if (step.power?.first && work) { const go = work; work = async () => { await openPower(combat, requestId, i, step, tok); return go(); }; }   /* 0.75.0: its own card first */
+    if (request(combat, requestId).log?.[i]?.dropped) work = null;   /* 0.75.0: a part of a power that no longer worked */
     if (request(combat, requestId).log?.[i]?.disrupted || request(combat, requestId).log?.[i]?.countered) work = null;   /* countered (0.36.0) as disrupted */   /* disrupted before a reload: the action is spent, never done after all */
     /* player reactions before the action (0.20.0): a manipulate action, a ranged attack, an attack at a character; once per step, before it begins */
     if (work && !blind && !Object.keys(request(combat, requestId).log?.[i] ?? {}).length && ["strike", "interact", "draw", "release", "ability", "spell", "point-out"].includes(step.do)) {
       const tid = step.target ? tokenIdOf(combat, r, step.target) : null;
-      let pre; try { pre = await beforeAction(combat, requestId, i, step, tok, tid ? sceneOf(combat).tokens.get(tid) : null); } catch (e) { console.error(`${ID} | reactions`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't ask the reactions before step ${i + 1} (${e.message}). Press Do it to try again, or play it yourself.` }); }   /* review finding 8 */
+      let pre; try { pre = await beforeAction(combat, requestId, i, step, tok, tid ? sceneOf(combat).tokens.get(tid) : null); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); return save(combat, requestId, { state: "stopped", note: `I couldn't ask the reactions before step ${i + 1} (${e.message}). Press Do it to try again, or play it yourself.` }); }   /* review finding 8 */
       if (pre === "manual") return;
       if (pre === "gone") return save(combat, requestId, { state: "stopped", note: "The turn moved on while reactions were being asked." });
       if (pre === "held") return save(combat, requestId, { state: "held", hold: false, note: `Held before step ${i + 1}, after the reactions to it.` });
@@ -4344,19 +4848,22 @@ async function runTurn(combat, requestId) {
         await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${tok.name}'s ${step.itemName ?? "spell"} was countered: the actions are spent and nothing was cast.`) }); work = null; }
       if (pre === "paused") return save(combat, requestId, { state: "stopped" });
       if (pre === "disrupted") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over, as for a counter: Interposing Earth's cover and the step's effects go (0.39.10) */
-        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent (any spell slot or use it costs is your call).`) }); work = null; }
+        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent.`) }); const cost = lostCost(step, tok.actor); if (cost) await leave(combat, requestId, i, `Spend ${tok.name}'s ${step.itemName ?? "spell"} (${cost}) yourself: it was disrupted.`, tok); work = null; }
     }
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
-      let result; try { result = await work(); } catch (e) { console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
+      let result; try { result = await work(); } catch (e) { if (e?.gone || e?.notSaved) throw e;   /* a record Foundry refused (tl-15): `doIt` says so, and Do it goes on from the record; read as a fault of the step, it told the GM to play the rest by hand. The questions before and after a hit keep their own catch: a monster's reaction has no Do it to go on from */
+        console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
+      /* 0.73.0: a result nobody answered for, or damage left to the GM, waits for her as any step left to her does */
+      if (result === "next" && request(combat, requestId).log?.[i]?.settled && Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i && x.h && !endOf(x))) result = "gm";
       if (!["wait", "held", "castHeld", "stopped", "gm"].includes(result)) await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
       else if (result === "gm" && !request(combat, requestId).log?.[i]?.noRows) await dropEarthCover(combat, { recognizeOnly: true }).catch(e => console.warn(`${ID} | recognize`, e));   /* 0.39.10: not when the card had no rows, where the GM rolls the save herself and its bonuses must stay */   /* the save is rolled: Recognize Spell's +1 goes (seen live in test build 1: it stayed to the turn's end) */   /* Interposing Earth's cover lasts for the step it answered */
       if (result === "stopped") return save(combat, requestId, { state: "stopped" });
       if (result === "held") return save(combat, requestId, { state: "held", hold: false, note: "Held after the reactions, before the damage." });   /* a Hold during the reactions to a hit (0.20.0) */
       if (result === "gone") return save(combat, requestId, { state: "stopped", note: "The turn moved on while reactions were being asked." });
       /* the same around a caster's own flat check (0.70.0): what it rolled stays on the card, and a lost spell's slot not taken yet is said */
-      if (result === "castHeld") return save(combat, requestId, { state: "held", hold: false, note: joinNote(combat, requestId, `Held before ${step.itemName} was cast.`) });
-      if (result === "castGone") { const l = request(combat, requestId)?.log?.[i] ?? {}; return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `The turn moved on before ${step.itemName} was cast.${Object.values(l.own ?? {}).some(o => o.ok === false) && !l.ownSpent ? " Its slot or use wasn't taken off {their} sheet: do that by hand." : ""}`) }); }
+      if (result === "castHeld") return save(combat, requestId, { state: "held", hold: false, note: joinNote(combat, requestId, `Held before ${step.itemName} was ${step.do === "ability" ? "used" : "cast"}.`) });
+      if (result === "castGone") { const l = request(combat, requestId)?.log?.[i] ?? {}; return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `The turn moved on before ${step.itemName} was ${step.do === "ability" ? "used" : "cast"}.`) }, step.do === "spell" && Object.values(l.own ?? {}).some(o => o.ok === false) && !l.ownSpent ? owe(combat, requestId, i, { s: "sheet", it: step.itemName, to: tok, by: tok }) : {}); }
       /* a Delay ended the turn itself (the rest of the turn doesn't happen): the request is done, and its new turn comes after the named creature's */
       if (result === "delayed") return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", delayed: true });
       /* a shot it couldn't make (no ammunition left, or Ranged Combat refused): nothing was rolled, so ask again with the action unspent */
@@ -4366,6 +4873,8 @@ async function runTurn(combat, requestId) {
         const spent = result === "noShotSpent";   /* after a flat check the action is spent: no free reroll */
         return replan(combat, { ...request(combat, requestId), id: requestId }, spent ? i + 1 : i, [{ who: "me", what: "noShot", item: step.itemName, why: "no ammunition it can use", spent }], tok);
       }
+      /* a power that needs a hold, planned with the Grab before it, and the Grab failed (0.73.0): nothing was used, so ask again with the action unspent */
+      if (result === "noHold") return replan(combat, { ...request(combat, requestId), id: requestId }, i, [{ who: "me", what: "noHold", item: step.itemName, target: step.target }], tok);
       /* a save the player rolls: the turn waits, with no timer, until their row on the spell's card has it (or the GM presses Roll it for them) */
       if (result === "wait") return save(combat, requestId, { state: request(combat, requestId).state === "manual" ? "manual" : "saves" });
       if (result === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} may not have finished. ${isMove(step) ? "Put the monster where {they} should be" : step.do in POSTURES ? "Check whether {they} {is|are} prone" : step.do === "take-cover" ? "Check whether {they} {is|are} Taking Cover" : step.do === "interact" ? "Check the chat for {their} Interact card" : step.do === "order" ? "Check the chat for {their} order" : step.do === "say" ? "Check the chat for what {they} said, and {their} row for a yield" : step.do === "command-animal" ? "Check the chat for {their} Nature check, and the animal's row for the command" : step.do === "point-out" ? "Check {their} card: {their} allies may not have been told" : step.do === "delay" ? "Check the tracker: {their} turn should have ended and {their} place moved to just after the creature {they} {waits|wait} for" : step.do === "ability" ? "Check the chat, HP and conditions" : step.do === "spell" ? "Check the chat, the spell's slot or use, HP and conditions" : step.do in STEALTH_WORD ? `Check {their} ${STEALTH_WORD[step.do]} card and apply Visioner's results if they aren't${step.do === "sneak" ? ", and where {they} {stands|stand}" : ""}` : step.do === "strike" && tok.actor?.type === "npc" && rangedOn() && strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike?.item?.isRanged ? "Check the chat, HP and {their} ammunition (the module takes a monster's ammunition after the roll)" : "Check the chat and HP"}, then play the rest yourself.`.trim() });
@@ -4376,13 +4885,13 @@ async function runTurn(combat, requestId) {
       if (result === "yielded") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", yielded: true }); return passAfter(combat, requestId); }
       /* a move action that leaves no square: reactions such as Reactive Strike at its end (0.20.0) */
       if (["stand", "drop-prone", "climb"].includes(step.do) && result === "next") {
-        let g; try { g = await stayGate(combat, requestId, i, step, tok, stayFrom); } catch (e) { console.error(`${ID} | reactions`, e); g = "ask"; }
+        let g; try { g = await stayGate(combat, requestId, i, step, tok, stayFrom); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); g = "ask"; }
         if (g === "manual") return;
         if (g === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." });
         if (g === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} is done. Check the reactions in chat, then press Do it to carry on or play the rest yourself.`.trim(), pos: i + 1, coverSettled: i + 1 });
       }
       /* Moment H (0.39.0): Comforting Presence for anyone who became frightened or stupefied during the step */
-      { let cg = null; try { cg = await condGate(combat, requestId, i, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, requestId, `I couldn't ask the reactions to a condition gained in step ${i + 1} (${e.message}).`); }
+      { let cg = null; try { cg = await condGate(combat, requestId, i, tok); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, requestId, `I couldn't ask the reactions to a condition gained in step ${i + 1} (${e.message}).`); }
         if (cg === "manual") return;
         if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." }); }
       /* the monster went down to a reaction (0.20.0): nothing more this turn */
@@ -4396,7 +4905,7 @@ async function runTurn(combat, requestId) {
       if (step.do === "seek" && result !== "gm" && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "sought" }], tok, { counted: false });   /* a reload before this repeats nothing: the Seek's record says it's done, and this is reached again */
       /* a Stride, Step or Crawl that ended short of its square: the rest was planned from there, so ask again (the reason names the square, never what stopped it) */
       const at = squareOf(tok, sceneOf(combat));
-      if (isMove(step) && result !== "gm" && !same(at, step.to) && (i + 1 < r.steps.length || step.do === "flee") && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "stopped", at }], tok);
+      if (isMove(step) && !morePart(r.steps, i) && result !== "gm" && !same(at, step.to) && (i + 1 < r.steps.length || step.do === "flee") && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "stopped", at }], tok);
       /* a Climb that made no progress (a failed check): the rest was planned from higher up, so ask again, as for a Stride stopped short */
       if (step.do === "climb" && result !== "gm" && request(combat, requestId).log?.[i]?.climb?.degree === 1 && i + 1 < r.steps.length && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "noClimb", height: heightUp(tok) }], tok);
       /* at the map's edge (Rhea, 2026-11-08): the turn stops, Auto or not, and the GM chooses Extend map or Let them get away on the card */
@@ -4405,10 +4914,13 @@ async function runTurn(combat, requestId) {
         await leaveWithBand(combat, requestId, tok).catch(e => console.error(`${ID} | band leaves`, e)); return out; }
       /* an ability whose effects are the GM's to apply: the turn waits for Next step, Auto or not (the look before the next action then sees what changed) */
       if (result === "gm" && request(combat, requestId).state !== "manual") { const end = i + 1 >= r.steps.length;
-        if (!end) await addNote(combat, requestId, "Then press Next step.");
-        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
+        if (!end && !Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i)) await addNote(combat, requestId, "Then press Next step.");   /* what the step left her is on her card, which says what comes after (0.72.0) */
+        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true, autoHeld: !!tok.getFlag(ID, "auto") } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
     }
     if (request(combat, requestId).state === "manual") return;
+    /* 0.75.0: a power whose move was cut short is over: what comes after it was planned from somewhere else */
+    if (step.power && !morePart(r.steps, i) && i + 1 < r.steps.length) { const log = request(combat, requestId).log ?? {}, from = partStart(r.steps, i);
+      if (r.steps.slice(from, i + 1).some((s, k) => isMove(s) && !log[from + k]?.dropped && !same(log[from + k]?.moved?.to, s.to))) return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "stopped", at: squareOf(tok, sceneOf(combat)) }], tok); }
     if (i + 1 >= r.steps.length) {
       /* 0.56.0 (EB-47): a Hold pressed during the last step's reactions stands (the next step's check never came, so the turn passed); the rest of
          the step (Comforting Presence, a monster down) has run first */
@@ -4416,7 +4928,7 @@ async function runTurn(combat, requestId) {
       { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i + 1, rw.w)) return; }   /* a readied action set off by its last step (0.35.0) */
       await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", ...(endsItself(request(combat, requestId), tok) ? { autoEnd: true } : {}) }); return endAfter(combat, requestId); }   /* autoEnd in the same write (0.67.2): a reload between two left the turn sitting */
     /* an order is speech, not an action: it costs no Next step press and no pause (0.28.0, design review 6) */
-    if (step.do === "order" || step.do === "say") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1 }); continue; }
+    if (step.do === "order" || step.do === "say" || morePart(r.steps, i)) { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1 }); continue; }
     if (!tok.getFlag(ID, "auto")) return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "ready" });   /* Next step */
     await save(combat, requestId, { pos: i + 1, coverSettled: i + 1 });
     await pauseBetween(combat, requestId);
@@ -4427,6 +4939,11 @@ async function runTurn(combat, requestId) {
 }
 /** What changed since the plan was made, or why the next step no longer works (`changes`, empty when it can go on), and the next step as it checks out now (`next`). */
 async function lookAgain(combat, r, i, tok) {
+  /* 0.75.0: between the parts of one power nothing is planned again: the next part is done if it still works, and otherwise it is lost with the action */
+  if (r.steps[i]?.power && !r.steps[i].power.first) {
+    const part = [r.plan.steps[i]], c = checkPlan({ steps: part }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(part), before: lastDone(r.steps, r.log, i), prior: r.steps.slice(0, i) }));
+    return c.ok ? { changes: [], next: c.steps[0] } : { changes: [], drop: String(c.reason ?? "").replace(/^Step \d+(?: \([^)]*\))?: /, "") };
+  }
   if (!r.seen || !tok.object) return { changes: [] };   /* a request from before 0.4.0 has no baseline */
   if (r.nbEdit && canRethink(combat, r, i, tok)) return { changes: [{ who: "gm", what: "notebook" }], gm: true };   /* the GM crossed out or added a notebook line while a step ran (0.25.0) */
   const ahead = (r.steps ?? []).slice(i), changes = mattersNow(changesSince(r.seen, situationNow(combat, tok, r.labels)), ahead);   /* 0.69.0 (F10) */
@@ -4435,18 +4952,18 @@ async function lookAgain(combat, r, i, tok) {
   if (r.packet && !tok.actor?.hasCondition?.("blinded")) { const was = (r.packet.barriers ?? []).map(b => b.label).sort().join(), now = barriersOf(combat, sceneOf(combat).id).map(b => b.label).sort().join(); if (was !== now) return { changes: [{ who: "me", what: "barrier" }] }; }
   /* a heal or a casting by someone else that it perceived since this plan was asked for (0.25.0, review 4: never a line that follows from its own step) */
   const saw = rethinkFor(books(combat)[tok.id], { rung: rungOf(r.packet?.mind?.pick?.mind), after: r.nbAt ?? r.at ?? 0 }).filter(x => mattersNow([x], ahead).length); if (saw.length) return { changes: [...new Map(saw.map(x => [`${x.who}|${x.what}`, { who: x.who, what: x.what }])).values()] };
-  const left = (r.plan?.steps ?? []).slice(i), rest = checkPlan({ steps: left }, await gather(combat, r, spentBy(r.steps.slice(0, i)), { moves: hasMove(left), spells: hasSpell(left), clip: true, before: i > 0 ? { step: r.steps[i - 1], rec: r.log?.[i - 1] ?? {} } : null, prior: r.steps.slice(0, i) }));
+  const left = (r.plan?.steps ?? []).slice(i), rest = checkPlan({ steps: left }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(left), spells: hasSpell(left), clip: true, before: lastDone(r.steps, r.log, i), prior: r.steps.slice(0, i) }));
   return rest.ok ? { changes: [], next: rest.steps[0] } : { changes: [{ who: "plan", what: "illegal", reason: rest.reason }] };
 }
 /** Drop the rest of the plan and ask again, for the same turn: a new request with a fresh packet, what's done so far, and why. The old one ends there. */
 async function replan(combat, r, i, changes, tok, { counted = true } = {}) {
   if (request(combat, r.id)?.state === "manual") return;   /* Play it myself pressed while it looked again (0.33.1) */
   /* counted: false for the re-ask after a Seek, which is part of the plan, not something that went wrong, so it doesn't use up MAX_REPLANS */
-  const used = spentBy(r.steps.slice(0, i)), spent = (r.spent ?? 0) + used.actions, attacks = (r.attacks ?? 0) + used.attacks, replans = (r.replans ?? 0) + (counted ? 1 : 0);
+  const used = spentBy(r.steps.slice(0, i), r.log), spent = (r.spent ?? 0) + used.actions, attacks = (r.attacks ?? 0) + used.attacks, replans = (r.replans ?? 0) + (counted ? 1 : 0);
   const done = [...(r.done ?? []), ...r.steps.slice(0, i).map((s, k) => doneStep(s, r.log?.[k], P(tok, combat)))], why = describeChanges(changes, undefined, undefined, P(tok, combat)), at = `requests.${r.id}`,
     whyGm = describeChanges(changes, l => sceneOf(combat)?.tokens.get(r.labels?.[l])?.name ?? l, undefined, P(tok, combat));   /* her card and the history: names, and nothing of the packet's own words (0.69.0) */
   /* with no actions left the turn ends, unless an Improved Grab or the like can still follow the Strike that just hit (a free action) */
-  const freeNext = () => { const l = lastAction({ done: done.at(-1) ?? null, strikes: strikesWithIds(tok.actor).map(({ id, strike: a }) => ({ id, effects: [...(a.item?.system?.attackEffects?.value ?? [])] })) });
+  const freeNext = () => { const l = lastAction({ done: acted(done), strikes: strikesWithIds(tok.actor).map(({ id, strike: a }) => ({ id, effects: [...(a.item?.system?.attackEffects?.value ?? [])] })) });
     return l?.do === "strike" && l.hit === true && abilityList(tok.actor).some(a => a.followUp && a.kind === "free" && l.effects.includes(a.effect)); };
   if (actionsOf(tok.actor, combat) - spent <= 0 && !freeNext()) { await saveTurns(combat, { [`${at}.state`]: "done", [`${at}.since`]: clock(), [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${whyGm} No actions left, so the turn ends here.`].filter(Boolean).join(" ") }); return endAfter(combat, r.id); }   /* keep a note from its steps (out of hiding, 0 HP) */
   if (replans > MAX_REPLANS) return saveTurns(combat, { [`${at}.state`]: "done", [`${at}.pos`]: i, [`${at}.why`]: changes, [`${at}.note`]: [r.note, `${whyGm} That would be re-plan ${replans} this turn, so play the rest yourself.`].filter(Boolean).join(" ") });
@@ -4634,7 +5151,7 @@ const openRequest = (combat, id) => { if (!game.user.isGM) throw new Error("Only
 export const hold = async (combat, id) => { const r = openRequest(combat, id); return ["done", "manual", "fled"].includes(r.state) ? undefined : save(combat, id, { hold: true }); };
 /* `tookAt` (0.33.1, found live): a run that read the turn just before her press would write it back to "running"; no run writes this stamp, so a
    run that finds it changed since it read the turn stops before its next step */
-export const playMyself = async (combat, id) => { const r = openRequest(combat, id); return ["done", "fled"].includes(r.state) ? undefined : save(combat, id, { state: "manual", tookAt: clock() }); };
+export const playMyself = async (combat, id) => { const r = openRequest(combat, id); if (["done", "fled"].includes(r.state)) return; const out = await save(combat, id, { state: "manual", tookAt: clock() }); if (r.state !== "running") await looseHits(combat, id); return out; };   /* a running one settles its own hit */
 /* ---------- the Change button (Rhea, 2026-11-09: "Note and step edits") ---------- */
 /** Who a GM's note can name, for noteForThinker: every token on the scene by its token and actor names (and, for a character, each long word of
     them: a first name or a surname alone), with its label when the monster perceives it or knows it as an ally and its own label for itself; every
@@ -4716,8 +5233,11 @@ async function useEdit(combat, requestId, r, tok, refuse) {
   }
   /* a refusal's "Step N" counts from the card's first step, not from the edited list's */
   const card = reason => String(reason ?? "").replace(/^Step (\d+)/, (m, n) => `Step ${Number(n) + i}`);
-  const clean = cleanPlan({ steps, reason: r.plan?.reason }); if (!clean.ok) return refuse(card(clean.reason));
-  const left = clean.plan.steps, rest = checkPlan({ steps: left }, await gather(combat, r, spentBy(r.steps.slice(0, i)), { moves: hasMove(left), spells: hasSpell(left), before: i > 0 ? { step: r.steps[i - 1], rec: r.log?.[i - 1] ?? {} } : null, prior: r.steps.slice(0, i) }));
+  const clean = cleanPlan({ steps, reason: r.plan?.reason }, { more: steps.filter(s => s?.power && !s.power.first).length }); if (!clean.ok) return refuse(card(clean.reason));
+  /* 0.75.0: a power's parts stay one power: its square and target may change, no part of it may be left out alone */
+  const torn = tornPower((r.plan?.steps ?? []).slice(i), steps); if (torn) return refuse(`${torn} is one power: leave out all of its steps, or none.`);
+  clean.plan.steps.forEach((s, k) => { if (steps[k]?.power) s.power = steps[k].power; });
+  const left = clean.plan.steps, rest = checkPlan({ steps: left }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(left), spells: hasSpell(left), before: lastDone(r.steps, r.log, i), prior: r.steps.slice(0, i) }));
   if (!rest.ok) return refuse(card(rest.reason));
   if (!still()) return refuse("the turn moved on while it was being checked.");
   await save(combat, requestId, { ask: null, edit: null, go: false, changeVerdict: null, verdict: null, since: clock(), plan: whole({ ...(r.plan ?? {}), steps: [...(r.plan?.steps ?? []).slice(0, i), ...left] }), steps: [...r.steps.slice(0, i), ...rest.steps], edits: { [at]: { user, pos: i, before, after: rest.steps.map(s => describeStep(s, mine)) } } });
@@ -4745,7 +5265,7 @@ export const reactionTimer = () => { const v = Math.round(Number(game.settings.g
     grants it without the feat (0.27.0: the module reads what the character can do); and its reaction spells, each with the rank it can be cast at
     now (null when no slot or use is left: its row then fits nothing). */
 export function reactionsFor(actor) {
-  const items = (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ slug: i.slug ?? game.pf2e.system.sluggify(i.name), name: i.name, actionType: i.system.actionType?.value, description: i.system.description?.value ?? "" }));
+  const items = (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ slug: i.slug ?? game.pf2e.system.sluggify(i.name), name: i.name, actionType: i.system.actionType?.value, description: localized(i.system.description?.value) }));   /* 0.75.0: a glossary reaction (Ferocity, Buck) is only a link, so its trigger was never read */
   if (!items.some(i => i.slug === "shield-block" && i.actionType === "reaction")) { const id = actor?.attributes?.shield?.itemId, sh = id ? actor.items.get(id) : null;
     /* 0.65.0: a spell's shield (Shield and its kin, an effect that is the creature's shield) grants Shield Block by its own text */
     if (sh && (sh.type === "effect" || shieldGrantsBlock({ slug: sh.slug, text: String(sh.system?.description?.value ?? "").replace(/@UUID\[[^\]]*\]\{([^}]*)\}/g, "$1").replace(/<[^>]+>/g, " ") }))) items.push({ slug: "shield-block", name: "Shield Block", actionType: "reaction", description: "" }); }
@@ -5253,10 +5773,11 @@ export function openAsksFor(userId) {
     the spell is, so a monster's Reactive Strike to it is offered by the usual watcher, and one taken by itself (Auto) goes first: the turn's own
     action steps aside for it (one roller at a time). */
 async function castReaction(combat, id, x) {
+  const i = request(combat, id)?.pos ?? 0;   /* the step it was cast during, for what it may leave the GM (0.72.0) */
   const actor = sceneOf(combat).tokens.get(x.token)?.actor, entry = actor?.spellcasting?.get(x.spell?.entryId), spell = entry?.spells?.get(x.spell?.spellId);
-  if (!entry || !spell || x.spell?.rank == null) { await addNote(combat, id, `I couldn't cast ${x.reaction} for ${x.name}: spend ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} slot yourself.`); return; }
+  if (!entry || !spell || x.spell?.rank == null) { await leave(combat, id, i, `I couldn't cast ${x.reaction} for ${x.name}: spend ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} slot yourself.`); return; }
   try { await watched(() => entry.cast(spell, { rank: x.spell.rank, consume: true })); }
-  catch (e) { console.error(`${ID} | reaction spell`, e); await addNote(combat, id, `I couldn't cast ${x.reaction} for ${x.name} (${e.message}): spend ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} slot yourself.`); return; }
+  catch (e) { console.error(`${ID} | reaction spell`, e); await leave(combat, id, i, `I couldn't cast ${x.reaction} for ${x.name} (${e.message}): spend ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} slot yourself.`); return; }
   const autoOpen = () => queued.size > 0 || openReactions(combat).some(r => r.id !== id && r.reaction?.auto && ["ready", "running"].includes(r.state));   /* never itself: a monster's own Reactive Strike can be the one asking (review 1) */
   let seen = false; for (let t = 0; t < 8 && !seen; t++) { await sleep(250); seen = autoOpen(); }
   if (!seen || !running.has(id)) return;
@@ -5287,7 +5808,7 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
       if (x.slug.startsWith("counterspell")) {
         const e = a.spellcasting?.get(x.copy?.entryId), sp = e?.spells?.get(x.copy?.spellId);
         let spent = false; try { spent = !!(e && sp && await e.consume(sp, x.copy.rank, x.copy.slot)); } catch (err) { console.warn(`${ID} | counterspell slot`, err); }
-        if (!spent) await addNote(combat, id, `I couldn't spend ${x.name}'s ${cast.name} for Counterspell: spend it yourself.`);
+        if (!spent) await leave(combat, id, i, `I couldn't spend ${x.name}'s ${cast.name} for Counterspell: spend it yourself.`);
         if (await roll(x, x.mod, x.dc, x.copy?.rank ?? cast.rank, "Counterspell")) result = "countered";
       } else if (x.slug === "nullify") {
         if (x.spell) await castReaction(combat, id, x);   /* here, not as the question closed (0.67.2) */
@@ -5296,7 +5817,7 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
         const line = `${x.name} uses Nullify on ${String(cast.monster).replace(/^A creature$/, "a creature")}'s ${cast.name}: it is counteracted automatically, and the feedback costs ${x.name} ${hp.total} HP (${cast.rank}d8).`;
         await watched(() => hp.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: scene.tokens.get(x.token) }), flavor: `<p>${esc(line)}</p>` }));
         await addNote(combat, id, line); result = "countered";
-        if (left === 0) await addNote(combat, id, `${x.name} is at 0 HP from Nullify: apply Dying as for any drop to 0 (it is HP lost, so the module didn't).`);   /* review 8 */
+        if (left === 0) await leave(combat, id, i, `${x.name} is at 0 HP from Nullify: apply Dying as for any drop to 0 (it is HP lost, so the module didn't).`, scene.tokens.get(x.token));   /* review 8 */
       } else if (x.slug === "shadow-siphon") { if (x.spell) await castReaction(combat, id, x); if (await roll(x, x.mod, x.dc, x.myRank, "Shadow Siphon")) siphon = true; }
       else if (x.slug === "recognize-spell") {
         const r = await new Roll(`1d20 + ${Number(x.mod) || 0}`).evaluate(), nat = r.dice[0]?.results?.[0]?.result ?? 10;
@@ -5308,8 +5829,8 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
     } catch (err) { console.error(`${ID} | cast reaction`, err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); result = result ?? "paused"; }
   }
   if (result === "countered") { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
-    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await addNote(combat, id, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`); } catch (err) { console.warn(`${ID} | countered slot`, err); await addNote(combat, id, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`); } }
-  if (siphon && result !== "countered" && (step.mode === "card" || (step.area?.aim && step.mode !== "area") || !applySetting())) await addNote(combat, id, `Halve ${step.itemName ?? "the spell"}'s damage for everyone it hurts (Shadow Siphon).`);   /* review 9: damage the module doesn't apply itself */
+    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } }
+  if (siphon && result !== "countered" && (step.mode === "card" || (step.area?.aim && step.mode !== "area") || !applySetting())) await leave(combat, id, i, `Halve ${step.itemName ?? "the spell"}'s damage for everyone it hurts (Shadow Siphon).`);   /* review 9: damage the module doesn't apply itself */
   await save(combat, id, { gates: { [i]: { counter: { started: true, result: result ?? "none" } } }, ...(siphon ? { log: { [i]: { siphon: true } } } : {}) });
   return result;
 }
@@ -5339,7 +5860,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
   for (const x of res.list) if (x.answer === "done" && x.slug === "interposing-earth" && x.gate === "area") { const a = sceneOf(combat).tokens.get(x.token)?.actor;
     try { if (a && !(a.itemTypes?.effect ?? []).some(e => e.getFlag?.(ID, "earth"))) await addEarthCover(a);   /* once: a step held and started again comes back here (review 9) */
       /* an area the GM resolves from its card (review 2): the cover stays until the turn moves on, and the 2 off is hers to take */
-      if (a && step.mode !== "area") await addNote(combat, id, `${x.name} used Interposing Earth against ${step.itemName}: ${pro("{they} {has|have} cover for {their} save", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} until this turn ends; take ${earthLess(x.spell?.rank)} off the damage ${pro("{they} {takes|take}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} yourself (the barrier is then destroyed), or if none is taken it stands for 3 rounds (AC 5, Hardness ${barrierStats(x.spell?.rank).hardness}, ${barrierStats(x.spell?.rank).hp} HP): yours to put on the map and rule on, since you resolve this area.`); } catch (e) { console.error(`${ID} | cover`, e); await addNote(combat, id, `I couldn't give ${x.name} cover from Interposing Earth (${e.message}): add 2 to ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} Reflex save.`); } }
+      if (a && step.mode !== "area") await leave(combat, id, i, `${x.name} used Interposing Earth against ${step.itemName}: ${pro("{they} {has|have} cover for {their} save", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} until this turn ends; take ${earthLess(x.spell?.rank)} off the damage ${pro("{they} {takes|take}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} yourself (the barrier is then destroyed), or if none is taken it stands for 3 rounds (AC 5, Hardness ${barrierStats(x.spell?.rank).hardness}, ${barrierStats(x.spell?.rank).hp} HP): yours to put on the map and rule on, since you resolve this area.`); } catch (e) { console.error(`${ID} | cover`, e); await leave(combat, id, i, `I couldn't give ${x.name} cover from Interposing Earth (${e.message}): add 2 to ${pro("{their}", P(sceneOf(combat).tokens.get(x.token ?? x.id), combat))} Reflex save.`); } }
   if (downNow(tok) && !request(combat, id)?.reaction?.falling) return "down";   /* a Strike as it falls is made at 0 HP (0.52.0) */
   if (res.held) return "held";
   const struck = new Set(res.list.filter(x => x.answer === "done" && KNOWN[x.slug]?.reach).map(x => x.actor));
@@ -5348,7 +5869,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
   { const b = await beforeRx(combat, id, i, step, tok, target, res.list); if (b) return b; }
   /* the counters to a cast (0.36.0) only once the caster is still up, the turn not held and the spell not disrupted (review 2) */
   if (w.cast) { const c = await castAnswers(combat, id, i, step, tok, res.list, w.cast);
-    if (c === "countered") for (const x of res.list.filter(y => y.answer === "done" && SAVE_BEFORE.includes(y.slug))) { const r = sceneOf(combat).tokens.get(x.token); if (r) await refund(combat, id, r, x.reaction, `${x.name}'s ${x.reaction} wasn't needed (the spell was countered, so nobody saves): ${pro("{their}", P(r, combat))} reaction is back${x.spell ? `; give back the spell's slot or use yourself` : ""}.`); }   /* review 5 */
+    if (c === "countered") for (const x of res.list.filter(y => y.answer === "done" && SAVE_BEFORE.includes(y.slug))) { const r = sceneOf(combat).tokens.get(x.token); if (r) await refund(combat, id, r, x.reaction, `${x.name}'s ${x.reaction} wasn't needed (the spell was countered, so nobody saves): ${pro("{their}", P(r, combat))} reaction is back.`); if (r && x.spell) await leave(combat, id, i, `${x.name}'s ${x.reaction} wasn't needed: give back the spell's slot or use on ${x.name}'s sheet.`, r); }   /* review 5 */
     if (c) return c; }
   if (w.save) { const f = await saveBefore(combat, id, i, step, tok, res.list, w.save); if (f) return f; }
   return null;
@@ -5375,14 +5896,14 @@ async function saveAfter(combat, id, i, step, tok, saves) {
       await stampFreq(r.actor, x.slug);
       if (x.slug === "know-oneself" && out[x.ally] === 0) { out[x.ally] = knowOneself(0); await sayToAll(r, `${x.name} uses Know Oneself: ${pro("{their}", P(r, combat))} critical failure against ${enemyName(tok)}'s ${sp?.name ?? "spell"} is a failure instead.`); }
       else if (x.slug === "schadenfreude") { const deg = await monsterSave(tok, "will", x.dc, "Schadenfreude"), c = deg == null ? undefined : schadenBy(deg);
-        if (c === undefined) { await addNote(combat, id, `I couldn't roll ${tok.name}'s Will save against ${x.name}'s Schadenfreude: rule on it yourself.`); continue; }
+        if (c === undefined) { await leave(combat, id, i, `I couldn't roll ${tok.name}'s Will save against ${x.name}'s Schadenfreude: rule on it yourself.`, tok); continue; }
         if (c?.penalty) await rxEffect(tok.actor, { uuid: await schadenUuid(), end: "byTurn", by: x.token });
         if (c?.stupefied) await conditionFx(tok.actor, "Stupefied", `Schadenfreude (stupefied ${c.stupefied})`, "byTurn", x.token, c.stupefied);
         if (c?.stunned) await tok.actor.increaseCondition("stunned", { value: c.stunned });
         await sayToAll(tok, `${x.name} casts Schadenfreude: ${enemyName(tok).replace(/^t/, "T")} ${["critically fails", "fails", "succeeds", "critically succeeds"][deg]} at ${pro("{their}", P(tok, combat))} Will save${!c ? " and is unaffected" : c.penalty ? ", -1 status to Perception and Will saves for 1 round" : `, stupefied ${c.stupefied} for 1 round${c.stunned ? " and stunned 1" : ""}`}.`); }
       else if (KNOWN[x.slug]?.stops) { stop = true; await addNote(combat, id, `${x.name} used ${x.reaction} after ${sv?.name ?? "an ally"}'s ${CHECK_OUTCOMES[out[x.ally]] ?? "failed"} save against ${tok.name}'s ${sp?.name ?? "spell"}. Rule on it with ${pro("{their}", P(r, combat))} player (a reroll, or the effects taken in ${pro("{their}", P(sv ?? r, combat))} place), then press Do it to go on as the saves stand, or play the rest yourself.`); }
-      else if (KNOWN[x.slug]?.pause) await addNote(combat, id, `${x.name} used ${x.reaction} (${sp?.name ?? "the spell"}): ${pro("{their}", P(r, combat))} player rolled it; the rest is yours to rule.`);
-    } catch (err) { console.error(`${ID} | saved reaction`, err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
+      else if (KNOWN[x.slug]?.pause) await leave(combat, id, i, `${x.name} used ${x.reaction} (${sp?.name ?? "the spell"}): ${pro("{their}", P(r, combat))} player rolled it; the rest is yours to rule.`);
+    } catch (err) { console.error(`${ID} | saved reaction`, err); await leave(combat, id, i, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
   }
   /* Prophet's Luck: right, the caster has +1 status to saves for 10 minutes; wrong, the creature it foretold -1 */
   for (const p of request(combat, id).log?.[i]?.prophecy ?? []) { if (!(p.saver in out)) continue; const right = prophetRight(p.predict, out[p.saver]), who = scene.tokens.get(right ? p.by : p.saver); if (!who?.actor) continue;
@@ -5425,18 +5946,18 @@ async function saveBefore(combat, id, i, step, tok, list, sv) {
         await rxEffect(saver.actor, { name: "Prophet's Luck", rules: [{ key: "FlatModifier", selector: "saving-throw", type: "status", value: up ? b : -b, label: "Prophet's Luck" }], end, by: x.token });
         prophecy.push({ by: x.token, name: x.name, saver: saver.id, predict: x.predict });
         await sayToAll(r, `${x.name} casts Prophet's Luck and foretells that ${saver.id === r.id ? pro("{they}", P(r, combat)) : saver.name} will ${up ? "succeed" : "fail"}: ${up ? "+" : "-"}${b} status to that save.`); }
-      else if (x.slug === "skeptics-defense") { if (x.dc == null) { await addNote(combat, id, `${x.name}'s Skeptic's Defense: the spell has no DC I can read, so rule on it yourself.`); continue; }
+      else if (x.slug === "skeptics-defense") { if (x.dc == null) { await leave(combat, id, i, `${x.name}'s Skeptic's Defense: the spell has no DC I can read, so rule on it yourself.`); continue; }
         if (await counter(x, x.mod, x.dc, x.myRank, `${x.name} ignores it`)) { spared.push(r.id);
           const im = Number(tok.actor?.abilities?.int?.mod); if (!Number.isFinite(im) || im >= -3) await conditionFx(tok.actor, "Stupefied", "Skeptic's Defense (stupefied 1)", "byTurn", x.token).catch(e => console.warn(`${ID} | skeptic`, e)); } }
       else if (x.slug === "elemental-counter") { const e = a.spellcasting?.get(x.slot?.entryId), sp = e?.spells?.get(x.slot?.spellId);
         let lost = false; try { lost = !!(e && sp && await e.consume(sp, x.slot.rank, x.slot.slot)); } catch (err) { console.warn(`${ID} | elemental counter slot`, err); }
-        if (!lost) await addNote(combat, id, `I couldn't spend ${x.name}'s ${x.slot?.name ?? "slot"} for Elemental Counter: spend it yourself.`);
+        if (!lost) await leave(combat, id, i, `I couldn't spend ${x.name}'s ${x.slot?.name ?? "slot"} for Elemental Counter: spend it yourself.`);
         if (await counter(x, x.mod, x.dc, x.myRank, `${sv.name} is countered`)) result = "countered"; }
-    } catch (err) { console.error(`${ID} | save reaction`, err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
+    } catch (err) { console.error(`${ID} | save reaction`, err); await leave(combat, id, i, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
   }
   if (spared.length) await addNote(combat, id, `${listWords(spared.map(t => scene.tokens.get(t)?.name ?? "someone"))} ${spared.length === 1 ? "ignores" : "ignore"} ${tok.name}'s ${sv.name} (Skeptic's Defense): no save, no effect.`);
   if (result === "countered") { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
-    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await addNote(combat, id, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`); } catch (err) { console.warn(`${ID} | countered slot`, err); await addNote(combat, id, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`); } }
+    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`, tok); } }
   await save(combat, id, { gates: { [i]: { fsb: { started: true, result: result ?? "none" } } }, log: { [i]: { ...(spared.length ? { spared } : {}), ...(prophecy.length ? { prophecy } : {}) } } });
   return result;
 }
@@ -5461,7 +5982,7 @@ async function beforeRx(combat, id, i, step, tok, target, list) {
         await sayToAll(prot ?? r, `${x.name} uses ${x.reaction}: ${prot?.name ?? x.name} is ${row.flat === 5 ? "concealed" : "hidden"} from ${enemyName(tok)}'s attack (a DC ${row.flat} flat check to hit)${x.slug === "cloud-dragons-cloak" ? ", and from ranged attacks until " + pro("{their}", P(r, combat)) + " next turn" : ""}.`); }
       else if (row.save) {
         const deg = await monsterSave(tok, row.save, x.dc, x.reaction);
-        if (deg == null) { await addNote(combat, id, `I couldn't roll ${tok.name}'s ${row.save === "will" ? "Will" : "Reflex"} save against ${x.name}'s ${x.reaction}: rule on it yourself.`); continue; }
+        if (deg == null) { await leave(combat, id, i, `I couldn't roll ${tok.name}'s ${row.save === "will" ? "Will" : "Reflex"} save against ${x.name}'s ${x.reaction}: rule on it yourself.`, tok); continue; }
         const c = curseBy(x.slug, deg);
         if (c && x.slug === "curse-of-recoil") {
           if (c.penalty === -1) await rxEffect(tok.actor, { uuid: SPELL_FX.recoilFail, end: "step", by: x.token });
@@ -5597,7 +6118,7 @@ async function tickBarriers(combat, whose = null, round = combat.round) {   /* w
 /** A monster's Strike at a barrier (0.35.0): rolled against the barrier's AC with no creature targeted; on a hit its damage less the Hardness comes
     off the barrier's HP, and it crumbles at 0. Recorded before and after the roll, so a reload never rolls it twice. */
 async function runSlabStrike(combat, id, i, step, tok, b) {
-  const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
+  const record = (change, more = {}) => save(combat, id, { log: { [i]: change } }, more), get = () => request(combat, id).log?.[i] ?? {};
   if (get().slab) return "next";   /* done before a reload (the barrier may be gone since) */
   if (!b) return "gone";
   const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.itemName} now.`);
@@ -5615,13 +6136,13 @@ async function runSlabStrike(combat, id, i, step, tok, b) {
     if (own) await takeAmmo(tok.actor, ammo);
     const check = shot.message.rolls?.[0] ?? shot.roll; attack = shot.message.id;
     degree = degreeAgainst(check.total, check.dice?.[0]?.total, b.ac);
-    if (degree >= 2) { const dm = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), mapIncreases: step.variant }); return card; }); rolled = Math.floor(dm.rolls?.[0]?.total ?? 0); }
+    if (degree >= 2 && strike.item?.dealsDamage !== false) { const dm = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), mapIncreases: step.variant }); return card; }); rolled = Math.floor(dm.rolls?.[0]?.total ?? 0); }
   } finally { closeBox(pending); }
   /* the barrier's HP first, then the step's record: a reload between them asks the GM instead of losing the damage (review 15) */
   const dealt = degree >= 2 ? slabHit(rolled, b.hardness) : 0, now = turns(combat).barriers?.[b.key], hp = now ? now.hp - dealt : null;
   if (now && hp <= 0) await dropBarrier(combat, b.key, `${tok.name} broke it`);
   else if (now && dealt) { const nb = await putBarrier(combat, b.key, { hp }); if (nb) await showBarrier(combat, nb); }
-  await record({ attack: { message: attack, degree }, slab: { key: b.key, degree, rolled, dealt } });
+  await record({ attack: { message: attack, degree }, slab: { key: b.key, degree, rolled, dealt } }, unload(combat, tok, { id: step.item, strike }));
   await sayToAll(tok, slabWords({ who: moverName(tok), outcome: OUTCOMES[degree], rolled, dealt, hardness: b.hardness, hp: hp ?? 0, max: b.max, gone: !now }));
   return "next";
 }
@@ -5765,17 +6286,19 @@ async function hitGate(combat, id, i, step, tok, target, what, get) {
     if (check && add) { degree = degreeAgainst(check.total, check.dice?.[0]?.total, dc); if (degree !== rec.attack.degree) { change.attack = { ...rec.attack, degree, was: rec.attack.degree, against: dc }; await addNote(combat, id, `Reactive Shield: against AC ${dc} ${step.itemName}'s ${OUTCOMES[rec.attack.degree]} becomes a ${OUTCOMES[degree]}.`);
       if (degree < 2) await sayToAll(target, missWords(target.name, "Reactive Shield")); } }
   }
-  if (used("shield-block") && degree >= 2) { change.shieldBlock = true; if (!applySetting()) await addNote(combat, id, `${target.name} used Shield Block: apply the damage with the card's Shield Block option.`); }
+  if (used("shield-block") && degree >= 2) { change.shieldBlock = true; }   /* with automatic damage off the damage's own line says it (0.72.0) */
   /* Moment B (0.37.0): carried out once; a reload in the middle leaves it to the GM rather than roll or apply it again (review 3) */
   let stop = false; const scene = sceneOf(combat), rxHit = {}, mineB = res.list.filter(y => y.answer === "done" && RX3.has(y.slug));
-  if (mineB.length && rec.rxHitStarted) { await addNote(combat, id, `The page reloaded while the reactions to ${tok.name}'s hit were carried out (${mineB.map(x => `${x.name}'s ${x.reaction}`).join(", ")}): check the chat for a roll or effect already made and finish them yourself.`); await save(combat, id, { log: { [i]: { ...change, rxHit: rec.rxHit ?? null } } }); return degree < 2 ? "missed" : "ask"; }
+  if (mineB.length && rec.rxHitStarted) { const words = `The page reloaded while the reactions to ${tok.name}'s hit were carried out (${mineB.map(x => `${x.name}'s ${x.reaction}`).join(", ")}): check the chat for a roll or effect already made and finish them yourself.`;
+    await (degree < 2 ? leave(combat, id, i, words) : addNote(combat, id, words));   /* 0.74.1: turned into a miss, the turn goes on, so a line that waits for her */
+    await save(combat, id, { log: { [i]: { ...change, rxHit: rec.rxHit ?? null } } }); return degree < 2 ? "missed" : "ask"; }
   if (mineB.length) await save(combat, id, { log: { [i]: { rxHitStarted: true } } });
   for (const x of mineB) { const r = scene.tokens.get(x.token), a = r?.actor; if (!a) continue;
     try {
       await stampFreq(a, x.slug);
       if (x.slug === "whispers-of-warning" && degree === 2) {
         const m = game.messages.get(rec.attack.message), check = m?.rolls?.[0], dc = change.attack?.against ?? rec.attack.against ?? m?.flags?.pf2e?.context?.dc?.value;
-        if (!check || dc == null) { await addNote(combat, id, `${x.name} used Whisper of Warning: roll ${tok.name}'s attack again yourself and keep the lower.`); continue; }
+        if (!check || dc == null) { await leave(combat, id, i, `${x.name} used Whisper of Warning: roll ${tok.name}'s attack again yourself and keep the lower.`); continue; }
         const again = await new Roll("1d20").evaluate(), kept = rerollLower({ total: check.total, natural: check.dice?.[0]?.total ?? 10 }, again.total), nd = degreeAgainst(kept.total, kept.natural, dc);
         await watched(() => again.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: r }), flavor: `<p>${esc(`Whisper of Warning: ${enemyName(tok)}'s attack is rolled again (${again.total} on the die, ${check.total - (check.dice?.[0]?.total ?? 0) + again.total} in all against AC ${dc}); the lower is kept: ${kept.total}, ${OUTCOMES[nd] ?? "a result"}.`)}</p>` }));
         if (nd !== degree) { change.attack = { ...(change.attack ?? rec.attack), degree: nd, was: degree, against: dc }; degree = nd; if (nd < 2) await sayToAll(r, missWords(r.name, "Whisper of Warning")); }
@@ -5783,7 +6306,7 @@ async function hitGate(combat, id, i, step, tok, target, what, get) {
       else if (x.slug === "hidebound") { await rxEffect(target.actor, { uuid: SPELL_FX.hidebound, level: x.rank, end: "own", by: x.token }); await sayToAll(target, `${x.name} casts Hidebound: ${target.name} has resistance ${x.resist?.value ?? 5} to physical damage (except adamantine) until the start of ${pro("{their}", P(target, combat))} next turn.`); }
       else if (x.slug === "rebounding-barrier" && x.resist) rxHit[x.token] = { ...(rxHit[x.token] ?? {}), rebound: { ...x.resist, back: reboundBack(x.rank), by: x.name } };
       else if (KNOWN[x.slug]?.stops) { stop = true; await addNote(combat, id, `${x.name} used ${x.reaction} against ${tok.name}'s hit. Rule on it with ${pro("{their}", P(r, combat))} player (where the hit goes now), then press Do it to roll and apply the damage as usual, or play the rest yourself.`); }
-    } catch (err) { console.error(`${ID} | reaction`, err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
+    } catch (err) { console.error(`${ID} | reaction`, err); await leave(combat, id, i, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
   }
   if (Object.keys(rxHit).length) change.rxHit = rxHit;
   await save(combat, id, { log: { [i]: change } });
@@ -5801,9 +6324,9 @@ async function hitGate(combat, id, i, step, tok, target, what, get) {
 /** The monster as players may name it, inside a sentence. */
 const enemyName = tok => { const n = moverName(tok); return n === "A creature" ? "the creature" : n; };
 /** A line for everyone, spoken as the creature it is about. Never whispered (the module's rule). */
-async function sayToAll(target, words) {
-  if (!words) return;
-  try { await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: target }), content: `<p>${esc(words)}</p>`, flags: { [ID]: { reason: true } } }); }
+async function sayToAll(target, words, { shows = false, to = null } = {}) {   /* shows (0.75.0): the line tells of something it was seen doing, so a player who can't see it doesn't get it (`markUnseen`), but for the owner of `to`, whom it is about */
+  if (!words) return; words = words[0].toUpperCase() + words.slice(1);
+  try { await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: target }), content: `<p>${esc(words)}</p>`, flags: { [ID]: shows ? { act: true, ...(to ? { to } : {}) } : { reason: true } } }); }
   catch (e) { console.warn(`${ID} | reason`, e); }
 }
 /** Before a monster's damage is applied. hits: [{ target, hit }] (the damage each would take as rolled, after doubling or halving): one question for
@@ -5889,11 +6412,11 @@ async function afterDrop(combat, id, i, tok, target, guard, { was = null, dealt 
     try { await target.actor.update({ "system.attributes.hp.value": to }); await keepUp(combat, target);
       guard.fired = { full, to, post: true };
       await addNote(combat, id, `${target.name} had already dropped when ${guard.reaction} was carried out: I put ${pro("{them}", P(target, combat))} back at ${to} HP and took off Dying and Unconscious. Check Prone and ${pro("{their}", P(target, combat))} initiative (Workbench moves a character at 0 HP).`);
-    } catch (e) { console.error(`${ID} | ${guard.slug}`, e); await addNote(combat, id, `I couldn't carry out ${guard.by}'s ${guard.reaction} for ${target.name} (${e.message}): rule on it yourself.`); return; }
+    } catch (e) { console.error(`${ID} | ${guard.slug}`, e); await leave(combat, id, i, `I couldn't carry out ${guard.by}'s ${guard.reaction} for ${target.name} (${e.message}): rule on it yourself.`, target); return; }
   }
   if (guard.fired?.pre) { try { await keepUp(combat, target); } catch (e) { console.warn(`${ID} | ${guard.slug}`, e); } }   /* review 1: another module's hook may have seen the 0 before ours changed it */
   if (!guard.fired) { if (by) await refund(combat, id, by, guard.reaction, `${guard.by}'s ${guard.reaction} wasn't needed (${target.name} ${guard.slug === "breath-of-life" ? "wasn't going to die" : "didn't drop"}): nothing was cast, and ${pro("{their}", P(by, combat))} reaction is back.`); return; }
-  if (guard.spell) await castReaction(combat, id, { token: guard.token, spell: guard.spell, reaction: guard.reaction, name: guard.by }); else await addNote(combat, id, `Spend ${guard.by}'s ${guard.reaction} (slot or use) yourself: I couldn't find the spell to cast.`);   /* review 7 */
+  if (guard.spell) await castReaction(combat, id, { token: guard.token, spell: guard.spell, reaction: guard.reaction, name: guard.by }); else await leave(combat, id, i, `Spend ${guard.by}'s ${guard.reaction} (slot or use) yourself: I couldn't find the spell to cast.`);   /* review 7 */
   const dmg = guard.fired.full || full;
   if (guard.slug === "martyrs-intervention") {
     const share = martyrShare(guard.before, dmg), casterWounded = Number(by?.actor?.getCondition?.("wounded")?.value) || 0;
@@ -5906,7 +6429,7 @@ async function afterDrop(combat, id, i, tok, target, guard, { was = null, dealt 
            for any knock-out (its autoGainDyingIgnoresTargeting), so a caster dropped by a monster's critical got Dying 2 (seen in test build 3) */
         const want = 1 + casterWounded; for (let t = 0; t < 3 && (Number(by.actor.getCondition?.("dying")?.value) || 0) > want; t++) await by.actor.decreaseCondition("dying"); }
       for (const a of [target.actor, by?.actor]) if (a) await a.increaseCondition("wounded"); }
-    catch (e) { console.error(`${ID} | martyr`, e); await addNote(combat, id, `I couldn't finish Martyr's Intervention (${e.message}): give ${guard.by} ${share} damage and make both wounded yourself.`); }
+    catch (e) { console.error(`${ID} | martyr`, e); await leave(combat, id, i, `I couldn't finish Martyr's Intervention (${e.message}): give ${guard.by} ${share} damage and make both wounded yourself.`); }
     await addNote(combat, id, `${guard.by}'s Martyr's Intervention: ${target.name} stays at 1 HP; ${guard.by} took the other ${share} of the ${dmg} damage, and both are wounded 1 (or 1 more).`);
   } else {
     const healed = guard.fired.to ?? guard.heal ?? 0;
@@ -5942,14 +6465,14 @@ async function drainAfter(combat, id, i, tok, target, { dealt = null, byHand = f
   const r = request(combat, id), step = r?.steps?.[i];
   if (step?.do !== "spell" || !DRAIN_SPELLS[step.item] || !tok?.actor || r.log?.[i]?.drain?.[target.id] !== undefined) return;
   if (byHand || !Number.isFinite(Number(dealt))) { await save(combat, id, { log: { [i]: { drain: { [target.id]: 0 } } } });
-    await addNote(combat, id, `${step.itemName ?? "The spell"} gives ${tok.name} temporary HP from the damage ${target.name} took (${DRAIN_SPELLS[step.item].share === 1 ? "all of it" : "half of it"}, the larger amount kept, never added): give them by hand.`); return; }
+    await leave(combat, id, i, `${step.itemName ?? "The spell"} gives ${tok.name} temporary HP from the damage ${target.name} took (${DRAIN_SPELLS[step.item].share === 1 ? "all of it" : "half of it"}, the larger amount kept, never added): give them by hand.`, tok); return; }
   const gain = drainGain(step.item, dealt);
   await save(combat, id, { log: { [i]: { drain: { [target.id]: gain } } } });
   if (!gain) return;
   const hp = tok.actor.hitPoints ?? tok.actor.system?.attributes?.hp ?? {}, has = Number(hp.temp) || 0, to = drainTemp(has, { [target.id]: gain }), name = step.itemName ?? "The spell";   /* this creature's gain only: one a reaction took back since isn't given again (review F1) */
   if (to <= has) { if (!Object.entries(request(combat, id).log?.[i]?.drain ?? {}).some(([t, g]) => t !== target.id && g > 0)) await addNote(combat, id, `${name}: ${tok.name} already has ${has} temporary HP, more than the ${gain} from ${target.name}'s damage, so nothing changes (they don't add up).`); return; }
   try { await tok.actor.update({ "system.attributes.hp.temp": to }); }
-  catch (e) { console.error(`${ID} | drain`, e); await addNote(combat, id, `I couldn't give ${tok.name} ${to} temporary HP from ${name} (${e.message}): give them by hand.`); return; }
+  catch (e) { console.error(`${ID} | drain`, e); await leave(combat, id, i, `I couldn't give ${tok.name} ${to} temporary HP from ${name} (${e.message}): give them by hand.`, tok); return; }
   await sayToAll(tok, `${enemyName(tok).replace(/^./, c => c.toUpperCase())} draws life from ${target.name}: ${to} temporary HP (${DRAIN_SPELLS[step.item].share === 1 ? "all" : "half"} of the ${Math.floor(Number(dealt))} damage taken), for 1 minute.`);
   if (r.seen) await saveTurns(combat, { [`requests.${id}.seen.me.hp`]: (tok.actor.hitPoints?.value ?? 0) + (tok.actor.hitPoints?.temp ?? 0) });
 }
@@ -5963,7 +6486,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine });   /* Moments B and C (0.37.0) */
   if (!g && !hm.earth) return;
   const refused = g?.choice === "refuse";
-  if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { console.error(`${ID} | glimpse`, e); await addNote(combat, id, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of {their} next turn.`); } }
+  if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { console.error(`${ID} | glimpse`, e); await leave(combat, id, i, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of {their} next turn.`, tok); } }
   const taken = fullDamage({ dealt, was, now: hpNow(target) }), cond = refused ? GUILT[g.guilt]?.name ?? "Enfeebled 2" : null;
   const decided = !g ? "" : g.who === "rule" ? pro(" (mindless: {they} {refuses|refuse} by the rule)", P(tok, combat)) : g.who === "angel" ? ` (Angel chose${g.reason ? `: ${g.reason}` : ""})` : " (your choice)";
   if (byHand) {   /* automatic damage is off: the GM applies it, so she is told what to apply */
@@ -5999,7 +6522,7 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
   if (hm.repent) parts.length = 0;   /* nothing was applied: no "takes 0" line (review 11) */
   const taken = fullDamage({ dealt, was, now: hpNow(target) });   /* the full damage, as PF2e's card gives it (0.38.0), not only the HP lost */
   if (parts.length) { const line = byHand ? `${target.name}: ${parts.join("; ")}.` : `${target.name} takes ${taken ?? "?"} (the hit was ${hit}; ${parts.join("; ")}).`;
-    await sayToAll(target, line); await addNote(combat, id, byHand ? `Apply ${tok.name}'s damage to ${target.name} with ${parts.join("; ")}.` : line); }
+    await sayToAll(target, line); if (byHand) await sayHow(combat, id, i, target, `For ${target.name}: ${parts.join("; ")}.`); else await addNote(combat, id, line); }
   /* armor broken (destroyed if it was already damaged), by Sacrifice Armor */
   if (hm.sacrifice) { const armor = target.actor?.wornArmor; try { if (armor) { const hp = armor.system?.hp ?? {}, damaged = (hp.value ?? 0) < (hp.max ?? 0); await armor.update({ "system.hp.value": damaged ? 0 : Math.min(hp.value ?? 0, armor.system?.hp?.brokenThreshold ?? Math.floor((hp.max ?? 0) / 2)) }); if (damaged) await addNote(combat, id, `${target.name}'s ${armor.name} was already damaged, so Sacrifice Armor destroyed it.`); } }
     catch (e) { todo.push(`break ${target.name}'s armor yourself (${e.message})`); } }
@@ -6028,24 +6551,29 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
       else if (["blinding-fury", "overselling-flourish"].includes(r.slug)) todo.push(`rule on ${r.by}'s ${r.reaction} with ${pro("{their}", P(by, combat))} player (the save and what it does)`);
     } catch (e) { console.error(`${ID} | reaction`, e); todo.push(`finish ${r.by}'s ${r.reaction} yourself (${e.message})`); }
   }
-  if (todo.length) await addNote(combat, id, `Still to do: ${todo.join("; ")}.`);
+  if (todo.length) await leave(combat, id, i, `Still to do: ${todo.join("; ")}.`);
 }
 /** Give a reaction back that the module ticked for something that then came to nothing: only its own tick for that reaction, never one made by hand. */
 async function refund(combat, id, target, reaction, words) {
   const u = reactionUsed(combat, target.id); if (!u || u.by !== "module" || u.reaction !== reaction) return;
   await writeUsed(combat, target.id, null); await addNote(combat, id, words);
 }
+/** What a step left her for one creature isn't wanted after all (0.72.0): its line goes, counted as no longer needed. */
+async function noLonger(combat, id, i, s, token) {
+  const owed = turns(combat).owed ?? {}; for (const [key, rec] of Object.entries(owed)) if (rec?.r === id && rec.i === i && rec.s === s && openFor(rec).includes(token)) await saveTurns(combat, closeChange(key, rec, "x", { tokens: [token], at: Date.now() }));
+}
 /** With automatic damage off the GM applies the damage from its card: the question is still asked, and the card tells her what to apply. */
 async function harmByHand(combat, id, i, tok, hits) {
   try { const hg = await harmGate(combat, id, i, tok, hits);
     /* the damage is already rolled and the step doesn't come back here, so a question cut short is the GM's to finish (review 3) */
-    if (typeof hg === "string" && hg !== "stopped") { if (hg !== "manual") await addNote(combat, id, "The reactions to this damage weren't finished: ask them yourself before you apply it."); return hg; }   /* "stopped" (0.38.0): her instructions for the other rows are still given (review 3) */
+    if (typeof hg === "string" && hg !== "stopped") { if (hg !== "manual") await leave(combat, id, i, "The reactions to this damage weren't finished: ask them yourself before you apply it."); return hg; }   /* "stopped" (0.38.0): her instructions for the other rows are still given (review 3) */
     for (const h of hits) if (h.target) { const mine = request(combat, id).log?.[i]?.harm?.[h.target.id], d = mine?.drop;
-      if (mine?.spellBlock) await addNote(combat, id, `${h.target.name} used Shield Block: apply the damage with the card's Shield Block option.`);   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
-      if (d) await addNote(combat, id, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
-      await afterHarm(combat, id, i, tok, h.target, { hit: h.hit, byHand: true }); }
+      if (mine?.spellBlock) await sayHow(combat, id, i, h.target, blockHow(h.target));   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
+      if (d) await sayHow(combat, id, i, h.target, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
+      await afterHarm(combat, id, i, tok, h.target, { hit: h.hit, byHand: true });
+      if (harmFor(combat, id, i, h.target, h.hit).repent) await noLonger(combat, id, i, "dmg", h.target.id); }   /* it repented: nothing is to be applied (0.72.0) */
     if (hg === "stopped") return "stopped"; }
-  catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to this damage (${e.message}).`); }
+  catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to this damage (${e.message}).`); }
   return null;
 }
 /** The monster's answer to Glimpse of Redemption: { choice: "repent" | "refuse", by: "rule" | "angel" | "gm", reason }, or "manual", "held",
@@ -6130,12 +6658,12 @@ const tokenIn = (combat, actor) => combat.combatants.find(c => c.token && ofActo
 export const openReactions = combat => Object.entries(turns(combat).requests ?? {}).filter(([, r]) => r?.reaction && r.state !== "done").map(([id, r]) => ({ id, ...r }));
 /** What a Strike's hit gives beyond its damage that nobody else applies (0.67.0: a ghoul's Paralysis, a wight's Drain Life went unsaid): the names of its
     listed attack effects, less the follow-ups a plan uses (Grab, Knockdown) and the poisons and diseases Angel's Conditions Manager asks the save for. */
-function strikeRiders(actor, strike) {
+function strikeRiders(actor, strike, { all = false } = {}) {   /* all: poisons and diseases too (nobody asks their saves) */
   const items = [...(actor.itemTypes?.action ?? [])], cm = !!cmApi(), out = [];
   for (const e of strike.item?.system?.attackEffects?.value ?? []) {
     if (FOLLOW_UPS[e]) continue;
     const it = items.find(x => (x.slug ?? game.pf2e.system.sluggify(x.name)) === e), traits = it?.system?.traits?.value ?? [];
-    if (cm && it && traits.some(t => ["poison", "disease"].includes(t)) && /@Check\[[^\]]*\bdc:\d+/.test(it.system?.description?.value ?? "")) continue;
+    if (cm && !all && it && traits.some(t => ["poison", "disease"].includes(t)) && /@Check\[[^\]]*\bdc:\d+/.test(it.system?.description?.value ?? "")) continue;
     out.push(it?.name ?? e.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" "));
   }
   return [...new Set(out)];
@@ -6202,6 +6730,7 @@ export function monsterBlock(actor, args = {}) {
 /** libWrapper's WRAPPER for `applyDamage` (main.mjs): adds the shield block when `monsterBlock` says so; anything wrong leaves the call as it came. */
 const blockEnds = new Map();
 export function applyDamageWrap(wrapped, args = {}, ...rest) {
+  if (this?.uuid && [...(args.rollOptions ?? [])].includes("item:trait:death") && !(this.attributes?.immunities ?? []).some(x => x.type === "death-effects")) slain.set(this.uuid, clock());   /* 0.75.0: `beforeFallen` */
   let a = args; try { if (monsterBlock(this, args)) a = { ...args, shieldBlockRequest: true }; } catch (e) { console.warn(`${ID} | shield block`, e); }
   /* review 9: the GM's press ends the spell only when PF2e can block with it (raised and whole, as its own block needs) */
   const sh0 = this?.attributes?.shield, canBlock = !!sh0?.raised && !sh0.broken && !sh0.destroyed;
@@ -6214,13 +6743,13 @@ export function applyDamageWrap(wrapped, args = {}, ...rest) {
 /** Has it a reaction left this round (0.67.0), for a "strike" or a "block"? `reacted` counts both; some creatures have extra ones for one or the other
     (a marilith's 5 for Reactive Strike, a champion's for either). */
 const usedReactions = (combat, tok) => { const r = turns(combat).reacted?.[tok.id], now = blocking.get(`${combat.id}|${tok.id}`) ?? 0;
-  const u = !r ? {} : r.strike || r.blocks ? { strike: r.strike ?? 0, block: r.blocks ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; return now ? { ...u, block: (u.block ?? 0) + now } : u; };
+  const u = !r ? {} : r.strike || r.blocks || r.others ? { strike: r.strike ?? 0, block: r.blocks ?? 0, other: r.others ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; return now ? { ...u, block: (u.block ?? 0) + now } : u; };
 const extrasOf = actor => ["action", "feat"].flatMap(k => actor?.itemTypes?.[k] ?? []).map(i => extraReactions(i.system?.description?.value));
 const reactionLeft = (combat, tok, kind) => reactionFree(usedReactions(combat, tok), extrasOf(tok.actor), kind);
 /** The record of one more reaction used this round. more: { block: why } or { request }; struck: the creature a Strike was at, in which turn, with what
     ({ by, on, item }), added to those before it. */
 const spentReaction = (combat, tok, kind, more, struck = null) => { const u = usedReactions(combat, tok), was = turns(combat).reacted?.[tok.id]?.struck ?? [];
-  return whole({ round: combat.round, strike: (u.strike ?? 0) + (kind === "strike" ? 1 : 0), blocks: (u.block ?? 0) + (kind === "block" ? 1 : 0), struck: struck ? [...was, struck] : was, ...more }); };
+  return whole({ round: combat.round, strike: (u.strike ?? 0) + (kind === "strike" ? 1 : 0), blocks: (u.block ?? 0) + (kind === "block" ? 1 : 0), others: (u.other ?? 0) + (kind === "other" ? 1 : 0), struck: struck ? [...was, struck] : was, ...more }); };
 /** Is this item its Reactive Strike, under its own name or as "As Reactive Strike, but ..." (0.67.0)? */
 const isReactive = i => i.system?.actionType?.value === "reaction" && (MONSTER_REACTIONS.includes(i.slug ?? game.pf2e.system.sluggify(i.name)) || strikeKin(i.system?.description?.value));
 /** What limits its Reactive Strike (0.67.0), from its own item: wording.mjs's reactiveLimit. */
@@ -6228,27 +6757,36 @@ function reactiveOf(actor) {
   const it = ["action", "feat"].flatMap(k => actor.itemTypes?.[k] ?? []).find(isReactive); if (!it) return {};
   return reactiveLimit(it.name, it.system?.description?.value);
 }
+/** Could this monster use a reaction now (its trigger aside)? kind: as in `reactionLeft`; open: the tokens with an offer waiting. */
+function ableReactor(combat, t, kind = "other", open = new Set(openReactions(combat).map(r => r.tokenId))) {
+  const a = t?.actor;
+  if (!t || t.hidden || !a?.isOfType?.("npc") || t.getFlag(ID, "escaped") || stoodDown(t) || isBelow(t) || isDown(a)) return false;   /* a GM-hidden monster stays hidden (review finding 6) */   /* one that has yielded takes no reactions (0.29.0, design review 3) */
+  if (cantReact(a)) return false;
+  return reactionLeft(combat, t, kind) && !turns(combat).rx?.[t.id] && !open.has(t.id) && !offering.has(t.id);   /* `rx`: a party-side creature's reaction box (0.27.0, review 12) */   /* `offering`: two triggers in the same moment make one offer (review finding 3) */
+}
+/** How a monster perceives a creature that sets off a reaction: "observed" or "concealed", or null when it doesn't. As its turns work it out (sight, light,
+    its senses, then Visioner's record): Visioner alone answers "observed" for a pair with no record (review finding 5). Off the fight map the runner
+    can't tell, so Visioner's record is all there is. */
+function reactorSees(combat, t, by) {
+  let state = null;
+  if (!seesFloor(t, by)) return null;   /* on another floor: someone in the room under it is no trigger (0.68.2) */
+  if (onFightScene(combat) && t.object && by.object) { try { state = sense(combat, t, turns(combat).memory?.[t.id] ?? {}).find(o => o.id === by.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | reaction sight`, e); } }
+  if (state == null) { if (!perceivesNow(t, by) || (levelOf(t) && onFightScene(combat) && wallHit("sight", t.getCenterPoint(), by.getCenterPoint(), levelOf(t)))) return null; try { state = visionerApi()?.getVisibility(t.id, by.id) ?? "observed"; } catch { state = "observed"; } }
+  return ["observed", "concealed"].includes(state) ? state : null;
+}
 /** The monsters that could react to this creature now: NPCs in the fight that are its enemies, able to act and attack, with Reactive Strike, perceiving
     it, their reaction unspent and no offer open. [{ c, t, a, melee }] */
 function monsterReactors(combat, by, { concentrate = false } = {}) {
-  const t0 = turns(combat), open = new Set(openReactions(combat).map(r => r.tokenId)), out = [];
+  const open = new Set(openReactions(combat).map(r => r.tokenId)), out = [];
   /* a monster the module is running right now: the party's side was already asked in its own reaction pass (0.33.1, review: a party-side NPC was
      offered the same trigger twice) */
   const cr = currentRequest(combat), modulesTurn = !!by.getFlag?.(ID, "run") && cr?.tokenId === by.id && (running.has(cr.id) || cr.state === "running");   /* only while the module is acting (review of 0.33.1) */
   for (const c of combat.combatants) {
     const t = c.token, a = t?.actor;
     if (modulesTurn && a && onParty(a)) continue;
-    if (!t || t.id === by.id || c.defeated || t.hidden || !a?.isOfType?.("npc") || !a.isEnemyOf?.(by.actor) || t.getFlag(ID, "escaped") || stoodDown(t) || isBelow(t) || isDown(a)) continue;   /* a GM-hidden monster stays hidden (review finding 6) */   /* one that has yielded takes no reactions (0.29.0, design review 3) */
-    if (cantReact(a) || cantAttack(a)) continue;
-    if (!reactionLeft(combat, t, "strike") || t0.rx?.[t.id] || open.has(t.id) || offering.has(t.id)) continue;   /* `rx`: a party-side creature's reaction box (0.27.0, review 12) */   /* `offering`: two triggers in the same moment make one offer (review finding 3) */
+    if (c.defeated || !ableReactor(combat, t, "strike", open) || t.id === by.id || !a.isEnemyOf?.(by.actor) || cantAttack(a)) continue;
     if (!["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).some(isReactive)) continue;
-    /* what the monster perceives, as its turns work it out (sight, light, its senses, then Visioner's record): Visioner alone answers "observed"
-       for a pair with no record (review finding 5). Off the fight map the runner can't tell, so Visioner's record is all there is. */
-    let state = null;
-    if (!seesFloor(t, by)) continue;   /* on another floor: someone in the room under it is no trigger (0.68.2) */
-    if (onFightScene(combat) && t.object && by.object) { try { state = sense(combat, t, t0.memory?.[t.id] ?? {}).find(o => o.id === by.id)?.state ?? "unnoticed"; } catch (e) { console.warn(`${ID} | reaction sight`, e); } }
-    if (state == null) { if (!perceivesNow(t, by) || (levelOf(t) && onFightScene(combat) && wallHit("sight", t.getCenterPoint(), by.getCenterPoint(), levelOf(t)))) continue; try { state = visionerApi()?.getVisibility(t.id, by.id) ?? "observed"; } catch { state = "observed"; } }
-    if (!["observed", "concealed"].includes(state)) continue;
+    const state = reactorSees(combat, t, by); if (!state) continue;
     /* 0.67.0: "Reactive Strike (Jaws Only)" reacts with its jaws, at their reach; a condition in its text makes the offer not certain */
     const limit = reactiveOf(a); if (concentrate && !limit.concentrate) continue;
     const all = meleeOf(a), keep = limitStrikes(all.list, limit.only ?? []), melee = keep.matched ? { list: keep.strikes, reach: Math.max(0, ...keep.strikes.map(s => s.reach)) } : all; if (!melee.list.length) continue;
@@ -6286,7 +6824,7 @@ function autoReaction(combat, id, by) {
     const moving = by.object?.movementAnimationPromise; if (moving) await Promise.race([moving, sleep(5000)]).catch(() => {});   /* let the move be seen first */
     while (game.paused) { await sleep(300); if (request(combat, id)?.state !== "ready") return; }   /* the game's pause pauses Auto (Rhea, 2026-11-08) */
     if (request(combat, id)?.state === "ready") await doReaction(combat, id);
-  })().catch(e => console.error(`${ID} | reaction`, e));
+  })().catch(faultIn("reaction"));
 }
 /** Offer every monster that the trigger reaches. route: the squares of a move (reach is tested for each square left), or null. Returns the
     ids of the offers made. */
@@ -6323,6 +6861,106 @@ export async function doReaction(combat, id) {
   });
   try { await mine; } finally { queued.delete(id); }
 }
+/* ---------- a monster's own reactions with nothing to choose (0.75.0; the coordinator's pick for Rhea, 2026-12-24, hers to overrule) ----------
+   A burglar's Nimble Dodge and a boar's Ferocity were names in the GM's list, and at the table nobody used them. A monster Angel runs takes these by
+   itself, Auto ticked or not, as its Shield Block (0.65.0): the attack or the damage is happening now, so there is no moment to offer it. trigger.mjs
+   reads which ones they are; any other stays in the list with its trigger. */
+/** The reactions of a creature trigger.mjs understands whole: [{ name, when, does, ... }]. */
+const ownReactions = actor => { try { return !actor?.isOfType?.("npc") || reactsLikeParty(actor) ? [] : actionItems(actor).filter(i => i.actionType === "reaction").map(i => ({ name: i.name, ...readReaction(readable(i.description)) })).filter(x => x.sure); } catch (e) { console.warn(`${ID} | own reactions`, e); return []; } };   /* one on the party's side is asked with the party's */
+/** The record of a reaction a monster took by itself: done, with its words, on the card until the turn moves on and in the History. */
+const tookRequest = (combat, c, by, name, note, more = {}) => ({ state: "done", reaction: whole({ by: by?.id ?? null, gate: "own", sure: true, kind: "", took: name, strike: null, ...more }), combatantId: c.id, tokenId: tidOf(c), turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: {}, steps: [], pos: 0, tries: 0, note });
+/** Its one reaction goes on this now: what was offered it and still waits lapses, in the same write. */
+const lapse = (combat, tokenId) => Object.fromEntries(openReactions(combat).filter(r => r.tokenId === tokenId && r.state === "ready" && !running.has(r.id)).flatMap(r => [[`requests.${r.id}.state`, "done"], [`requests.${r.id}.lapsed`, true], [`requests.${r.id}.go`, false]]));
+/* the last dodge against each attacker: a hero point's second roll is the same attack, so the raised AC holds for it and costs nothing more */
+const dodges = new Map();
+/** An attack roll at a monster with a reaction that raises its AC against it (Nimble Dodge and its kin). It never waits to see whether the roll would hit:
+    the trigger is being targeted (Retract Body's is being hit). by: the attacker's token; ranged, spell: of the attack. */
+async function dodgeAttack(combat, by, message, how = {}) {
+  let id = null; try { id = fromUuidSync(message.flags?.pf2e?.context?.target?.token)?.id ?? null; } catch { /* no token to dodge */ } if (!id) return;
+  /* two attacks at once: one reaction, so the second waits for the first's record and finds it spent (`offering` is not asked here: it would lose the attack) */
+  const mine = (dodging.get(id) ?? Promise.resolve()).catch(() => {}).then(() => dodgeOne(combat, by, message, how)); dodging.set(id, mine);
+  try { return await mine; } finally { if (dodging.get(id) === mine) dodging.delete(id); }
+}
+const dodging = new Map();
+async function dodgeOne(combat, by, message, { ranged = false, spell = false } = {}) {
+  const ctx = message.flags?.pf2e?.context ?? {}, uuid = ctx.target?.token; if (ctx.type !== "attack-roll" || typeof uuid !== "string") return;
+  let t = null; try { t = fromUuidSync(uuid); } catch { return; } if (t?.parent?.id !== sceneOf(combat)?.id) return;
+  const c = combat.combatants.find(x => tidOf(x) === t.id), a = t.actor; if (!c || c.defeated || !t.getFlag?.(ID, "run") || t.id === by.id) return;
+  if (Object.entries(turns(combat).requests ?? {}).some(([id, r]) => r?.tokenId === by.id && running.has(id))) return;   /* an attack the module is rolling itself: its own steps know nothing of this */
+  const check = message.rolls?.[0], dc = Number(ctx.dc?.value ?? a?.armorClass?.value); if (!check || !Number.isFinite(dc)) return;
+  const degree = ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[ctx.outcome] ?? null, natural = check.dice?.[0]?.total; let paid = null;
+  /* the same attack rolled again: PF2e takes the first card away. A later attack with the same weapon, rolled again, leaves the dodged one's card standing */
+  const item = ctx.origin?.item ?? message.flags?.pf2e?.origin?.uuid ?? null, was = dodges.get(by.id), again = !!was && was.t === t.id && was.item === item && clock() - was.at < 120000 && !!ctx.isReroll && !game.messages.get(was.message);
+  let read = again ? was.read : null;
+  if (!read && !was && ctx.isReroll) { const [k, r] = Object.entries(turns(combat).requests ?? {}).find(([, x]) => x?.reaction?.took && x.reaction.gate === "own" && x.tokenId === t.id && x.reaction.by === by.id && x.round === combat.round && x.turn === combat.turn && x.reaction.item === item && x.reaction.card && !game.messages.get(x.reaction.card)) ?? []; read = r ? ownReactions(a).find(x => x.does === "ac" && x.name === r.reaction.took) ?? null : null; if (read) paid = k; }   /* the page reloaded between the two rolls */
+  if (!read) {
+    if (!ableReactor(combat, t, "other", new Set())) return;   /* an offer still waiting on the GM's card hasn't spent its reaction */
+    const seen = !!reactorSees(combat, t, by), dist = feetBetween(t, by, sceneOf(combat));
+    read = ownReactions(a).find(x => x.does === "ac" && targetedBy(x, { ranged, spell, seen, dist, hit: (degree ?? degreeAgainst(check.total, natural, dc)) >= 2 })); if (!read) return;
+  }
+  const add = read.status ? read.n : acAdds(read.n, Math.max(circNow(a), coverInDc(ctx.options))), d = dodged({ total: check.total, natural, dc, add, degree }, degreeAgainst);
+  dodges.set(by.id, { t: t.id, read, message: message.id, item, at: clock(), request: paid ?? (again ? was.request : null) }); if (dodges.size > 200) dodges.clear();
+  let unseen = []; try { unseen = unseenFrom(t); } catch (e) { console.warn(`${ID} | dodge`, e); }
+  const words = dodgeWords(unseen.length ? "The creature" : enemyName(t), read.name, d), gmWords = dodgeWords(t.name, read.name, d), line = { shows: true, to: by.uuid }, more = dodgeAfter(read, d.now).map(w => plainText(w, localize, { level: a.level })), low = add ? `AC ${dc + add} against this attack, not ${dc}` : `AC ${dc} all the same: its cover or shield gave as much already`;
+  if (paid || again) { await sayToAll(t, `${words} (The same attack, rolled again.)`, line); return addNote(combat, paid ?? was.request, `Rolled again: ${check.total} against ${dc + add}. ${gmWords}`); }
+  const id = foundry.utils.randomID(8); dodges.get(by.id).request = id;
+  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, by, read.name, [`${low}. ${gmWords}`, d.was !== d.now ? "PF2e's card still shows the first result: go by this one." : "", more.length ? `Yours to do: ${more.join(" ")}` : ""].filter(Boolean).join(" "), { card: message.id, item }) });
+  await sayToAll(t, words, line);
+}
+/* Ferocity: seen on the page that applies the damage, before it is written, so nobody ever reads 0 HP. `slain`: creatures a death effect is hitting now
+   (PF2e: slain at once at 0 HP, so nothing keeps them up); `stayed`: used a moment ago, before the runner's record of it has arrived. */
+const slain = new Map(), stayed = new Map();
+export function beforeFallen(actor, change, options = {}) {
+  if (!game.user.isGM || !actor?.isOfType?.("npc") || !(Number(actor.hitPoints?.value) > 0)) return;
+  if (!isRunner() && runnerProblem()) return;   /* the runner is away: nobody would spend the reaction, raise Wounded or say why it still stands */
+  const path = "system.attributes.hp.value", now = foundry.utils.getProperty(change, path) ?? change?.[path]; if (now !== 0) return;
+  const max = Number(actor.hitPoints?.max) || 0, dealt = Number(options?.damageTaken); if (!Number.isFinite(dealt)) return;   /* a GM who types 0 means 0: only PF2e's damage counts */
+  if (options.finePowder || (max && dealt >= max * 2) || clock() - (slain.get(actor.uuid) ?? 0) < 5000) return;   /* dead outright: disintegrated, massive damage, a death effect */
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), c = combat?.combatants.find(ofActor(actor)), t = c?.token; if (!t?.getFlag(ID, "run") || c.defeated || clock() - (stayed.get(actor.uuid) ?? 0) < 5000 || !ableReactor(combat, t, "other", new Set())) return;   /* an offer still waiting on the GM's card hasn't spent its reaction */
+  const read = ownReactions(actor).find(x => x.does === "stay1"); if (!read || (Number(actor.getCondition?.("wounded")?.value) || 0) >= read.upTo) return;
+  stayed.set(actor.uuid, clock());
+  if (path in change) change[path] = 1; else foundry.utils.setProperty(change, path, 1);
+  foundry.utils.setProperty(change, `flags.${ID}.stay1`, { name: read.name, at: clock() });
+}
+/** Whether a monster Angel runs still has a reaction to use now, for a module that keeps such a creature up itself (the Conditions Manager's Ferocity,
+    0.14.4): true or false; null when this module doesn't count it (not in a started fight, not ticked, the runner away).
+    Asked as it drops, so neither 0 HP nor PF2e's isDead (true for any creature of the GM's at 0 HP) says no. */
+export function reactionReady(actor) {
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), t = combat?.combatants.find(ofActor(actor))?.token; if (!t?.getFlag(ID, "run") || (!isRunner() && runnerProblem())) return null;
+  return clock() - (stayed.get(actor.uuid) ?? 0) >= 5000 && !["paralyzed", "petrified", "stunned", "confused"].some(k => actor.hasCondition?.(k)) && !turns(combat).rx?.[t.id] && !!reactionLeft(combat, t, "other");
+}
+/** The runner's `updateActor` after it: the reaction spent, Wounded up by 1, and the words. */
+export async function onStayedUp(actor, change) {
+  const f = foundry.utils.getProperty(change ?? {}, `flags.${ID}.stay1`); if (f?.at) stayed.set(actor.uuid, clock());   /* every page, so none of them says "ready" before the record arrives */
+  if (!isRunner() || !f?.at) return;
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), c = combat?.combatants.find(ofActor(actor)), t = c?.token; if (!t) return;
+  const id = foundry.utils.randomID(8), before = Number(actor.getCondition?.("wounded")?.value) || 0;
+  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, null, f.name, `The damage would have taken ${pro("{them}", P(t, combat))} to 0 HP: ${pro("{they} {stays|stay}", P(t, combat))} at 1 HP and ${pro("{is|are}", P(t, combat))} Wounded ${before + 1}. If it was a death effect, ${pro("{they} {is|are}", P(t, combat))} dead all the same.`) }).catch(e => console.warn(`${ID} | stays up`, e));   /* kept on this page if Foundry refused it: it is up at 1 HP all the same, so Wounded and the words still follow */
+  await actor.increaseCondition("wounded").catch(async e => { console.warn(`${ID} | stays up`, e); await addNote(combat, id, `I couldn't raise ${pro("{their}", P(t, combat))} Wounded value: make it ${before + 1}.`); });
+  await sayToAll(t, `${enemyName(t)} refuses to fall (${f.name}).`, { shows: true });
+}
+/** The Conditions Manager kept a monster Angel runs up by its Ferocity (the GM typed 0, or the runner was away as the blow fell): its reaction is spent here
+    too, and back when that card is undone. Known by the card it posts. */
+export async function onKeptUp(message, change = null) {
+  const d = message?.flags?.[CONDITIONS_MANAGER]?.dyingCard; if (!isRunner() || d?.kind !== "ferocity" || !d.words?.monster) return;   /* a character's Orc Ferocity card has no words.monster */
+  const undone = change ? foundry.utils.getProperty(change, `flags.${CONDITIONS_MANAGER}.dyingCard.undone`) === true : false; if (change && !undone) return;
+  const combat = startedFight(c => c.combatants.some(x => x.token?.actor?.uuid === d.actor)), t = combat?.combatants.find(x => x.token?.actor?.uuid === d.actor)?.token; if (!t?.getFlag(ID, "run")) return;
+  const was = turns(combat).reacted?.[t.id];
+  if (!undone) return saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { card: message.id }) });
+  if (was?.card === message.id) await saveTurns(combat, { [`reacted.${t.id}`]: (was.strike ?? 0) + (was.blocks ?? 0) + (was.others ?? 0) > 1 ? whole({ ...was, others: Math.max(0, was.others - 1), card: null }) : null });
+}
+/** Goblin Scuttle: an ally of the right kind ended a move beside it. Where to Step is a choice, so it is only offered, and only with an enemy it perceives
+    within 10 feet: a pack crossing a room makes no offers. Do it spends the reaction and she makes the Step. */
+async function offerSteps(combat, mover) {
+  const scene = sceneOf(combat), change = {}, asked = [];
+  for (const c of combat.combatants) { const t = c.token, a = t?.actor;
+    if (!t || t.id === mover.id || c.defeated || !t.getFlag?.(ID, "run") || !ableReactor(combat, t) || ["immobilized", "grabbed", "restrained", "prone"].some(k => a.hasCondition?.(k))) continue;
+    const read = ownReactions(a).find(x => x.when === "moveEnds" && x.does === "step"); if (!read) continue;
+    if ((read.side === "ally" && !a.isAllyOf?.(mover.actor)) || (read.side === "foe" && !a.isEnemyOf?.(mover.actor)) || (read.trait && ![...(mover.actor?.traits ?? [])].includes(read.trait)) || feetBetween(landed(t), landed(mover), scene) > 5 || !perceivesNow(t, mover)) continue;
+    if (!combat.combatants.some(x => x.token && !x.defeated && !x.token.hidden && x.token.actor?.isEnemyOf?.(a) && !isDown(x.token.actor) && feetBetween(landed(t), landed(x.token), scene) <= 10 && perceivesNow(t, x.token))) continue;
+    change[`requests.${foundry.utils.randomID(8)}`] = { ...tookRequest(combat, c, mover, null, null), state: "ready", reaction: whole({ by: mover.id, gate: "own", sure: false, kind: "", byHand: read.name, strike: null, auto: false }) }; asked.push(t.id); offering.add(t.id); }   /* `offering`: two moves ending together make one offer */
+  try { if (asked.length) await saveTurns(combat, change); } finally { for (const id of asked) offering.delete(id); }
+}
 /** A turn's action waits while a monster's reaction is mid-Strike or queued (at most a minute). */
 const waitingClear = new Set();
 const REACTION_BUSY = "A reaction is still being rolled, so this step didn't start (Auto waits too): press Do it again once it has finished.";
@@ -6339,12 +6977,15 @@ export async function skipReaction(combat, id) {
 /** A reaction that never happened after all (nothing rolled): the monster keeps it, and a party member's box the module ticked for it is cleared too.
     A box the player or GM ticked, or one for another reaction, stays (0.54.0, EB-5). */
 async function unspend(combat, tok, rxName) {
-  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
+  const was = turns(combat).reacted?.[tok.id]; await saveTurns(combat, { [`reacted.${tok.id}`]: (was?.strike ?? 1) + (was?.blocks ?? 0) + (was?.others ?? 0) > 1 ? whole({ ...was, strike: Math.max(0, was.strike - 1), struck: (was.struck ?? []).slice(0, -1) }) : null });   /* 0.67.0: only this one comes back */
   const u = reactionUsed(combat, tok.id); if (u && u.by === "module" && u.reaction === rxName) await writeUsed(combat, tok.id, null);
 }
 async function runReaction(combat, id) {
   const r = request(combat, id); if (!r?.reaction || r.state !== "ready") return;
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
+  if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
+    const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
+    await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) }); return end(`Move ${tok.name} one square: that is the Step. {Their} reaction is spent.`); }
   if (!tok || !target) return end("One of them is gone.");
   if (!reactionLeft(combat, tok, r.reaction.falling ? "other" : "strike") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
   const falling = r.reaction.falling ?? null, rxName = falling ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
@@ -6354,19 +6995,19 @@ async function runReaction(combat, id) {
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "strike", { request: id }, { by: r.reaction.by, on: `${combat.round}.${combat.turn}`, item: r.steps?.[0]?.item ?? null }) });
   if (tok.actor?.alliance === "party" && reactsLikeParty(tok.actor)) await markUsed(combat, tok.id, rxName);   /* its box on the Party reactions block shows it too */
   /* Moment I (0.39.0): Miraculous Intervention, before anything else is asked; disrupted, the reaction is spent and nothing is rolled */
-  let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s ${rxName} beginning (${e.message}); it went ahead.`); }
+  let mi = null; try { mi = await interveneGate(combat, id, tok); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to ${tok.name}'s ${rxName} beginning (${e.message}); it went ahead.`); }
   if (mi === "manual") return;
   if (mi === "gone") { await unspend(combat, tok, rxName); return end("The turn moved on while reactions to it were being asked."); }
   if (mi === "disrupted") return end(`${tok.name}'s ${rxName} was disrupted: {their} reaction is spent and nothing was rolled.`);
   if (mi === "ask") return end(`Rule on the Miraculous Intervention, then roll ${tok.name}'s ${rxName} yourself if it wasn't disrupted ({their} reaction is spent either way).`);
   /* the reactions before its Strike (0.27.0): Nimble Dodge and Interposing Earth, as for a Strike on its own turn */
-  let pre = null; try { pre = await beforeAction(combat, id, 0, r.steps[0], tok, target); } catch (e) { console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions before its ${rxName} (${e.message}); it went ahead.`); }
+  let pre = null; try { pre = await beforeAction(combat, id, 0, r.steps[0], tok, target); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions before its ${rxName} (${e.message}); it went ahead.`); }
   if (pre === "manual") return;
   if (pre === "ask" || pre === "paused") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e)); return end(`The page reloaded while the reactions to ${tok.name}'s ${rxName} were carried out: check the chat (a save may be rolled), then roll the Strike yourself if it should go on.`); }   /* review 2 (0.37.0) */
   /* nothing was rolled: the monster keeps its reaction, and Interposing Earth's cover doesn't linger (review 10) */
   if (pre === "gone" || pre === "down") { await unspend(combat, tok, rxName); await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
     return end(pre === "gone" ? "The turn moved on while reactions to it were being asked." : `${tok.name} went down before {they} could strike.`); }
-  let result; try { result = await runStrike(combat, id, 0, r.steps[0], tok, target); } catch (e) { console.error(e); result = "ask"; await addNote(combat, id, e.message); }
+  let result; try { result = await runStrike(combat, id, 0, r.steps[0], tok, target); } catch (e) { if (e?.gone) throw e; console.error(e); result = "ask"; await addNote(combat, id, e.message); }
   await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));
   if (request(combat, id)?.state === "manual") return;
   const rec = request(combat, id)?.log?.[0] ?? {}, degree = rec.attack?.degree, words = [];
@@ -6405,6 +7046,8 @@ async function interveneGate(combat, id, tok) {
   await save(combat, id, { gates: { 0: { mi: { result } } } });
   return result === "none" ? null : result;
 }
+/** Was this creature's latest turn the GM's own (Play it myself)? */
+const handPlayed = (combat, tokenId) => { const mine = Object.values(turns(combat).requests ?? {}).filter(r => r && !r.reaction && r.tokenId === tokenId), last = Math.max(...mine.map(r => r.round ?? 0)); return mine.length > 0 && tookTurn(turns(combat).requests, last, mine[0].combatantId); };
 /** A turn or round change: offers nobody answered lapse (the moment has passed), and the creature whose turn begins has its reaction back. */
 async function turnReactions(combat, ended = null) {
   if (!isRunner()) return;
@@ -6413,6 +7056,8 @@ async function turnReactions(combat, ended = null) {
   const now = tidOf(combat.combatant); if (now && turns(combat).reacted?.[now]) change[`reacted.${now}`] = null;
   if (now && turns(combat).rx?.[now]) change[`rx.${now}`] = null;   /* a party member's reaction comes back when its turn begins (0.27.0) */
   if (now && turns(combat).ready?.[now]) change[`ready.${now}`] = null;   /* a readied action lasts until the start of that character's next turn (0.35.0) */
+  /* a turn the GM played by hand: what was shot and loaded in it isn't known here, so its weapons count as loaded again (0.75.0) */
+  if (ended && turns(combat).loaded?.[ended] && handPlayed(combat, ended)) change[`loaded.${ended}`] = null;
   for (const [t, c] of Object.entries(turns(combat).cloaks ?? {})) if (c && c.by === now) change[`cloaks.${t}`] = null;   /* Cloud Dragon's Cloak: 1 round, to its caster's next turn (0.37.0) */
   if (Object.keys(change).length) await saveTurns(combat, change);
   for (const [key, a] of stepAsks) if (a.combat === combat.id) { stepAsks.delete(key); emitSocket({ t: "stepsClose", key }); }   /* the moment has passed (0.34.0) */
@@ -6437,6 +7082,7 @@ export function onTokenMoved(doc, movement) {
      first part is one square isn't a Step), and each part offers what its own squares leave. */
   const walk = wholeWalk(walks, movement, clock()), full = walk.first ? squaresAlong([sq(movement.origin), ...way.map(sq), ...(movement.pending?.waypoints ?? []).map(sq)]) : walk.full; walk.full = full;
   if (route.length < 2) return;
+  if (!movement.pending?.waypoints?.length) offerSteps(combat, doc).catch(e => { if (!e?.gone) console.warn(`${ID} | steps`, e); });   /* 0.75.0: a move that ended, whole */
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
   /* PF2e's "travel" is walking out of an encounter, and a token keeps its last move's action: a creature's first drag in a fight after moving
      outside one comes as "travel" (B-10, seen live 2026-11-16 on 0.33.2: a real Stride read as Not certain). In a fight it is a walk. */
@@ -6523,6 +7169,7 @@ export async function onActionCard(message) {
     let src = item; if (!src && o.sourceId) src = await fromUuid(o.sourceId).catch(() => null); consumable = src?.system?.category ?? true; srcName = src?.name ?? null; for (const x of src?.system?.traits?.value ?? []) traits.add(x); }
   /* a ranged attack: a ranged weapon's roll, or a spell attack whose spell isn't touch (review finding 9) */
   const spellAttack = c.type === "attack-roll" && opts.some(x => /(?:^|:)item:type:spell$/.test(x)), ranged = spellAttack ? !/touch/i.test(String(item?.system?.range?.value ?? "")) : opts.includes("item:ranged") || (c.domains ?? []).includes("ranged-attack-roll");
+  if (c.type === "attack-roll") await dodgeAttack(combat, tok, message, { ranged, spell: spellAttack }).catch(e => { if (!e?.gone) console.warn(`${ID} | dodge`, e); });
   const trig = cardTrigger({ type: c.type ?? null, ranged, spell: !!f.casting, consumable, traits: [...traits], slug, name: name ?? srcName });
   if (!trig) return;
   /* one Cast a Spell is one trigger: its cast card (manipulate) and then its attack roll (ranged) would offer twice (seen live, 0.21.0) */
@@ -6577,7 +7224,7 @@ async function condGate(combat, id, i, tok, key = "cond") {
   for (const x of res.list.filter(y => y.answer === "done" && y.slug === "comforting-presence")) {
     const done = `${key}_${x.token}`; if (request(combat, id).gates?.[i]?.comfort?.[done]) continue;   /* done once: a reload never applies it twice */
     await save(combat, id, { gates: { [i]: { comfort: { [done]: true } } } });
-    try { await comfort(combat, id, x); } catch (e) { console.error(`${ID} | comforting presence`, e); await addNote(combat, id, `I couldn't finish ${x.name}'s Comforting Presence (${e.message}): lower ${pro("{their}", P(scene.tokens.get(x.token), combat))} adjacent allies' frightened and stupefied by 1 and raise ${pro("{their}", P(scene.tokens.get(x.token), combat))} own yourself.`); } }
+    try { await comfort(combat, id, x); } catch (e) { console.error(`${ID} | comforting presence`, e); await leave(combat, id, i, `I couldn't finish ${x.name}'s Comforting Presence (${e.message}): lower ${pro("{their}", P(scene.tokens.get(x.token), combat))} adjacent allies' frightened and stupefied by 1 and raise ${pro("{their}", P(scene.tokens.get(x.token), combat))} own yourself.`); } }
   return null;
 }
 /** Comforting Presence carried out: every adjacent ally's frightened and stupefied down by 1, the user's up by 1 for each kind lowered (Angel's
@@ -6606,7 +7253,7 @@ export function onConditionGone(item) {
    target: an enemy it perceives in its reach (the creature whose turn it is first, as the likeliest to have felled it, then the nearest). Once a
    fight per monster; its reaction must be unspent. */
 const fellSeen = new Set();
-const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: i.system?.description?.value ?? "" }));
+const actionItems = actor => (actor?.items ?? []).filter(i => ["action", "feat"].includes(i.type)).map(i => ({ name: i.name, slug: i.slug, actionType: i.system?.actionType?.value, description: localized(i.system?.description?.value) }));
 const fallingOf = actor => { try { return actor?.isOfType?.("npc") ? fallingStrike(actionItems(actor)) : null; } catch { return null; } };
 /** Why a falling monster can't make its Strike, or null: at 0 HP it is dead by PF2e's count, so only the conditions that stop any action count. */
 function fallingCant(actor) {
@@ -6633,7 +7280,7 @@ function ownTurnAttacks(combat, tok) {
   /* review: also once its plan is done while it is still its turn; and the step it is on once begun (a foe falls during the Strike that dropped it) */
   const r = currentRequest(combat) ?? finishedOf(turns(combat).requests, combat.round, combat.combatant?.id); if (!r || r.reaction || r.tokenId !== tok.id || !Array.isArray(r.steps)) return 0;
   const pos = r.pos ?? 0, upto = r.state === "done" ? r.steps.length : pos + (r.state === "running" && Object.keys(r.log?.[pos] ?? {}).length ? 1 : 0);
-  return Math.max(0, Math.min(2, (r.attacks ?? 0) + spentBy(r.steps.slice(0, upto)).attacks));
+  return Math.max(0, Math.min(2, (r.attacks ?? 0) + spentBy(r.steps.slice(0, upto), r.log).attacks));
 }
 async function offerFalling(combat, c, t, f) {
   const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;
@@ -6667,7 +7314,7 @@ export function monsterReactionsLeft(combat) {
   for (const c of combat?.combatants ?? []) { const a = c.token?.actor; if (!a?.isOfType?.("npc") || c.defeated) continue;
     const fs = fallingOf(a)?.name;   /* 0.52.0: offered when it falls */
     const selfBlocks = !!c.token?.getFlag?.(ID, "run");   /* 0.65.0 (the live test): a monster Angel runs Shield Blocks by itself, Auto or not */
-    const own = new Set(["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).filter(isReactive).map(i => i.name));
+    const own = new Set(["action", "feat"].flatMap(k => a.itemTypes?.[k] ?? []).filter(isReactive).map(i => i.name)); if (selfBlocks) for (const x of ownReactions(a)) own.add(x.name);   /* 0.75.0: taken by itself, or offered */
     for (const x of reactionsFor(a)) { if (MONSTER_REACTIONS.includes(x.slug) || own.has(x.name) || x.name === fs || (selfBlocks && x.slug === "shield-block")) continue; const k = `${a.name}.${x.name}`; if (seen.has(k)) continue; seen.add(k); out.push({ name: a.name, reaction: x.name, trigger: x.trigger ?? null }); } }
   return out;
 }
@@ -6719,7 +7366,7 @@ async function writeLines(combat, pairs, fresh = {}) {
     for (const key of evicted) if (!(key in lines)) change[`flags.${ID}.notebook.${id}.${key}`] = foundry.data.operators.ForcedDeletion.create();
   }
   for (const [k, v] of Object.entries(fresh)) change[`flags.${ID}.turns.labels.${k}`] = v;
-  if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
+  if (Object.keys(change).length && game.combats.has(combat.id)) await combat.update(change, { render: false, [ID]: { quiet: true } });
 }
 /** Every notebook keeper in the fight with how it perceives the one who did a thing and the one it was done to, right now (the moment the effect
     lands). A label is given out only for a creature the witness sees. */
@@ -7016,7 +7663,7 @@ async function settleBandsNow(combat) {
     for (const id of out.never) change[`flags.${ID}.minds.own.${id}.givesUp`] = whole({ text: NEVER_GIVES_UP, by: "module" });
     change[`flags.${ID}.turns.orders.log.${lineKey(Date.now(), Object.keys(change).length % 36, foundry.utils.randomID(3))}`] = { k: "fell", band: band.key, r: combat.round, at: Date.now(), was, state, pick, leader: out.leader, loosen: out.loosen, objective: out.objective, never: out.never };
   }
-  if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
+  if (Object.keys(change).length && game.combats.has(combat.id)) await combat.update(change, { render: false, [ID]: { quiet: true } });
 }
 /** Who a GM's own order can name (design review 8: gated against the leader's perception, once, when it is given): as for a line she adds to
     its notebook. */
@@ -7201,7 +7848,7 @@ async function passTurn(combat, combatant, tok, why = "yielded") {
     const id = foundry.utils.randomID(8), c = why === "command" ? turns(combat).commands?.[tok.id] : null, by = c ? sceneOf(combat).tokens.get(c.by)?.name ?? "its handler" : "";
     await save(combat, id, { state: "done", passed: why, combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), settled, log: {}, labels: {}, steps: [], pos: 0, note: why === "down" ? `${tok.name} is ${tok.actor?.hasCondition?.("dying") ? `dying ${tok.actor.getCondition?.("dying")?.value ?? ""}`.trim() : "at 0 HP"} and can't act: {their} turn passes${tok.actor?.hasCondition?.("dying") ? " after {their} recovery check" : ""}.` : why === "asleep" ? `${tok.name} is asleep and didn't wake (${wakeLine(turns(combat).wakes?.[`${round}-${combatant.id}`])}): {their} turn passes.` : why === "command" ? `${tok.name}: {their} handler's command failed (${by}, Nature ${c?.total} vs Will DC ${c?.dc}); {they} {does|do} nothing this turn (turn passed).` : `${tok.name} has yielded and stands down: {their} turn passes. Accepted or Fight on is yours to press on {their} row.` });
     passAfter(combat, id);
-  } finally { starting.delete(key); if (again) onTurnChange(combat).catch(e => console.error(`${ID} | turn`, e)); }
+  } finally { starting.delete(key); if (again) onTurnChange(combat).catch(turnFault); }
 }
 /** End a stood-down monster's turn, END_MS after it began to pass, once the game is unpaused, if it is still its turn and it still stands down. */
 function passAfter(combat, requestId) {
@@ -7355,8 +8002,8 @@ async function showYielder(combat, tok) {
 function endYieldTurn(combat, tok, cid, round = combat.round) {
   const key = `${combat.id}.${round}.${cid}`; if (ending.has(key)) return; ending.add(key);   /* one end a turn, shared with passAfter */
   setTimeout(async () => {
-    try { while (game.paused) await new Promise(r => setTimeout(r, 300));
-      if (combat.started && combat.round === round && combat.combatant?.id === cid && tidOf(combat.combatant) === tok.id && yieldOf(tok)) await combat.nextTurn();
+    try { while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));
+      if (game.combats.has(combat.id) && combat.started && combat.round === round && combat.combatant?.id === cid && tidOf(combat.combatant) === tok.id && yieldOf(tok)) await combat.nextTurn();
     } catch (e) { console.error(`${ID} | ending a yielded turn`, e); } finally { ending.delete(key); }
   }, 300);
 }
@@ -7415,7 +8062,7 @@ export async function rememberCross(combat, tokenId, keys, on = true) {
   await touchTurn(combat, tokenId); return list.length;
 }
 /** Her notebook edit, with a plan waiting: the rest of the turn is planned again. Not one of the turn's re-plans, and the new plan waits for Do it. */
-const canRethink = (combat, r, i, tok) => actionsOf(tok.actor, combat) - ((r.spent ?? 0) + spentBy((r.steps ?? []).slice(0, i)).actions) > 0;   /* with no actions left a re-plan would end the turn (review 5): the plan in hand goes on */
+const canRethink = (combat, r, i, tok) => actionsOf(tok.actor, combat) - ((r.spent ?? 0) + spentBy((r.steps ?? []).slice(0, i), r.log).actions) > 0;   /* with no actions left a re-plan would end the turn (review 5): the plan in hand goes on */
 async function rethinkGm(combat, requestId, i, tok) {
   if (!canRethink(combat, request(combat, requestId), i, tok)) return;
   await replan(combat, { ...request(combat, requestId), id: requestId }, i, [{ who: "gm", what: "notebook" }], tok, { counted: false });
@@ -7611,7 +8258,8 @@ async function runBlindMiss(combat, id, i, step, tok, target) {
   const b = turns(combat).pointed?.[tok.id]?.[target.id], at = b?.square ?? [0, 0];
   await save(combat, id, { log: { [i]: { flatStarted: true } } });
   if (!tok.hidden) await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(step.itemName ?? "Strike")}</strong> <span class="action-glyph">1</span>: strikes at a square where ${pro("{they} {believes|believe}", P(tok, combat))} a creature is hiding. Nothing is there.</p>` }).catch(e => console.warn(`${ID} | blind miss card`, e));
-  await saveTurns(combat, { [`requests.${id}.log.${i}.flat`]: { dc: 11, total: 0, ok: false, blind: true }, [`requests.${id}.note`]: joinNote(combat, id, `${tok.name} struck at square ${at[0]}, ${at[1]}, where {they} {believes|believe} ${target.name} is (a pointed-out square {they} misread): nothing was there. {They} can't tell that from a hidden creature's flat check failing, so {they} still {believes|believe} the square until ${target.name} moves or {their} own senses find ${target.name}.`), [`requests.${id}.since`]: clock() });
+  const shot = strikesWithIds(tok.actor).find(x => x.id === step.item);
+  await saveTurns(combat, { ...(shot ? unload(combat, tok, shot) : {}), [`requests.${id}.log.${i}.flat`]: { dc: 11, total: 0, ok: false, blind: true }, [`requests.${id}.note`]: joinNote(combat, id, `${tok.name} struck at square ${at[0]}, ${at[1]}, where {they} {believes|believe} ${target.name} is (a pointed-out square {they} misread): nothing was there. {They} can't tell that from a hidden creature's flat check failing, so {they} still {believes|believe} the square until ${target.name} moves or {their} own senses find ${target.name}.`), [`requests.${id}.since`]: clock() });
   return "next";
 }
 /** A creature moved (the runner's `moveToken`): what others believed of its square from a Point Out no longer holds. */
@@ -7859,19 +8507,22 @@ export async function acceptEscapeLines(combat, accepted = {}) {
     done), and `busy` while a step is being carried out or a save is awaited, when ending would cut it off half way. */
 export function endTurnState(combat) {
   if (!combat?.started) return { can: false, why: "The fight hasn't started." };
-  const r = currentRequest(combat); if (!r) return { can: true, left: 0 };
+  const r = currentRequest(combat), open = owedHere(turns(combat), fightNow(combat)); if (!r) return { can: true, left: 0, open };   /* open: what this turn still leaves her (0.72.0) */
   if (r.state === "running" || r.go) return { can: false, busy: true, why: "A step is being carried out: wait for it, or press Hold." };
   const n = r.steps?.length ?? 0, pos = r.pos ?? 0, left = ["ready", "held", "stopped"].includes(r.state) && !idlePlan(r.steps) ? Math.max(0, n - pos) : 0;
-  return { can: true, left, id: r.id };
+  return { can: true, left, id: r.id, open };
 }
 /** End turn (F-1; Rhea, 2026-11-24: works like the tracker's Next turn). The turn's request, if any, is the GM's from here (as Play it myself),
     with a note of what was left, and the next creature is up. `left` is what the window asked her about, so a plan that moved on meanwhile is
     refused rather than ended on a question she didn't see. */
-export async function endTurn(combat, { left = 0, round = null, combatantId = null } = {}) {
+export async function endTurn(combat, { left = 0, open = null, skip = false, round = null, combatantId = null } = {}) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   if (round != null && (combat.round !== round || combat.combatant?.id !== combatantId)) throw new Error("The turn has already moved on.");
   const st = endTurnState(combat); if (!st.can) throw new Error(st.why);
   if (st.left !== left) throw new Error("The plan changed while you were asked: press End turn again.");
+  /* the lines she was asked about (0.72.0): one more since is a question she didn't see. open null: a caller that doesn't ask (a script) */
+  if (open && st.open.some(x => !open.includes(x.key))) throw new Error("There is something new to do: press End turn again.");
+  if (skip && st.open.length) await saveTurns(combat, Object.assign({}, ...st.open.map(x => closeChange(x.key, turns(combat).owed[x.key], "k", { at: Date.now(), user: game.user.name }))));
   if (st.id) { const r = request(combat, st.id);
     if (r && !["done", "manual", "saves", "fled"].includes(r.state)) await save(combat, st.id, { state: "manual", tookAt: clock(), endedBy: game.user.name, ...(st.left ? { note: joinNote(combat, st.id, `Ended with End turn, ${st.left} step${st.left === 1 ? "" : "s"} not taken.`) } : {}) }); }
   await combat.nextTurn();

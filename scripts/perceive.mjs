@@ -1,7 +1,7 @@
 /* What a monster can perceive, and the packet a thinker gets for its turn. Pure: no Foundry globals. The glue in fight.mjs gathers live values on the
    runner, with the fight scene open. Rules: Perception and Detection https://2e.aonprd.com/Rules.aspx?ID=2400, Light https://2e.aonprd.com/Rules.aspx?ID=2401.
    Monsters act only on this, so nothing here may carry a player's numbers: see packetOf. */
-export const PACKET_SCHEMA = 22;   /* 22 since 0.67.0: an ability's "area" can say "actions" (a troop's attack, 1 to 3) and "catches" (foes only), and more abilities are "recharging"; 21 since 0.66.0: "bestAims" on a harmful area spell or area ability (the aims from where it stands that catch the most foes and no friend);  20 since 0.65.0: Battle Medicine ("medicine") and healing consumables ("heals", id "use-<slug>") among the abilities, an ally's "bmImmune";  19 since 0.49.0: Retch and Escape among the abilities ("retch", "escape"); 18 since 0.48.0: an ability's own "area" and Raise a Shield ("shield"), formulas worked out and "basic" kept in its text; 17 since 0.47.1: "door" on a closed door in ground.walls, "k" rock with cover on a burrower's ground; 16 since 0.47.0: a spell's "vital" (Heal, Harm and their kin by actions) and "effect" (a buff the module puts on), "being" on allies and perceived creatures (undead, construct); 15 since 0.46.1: ground.walls (thin walls between squares); 14 since 0.46.0: a spell's "heals" and "missiles", an ability's "blast" and "effect"; 13 since 0.45.0: a party member's own profile in "mind" ("profile": "party", F-9); 12 since 0.44.0: flank (flanking squares, their danger, its own back: F-10); 11 since 0.41.0: mind.started (how the fight found it, F-3); 10 since 0.35.0: barriers (earth slabs on the map);  9 since 0.33.2: a Strike with a worn or stowed weapon is "sheathed"; 8 since 0.30.1: mind.pronoun */
+export const PACKET_SCHEMA = 24;   /* 24 since 0.75.0: "you" has its own weak, resist, immune, senses, traits and being, whom it is fleeing from or confused at, and a Strike its reload, loaded and hands; an ability can say "req" (what it requires: "checked" or "judge") and "gm" (its card goes to the GM), and one done as its moves and Strike "runs" (how) */   /* 23 since 0.73.0: "you" can hold "risks", what its own conditions cost it */   /* 22 since 0.67.0: an ability's "area" can say "actions" (a troop's attack, 1 to 3) and "catches" (foes only), and more abilities are "recharging"; 21 since 0.66.0: "bestAims" on a harmful area spell or area ability (the aims from where it stands that catch the most foes and no friend);  20 since 0.65.0: Battle Medicine ("medicine") and healing consumables ("heals", id "use-<slug>") among the abilities, an ally's "bmImmune";  19 since 0.49.0: Retch and Escape among the abilities ("retch", "escape"); 18 since 0.48.0: an ability's own "area" and Raise a Shield ("shield"), formulas worked out and "basic" kept in its text; 17 since 0.47.1: "door" on a closed door in ground.walls, "k" rock with cover on a burrower's ground; 16 since 0.47.0: a spell's "vital" (Heal, Harm and their kin by actions) and "effect" (a buff the module puts on), "being" on allies and perceived creatures (undead, construct); 15 since 0.46.1: ground.walls (thin walls between squares); 14 since 0.46.0: a spell's "heals" and "missiles", an ability's "blast" and "effect"; 13 since 0.45.0: a party member's own profile in "mind" ("profile": "party", F-9); 12 since 0.44.0: flank (flanking squares, their danger, its own back: F-10); 11 since 0.41.0: mind.started (how the fight found it, F-3); 10 since 0.35.0: barriers (earth slabs on the map);  9 since 0.33.2: a Strike with a worn or stowed weapon is "sheathed"; 8 since 0.30.1: mind.pronoun */
 const ORDER = ["observed", "concealed", "hidden", "undetected", "unnoticed"];
 /** The less perceptible of two states. */
 export const worse = (a, b) => ORDER[Math.max(ORDER.indexOf(a), ORDER.indexOf(b))];
@@ -32,7 +32,8 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
 const SEEN = ["observed", "concealed"];
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
-  if (o.avs && o.stored) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
+  /* 0.75.0 live test: a wererat blinded as the fight began was still "observed" at everyone in Visioner, and it dodged a blow it couldn't see: blinded, its own senses say */
+  if (o.avs && o.stored && !(o.blinded && SEEN.includes(o.stored))) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
   const senses = o.senses ?? [], inRange = s => s.range == null || (o.distance ?? 0) <= s.range, has = t => senses.some(s => s.type === t);
   let state = o.known ? "undetected" : "unnoticed", by = o.known ? "memory" : "nothing", looks = false;   /* looks (0.55.0, EBS-15): sight reaches it too */
   const take = (s, why) => { if (better(s, state) !== state) { state = s; by = why; } };
@@ -121,12 +122,12 @@ export function plainText(html, localize = k => k, { level = null, rank = null }
      item's own text isn't here to read, so its link goes */
   s = s.replace(/\[\[((?:(?!\[\[).)*?)\]\](?!\])(?:\{([^}]*)\})?/g, (_, roll, label) => { if (label) return label;
     const [, cmd, rest] = /^\/(\w+)\s+([^#]*)/.exec(roll) ?? [, "", roll.split("#")[0]];
-    return cmd === "act" ? rest.trim().split(/\s/)[0].replace(/-/g, " ") : workOut(rest.trim(), { level, rank }).replace(/\[([^\]]*)\]/g, " $1"); });
+    return cmd === "act" ? rest.trim().split(/\s/)[0].replace(/-/g, " ") : workOut(rest.trim(), { level, rank }).replace(/\[([^\]]*)\]/g, (_, types) => ` ${types.replaceAll(",", " ")}`); });
   s = s.replace(new RegExp(`@Embed${LINK}(?:\\{[^}]*\\})?`, "g"), "");
   s = s.replace(new RegExp(`@(\\w+)${LINK}\\{([^}]*)\\}`, "g"), "$3");
   s = s.replace(new RegExp(`@Check${LINK}`, "g"), (_, a) => { const [type, ...rest] = a.split("|"), dc = rest.find(r => r.startsWith("dc:")); return `${dc && /^dc:\d+$/.test(dc) ? `DC ${dc.slice(3)} ` : ""}${rest.includes("basic") || rest.includes("basic:true") ? "basic " : ""}${type.replace(/^type:/, "")}`; });
   /* the formula worked out, its options dropped ("|options:area-damage"), a type that names a choice said so */
-  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level, rank }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, " $1").replace(/@actor\.level/g, "level"));
+  s = s.replace(new RegExp(`@Damage${LINK}`, "g"), (_, a) => workOut(a.split("|")[0], { level, rank }).replace(/\[@[^\]]*\]/g, " (of the chosen type)").replace(/\[([^\]]*)\]/g, (_, types) => ` ${types.replaceAll(",", " ")}`).replace(/@actor\.level/g, "level"));
   s = s.replace(new RegExp(`@Template${LINK}`, "g"), (_, a) => a.split("|").map(p => p.split(":").pop()).join(" "));
   s = s.replace(new RegExp(`@UUID${LINK}`, "g"), (_, a) => a.split(".").pop());
   s = s.replace(/<\/(p|li|h\d|div|section)>|<br\s*\/?>|<hr\s*\/?>/gi, "\n").replace(/<[^>]*>/g, "");
@@ -171,6 +172,17 @@ export function packetOf({ you, mind = null, band = null, bandNow = null, orders
   /* command: a handler's Command an Animal in force for this turn (command.mjs `commandForPacket`), after `speech` (0.30.0, schema 7) */
   /* flank: flanking as this monster can work it out (flank.mjs `flankView`), after what it perceives: it is built from that (0.44.0, schema 12) */
   return { schema: PACKET_SCHEMA, ...(mind ? { mind } : {}), ...(band ? { band } : {}), ...(notebook ? { notebook } : {}), ...(bandNow ? { bandNow } : {}), ...(orders ? { orders } : {}), ...(speech ? { speech } : {}), ...(command ? { command } : {}), you, allies, perceived, memory: remembered, ...(flank ? { flank } : {}), ground, round, note, done, ...(barriers?.length ? { barriers } : {}) };
+}
+/** What a monster knows of its own body (0.75.0), for `you`: weak, resist, immune (as its sheet words them), senses other than plain sight, and the few
+    traits that change how it fights. Each only when it has any. a: the actor. */
+const TELLING = ["mindless", "swarm", "troop", "ooze", "incorporeal", "aquatic", "amphibious"];
+export function selfFacts(a) {
+  const out = {}, words = l => (l ?? []).map(x => String(x.label || [x.type, x.value].filter(v => v != null).join(" ")).toLowerCase().replace(/-/g, " ").trim()).filter(Boolean), at = a?.attributes ?? a?.system?.attributes ?? {};
+  for (const [k, l] of [["weak", at.weaknesses], ["resist", at.resistances], ["immune", at.immunities]]) { const w = words(l); if (w.length) out[k] = w; }
+  const senses = [...(a?.system?.perception?.senses ?? [])].filter(s => s?.type).map(s => `${String(s.type).replace(/-/g, " ")}${Number.isFinite(s.range) && s.range > 0 ? ` ${s.range}` : ""}${s.acuity && s.acuity !== "precise" ? ` (${s.acuity})` : ""}`);
+  if (senses.length) out.senses = senses;
+  const has = [...(a?.traits ?? a?.system?.traits?.value ?? [])], traits = TELLING.filter(t => has.includes(t)); if (traits.length) out.traits = traits;
+  return out;
 }
 /** Who it can name in a plan: label to token id. */
 export const labelsOf = others => Object.fromEntries(others.filter(o => canTarget(o.state)).map(o => [o.label, o.id]));
