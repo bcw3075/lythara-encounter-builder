@@ -1,0 +1,179 @@
+/* The referee: a case's record goes in, findings come out. It judges by what changed in Foundry's own documents (hit points, conditions, places, uses, Visioner's
+   states, chat cards' dice) against the rules and the stat block's own words. The module's report of a step is read in one check only (G-3b, "says it did and
+   didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
+   docs/encounter-runner-checks.md in the private repo.
+   A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
+import { acStatus, actionsAtStart, afterIWR, attackPenalty, degreeOf, frightenedAfter, mapOf, readText, slugOf, OFF_GUARD } from "./rules.mjs";
+
+const has = (t, slug) => t?.conds.some(c => c.slug === slug), val = (t, slug) => t?.conds.find(c => c.slug === slug)?.value ?? null, pool = t => t ? t.hp + t.temp : 0;
+const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw", "perception-check", "flat-check", "damage-roll"];
+const dieOf = m => m.rolls[0]?.dice?.find(d => d.faces === 20)?.results ?? [];
+const FLOWS = { grapple: { criticalSuccess: ["restrained"], success: ["grabbed"] }, trip: { criticalSuccess: ["prone"], success: ["prone"] } };   /* Player Core pg. 235-236 */
+
+export function judgeCase(rec) {
+  const out = [], c = rec.case, add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, creature: rec.creature, item: f.item ?? c.steps?.at(-1)?.item ?? c.steps?.at(-1)?.do ?? null, want: f.want ?? null, got: f.got ?? null, step: f.step ?? null });
+  const me = rec.first?.tokens?.[rec.me], by = id => rec.first?.tokens?.[id]?.name ?? id;
+
+  /* ---- before the plan ---- */
+  if (rec.end === "no packet") { add("G-5", "fault", "no turn asked for", { got: rec.asked?.note ?? rec.asked?.state }); return out.concat(noise(rec, add) ?? []); }
+  if (rec.packet && me) {
+    const y = rec.packet.you, want = actionsAtStart([...me.conds, ...(c.pre?.me ?? []).map(x => ({ slug: [x].flat()[0], value: [x].flat()[1] ?? null })).filter(k => !has(me, k.slug))]);   /* as the turn began: stunned 1 is paid and gone by the time the packet is made */ if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
+    if (y.hp !== `${me.hp}/${me.max}`) add("K-4", "fault", "its own hit points", { want: `${me.hp}/${me.max}`, got: y.hp });
+    const words = JSON.stringify(y.conditions ?? []).toLowerCase(); for (const k of me.conds) if (!["off-guard", "immobilized"].includes(k.slug) && !words.includes(k.slug.replace(/-/g, " ")) && !words.includes(k.slug)) add("C-17", "fault", `not told it is ${k.slug}`, { want: k.slug, got: words.slice(0, 160) });
+    if (c.board === "open" || c.board === "far") { const seen = new Set(rec.packet.perceived.map(p => p.square.join())); for (const id of rec.party) { const t = rec.first.tokens[id]; if (t && !seen.has(t.sq.join())) add("K-4", "fault", "a foe in plain sight isn't told", { want: `${t.name} at ${t.sq}`, got: [...seen].join(" ") }); }
+      for (const p of rec.packet.perceived) { const t = Object.values(rec.first.tokens).find(x => x.sq.join() === p.square.join()); if (t && has(t, "prone") && !JSON.stringify(p).toLowerCase().includes("prone")) add("K-4", "fault", "a prone foe isn't said to be prone", { got: JSON.stringify(p.conditions) }); } }
+  }
+  if (c.offer) return noise(rec, add), out;
+  if (c.refuse) { if (rec.end !== "refused") add("K-9", "fault", "a plan that must be refused was accepted", { want: "refused", got: rec.answer?.state }); else if (!rec.answer?.reason) add("K-9", "fault", "refused with no reason"); return noise(rec, add), out; }
+  if (rec.end === "refused") { add("K-10", "fault", `refused: ${String(rec.answer?.reason ?? "").replace(/\d+/g, "#").slice(0, 70)}`, { want: "accepted (all of it was offered)", got: rec.answer?.reason }); return noise(rec, add), out; }
+
+  /* ---- each step ---- */
+  let attacks = 0;
+  for (const S of rec.steps) {
+    const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
+    const msgs = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
+    if (S.stall) f("G-5", "fault", "the step never ended", { got: `${S.state}: ${S.note ?? ""}` });
+    if (S.dice?.left && !(c.flat && (c.flat.face ?? 12) < c.flat.dc)) f("RIG", "unsure", "a die asked for was never rolled", { got: JSON.stringify(S.faces) });
+
+    /* G-1: nobody but the acting creature, its target, those who rolled a save and those who reacted is touched */
+    const rolled = new Set(msgs.filter(m => m.type === "saving-throw").map(m => m.token)), touched = new Set([rec.me, t, ...rolled, ...(S.saves ?? [])].filter(Boolean));
+    for (const id of Object.keys(A)) { if (touched.has(id) || !Z[id]) continue; const a = A[id], z = Z[id];
+      if (pool(a) !== pool(z)) f("G-1", "fault", "a bystander's hit points changed", { want: `${by(id)} ${pool(a)}`, got: pool(z) });
+      const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); if (ka !== kz && !s.area) f("G-1", "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
+
+    /* G-7: every roll is the acting creature's, or the one saving */
+    for (const m of msgs) if (ROLLS.includes(m.type) && m.token && m.token !== rec.me && !["saving-throw", "flat-check"].includes(m.type) && !S.asked?.some(a => a.kind === "reaction")) f("G-7", "fault", "a roll made by someone else", { want: by(rec.me), got: `${by(m.token)}: ${m.text.slice(0, 80)}` });
+
+    /* the degree on a card, worked out again from its die, total and DC */
+    for (const m of msgs) if (m.dc != null && m.outcome && m.rolls[0]?.total != null && dieOf(m).length === 1) { const d = degreeOf({ total: m.rolls[0].total, die: dieOf(m)[0], dc: m.dc }); if (d !== m.outcome && d !== m.unadjusted && m.type !== "flat-check") f("G-11", "fault", "the degree is wrong", { want: d, got: `${m.outcome} (${m.rolls[0].total} against ${m.dc})` }); }
+
+    /* C-14, C-15: a flat check the acting creature's own state calls for */
+    const flats = msgs.filter(m => m.type === "flat-check" || /flat check/i.test(m.text));
+    if (c.flat && !flats.length) f("C-14", "fault", `no flat check while ${c.flat.why}`, { want: `a DC ${c.flat.dc} flat check first`, got: "none" });
+    if (c.flat && flats.length) { const n = flats[0].rolls[0]?.total, dc = Number(/DC (\d+)/.exec(flats[0].text)?.[1]);
+      if (flats.length > 1) f("C-14", "fault", "the flat check is rolled more than once", { want: 1, got: flats.map(m => m.text.slice(0, 60)).join(" / ") });
+      if (dc !== c.flat.dc) f("C-14", "fault", `the flat check's DC while ${c.flat.why}`, { want: c.flat.dc, got: dc });
+      if (n < c.flat.dc && T0 && T1 && (pool(T1) < pool(T0) || T1.conds.some(k => !T0.conds.some(x => x.slug === k.slug)) || msgs.some(m => ["saving-throw", "attack-roll", "spell-attack-roll", "damage-roll"].includes(m.type)))) f("C-14", "fault", "the flat check failed and the spell still took hold", { want: "nothing but the check", got: msgs.map(m => m.type).join() }); }
+
+    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
+    if (s.do === "strike" || attack) {
+      if (!attack) { if (!S.stall && S.state !== "manual") f("G-3", "fault", "a Strike with no attack roll", { got: `${S.state}: ${S.note ?? ""}` }); }
+      else {
+        if (attack.target && t && attack.target !== t) f("G-9", "fault", "rolled at the wrong creature", { want: by(t), got: by(attack.target) });
+        /* the AC it was rolled against */
+        if (T0 && attack.dc != null && attack.dcSlug === "armor") {
+          const off = OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, cover = c.board === "cover" ? [0, 1, 2, 4] : [0];
+          /* `ac` is the sheet's own number: PF2e has already counted off-guard there when the condition is on the sheet */
+          const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) wants.add(T0.ac + k - o); void status; void acStatus;
+          if (!wants.has(attack.dc)) f("G-12", "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
+          if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
+        }
+        /* the attack bonus: the stat block's, less the multiple attack penalty and its own conditions' */
+        const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? 5 * Math.max(Math.abs(M0.sq[0] - T0.sq[0]), Math.abs(M0.sq[1] - T0.sq[1])) : 0, far = inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0, want = it.bonus + mapOf(attacks, agile) - p.penalty - far, got = attack.rolls[0].total - dieOf(attack)[0];
+          if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); }
+        attacks++;
+        const hit = ["success", "criticalSuccess"].includes(attack.outcome), doubled = s.do === "spell" && attack.outcome === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
+        if (T0 && T1) {
+          if (!hit && pool(T1) < pool(T0) && !dmg.length) f("G-2", "fault", "a miss took hit points", { want: pool(T0), got: pool(T1) });
+          if (hit && !dmg.length && s.damaging !== false && s.do === "strike") f("G-2", "fault", "a hit with no damage roll", { got: `${S.state}: ${S.note ?? ""}` });
+          if (hit && dmg.length) damage(dmg[0], doubled ? 2 : 1, T0, T1, f, S, it?.traits ?? []);
+        }
+        if (attack.outcome === "criticalSuccess" && dmg[0] && !doubled && !/Critical/i.test(dmg[0].text)) f("G-2", "fault", "a critical hit's damage isn't a critical's", { got: dmg[0].text });
+      }
+    }
+    /* saves: each roller's degree gives its damage and its conditions */
+    const saves = msgs.filter(m => m.type === "saving-throw" && m.token !== rec.me), text = textOf(rec, s), read = text ? readText(text.html, rec.names) : null;
+    for (const m of saves) { const a = A[m.token], z = Z[m.token]; if (!a || !z) continue;
+      if (dmg[0] && s.save?.basic !== false && (s.basic || s.save?.basic || /basic/.test(text?.html ?? ""))) damage(dmg[0], { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[m.outcome], a, z, f, S, text?.traits ?? []);
+      if (read) conditions(read, m.outcome, a, z, f, S); }
+    if (attack && read && T0 && T1) conditions(read, attack.outcome, T0, T1, f, S);
+
+    /* Grab, Knockdown and the like */
+    if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;
+      if (!m) { if (!S.stall) f("G-3", "fault", "a follow-up with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
+      else { const want = FLOWS[s.check][m.outcome] ?? []; for (const w of want) if (!has(T1, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}: ${w} isn't on the target`, { want: w, got: T1?.conds.map(k => k.slug).join() });
+        if (!want.length) for (const w of ["grabbed", "restrained", "prone"]) if (has(T1, w) && !has(T0, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}, and the target is ${w}`, { want: "nothing" });
+        if (m.outcome === "criticalFailure" && s.check === "trip" && !has(M1, "prone")) f("C-4", "fault", "a critically failed Knockdown leaves the monster standing", { want: "prone", got: M1.conds.map(k => k.slug).join() });
+        if (m.outcome === "criticalSuccess" && s.check === "trip" && pool(T1) >= pool(T0)) f("C-4", "fault", "a critical Knockdown's 1d6 isn't done", { want: "less than " + pool(T0), got: pool(T1) });
+        const map = (m.mods ?? []).find(x => /map|multiple/.test(x[0] ?? "")); if (map) f("G-13", "fault", "a follow-up carries the multiple attack penalty", { got: JSON.stringify(map) }); } }
+
+    /* doubled: one condition put on twice, one effect twice */
+    const made = {}; for (const e of S.events) if (e.k === "item+" && !["persistent-damage", "off-guard", "immobilized"].includes(e.slug)) (made[`${e.token}|${e.slug}`] ??= []).push(e.id);
+    for (const [k, ids] of Object.entries(made)) { const [tok, slug] = k.split("|"), left = ids.filter(id => Z[tok]?.conds.some(x => x.id === id) || Z[tok]?.effects.some(x => x.id === id)); if (left.length > 1) f("G-14", "fault", `${slug} is on it twice`, { got: `${by(tok)}: ${left.length}` }); }
+
+    /* hiding */
+    if (s.do === "hide" || s.do === "sneak") hiding(rec, S, s, msgs, f);
+    if (S.i > 0 && ["hide", "sneak"].includes(rec.steps[S.i - 1]?.step.do) && !["hide", "sneak", "step"].includes(s.do)) for (const id of rec.party) { const now = Z[id]?.sees?.[rec.me]; if (["hidden", "undetected", "unnoticed"].includes(now)) f("S-2", "fault", `still ${now} after it ${s.do === "strike" ? "Struck" : "acted"}`, { want: "observed", got: `${by(id)}: ${now}` }); }
+
+    if (s.do === "stand" && has(M1, "prone")) f("C-9", "fault", "it stood up and is still prone");
+    if (["stride", "step"].includes(s.do) && s.to && M1.sq.join() !== s.to.join()) f("K-2", "fault", "it isn't where the step ends", { want: s.to.join(), got: M1.sq.join() });
+
+    /* the players' side: who was asked, once, and what pressing or passing did */
+    if ("expect" in c && S.i === 0) { const win = (S.asked ?? []).filter(x => x.kind === "window" && x.buttons?.some(b => /pass/i.test(b))), about = win.filter(x => c.expect && `${x.text} ${x.buttons.join(" ")}`.includes(c.expect));
+      if (c.expect === null) { if (win.length) f("P-1", "fault", "a reaction asked with nothing that triggers it", { want: "no question", got: win[0].text.slice(0, 90) }); }
+      else if (!about.length) f("P-1", "fault", `${c.expect} is never asked`, { want: `its owner's page asks for ${c.expect}`, got: win.map(x => x.buttons.join("/")).join("; ") || "no window" });
+      else { if (about.length > 1) f("P-1", "fault", `${c.expect} is asked ${about.length} times for one trigger`);
+        const used = about.some(x => x.pressed && !/pass/i.test(x.pressed)), own = msgs.filter(m => m.type === "attack-roll" && m.token !== rec.me);
+        if (used && c.expect === "Reactive Strike" && !own.length) f("P-2", "unsure", "the reaction was used and no Strike was made");
+        if (!used && own.length) f("P-2", "fault", "a passed reaction was made all the same", { got: own.map(m => by(m.token)).join() });
+        if (dmg.length && T0 && T1 && (msgs.find(m => m.type === "attack-roll" && m.token === rec.me)?.outcome ?? "").toLowerCase().includes("success")) { const full = Math.min(pool(T0), afterIWR((dmg[0].rolls[0]?.instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: i.total })), T0.iwr, []) ?? NaN), less = !used ? 0 : c.expect === "Shield Block" ? T0.shield?.hardness ?? NaN : c.expect === "Retributive Strike" ? 2 + 1 : NaN, lost = pool(T0) - pool(T1), want = Math.max(0, full - less);
+          if (Number.isFinite(want) && lost !== want) f("P-2", "fault", used ? `${c.expect} was used and the damage isn't lower by what it says` : "a reaction was passed and the damage isn't the whole of it", { want: `${want} (${full} less ${less})`, got: lost });
+          if (used && c.expect === "Shield Block" && T0.shield && T1.shield && T0.shield.hp - T1.shield.hp !== want) f("P-2", "fault", "the shield didn't take what was left", { want, got: T0.shield.hp - T1.shield.hp }); } } }
+    if (c.playerSave && S.i === 0) { const rolled = msgs.filter(m => m.type === "saving-throw"), win = (S.asked ?? []).filter(x => x.kind === "window" && !x.buttons?.some(b => /pass/i.test(b)));
+      if (!win.length) f("P-4", "fault", "the player's page never showed its save"); if (rolled.length > 1) f("P-4", "fault", "one save rolled more than once", { got: rolled.length }); if (rolled.length === 1 && rolled[0].author && rolled[0].author !== "Test Player") f("P-4", "fault", "someone else rolled the player's save", { got: rolled[0].author }); }
+
+    /* what was left to the GM; and a step that shows nothing at all */
+    const gm = S.claim?.gm === true || S.claim?.left || (S.note && /apply|from its card|by hand|yours to|select only|play the rest/i.test(S.note));
+    if (S.state === "manual" || S.state === "stopped") f("G-3", "handed", `the turn went back to the GM: ${kind(S.note)}`, { got: S.note });
+    else if (gm) f("G-3", "handed", kind(S.note), { got: S.note });
+    const moved = ["stride", "step", "sneak", "crawl", "fly"].includes(s.do), none = !S.events.length && !["none", "delay"].includes(s.do); if (none && !S.stall && !(moved && M0.sq.join() !== M1.sq.join())) f("G-3", "fault", "the step is done and nothing happened", { got: S.note });
+  }
+
+  /* G-10: uses */
+  const last = rec.steps.at(-1); if (rec.steps.length === 1 && last && ["spell", "ability"].includes(last.step.do)) uses(rec, last, add);
+
+  /* ---- the end of its turn ---- */
+  const E = rec.turnEnd, a = E?.before?.tokens?.[rec.me], z = E?.after?.tokens?.[rec.me];
+  if (a && z && E.after.turn !== rec.me) { const f0 = val(a, "frightened"); if (f0) { const w = frightenedAfter(f0), g = val(z, "frightened") ?? 0; if (g !== w) add("C-2", "fault", "frightened at the end of its turn", { want: w, got: g }); }
+    for (const k of a.conds) if (["sickened", "stupefied", "clumsy", "enfeebled", "grabbed", "restrained", "prone"].includes(k.slug) && !has(z, k.slug) && c.pre?.me?.some(x => (Array.isArray(x) ? x[0] : x) === k.slug)) add("C-18", "fault", `${k.slug} went away by itself at the end of its turn`, { want: "still on" }); }
+  else if (a && rec.end === "done" && E.after.turn === rec.me) add("G-5", "fault", "the turn didn't end");
+  noise(rec, add); return out;
+
+  function damage(m, factor, a, z, f, S, traits) {
+    const inst = (m.rolls[0]?.instances ?? []).filter(i => !i.persistent), whole = m.rolls[0]?.total; if (whole == null) return;
+    const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
+    const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
+    const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed));
+    if (shielded) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
+  }
+  function conditions(read, outcome, a, z, f, S) {
+    if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
+    for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug)) continue;
+      const on = z.conds.find(x => x.slug === k.slug); if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
+    const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });
+  }
+}
+function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
+/* a note's kind: its words without names and numbers, so the same hand-over groups together */
+const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);
+function uses(rec, S, add) {
+  const it = Object.entries(rec.items ?? {}).find(([, i]) => i === textOf(rec, S.step)), a = S.before.tokens[rec.me]?.uses ?? {}, z = S.after.tokens[rec.me]?.uses ?? {}, less = Object.keys(a).filter(k => a[k] != null && z[k] != null && z[k] < a[k]), more = less.filter(k => a[k] - z[k] > 1);
+  if (more.length) add("G-10", "fault", "more than one use was spent", { want: 1, got: more.map(k => `${k}: ${a[k]} to ${z[k]}`).join() });
+  if (S.step.do === "spell" && !less.length && !(it?.[1].traits ?? []).includes("cantrip") && !S.stall && S.state !== "stopped") { const y = rec.packet?.you?.spells?.find(x => x.id === S.step.item); if (y && !Object.values(y.ranks ?? {}).includes("at will")) add("G-10", "fault", "the spell was cast and nothing was spent", { got: JSON.stringify(y.ranks) }); }
+}
+function hiding(rec, S, s, msgs, f) {
+  const Z = S.after.tokens, roll = msgs.find(m => m.rolls.length && (/hide|sneak|stealth/i.test(m.text) || m.type === "skill-check"));
+  if (!roll) { if (!S.stall && S.state !== "manual") f("G-3", "fault", `a ${s.do === "hide" ? "Hide" : "Sneak"} with no roll`, { got: `${S.state}: ${S.note ?? ""}` }); return; }
+  if (!roll.whisper) f("S-6", "fault", "the secret roll is open to the players", { got: roll.text.slice(0, 80) });
+  /* standard cover: +2 to a Stealth check to Hide or Sneak (Player Core pg. 424); Visioner adds it for each observer, so it isn't in the card's total */
+  const cover = rec.case.board === "cover" && !(roll.mods ?? []).some(x => /cover/.test(x[0] ?? "")) ? 2 : 0, total = roll.rolls[0].total + cover, die = dieOf(roll)[0], open = rec.case.steps[S.i]?.to === "$OPEN";
+  for (const id of rec.party) { const t = Z[id], d = degreeOf({ total, die, dc: t.perception }), now = t.sees?.[rec.me], was = S.before.tokens[id].sees?.[rec.me], ok = ["success", "criticalSuccess"].includes(d);
+    if (s.do === "hide") { if (ok && !["hidden", "undetected"].includes(now)) f("S-1", "fault", "the Hide succeeded and a foe behind the wall still sees it", { want: "hidden", got: `${t.name}: ${now} (${total} against ${t.perception})` }); if (!ok && ["hidden", "undetected"].includes(now) && !["hidden", "undetected"].includes(was)) f("S-1", "fault", "the Hide failed and it is hidden", { want: "observed", got: `${t.name}: ${now} (${total} against ${t.perception})` }); }
+    else if (["hidden", "undetected"].includes(was)) { const want = open ? ["observed"] : d === "criticalFailure" ? ["observed"] : ok ? ["undetected"] : ["hidden"]; if (!want.includes(now)) f("S-3", "fault", open ? "it Sneaked into the open and is not seen" : `Sneak ${d}: the wrong state`, { want: want.join(), got: `${t.name}: ${now} (${total} against ${t.perception})` }); } }
+  if (s.do === "sneak") { const a = S.before.tokens[rec.me].sq, z = Z[rec.me].sq, ft = 5 * Math.max(Math.abs(a[0] - z[0]), Math.abs(a[1] - z[1])), sp = rec.packet?.you?.speed ?? 25; if (ft > Math.floor(sp / 2)) f("S-5", "fault", "it Sneaked farther than half its Speed", { want: Math.floor(sp / 2), got: ft }); }
+}
+/* errors on a page, windows left open */
+function noise(rec, add) {   /* PF2e 8.7.2 says "Failed to parse damage formula" whenever it doubles a roll (seen with its own `alter(2, 0)`): not a fault */
+  for (const [page, list] of Object.entries(rec.errors ?? {})) for (const e of list.filter(e => !/^Failed to parse damage formula "(?:\{\})?"/.test(e.text)).slice(0, 5)) add("G-15", "fault", `an error on the ${page} page: ${e.text.replace(/[A-Za-z0-9]{16}/g, "<id>").replace(/\d+/g, "#").slice(0, 90)}`, { got: e.text });
+  for (const [page, list] of Object.entries(rec.windows ?? {})) for (const w of list ?? []) if (!/calendar|resourceTracker|Monster Turns|Encounter Runner|Encounter Builder|History/i.test(w)) add("G-15", "fault", `a window left open on the ${page} page: ${w.slice(0, 50)}`, {});
+}

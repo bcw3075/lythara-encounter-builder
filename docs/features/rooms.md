@@ -40,4 +40,4 @@ Record every id below in the release's change record when this feature, or a fea
 
 ## Open items
 - Angel's pick through the real API (bridge 0.4.3, with its key) is Rhea's to install and see.
-- A room on a second level of a scene (Foundry's levels) isn't told apart: a map is read as one level.
+- On a place with rooms and floors each creature gets its own room instead (`places.md`); this feature is for a map with one floor the Map Generator didn't build.

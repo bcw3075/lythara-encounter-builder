@@ -82,7 +82,7 @@ async function show(data, group, rows) {
   const count = data.until ? `<span class="leb-count">${x.labels ? "" : "auto-pass in "}<b>${left()} s</b></span>` : "";
   const q = many ? x.group ? `React with ${x.reaction}? Choose one.` : "You can react once. Pick one, or pass." : x.lines?.length ? x.lines[0] : parts[0].what || `${x.reaction}?`;
   const does = many && x.group ? parts[0].effect : "";   /* 0.69.0 (F7): one choice of ally: what it does is said once, above */
-  const body = many ? does ? `${shared ? `<p>${esc(shared)}</p>` : ""}<p>${esc(does)}</p>` : shared ? `<p>${esc(shared)}</p>` : "" : x.lines?.length ? `${x.lines.slice(1).map(l => `<p>${esc(l)}</p>`).join("")}${x.labels && data.until ? `<p class="hint">No answer: ${esc(x.labels.pass)}.</p>` : ""}` : parts[0].effect ? `<p>${esc(parts[0].effect)}</p>` : "";
+  const body = many ? does ? `${shared ? `<p>${esc(shared)}</p>` : ""}<p>${esc(does)}</p>` : shared ? `<p>${esc(shared)}</p>` : "" : x.lines?.length ? `${x.lines.slice(1).map(l => `<p>${esc(l)}</p>`).join("")}${x.labels && data.until && !x.lines.some(l => /^No answer in time/.test(l)) ? `<p class="hint">No answer: ${esc(x.labels.pass)}.</p>` : ""}` : parts[0].effect ? `<p>${esc(parts[0].effect)}</p>` : "";
   const two = (name, lines) => `<span class="leb-l"><b>${esc(name)}</b>${lines.filter(Boolean).map(l => `<small>${esc(l)}</small>`).join("")}</span>`, own = r => makesItself(r.slug, r) ? yourself(r) : "";
   const buttons = many ? [...rows.map((r, n) => ({ action: `react:${n}`, label: r.reaction, icon: "fa-solid fa-bolt", class: "leb-use" })), { action: "pass", label: "Pass" }]   
     : x.labels ? [{ action: "react", label: x.labels.react }, { action: "pass", label: x.labels.pass, default: true }]

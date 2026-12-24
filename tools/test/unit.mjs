@@ -8,7 +8,7 @@ import { buildModel, summarise } from "../../scripts/mapread.mjs";
 import { hiddenNextTo, layout, nearestFree } from "../../scripts/place.mjs";
 import { PACKET_SCHEMA, actionsFor, assignLabels, canTarget, seesWords, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions, worse } from "../../scripts/perceive.mjs";
 import { BEAT_GRACE_MS, LISTEN_MS, MAX_TRIES, STALL_MS, STEP_KINDS, cleanMeta, lightOf, slowOf, cleanPlan, eventOut, hello, listening, live, nextSeq, pickEvent, stale, stallLive, stallOf, stallWords, text, waitSeconds } from "../../scripts/brain.mjs";
-import { CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier } from "../../scripts/turn.mjs";
+import { castFlats, nextCastFlat, CHECK_WORD, FOLLOW_UPS, SAVE_MULT, abilityCost, followUpOutcome, lastAction, nextAbility, nextSpell, spellActions, spellMultiplier } from "../../scripts/turn.mjs";
 import * as Wd from "../../scripts/wording.mjs";
 const { spellRange, spellTargets } = Wd, rechargeDice = html => Wd.abilityWait(html)?.dice ?? null;
 import { glimpseLeftWords, applyEdits, MAX_REPLANS, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, endsCover, nextCover, damageOptions, describeChange, describeChanges, absorbOwn, describeStep, doneStep, isMove, latestNote, withoutAsks, couldSetOff, nextAction, nextMove, nextPosture, requestBusy, situationOf, spentBy, strikeIds } from "../../scripts/turn.mjs";
@@ -805,6 +805,13 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
     && /restrained/.test(checkPlan({ steps: [sp("ignition", "E1")] }, { ...sctx, cantAttack: "it is restrained, so it can't attack." }).reason ?? ""));
   check("can't act", /paralyzed/.test(checkPlan({ steps: [sp("shield")] }, { ...sctx, cantAct: "it is paralyzed and can't act." }).reason ?? ""));
   check("an attack spell ends Take Cover", endsCover([{ do: "take-cover" }, { do: "spell", attack: true }], { 1: { castStarted: true } }) && !endsCover([{ do: "take-cover" }, { do: "spell" }], { 1: { castStarted: true } }));
+  /* a caster's own flat checks (0.70.0, C-14 to C-16) */
+  check("stupefied owes DC 5 plus its value for any spell", JSON.stringify(castFlats({ stupefied: 2 })) === '[{"why":"stupefied","dc":7}]' && !castFlats({}).length);
+  check("grabbed owes DC 5 for a manipulate spell only, deafened for an auditory one only", castFlats({ grabbed: true, traits: ["manipulate"] })[0]?.dc === 5 && !castFlats({ grabbed: true, deafened: true, traits: ["concentrate"] }).length && castFlats({ deafened: true, traits: ["auditory"] })[0]?.why === "deafened");
+  { const F = castFlats({ stupefied: 1, grabbed: true, traits: ["manipulate"] });
+    check("each flat check is rolled once, in order, and one failed loses the spell", nextCastFlat({}, F).roll.why === "stupefied" && nextCastFlat({ own: { stupefied: { dc: 6 } } }, F) === "ask" && nextCastFlat({ own: { stupefied: { dc: 6, total: 9, ok: true } } }, F).roll.why === "grabbed"
+      && nextCastFlat({ own: { stupefied: { dc: 6, total: 2, ok: false } } }, F) === "lost" && nextCastFlat({ own: { stupefied: { ok: true }, grabbed: { ok: true } } }, F) === "cast" && nextCastFlat({}, []) === "cast");
+    check("a lost spell reads as a failed flat check, to the thinker and in the history", doneStep({ do: "spell", item: "fear", rank: 1 }, { own: { stupefied: { dc: 6, total: 2, ok: false } } }).result === "lost before it was cast: failed the flat check for being stupefied" && /flat check \(stupefied\) 2 vs DC 6: failed, the spell is lost/.test(stepResult({ do: "spell", item: "fear" }, { own: { stupefied: { dc: 6, total: 2, ok: false } } }).text)); }
   /* where a spell step stands */
   const A = { mode: "attack", damaging: true, apply: true };
   check("spell attack stages", nextSpell({}, A) === "cast" && nextSpell({ castStarted: true }, A) === "ask" && nextSpell({ castStarted: true, cast: {} }, A) === "attack" && nextSpell({ castStarted: true, cast: {}, started: true }, A) === "ask"
@@ -2365,7 +2372,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Mv2.routeWords({ why: "same" }, [2, 2], 25, "stride", she) === "she is already at [2, 2]." && Mv2.routeWords({ why: "same" }, [2, 2], 25) === "it is already at [2, 2]." && Pn.hasMarker(Mv2.routeWordsIt({ why: "same" }, [2, 2], 25)));
 }
 /* ---------- the API route (0.31.0): route.mjs, and what brain.mjs and history.mjs gained ---------- */
-{ const Rt = await import("../../scripts/route.mjs"), Br3 = await import("../../scripts/brain.mjs"), Hi3 = await import("../../scripts/history.mjs");
+{ const Rt = await import("../../scripts/route.mjs"), Br3 = await import("../../scripts/brain.mjs"), apiFightWords = (t = {}) => Rt.apiTotalWords(Rt.apiTotal(Object.values(t.apiUse ?? {})));
   check("rt-1 the model rule (q-28-api)", Rt.modelFor({ leads: true }).model === "opus" && Rt.modelFor({ leads: true }).why === "leads {their} band"
     && Rt.modelFor({ casts: true, level: 4, partyLevel: 2 }).model === "opus" && Rt.modelFor({ casts: true, level: 3, partyLevel: 2 }).model === "sonnet"
     && Rt.modelFor({ casts: false, level: 9, partyLevel: 2 }).model === "sonnet" && Rt.modelFor({ casts: true, level: null, partyLevel: 2 }).model === "sonnet"
@@ -2394,9 +2401,9 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Rt.modelFor({ pick: "fable", leads: true }).rule === "opus" && Rt.modelName("fable") === "Fable" && Rt.modelName("claude-fable-5-2") === "Fable 5.2");
   check("rt-7 the fight's API total counts every answer the worker kept, landed or not, and says when no price is known", (() => {
     const t = { apiUse: { a: { model: "claude-sonnet-5-5", cost: 0.02 }, b: { model: "claude-opus-5-5", cost: 0.04 }, c: { model: "claude-sonnet-5-5", cost: 0.01 } }, requests: { a: { by: { by: "api", model: "x", usage: { cost: 9 } } } } };
-    return Hi3.apiUseWords(t) === "Angel through the API this fight: 3 answers, 7¢ (Sonnet 2, Opus 1)." && Hi3.apiUseWords({ requests: { a: { by: { by: "api" } } } }) === "" && Hi3.apiUseWords({}) === ""
-      && Hi3.apiUseWords({ apiUse: { a: { model: "claude-new-6", cost: null } } }) === "Angel through the API this fight: 1 answer, no price known (New 1)."
-      && Hi3.apiUseWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
+    return apiFightWords(t) === "Angel through the API this fight: 3 answers, 7¢ (Sonnet 2, Opus 1)." && apiFightWords({ requests: { a: { by: { by: "api" } } } }) === "" && apiFightWords({}) === ""
+      && apiFightWords({ apiUse: { a: { model: "claude-new-6", cost: null } } }) === "Angel through the API this fight: 1 answer, no price known (New 1)."
+      && apiFightWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
   check("rt-8 a handed-on choice keeps its own number to answer with", /"seq": 41 }/.test(Br3.choiceOut({ seq: 77, choiceSeq: 41, kind: "choice", combatId: "c", requestId: "r" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith)
     && /"seq": 41 }/.test(Br3.choiceOut({ seq: 41, choiceSeq: 41, kind: "choice" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith) && Br3.cleanMeta({ by: "api", model: "claude-opus-5-5", usage: { in: 10, out: 5, seconds: 2, cost: 0.01 } }).usage.cost === 0.01);
   check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 56);
