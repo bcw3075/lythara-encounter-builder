@@ -289,7 +289,8 @@ function gearOf(actor, people = null) {
   const named = n => people && (g => g.unknown.length || g.ambiguous.length)(noteForThinker(String(n ?? ""), people.map(p => ({ names: p.names, label: null }))));
   const plain = i => i.system?.baseItem ? String(i.system.baseItem).replace(/-/g, " ") : i.type === "armor" ? "armor" : i.type;
   const show = i => { const n = i.isIdentified === false ? (i.system.identification?.unidentified?.name ?? i._source?.name ?? i.name) : (i._source?.name ?? i.name); return named(n) ? plain(i) : n; };
-  return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(show);
+  const sh = actor.attributes?.shield, up = i => sh?.raised && (!sh.itemId || sh.itemId === i.id) ? " (raised)" : "";   /* 0.75.0 (TF-11): anyone who sees the shield sees that it is up */
+  return [...(actor.itemTypes?.weapon ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.shield ?? []).filter(i => i.system.equipped?.carryType === "held"), ...(actor.itemTypes?.armor ?? []).filter(i => i.isWorn)].map(i => `${show(i)}${i.type === "shield" ? up(i) : ""}`);
 }
 /** 0.47.1 (F1): the scene's plain closed doors (not locked, not secret), as { id, c: [ax, ay, bx, by] } in square corners, for an Interact that opens one. */
 function closedDoors(scene, lv = null) {

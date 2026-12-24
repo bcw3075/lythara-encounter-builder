@@ -80,7 +80,7 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 **What goes in the packet**
 | State | What the monster's packet shows |
 |---|---|
-| Observed, concealed | Square, size, visible gear, visible conditions, health word |
+| Observed, concealed | Square, size, visible gear (a shield that is up says "(raised)", since 0.75.0), visible conditions, health word |
 | Hidden | The exact square only: a hidden creature's space is known [RULES] |
 | Undetected | Not listed. If seen earlier: `lastSeen` square and round, which may be wrong, as the rules intend |
 | Unnoticed | Nothing at all |
@@ -122,6 +122,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (pk-2) {live} Scan a real packet for PC names, HP, AC, level, saves and slots outside `you`, and for a party member's name inside `mind` (0.24.0: a line a GM or Angel wrote goes through the name gate).
 - (pk-3) {live} A real Hide changes it, through Visioner's Apply All.
 - (pk-4) {live} Flat checks: pass, fail, and stopped by the `.step` hook then resumed, with one flat card.
+- (pk-shield) {live} A character raises their shield, then a monster that sees them plans: "(raised)" stands after the shield in `gear`, and is gone at the character's next turn. {unit} lp-159.
 - (pk-walls) {live} On a scene with Foundry walls, a monster's packet carries `ground.walls` with the walls near it, and the thinker's plan goes round them.
 
 ## Traps
