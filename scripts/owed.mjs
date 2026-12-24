@@ -97,6 +97,8 @@ export function readTaken(card, token) {
 }
 /** How long after the right creature's card another creature's still belongs to the same press: PF2e takes the selected tokens one after the other, 1.6 seconds apart in the live test. */
 const SAME_PRESS = 3500;
+/** Whether a share was closed by a damage card, never by her press or because it wasn't needed. */
+const byCard = c => !!c && c !== "s" && !MARKS.has(c);
 const LOOSE = new Set(["card", "place", "area", "hid", "norows"]);
 /** The records one damage-taken card bears on. list: [{ key, rec, origin }], the live ones, open or closed, oldest first, `origin` the source of the
     record's own card. Out: { close: key } for the creature and the source it names; { wrong: key } when the source is right and the creature isn't one it
@@ -107,12 +109,17 @@ export function matchTaken(list, card, taken = new Set(), now = 0) {
   const hp = mine.filter(x => x.rec.k === "hp" && (x.rec.s === "heal") === card.healing);
   const due = (rec, t) => Math.floor((rec.n ?? 0) * (rec.sh?.[t] ?? 1)), rivals = hp.filter(x => openFor(x.rec).length), differ = rivals.length > 1 && new Set(rivals.flatMap(x => openFor(x.rec).map(t => due(x.rec, t)))).size > 1;
   const free = x => !taken.has(`${x.key}.${card.token}`), hers = rivals.filter(x => openFor(x.rec).includes(card.token) && free(x)), mine1 = hers.length === 1 ? due(hers[0].rec, card.token) : 0;
+  const just = x => now >= x.rec.ea && now - x.rec.ea < SAME_PRESS && endOf(x.rec) === "s" && Object.values(x.rec.c ?? {}).some(byCard);
+  /* two Strikes with one weapon on two creatures: this one already had its own, or the amount is just the other's (the token was still selected) */
+  const loose = mine.some(x => x.rec.sp || LOOSE.has(x.rec.s)), had = hp.some(x => byCard(x.rec.c?.[card.token])), others = loose || card.healing || !(hers.length || had) ? [] : hp.filter(x => !x.rec.t.includes(card.token)), exact = (x, l) => l.some(t => due(x.rec, t) === card.took);
+  const same = others.find(x => !hers.some(y => due(y.rec, card.token) === card.took) && just(x) && exact(x, x.rec.t)); if (same) return { wrong: same.key };
   /* its only line, and less than it says: a resistance or a shield, unless it is just what another line says */
   const less = card.took < mine1 && !rivals.some(x => openFor(x.rec).some(t => due(x.rec, t) === card.took)), hit = differ && !less ? hers.find(x => due(x.rec, card.token) === card.took) : hers[0];
-  const down = hers.length ? [] : hp.filter(x => x.rec.s === "dmg" && x.rec.c?.[card.token] === "f" && free(x)), fell = down.find(x => due(x.rec, card.token) === card.took) ?? down.find(x => due(x.rec, card.token) > card.took) ?? down[0]; if (hit || fell) return { close: (hit || fell).key }; if (hers.length) return null;
+  const down = hers.length ? [] : hp.filter(x => x.rec.s === "dmg" && x.rec.c?.[card.token] === "f" && free(x)), fell = down.find(x => due(x.rec, card.token) === card.took) ?? down.find(x => due(x.rec, card.token) > card.took) ?? down[0]; if (hit || fell) return { close: (hit || fell).key };
+  const waiting = others.filter(x => openFor(x.rec).length), theirs = waiting.find(x => exact(x, openFor(x.rec))) ?? (!hers.length && waiting.length === 1 ? waiting[0] : null); if (theirs) return { wrong: theirs.key };
+  if (hers.length) return null;
   /* no mistake: nobody named, a splash, a creature it also names, or a power she plays from its card, which may reach more than the one it was aimed at */
-  const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), just = x => now >= x.rec.ea && now - x.rec.ea < SAME_PRESS && endOf(x.rec) === "s" && Object.values(x.rec.c ?? {}).some(c => c && c !== "s" && !MARKS.has(c)), open = could.findLast(just) ?? could.find(x => !endOf(x.rec));   /* the right one and a wrong one in the same press: the line may be closed already */
- 
+  const could = mine.filter(x => x.rec.k === "hp" ? (x.rec.s === "heal") === card.healing : x.rec.k === "card" && !card.healing), unpaid = could.filter(x => !endOf(x.rec)), open = could.findLast(just) ?? unpaid.find(x => exact(x, openFor(x.rec))) ?? unpaid[0];   /* the right one and a wrong one in the same press: the line may be closed already */
   if (!open || could.some(x => !x.rec.t?.length || x.rec.sp || LOOSE.has(x.rec.s) || x.rec.t.includes(card.token))) return null;
   return { wrong: open.key };
 }

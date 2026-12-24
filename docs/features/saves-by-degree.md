@@ -20,15 +20,15 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 
 ## How it works
 - **Reading:** `savePower` (area.mjs) for a power at one creature, `abilityArea` for one with an area, `savesLater` and `unconditional` (wording.mjs) for when the save is asked and what the text gives whatever the result. `saveParts` turns the Conditions Manager's read into the step's `shares` and `cm`.
-- **Running:** `runSpell` and `runArea` run abilities too. The cast card is stamped `handOver: "powerSaves"` (or `"spellSaves"`). After the saves and the damage comes the stage "settle": `settleSaves` waits up to 6 seconds (1.5 more for each further creature, 20 at most) for each creature's answer, all at once, and writes the lines left over in one save. A line marked `h` (no answer, damage left to the GM) makes Auto wait, as any step left to the GM does. The card is also stamped `handBase` when the Runner deals the results' shares of the damage, so the Conditions Manager doesn't say them again.
+- **Running:** `runSpell` and `runArea` run abilities too. The cast card is stamped `handOver: "powerSaves"` (or `"spellSaves"`). After the saves and the damage comes the stage "settle": `settleSaves` waits up to 6 seconds (1.5 more for each further creature, 20 at most) for each creature's answer, all at once, and writes the lines left over in one save. A line marked `h` (no answer, damage left to the GM) makes Auto wait, as any step left to the GM does. When the damage itself is left to the GM, what the Conditions Manager leaves is said in that one line too, and a creature the result calls unaffected is not on it (Phantom Pain, TF-14). The card is also stamped `handBase` when the Runner deals the results' shares of the damage, so the Conditions Manager doesn't say them again.
 - **What the text gives whatever the result** (`unconditional`): never a list to roll on or choose from (`noLists`; the line says to see the card), not to a creature its result calls unaffected (`unaffected`).
-- **Without the Conditions Manager, or with one older than 0.14.7:** the saves are still rolled and the damage dealt; each result is one line ("apply each one's result").
+- **Without the Conditions Manager, or with one older than 0.14.7:** the saves are still rolled and the damage dealt; each result is one line ("apply each one's result"). A spell's save at one creature is still handed to an older one, as in 0.72.0: `handedLeft` reads from the card what it leaves.
 - **A Strike:** the attack's card is stamped `"strikeHit"`; `strikeSettled` calls `api.strikeHit` with the final degree and whether anything was dealt (null when the damage is left to the GM). The turn taken over, or moved on, between the hit and its damage: `looseHits` still asks; the fight ended there: `hitsLeft`. Neither module's answer is waited for without an end (`answered`). An older manager gets "poison" at the roll, as before.
 - **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves one line for the damage, put right at each further roll and closed when it is back at the result the damage was dealt for; the History says the new result. A roll again while the reactions to the first one are asked counts for the damage itself.
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
 
 ## Checks
-- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-80 to lp-114, `owed.mjs` ow-60 and ow-61.
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-280 to lp-314, lp-319 and lp-320, `owed.mjs` ow-60 and ow-61.
 - (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
 - (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
 - (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
@@ -44,7 +44,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - Every new field on a step must be copied where steps are rebuilt from a plan; `reads` is a function and never goes into a flag.
 
 ## Open items
-- A hold the creature broke, then a grabbed or restrained of another source: believed only when the monster's own grip wasn't the Conditions Manager's (the manager off, or it couldn't make one); a grip it made is over once it is gone (`holdsNow`, lp-113).
+- A hold the creature broke, then a grabbed or restrained of another source: believed only when the monster's own grip wasn't the Conditions Manager's (the manager off, or it couldn't make one); a grip it made is over once it is gone (`holdsNow`, lp-313).
 - A reaction that changes a save's result while the player also rolls it again: two lines for the GM, one naming the first roll.
 - "... forces each creature to attempt a save or become frightened 2" (Frightful Chorus) and "unless they succeed a save" (Unveil Secret) aren't read by the Conditions Manager: each result is a line for the GM.
 - "Each enemy in the swarm's space" (about 14 early swarms) is still a card.
