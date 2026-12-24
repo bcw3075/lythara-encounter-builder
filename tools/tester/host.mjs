@@ -125,7 +125,7 @@ export function attach(B) {
     if (!r.packet) { rec.end = "no packet"; return finish(rec, start); }
     rec.labels = r.labels ?? {};
     const lab = id => Object.entries(r.labels ?? {}).find(([, v]) => v === id)?.[0];
-    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
+    const fill = s => { const o = { ...s, why: "test" }; if (o.target === "$T") o.target = lab(t.id); if (o.target === "$ME") o.target = lab(m.id) ?? r.packet.you.label; if (o.at === "$CORNER") o.at = [sq(t)[0], sq(t)[1] + 1]; if (o.to === "$FOE") o.to = sq(t); if (typeof o.to === "string") o.to = NEAR[o.to] ?? sneakTo(o.to, sq(m), r.packet.you.speed ?? 25); return o; };
     const plan = { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps: c.steps.map(fill) };
     if (c.offer) { rec.end = "offer"; return finish(rec, start); }
     const gen = game.settings.get(RUNNER, "brain")?.generation ?? 0, ans = await api.fight.submitPlan(fight(), r.id, plan, { by: "chat", model: "script", generation: gen });

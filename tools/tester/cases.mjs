@@ -22,6 +22,7 @@ export function casesFor(offer) {
   for (const s of offer.strikes ?? []) {
     if (s.sheathed) { const held = offer.holding ?? [], full = held.reduce((n, h) => n + (h.hands ?? 1), 0), drop = s.bothHands || s.hands === 2 ? held : full > 1 ? held.slice(0, 1) : [], first = drop.map(h => ({ do: "release", item: h.id }));   /* two hands: what the other one holds goes first */
       add(`draw:${s.id}`, { steps: [...first, { do: "draw", item: s.id }, { do: "strike", item: s.id, target: "$T" }], want: [...drop.map(() => ""), "", "success"], ranged: s.ranged }); continue; }
+    if (s.reach === 0 && !s.ranged) { add(`enter:${s.id}`, { steps: [{ do: "stride", to: "$FOE" }, { do: "strike", item: s.id, target: "$T" }], want: ["", "success"] }); continue; }   /* Tiny: it bites from inside its foe's space (Player Core: size, space and reach) */
     const base = { steps: [{ do: "strike", item: s.id, target: "$T" }], ranged: s.ranged };
     for (const d of D) add(`strike:${s.id}:${d}`, { ...base, want: [d] });
     add(`strike:${s.id}:prone`, { ...base, want: ["success"], pre: { target: ["prone"] } });
@@ -38,9 +39,9 @@ export function casesFor(offer) {
     for (const d of saves ? D : ["success"]) add(`ability:${a.id}:${d}`, { steps: [step], want: [d] });
   }
   for (const s of offer.spells ?? []) {
-    if (/object|dying|spell effect/i.test(s.targets ?? "")) continue;
+    if (/object|dying|spell effect/i.test(s.targets ?? "") || /minute|hour|day/.test(s.actions ?? "")) continue;
     const step = { do: "spell", item: s.id, ...(/ to /.test(s.actions ?? "") ? { actions: 2 } : {}) };
-    if (s.area) Object.assign(step, aimed(s, {})); else if (s.vital) step.target = /undead foe/.test(s.vital.slice(0, 130)) ? "$ME" : "$T"; else if (s.defense) step.target = "$T"; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = "$ME"; } else if (/creature|enemy/i.test(s.targets ?? "")) step.target = "$T";
+    if (s.area) { Object.assign(step, aimed(s, {})); if (/burst/.test(s.area) && !step.at) step.at = "$CORNER"; } else if (s.vital) step.target = /undead foe/.test(s.vital.slice(0, 130)) ? "$ME" : "$T"; else if (s.defense) step.target = "$T"; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = "$ME"; } else if (/creature|enemy/i.test(s.targets ?? "")) step.target = "$T";
     const resolved = s.defense && step.target !== "$ME";
     for (const d of resolved ? D : ["success"]) add(`spell:${s.id}:${d}`, { steps: [step], want: [d] });
     if (resolved) for (const [n, face] of [["passed", 12], ["failed", 3]]) add(`spell:${s.id}:stupefied-${n}`, { steps: [step], want: ["success"], pre: { me: [["stupefied", 2]] }, flat: { why: "stupefied", dc: 7, face } });
