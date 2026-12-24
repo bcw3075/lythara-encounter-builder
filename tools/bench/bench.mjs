@@ -2,6 +2,7 @@
    blind. It starts no fight and changes no document; it writes its results to Data/bench-out/<run>/. PF2 Test only, on the bridge's own page. */
 import { check } from "./check.mjs";
 import { ARMS, JUDGE, judgeText } from "./arms.mjs";
+import { THEMES, MAKE, apply } from "./make.mjs";
 
 const FP = () => foundry.applications.apps.FilePicker.implementation;
 const hash = s => { let h = 2166136261; for (const c of String(s)) { h ^= c.codePointAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
@@ -42,6 +43,9 @@ export function start({ run, prompt, ceiling = null }) {
   /** The turns `ids` planned by an arm (arms.mjs). */
   B.plan = (arm, ids, over = {}) => { const A = { ...ARMS[arm], ...over }; if (!A.model) throw new Error(`no arm ${arm}`); let n = 0;
     for (const id of ids) { const p = B.packets.get(id).p, prev = A.after ? B.got(A.after, id)?.plan : null; if (A.after && !prev) continue; n += ask(`plan-${arm}`, id, { model: A.model, effort: A.effort, maxTokens: A.maxTokens ?? 16000, system: A.system ? A.system(B.prompt, p) : B.prompt, text: A.text(A.packet ? A.packet(p) : p, id, prev) }); } return n; };
+  /** Harder moments from the packets `ids`, the themes dealt round; then takeMade() checks them and keeps the good ones as made.json. */
+  B.make = (ids, { model = "claude-opus-5-6", effort = "medium", themes = Object.keys(THEMES) } = {}) => { let n = 0; ids.forEach((id, i) => { const t = themes[i % themes.length]; n += ask("make", `${id}-${t}`, { model, effort, maxTokens: 16000, system: MAKE, text: `Theme: ${THEMES[t]}.\n\nThe packet:\n${JSON.stringify(B.packets.get(id).p)}` }); }); return n; };
+  B.takeMade = () => { const why = {}, o = {}; for (const [k, r] of Object.entries(B.res.make ?? {})) { const [id, t] = k.split("-"), a = r.error ? { why: r.error } : apply(B.packets.get(id).p, planOf(r.text)); if (!a.p) { why[a.why] = (why[a.why] ?? 0) + 1; continue; } const nid = `m${hash(k).toString(36)}`; o[nid] = { id: nid, src: `made ${t}`, theme: t, hard: a.why, p: a.p }; B.packets.set(nid, o[nid]); } B.res.made = o; B.dirty.add("made"); return { made: Object.keys(o).length, why }; };
   B.got = (arm, id) => { const r = B.res[`plan-${arm}`]?.[id]; return r && !r.error ? { ...r, plan: planOf(r.text) } : null; };
   /** One blind judge call a packet over all of `arms`, in an order shuffled by the packet's hash. */
   B.judge = (name, arms, ids, { model = "claude-opus-5-6", effort = "high" } = {}) => { let n = 0, skipped = 0;
@@ -58,6 +62,6 @@ export function start({ run, prompt, ceiling = null }) {
       const d = rows.map(r => r.m[a].score - r.m[arms[0]].score), bs = []; for (let i = 0; i < 2000; i++) { let s = 0; for (let k = 0; k < d.length; k++) s += d[Math.floor(Math.random() * d.length)]; bs.push(s / d.length); } bs.sort((x, y) => x - y);
       out[a] = { score: +mean(rows.map(r => r.m[a].score)).toFixed(2), poor: rows.filter(r => r.m[a].score <= 4).length, serious: +(f.filter(x => x.sev >= 2).length / rows.length).toFixed(2), bad: f.filter(x => x.sev >= 3).length, vsFirst: +mean(d).toFixed(2), band: [bs[50]?.toFixed(2), bs[1949]?.toFixed(2)], better: d.filter(x => x > 0).length, worse: d.filter(x => x < 0).length, kinds }; }
     return { n: rows.length, cost: +Object.values(B.res[`judge-${name}`] ?? {}).reduce((s, r) => s + (r.cost ?? 0), 0).toFixed(2), out, rows }; };
-  B.status = () => ({ queue: q.queue.length, waiting: q.waiting.size, errors: B.errors.slice(-5), nErrors: B.errors.length, notes: B.notes.slice(-3), have: Object.fromEntries(Object.entries(B.res).map(([k, v]) => [k, Object.keys(v).length])), spent: +Object.values(B.res).flatMap(o => Object.values(o)).reduce((s, r) => s + (r.cost ?? 0), 0).toFixed(3) });
+  B.status = () => ({ queue: q.queue.length, waiting: q.waiting.size, errors: B.errors.slice(-5), nErrors: B.errors.length, notes: B.notes.slice(-3), have: Object.fromEntries(Object.entries(B.res).filter(([k]) => k !== "made").map(([k, v]) => [k, Object.keys(v).length])), spent: +Object.entries(B.res).filter(([k]) => k !== "made").map(([, o]) => o).flatMap(o => Object.values(o)).reduce((s, r) => s + (r.cost ?? 0), 0).toFixed(3) });
   globalThis.__db = B; return B;
 }
