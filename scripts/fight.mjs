@@ -2340,7 +2340,7 @@ const stopAiming = () => { if (game.user.targets.size) canvas.tokens?.setTargets
     temporary HP either) says so; with the damage left to the GM it isn't known (null). */
 async function strikeSettled(combat, id, i, step, tok, target) {
   const l = request(combat, id)?.log?.[i] ?? {}; if (!l.attack?.handed || l.riders || !(l.attack.degree >= 2)) return;
-  const dealt = l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
+  const dealt = l.harmless ? false : l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
   let got = null; try { got = await answered(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }), 15000); } catch (e) { console.warn(`${ID} | strike riders`, e); }
   if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length ? owe(combat, id, i, { ...ow, w: listWords(more) }) : {}); return; }
   const left = (got.left ?? []).filter(x => !x.nothing), said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
@@ -2401,9 +2401,11 @@ async function runStrike(combat, id, i, step, tok, target) {
       } else if (now === "damage") {
         let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
         if (hr === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
-        const degree = get().attack.degree; aimAt(target); await record({ damageStarted: true });
+        /* a camel's Spit: PF2e posts no damage card, so none is waited for (0.73.0) */
+        const degree = get().attack.degree, harmless = strike.item?.dealsDamage === false; aimAt(target); await record(harmless ? { harmless: true } : { damageStarted: true });
         if (degree === 3) await critRecharge(combat, id, tok).catch(e => unkept(combat, id, e, `what ${tok.name}'s critical hit recharged: check its text`));
         if (!get().attack.handed) { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), n: get().attack.degree, m: get().attack.message }); }
+        if (harmless) continue;
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
         await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, oweDamage(combat, id, i, step, tok, target, message, { splash: strikeSplashes(strike), how: get().shieldBlock ? blockHow(target) : "" })); await packOff(tok).catch(e => console.warn(`${ID} | pack attack`, e));
@@ -4346,7 +4348,7 @@ function rerolled(combat, message) {
     const was = l.saves ?? { [tokenIdOf(combat, r, step.target)]: l.save.degree }, said = t => l.rolled?.[t] ?? l.save?.rolled ?? was[t];
     for (const t of Object.keys(was)) { const now = savedDegree(message, t), tok = scene?.tokens.get(t); if (now == null || !tok) continue; const again = now !== said(t), told = l.settled?.[t];
       /* the History says the new result: what the Conditions Manager had said of the first one is off again */
-      const words = `${tok.name} rolled the save again: ${CHECK_OUTCOMES[now]}`; if (told != null && told !== words && (again || / rolled the save again: /.test(told))) change[`requests.${id}.log.${i}.settled.${t}`] = words;
+      const words = `${tok.name} rolled the save again: ${CHECK_OUTCOMES[now]}.`; if (told != null && told !== words && (again || / rolled the save again: /.test(told))) { change[`requests.${id}.log.${i}.settled.${t}`] = words; const note = change[`requests.${id}.note`] ?? r.note ?? "", said1 = !["nothing", "no answer"].includes(told) && note.includes(told); change[`requests.${id}.note`] = said1 ? note.replace(told, () => words) : [note, words].filter(Boolean).join("\n"); }   /* and the card's note */
       if (!rollsDamage(step)) continue;
       const spec = { s: "rule", d: `again-${t}`, it: step.itemName, to: tok, m: message.id, w: `${tok.name} rolled the save against ${step.itemName} again: ${CHECK_OUTCOMES[now]} now, and the damage was worked out for a ${CHECK_OUTCOMES[was[t]]}. Put the damage right from its damage card.` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
       if (!again || saveShare(now, step.shares) === saveShare(was[t], step.shares)) { if (rec) Object.assign(change, closeChange(key, rec, "f", { at: Date.now() })); }   /* rolled back to what the damage was dealt for */
@@ -4354,6 +4356,19 @@ function rerolled(combat, message) {
     if (more.length || Object.keys(change).length) saveTurns(combat, { ...change, ...(more.length ? owe(combat, id, Number(i), more) : {}) }).catch(e => console.warn(`${ID} | reroll`, e));
   }
 }
+/** What the save against a hit's rider left to the GM (0.73.0): the Conditions Manager says it on that save's card, which can come minutes after the
+    Strike, so it joins "Left for you" when it comes. Rolled again, the line says the new result, or closes when nothing is left. */
+export function onRiderSave(message) {
+  if (!isRunner()) return; const got = cmApi()?.riderLeft?.(message); if (!got) return;
+  for (const combat of fights()) for (const [id, r] of Object.entries(turns(combat)?.requests ?? {})) for (const [i, l] of Object.entries(r?.log ?? {})) {
+    if (!l?.attack || l.attack.message !== got.hit) continue; const step = r.steps?.[i], scene = sceneOf(combat), target = scene?.tokens.get(tokenIdOf(combat, r, step?.target)); if (!target) continue;
+    const spec = { s: "rule", d: `rider-${got.card}`, it: step.itemName, to: target, m: message.id, rd: combat.round, tu: combat.turn ?? 0, w: `${got.name || target.name} got a ${CHECK_OUTCOMES[got.degree] ?? "result"} against ${got.source}: ${got.left.join(" ")}` }, key = owedKey(id, Number(i), spec), rec = turns(combat).owed?.[key];
+    const change = !got.left.length ? (rec && rec.c?.[target.id] == null ? closeChange(key, rec, "f", { at: Date.now() }) : {}) : !rec ? owe(combat, id, Number(i), spec) : rec.m !== message.id ? { [`owed.${key}.w`]: spec.w.slice(0, 500), [`owed.${key}.m`]: message.id, [`owed.${key}.rd`]: spec.rd, [`owed.${key}.tu`]: spec.tu, [`owed.${key}.c.${target.id}`]: null } : {};
+    if (Object.keys(change).length) saveTurns(combat, change).catch(e => console.warn(`${ID} | left for the GM`, e)); return;
+  }
+}
+/** Riders' saves that came while the runner's page was away: the newest cards looked at once more. A line already there, or ticked, stays as it is. */
+export function ridersMissed() { if (isRunner() && fights().length) for (const m of game.messages.contents.slice(-100)) onRiderSave(m); }
 /** A spell's card changed: a save on its Toolbelt row may be what a waiting turn needs. Runner only. */
 export function onMessageUpdate(message, change) {
   if (!isRunner() || !foundry.utils.hasProperty(change, `flags.${TOOLBELT}`)) return;
@@ -5871,7 +5886,7 @@ async function runSlabStrike(combat, id, i, step, tok, b) {
     if (own) await takeAmmo(tok.actor, ammo);
     const check = shot.message.rolls?.[0] ?? shot.roll; attack = shot.message.id;
     degree = degreeAgainst(check.total, check.dice?.[0]?.total, b.ac);
-    if (degree >= 2) { const dm = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), mapIncreases: step.variant }); return card; }); rolled = Math.floor(dm.rolls?.[0]?.total ?? 0); }
+    if (degree >= 2 && strike.item?.dealsDamage !== false) { const dm = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), mapIncreases: step.variant }); return card; }); rolled = Math.floor(dm.rolls?.[0]?.total ?? 0); }
   } finally { closeBox(pending); }
   /* the barrier's HP first, then the step's record: a reload between them asks the GM instead of losing the damage (review 15) */
   const dealt = degree >= 2 ? slabHit(rolled, b.hardness) : 0, now = turns(combat).barriers?.[b.key], hp = now ? now.hp - dealt : null;
