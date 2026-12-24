@@ -58,7 +58,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               if (door && r === H && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
               /* at a rite they fill the pews from the altar back, a little apart */
               if (post.cue === "rite" && !c.leader) { const altar = f.focus.filter(q => q.kind === "altar"); if (altar.length) s -= Math.min(...altar.map(q => reachTo(q, x, y))) * .12; if (gap < .8) s -= .9; }
-              const near = here.filter(q => q.state === "unaware" && !q.leader).map(q => dist([q.i + q.n / 2, q.j + q.n / 2])); if (!c.leader && near.length) { const d = Math.min(...near); s += d <= 3 ? .9 : -Math.min(.8, (d - 3) * .12); } }
+              const near = here.filter(q => q.state === "unaware" && !q.leader).map(q => dist([q.i + q.n / 2, q.j + q.n / 2])); if (!c.leader && near.length) { const d = Math.min(...near); s += d <= 3 ? .9 : -Math.min(1.4, (d - 3) * .25); } }
             else if (job === "guard") s -= Math.abs(dE - 2) * .55 + (inDoorway && dE < 4 ? .4 : 0);
             else if (job === "ranged") s += (lane ? -1 : 0) - (door && !open ? Math.max(0, 4 - dE) * .6 : 0) + Math.min(dE, 12) * .14 + (sees && !watched ? 1.6 : c.state === "unaware" || watched ? 0 : -1.5) + m.cover[k] * .5;
             else if (job === "caster") { const front = here.filter(q => ["guard", "brute", "beast"].includes(q.role)); s += (open ? -Math.abs(dE - 3) * .25 : Math.min(dE, c.leader ? 12 : 6) * .17) + (sees ? c.leader ? .2 : .6 : 0) - (c.leader && r.ways.some(w => w !== door && w.at && dist(w.at) < 2.5) ? .8 : 0) + m.cover[k] * (c.leader && c.state === "alert" ? .1 : .7)
@@ -73,12 +73,14 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           if (c.state !== "asleep" && !post.above.includes(r.n) && post.feet[r.floor][k] > TOGETHER) s -= Math.min(4, (post.feet[r.floor][k] - TOGETHER) * .1);
           if (i === 0 || j === 0 || i + n === m.cols || j + n === m.rows) s -= .4;
           s -= seen * (c.state === "alert" ? 0 : c.state === "unaware" ? 1 : 3);
-          if (!best || s > best.s) best = { s, i, j, feet, seen, bed, why: door ? trueWhy(p.why, { sees, lane, dE, c, mates, front: open ? [] : here.map(q => Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1])) }) : null }; }
+          if (!best || s > best.s) best = { s, i, j, feet, seen, bed, why: door ? trueWhy(p.why, { sees, lane, dE, c, front: open ? [] : here.map(q => Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1])) }) : null }; }
         if (best) return best; }
       return null;
     }
   }
   for (const [w, who] of moved) warnings.push(`${who.join(", ")}: ${w}.`);
+  /* "with the others" only where somebody is within 20 feet, now that everyone stands */
+  for (const q of placed) if (q.why === "with the others" && !placed.some(o => o !== q && o.floor === q.floor && Math.hypot(o.i + o.n / 2 - q.i - q.n / 2, o.j + o.n / 2 - q.j - q.n / 2) - (o.n + q.n) / 2 < 4)) q.why = placed.length > 1 ? "a little way from the others" : "";
   /* a fight that comes in waves is said, never silent */
   const seen = placed.filter(q => q.exposure > GLIMPSE && q.state !== "alert").map(q => q.label); if (seen.length) warnings.push(`In plain view from where the party comes in, with nowhere better in their room: ${seen.join(", ")}.`);
   const far = placed.filter(q => q.heart > FAR && !post.above.includes(q.room) && q.state !== "asleep"), abed = placed.filter(q => q.heart > FAR && q.state === "asleep");
@@ -91,10 +93,9 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
 /* how far a point is from a piece's edge, in squares; nothing on it */
 const reachTo = (q, x, y) => Math.hypot(Math.max(0, Math.abs(x - q.at[0]) - q.w / 2), Math.max(0, Math.abs(y - q.at[1]) - q.h / 2));
 /* what a square turned out to be good for, where the room's own reason would promise more than it gives */
-function trueWhy(why, { sees, lane, dE, c, front, mates }) {
+function trueWhy(why, { sees, lane, dE, c, front }) {
   if (why === "behind the others" && front.some(d => d > dE)) return "among the others";
   if (why === "with a long view of the way in" && (!sees || lane || dE < 3)) return c.state === "hidden" ? "lying in wait" : "with the others";
-  if (why === "with the others" && mates > 4) return "a little way from the others";
   if (why === "in the room beside" && dE <= 3.2) return "in the room beside, by the door";
   return why;
 }

@@ -13,7 +13,7 @@ export const LAIR_REACH = 120;
 export const EACH = 8;
 /** The party comes into the room too. */
 const PARTY = 4;
-const ORDER = { guard: 1, brute: 2, ambusher: 3, beast: 4, ranged: 5, caster: 6 };
+const ORDER = { guard: 1, ambusher: 2, brute: 3, beast: 4, ranged: 5, caster: 6 };
 /* what each mood's fight is about, by what a room is for */
 const HEART = {
   ambush: { hall: 3, guard: 2.5, work: 2, outside: .5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
@@ -126,11 +126,11 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
           case "guard": { s = home ? 1.6 : near ? .8 : 0; if (r === front) { s += 2.2; why = home ? "by the way in" : "between the party and the others"; } if (use === "guard") { s += 1; }
             if (r.outside && !home && ["lair", "standoff", "patrol"].includes(mood) && c.state === "alert") { s += 1.8; why = "on watch outside the door"; }
             if (up && c.state === "alert") { s += 1.8; why = "on watch on the wall"; } if (r.hold.length && near && !home) s += .5; if (deeper && !home) s -= 1; s -= Math.max(0, watch - 1) * 1.4; if (home && r.outside && !r.ward) why = mood === "patrol" ? "on their round" : "with the others"; break; }
-          case "ambusher": { s = home ? 2 : 0; const side = !home && !["pass", "outside", "high"].includes(use) && (beside(r, H) || beside(r, front)); if (side) { s += mood === "ambush" || c.state === "hidden" ? 2.8 : 1.5; why = "in the room beside"; } if (home) why = "lying in wait"; s -= u.who.filter(x => x.role === "ambusher").length * .7; if (!near && !side) s -= 1; break; }
+          case "ambusher": { s = home ? 2 : 0; const side = !home && !["pass", "outside", "high"].includes(use) && (beside(r, H) || beside(r, front)); if (side) { s += mood === "ambush" || c.state === "hidden" ? 2.8 : 1.5; why = "in the room beside"; } if (home) { why = "lying in wait"; if (spots < Infinity && u.w < spots) s += 1.6; } s -= u.who.filter(x => x.role === "ambusher").length * .7; if (!near && !side) s -= 1; break; }
           case "beast": { s = home ? 3 : near ? .6 : 0; if (home && r.use && !["beast", "store", "outside"].includes(use)) why = "at their masters' feet"; if (use === "beast") { s += 2.6; why = "where the animals are kept"; } else if (r.outside && !home) { s += 1.2; why = "loose outside"; } else if (!home && !["store", "tomb", null].includes(r.use)) s -= 2.5; break; }
           case "ranged": { s = home ? 4 : near && easy ? .4 : -.5; if (up) { s += 5.2; why = "up where they can shoot down"; } if (home) why = "with a long view of the way in"; break; }
           case "caster": { s = home ? 3 : near && deeper ? 1.2 : 0; if (home) why = "at the back"; if (home && r.clear < 24 && u.w >= 2) s -= 1.2; break; }
-          default: s = home ? 3 : near ? .8 : 0; if (home && c.state === "hidden") why = "lying in wait"; if (cue?.kind === "dead" && use === "tomb" && !home) { s += 2.9; why = "by the graves they lay in"; }
+          default: s = home ? 3 : near ? .8 : 0; if (home && c.state === "hidden") why = "lying in wait"; if (cue?.kind === "dead" && use === "tomb" && !home) { s += 3.9 - u.who.length * .9; why = "by the graves they lay in"; }
         }
         if (cue?.kind === "rite" && !c.leader && !["guard", "beast"].includes(c.role)) { if (home) { s += 1; why = "at the rite"; } }
         else if (easy && !c.leader && c.role !== "guard" && c.role !== "beast") { s += ["hall", "work"].includes(use) ? .9 : use === "sleep" ? .2 : ["pass", "store"].includes(use) ? -.5 : 0; s -= Math.max(0, u.who.length - 1) * (mood === "lair" ? .55 : .25); if (!home && s > 1) why = { hall: "at their ease", work: "at work", sleep: "in their room", store: "fetching something", outside: "out in the yard" }[use] ?? why; }
