@@ -119,7 +119,7 @@ export function judgeCase(rec) {
 
     /* hiding */
     if (s.do === "hide" || s.do === "sneak") hiding(rec, S, s, msgs, f);
-    if (S.i > 0 && ["hide", "sneak"].includes(rec.steps[S.i - 1]?.step.do) && !["hide", "sneak", "step"].includes(s.do)) for (const id of rec.party) { const now = Z[id]?.sees?.[rec.me]; if (["hidden", "undetected", "unnoticed"].includes(now)) f("S-2", "fault", `still ${now} after it ${s.do === "strike" ? "Struck" : "acted"}`, { want: "observed", got: `${by(id)}: ${now}` }); }
+    if (S.i > 0 && ["hide", "sneak"].includes(rec.steps[S.i - 1]?.step.do) && !["hide", "sneak", "step"].includes(s.do) && !(s.power && s.do !== "strike" && rec.steps.some(x => x.i > S.i && x.step.power?.of === s.power.of && x.step.do === "strike"))) for (const id of rec.party) { const now = Z[id]?.sees?.[rec.me]; if (["hidden", "undetected", "unnoticed"].includes(now)) f("S-2", "fault", `still ${now} after it ${s.do === "strike" ? "Struck" : "acted"}`, { want: "observed", got: `${by(id)}: ${now}` }); }
 
     if (s.do === "stand" && has(M1, "prone")) f("C-9", "fault", "it stood up and is still prone");
     if (["stride", "step"].includes(s.do) && s.to && !cut && M1.sq.join() !== s.to.join()) f("K-2", "fault", "it isn't where the step ends", { want: s.to.join(), got: M1.sq.join() });

@@ -61,7 +61,7 @@ export function judgeScript(rec) {
   let left = false;   /* a condition that was left to the GM isn't there, so what the script says of its life means nothing */
   for (const [n, t] of rec.turns.entries()) {
     if (left) break;
-    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
+    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && !(t.plan.state === "ready" || c.pre?.auto && ["running", "done"].includes(t.plan.state));
     /* a plain card (mode "card") is the GM's to play out: since 0.72.0 that stands in the list of what is owed, and no longer in the note */
     const gm = S => !!(S && (S.step?.mode === "card" || ["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events, shown: S.playerSees == null ? null : { [t.me?.me]: S.playerSees } });

@@ -73,7 +73,7 @@ export function attachRounds(B, H) {
           expect(wantsOf(R, def.endSaves, nid && H.nextUp() === nid ? next.startSaves : null), def.endFlat ?? null); if (H.now() === id) await H.next(id); await settle(CALM); turn.over = shut(whole); }
         prev = id;
         /* a turn played otherwise than written: nothing after it means anything */
-        if (turn.missing || (turn.plan && turn.plan.state !== "ready" && !def.refuse)) break;
+        if (turn.missing || (turn.plan && turn.plan.state !== "ready" && !(c.pre?.auto && ["running", "done"].includes(turn.plan.state)) && !def.refuse)) break;
       }
     } catch (e) { if (e.message === "stopped") throw e; rec.stall = e.message; rec.stalled = !!e.stall; }
     await tending; B.q = {}; for (const p of [BRIDGE, PLAYER]) await B.ask(p, "arm", { q: {} }).catch(() => {});
