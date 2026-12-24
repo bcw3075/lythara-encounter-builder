@@ -1,7 +1,7 @@
 ---
 feature: standard-powers
 files: [scripts/standard.mjs]
-functions: [fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras]
+functions: [fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras]
 dependsOn: [abilities, areas, moves, strike-damage, turn-loop]
 since: 0.76.0
 ---
