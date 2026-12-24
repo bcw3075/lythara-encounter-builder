@@ -188,3 +188,5 @@ registerTemplate
 api.saveSettled
 api.strikeHit
 api.saveReads
+dyingCard.monster
+dying.mjs
