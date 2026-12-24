@@ -3,6 +3,7 @@
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import { needsUnmet } from "./needs.mjs";
 import { expandParts, partFeet } from "./parts.mjs";
+import { confusedBar, fleeBar } from "./forced.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
@@ -266,6 +267,17 @@ function checkPlanIt(plan, ctx) {
   /* what a power's requirements are held against, as things stand at that step (0.75.0) */
   const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
     grips: Object.values(ctx.targets ?? {}).filter(t => t.held), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
+  const toLoad = {};   /* reload actions still owed by each Strike this plan has shot with or loaded (0.75.0) */
+  const owes = s => s.id in toLoad ? toLoad[s.id] : s.unloaded ?? 0;
+  /* Fleeing and Confused take its choices away (0.75.0, forced.mjs): what a move's end does to the distance is measured with the creature on its new square */
+  const forced = step => {
+    if (!ctx.fleeing && !ctx.confused) return null;
+    const label = ctx.fleeing?.from ?? ctx.confused?.target ?? null, t = label ? ctx.targets?.[label] ?? ctx.allies?.[label] ?? null : null, was = t && herePos ? distanceTo(t, null) : null;
+    let will = null; if (was != null && Array.isArray(step.to)) { const keep = [herePos, hereElev]; herePos = step.to; if (step.height != null) hereElev = step.height; will = distanceTo(t, null); [herePos, hereElev] = keep; }
+    const facts = { was, will, ability: step.do === "ability" ? (ctx.abilities ?? []).find(a => a.id === step.item) : null, spell: step.do === "spell" ? (ctx.spells ?? []).find(x => x.id === step.item) : null };
+    const ready = step.do === "none" && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !owes(s) && s.shotsLeft !== 0 && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
+    return fleeBar(step, ctx.fleeing, facts) ?? confusedBar(step, ctx.fleeing ? null : ctx.confused, { ...facts, ready });
+  };
   let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
   for (const [n, step] of plan.steps.entries()) {
     let at = `Step ${plan.nums?.[n] ?? n + 1}`, pw = null; meta = null;
@@ -282,6 +294,7 @@ function checkPlanIt(plan, ctx) {
        left alone: some are made for a corpse (Consume Flesh; review 10). */
     const dead = typeof step.target === "string" && ["strike", "point-out"].includes(step.do) ? ctx.targets?.[step.target] : null;   /* a spell: checkSpell, after its own words for Heal, Harm and buffs */
     if (dead?.dead) return { ok: false, reason: `${at}: ${dead.name ?? step.target} is already dead or destroyed: a step aimed at them would do nothing. Aim at a creature still in the fight.` };
+    if (!ctx.cantAct) { const no = forced(step); if (no) return { ok: false, reason: `${at}: ${no}` }; }
     /* Sustain (0.46.0): 1 action, once a round for each spell it is sustaining; an area spell whose Sustain repeats it is aimed again, with no slot spent */
     if (step.do === "sustain") {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
@@ -422,6 +435,14 @@ function checkPlanIt(plan, ctx) {
     if (step.do === "interact") {
       /* Rules: Interact (Player Core, https://2e.aonprd.com/Actions.aspx?ID=2296): 1 action, manipulate. Restrained bars it; Grabbed asks a DC 5 flat check. */
       if (ctx.cantAttack) return { ok: false, reason: `${at}: {they} {is|are} restrained, so {they} can't Interact (a manipulate action).` };
+      /* reloading (0.75.0): the module does it itself, one Interact for each action the weapon's reload takes */
+      if (step.reload) { const s = (ctx.strikes ?? []).find(x => x.id === step.reload);
+        if (!s) return { ok: false, reason: `${at}: "reload" is the id of a Strike in "you.strikes" that has "reload".` };
+        if (!s.reload) return { ok: false, reason: `${at}: {their} ${s.name} needs no reloading.` };
+        if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && !drawn.has(s.weaponItem))) return { ok: false, reason: `${at}: {their} ${s.name} isn't in {their} hands, so {they} can't reload it.` };
+        if (!owes(s)) return { ok: false, reason: `${at}: {their} ${s.name} is loaded already.` };
+        toLoad[s.id] = owes(s) - 1;
+        steps.push({ do: "interact", reload: s.id, itemName: s.name, what: `${toLoad[s.id] ? "starts to reload" : "reloads"} ${s.name}`, ...(ctx.grabbed ? { flat: GRABBED_FLAT } : {}) }); last = { do: "interact" }; continue; }
       const what = typeof step.what === "string" ? step.what.trim() : "";
       if (!what) return { ok: false, reason: `${at}: an interact needs "what": a few words saying what {they} {does|do} with {their} hands (draw a weapon, open a door, pick something up), for the GM to apply.` };
       /* opening a closed door (0.47.1, F1): the module opens it itself, so the door must be one it knows (ctx.doors), within reach, and the step the plan's last:
@@ -657,13 +678,15 @@ function checkPlanIt(plan, ctx) {
     if (s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) return { ok: false, reason: `${at}: {their} ${s.name} needs both hands to Strike with, and {their} other hand holds ${listWords([...holding.values()].filter(n => n !== s.name)) || "something"}. A "release" step (a free action) drops it first.` };
     if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && released.has(s.id))) return { ok: false, reason: `${at}: {their} ${s.name} is on the ground${s.dropped ? "" : " (released earlier in this plan)"}, so {they} can't Strike with it.` };
     if (step.target == null || step.target === "") return { ok: false, reason: `${at}: a Strike needs "target": a creature {they} {fights|fight}.` };   /* 0.58.0 (EB-54): it read as not knowing of "undefined" */
-    const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target]; if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
+    const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target] ?? (ctx.confused?.target === step.target ? ctx.allies?.[step.target] : null); if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
     const where = steps.some(x => MOVES.includes(x.do)) ? ` from [${here[0]}, ${here[1]}]` : "";
+    if (owes(s)) return { ok: false, reason: `${at}: {their} ${s.name} isn't loaded: ${owes(s) === 1 ? "an interact step" : `${owes(s)} interact steps`} with "reload": "${s.id}" first (1 action${owes(s) === 1 ? "" : " each"}).` };
     /* ammunition: shotsLeft is what the shot's own checks will let through (fight.mjs's ammoOf), counted through the plan */
     if (s.shotsLeft != null) { const k = s.stack ?? s.id, n = (shots[k] ?? 0) + 1; if (n > s.shotsLeft) return { ok: false, reason: `${at}: {they} {has|have} ${s.shotsLeft ? `only ${s.shotsLeft} shot${s.shotsLeft === 1 ? "" : "s"}` : "no shots"} left with ${s.name} (${s.ammo ?? "ammunition"}).` }; shots[k] = n; }
     if (s.ranged) { const d = distanceTo(t, null); if (s.maxRange && d > s.maxRange) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of range of ${s.name} (${s.maxRange} ft).` }; }
-    else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft).` }; }
+    else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft)${s.reach === 0 ? "; reach 0: it must be in its target's own square, and a move may end there" : ""}.` }; }
     if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
+    if (s.reload) toLoad[s.id] = s.reload;
     put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
     attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
@@ -1230,7 +1253,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "say") return { do: "say", intent: step.intent, result: rec.said ? (step.intent === "yield" ? "yielded: {they} {stands|stand} down" : "said") : rec.skipped ? `not said (${rec.skipped})` : "unknown" };
   if (step.do === "command-animal") { const c = rec.check; return { do: "command-animal", target: step.target, command: step.words, result: rec.skipped ? `not given (${rec.skipped})` : rec.flat && !rec.flat.ok ? "flat check failed (deafened): the command is lost" : c ? `${CHECK_OUTCOMES[c.degree] ?? "unknown"}: ${c.degree >= 2 ? "it will do as told on its next turn" : c.degree === 1 ? "it does nothing on its next turn" : "it does something else on its next turn"}` : "unknown" }; }
   if (step.do === "point-out") return { do: "point-out", target: step.target, result: rec.flat && !rec.flat.ok ? "flat check failed" : pointResult(rec) };
-  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.posted ? "card posted for the GM to apply" : "unknown" };
+  if (step.do === "interact") return { do: "interact", what: step.what, result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.opened ? "opened the door" : rec.reloaded ? "reloaded" : rec.posted ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
   if (step.do === "ability" && (step.area?.aim || step.mode === "save" || Object.values(rec.own ?? {}).some(o => o.ok === false))) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
@@ -1557,7 +1580,7 @@ function describeStepIt(s) {
   if (s.do === "say") return s.intent === "yield" ? `Yields: {they} {stops|stop} fighting and {gives|give} {themself} up${s.say ? `, saying: “${s.say}”` : " (no words)"}. {Their} turn ends, and Accepted or Fight on is yours to press (free: speaking costs no action).` : `Says to the party (${s.intent === "bargain" ? "a bargain" : "a threat"}): “${s.say}” (free: speaking costs no action).`;
   if (s.do === "command-animal") return `Commands an animal: ${s.target}, ${s.words}${s.flat ? ` (deafened: a DC ${s.flat} flat check first)` : ""}. A Nature check against the animal's Will DC: on a success the animal must do that on its next turn; on a failure it does nothing; on a critical failure what it does is yours to choose.`;
   if (s.do === "point-out") return `Points out ${s.target} to {their} allies${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}: those who see {them} point and understand {them} have ${s.target} hidden at its square; one that only sees the gesture rolls Perception against ${s.target}'s Stealth DC.`;
-  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. ${s.door ? "The module opens the door, and Angel is asked again." : "Its card goes to chat for you to apply."}`;
+  if (s.do === "interact") return `Interacts: ${s.what}${s.flat ? ` (a DC ${s.flat} flat check first, as {they} {is|are} grabbed)` : ""}. ${s.reload ? "The module does this itself." : s.door ? "The module opens the door, and Angel is asked again." : "Its card goes to chat for you to apply."}`;
   if (s.do === "delay") return `Delays until after ${s.after}'s turn: {their} turn ends now, and {they} {comes|come} back into the order right after ${s.after} (free action).`;
   return `${s.itemName} at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${s.flat ? `, after a DC ${s.flat} flat check` : ""}.`;
 }

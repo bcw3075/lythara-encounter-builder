@@ -5,7 +5,7 @@ import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
-import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
+import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords } from "./minds.mjs";
@@ -19,6 +19,7 @@ import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, 
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { apart, overlaid } from "./kept.mjs";
 import { needsFor, needsOf } from "./needs.mjs";
+import { confusedChoices } from "./forced.mjs";
 import { lessToggled, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
 import { dodgeAfter, dodgeWords, dodged, readReaction, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
@@ -348,11 +349,23 @@ async function takeAmmo(actor, ammo) {
   await it.update({ "system.quantity": Math.max(0, q), ...(max > 1 ? { "system.uses.value": u } : {}) });
   return Math.max(0, q);
 }
+const rangedLoads = () => { try { return rangedOn() && !!game.settings.get(RANGED, "preventFireNotLoadedNPC"); } catch { return false; } };
+/** Reloading (0.75.0): how many Interacts a Strike's weapon takes to load, by its reload trait, and how many it still owes now. A weapon in hand when the
+    fight starts is loaded. Only a monster's: PF2e keeps a character's own loaded rounds. Not a repeating weapon or one with a capacity, nor when
+    Ranged Combat holds monsters to its own loading (its setting "preventFireNotLoadedNPC", off as it comes). Kept at `turns.loaded.<token>.<Strike>`, the Interacts owed. */
+function reloadOf(actor, combat, tok, { id, strike }) {
+  if (actor.type !== "npc" || rangedLoads()) return {};
+  const traits = strike.item?.system?.traits?.value ?? [], n = Number(traits.map(t => /^reload-(\d+)$/.exec(t)?.[1]).find(Boolean)) || 0;
+  if (!n || traits.some(t => t === "repeating" || /^capacity-/.test(t))) return {};
+  const owed = combat && tok ? Number(turns(combat).loaded?.[tok.id]?.[id]) || 0 : 0;
+  return { reload: n, ...(owed ? { unloaded: owed } : {}) };
+}
 async function strikesOf(actor, combat = null, tok = null) {
   const out = []; for (const { id, strike: a } of strikesWithIds(actor)) {
     if (droppedWeapon(actor, a)) continue;   /* its weapon lies on the ground (a Release): "you.dropped" says so */
     let damage = null; try { damage = await a.damage({ getFormula: true }); } catch (e) { console.warn(`${ID} | damage formula`, e); }
-    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
+    const { reload, unloaded } = reloadOf(actor, combat, tok, { id, strike: a });
+    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true, ...(handsFor(weaponOf(actor, a)) === 2 ? { hands: 2 } : {}) } : {}), ...(reload ? { reload } : {}), ...(unloaded ? { loaded: false } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
   } return out;
 }
 const localize = k => game.i18n.localize(k);
@@ -916,7 +929,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const lv = levelOf(tok), { model, read } = await readMap(scene, { level: lv }), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
-  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
+  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])))), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
@@ -1425,7 +1438,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const actor = tok.actor;
   const holding = heldItems(actor);
   const holders = new Set(cmApi()?.holdersOf?.(actor) ?? []);   /* 0.49.0: who holds it by a Conditions Manager grip (its Escape aims at one of them) */
-  const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)) }; }));
+  const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)), ...reloadOf(actor, combat, tok, { id, strike: a }) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
   for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token), ...(holders.has(tokenId) ? { holding: true } : {}) }; }
@@ -1448,6 +1461,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     cantAct: cantAct(actor), cantMove: cantMove(actor), cantAttack: cantAttack(actor), prone: !!actor.hasCondition?.("prone"), route,
     tookCover: takingCover(tok), coverFrom, noneSeen: !Object.values(req.labels ?? {}).some(id => { const o = now.get(id); return !!o && SEES.includes(o.state) && !isDown(o.token.actor); }), nearCover: nearCoverFor(scene, levelOf(tok)),
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
+    ...(await forcedNow(combat, tok, req.labels ?? {})),   /* 0.75.0: fleeing from whom, confused at whom */
     grabbed: !!actor.hasCondition?.("grabbed"), fresh: !(req.spent ?? 0) && !used.actions && !(req.done?.length) && !before, order: turnOrder(combat, tok, req),
     /* flee: the map's edges as the scene stands now (an extended map has new bounds), never a stored size */
     edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), mapSize: mapSquares(scene), party: onParty(actor), noFlee: !fleeAllowed(combat),
@@ -1467,6 +1481,41 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     /* 0.55.0 (EB-9): line of effect from a footprint at a to one at b (squares, maybe fractional off the grid), by the same solid walls an area's is */
     effect: (() => { let walls = null; return (a, an, b, bn) => effectBetween(a, an, b, bn, walls ??= solidWalls(scene, levelOf(tok))); })(),
     ...(spells ? { spells: await spellBook(actor) } : {}) };   /* touch: the creature's own reach, not a weapon's */
+}
+/** Fleeing and Confused (0.75.0), for the plan check and the packet: { fleeing: { from } } (what it flees, by label, when it perceives it; null when that isn't
+    known), { confused: { target } } (the creature it was rolled to attack this turn, by label; null when it perceives no one). */
+async function forcedNow(combat, tok, labels = {}) {
+  const a = tok.actor, name = id => Object.entries(labels).find(([, x]) => x === id)?.[0] ?? turns(combat).labels?.[id] ?? null, out = {};
+  if (a?.hasCondition?.("fleeing")) { const from = fleesFrom(tok); out.fleeing = { from: from && perceivesNow(tok, from) ? name(from.id) : null }; }
+  if (a?.hasCondition?.("confused")) { const pick = await confusedAt(combat, tok); if (pick) out.confused = { target: pick.id ? name(pick.id) : null }; }
+  return out;
+}
+/** The token a creature flees: the origin of its Fleeing, or of the effect that put it on; null when neither says. */
+function fleesFrom(tok) {
+  const scene = tok.parent;
+  for (const c of tok.actor.conditions?.active ?? []) { if (c.slug !== "fleeing") continue;
+    const by = tok.actor.items.get(c.flags?.pf2e?.grantedBy?.id ?? ""), o = c.system?.context?.origin ?? by?.system?.context?.origin; if (!o) continue;
+    const t = scene.tokens.find(x => (o.token && x.uuid === o.token) || (!o.token && o.actor && x.actor?.uuid === o.actor)); if (t && t.id !== tok.id) return t; }
+  return null;
+}
+/** Whom a confused monster attacks this turn: rolled once a turn, in the open, among the creatures it perceives, friend or foe, that a Stride and its reach
+    get to (else the nearest). Kept for the turn, so asking again never rolls again, unless that creature has died or is out of its sight. Off its own turn: null. */
+async function confusedAt(combat, tok) {
+  if (combat.combatant?.token?.id !== tok.id) return null;
+  const scene = sceneOf(combat), had = turns(combat).confusedAt?.[tok.id], ok = t => !!t && t.id !== tok.id && !isDeadNow(t.actor) && sameFloor(tok, t);
+  const foes = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).filter(o => canTarget(o.state) && !o.pointed).map(o => o.token), friends = alliesOf(scene, tok).filter(t => !t.hidden && perceivesNow(tok, t));
+  const all = [...foes, ...friends].filter(ok);
+  if (had?.round === combat.round && (had.id ? all.some(t => t.id === had.id) : !all.length)) return had;
+  const reach = Math.max(5, ...strikesWithIds(tok.actor).filter(x => !x.strike.item?.isRanged).map(x => tok.actor.getReach({ action: "attack", weapon: x.strike.item })));
+  const list = confusedChoices(all.map(t => ({ id: t.id, feet: tokenFeet(tok, t, scene), down: isDown(t.actor) })), Math.max(landSpeed(tok.actor), flySpeedOf(tok.actor)) + reach);
+  let n = 1;
+  if (list.length > 1) { const roll = await new Roll(`1d${list.length}`).evaluate(); n = roll.total;
+    /* named as players may read them, as an Interact's card is */
+    const say = playerNamer(combat), as = id => { const l = turns(combat).labels?.[id]; return l ? say.named(l) : "a creature"; };
+    await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: esc(`Confused: whom ${pro("{they} {attacks|attack}", P(tok, combat))} this turn (${list.map((x, k) => `${k + 1} ${as(x.id)}`).join(", ")})`) }).catch(e => console.warn(`${ID} | confused roll`, e)); }
+  const pick = { round: combat.round, id: list[n - 1]?.id ?? null, n, of: list.length };
+  await saveTurns(combat, { [`confusedAt.${tok.id}`]: whole(pick) });
+  return pick;
 }
 /** What a creature is to Heal and Harm (0.46.0, moved here in 0.47.0): { undead: true }, { notLiving: true } for a construct that isn't living, or nothing
     for a living one. PF2e's own words for it are the actor's `modeOfBeing` ("living", "undead", "construct"); the traits are the fallback. */
@@ -1717,7 +1766,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (who.get(`${i},${j}`) !== "enemy") who.set(`${i},${j}`, rel); }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
-  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null,
+  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
@@ -1739,7 +1788,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     const base = measure(prefix), cost = measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - base + bank;
     /* 0.50.0 (the Darkmoon Vale live fight: two plans in a row asked for a 35-ft Stride on a 30-ft Speed): how far along the same way it does get, for the
        refusal, so the next plan can use that square instead of guessing again. The last square on the way that it can end on, within `limit` feet. */
-    const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq)) continue;
+    const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq) && !world.shares) continue;
       const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base; if (c <= limit) return { square: [...sq], cost: c }; } return null; };
     /* 0.50.0 (Rhea, the Darkmoon Vale live fight: "Stride 30 ft north, reduced to 15 ft by difficult terrain"): the ground the move covers, by the 5-10
        count alone, so the card can say when difficult terrain made it shorter */
@@ -2417,7 +2466,7 @@ function hitsLeft(combat) {
     Promise.resolve(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt: null })).catch(e => console.warn(`${ID} | strike riders`, e));
 }
 async function runStrike(combat, id, i, step, tok, target) {
-  const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {};
+  const record = (change, more) => save(combat, id, { log: { [i]: change } }, more), get = () => request(combat, id).log?.[i] ?? {};
   const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   /* no shot left: before anything is rolled (a flat check first would be a free reroll on the re-plan; found by the 0.9.0 review) */
   const ammo = await ammoOf(tok.actor, strike).catch(() => null), own = !!ammo?.stack;
@@ -2452,7 +2501,7 @@ async function runStrike(combat, id, i, step, tok, target) {
         const base = roll?.degreeOfSuccess ?? message.rolls?.[0]?.degreeOfSuccess ?? 0, raised = acRaised(combat, id, i, target), bonus = raised.bonus, check = message.rolls?.[0] ?? roll;
         const add = bonus ? acAdds(bonus, Math.max(circNow(target.actor), coverInDc(message.flags?.pf2e?.context?.options))) : 0, dc = add ? (message.flags?.pf2e?.context?.dc?.value ?? target.actor.armorClass?.value ?? 0) + add : null, degree = add && check ? degreeAgainst(check.total, check.dice?.[0]?.total, dc) : base;
         const mirror = await mirrorVia(combat, id, target, degree, tok, message);   /* 0.64.0: an image may take the hit */
-        await record({ attack: { message: message.id, degree: mirror.degree, ...(handed ? { handed: true } : {}), ...(degree !== base ? { was: base, against: dc } : {}), ...(mirror.why ? { mirror: { why: mirror.why, rolled: degree } } : {}), ...(left != null ? { ammoLeft: left } : {}) } });
+        await record({ attack: { message: message.id, degree: mirror.degree, ...(handed ? { handed: true } : {}), ...(degree !== base ? { was: base, against: dc } : {}), ...(mirror.why ? { mirror: { why: mirror.why, rolled: degree } } : {}), ...(left != null ? { ammoLeft: left } : {}) } }, unload(combat, tok, { id: step.item, strike }));
         if (degree !== base) await addNote(combat, id, `${raised.by}: against AC ${dc} ${step.itemName}'s ${OUTCOMES[base] ?? "result"} becomes a ${OUTCOMES[degree] ?? "different result"}.`);
         if (base >= 2 && degree < 2) await sayToAll(target, missWords(target.name, raised.by));   /* every reduction says why (Rhea, 2026-11-11) */
         /* Interposing Earth's barrier outlives a miss: since 0.35.0 it stands on the map as a wall with its picture (Rhea, q-36) */
@@ -2480,6 +2529,8 @@ async function runStrike(combat, id, i, step, tok, target) {
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock });
+        /* 0.75.0 (rule K-14): a nonlethal blow knocks out, whatever PF2e puts on at 0 HP */
+        if (was > 0 && hpNow(target) === 0 && isNonlethal(strike) && target.actor?.isOfType?.("character")) await leave(combat, id, i, `${step.itemName} is nonlethal, so ${target.name} is knocked out, not dying: Unconscious stays on, and take Dying off if it was put on.`, target);
         /* undo restores HP but not what Workbench and PF2e did at 0 HP (seen in test D1) */
         if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
       }
@@ -2879,6 +2930,18 @@ async function openDoor(combat, id, i, step, tok, record, get) {
   await record({ opened: true, posted: true });
   return "opened";
 }
+/** Whether a Strike is nonlethal, by its attack's or its weapon's trait. */
+const isNonlethal = strike => [...(strike?.item?.system?.traits?.value ?? []), ...(strike?.traits ?? []).map(t => t.name)].includes("nonlethal");
+/** What a shot leaves of its weapon's load, for the same write as the attack's record: every reload Interact is owed again. */
+function unload(combat, tok, x) { const n = reloadOf(tok.actor, combat, tok, x).reload; return n ? { [`loaded.${tok.id}.${x.id}`]: n } : {}; }
+/** An Interact that reloads a weapon (0.75.0): one fewer owed, and a line in the chat. In one write with the record, so a reload of the page can't load it twice. */
+async function reloadWeapon(combat, id, i, step, tok, get) {
+  if (get().reloaded) return "next";
+  const owed = Number(turns(combat).loaded?.[tok.id]?.[step.reload]) || 0;
+  await save(combat, id, { log: { [i]: { reloaded: true } } }, { [`loaded.${tok.id}.${step.reload}`]: Math.max(0, owed - 1) });
+  await sayToAll(tok, `${moverName(tok)} ${owed > 1 ? "starts to reload" : "reloads"} ${pro("{their}", P(tok, combat))} ${step.itemName}.`).catch(e => console.warn(`${ID} | reload`, e));
+  return "next";
+}
 /** Interact: the module can't know what a monster does with its hands, so it posts a card saying what (the thinker's words, labels only) and the GM
     applies it, as for an ability the module can't run. Grabbed: a DC 5 flat check first; a failure spends the action on nothing (Rules: Grabbed). */
 async function runInteract(combat, id, i, step, tok) {
@@ -2887,6 +2950,7 @@ async function runInteract(combat, id, i, step, tok) {
     const rec = get();
     /* a door the module opens (0.47.1, F1); grabbed, it first passes the flat check (review 1) and a failed one asks again, the door still shut */
     if (step.door && step.wallId && (!step.flat || rec.flat?.ok)) return openDoor(combat, id, i, step, tok, record, get);
+    if (step.reload && (!step.flat || rec.flat?.ok)) return reloadWeapon(combat, id, i, step, tok, get);
     const now = nextInteract(rec, { flat: step.flat ?? 0 });
     if (now === "next" && step.door && step.wallId) return "stuck";
     if (now === "next" || now === "gm" || now === "ask") return now;

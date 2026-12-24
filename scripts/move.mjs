@@ -30,13 +30,15 @@ export function distanceBetween(a, b, { reach = null } = {}) {
 export function footprintAt([x, y], size = 1) { const out = []; for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) out.push([x + a, y + b]); return out; }
 const key = (x, y) => `${x},${y}`;
 
-/** Why a creature can't stand at [x, y], or null if it can. Shared by the route search and the destination check, so both say the same thing. */
+/** Why a creature can't stand at [x, y], or null if it can. Shared by the route search and the destination check, so both say the same thing.
+    w.shares (0.75.0): the mover is Tiny, and a Tiny creature may end its move in another creature's space (Player Core, Rules ID 2359); going through an
+    enemy's space on the way stays refused (passProblem). */
 function standProblem(at, size, w) {
   for (const [i, j] of footprintAt(at, size)) {
     if (i < 0 || j < 0 || i >= w.cols || j >= w.rows) return "off";
     if (w.blocked(i, j)) return "blocked";
     if (w.terrain(i, j) == null) return "terrain";
-    if (w.creature(i, j)) return "occupied";
+    if (w.creature(i, j) && !w.shares) return "occupied";
   }
   return null;
 }
@@ -89,7 +91,7 @@ export function findRoute({ from, to, size = 1, budget = 200, odd = false }, w) 
     }
     for (const [dx, dy] of SQUARE_DIRS) {
       const nx = x + dx, ny = y + dy, diag = dx && dy, nodd = diag ? (odd === "1" ? 0 : 1) : Number(odd);
-      const pp = passProblem([nx, ny], size, w); if (pp && !(pp === "dry" && nx === to[0] && ny === to[1])) continue;   /* a Swim may climb out on its last square */
+      const pp = passProblem([nx, ny], size, w); if (pp && !((pp === "dry" || pp === "occupied" && w.shares) && nx === to[0] && ny === to[1])) continue;   /* a Swim may climb out on its last square */
       if (w.wall([x, y], [nx, ny])) continue;
       const nc = c + (diag && odd === "1" ? 2 * FT : FT) + extraFor([x, y], [nx, ny], size, w);
       if (nc > limit) { cut = true; continue; }
@@ -105,7 +107,7 @@ function reachable(from, to, size, w) {
   const seen = new Set([key(...from)]), queue = [from];
   for (let q = 0; q < queue.length; q++) { const [x, y] = queue[q];
     for (const [dx, dy] of SQUARE_DIRS) { const nx = x + dx, ny = y + dy, k = key(nx, ny); if (seen.has(k)) continue;
-      const pp = passProblem([nx, ny], size, w); if (pp && !(pp === "dry" && nx === to[0] && ny === to[1])) continue;
+      const pp = passProblem([nx, ny], size, w); if (pp && !((pp === "dry" || pp === "occupied" && w.shares) && nx === to[0] && ny === to[1])) continue;
       if (w.wall([x, y], [nx, ny])) continue;
       if (nx === to[0] && ny === to[1]) return true;
       seen.add(k); queue.push([nx, ny]); } }

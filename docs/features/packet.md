@@ -30,6 +30,9 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 - **0.50.0 adds two fields of its own to `you`:** `noFlee` (the GM forbids fleeing in this fight, fleeing.md) and `stealth.foundBy` (labels of foes that have acted on it since it last hid, stealth.md). Both name only itself or labels.
 - **A health list with only its two ends (0.57.0, EB-27):** a hurt creature reads "Hurt" between them, not "???".
 
+- **A monster knows its own body (0.75.0):** `you.weak`, `resist`, `immune` in the sheet's words, `senses` besides plain sight, `traits` from a short list (mindless, swarm, troop, ooze, incorporeal, aquatic, amphibious) and `being` when undead or a construct (`selfFacts`). Each only when it has any. Nothing about anyone else was added.
+- **A sheathed two-handed weapon says `hands: 2` (0.75.0, the tester's TF-3):** the plan to draw it with a shield held was refused only after it was made.
+
 ## How it works
 - **A party member's own profile (0.45.0, schema 13):** a party member Angel plays whose page in the Party section has lines gets `mind` from that page (`profile: "party"`, `pronoun`, then each line it has in the page's order, each through the name gate, a learned line ending "(seen in N fights)") in place of the layered profile (`docs/features/party-minds.md`).
 - **Flanking (0.44.0, schema 12):** `flank` comes after `memory`: the squares that flank a foe with an ally and their danger, who flanks the monster now and its ways out, as its mind is told them; labels, squares and fixed words only, built from what it perceives; left out when there is nothing to say and for a Mindless creature (`docs/features/flanking.md`).

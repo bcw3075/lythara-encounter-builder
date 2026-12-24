@@ -78,6 +78,8 @@ export function cleanPlan(raw) {
     if (s.what != null) { if (typeof s.what !== "string") return bad(`${at}: "what" is a few words of text.`); const w = text(s.what, 120); if (w) out.what = w; }
     /* a closed door an Interact opens (0.47.1, F1): the door's segment as the packet's ground.walls lists it, [ax, ay, bx, by] in square corners */
     if (s.door != null) { if (s.do !== "interact" || !Array.isArray(s.door) || s.door.length !== 4 || !s.door.every(v => typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1000)) return bad(`${at}: "door" goes on an interact step, as the door's segment [ax, ay, bx, by] from "ground.walls".`); out.door = [...s.door]; }
+    /* a weapon an Interact reloads (0.75.0): the Strike made with it */
+    if (s.reload != null) { if (s.do !== "interact" || typeof s.reload !== "string" || !ITEM.test(s.reload)) return bad(`${at}: "reload" goes on an interact step, as the id of one of its Strikes.`); out.reload = s.reload; }
     if (s.after != null) { if (typeof s.after !== "string" || !LABEL.test(s.after)) return bad(`${at}: "after" isn't a label like E1.`); out.after = s.after; }
     /* a Burrow that comes up to the surface at its end (0.16.0) */
     if (s.up != null) { if (typeof s.up !== "boolean") return bad(`${at}: "up" is true or false.`); if (s.up) out.up = true; }
