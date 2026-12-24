@@ -88,6 +88,8 @@ export function start({ ref = "" } = {}) {
     seed: ({ s }) => { B.seed(s, game.user.name); return true; },
     /* one more face behind those already there: a save the module's own page is about to roll */
     add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
+    /* the last face added, when the save it was for wasn't rolled after all: nobody else may get it */
+    drop: () => { B.q["*"]?.pop(); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
     errors: () => B.errors.splice(0),
     endFights: async ({ ids = null } = {}) => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY] && (!ids || ids.includes(x.id)));   /* asked late, it must not end the next fight */ for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */

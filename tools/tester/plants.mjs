@@ -52,4 +52,4 @@ export function planter(kinds, H) {
     result: findings => done.map(d => ({ ...d, caught: !d.error && findings.some(f => hits(f, d)), also: [...new Set(findings.filter(f => f.turn === d.turn && !hits(f, d)).map(f => `${f.check}: ${f.sig}`))] })) };
 }
 /** The judge's checks no planted fault has been written for: a report says so. */
-export const UNPLANTED = ["G-4", "G-6b", "P-5", "P-8", "P-9", "C-9", "G-6 (cards in a turn)", "L-0 on hit points"];
+export const UNPLANTED = ["G-4", "G-6b", "P-5", "P-8", "P-9", "C-7", "C-9", "G-6 (cards in a turn)", "L-0 on hit points"];

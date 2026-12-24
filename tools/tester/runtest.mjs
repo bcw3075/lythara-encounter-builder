@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 /* Whole runs against a made-up host: a run nobody watches must end by itself, whatever stops answering. */
 import { attachBouts, waitsForGM } from "./bouts.mjs";
-import { handedOver, judgeBout, keepsOwed, notOwed } from "./ledger.mjs";
+import { handedOver, judgeBout, keepsOwed, notOwed, slim, whole } from "./ledger.mjs";
 import { askedOf, inTurn, limit } from "./page.mjs";
 import { planter } from "./plants.mjs";
 import { judgeCase, takenBy } from "./referee.mjs";
@@ -30,6 +30,17 @@ export async function runTests(check) {
   { let n = 0; const x = mk({ H: { ...ok, endFight: () => ++n === 2 ? never() : Promise.resolve(), limit: (p, ms, w) => limit(p, 100, w) } }), r = await run(x, { seeds: [1, 2] }); check("run: a clearing up that never answers is left after its time", r === "finished" && x.B.bouts.done.length === 2, [r, ends(x)]); }
   { const x = mk({ H: { ...ok, noise: () => null } }), r = await run(x, { seeds: [1] }); check("run: a throw after the fight doesn't leave the run on", r !== "HANGS" && !x.B.bouts.on, r); }
   { const x = mk({ H: ok }); x.B.bouts.dead = 5000; const p = x.B.bouts.run({ ids: ["dead"], seeds: [1, 2, 3], rounds: 400 }); setTimeout(() => x.B.bouts.halt(), 20); const r = await Promise.race([p, new Promise(q => setTimeout(() => q("HANGS"), 3000))]); check("run: stopped by hand", r === "stopped" || r === "finished", r); }
+  /* review round 6 */
+  { const x = mk({ H: ok, ask: async (to, op) => { if (to === "P" && op === "windows") throw new Error("P didn't answer"); return null; } }), r = await run(x); check("run: a page that is gone is named, and no fight counts as stuck", /^P's page/.test(r) && !x.B.bouts.done.length, [r, ends(x)]); }
+  { let n = 0; const x = mk({ H: { ...ok, sleep: () => new Promise(q => setTimeout(q, 5)) }, ask: async (to, op) => { if (to === "P" && op === "windows" && ++n < 4) throw new Error("P didn't answer"); return null; } }), r = await run(x, { seeds: [1] }); check("run: a page that comes back: the run goes on", r === "finished" && ends(x) === "4 rounds", [r, ends(x)]); }
+  { const x = mk({ H: { ...ok, upload: async f => { if (/^bout/.test(f)) throw new Error("too large"); } } }); await run(x, { seeds: [1] }); check("run: a file that couldn't be written is said", /too large/.test(x.B.bouts.status().unsaved.join()) && /Not written to a file/.test(x.B.bouts.report)); }
+  { const x = mk({ H: { ...ok, taken: async () => true } }); await run(x, { seeds: [1], runId: "a" }); check("run: a name already used isn't written over", /^a-./.test(x.B.bouts.status().run)); }
+  { const ms = { m: { text: "x".repeat(5000) } }, it = { i: { html: "y".repeat(5000) } }, r = { id: "b", msgs: ms, turns: [0, 1, 2, 3].map(n => ({ n, subs: [{ creature: "Wolf", msgs: ms, items: it, names: { a: 1 }, steps: [] }] })) }, t = JSON.stringify(slim(r)), b = whole(JSON.parse(t)); check("file: what the parts share is written once, and comes back", t.length < 11000 && b.turns[3].subs[0].msgs.m.text.length === 5000 && b.turns[2].subs[0].items.i.html.length === 5000 && b.turns[0].subs[0].names.a === 1 && !!r.turns[0].subs[0].msgs, t.length); }
+  /* on Auto: a turn that is finished and never ends; a plan the module drops and asks for again */
+  { const auto = async more => { let req = { id: "r1", state: "requested", packet: { you: { label: "M1", square: [1, 1], size: "med", actionsLeft: 3, strikes: [{ id: "jaws", reach: 50 }] }, perceived: [{ label: "E1", square: [2, 1], size: "med" }], allies: [] } }, plans = 0; const x = mk({ H: { ...ok, itemsOf: () => ({}), labelOf: () => null, checkPlan: async () => ({ ok: true }), subRecord: () => ({ labels: {}, steps: [], case: {} }), latest: id => id === "m0" ? req : null, asked: async id => id === "m0" ? req : null, submit: async () => { req = more(++plans, req); return { state: "running" }; } } }); await run(x, { seeds: [1], rounds: 1, autoEvery: 1 }); return { x, plans }; };
+    const stay = await auto((n, r) => ({ ...r, state: "done", autoEnd: true })); check("auto: finished and never ended is a fault", stay.x.B.bouts.findings.some(f => f.check === "G-5" && f.sev === "fault" && /didn't end it/.test(f.sig)), stay.x.B.bouts.findings);
+    const held = await auto((n, r) => ({ ...r, state: "done", gmEnded: true })); check("auto: a turn the GM must end isn't", !held.x.B.bouts.findings.some(f => /didn't end it/.test(f.sig)));
+    const again = await auto((n, r) => n === 1 ? { ...r, id: "r2", state: "requested" } : { ...r, state: "done", autoEnd: true }); check("auto: a plan dropped by the module is planned again", again.plans === 2, again.plans); }
   { const x = mk({ H: { ...ok, active: () => false } }); check("run: only from the active GM's page", /active GM/.test(await run(x))); }
 
   { const read = f => readFileSync(new URL(f, import.meta.url), "utf8"), files = JSON.parse(/const FILES = (\[.*?\]);/.exec(read("boot.js"))[1]), late = files.flatMap((f, n) => [...read(f).matchAll(/from "\.\/([a-z]+\.mjs)"/g)].map(m => m[1]).filter(x => !files.slice(0, n).includes(x)).map(x => `${f} needs ${x} first`)); check("boot: each file comes after the ones it needs", !late.length, late); }

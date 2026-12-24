@@ -47,14 +47,21 @@ export function costOf(step, packet) {
 
 const BY = { criticalSuccess: -2, success: -1, failure: 1, criticalFailure: 2 };
 /** a, z: the victim before and after its turn's end; saves: its own saving throws in between. Not judged: a stage with more than its last turn to go, and a venom that
-    ran out its longest time, and one caught in the very turn that ends (its first save comes at the end of the next one): `began` is the victim as that turn began. With two venoms at once only the number of saves is judged: a save doesn't say whose it is. */
+    ran out its longest time, a stage in minutes or days, and one caught, or caught again, in the very turn that ends (its first save comes at the end of the next one): `began` is the victim as that turn began. With two venoms at once only the number of saves is judged: a save doesn't say whose it is. */
 export function venomEdge(a, z, saves, began = null) {
-  const due = (a.effects ?? []).filter(e => e.aff?.stage > 0 && (e.aff.turnsLeft ?? 1) <= 1 && !(e.aff.endsIn != null && e.aff.endsIn <= 6) && !(began && !began.effects?.some(q => q.id === e.id))), out = [], add = (sig, want, got, item) => out.push({ check: "C-7", sev: "fault", sig, want, got, item }); if (!due.length) return out;
+  const due = (a.effects ?? []).filter(e => e.aff?.stage > 0 && e.aff.turnsLeft != null && e.aff.turnsLeft <= 1 && !(e.aff.endsIn != null && e.aff.endsIn <= 6) && !(began && !began.effects?.some(q => q.id === e.id && (q.aff?.seq ?? null) === (e.aff.seq ?? null)))), out = [], add = (sig, want, got, item) => out.push({ check: "C-7", sev: "fault", sig, want, got, item }); if (!due.length) return out;
   const names = due.map(e => e.name).join(", "); if (saves.length < due.length) add("a venom's save wasn't rolled at the end of its victim's turn", due.length, saves.length, names); else if (saves.length > due.length) add("a venom's save was rolled too often at the end of one turn", due.length, saves.length, names);
   if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) return out;
   const want = Math.max(0, Math.min(aff.last, aff.stage + BY[saves[0].outcome])), got = z.effects?.find(e => e.id === id)?.aff?.stage ?? 0; if (got !== want) add(`a venom's stage doesn't follow its save (${saves[0].outcome})`, `stage ${want}, from ${aff.stage}`, `stage ${got}`, name);
   return out;
 }
+
+/** A fight's record as it is written to a file: what every part of a turn shares (the cards, the stat blocks, the names) once, and not again for each part
+    (a fight of 12 rounds was heading for tens of megabytes). `whole` puts it back, for judging an old file. */
+export function slim(rec) {
+  const shared = { itemsBy: {}, names: null }, turns = rec.turns.map(t => ({ ...t, subs: t.subs.map(({ msgs, items, names, ...s }) => { if (items) shared.itemsBy[s.creature] ??= items; shared.names ??= names ?? null; return s; }) })); return { ...rec, turns, shared };
+}
+export const whole = rec => { const s = rec.shared; if (s) for (const t of rec.turns) for (const x of t.subs) { x.msgs ??= rec.msgs; x.items ??= s.itemsBy[x.creature]; x.names ??= s.names; } return rec; };
 
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
 export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began = null) {
@@ -71,7 +78,7 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began
       const total = flats[0]?.rolls?.[0]?.total; if (p.length === 1 && flats.length === 1 && total != null) { if (total >= 15 && left) add("C-6", "fault", "the flat check succeeded and it still burns", { token: E.from, want: "gone", got: total }); if (total < 15 && !left && z.hp > 0) add("C-6", "fault", "the flat check failed and it is gone", { token: E.from, want: "still on", got: total }); } }
   }
   /* a venom whose stage lasts a round: one save at the end of its victim's turn, and the stage goes by that save (Player Core, Afflictions) */
-  if (a && z && !loose.has(E.from) && !a.dead && a.hp > 0) out.push(...venomEdge(a, z, cards.filter(m => m.type === "saving-throw" && m.outcome && (m.token === E.from || (!m.token && m.actor === a.actor))), began).map(f => ({ ...f, token: E.from })));
+  if (a && z && !E.rig && !loose.has(E.from) && !a.dead && a.hp > 0) out.push(...venomEdge(a, z, cards.filter(m => m.type === "saving-throw" && m.outcome && (m.token === E.from || (!m.token && m.actor === a.actor))), began).map(f => ({ ...f, token: E.from })));
   const b = A[E.to], y = Z[E.to]; if (b && y && !loose.has(E.to)) {
     /* a raised shield is lowered as its turn begins (Player Core, Raise a Shield) */
     if (b.shield?.raised) { clock(E.to, "raise-a-shield"); clock(E.to, "effect:raise-a-shield"); if (y.shield?.raised) add("C-9e", "fault", "the shield is still raised as its turn begins", { token: E.to }); }
@@ -133,7 +140,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"], rec.msgs)) add(f.check, f.sev, f.sig, f);
-      if (T.autoStays) add("G-5", "fault", "Auto didn't end the turn after the last line was closed", { got: T.doneFor?.join("; ") });
+      if (T.autoStays) add("G-5", "fault", T.autoStays === "plain" ? "Auto finished its turn and didn't end it" : "Auto didn't end the turn after the last line was closed", { got: T.doneFor?.join("; ") });
       for (const f of handedOver(back, T.owed, rec.msgs, rec.versions?.["lythara-encounter-builder"])) add(f.check, f.sev, f.sig, f);
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
@@ -155,6 +162,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   if (r.length >= 8) { const part = (k, l) => middle(l.map(m => m[k]).filter(Number.isFinite)), a = r.slice(0, 3), z = r.slice(-3), more = (sig, was, now, most) => { if (was != null && now != null && now > most) push(at, [{ check: "G-6b", sev: "fault", sig, want: `at most ${Math.round(most)}`, got: now }]); };
     const ask = l => middle(l.flatMap(m => m.askMs ?? [])), q = ask(a); more("a turn is asked for later and later", q, ask(z), Math.max((q ?? 0) * limits.askGrowth, (q ?? 0) + 1000)); const fx = part("effects", a); more("effects and conditions pile up", fx, part("effects", z), (fx ?? 0) * limits.effects + 5);
     const grow = l => middle(l.slice(1).map((m, n) => m.flagBytes - l[n].flagBytes).filter(Number.isFinite)), g = grow(r.slice(0, 5)); more("the fight's record grows faster late in the fight", g, grow(r.slice(-5)), Math.max((g ?? 0) * limits.bytesARound, (g ?? 0) + 5000)); }
+  for (const w of new Set(rec.rig ?? [])) push(Math.max(0, at), [{ check: "RIG", sev: "unsure", sig: w }]);
   /* a fight that didn't end as a fight ends */
   if (rec.end && !FINE.test(rec.end)) { const stuck = ["wedged", "nobody's turn"].includes(rec.end); push(Math.max(0, at), [{ check: stuck ? "G-5" : "RIG", sev: stuck ? "fault" : "unsure", sig: `the fight ended by itself: ${rec.end}`, got: rec.stall ?? null }]); }
   /* the same error is logged several ways: said once */
