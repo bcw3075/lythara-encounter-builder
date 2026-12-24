@@ -101,8 +101,8 @@ export function judgeCase(rec) {
     const saves = msgs.filter(m => m.type === "saving-throw" && m.token !== rec.me), text = textOf(rec, s), read = text ? readText(text.html, rec.names) : null;
     for (const m of saves) { const a = A[m.token], z = Z[m.token]; if (!a || !z) continue;
       if (dmg[0] && s.save?.basic !== false && (s.basic || s.save?.basic || /basic/.test(text?.html ?? ""))) damage(dmg[0], { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[m.outcome], a, z, f, S, text?.traits ?? []);
-      if (read) conditions(read, m.outcome, a, z, f, S); }
-    if (attack && read && T0 && T1) conditions(read, fell, T0, T1, f, S);
+      if (read) conditions(read, m.outcome, a, z, f, S, text?.traits); }
+    if (attack && read && T0 && T1) conditions(read, fell, T0, T1, f, S, it?.traits);
 
     /* Grab, Knockdown and the like */
     if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;
@@ -175,9 +175,9 @@ export function judgeCase(rec) {
       return; }
     if (Math.abs(lost - want) > slack && !keptUp(a, z, want)) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
-  function conditions(read, outcome, a, z, f, S) {
+  function conditions(read, outcome, a, z, f, S, traits = []) {
     if (!Object.keys(read.degrees).length) return; let block = read.degrees[outcome] ?? { conditions: [], none: true }; if (block.asBefore) { const base = { criticalFailure: "failure", criticalSuccess: "success" }[outcome]; block = { ...block, conditions: [...block.conditions, ...(read.degrees[base]?.conditions ?? []).filter(k => !block.conditions.some(x => x.slug === k.slug))] }; }
-    for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug)) continue;
+    for (const k of block.conditions) { if (["off-guard", "observed", "hidden", "concealed", "persistent-damage"].includes(k.slug)) continue; if (a.iwr.immunities.some(i => i.type === k.slug || (traits ?? []).includes(i.type) || i.type === "fear-effects" && traits?.includes("fear"))) continue;   /* a mindless skeleton takes nothing from a mental power */
       const on = z.conds.find(x => x.slug === k.slug); if (!on && leftToGM(S, rec.msgs, z.id, k.slug, outcome)) continue; if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else if (k.value && (on.value ?? 0) !== k.value && !a.conds.some(x => x.slug === k.slug)) f("C-1", "fault", `${outcome}: ${k.slug} at the wrong value`, { want: k.value, got: on.value }); }
     const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });
   }
