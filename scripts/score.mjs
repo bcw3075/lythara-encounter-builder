@@ -10,7 +10,9 @@ const TL_MOST = 48;
     runner's page reloaded before it. auto: the creature's Auto box now; carried: { a, p, c } waits in ms since the last entry (Auto's own pause, a
     reaction question, a choice). */
 export function tlEntry(stored, change, { auto = false, carried = null, reloaded = false } = {}) {
-  if (!stored || !change || !("state" in change || "pos" in change)) return null;
+  if (!stored || !change) return null;
+  if (change.gaveUp === true && !stored.gaveUp && Object.keys(stored.tl ?? {}).length < TL_MOST) return `x${stored.pos ?? 0}`;   /* no change of state, but from here the turn is the GM's */
+  if (!("state" in change || "pos" in change)) return null;
   const state = change.state ?? stored.state, pos = change.pos ?? stored.pos ?? 0;
   if (state === stored.state && pos === (stored.pos ?? 0) && !("extend" in change && change.extend)) return null;
   if (Object.keys(stored.tl ?? {}).length >= TL_MOST) return null;
@@ -59,7 +61,7 @@ const LONGEST = 30 * 60000, HEAP = { t: "module", q: "plan", s: "module", g: "mo
 
 /** The seconds of one turn, or null with the reason. marks: every turn change; pz: the game's pauses [from, to]. */
 function secondsOf(turn, parts, marks, pz, comesBack = false) {
-  const tls = parts.map(p => readTl(p.tl)); if (tls.some((t, i) => !t.length && parts[i].state !== "requested")) return { why: "played before 0.70.0, or before it was installed" };
+  const tls = parts.map(p => readTl(p.tl)); if (tls.some((t, i) => !t.length && !["requested", "manual"].includes(parts[i].state)) || (!marks.length && !tls.flat().length)) return { why: "played before 0.70.0, or before it was installed" };
   if (tls.flat().some(e => e.broken)) return { why: "Angel's page was reloaded during it" };
   const mine = marks.filter(m => m.key === `${turn.round}.${turn.cid}`), start = turn.back ? mine.at(-1) : mine[0];
   if (!start || start.guess) return { why: "its start isn't in the record" };
