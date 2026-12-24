@@ -29,7 +29,7 @@ export const BOUTS = [
 
 /** What the paid thinker was told and did, a turn at a time, small enough to be read by somebody who grades it. */
 export const thinksOf = rec => ({ id: rec.id, paid: rec.paid, seed: rec.seed, versions: rec.versions, end: rec.end, rounds: rec.meter.length, cost: costOfUses(rec.uses), uses: rec.uses, monsters: rec.def.monsters.map(m => m[0]), board: rec.turns[0]?.start?.tokens ?? null,
-  turns: rec.turns.map(t => ({ n: t.n, round: t.round, who: t.who, name: t.name, side: t.side, hp: Object.fromEntries(Object.entries(t.end?.tokens ?? {}).map(([id, x]) => [id, x.hp])), ...(t.side === "monster" ? { idle: t.idle ?? null, stall: t.stall ?? null, thinks: t.thinks ?? [], plans: t.subs.map(s => ({ packet: s.packet, labels: s.labels, steps: s.steps.map(S => ({ step: S.step, state: S.state, note: S.said ?? null, claim: S.claim, ms: S.ms })) })) } : {}) })) });
+  turns: rec.turns.map(t => ({ n: t.n, round: t.round, who: t.who, name: t.name, side: t.side, hp: Object.fromEntries(Object.entries(t.end?.tokens ?? {}).map(([id, x]) => [id, x.hp])), ...(t.side === "monster" ? { idle: t.idle ?? null, away: !!t.away, stall: t.stall ?? null, thinks: t.thinks ?? [], plans: t.subs.map(s => ({ packet: s.packet, labels: s.labels, steps: s.steps.map(S => ({ step: S.step, state: S.state, note: S.said ?? null, claim: S.claim, ms: S.ms })) })) } : {}) })) });
 /** The lines Auto waits for: every open one of the step just played, while the module itself says it waits for the GM (`gmWait`, or a last step's `gmEnded` with `autoHeld`). */
 export const waitsForGM = (q, owed) => !q || !((q.state === "ready" && q.gmWait) || (q.state === "done" && q.gmEnded && q.autoHeld)) ? [] : Object.entries(owed ?? {}).filter(([, o]) => o?.r === q.id && o.i === (q.pos ?? 0) - 1 && !o.e && !(o.t?.length && o.t.every(x => o.c?.[x] != null)));
 /** How a fight was played, as its name says it: on Auto, or with a paid thinker (the table's own model rule, or one model for every monster). */
@@ -49,7 +49,7 @@ export function attachBouts(B, H) {
     const plant = plants ? planter(plants, H) : null;
     const rec = { id: `bout/${def.id}/${seed}${wayOf({ auto, paid })}`, auto, ...(paid ? { paid, uses: [] } : {}), creature: def.id, def, seed, rounds, long, dirt, versions: H.versions(), roles: {}, msgs: {}, turns: [], edges: [], meter: [], started: Date.now() }; O.rec = rec;
     const [[name, i, j], ...rest] = def.monsters, { m, T, also } = await H.setScene({ creature: name, at: { me: [i, j], ...Object.fromEntries(PARTY.map((r, n) => [r, def.party[n]])) }, also: rest.map(([n, x, y]) => [n, [x, y], { run: true, auto }]), pre: { auto } });
-    const M = [m, ...also].map(t => t.id), P = T.map(t => t.id), kind = Object.fromEntries(M.map((id, n) => [id, def.monsters[n][0]])), items = {}, used = {}, demoralized = new Set(); PARTY.forEach((r, n) => { rec.roles[r] = P[n]; }); rec.roles.me = M[0];
+    const M = [m, ...also].map(t => t.id), P = T.map(t => t.id), kind = Object.fromEntries(M.map((id, n) => [id, def.monsters[n][0]])), items = {}, used = {}, gone = new Set(), demoralized = new Set(); PARTY.forEach((r, n) => { rec.roles[r] = P[n]; }); rec.roles.me = M[0];
     for (const [k, id] of M.entries()) if (def.monsters.slice(0, k).some(x => x[0] === def.monsters[k][0])) await H.token(id).update({ name: `${def.monsters[k][0]} ${k + 1}` });
     const order = []; for (let n = 0; n < Math.max(M.length, P.length); n++) { if (M[n]) order.push(M[n]); if (P[n]) order.push(P[n]); } rec.order = order.length;
     stopped(); await H.quiet(300, 3000); await H.clearErrors(); stopped(); H.tapeOn(); if (long) await keepUp(P, M, true); if (dirt) await soil(true);
@@ -74,7 +74,9 @@ export function attachBouts(B, H) {
         edge = null;   /* it hung before its start was seen: this change of turn isn't judged */
         await settle(900); turn.end = H.snap(); turn.ms = Date.now() - turn.at; row.turnMs.push(turn.ms); const events = H.since(from); H.keepCards(rec, events); turn.cards = side === "monster" ? events.filter(e => e.k === "msg" && rec.msgs[e.id]?.author === BRIDGE).length : 0; await plant?.owed(turn.n, turn); turn.owed = plain(H.owed()); if (paid) spentHere(); turn.requests = H.reqsOf(who).map(r => r.id);
         if (side === "monster") old[who] = H.latest(who)?.id ?? null; turn.loose = [...new Set(turn.loose ?? [])];
-        const s = H.snap(), standing = l => l.some(id => up(body(s, id)));
+        /* one that ran off the map is let go, as the GM would: it is out of the fight, though its token stays, hidden */
+        if (paid && side === "monster") { const q = H.latest(who); if (q?.state === "fled") { await H.letGo(q.id).then(() => { gone.add(who); turn.away = true; }, e => { (turn.odd ??= []).push(`letting it go: ${e.message}`); }); await settle(900); } }
+        const s = H.snap(), standing = l => l.some(id => !gone.has(id) && up(body(s, id)));
         if (side === "party" && !standing(M)) { rec.end = "the monsters are down"; break; } if (!standing(P)) { rec.end = "the party is down"; break; }
         if (Date.now() > until) { rec.end = "out of time"; break; }
         if (paid && costOfUses(rec.uses) >= most) { rec.end = "the money is spent"; break; }
@@ -179,7 +181,7 @@ export function attachBouts(B, H) {
       const who = turn.who, role = PARTY[P.indexOf(who)]; await H.mend?.(H.token(who).actor);   /* a broken shield can't be raised, and in a long fight it breaks */ let s = H.snap(), me = body(s, who); if (!up(me)) { turn.idle = "down"; return; }
       const v = x => s.tokens[who].conds.find(c => c.slug === x)?.value ?? 0; let acts = Math.max(0, 3 - Math.max(v("slowed"), v("stunned"))), n = 0; const A = H.token(who).actor;
       if (me.conds.includes("prone") && acts) { await A.decreaseCondition("prone", { forceRemove: true }); acts--; }
-      const near = () => { s = H.snap(); me = body(s, who); return M.map(id => body(s, id)).filter(up).map(f => ({ ...f, d: feetBetween(me, f) })).sort((a, b) => a.d - b.d); };
+      const near = () => { s = H.snap(); me = body(s, who); return M.filter(id => !gone.has(id)).map(id => body(s, id)).filter(up).map(f => ({ ...f, d: feetBetween(me, f) })).sort((a, b) => a.d - b.d); };
       const list = POWERS.filter(p => p.role === role && p.cost <= acts), p = list[Math.floor(rnd() * list.length * 1.3)];   /* now and then none */
       if (p) { const foes = near(); let on = []; if (p.ally) on = P.map(id => body(s, id)).filter(a => a.hp < a.max && feetBetween(me, a) <= p.reach).sort((a, b) => a.hp / a.max - b.hp / b.max).slice(0, 1).map(a => a.id); else if (p.reach) on = foes.filter(f => f.d <= p.reach && !(p.once && demoralized.has(`${who}${f.id}`))).slice(0, p.foes ?? 1).map(f => f.id);
         if (on.length || p.kind === "shield") { if (p.once) demoralized.add(`${who}${on[0]}`); await power(turn, p, who, on); acts -= p.cost; if (p.attack) n++; } }

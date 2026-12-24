@@ -145,7 +145,7 @@ export function judgeCase(rec) {
     const gm = S.claim?.gm === true || S.claim?.left || (S.note && /apply|from its card|by hand|yours to|select only|play the rest/i.test(S.note));
     if (S.state === "manual" || S.state === "stopped") f("G-3", "handed", `the turn went back to the GM: ${kind(S.note)}`, { got: S.note });
     else if (gm) f("G-3", "handed", kind(S.note), { got: S.note });
-    const moved = ["stride", "step", "sneak", "crawl", "fly"].includes(s.do), none = !S.events.length && !["none", "delay"].includes(s.do); if (none && !S.stall && !cut && !(moved && M0.sq.join() !== M1.sq.join())) f("G-3", "fault", "the step is done and nothing happened", { got: S.note });
+    const moved = ["stride", "step", "sneak", "crawl", "fly"].includes(s.do), none = !S.events.length && !["none", "delay"].includes(s.do) && S.state !== "fled";   /* already at the map's edge: it waits there to be let go */ if (none && !S.stall && !cut && !(moved && M0.sq.join() !== M1.sq.join())) f("G-3", "fault", "the step is done and nothing happened", { got: S.note });
   }
 
   /* G-10: uses */
