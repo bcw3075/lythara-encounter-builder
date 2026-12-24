@@ -52,7 +52,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               /* two wait beside the door, the rest where things hide them */
               if (job !== "ranged" && !open) { const by = here.filter(q => q.state === "hidden" && Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1]) <= 3.5).length; if (dE <= 3.2 && !inDoorway && by < 2) s += 2.2; if (!sees) s += 1; }
               /* in the open of the room they are seen the moment somebody steps in: flat to the door's own wall, or behind something */
-              if (!open && door && sees && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > n / 2 + .6) s -= 1.8 - Math.min(1.2, m.cover[k] * .8); }
+              if (!open && door && sees && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > n / 2 + .6) s -= 2.6 - Math.min(.8, m.cover[k] * .8); }
             if (open && post.mood === "patrol") { s += (f.path.has(k) ? 1.8 : 0) - Math.max(0, 40 - feet) * .06 - (gap < .8 ? 1.2 : 0) - dE * .2; }
             else if (c.state === "unaware" && job !== "guard") { const seat = f.seats.length ? Math.min(...f.seats.map(q => reachTo(q, x, y) - (q.sit ? .6 : 0))) : 9; s += seat <= -.3 ? 2.6 : seat <= .8 ? 1.4 : -Math.min(1, (seat - .8) * .2);
               if (door && r === H && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
@@ -73,7 +73,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           if (c.state !== "asleep" && !post.above.includes(r.n) && post.feet[r.floor][k] > TOGETHER) s -= Math.min(4, (post.feet[r.floor][k] - TOGETHER) * .1);
           if (i === 0 || j === 0 || i + n === m.cols || j + n === m.rows) s -= .4;
           s -= seen * (c.state === "alert" ? 0 : c.state === "unaware" ? 1 : 3);
-          if (!best || s > best.s) best = { s, i, j, feet, seen, bed, why: door ? trueWhy(p.why, { sees, lane, dE, c, front: open ? [] : here.map(q => Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1])) }) : null }; }
+          if (!best || s > best.s) best = { s, i, j, feet, seen, bed, why: door ? trueWhy(p.why, { sees, lane, dE, c, mates, front: open ? [] : here.map(q => Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1])) }) : null }; }
         if (best) return best; }
       return null;
     }
@@ -91,9 +91,10 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
 /* how far a point is from a piece's edge, in squares; nothing on it */
 const reachTo = (q, x, y) => Math.hypot(Math.max(0, Math.abs(x - q.at[0]) - q.w / 2), Math.max(0, Math.abs(y - q.at[1]) - q.h / 2));
 /* what a square turned out to be good for, where the room's own reason would promise more than it gives */
-function trueWhy(why, { sees, lane, dE, c, front }) {
+function trueWhy(why, { sees, lane, dE, c, front, mates }) {
   if (why === "behind the others" && front.some(d => d > dE)) return "among the others";
   if (why === "with a long view of the way in" && (!sees || lane || dE < 3)) return c.state === "hidden" ? "lying in wait" : "with the others";
+  if (why === "with the others" && mates > 4) return "a little way from the others";
   if (why === "in the room beside" && dE <= 3.2) return "in the room beside, by the door";
   return why;
 }

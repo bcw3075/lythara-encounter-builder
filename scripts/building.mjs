@@ -163,15 +163,17 @@ export function seenThrough(model, way, inward, [x, y]) {
 /** The way a door opens into a room, as a step of one square: [dx, dy]. */
 export function inwardOf(room, way, cols) {
   const inside = new Set(room.squares), has = (x, y) => inside.has(Math.floor(y) * cols + Math.floor(x));
-  for (const [a, c] of [[0, 1], [0, -1], [1, 0], [-1, 0]]) if (has(way.at[0] + a * .5 + (a ? 0 : .01), way.at[1] + c * .5 + (c ? 0 : .01)) && !has(way.at[0] - a * .5 + (a ? 0 : .01), way.at[1] - c * .5 + (c ? 0 : .01))) return [a, c];
+  /* a door lies on a line of the grid: across that line first, so a corner or a shelf beside it can't turn it round */
+  const whole = v => Math.abs(v - Math.round(v)) < .1, dirs = whole(way.at[0]) && !whole(way.at[1]) ? [[1, 0], [-1, 0], [0, 1], [0, -1]] : [[0, 1], [0, -1], [1, 0], [-1, 0]];
+  for (const [a, c] of dirs) if (has(way.at[0] + a * .5 + (a ? 0 : .01), way.at[1] + c * .5 + (c ? 0 : .01)) && !has(way.at[0] - a * .5 + (a ? 0 : .01), way.at[1] - c * .5 + (c ? 0 : .01))) return [a, c];
   const dx = room.centre[0] + .5 - way.at[0], dy = room.centre[1] + .5 - way.at[1]; return Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx) || 1, 0] : [0, Math.sign(dy) || 1];
 }
-/** How many can lie in wait in a room without being seen by whoever opens its door: flat to the door's own wall, behind something, or round a corner,
+/** How many can lie in wait in a room without being seen by whoever opens its door: flat to the door's own wall, or where something hides them,
     a square and a half apart, away from the windows. */
 export function hides(b, r) {
   const f = b.floors[r.floor], m = f.model, door = wayIn(b, r); if (!door?.at) return Infinity; const inward = inwardOf(r, door, m.cols), eye = [door.at[0] + inward[0] * .5, door.at[1] + inward[1] * .5], got = [];
   for (const k of r.squares) { const i = k % m.cols, j = Math.floor(k / m.cols), x = i + .5, y = j + .5; if (!m.fits(i, j) || f.bad.has(k) || f.panes.has(k) || f.feet[k] < 15 || Math.max(Math.abs(x - door.at[0]), Math.abs(y - door.at[1])) < .9 || seenThrough(m, door, inward, [x, y])) continue;
-    if (m.sees(eye, [x, y]) && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > 1.1 && m.cover[k] < .3) continue;
+    if (m.sees(eye, [x, y]) && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > 1.1) continue;
     if (got.every(q => Math.hypot(q[0] - x, q[1] - y) >= 1.5)) got.push([x, y]); }
   return got.length;
 }

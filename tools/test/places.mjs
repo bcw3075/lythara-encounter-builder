@@ -4,7 +4,7 @@
    runs in four processes, each with every fourth kind. */
 import { spawn } from "node:child_process"; import { fileURLToPath } from "node:url";
 import { BUILDINGS, C, LEVEL, globals, placeFromBrief, sceneOf } from "./placescene.mjs";
-const { applyReplace, place, prepare, prepareReplace, readBuilding, roomFacts, summary } = await import("../../scripts/builder.mjs"), { takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
+const { applyReplace, place, prepare, prepareReplace, readBuilding, roomFacts, summary } = await import("../../scripts/builder.mjs"), { inwardOf, takes } = await import("../../scripts/building.mjs"), { postAll, roomNamed } = await import("../../scripts/posts.mjs");
 const { MIN_FEET, cacheSpot } = await import("../../scripts/stand.mjs"), { PLACE_PROMPT, cleanPlaceAnswer, placeAsk } = await import("../../scripts/postask.mjs"), { MOODS, STATES } = await import("../../scripts/brief.mjs"), { whoHtml } = await import("../../scripts/ui/places.mjs");
 let ok = 0, bad = 0; const t = (name, pass, got) => { if (pass) ok++; else { bad++; if (bad <= 40) console.log(`FAIL ${name}${got !== undefined ? `: ${JSON.stringify(got)?.slice(0, 300)}` : ""}`); } };
 const quick = process.argv.includes("quick"), SHARDS = 4, shard = process.argv.find(a => /^shard=/.test(a))?.slice(6);
@@ -70,6 +70,14 @@ if (shard === "0") {
   t("the party's way in: on the path, before the front door", !!from && f.path.has(f.model.idx(from[0], from[1])) && Math.hypot(from[0] + .5 - front.at[0], from[1] + .5 - front.at[1]) <= 6, [from, front.at]); }
 { const s = sceneFor("smithy", "medium"), p = await prepare(s, { name: "Round", mood: "patrol", creatures: [row("g", 3, "guard", "alert"), row("w", 1, "beast", "alert")] }, { seed: 1 });
   t("a patrol: outdoors, apart but together, 25 feet off or more", p.plan.placed.every(q => roomOf(p, q).outside && q.heart <= 40) && Math.min(...p.plan.placed.map(q => q.approach)) >= 25, p.plan.placed.map(q => [q.approach, q.heart])); }
+{ const wrong = []; for (const [kind, size] of [["manor", "medium"], ["inn", "medium"], ["house", "large"], ["temple", "medium"], ["mill", "medium"]]) { const b = await readBuilding(sceneFor(kind, size));
+    for (const r of b.rooms) for (const w of r.ways) { if (!w.at || w.stair || r.outside) continue; const whole = v => Math.abs(v - Math.round(v)) < .1; if (whole(w.at[0]) === whole(w.at[1])) continue;
+      const d = inwardOf(r, w, b.floors[r.floor].model.cols); if (whole(w.at[0]) ? !d[0] : !d[1]) wrong.push(`${kind} ${r.name} ${w.at}`); } }
+  t("a door opens across its own wall, whatever stands beside it", wrong.length === 0, wrong.slice(0, 5)); }
+{ const s = sceneFor("manor", "medium"), p = await prepare(s, { name: "Lord", mood: "standoff", doing: "The lord's household faces the party indoors", bands: [{ key: "h", leader: { row: 1, n: 0 } }], creatures: [row("g", 4, "guard", "alert", { band: "h" }), row("c", 1, "caster", "alert", { band: "h" })] }, { seed: 1 }), lord = p.plan.placed.find(q => q.key === "c1-0"), f = p.building.floors[lord.floor];
+  t("a lord facing the party: at the back of the hall, away from the windows", p.plan.placed.filter(q => q.room === lord.room).every(q => q.approach <= lord.approach) && !f.panes.has(f.model.idx(lord.i, lord.j)), p.plan.placed.map(q => [q.label, q.approach])); }
+{ let at = 0, n = 0; for (let seed = 1; seed <= 8; seed++) { const p = await prepare(sceneFor("house", "large"), { name: "Trap", mood: "ambush", creatures: [row("m", 4, "brute", "hidden")] }, { seed }); for (const q of p.plan.placed) { n++; const f = p.building.floors[q.floor]; if (f.panes.has(f.model.idx(q.i, q.j))) at++; } }
+  t("hidden ones keep from the windows: one in four at most, where the room has nothing better", at <= n / 4, [at, n]); }
 /* the party on a floor, and drawn scenes */
 { const s0 = sceneFor("inn", "medium"), b0 = await readBuilding(s0), up = b0.rooms.find(r => r.floor === 1 && r.use === "sleep"), [i, j] = up.centre, s = sceneFor("inn", "medium", { party: [["upper", i, j]] }), p = await prepare(s, { name: "D", mood: "ambush", creatures: [row("m", 3, "brute", "alert")] }, { seed: 1 });
   t("the party upstairs: counted from there", p.building.floors[p.building.at].id !== "ground" && p.building.rooms.find(r => r.party)?.floor === p.building.at && p.plan.placed.every(q => q.approach >= MIN_FEET), [p.building.at, p.plan.placed.map(q => q.approach)]);
