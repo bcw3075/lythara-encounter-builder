@@ -20,7 +20,7 @@ import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, rende
 import { apart, overlaid } from "./kept.mjs";
 import { needsFor, needsOf } from "./needs.mjs";
 import { confusedChoices } from "./forced.mjs";
-import { lessToggled, reloadsIn, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
+import { lessToggled, reloadsIn, strikesMade, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
 import { dodgeAfter, dodgeWords, dodged, readReaction, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
@@ -444,7 +444,7 @@ function abilityList(actor, began = null) {
   const seen = new Map();
   const own = [...(actor.itemTypes?.action ?? []), ...(actor.isOfType?.("npc") ? [] : (actor.itemTypes?.feat ?? []).filter(i => ["action", "free", "reaction"].includes(i.system.actionType?.value)))];   /* a character's actions are mostly feats (0.18.0 review) */
   const strikeNames = strikesWithIds(actor).map(({ strike }) => String(strike.label ?? strike.item?.name ?? ""));
-  const asksFor = i => { const raw = localized(i.system.description?.value); return /\bRequirement/i.test(raw) ? needsFor(needsOf(readable(raw, { marks: true })), strikeNames) : null; };   /* 0.75.0 */
+  const asksFor = i => { const raw = localized(i.system.description?.value); return /\bRequirement|\b(?:grabbed|restrained)\b/i.test(raw) ? needsFor(needsOf(readable(raw, { marks: true })), strikeNames) : null; };   /* 0.75.0 */
   const list = own.map(i => {
     const slug = i.slug ?? game.pf2e.system.sluggify(i.name), n = (seen.get(slug) ?? 0) + 1; seen.set(slug, n);
     const kind = i.system.actionType?.value ?? "passive", f = i.system.frequency;
@@ -453,7 +453,7 @@ function abilityList(actor, began = null) {
   });
   /* 0.75.0: a power that is only moves and a Strike (Pounce, Sudden Charge, Gallop) is done as they are, when nothing else reads it */
   const gait = speedsFor(actor), blows = strikesWithIds(actor).map(({ id, strike }) => ({ id, name: String(strike.label ?? strike.item?.name ?? ""), ranged: !!strike.item?.isRanged }));
-  for (const a of list) if (a.item && ["action", "free"].includes(a.kind) && !a.followUp && cardOnly(a)) { const q = partsFor(powerParts(readable(localized(a.item.system.description?.value))), { strikes: blows, speeds: gait }); if (reloadsIn(readable(localized(a.item.system.description?.value)))) a.loads = true; if (q) a.parts = lessToggled(q, a.item.system.rules ?? [], (d, o) => !!actor.rollOptions?.[d]?.[o]); }
+  for (const a of list) if (a.item && ["action", "free"].includes(a.kind) && !a.followUp && cardOnly(a)) { const makes = strikesMade(readable(localized(a.item.system.description?.value))); if (makes) a.makes = makes; const q = partsFor(powerParts(readable(localized(a.item.system.description?.value))), { strikes: blows, speeds: gait }); if (reloadsIn(readable(localized(a.item.system.description?.value)))) a.loads = true; if (q) a.parts = lessToggled(q, a.item.system.rules ?? [], (d, o) => !!actor.rollOptions?.[d]?.[o]); }
   /* A Strike can list Grab or Knockdown with no matching item on the creature (PF2e's attack effects don't need one): it can still use it, as the rules say */
   /* a Strike whose weapon lies on the ground lends none (u-141, 0.39.9; Rhea, 2026-11-18): the follow-up goes with the Strike that is gone */
   for (const { strike } of strikesWithIds(actor)) for (const e of droppedWeapon(actor, strike) ? [] : strike.item?.system?.attackEffects?.value ?? []) {
@@ -565,13 +565,16 @@ function effectsOfAbility(actor, item, slug) {
     card), "missing" (its source can't be found) or "choice" (it asks a choice nobody here can answer). self: the creature uses it on itself, so a
     ChoiceSet with one answer it can take is taken. spell: { tok, item, rank } for an effect from a spell: its level is the cast rank (Heroism's bonus,
     Bless's aura size read it) and its origin the caster, as PF2e's own drop sets them (an aura such as Bless's is spread only from its caster's copy). */
-async function putEffect(on, step, { self = false, spell = null, user = null } = {}) {
+async function putEffect(on, step, { self = false, spell = null, user = null, from = null } = {}) {
   if (hasEffect(on, step.effect)) return "on";
   if (spell && immuneTo(on, spell.item)) return "immune";   /* 0.47.0 live test: Courageous Anthem (mental) went on mindless skeletons */
   const src = await fromUuid(step.effect); if (!src) return "missing";
   const data = src.toObject(); delete data._id; data._stats = { ...(data._stats ?? {}), compendiumSource: step.effect };
   if (spell) { if (data.system?.level) data.system.level.value = spell.rank ?? data.system.level.value;
     data.system.context = { origin: { actor: spell.tok.actor.uuid, token: spell.tok.uuid, item: spell.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null }; }
+  /* 0.75.0 live test (Inspiring Display's temporary Hit Points were still there on the mage's next turn): PF2e ends an effect "until the start of your
+     next turn" at the turn of whoever it came from, so a friend's says who that was; with nobody named PF2e waits for the friend's own turn */
+  else if (from && !self) data.system.context = { origin: { actor: from.tok.actor.uuid, token: from.tok.uuid, item: from.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null };
   /* live test: an effect that asks a choice (Thermal Nimbus: cold or fire) opens its dialog on the runner's page, where nobody can answer it */
   /* 0.46.1 (self-run playtest: Kinetic Aura asks its radius, and without Aura Shaping only 10 feet passes): a choice with only one answer this creature
      can take is taken; anything that leaves more than one is still the GM's */
@@ -3271,11 +3274,11 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
           await record({ effectStarted: true }); const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, on = [];
           const near = [tok, ...alliesOf(scene, tok).filter(a => a.actor && !a.hidden && !isDeadNow(a.actor) && feetBetween(tok, a, scene) <= (step.range ?? 5))];
-          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
+          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
           await record({ effected: true, effectOn: on }); continue; }
         const on = step.mode === "effect" ? target?.actor : actor; if (!on) return "ask";
         await record({ effectStarted: true });
-        const put = await putEffect(on, step, { self: step.mode === "self" });
+        const put = await putEffect(on, step, { self: step.mode === "self", from: { tok, item: ab.item } });
         if (put === "missing" || put === "choice") { await save(combat, id, { log: { [i]: { effected: true } } }, owe(combat, id, i, { ...effectOwed(step, tok, step.mode === "effect" ? target : tok, get().posted?.message, put), h: true })); return "gm"; }
         await record({ effected: true });
       } else if (now === "selfcheck") {

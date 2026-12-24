@@ -32,7 +32,8 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
 const SEEN = ["observed", "concealed"];
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
-  if (o.avs && o.stored) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
+  /* 0.75.0 live test: a wererat blinded as the fight began was still "observed" at everyone in Visioner, and it dodged a blow it couldn't see: blinded, its own senses say */
+  if (o.avs && o.stored && !(o.blinded && SEEN.includes(o.stored))) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
   const senses = o.senses ?? [], inRange = s => s.range == null || (o.distance ?? 0) <= s.range, has = t => senses.some(s => s.type === t);
   let state = o.known ? "undetected" : "unnoticed", by = o.known ? "memory" : "nothing", looks = false;   /* looks (0.55.0, EBS-15): sight reaches it too */
   const take = (s, why) => { if (better(s, state) !== state) { state = s; by = why; } };

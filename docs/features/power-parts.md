@@ -15,6 +15,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - **Hidden until the attack (Pounce):** it doesn't come out of hiding before the move, and stale hiding isn't swept until the Strike is made. The rest of hiding is the stealth feature's.
 - **What a hit adds is a line for the GM** ("knocked Prone", "pushed 10 feet"), once, a critical one only on a critical hit.
 
+- **A power left on its card still raises the attack penalty by the Strikes in it (0.75.0 live test: a fist after a Flurry of Blows card was rolled at no penalty).** `strikesMade` reads "counts as two attacks", else the Strikes the text names; an open number ("up to", "against each") is at least 2, where the penalty stops growing. The GM who rolls fewer has a monster a little too careful for the rest of that turn; read the other way it hit too often on every use. Walked over the core books' 453 different texts with a Strike in them (2026-12-24).
 - **A Stride inside a power is no Stride for Haste (Player Core: its extra action is for a Strike or a Stride alone).**
 
 ## How it works
@@ -32,6 +33,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - (ppw-4) {live} A Sudden Charge stopped by a player's Reactive Strike that knocks it out of reach: the Strike is dropped with its note and the action is spent.
 - (ppw-5) {live} The power's Strike with Auto off: one press does the whole power.
 - (ppw-6) {live} A hidden Lion Pounces: its target is off-guard to the Strike, and the lion is seen after it.
+- (ppw-7) {live} A Strike after a Flurry of Blows (or a dragon's Draconic Frenzy) left on its card is rolled with the penalty those Strikes raised.
 
 ## Traps
 - PF2e gives many of these powers a toggle on the sheet ("Gallop", "Boar Charge") that adds the same bonus by a rule element. With it on, the creature's Speed and attacks hold the bonus already, so `lessToggled` leaves the module's out (pp-10).

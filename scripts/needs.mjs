@@ -1,6 +1,6 @@
 /* What a power requires (0.75.0): its Requirements line read into a few states the module can check, the rest left as words. Before this the thinker was told
    "the module can't read them", and a power used without its requirement went to the GM's screen as a card nobody should have had to turn down. Pure.
-   needsOf: null with no Requirements line ("the requirements of the Disarm action" in a sentence is none), else { text, needs, sure }. Every need in it must hold; sure only when the whole sentence was read. */
+   needsOf: null with no Requirements line ("the requirements of the Disarm action" in a sentence is none) and no hold in its first sentence (`gripOf`), else { text, needs, sure }. Every need in it must hold; sure only when the whole sentence was read. */
 const SIZES = ["tiny", "small", "medium", "large", "huge", "grg"], SIZE = "tiny|small|medium|large|huge";
 const HAS = "(?:has|have|must have)", THEIR = "(?:its|their|his|her)", LAST = "(?:last|previous|most recent) action(?: this turn)?";
 const rows = [
@@ -26,8 +26,14 @@ const rows = [
 const held = (size, living) => ({ k: "held", ...(size ? { size } : {}), ...(living ? { living: true } : {}) });
 const struck = (said, living) => { const [, kind, w] = /^(?:(melee|ranged)\b ?)?(.*)$/.exec(said ?? ""); return { k: "lastStrike", ...(kind ? { kind } : {}), ...(w ? { w } : {}), ...(living ? { living: true } : {}) }; };
 const VERBS = "has|have|must have|is|are|begins|hit|damaged|hasn't";
+/** A hold said in the effect, with no Requirements line (a leopard's Maul: "makes two claw Strikes against a creature it has Grabbed"; found live, 2026-12-24).
+    Only the first sentence, and only when nothing else would do ("or that is otherwise Immobilized", "itself or an incorporeal creature"). */
+function gripOf(text) {
+  const first = String(text ?? "").replace(/\s+/g, " ").replace(/^.*?\bEffect\b:?\s*/, "").split(/\.(?:\s|$)/)[0], m = /\b(?:an?|up to \w+) creatures? (?:it has|they have) (?:grabbed|restrained)(?: or restrained)?\b(?!,? or\b)/i.exec(first);
+  return m && !/\b(?:or|can|may|without|including|bonus)\b/i.test(first.slice(0, m.index)) ? { text: m[0], needs: [held()], sure: true } : null;
+}
 export function needsOf(text) {
-  const m = /\bRequirements?\b:?\s*([^\n]*)/.exec(String(text ?? "")); if (!m) return null;
+  const m = /\bRequirements?\b:?\s*([^\n]*)/.exec(String(text ?? "")); if (!m) return gripOf(text);
   const line = m[1].replace(/\s+/g, " ").trim().replace(/[.;\s]+$/, ""); if (!line) return null;
   const low = line.toLowerCase().replace(/[’‘]/g, "'"), needs = []; let sure = true;
   /* "A creature is Grabbed or Restrained by the drover's lasso": the grip told from the other side */

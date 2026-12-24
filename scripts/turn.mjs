@@ -319,7 +319,7 @@ function checkPlanIt(plan, ctx) {
       if (r.step.actions > left) return { ok: false, reason: `${at}: no actions left${r.step.actions > 1 ? ` (${sp.name} takes ${r.step.actions})` : ""}.` };
       left -= r.step.actions; if (r.pool) pools[r.pool] = (r.pool in pools ? pools[r.pool] : r.poolLeft) - (r.poolCost ?? 1);
       steps.push(r.step);
-      if (r.step.mapCounts) attacks++;
+      attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
       last = { do: "spell", item: sp.id, target: r.step.target ?? null };
       continue;
@@ -342,7 +342,7 @@ function checkPlanIt(plan, ctx) {
       /* a card power that Interacts to reload (Running Reload): what each weapon in its hands still owes goes down by one (0.75.0) */
       const loads = ab.loads && r.step.mode === "card" ? (ctx.strikes ?? []).filter(s => s.reload && owes(s) && !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon))) : []; for (const s of loads) toLoad[s.id] = owes(s) - 1;
       steps.push({ ...r.step, actions: cost, ...(loads.length ? { loads: loads.map(s => s.id) } : {}) });
-      if (r.step.mapCounts) attacks++;
+      attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
       if (r.step.check === "grapple") grabbed.add(r.step.target);
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
@@ -1125,7 +1125,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       const rest = P.many ? Object.entries(ctx.targets ?? {}).filter(([l, x]) => l !== step.target && x.held).map(([l]) => l) : [];
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, ...(rest.length ? { rest } : {}), ...(P.needs === "held" ? { needsHold: true } : {}), mode: "save", save: P.save.stat, basic: P.save.basic, damaging: P.damaging, damageAt: P.damageAt, ...parts, target: step.target, targetName: name, flat: t.flat ?? 0, ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
     }
-    return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}) } };
+    return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "card", ...(t ? { target: step.target, targetName: t.name ?? step.target, flat: t.flat ?? 0 } : {}), ...(isAttack ? { attack: true, mapCounts: ab.makes > 1 ? ab.makes : true, variant: Math.min(attacks, 2) } : ab.makes ? { mapCounts: ab.makes } : {}) } };   /* ab.makes: the Strikes its text has the GM roll (0.75.0) */
   }
   if (ctx.cantAttack) return no(ctx.cantAttack);
   const word = CHECK_WORD[ab.followUp], after = last?.do === "strike" && (last.effects ?? []).includes(ab.effect);
@@ -1234,7 +1234,7 @@ export function strikeIds(strikes) {
 }
 /** What resolved steps used of the turn: actions, and attacks for the multiple attack penalty. */
 export function spentBy(steps = [], log = null) {   /* log: the request's; a power's Strike that was dropped made no attack (0.75.0) */
-  let actions = 0, attacks = 0; for (const [k, s] of steps.entries()) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if ((s.do === "strike" || s.mapCounts) && !(s.power && log?.[k]?.dropped)) attacks++; } return { actions, attacks };
+  let actions = 0, attacks = 0; for (const [k, s] of steps.entries()) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if ((s.do === "strike" || s.mapCounts) && !(s.power && log?.[k]?.dropped)) attacks += Number(s.mapCounts) || 1; } return { actions, attacks };
 }
 export const OUTCOMES = ["critical miss", "miss", "hit", "critical hit"];
 export const CHECK_OUTCOMES = ["critical failure", "failure", "success", "critical success"];
