@@ -81,7 +81,7 @@ export function judgeBout(rec, limits = LIMITS) {
         for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; if (S.state === "manual" || S.state === "stopped") handed++; if (S.ms > limits.stepMs) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
       if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       if (T.owed !== undefined && T.owed !== null && handed && !Object.values(T.owed).some(o => JSON.stringify(o).includes(T.who) || T.requests?.some(r => JSON.stringify(o).includes(r)))) add("OW-1", "fault", "a step went back to the GM and isn't on the list of what is owed", { got: handed });
-      for (const t of T.tried ?? []) if (t.tag === "mustRefuse" && t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (t.answer && !t.ok) add("K-10", "unsure", `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`, { got: t.reason });
+      for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); } else if (t.answer && !t.ok) add("K-10", "unsure", `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`, { got: t.reason });
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }
     for (const P of T.powers ?? []) push(n, P.found ?? []);
@@ -91,6 +91,7 @@ export function judgeBout(rec, limits = LIMITS) {
   const big = Math.max(0, ...(rec.meter ?? []).map(m => m.maxUpdate)); if (big > limits.maxUpdate) push(at, [{ check: "G-6", sev: "fault", sig: "one write to the fight's record is too large", want: limits.maxUpdate, got: big }]);
   /* does it slow down? the middle step of the last three rounds against the first three's */
   const r = rec.meter ?? []; if (r.length >= 8) { const a = middle(r.slice(0, 3).flatMap(m => m.stepMs)), z = middle(r.slice(-3).flatMap(m => m.stepMs)); if (a && z && z > a * limits.growth) push(at, [{ check: "G-6b", sev: "fault", sig: "steps take longer late in the fight", want: `at most ${Math.round(a * limits.growth)} ms`, got: `${z} ms` }]); }
-  push(at, (rec.noise ?? []).filter(f => !seen.has(f.sig)));
+  /* the same error is logged several ways: said once */
+  push(at, (rec.noise ?? []).filter(f => { const k = f.sig.replace(/\s*\[No packages.*$/s, ""); if (seen.has(k)) return false; seen.add(k); f.sig = k; return true; }));
   return out;
 }

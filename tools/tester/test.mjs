@@ -1,5 +1,6 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
+import { boutTests } from "./bouttest.mjs";
 import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
@@ -81,4 +82,5 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
   const outs = [{ id: "f", end: "x", rounds: 2, record: { requests: { x: r("a", 0), y: r("b", 12) }, marks: { [k(0)]: "1.a", [k(12)]: "1.b", [k(24)]: "2.p" }, apiUse: { x: { requestId: "x", cost: .01, seconds: 4 }, look: { cost: .06 } } }, fight: { round: 2, turn: 0, current: "p", order: [] }, packets: {} }], all = table(outs, scoreOf).at(-1);
   check("table: turns, refusals, seconds and cost of a run", all.turns === 2 && all.refused === 1 && all.plans === 3 && all.toPlan[0] === 5 && all.toEnd[0] === 12 && all.cost === .07 && all.costTurn === .035 && all.untimed === 0, all); }
 await scriptTests(check);
+boutTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
