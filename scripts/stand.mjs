@@ -2,7 +2,7 @@
    shooters where they see the door from far, ambushers where nobody at the door sees them, sleepers on the beds, the rest by the tables and the fire.
    Never on stairs, in a fire or a well, in a doorway, or within MIN_FEET of the party. Pure and seeded. */
 import { inwardOf, seenThrough, takes, wayIn } from "./building.mjs";
-import { TOGETHER } from "./posts.mjs";
+import { TOGETHER, partOf } from "./posts.mjs";
 const hashf = (a, b, c) => { let h = (a * 374761393 + b * 668265263 + c * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 export const MIN_FEET = 15;
 /** Farther than this from the others is said: three Strides at Speed 25, so they arrive a round late. */
@@ -14,7 +14,7 @@ const ORDER = { guard: 0, ambusher: 1, brute: 2, beast: 3, ranged: 4, caster: 5 
     the others), exposure }], warnings }. post: postAll's answer. */
 export function standAll(b, creatures, post, { seed = 1 } = {}) {
   const placed = [], warnings = [], moved = new Map(), taken = b.floors.map(() => new Set()), bedUsed = new Set(), H = b.rooms.find(r => r.n === post.heart?.n);
-  const order = creatures.map((c, k) => [c, k]).filter(([c]) => post.posts[c.key]).sort((x, y) => (y[0].n ?? 1) - (x[0].n ?? 1) || (x[0].leader ? 9 : ORDER[x[0].role] ?? 6) - (y[0].leader ? 9 : ORDER[y[0].role] ?? 6) || x[1] - y[1]);
+  const order = creatures.map((c, k) => [c, k]).filter(([c]) => post.posts[c.key]).sort((x, y) => (y[0].n ?? 1) - (x[0].n ?? 1) || (x[0].leader ? 9 : ORDER[partOf(x[0])] ?? 6) - (y[0].leader ? 9 : ORDER[partOf(y[0])] ?? 6) || x[1] - y[1]);
   for (const [c, cIndex] of order) {
     const p = post.posts[c.key], n = c.n ?? 1; let r = b.rooms.find(x => x.n === p.n), found = spot(r);
     if (!found) { const next = b.rooms.filter(x => x !== r && x.use !== "shut" && !(x.party && !x.outside)).map(x => [x, Math.min(...x.squares.map(k => post.feet[x.floor][k]))]).filter(([, d]) => Number.isFinite(d)).sort((x, y) => x[1] - y[1]);
@@ -23,7 +23,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
     const f = b.floors[r.floor], m = f.model;
     for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
     if (found.bed) bedUsed.add(found.bed);
-    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why === "in bed" && !found.bed ? "asleep on the floor" : found.why ?? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
+    placed.push({ key: c.key, group: c.group, role: c.role, beast: partOf(c) === "beast", label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why === "in bed" && !found.bed ? "asleep on the floor" : found.why ?? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
 
     function spot(r) {
       const f = b.floors[r.floor], m = f.model, inside = new Set(r.squares), others = placed.filter(q => q.floor === r.floor), here = others.filter(q => q.room === r.n);
@@ -43,7 +43,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           const lane = role(c) === "ranged" && door && others.some(q => { const [ax, ay] = [q.i + q.n / 2 - x, q.j + q.n / 2 - y], [bx, by] = [door.at[0] - x, door.at[1] - y], l = Math.hypot(bx, by) || 1, along = (ax * bx + ay * by) / l; return along > .5 && along < l && Math.abs(ax * by - ay * bx) / l < q.n * .5; });
           let s = hashf(seed, k, cIndex) * .35 - (slow ? .5 : 0), bed = null;
           if (p.at && r.n === p.n) s -= Math.max(0, dist(p.at) - 1.5 - n / 2) * .6;   /* the thing the brief keeps them by */
-          if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
+          if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 && partOf(c) !== "beast" ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
             const job = role(c);
             /* a loose knot, never a file of three side by side */
@@ -69,7 +69,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               - (c.leader && c.state === "alert" && door && !open && front.some(q => Math.hypot(q.i + .5 - door.at[0], q.j + .5 - door.at[1]) > dE - 1) ? 1.8 : 0)   /* and has their people in front */
               + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
             else if (job === "ambusher") s += m.cover[k] * 1.3 - Math.abs(dE - 3) * .3;
-            else if (job === "beast") { const master = here.filter(q => q.role !== "beast").map(q => dist([q.i + q.n / 2, q.j + q.n / 2]) - (q.n + n) / 2); if (master.length) s -= Math.max(0, Math.min(...master) - 1) * .35; else s -= Math.abs(dE - 5) * .15; }
+            else if (job === "beast") { const master = here.filter(q => !q.beast).map(q => dist([q.i + q.n / 2, q.j + q.n / 2]) - (q.n + n) / 2); if (master.length) s -= Math.max(0, Math.min(...master) - 1) * .35; else s -= Math.abs(dE - 5) * .15; }
             else s += -Math.abs(dE - 4.5) * .22 + (sees ? .5 : 0) - m.cover[k] * .2; }
           /* on a wall or a roof over the fight: at the edge that looks down on it */
           if (watched) { const [ux, uy] = [watched[0] - x, watched[1] - y], l = Math.hypot(ux, uy) || 1, over = [1, 2].some(t => !inside.has(m.idx(Math.floor(x + ux / l * t), Math.floor(y + uy / l * t)))); s += (over ? 3 : 0) - dist(watched) * .12 - (role(c) === "ranged" ? Math.min(dE, 12) * .14 : 0); }
@@ -103,7 +103,7 @@ function trueWhy(why, { sees, lane, dE, c, front }) {
   if (why === "in the room beside" && dE <= 3.2) return "in the room beside, by the door";
   return why;
 }
-const role = c => c.leader ? "caster" : c.role;
+const role = c => c.leader ? "caster" : partOf(c);
 /* a guard outside stands by the door of the room it keeps; one in the heart by the way the party comes */
 function guardDoor(b, r, c, post) { if (!r.outside || c.role !== "guard") return null; const to = b.rooms.find(x => x.n === post.front); return r.ways.find(w => w.to === to?.n && !w.shut) ?? null; }
 /** Where a cache lies in a place with rooms: in a store, a cellar or a private room near the others, by a chest where one stands. [i, j, floor, room number], or null. */
@@ -120,7 +120,7 @@ function byThem(b, placed) {
 function cacheIn(b, post, placed) {
   const worth = { store: 3, den: 1.8, sleep: 1.2, tomb: 1.5, work: .3, hall: .3 }; let best = null;
   /* a leader keeps it close; a beast or a giant keeps it where it lies */
-  const chief = placed.find(q => q.leader), big = Math.max(1, ...placed.map(q => q.n)), brute = placed.length && placed.filter(q => q.role === "beast" || q.n > 1).length > placed.length / 2;
+  const chief = placed.find(q => q.leader), big = Math.max(1, ...placed.map(q => q.n)), brute = placed.length && placed.filter(q => q.beast || q.n > 1).length > placed.length / 2;
   for (const r of b.rooms) { const strong = /\b(strong ?room|treasury)\b/.test(r.name); if (r.outside || r.party || r.use === "shut" && !strong) continue; if (brute && !takes(r, big)) continue; const f = b.floors[r.floor], m = f.model, d = strong ? 0 : Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
     const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (strong ? 5 : worth[r.use] ?? 0) + (chief && chief.room === r.n && ["den", "sleep", "tomb"].includes(r.use) && (r.use === "sleep" || r.n !== post.heart?.n) ? 2.8 : 0) + (r.use === "sleep" && placed.some(q => q.room === r.n && q.state === "asleep") ? 2.6 : 0) + (brute && r.n === post.heart?.n ? 4 : 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
     if (best && s <= best.s) continue;

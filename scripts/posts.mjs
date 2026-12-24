@@ -11,6 +11,8 @@ export const TOGETHER = 60;
 export const LAIR_REACH = 120;
 /** Clear squares a combatant wants (battle-map-design, section 3: 6 to 10); a room holds the monsters and the party. */
 export const EACH = 8;
+/** An animal nobody gave another part (the Build window starts every row as a brute) goes where animals do, never into a bed. */
+export const partOf = c => c.animal && c.role === "brute" ? "beast" : c.role;
 /** The party comes into the room too. */
 const PARTY = 4;
 const ORDER = { guard: 1, ambusher: 2, brute: 3, beast: 4, ranged: 5, caster: 6 };
@@ -119,6 +121,7 @@ function meeting(b, H, mood, quiet) {
     Angel's (by "angel": left aside where the creature doesn't fit); all: a room number for everyone else, or null. Answers { posts: { key: { n, why, by, at: the piece they keep by } }, heart: { n, why }, feet: walking feet from the heart
     [floor][square], warnings }. */
 export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pins = {}, all = null, heartWas = null } = {}) {
+  creatures = creatures.map(c => ({ ...c, role: partOf(c) }));
   const warnings = [], posts = {}, room = n => b.rooms.find(r => r.n === n) ?? null, used = new Map(b.rooms.map(r => [r.n, { w: 0, who: [] }]));
   const forced = all != null ? room(all) : null, pinned = c => { const p = pins[c.key], own = p != null && typeof p === "object" ? p : { n: p, by: "gm", why: "your pick" }, r = p != null ? room(own.n) : null; return r ? { r, own } : null; };
   /* the room the brief keeps one in: by its name, or by a thing that stands in it */
@@ -154,9 +157,9 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
         if (strict && !takes(r, c.n) || strict === 2 && (d > reach || (r.party && !r.outside))) continue;
         if (use === "shut" && !home) continue; if (r.free < c.n * c.n || !Number.isFinite(d) && !home) continue;
         const near = home || beside(r, H), deeper = (r.near ?? 0) > (H.near ?? 0) + 5, mates = u.who.filter(x => x.group === c.group).length, watch = u.who.filter(x => x.role === "guard").length, over = u.w + big - capacity(r);
-        let s = 0, why = home ? "with the others" : near ? "in the next room" : "close by";
+        let s = 0, why = home ? "with the others" : near ? r.outside ? takes(H, c.n) ? "just outside" : "just outside, too big to get in" : H.outside ? "indoors, close by" : "in the next room" : "close by";
         if (asleep) { const left = r.beds - u.who.filter(x => x.state === "asleep").length;
-          if (left > 0 && c.n <= 1 && use !== "shut") { s = 5 - d / 60; why = "in bed"; } else if (c.role === "beast" && use === "beast") { s = 4 - d / 60; why = "asleep on the straw"; } else { s = (home ? 1.5 : 0) + (["store", "beast", "sleep", "hall", "tomb"].includes(use) ? 1 : -2) - d / 60; why = "asleep on the floor"; }
+          if (left > 0 && c.n <= 1 && use !== "shut" && c.role !== "beast") { s = 5 - d / 60; why = "in bed"; } else if (c.role === "beast" && use === "beast") { s = 4 - d / 60; why = "asleep on the straw"; } else { s = (home ? 1.5 : 0) + (["store", "beast", "sleep", "hall", "tomb"].includes(use) ? 1 : -2) - d / 60; why = "asleep on the floor"; }
           if (use === "outside" || use === "high") s -= 3;
         } else if (c.leader) { s = home ? 2 : 0; const fine = { den: 1, hall: .6, sleep: .4, tomb: .6, store: -1.6, work: -1 }[use]; if (["lair", "standoff"].includes(mood) && !home && deeper && d <= (["den", "sleep"].includes(use) ? 90 : 45) && fine != null) { s += (mood === "lair" ? 2.6 : 1) + fine - Math.max(0, d - 45) / 40 + (use === "sleep" ? chamberFit(r) : 0); why = "in a room of their own behind"; } if (home) why = "behind the others"; if (cue?.kind === "rite" && b.floors[r.floor].focus.some(q => q.kind === "altar" && r.squares.includes(b.floors[r.floor].model.idx(Math.floor(q.at[0]), Math.floor(q.at[1])))) && (home || near)) { s += 4; why = "at the altar"; } if (["pass", "outside", "high"].includes(use) && !home) s -= 2;
         } else switch (c.role) {

@@ -4,7 +4,7 @@ import { readyGear } from "./start.mjs";
 import { cleanBrief, expandCreatures } from "./brief.mjs";
 import { mergeBrief, stampBrief } from "./minds.mjs";
 import { carriesTreasure, adjustedLevel, chooseTreasure, claimDiffers, ledgerLine, levelTotal, toGp, treasureFor } from "./budget.mjs";
-import { journalPages, paragraphs } from "./journal.mjs";
+import { journalPages, movedLines, paragraphs } from "./journal.mjs";
 import { SIZE_SQUARES, buildModel, summarise } from "./mapread.mjs";
 import { gridSquares, hiddenNextTo, layout, nearestFree } from "./place.mjs";
 import { roomList, roomRects, suggestRoom } from "./room.mjs";
@@ -165,7 +165,7 @@ async function resolveCreatures(brief) {
     if (out.has(c.uuid)) continue;
     const a = await fromUuid(c.uuid); if (!(a instanceof Actor) || a.type !== "npc") throw new Error(`${c.name || c.uuid} isn't a creature.`);
     const speed = k => Number(a.system.movement?.speeds?.[k]?.value) || 0;
-    out.set(c.uuid, { uuid: c.uuid, name: a.name, level: a.level, n: SIZE_SQUARES[a.size] ?? 1, swim: !!speed("swim"), waterOnly: !!speed("swim") && !["land", "fly", "climb", "burrow"].some(speed), carries: carriesTreasure(a.system.traits.value, GEAR.some(k => a.itemTypes?.[k]?.length)) });
+    out.set(c.uuid, { uuid: c.uuid, name: a.name, level: a.level, n: SIZE_SQUARES[a.size] ?? 1, swim: !!speed("swim"), animal: !!a.system.traits.value?.includes("animal"), waterOnly: !!speed("swim") && !["land", "fly", "climb", "burrow"].some(speed), carries: carriesTreasure(a.system.traits.value, GEAR.some(k => a.itemTypes?.[k]?.length)) });
   }
   for (const c of brief.creatures) c.name ||= out.get(c.uuid).name;
   return out;
@@ -353,7 +353,7 @@ async function placeNow(prep) {
   /* the threat again, from the real tokens */
   const threat = threatOf(made.map(t => t.actor.level), level, brief.claimedXP);
   /* the journal */
-  const setup = plan.placed.map(p => `${byKey.get(p.key)?.name}: ${prep.building ? `${roomPlace(prep.building, prep.rooms.find(r => r.n === p.room))}, ` : ""}${p.role}, ${p.state}, ${Number.isFinite(p.approach) ? `${p.approach} ft of walking from the party's way in` : "no walking way in from the party"}`);
+  const setup = plan.placed.map(p => `${byKey.get(p.key)?.name}: ${standLine(prep, p)}`);
   if (prep.room && !prep.building) setup.unshift(`They start in room ${prep.room.n} of the map's ${prep.rooms.length} (${ROOM_BY[prep.room.by] ?? "picked"}): ${prep.room.why}`);
   if (cache) { const at = prep.building && cacheSpot(prep.building, prep.post, plan.placed), r = at && prep.building.rooms.find(x => x.n === at[3]); setup.push(`A hidden cache${r ? ` (${roomPlace(prep.building, r)})` : ""}. Reveal the token when they find it.`); }
   const folder = await folderFor("JournalEntry"), entry = await JournalEntry.create({ name: brief.name || `Encounter: ${scene.name}`, folder: folder.id, ownership: { default: CONST.DOCUMENT_OWNERSHIP_LEVELS.NONE }, flags: flag,
@@ -399,6 +399,8 @@ export async function clear(scene, { quiet = false } = {}) {
   await scene.update({ [`flags.${ID}.build`]: gone() });
   return { removed, actors: dropped.length };
 }
+/* a creature's line in the journal: its room, its part, how it starts and how far the party walks to it */
+const standLine = (prep, p) => `${prep.building ? `${roomPlace(prep.building, prep.rooms.find(r => r.n === p.room))}, ` : ""}${p.role}, ${p.state}, ${Number.isFinite(p.approach) ? `${p.approach} ft of walking from the party's way in` : "no walking way in from the party"}`;
 /** A new layout around where the party is now, for the tokens the build already placed. */
 export async function prepareReplace(scene, seed = null, { pins = {}, room = null } = {}) {
   /* 0.57.0 (EB-18): the brief the build was made from; a build from before 0.57.0 has none stored and uses the map's brief, as it did */
@@ -423,6 +425,9 @@ export async function applyReplace(prep) {
   for (const p of plan.placed) { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); if (!t) continue; ups.push({ _id: t.id, x: ox + p.i * px, y: oy + p.j * px, ...onFloor(p) }); movement[t.id] = { constrainOptions: { ignoreWalls: true, ignoreCost: true } }; }
   if (ups.length) await scene.updateEmbeddedDocuments("Token", ups, prep.building ? { animate: false, teleport: true } : { animate: false, movement });
   await scene.update({ [`flags.${ID}.build.seed`]: plan.seed, ...(prep.building ? { [`flags.${ID}.build.posts`]: postKeys(prep), [`flags.${ID}.build.heart`]: heartKey(prep) } : {}) });
+  /* the journal says where they are now */
+  const page = game.journal.get(b.entry)?.pages.contents.find(p => p.name === "Overview"), was = page?.text?.content ?? "", now = movedLines(was, plan.placed.map(p => { const t = scene.tokens.find(x => x.getFlag(ID, "built") === b.id && x.getFlag(ID, "key") === p.key); return t ? [t.name, `${t.name}: ${standLine(prep, p)}`] : null; }).filter(Boolean));
+  if (page && now !== was) await page.update({ "text.content": now });
   return { moved: ups.length, warnings: [...prep.warnings, ...nextToParty(scene)] };
 }
 /** Store a brief on the map for the Build dialog to pick up, written in a chat. Nothing is placed. */

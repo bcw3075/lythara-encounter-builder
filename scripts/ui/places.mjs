@@ -8,7 +8,7 @@ import { askRoom, dropRoomAsk } from "../roomask.mjs";
 import { addStyle, askSpot } from "./frame.mjs";
 
 const STYLE = `.leb-places .leb-who{display:grid;grid-template-columns:minmax(5.5rem,.8fr) 1.75rem minmax(11rem,1.4fr) minmax(7rem,1fr);gap:.25rem .5rem;align-items:center;max-height:clamp(9rem,calc(100vh - 32rem),26rem);overflow-y:auto;scrollbar-gutter:stable}
-.leb-places .leb-who select{width:100%;min-width:0}.leb-places .leb-who .hint{margin:0;line-height:1.2}.leb-places .leb-who button{width:1.75rem;height:1.75rem;min-height:0;padding:0}.leb-places .leb-who b{font-weight:normal;overflow-wrap:anywhere}
+.leb-places .leb-who select{width:100%;min-width:0}.leb-places .leb-who .hint{margin:0;line-height:1.2}.leb-places .leb-who button{width:1.75rem;height:1.75rem;min-height:0;padding:0}.leb-places .leb-who b{grid-column:1;font-weight:normal;overflow-wrap:anywhere}
 .leb-places .leb-floors{display:flex;flex-wrap:wrap;gap:.375rem;align-items:center;margin:.375rem 0}.leb-places .leb-floors button{width:auto;flex:0 0 auto;height:auto;min-height:1.75rem;line-height:1.2}.leb-places .leb-floors button[aria-pressed=true]{outline:2px solid var(--color-warm-1);outline-offset:-1px}
 .leb-places h3{font-size:inherit;font-weight:bold;margin:.5rem 0 .25rem;border-bottom:1px solid var(--color-fieldset-border)}.leb-places .form-group{margin:.375rem 0}.leb-places.leb-working .leb-who,.leb-places.leb-working .leb-floors{opacity:.6}`;
 
