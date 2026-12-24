@@ -818,8 +818,10 @@ function spellsOf(book) {
 /** The spell a step casts, found again by its entry and item. */
 const spellFor = (actor, step) => { const entry = actor.spellcasting?.get(step.entryId); const spell = entry?.spells?.get(step.spellId) ?? actor.items.get(step.spellId); return entry && spell ? { entry, spell } : null; };
 const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?.(c));
-/** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then another's Grab). */
-const holdsNow = (combat, tok, target) => { if (!turns(combat).grips?.[tok.id]?.[target?.id] || !isHeld(target.actor)) return false; const by = cmApi()?.holdersOf?.(target.actor) ?? []; return !by.length || by.includes(tok.id); };
+/** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then
+    another's Grab). A grip the Conditions Manager made (`cm`) is over once the manager no longer has it, whatever else grabs the creature since. */
+const holdsNow = (combat, tok, target) => { const grip = turns(combat).grips?.[tok.id]?.[target?.id]; if (!grip || !isHeld(target.actor)) return false;
+  const by = cmApi()?.holdersOf?.(target.actor); return !by || (!by.length && !grip.cm) || by.includes(tok.id); };
 /* Allies know where each other are, by default. */
 /* Pack Attack and its kin (0.46.1): a toggleable "pack-attack" damage option, on when the target is within reach of at least two of the
    attacker's allies (2e.aonprd.com, e.g. the wolf). Allies that are down don't count (a guess: the rule says only "allies"). Set on or off before every damage roll. */
@@ -2254,11 +2256,13 @@ const CONDITIONS_MANAGER = "angel-conditions-manager";
 function cmApi() { const m = game.modules.get(CONDITIONS_MANAGER); return m?.active && typeof m.api?.handOvers === "function" ? m.api : null; }
 /** Does the Conditions Manager take this job from a card now ("retch", "escape", "poison": its settings decide; 0.49.0 review)? */
 function cmDoes(job) { try { return !!cmApi()?.handOvers().includes(job); } catch { return false; } }
-/** A grip through the Conditions Manager, or the plain condition when it can't make one (0.49.0 review: never a grab recorded with nothing on). */
+/** A grip through the Conditions Manager, or the plain condition when it can't make one (0.49.0 review: never a grab recorded with nothing on). Answers
+    whether the grip is the manager's. */
 async function gripVia(tok, target, what) {
   const r = await cmApi()?.grip(tok, target, what).catch(e => { console.warn(`${ID} | grip`, e); return null; });
-  if (r && ["grip", "regrip", "immune"].includes(r.state)) return;
+  if (r && ["grip", "regrip", "immune"].includes(r.state)) return r.state !== "immune";
   if (!target.actor.hasCondition(what)) await target.actor.increaseCondition(what);
+  return false;
 }
 /** Mirror Image through the Conditions Manager (0.64.0): the degree an attack now has at its target. An image hit is a failure, a critical hit on an
     image a success against the creature, a miss that isn't a critical failure destroys an image and stays a miss. The same degree when the manager
@@ -3050,8 +3054,8 @@ async function runAbility(combat, id, i, step, tok, target) {
         await startRecharge(combat, id, i, ab, tok, record, get).catch(e => unkept(combat, id, e, `when ${step.itemName} can be used again: hold it back yourself until then`, i));   /* 0.47.1 (F10); after its card since 0.57.0 (EB-46) */
         /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
         /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
-        if (step.mode === "hold" && target?.actor && cmApi()) await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
-        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, step.mode === "card" ? owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }) : {});
+        const kept = step.mode === "hold" && target?.actor && cmApi() && await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
+        await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null } } } }, step.mode === "card" ? owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }) : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
       } else if (now === "effect") {
         /* 0.46.0: the effect goes on (itself for a self-effect, the friend for one its text gives), once: PF2e's own card may already have put it on */
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
@@ -3121,12 +3125,12 @@ async function runAbility(combat, id, i, step, tok, target) {
       } else if (now === "effects") {
         const rec = get(), o = followUpOutcome(step.check, rec.check.degree, { held: !!rec.held, who: step.target, me: tok.name, forms: P(tok, combat) });
         /* 0.49.0 (cm-7): with Angel's Conditions Manager on, a grab is its grip (it ends at the end of this monster's next turn, when it moves, or on an Escape) */
-        const cm = cmApi();
-        for (const c of o.target) { if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
+        const cm = cmApi(); let theirs = false;
+        for (const c of o.target) { if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { theirs = await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
         for (const c of o.self) if (!actor.hasCondition(c)) await actor.increaseCondition(c);
         /* one save: the record, the GM's instruction, and the grip its own Grab made (only those can be kept hold of later) */
         await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? owe(combat, id, i, () => followUpOwed(combat, step, tok, target, rec, o)) : {}),
-          ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round } } : {}) });
+          ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, ...(theirs ? { cm: true } : {}) } } : {}) });
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
         const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), formula = get().effects.damage;
