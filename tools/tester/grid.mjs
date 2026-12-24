@@ -61,6 +61,8 @@ export function attachGrid(B, H) {
     if (x.reached) { rec.before = H.snap(); rec.from = Date.now(); rec.gone = await fire(event, state, x); rec.said = x.said ?? x.pressError ?? null;
       if (x.failed) Object.assign(rec, { reached: false, why: x.failed });
       if (["next", "delete-me"].includes(event)) rec.askedNext = !!await until(() => { const q = H.latest(x.second); return q && (q.packet || q.note); }, 25000); await H.quiet(2500, 30000);
+      /* a save rolled on a card can take 12 s with nothing to show for it: only a turn still running long after that hangs */
+      if (state !== "reaction" && H.fight() && H.now() === x.me && ["running", "submitted"].includes(H.latest(x.me)?.state)) { await until(() => !H.fight() || !["running", "submitted"].includes(H.latest(x.me)?.state), 30000); await H.quiet(1500, 15000); }
       /* the question to the player: where the turn is still on it is answered now, and what follows is waited for; where it is over, an open one is a fault */
       if (state === "reaction" && await B.ask(PLAYER, "waiting")) { if (H.fight() && H.now() === x.me) { await B.ask(PLAYER, "play", { react: "pass", saves: false }); await until(() => !["running", "submitted"].includes(H.latest(x.me)?.state), 30000); await H.quiet(2500, 30000); } rec.open = await B.ask(PLAYER, "waiting"); }
       rec.steps = (H.latest(x.me)?.steps ?? []).map(s => s.do);       rec.after = H.snap(); rec.fight = !!H.fight(); rec.turnOf = H.now(); for (const id of [x.me, x.second]) rec.reqs[id] = H.reqsOf(id).filter(r => !r.reaction).map(r => r.state); rec.end = plain(H.latest(x.me)?.state); rec.note = H.latest(x.me)?.note ?? null; rec.events = H.since(0); H.keepCards(rec, rec.events);
