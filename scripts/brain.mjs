@@ -58,6 +58,9 @@ export function cleanPlan(raw) {
     if (s.item != null) { if (typeof s.item !== "string" || !ITEM.test(s.item)) return bad(`${at}: "${text(safe(s.item), 30)}" isn't an id.`); out.item = s.item; }
     if (s.target != null) { if (typeof s.target !== "string" || !(LABEL.test(s.target) || (s.do === "strike" && SLAB.test(s.target)))) return bad(`${at}: "${text(safe(s.target), 30)}" isn't a label like E1${s.do === "strike" ? " or B1" : ""}.`); out.target = s.target; }   /* an earth barrier's label, for a Strike only (0.35.0, found live) */
     if (s.to != null) { if (!Array.isArray(s.to) || s.to.length !== 2 || !s.to.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "to" is a square, [x, y].`); out.to = [...s.to]; }
+    /* a power made of parts (0.75.0): which Strike it makes, and the square of its second move. "power" is the module's own and never read from a plan */
+    if (s.strike != null) { if (typeof s.strike !== "string" || !ITEM.test(s.strike)) return bad(`${at}: "strike" is the id of one of its Strikes.`); out.strike = s.strike; }
+    if (s.then != null) { if (!Array.isArray(s.then) || s.then.length !== 2 || !s.then.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "then" is a square, [x, y].`); out.then = [...s.then]; }
     /* a spell's rank (0 is never a rank, but a cantrip's own rank is given as is) and, for a spell cast with a choice of actions, how many */
     /* a Climb's tree, when it names one of several beside it (0.15.0) */
     if (s.tree != null) { if (!Array.isArray(s.tree) || s.tree.length !== 2 || !s.tree.every(v => Number.isInteger(v) && v >= 0 && v < 1000)) return bad(`${at}: "tree" is a tree's square, [x, y].`); out.tree = [...s.tree]; }

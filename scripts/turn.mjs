@@ -2,6 +2,7 @@
    The glue gathers live values first. Every step a plan may hold: Strike, Stride, Step, Crawl, Fly, Swim, Climb, Burrow, Stand, Drop Prone, Take Cover,
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import { needsUnmet } from "./needs.mjs";
+import { expandParts, partFeet } from "./parts.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
@@ -225,7 +226,10 @@ export function doorInReach(c, [x, y], size = 1, reach = 5) {
 }
 export function checkPlan(plan, ctx) {
   /* every reason is written about the monster with markers (pronoun.mjs) and comes out in its own pronoun: ctx.pro, "it" when none is given */
-  const { clip, ...r } = shortened(plan, ctx, checkPlanIt(plan, ctx)); return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
+  /* 0.75.0: a power made of plain actions (Pounce, Gallop) is written out as its parts first; `expanded` in the answer is the plan with them, for the caller to keep */
+  const x = ctx && Array.isArray(plan?.steps) ? expandParts(plan, ctx) : null; if (x && !x.ok) return { ok: false, reason: pro(x.reason, ctx.pro ?? IT) };
+  if (x) plan = { ...plan, steps: x.steps, nums: x.nums };
+  const { clip, ...r } = shortened(plan, ctx, checkPlanIt(plan, ctx)); if (x?.changed && r.ok) r.expanded = x.steps; return typeof r?.reason === "string" ? { ...r, reason: pro(r.reason, ctx?.pro ?? IT) } : r;
 }
 /** 0.69.0 (F9 of the dress rehearsal, and the 2026-12-01 live fight, whose ghast was refused twice for it): a Stride one square too long goes as far as
     it can along its own way (`short` in the answer names the plan's step), when every step after it still works from there and the square asked for wasn't one it would hide or Take Cover at; the step
@@ -262,8 +266,9 @@ function checkPlanIt(plan, ctx) {
   /* what a power's requirements are held against, as things stand at that step (0.75.0) */
   const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
     grips: Object.values(ctx.targets ?? {}).filter(t => t.held), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
+  let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
   for (const [n, step] of plan.steps.entries()) {
-    const at = `Step ${n + 1}`;
+    let at = `Step ${plan.nums?.[n] ?? n + 1}`, pw = null; meta = null;
     if (!Object.hasOwn(COSTS, step.do)) return { ok: false, reason: `${at}: I can't do "${step.do}" yet.` };
     if (sought) return { ok: false, reason: `${at}: a Seek has to be the plan's last step. You are asked again after it, with what {they} found.` };
     if (opening) return { ok: false, reason: `${at}: opening a door has to be the plan's last step. You are asked again after it, with the door open.` };
@@ -328,8 +333,20 @@ function checkPlanIt(plan, ctx) {
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
-    if (COSTS[step.do] > left) return { ok: false, reason: `${at}: no actions left.` };
-    left -= COSTS[step.do];
+    /* a part of a power (0.75.0): read from the creature's own ability, never from the step; the first part pays for the whole and meets its requirements */
+    if (step.power) {
+      const own = (ctx.abilities ?? []).find(a => a.id === step.power.of && a.parts), p = own?.parts.parts[step.power.k], before = n ? steps.at(-1)?.power : ctx.lastPower, first = !!step.power.first;
+      if (!p || (p.do !== step.do && p.or !== step.do) || (!first && !(before?.of === own.id && (before.k < step.power.k || (before.half === 1 && step.power.half === 2))))) return { ok: false, reason: `${at}: that is part of a power, and the rest of it isn't there: change or leave out the whole power.` };
+      if (first) { const no = abilityGate({ ...own, usesLeft: own.id in uses ? uses[own.id] : own.usesLeft, usedNow: usedNow.has(own.id) }, { ctx, last, facts: () => needFacts(null) }); if (no) return { ok: false, reason: `${at}: ${no}` }; }
+      const cost = first ? abilityCost(own) : 0; if (cost > left) return { ok: false, reason: `${at}: no actions left${cost > 1 ? ` (${own.name} takes ${cost})` : ""}.` };
+      if (first) { usedNow.add(own.id); if (own.usesLeft != null) uses[own.id] = (own.id in uses ? uses[own.id] : own.usesLeft) - 1; }
+      const { x, feet, plus, bonus } = p, { after, hidden } = own.parts, hit = step.do === "strike";
+      pw = p; meta = { actions: cost, power: { of: own.id, k: step.power.k, name: own.name, ...(first ? { first: true } : {}), ...(step.power.half ? { half: step.power.half } : {}), ...(hidden ? { hidden: true } : {}), ...(hit && bonus ? { bonus } : {}), ...(hit && after ? { after } : {}), ...(!hit && x ? { x } : {}), ...(!hit && feet ? { feet } : {}), ...(!hit && plus ? { plus } : {}) } };
+      at = `${at} (${own.name}'s ${WORD[step.do] ?? "Strike"})`; left -= cost;
+    } else {
+      if (COSTS[step.do] > left) return { ok: false, reason: `${at}: no actions left.` };
+      left -= COSTS[step.do];
+    }
     if (step.do === "none") { steps.push({ do: "none" }); last = { do: "none" }; continue; }
     if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
     /* an order to its band (0.28.0, Rhea's R3-3): speech, so it costs no action; one a round; data only (a label or a place: design review 8) */
@@ -524,11 +541,12 @@ function checkPlanIt(plan, ctx) {
       /* the height it has is always fine, even one the GM set off the 5-ft steps (7 ft): a hover there keeps it up */
       if (height !== hereElev && (!Number.isInteger(height) || height < 0 || height % FT)) return { ok: false, reason: `${at}: "height" is how high {they} {ends|end}, in feet above the ground: 0 or more, in steps of ${FT}.` };
       if (!here || !ctx.route) return { ok: false, reason: `${at}: I can't work out moves here.` };
+      const flyMax = pw ? partFeet(pw, ctx.flySpeed) : ctx.flySpeed;
       let route = [[...here]], cost = 0;
-      if (!same(here, to)) { const way = ctx.route(here, to, routes, { kind: "fly" }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` }; route = way.route; cost = way.cost; }
+      if (!same(here, to)) { const way = ctx.route(here, to, routes, { kind: "fly", ...(pw ? { budget: flyMax } : {}) }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` }; route = way.route; cost = way.cost; }
       const up = heightCost(route.length - 1, height - hereElev), total = cost + up;
-      if (total > ctx.flySpeed) return { ok: false, reason: `${at}: flying to [${to[0]}, ${to[1]}] at ${height} ft up takes ${total} ft (${cost} ft across${up ? `, ${up} ft for the height` : ""}), more than {their} fly Speed of ${ctx.flySpeed} ft. Rising costs double; dropping straight down costs half.` };
-      steps.push({ do: "fly", from: [...here], to: [...to], fromHeight: hereElev, height, route, cost: total }); if (route.length > 1) routes.push(route);
+      if (total > flyMax) return { ok: false, reason: `${at}: flying to [${to[0]}, ${to[1]}] at ${height} ft up takes ${total} ft (${cost} ft across${up ? `, ${up} ft for the height` : ""}), more than ${pw ? `the ${flyMax} ft it allows` : `{their} fly Speed of ${ctx.flySpeed} ft`}. Rising costs double; dropping straight down costs half.` };
+      put({ do: "fly", from: [...here], to: [...to], fromHeight: hereElev, height, route, cost: total }); if (route.length > 1) routes.push(route);
       const shifted = route.length > 1 || height !== hereElev; here = [...to]; herePos = here; hereElev = height; if (shifted) tree = null; moved = moved || shifted; if (shifted) took = tookProne = false; last = { do: "fly" }; continue;   /* Take Cover ends on leaving its space, up or down too, not on a hover */
     }
     if (step.do === "swim") {
@@ -548,14 +566,14 @@ function checkPlanIt(plan, ctx) {
       let route = [[...here]], cost = 0;
       if (same(here, to)) { if (!ctx.waterIn(here)) return { ok: false, reason: `${at}: {they} {isn't|aren't} in deep water at [${here[0]}, ${here[1]}], so there is nothing to swim in.` }; }
       else {
-        const way = ctx.route(here, to, routes, { kind: "swim" }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
+        const way = ctx.route(here, to, routes, { kind: "swim", ...(pw ? { budget: partFeet(pw, ctx.swimSpeed) } : {}) }); if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
         route = way.route; cost = way.cost;
         if (!route.some(sq => ctx.waterIn(sq))) return { ok: false, reason: `${at}: neither [${here[0]}, ${here[1]}] nor [${to[0]}, ${to[1]}] is deep water, so there is nothing to swim in; Stride instead.` };
       }
       const flowing = route.some(sq => ctx.waterIn(sq) === "flowing"), swimmer = ctx.swimSpeed > 0;
-      const limit = swimmer ? ctx.swimSpeed : swimDistance(ctx.speed ?? 0, flowing ? 2 : 3);
-      if (cost > limit) return { ok: false, reason: swimmer ? `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, more than {their} swim Speed of ${ctx.swimSpeed} ft.` : `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, and with no swim Speed a Swim goes at most ${limit} ft in ${flowing ? "flowing water (on a success; an Athletics check)" : "calm water (an automatic critical success)"}.` };
-      steps.push({ do: "swim", from: [...here], to: [...to], route, cost, water: flowing ? "flowing" : "calm", ...(swimmer ? { swimSpeed: ctx.swimSpeed } : {}), ...(!swimmer && flowing ? { dc: SWIM_DC } : {}), ...(endW ? {} : { out: true }) });
+      const limit = pw ? partFeet(pw, ctx.swimSpeed) : swimmer ? ctx.swimSpeed : swimDistance(ctx.speed ?? 0, flowing ? 2 : 3);
+      if (cost > limit) return { ok: false, reason: swimmer ? `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, more than ${pw ? `the ${limit} ft it allows` : `{their} swim Speed of ${ctx.swimSpeed} ft`}.` : `${at}: swimming to [${to[0]}, ${to[1]}] takes ${cost} ft, and with no swim Speed a Swim goes at most ${limit} ft in ${flowing ? "flowing water (on a success; an Athletics check)" : "calm water (an automatic critical success)"}.` };
+      put({ do: "swim", from: [...here], to: [...to], route, cost, water: flowing ? "flowing" : "calm", ...(swimmer ? { swimSpeed: ctx.swimSpeed } : {}), ...(!swimmer && flowing ? { dc: SWIM_DC } : {}), ...(endW ? {} : { out: true }) });
       if (route.length > 1) { routes.push(route); moved = true; took = tookProne = false; }
       here = [...to]; herePos = here; last = { do: "swim" }; continue;
     }
@@ -596,7 +614,7 @@ function checkPlanIt(plan, ctx) {
       if (step.do === "crawl" && !prone) return { ok: false, reason: `${at}: {they} {isn't|aren't} prone; Crawl is how a prone creature moves, so Stride or Step instead.` };
       if (step.do !== "crawl" && prone) return { ok: false, reason: `${at}: {they} {is|are} prone, so {they} {has|have} to Stand first (a "stand" step, 1 action) before {they} can ${word}, or Crawl 5 ft.` };
       if (!(ctx.speed > 0)) return { ok: false, reason: `${at}: {they} {has|have} no land Speed.` };
-      const limit = step.do === "sneak" ? sneakSpeed(ctx.speed) : ctx.speed;
+      const limit = step.do === "sneak" ? sneakSpeed(ctx.speed) : pw && !small ? partFeet(pw, ctx.speed) : ctx.speed;
       if (!(limit > 0)) return { ok: false, reason: `${at}: a Sneak moves at half Speed, and half of ${ctx.speed} ft is less than a square.` };
       if (small && ctx.speed < 2 * STEP_FT) return { ok: false, reason: `${at}: a ${word} needs a Speed of at least ${2 * STEP_FT} ft, and {their} Speed is ${ctx.speed} ft.` };
       /* the party's side never flees in a plan (0.18.0): said first, so the refusal names the real reason, not the distance */
@@ -609,12 +627,12 @@ function checkPlanIt(plan, ctx) {
       const inPlace = step.do === "flee" && same(here, step.to) && !steps.some(x => MOVES.includes(x.do)) ? (ctx.edgeAt?.(here, ctx.me?.size ?? 1) ?? []) : [];
       if (inPlace.length) { steps.push({ do: "flee", from: [...here], to: [...here], route: [[...here]], cost: 0, sides: inPlace, inPlace: true }); fled = true; moved = true; last = { do: "flee" }; continue; }
       if (same(here, step.to)) return { ok: false, reason: `${at}: {they} {is|are} already at [${step.to[0]}, ${step.to[1]}]${step.do === "flee" ? ", which isn't on the map's edge" : ""}.` };
-      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do });
+      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}) });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
       if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? way.within(limit) : null;   /* 0.50.0: where it does get to along that way */
         const farthest = near ? ` The farthest {they} can get that way is [${near.square[0]}, ${near.square[1]}] (${near.cost} ft).` : "";
-        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than {their} Speed of ${ctx.speed} ft.`) + farthest,
+        return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than ${pw ? `the ${limit} ft it allows` : `{their} Speed of ${ctx.speed} ft`}.`) + farthest,
           ...(step.do === "stride" && near && way.cost - limit <= STEP_FT && !same(near.square, here) ? { clip: { n: plan.steps.indexOf(step), to: near.square, wanted: step.to } } : {}) }; }
       let sides = null;
       if (step.do === "flee") {
@@ -624,11 +642,11 @@ function checkPlanIt(plan, ctx) {
       }
       /* a 5-foot Stride is a Step when a Step can go there (0.46.0, Rhea at the live test: "Technically that was a Step, not a Stride"): the same action,
          and it doesn't set off reactions to moving. Not into difficult terrain, and not with a Speed under 10 feet: the Step's own rules. */
-      if (step.do === "stride" && way.cost === STEP_FT && ctx.speed >= 2 * STEP_FT) {
+      if (step.do === "stride" && !pw && way.cost === STEP_FT && ctx.speed >= 2 * STEP_FT) {
         const st = ctx.route(here, step.to, routes, { step: true, kind: "step" });
         if (st.ok && st.cost <= STEP_FT) { steps.push({ do: "step", from: [...here], to: [...step.to], route: st.route, cost: st.cost, fromStride: true, ...(step.wanted ? { wanted: step.wanted } : {}) }); routes.push(st.route); here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: "step" }; continue; }
       }
-      steps.push({ do: step.do, from: [...here], to: [...step.to], ...(step.wanted ? { wanted: step.wanted } : {}), route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
+      put({ do: step.do, from: [...here], to: [...step.to], ...(step.wanted ? { wanted: step.wanted } : {}), route: way.route, cost: way.cost, ...(way.ground != null && way.ground < way.cost ? { ground: way.ground } : {}), ...(sides ? { sides } : {}) }); routes.push(way.route);
       if (step.do === "flee") fled = true;
       here = [...step.to]; herePos = here; moved = true; took = tookProne = false; last = { do: step.do }; continue;
     }
@@ -646,7 +664,7 @@ function checkPlanIt(plan, ctx) {
     if (s.ranged) { const d = distanceTo(t, null); if (s.maxRange && d > s.maxRange) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of range of ${s.name} (${s.maxRange} ft).` }; }
     else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft).` }; }
     if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
-    steps.push({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
+    put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
     attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
@@ -974,19 +992,25 @@ export function degreeOf(total, dc, die) {
 }
 /** Treat Wounds' (and Battle Medicine's) result by degree: the healing formula, or the damage of a critical failure, or nothing. */
 export const medicineResult = (degree, bonus = 0) => degree === 3 ? { heal: `4d8${bonus ? `+${bonus}` : ""}` } : degree === 2 ? { heal: `2d8${bonus ? `+${bonus}` : ""}` } : degree === 0 ? { hurt: "1d8" } : {};
+/** Why a power can't be used at all just now, or null: its uses, its wait, and what it requires (0.75.0: shared with the parts of a power). t: the creature named. */
+function abilityGate(ab, { ctx, last, facts = null, target = null }) {
+  if (ab.usesLeft === 0) return `${ab.name} has no uses left.`;
+  if (ab.rechargeRound) return ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`;   /* 0.47.1 (F10): a breath weapon's recharge */
+  if (ab.waits && ab.usedNow) return `${ab.name} is in this plan already, and {they} can't use it again so soon.`;   /* 0.67.0: the wait starts at its first use */
+  if (ab.followUp || !ab.needs) return null;
+  /* 0.75.0: its Requirements line, as far as the module can read it (needs.mjs). What it can't is still the thinker's to meet */
+  const t = target ? ctx.targets?.[target] ?? ctx.allies?.[target] ?? null : null;
+  const why = needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last });
+  return why ? `${ab.name} needs this: "${ab.needs.text}". But ${why}.` : null;
+}
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
 function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled = null, here = null, elev = 0, walled = () => false, wallWords = null, facts = null }) {
   const no = reason => ({ ok: false, reason: `${at}: ${reason}` });
-  if (ab.usesLeft === 0) return no(`${ab.name} has no uses left.`);
-  if (ab.rechargeRound) return no(ab.rechargeRound - (ctx.round ?? 0) > LONG_WAIT ? `${ab.name} can't be used again this fight.` : `${ab.name} can't be used again until round ${ab.rechargeRound}.`);   /* 0.47.1 (F10): a breath weapon's recharge */
-  if (ab.waits && ab.usedNow) return no(`${ab.name} is in this plan already, and {they} can't use it again so soon.`);   /* 0.67.0: the wait starts at its first use */
+  { const why = abilityGate(ab, { ctx, last, facts, target: step.target }); if (why) return no(why); }
   const traits = ab.traits ?? [];
   if (!ab.followUp) {
-    /* 0.75.0: its Requirements line, as far as the module can read it (needs.mjs). What it can't is still the thinker's to meet */
-    { const t = step.target ? ctx.targets?.[step.target] ?? ctx.allies?.[step.target] ?? null : null, why = ab.needs ? needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last }) : null;
-      if (why) return no(`${ab.name} needs this: "${ab.needs.text}". But ${why}.`); }
     if (ctx.cantAttack && traits.includes("attack")) return no(ctx.cantAttack);
     if (ctx.cantAttack && traits.includes("manipulate")) return no(`{they} {is|are} restrained, so {they} can't use ${ab.name} (a manipulate action).`);
     if (ctx.cantMove && traits.includes("move")) return no(ctx.cantMove);
@@ -1178,7 +1202,7 @@ export function strikeIds(strikes) {
 }
 /** What resolved steps used of the turn: actions, and attacks for the multiple attack penalty. */
 export function spentBy(steps = []) {
-  let actions = 0, attacks = 0; for (const s of steps) { actions += s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if (s.do === "strike" || s.mapCounts) attacks++; } return { actions, attacks };
+  let actions = 0, attacks = 0; for (const s of steps) { actions += s.power ? s.actions ?? 0 : s.do === "ability" || s.do === "spell" ? (s.actions ?? 1) : COSTS[s.do] ?? 0; if (s.do === "strike" || s.mapCounts) attacks++; } return { actions, attacks };
 }
 export const OUTCOMES = ["critical miss", "miss", "hit", "critical hit"];
 export const CHECK_OUTCOMES = ["critical failure", "failure", "success", "critical success"];
@@ -1188,6 +1212,7 @@ export function doneStep(step, rec = {}, forms = IT) {
   const d = doneStepIt(step, rec); return d && typeof d === "object" ? Object.fromEntries(Object.entries(d).map(([k, v]) => [k, k === "result" && typeof v === "string" ? pro(v, forms) : v])) : d;
 }
 function doneStepIt(step, rec = {}) {
+  if (step.power) { const { power, ...rest } = step; return { ...(rec.dropped ? { do: step.do, ...(step.target ? { target: step.target } : {}), result: "not done: it no longer worked, and the action is spent" } : doneStepIt(rest, rec)), of: power.of }; }   /* 0.75.0: a part of a power */
   /* Hide and Sneak are secret rolls (Rhea, 2026-11-07, B): the thinker learns what it did, never whether it worked */
   if (step.do === "hide") return { do: "hide", result: rec.applied ? "hid (whether it worked is secret)" : rec.gm ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "seek") return { do: "seek", aim: step.aim, result: rec.applied ? "searched: what {they} {perceives|perceive} now shows what {they} found" : rec.gm ? "card posted for the GM to apply" : "unknown" };
@@ -1461,7 +1486,8 @@ export function stepLabels(steps = [], spent = 0, { reaction = false } = {}) {
   return steps.map(s => {
     if (reaction) return "Reaction";
     if (!s || s.do === "none" || s.do === "delay") return "";   /* Delay is no action at all (review 8) */
-    const cost = s.do === "ability" || s.do === "spell" ? Math.max(0, Number(s.actions ?? 1) || 0) : COSTS[s.do] ?? 0;
+    if (s.power && !s.power.first) return "Same action";   /* 0.75.0: a later part of one power */
+    const cost = s.power || s.do === "ability" || s.do === "spell" ? Math.max(0, Number(s.actions ?? 1) || 0) : COSTS[s.do] ?? 0;
     if (!cost) return "Free";
     const from = n + 1; n += cost;
     return cost === 1 ? `Action ${from}` : `Actions ${from}–${n}`;
@@ -1474,6 +1500,7 @@ const eachSaves = s => `Each rolls a ${saveName(s)}${rollsDamage(s) ? " and take
 /** A resolved step in plain words, for the card. */
 export const describeStep = (s, forms = IT) => pro(describeStepIt(s), forms);
 function describeStepIt(s) {
+  if (s.power) { const { power, ...rest } = s; return `${power.name}: ${describeStepIt(rest)}`; }   /* 0.75.0 */
   if (s.do === "none") return "Does nothing.";
   if (s.do === "fly") return flyWords(s);
   if (s.do === "swim") { const across = s.from && !same(s.from, s.to), way = across ? headingOf(s.from, s.to) : "", how = s.swimSpeed ? "" : s.dc ? ` (flowing water: an Athletics check, DC ${s.dc}; on a failure {they} {makes|make} no progress)` : " (calm water: an automatic critical success)";
