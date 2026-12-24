@@ -23,7 +23,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
     const f = b.floors[r.floor], m = f.model;
     for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
     if (found.bed) bedUsed.add(found.bed);
-    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? found.why ?? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
+    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why === "in bed" && !found.bed ? "asleep on the floor" : found.why ?? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
 
     function spot(r) {
       const f = b.floors[r.floor], m = f.model, inside = new Set(r.squares), others = placed.filter(q => q.floor === r.floor), here = others.filter(q => q.room === r.n);
@@ -87,6 +87,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
   const seen = placed.filter(q => q.exposure > GLIMPSE && q.state !== "alert").map(q => q.label); if (seen.length) warnings.push(`In plain view from where the party comes in, with nowhere better in their room: ${seen.join(", ")}.`);
   const far = placed.filter(q => q.heart > FAR && !post.above.includes(q.room) && q.state !== "asleep"), abed = placed.filter(q => q.heart > FAR && q.state === "asleep");
   const list = a => a.map(q => `${q.label} (${Number.isFinite(q.heart) ? `about ${q.heart} ft` : "no way on foot"})`).join(", ");
+  const cut = placed.filter(q => !Number.isFinite(q.approach)).map(q => q.label); if (cut.length) warnings.push(`The party has no way on foot to: ${cut.join(", ")}.`);
   if (far.length) warnings.push(`Far from the others, so the fight may come in waves: ${list(far)}.`);
   if (abed.length) warnings.push(`Asleep well away from the others: ${list(abed)}.`);
   placed.sort((x, y) => x.key < y.key ? -1 : 1);
@@ -106,6 +107,16 @@ const role = c => c.leader ? "caster" : c.role;
 function guardDoor(b, r, c, post) { if (!r.outside || c.role !== "guard") return null; const to = b.rooms.find(x => x.n === post.front); return r.ways.find(w => w.to === to?.n && !w.shut) ?? null; }
 /** Where a cache lies in a place with rooms: in a store, a cellar or a private room near the others, by a chest where one stands. [i, j, floor, room number], or null. */
 export function cacheSpot(b, post, placed) {
+  return cacheIn(b, post, placed) ?? cacheIn(b, post, placed.map(q => ({ ...q, n: 1, role: "guard" }))) ?? byThem(b, placed);
+}
+/* no room for it: on the ground beside them, on the side away from the party */
+function byThem(b, placed) {
+  const q = placed.reduce((a, x) => !a || (Number.isFinite(x.approach) ? x.approach : -1) > (Number.isFinite(a.approach) ? a.approach : -1) ? x : a, null); if (!q) return null;
+  const r = b.rooms.find(x => x.n === q.room), f = b.floors[q.floor], m = f.model, busy = new Set(placed.filter(x => x.floor === q.floor).flatMap(x => Array.from({ length: x.n * x.n }, (_, k) => m.idx(x.i + k % x.n, x.j + Math.floor(k / x.n)))));
+  const free = r.squares.filter(k => m.fits(k % m.cols, Math.floor(k / m.cols), 1, { taken: busy }) && !f.bad.has(k)), v = k => Math.hypot(k % m.cols + .5 - q.i - q.n / 2, Math.floor(k / m.cols) + .5 - q.j - q.n / 2) - (Number.isFinite(f.feet[k]) ? f.feet[k] / 40 : 0);
+  if (!free.length) return null; const k = free.reduce((a, x) => v(x) < v(a) ? x : a); return [k % m.cols, Math.floor(k / m.cols), q.floor, r.n];
+}
+function cacheIn(b, post, placed) {
   const worth = { store: 3, den: 1.8, sleep: 1.2, tomb: 1.5, work: .3, hall: .3 }; let best = null;
   /* a leader keeps it close; a beast or a giant keeps it where it lies */
   const chief = placed.find(q => q.leader), big = Math.max(1, ...placed.map(q => q.n)), brute = placed.length && placed.filter(q => q.role === "beast" || q.n > 1).length > placed.length / 2;
