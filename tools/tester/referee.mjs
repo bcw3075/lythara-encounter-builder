@@ -155,7 +155,9 @@ export function judgeCase(rec) {
   function damage(m, factor, a, z, f, S, traits) {
     const inst = partsOf(m), whole = m.rolls[0]?.total; if (whole == null) return;
     const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
-    const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
+    /* the first stage of a venom lands in the middle of the Strike that carries it, on a card of its own */
+    const venom = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.damageTaken || x?.type === "damage-taken").reduce((n, x) => n + (x.text.includes(a.name) ? Number(/stage \d+: .*takes (\d+) damage/.exec(x.text)?.[1] ?? 0) : 0), 0);
+    const lost = pool(a) - pool(z) - venom; if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
     const want = Math.min(pool(a), inst.length === 1 || factor === 1 ? want0 : want0), slack = inst.length > 1 && factor === .5 ? 1 : 0, shielded = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed));
     if (shielded && lost <= want) return; if (Math.abs(lost - want) > slack) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
