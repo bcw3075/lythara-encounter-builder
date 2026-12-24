@@ -13,7 +13,7 @@ export const FIGHTS = [
   { id: "brute", why: "One big monster", monsters: [["Ogre Warrior", 6, 7]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] }
 ];
 
-export function attachFights(B, { actorOf, party, scene }) {
+export function attachFights(B, { actorOf, party, scene, mend }) {
   const api = game.modules.get(RUNNER).api, F = B.fights = { on: false, stop: false, now: null, done: [], error: null };
   const sq = t => [Math.round(t.x / PX), Math.round(t.y / PX)], far = (a, b) => { const [x, y] = sq(a), [u, v] = sq(b), w = (b.width ?? 1) - 1; return Math.max(Math.max(u - x, x - (u + w), 0), Math.max(v - y, y - (v + w), 0)); };
   const alive = t => t.actor && t.actor.hitPoints?.value > 0 && !t.actor.isDead && !t.actor.hasCondition?.("unconscious");
@@ -47,7 +47,7 @@ export function attachFights(B, { actorOf, party, scene }) {
   async function play(def, { route, rounds }) {
     const old = fight(); if (old) await old.delete({ [RUNNER]: { asked: true } }); const s = scene(); await s.deleteEmbeddedDocuments("Token", s.tokens.contents.filter(t => t.actor?.type === "npc").map(t => t.id));
     const P = party(), T = [];
-    for (const [n, a] of P.entries()) { const gone = a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone).catch(() => {}); await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 0, [`flags.${NS}.heals`]: 0 }); const t = s.tokens.find(x => x.actorId === a.id); if (t) await t.update({ x: def.party[n][0] * PX, y: def.party[n][1] * PX, hidden: false }, { teleport: true, animate: false }); T.push(t); }
+    for (const [n, a] of P.entries()) { const gone = a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.id); if (gone.length) await a.deleteEmbeddedDocuments("Item", gone).catch(() => {}); await mend(a); await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 0, [`flags.${NS}.heals`]: 0 }); const t = s.tokens.find(x => x.actorId === a.id); if (t) await t.update({ x: def.party[n][0] * PX, y: def.party[n][1] * PX, hidden: false }, { teleport: true, animate: false }); T.push(t); }
     const M = []; for (const [name, i, j] of def.monsters) { const a = await actorOf(name), [m] = await s.createEmbeddedDocuments("Token", [{ ...(await a.getTokenDocument({ x: i * PX, y: j * PX })).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: true } } }]); M.push(m); }
     await B.ask(PLAYER, "play", { react: "react", saves: true, foe: M[0].id });
     const c = await Combat.create({ scene: s.id, active: true, flags: { [NS]: { bench: true, benchFight: def.id }, [RUNNER]: { route } } });
