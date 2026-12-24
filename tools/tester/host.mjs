@@ -81,6 +81,7 @@ export function attach(B) {
   const hook = (n, f) => B.hooks.push([n, Hooks.on(n, (...a) => { try { f(...a); } catch (e) { console.warn("bench | tape", e); } })]);
   const mine = a => tokens().find(t => t.actor === a || (t.actorLink && t.actorId === a?.id)), hpOf = a => (a?.system?.attributes?.hp?.value ?? 0) + (a?.system?.attributes?.hp?.temp || 0);
   hook("updateActor", a => { const t = mine(a); if (!t) return; const now = hpOf(a), was = hp.get(t.id); hp.set(t.id, now); if (was != null && was !== now) put("hp", { token: t.id, was, now }); });
+  B.gone = new Set(); hook("deleteItem", i => { B.gone.add(i.id); });   /* what was really deleted: PF2e's own effect tracker can ask for an ended effect's deletion more than once (seen 2026-12-24) */
   for (const [n, k] of [["createItem", "item+"], ["deleteItem", "item-"], ["updateItem", "item~"]]) hook(n, i => { const t = mine(i.actor); if (t && ["condition", "effect"].includes(i.type)) put(k, { token: t.id, id: i.id, slug: i.slug ?? i.name, type: i.type, value: i.system.value?.value ?? i.badge?.value ?? null }); });
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));

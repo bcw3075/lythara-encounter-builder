@@ -34,7 +34,8 @@ export function factFails(f, span, roles, msgs) {
     const bad = many(fits.filter(as).length, JSON.stringify(w)); return bad && fits.length ? { ...bad, got: `${bad.got}; ${fits.map(m => JSON.stringify(m.mods)).join(" ")}` } : bad; }
   /* what one creature is to another by Visioner; what a player's own page shows */
   if (f.sees) { const [o, t, want] = f.sees, got = span.after.tokens[roles[o]]?.sees?.[roles[t]] ?? null; return got === want ? null : { want: `${t} is ${want} to ${o}`, got }; }
-  if (f.shown) { const got = span.shown?.[roles[f.shown]] ?? null; return got === f.is ? null : { want: `${f.shown} is ${f.is ? "" : "not "}on the player's map`, got }; }
+  /* the player's page draws what any of that player's characters still sees: with one of them seeing it, this says nothing */
+  if (f.shown) { const seer = !f.is && Object.values(span.after.tokens).find(t => t.side === "party" && t.sees?.[roles[f.shown]] === "observed"); if (seer) return { rig: true, want: "hidden from the whole party", got: `${seer.name} still sees it` }; const got = span.shown?.[roles[f.shown]] ?? null; return got === f.is ? null : { want: `${f.shown} is ${f.is ? "" : "not "}on the player's map`, got }; }
   const id = roles[f.on], a = span.before.tokens[id], z = span.after.tokens[id];
   if ("dead" in f) { const down = !z || z.dead || z.hp <= 0; return down === f.dead ? null : { want: `${f.on} ${f.dead ? "down" : "up"}`, got: z ? `${z.hp} HP` : "gone from the map" }; }
   if (!z) return { want: `${f.on} on the map`, got: "gone" };
@@ -65,6 +66,7 @@ export function judgeScript(rec) {
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events, shown: S.playerSees == null ? null : { [t.me?.me]: S.playerSees } });
     const facts = (list, span, label, handed = false) => { if (!span && rec.stall && t === rec.turns.at(-1)) return;   /* the stop is said once, above */
       for (const f of list ?? []) { const bad = span ? factFails(f, span, rec.roles, rec.msgs) : { want: JSON.stringify(f), got: "never got there" }; if (!bad) continue; if (handed && /^(life|hide):/.test(c.id) && needsDoing(f, span, rec.roles)) left = true;
+      if (bad.rig) { add("RIG", "unsure", `${c.id}: ${label}: this couldn't be judged`, { ...bad, step: n }); continue; }
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
@@ -103,7 +105,7 @@ function rigged(rec, def, t) {
       const m = seen(it?.span).find(x => ["skill-check", "perception-check"].includes(x.type) && x.token === id(t.who)); if (!m) return { why: NO, want, got: "no check rolled" }; /* Seek has no DC of its own, so its card says no degree: it is worked out from the total */
       const by = m.rolls?.[0]?.total - it.dc, got = m.outcome ?? (Number.isFinite(by) ? by >= 10 ? "criticalSuccess" : by >= 0 ? "success" : by > -10 ? "failure" : "criticalFailure" : null); if (got !== d.degree) return { why: OTHER, want, got }; }
     else if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
-    if (it?.face && it.face.want !== it.face.got) return { why: NO, want: it.face.want, got: it.face.got };
+    if (it?.face && it.face.want !== it.face.got && !(d.flat < 11 && !seen(it.span).some(x => x.type === "attack-roll"))) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m && d.flat < 11 && !it?.error) continue;   /* a failed flat check may rightly stop the attack */ if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
   const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
   for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked && !rec.stall) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
