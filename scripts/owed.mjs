@@ -25,7 +25,7 @@ export function owedRec(r, i, spec, at) {
   if (!PATTERNS[spec.s]) throw new Error(`No such pattern: ${spec.s}`);
   const to = (Array.isArray(spec.to) ? spec.to : [spec.to]).filter(Boolean), out = { r, i, k: PATTERNS[spec.s], s: spec.s, it: short(spec.it, NAME), t: to.map(x => x.id), nm: to.map(x => short(x.name, NAME)), at };
   if (spec.by) { out.by = spec.by.id; out.bn = short(spec.by.name, NAME); }
-  for (const k of ["m", "n", "sh", "on", "p", "dg"]) if (spec[k] != null) out[k] = spec[k];
+  for (const k of ["m", "n", "sh", "on", "p", "dg", "rd", "tu"]) if (spec[k] != null) out[k] = spec[k];
   if (spec.w) out.w = short(spec.w, WORDS); if (spec.h) out.h = 1; if (spec.splash) out.sp = 1; if (spec.how) out.hw = Object.fromEntries(out.t.map(t => [t, short(spec.how, WORDS)]));
   return out;
 }
@@ -60,6 +60,8 @@ export const wentWrong = rec => wrongOn(rec).length > 0 && rec.bad.u !== "right"
 /** Whether a record still follows her for one round: until the creature that left it begins its next turn, or for a reaction, the one whose turn it was. fight: { round, turn, current, order: [{ id }] }. */
 export function owedLive(rec, req, fight = {}) {
   if (!req || !Number.isFinite(req.round) || !fight.round) return false;
+  /* one that came later than its step (a rider's save, 0.73.0) has its round from when it came */
+  if (Number.isFinite(rec?.rd)) return fight.round <= rec.rd || (fight.round === rec.rd + 1 && (fight.turn ?? 0) < (rec.tu ?? 0));
   const past = fight.round - req.round; if (past <= 0) return true; if (past > 1) return false;
   const at = (fight.order ?? []).findIndex(c => c.id === (req.reaction ? req.turnOf ?? req.combatantId : req.combatantId)), place = at >= 0 ? at : Number.isFinite(req.turn) ? req.turn : 0;
   return (fight.turn ?? 0) < place;

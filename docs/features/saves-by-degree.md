@@ -1,7 +1,7 @@
 ---
 feature: saves-by-degree
 files: []
-functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:hitsLeft, fight.mjs:aurasAsked]
+functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:hitsLeft, fight.mjs:aurasAsked, fight.mjs:onRiderSave, fight.mjs:ridersMissed]
 dependsOn: [turn-loop, abilities, areas, spells, hand-overs]
 since: 0.73.0
 ---
@@ -26,11 +26,13 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **What the text gives whatever the result** (`unconditional`): never a list to roll on or choose from (`noLists`; the line says to see the card), not to a creature its result calls unaffected (`unaffected`).
 - **Without the Conditions Manager, or with one older than 0.14.7:** the saves are still rolled and the damage dealt; each result is one line ("apply each one's result"). A spell's save at one creature is still handed to an older one, as in 0.72.0: `handedLeft` reads from the card what it leaves.
 - **A Strike:** the attack's card is stamped `"strikeHit"`; `strikeSettled` calls `api.strikeHit` with the final degree and whether anything was dealt (null when the damage is left to the GM). The turn taken over, or moved on, between the hit and its damage: `looseHits` still asks; the fight ended there: `hitsLeft`. Neither module's answer is waited for without an end (`answered`). An older manager gets "poison" at the roll, as before.
-- **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves one line for the damage, put right at each further roll and closed when it is back at the result the damage was dealt for; the History says the new result. A roll again while the reactions to the first one are asked counts for the damage itself.
+- **What a rider's save leaves the GM** ("becomes Wounded 1", a hyaenodon's bite): that save is rolled on its own card, often minutes after the Strike, so `strikeSettled` can't know it. `onRiderSave` hears the card once the Conditions Manager has written on it (`ridersMissed` looks after a reload), asks `api.riderLeft` and adds one line to the Strike's step. Rolled again, the line says the new result, or closes when nothing is left; it lives a round from when it came (`rd`, `tu`), not from the Strike (found live, 2026-12-24: it was said on the save's card only).
+- **A Strike that deals no damage** (a camel's Spit): PF2e posts no damage card, and waiting for one stopped the turn after 20 seconds. `dealsDamage` false: the step is recorded `harmless`, its riders and venom are settled all the same (a guardian naga's Spit is all venom), and the turn goes on. The reactions that could turn the hit into a miss are still asked.
+- **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves one line for the damage, put right at each further roll and closed when it is back at the result the damage was dealt for; the History and the card's note say the new result. A roll again while the reactions to the first one are asked counts for the damage itself.
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
 
 ## Checks
-- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-280 to lp-320, `owed.mjs` ow-60 and ow-61.
+- (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-280 to lp-320, lp-330 and lp-331, `owed.mjs` ow-60 and ow-61.
 - (sbd-1) {live} A boggard's Terrifying Croak at a party of two: a row each, a player rolls their own, Frightened 1 on a failure, immune for a minute on a critical success, no line for the GM.
 - (sbd-2) {live} Invoke Haunter of the Dark: damage by result from the Runner, Stupefied from the Conditions Manager; note how long the answer took.
 - (sbd-3) {live} Flame Breath: basic damage; the persistent fire on a failure and a critical failure, not doubled, none on a success; locked for 1d4 rounds.
@@ -38,6 +40,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - (sbd-5) {live} Venom: a hit, a hit turned into a miss by a reaction, a hit a shield block took whole; a weapon with a save rider.
 - (sbd-6) {live} The Conditions Manager off; at 0.14.6; Toolbelt's rows off; automatic damage off.
 - (sbd-7) {live} A hero point before and after the damage; a player offline; a GM-hidden creature in the area; the runner's page reloaded at the save and at "settle".
+- (sbd-9) {live} A rider whose failure the Conditions Manager leaves to the GM (a hyaenodon's bite): one line when the save is rolled, closed by a hero point that makes it a success. A camel's Spit: the turn doesn't wait for damage.
 - (sbd-8) {live} A grabbed monster's manipulate power and a deafened one's auditory power, passed and failed.
 
 ## Traps
@@ -46,6 +49,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - Every new field on a step must be copied where steps are rebuilt from a plan; `reads` is a function and never goes into a flag.
 
 ## Open items
+- A rider's line the GM has already ticked, then a hero point makes that save a success: nothing says to take the condition off again.
 - A hold the creature broke, then a grabbed or restrained of another source: believed only when the monster's own grip wasn't the Conditions Manager's (the manager off, or it couldn't make one); a grip it made is over once it is gone (`holdsNow`, lp-313).
 - A reaction that changes a save's result while the player also rolls it again: two lines for the GM, one naming the first roll.
 - "... forces each creature to attempt a save or become frightened 2" (Frightful Chorus) and "unless they succeed a save" (Unveil Secret) aren't read by the Conditions Manager: each result is a line for the GM.

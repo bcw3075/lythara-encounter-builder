@@ -1539,7 +1539,7 @@ export function nextAction(rec = {}, { apply = false, flat = 0 } = {}) {
   if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }   /* a failed flat check spends the action on nothing */
   if (!rec.started) return "attack";
   if (!rec.attack) return "ask";
-  if (rec.attack.degree < 2) return "next";
+  if (rec.attack.degree < 2 || rec.harmless) return "next";   /* harmless: a Strike with no damage to roll (0.73.0, a camel's Spit) */
   if (!rec.damageStarted) return "damage";
   if (!rec.damage) return "ask";
   if (!apply && !rec.applying) return "next";
