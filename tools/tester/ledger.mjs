@@ -11,7 +11,7 @@ export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
 export const LIMITS = { flagBytes: 300000, maxUpdate: 60000, cardsATurn: 12, askMs: 25000, stepMs: 45000, growth: 1.25, askGrowth: 1.5, bytesARound: 2, effects: 2 };
 /** How a fight may end by itself; any other end is raised. */
-const FINE = /^\d+ rounds$|^the (monsters|party) (is|are) down$|^out of time$|^stopped$/;
+const FINE = /^\d+ rounds$|^the (monsters|party) (is|are) down$|^(out of time|the money is spent)$|^stopped$/;
 /** Does this version of the Encounter Builder keep the list of what it owes the GM (`turns.owed`, 0.72.0)? null: the version isn't known. */
 export const keepsOwed = v => { const m = /^(\d+)\.(\d+)/.exec(v ?? ""); return m ? Number(m[1]) > 0 || Number(m[2]) >= 72 : null; };
 
