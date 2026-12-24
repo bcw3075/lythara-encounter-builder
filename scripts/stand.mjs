@@ -9,7 +9,7 @@ export const MIN_FEET = 15;
 export const FAR = 75;
 /** Seen from this share of where the party stands at most: a glimpse past a window's edge, not their first view. */
 export const GLIMPSE = .4;
-const ORDER = { guard: 0, brute: 1, ambusher: 2, beast: 3, ranged: 4, caster: 5 };
+const ORDER = { guard: 0, ambusher: 1, brute: 2, beast: 3, ranged: 4, caster: 5 };
 /** Would someone about to come through this door see the point? The door stands open and they stand a square back from it. */
 export function seenThrough(model, way, inward, [x, y]) {
   const ox = way.at[0] - inward[0], oy = way.at[1] - inward[1], along = (x - ox) * inward[0] + (y - oy) * inward[1]; if (along <= 1) return false;
@@ -35,7 +35,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
     const f = b.floors[r.floor], m = f.model;
     for (let a = 0; a < n; a++) for (let e = 0; e < n; e++) taken[r.floor].add(m.idx(found.i + a, found.j + e));
     if (found.bed) bedUsed.add(found.bed);
-    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
+    placed.push({ key: c.key, group: c.group, role: c.role, label: c.label, num: c.num ?? null, leader: !!c.leader, n, i: found.i, j: found.j, state: c.state, floor: r.floor, level: f.level, elev: f.elev, room: r.n, why: r.n === p.n ? found.why ?? p.why : "the nearest free space", by: p.by, approach: found.feet, heart: Math.round(post.feet[r.floor][m.idx(found.i, found.j)]), exposure: found.seen });
 
     function spot(r) {
       const f = b.floors[r.floor], m = f.model, inside = new Set(r.squares), others = placed.filter(q => q.floor === r.floor), here = others.filter(q => q.room === r.n);
@@ -51,6 +51,8 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           if (strict && r.ways.some(w => w.at && Math.max(Math.abs(x - w.at[0]), Math.abs(y - w.at[1])) < n / 2 + .4)) continue;   /* a doorway is walked through */
           if (strict >= 2 && c.state !== "alert" && seen > (strict === 3 && c.state !== "unaware" ? 0 : GLIMPSE)) continue;
           const dE = door ? dist(door.at) : 0, inDoorway = door && !open ? seenThrough(m, door, inward, [x, y]) : false, sees = door ? m.sees(eye, [x, y]) : true, gap = others.length ? Math.min(...others.map(q => dist([q.i + q.n / 2, q.j + q.n / 2]) - (q.n + n) / 2)) : 9, mates = here.length ? Math.min(...here.map(q => dist([q.i + q.n / 2, q.j + q.n / 2]))) : 0;
+          /* one of their own in the line of fire */
+          const lane = role(c) === "ranged" && door && others.some(q => { const [ax, ay] = [q.i + q.n / 2 - x, q.j + q.n / 2 - y], [bx, by] = [door.at[0] - x, door.at[1] - y], l = Math.hypot(bx, by) || 1, along = (ax * bx + ay * by) / l; return along > .5 && along < l && Math.abs(ax * by - ay * bx) / l < q.n * .5; });
           let s = hashf(seed, k, cIndex) * .35 - (slow ? .5 : 0), bed = null;
           if (c.state === "asleep") { s += slow ? .5 : 0; const own = n <= 1 ? f.beds.find(q => q.squares.includes(k) && !bedUsed.has(q)) : null; if (own) { s += 6; bed = own; } else s += -Math.min(3, dE * -.05) + m.cover[k] * .5; }
           else { if (gap < .8 && c.state !== "unaware") s -= .7; if (mates > 7) s -= (mates - 7) * .12;
@@ -59,7 +61,9 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
             const focus = c.leader && f.focus.length ? Math.min(...f.focus.filter(q => post.cue !== "rite" || q.kind === "altar").map(q => reachTo(q, x, y))) : 9; if (focus <= 1.1) s += post.cue === "rite" ? 6 - Math.min(...f.focus.filter(q => q.kind === "altar").map(q => dist(q.at))) * .8 - (focus <= 0 ? 4 : 0) : 1.5;
             if (c.state === "hidden") { s -= inDoorway ? 2.5 : 0; for (const w of r.ways) if (w !== door && !w.shut && !w.stair && w.at && b.rooms.find(q => q.n === w.to)?.outside !== false && seenThrough(m, w, inwardOf(r, w, m.cols), [x, y])) s -= 1.2; if (gap < 1.5) s -= .8;
               /* two wait beside the door, the rest where things hide them */
-              if (job !== "ranged" && !open) { const by = here.filter(q => q.state === "hidden" && Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1]) <= 3.5).length; if (dE <= 3.2 && !inDoorway && by < 2) s += 2.2; if (!sees) s += 1; } }
+              if (job !== "ranged" && !open) { const by = here.filter(q => q.state === "hidden" && Math.hypot(q.i + q.n / 2 - door.at[0], q.j + q.n / 2 - door.at[1]) <= 3.5).length; if (dE <= 3.2 && !inDoorway && by < 2) s += 2.2; if (!sees) s += 1; }
+              /* in the open of the room they are seen the moment somebody steps in: flat to the door's own wall, or behind something */
+              if (!open && door && sees && (x - door.at[0]) * inward[0] + (y - door.at[1]) * inward[1] > n / 2 + .6) s -= 1.8 - Math.min(1.2, m.cover[k] * .8); }
             if (open && post.mood === "patrol") { s += (f.path.has(k) ? 1.8 : 0) - Math.max(0, 40 - feet) * .06 - (gap < .8 ? 1.2 : 0) - dE * .2; }
             else if (c.state === "unaware" && job !== "guard") { const seat = f.seats.length ? Math.min(...f.seats.map(q => reachTo(q, x, y) - (q.sit ? .6 : 0))) : 9; s += seat <= -.3 ? 2.6 : seat <= .8 ? 1.4 : -Math.min(1, (seat - .8) * .2);
               if (door && r === H && dE < 3.5 && post.cue !== "rite") s -= (3.5 - dE) * .6;   /* at ease is not on the doormat */
@@ -67,8 +71,11 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
               if (post.cue === "rite" && !c.leader) { const altar = f.focus.filter(q => q.kind === "altar"); if (altar.length) s -= Math.min(...altar.map(q => reachTo(q, x, y))) * .12; if (gap < .8) s -= .9; }
               const near = here.filter(q => q.state === "unaware" && !q.leader).map(q => dist([q.i + q.n / 2, q.j + q.n / 2])); if (!c.leader && near.length) { const d = Math.min(...near); s += d <= 3 ? .9 : -Math.min(.8, (d - 3) * .12); } }
             else if (job === "guard") s -= Math.abs(dE - 2) * .55 + (inDoorway && dE < 4 ? .4 : 0);
-            else if (job === "ranged") s += Math.min(dE, 12) * .14 + (sees && !watched ? 1.6 : c.state === "unaware" || watched ? 0 : -1.5) + m.cover[k] * .5;
-            else if (job === "caster") { const front = here.filter(q => ["guard", "brute", "beast"].includes(q.role)); s += (open ? -Math.abs(dE - 3) * .25 : Math.min(dE, 6) * .17) + (sees ? .6 : 0) + m.cover[k] * .7 + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
+            else if (job === "ranged") s += (lane ? -1 : 0) - (door && !open ? Math.max(0, 4 - dE) * .6 : 0) + Math.min(dE, 12) * .14 + (sees && !watched ? 1.6 : c.state === "unaware" || watched ? 0 : -1.5) + m.cover[k] * .5;
+            else if (job === "caster") { const front = here.filter(q => ["guard", "brute", "beast"].includes(q.role)); s += (open ? -Math.abs(dE - 3) * .25 : Math.min(dE, c.leader ? 12 : 6) * .17) + (sees ? c.leader ? .2 : .6 : 0) - (c.leader && r.ways.some(w => w !== door && w.at && dist(w.at) < 2.5) ? .8 : 0) + m.cover[k] * (c.leader && c.state === "alert" ? .1 : .7)
+              - (c.leader && c.state === "alert" && door && !open ? Math.abs((x - door.at[0]) * inward[1] - (y - door.at[1]) * inward[0]) * .15 : 0)   /* a leader who is ready faces the door down the room */
+              - (c.leader && c.state === "alert" && door && !open && front.some(q => Math.hypot(q.i + .5 - door.at[0], q.j + .5 - door.at[1]) > dE - 1) ? 1.8 : 0)   /* and has their people in front */
+              + (front.length ? Math.min(3, Math.min(...front.map(q => dist([q.i + .5, q.j + .5])))) * .1 : 0); }
             else if (job === "ambusher") s += m.cover[k] * 1.3 - Math.abs(dE - 3) * .3;
             else if (job === "beast") s -= Math.abs(dE - 5) * .15;
             else s += -Math.abs(dE - 4.5) * .22 + (sees ? .5 : 0) - m.cover[k] * .2; }
@@ -77,7 +84,7 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
           if (c.state !== "asleep" && !post.above.includes(r.n) && post.feet[r.floor][k] > TOGETHER) s -= Math.min(4, (post.feet[r.floor][k] - TOGETHER) * .1);
           if (i === 0 || j === 0 || i + n === m.cols || j + n === m.rows) s -= .4;
           s -= seen * (c.state === "alert" ? 0 : c.state === "unaware" ? 1 : 3);
-          if (!best || s > best.s) best = { s, i, j, feet, seen, bed }; }
+          if (!best || s > best.s) best = { s, i, j, feet, seen, bed, why: door ? trueWhy(p.why, { sees, lane, dE, c }) : null }; }
         if (best) return best; }
       return null;
     }
@@ -94,6 +101,12 @@ export function standAll(b, creatures, post, { seed = 1 } = {}) {
 }
 /* how far a point is from a piece's edge, in squares; nothing on it */
 const reachTo = (q, x, y) => Math.hypot(Math.max(0, Math.abs(x - q.at[0]) - q.w / 2), Math.max(0, Math.abs(y - q.at[1]) - q.h / 2));
+/* what a square turned out to be good for, where the room's own reason would promise more than it gives */
+function trueWhy(why, { sees, lane, dE, c }) {
+  if (why === "with a long view of the way in" && (!sees || lane || dE < 3)) return c.state === "hidden" ? "lying in wait" : "with the others";
+  if (why === "in the room beside" && dE <= 3.2) return "in the room beside, by the door";
+  return why;
+}
 const role = c => c.leader ? "caster" : c.role;
 /* a guard outside stands by the door of the room it keeps; one in the heart by the way the party comes */
 function guardDoor(b, r, c, post) { if (!r.outside || c.role !== "guard") return null; const to = b.rooms.find(x => x.n === post.front); return r.ways.find(w => w.to === to?.n && !w.shut) ?? null; }
@@ -102,8 +115,8 @@ export function cacheSpot(b, post, placed) {
   const worth = { store: 3, den: 1.8, sleep: 1.2, tomb: 1.5, work: .3, hall: .3 }; let best = null;
   /* a leader keeps it close; a beast or a giant keeps it where it lies */
   const chief = placed.find(q => q.leader), big = Math.max(1, ...placed.map(q => q.n)), brute = placed.length && placed.filter(q => q.role === "beast" || q.n > 1).length > placed.length / 2;
-  for (const r of b.rooms) { const strong = /\b(strong ?room|treasury)\b/.test(r.name); if (r.outside || r.party || r.use === "shut" && !strong) continue; if (brute && !takes(r, big)) continue; const f = b.floors[r.floor], m = f.model, d = Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
-    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (strong ? 5 : worth[r.use] ?? 0) + (chief && chief.room === r.n && r.n !== post.heart?.n ? 1.6 : 0) + (brute && r.n === post.heart?.n ? 4 : 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
+  for (const r of b.rooms) { const strong = /\b(strong ?room|treasury)\b/.test(r.name); if (r.outside || r.party || r.use === "shut" && !strong) continue; if (brute && !takes(r, big)) continue; const f = b.floors[r.floor], m = f.model, d = strong ? 0 : Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
+    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (strong ? 5 : worth[r.use] ?? 0) + (chief && chief.room === r.n && ["den", "sleep", "tomb"].includes(r.use) && r.n !== post.heart?.n ? 2.8 : 0) + (brute && r.n === post.heart?.n ? 4 : 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
     if (best && s <= best.s) continue;
     const busy = new Set(placed.filter(q => q.floor === r.floor).flatMap(q => Array.from({ length: q.n * q.n }, (_, k) => m.idx(q.i + k % q.n, q.j + Math.floor(k / q.n))))), free = r.squares.filter(k => m.fits(k % m.cols, Math.floor(k / m.cols), 1, { taken: busy }) && !f.bad.has(k) && !r.ways.some(w => Math.max(Math.abs(k % m.cols + .5 - w.at[0]), Math.abs(Math.floor(k / m.cols) + .5 - w.at[1])) < 1.6)); if (!free.length) continue;
     const by = k => { const x = k % m.cols + .5, y = Math.floor(k / m.cols) + .5; return chests.length ? Math.min(...chests.map(q => Math.hypot(x - q[0], y - q[1]))) : -Math.min(...r.ways.map(w => Math.hypot(x - w.at[0], y - w.at[1])), 9); }, k = free.reduce((a, q) => by(q) < by(a) ? q : a);
