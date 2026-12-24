@@ -2430,7 +2430,22 @@ async function runStrike(combat, id, i, step, tok, target) {
     action doesn't take its own Stride for a change; anything else (an HP change from a reaction, someone now out of sight) still counts. */
 /** A move, with a troop's other tokens brought along (0.67.0, EB-85). Where each of them began is written down first (0.67.1), so a reload or
     a move that fails half way still brings them, and a second run moves none of them twice. */
-async function runMove(combat, id, i, step, tok) {
+const runMove = (combat, id, i, step, tok) => aurasAsked(combat, id, tok, () => runTogether(combat, id, i, step, tok));
+/** A monster with an aura has moved (0.74.0): the Conditions Manager asks the saves of those it came over, and a player's roll takes a moment. The turn
+    waits for it as long as for a reaction (`reactionTimer`, and 2 s more; with no countdown, until it is rolled, or Hold), then goes on and says who
+    hasn't rolled. */
+const AURA_MS = 600;
+async function aurasAsked(combat, id, tok, move) {
+  const open = () => { try { return cmApi()?.asksOpen?.(combat) ?? []; } catch (e) { console.warn(`${ID} | auras`, e); return []; } };
+  if (typeof cmApi()?.asksOpen !== "function" || !(tok.actor?.itemTypes?.action ?? []).some(x => x.system?.traits?.value?.includes?.("aura"))) return move();
+  const had = new Set(open().map(a => a.card)), res = await move(); if (res !== "next") return res;
+  await new Promise(done => setTimeout(done, AURA_MS));   /* its card comes from the active GM's page */
+  const secs = reactionTimer(), until = secs ? clock() + secs * 1000 + 2000 : Infinity, waiting = () => open().filter(a => !had.has(a.card));
+  while (waiting().length && clock() < until) { const n = request(combat, id); if (!n || n.state === "manual" || n.hold || turnMovedOn(combat, n)) return res; await new Promise(done => setTimeout(done, 250)); }
+  const left = waiting(); if (left.length) await addNote(combat, id, `${left.map(a => `${a.name} hasn't rolled the save against ${a.source} yet`).join("; ")}: the turn went on, and the Save button on that card still works.`);
+  return res;
+}
+async function runTogether(combat, id, i, step, tok) {
   if (!partsOf(tok).length) return runStride(combat, id, i, step, tok);
   const scene = sceneOf(combat); let was = request(combat, id).log?.[i]?.troopFrom;
   if (!was) { was = { at: squareOf(tok, scene), elev: Number(tok.elevation) || 0, parts: Object.fromEntries(partsOf(tok).map(t => [t.id, squareOf(t, scene)])) }; await save(combat, id, { log: { [i]: { troopFrom: whole(was) } } }); }
