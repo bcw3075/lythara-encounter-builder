@@ -16,7 +16,7 @@ const PARTY = 4;
 const ORDER = { guard: 1, brute: 2, ambusher: 3, beast: 4, ranged: 5, caster: 6 };
 /* what each mood's fight is about, by what a room is for */
 const HEART = {
-  ambush: { hall: 3, guard: 2.5, work: 2, outside: 1.5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
+  ambush: { hall: 3, guard: 2.5, work: 2, outside: .5, beast: 1.5, pass: 1, store: 1, tomb: 1, den: 1.5, sleep: .5, high: 0 },
   lair: { hall: 3, tomb: 2.2, guard: 2, work: 1.5, sleep: 1.2, den: 1.4, store: 1.5, beast: 1, pass: -1, high: -1, outside: -1.5 },
   patrol: { outside: 3, pass: 2.5, guard: 1.5, high: 1.5, hall: 1, work: .5, beast: .5, store: 0, tomb: 0, den: 0, sleep: -1 },
   chase: { hall: 2.5, outside: 2, work: 1.5, guard: 1.5, pass: 1, beast: 1, store: .5, tomb: .5, den: 1, sleep: 0, high: 0 },
@@ -41,11 +41,11 @@ const beside = (a, b) => a.ways.some(w => w.to === b.n && !w.shut) || b.ways.som
 /** The heart: { room, why }, or null when no room will do. */
 export function heartOf(b, creatures, { mood = "ambush", seed = 1, text = "" } = {}) {
   const W = HEART[mood] ?? HEART.ambush, win = MOOD_WINDOW[mood] ?? MOOD_WINDOW.default, awake = creatures.filter(c => c.state !== "asleep"), who = awake.length >= creatures.length / 2 ? awake : creatures, abed = who !== awake;
-  const named = roomNamed(b, text), need = who.reduce((a, c) => a + weight(c.n), 0), beasts = who.filter(c => c.role === "beast").length > who.length / 2, deepest = Math.max(1, ...b.rooms.map(r => r.near ?? 0)), quiet = who.filter(c => c.state !== "alert").length > who.length / 2;
+  const named = roomNamed(b, text), indoorsSaid = /\b(indoors|inside|(in|into|at|over) the \w* ?(house|inn|tavern|keep|tower|manor|temple|mill|crypt|smithy|shop|castle))\b/i.test(text), need = who.reduce((a, c) => a + weight(c.n), 0), beasts = who.filter(c => c.role === "beast").length > who.length / 2, deepest = Math.max(1, ...b.rooms.map(r => r.near ?? 0)), quiet = who.filter(c => c.state !== "alert").length > who.length / 2;
   let best = null;
   for (const r of b.rooms) { const use = useFor(r); if (use === "shut" && r !== named) continue;
     let s = W[use] ?? 0; const can = who.filter(c => takes(r, c.n)).length / who.length;
-    if (r === named) s += 8;
+    if (r === named) s += 8; if (r.outside && indoorsSaid) s -= 4;
     if (r.party) s -= r.outside ? 1 : 6; if (r.near == null) s -= 8;
     s -= (1 - can) * 6; s += Math.min(1, capacity(r) / (need + PARTY)) * 3.5 - (r.free < need ? 2 : 0);
     if (mood === "lair") s += (r.near ?? 0) / deepest * (abed ? .2 : 1.2); else if (r.outside && r.size >= 100) s += .5; else if (r.near != null) s += windowScore(r.near, win) * 1.2;
@@ -113,7 +113,7 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
             if (r.outside && !home && ["lair", "standoff", "patrol"].includes(mood) && c.state === "alert") { s += 1.8; why = "on watch outside the door"; }
             if (up && c.state === "alert") { s += 1.8; why = "on watch on the wall"; } if (r.hold.length && near && !home) s += .5; if (deeper && !home) s -= 1; s -= Math.max(0, watch - 1) * 1.4; if (home && r.outside && !r.ward) why = "with the others"; break; }
           case "ambusher": { s = home ? 2 : 0; const side = !home && !["pass", "outside", "high"].includes(use) && (beside(r, H) || beside(r, front)); if (side) { s += mood === "ambush" || c.state === "hidden" ? 2.8 : 1.5; why = "in the room beside, behind the door"; } if (home) why = "out of sight"; s -= u.who.filter(x => x.role === "ambusher").length * .7; if (!near && !side) s -= 1; break; }
-          case "beast": { s = home ? 2.4 : near ? .6 : 0; if (use === "beast") { s += 2.6; why = "where the animals are kept"; } else if (r.outside && !home) { s += 1.2; why = "loose outside"; } else if (!home && !["store", "tomb", null].includes(r.use)) s -= 2.5; break; }
+          case "beast": { s = home ? 3 : near ? .6 : 0; if (home && r.use && !["beast", "store", "outside"].includes(use)) why = "at their masters' feet"; if (use === "beast") { s += 2.6; why = "where the animals are kept"; } else if (r.outside && !home) { s += 1.2; why = "loose outside"; } else if (!home && !["store", "tomb", null].includes(r.use)) s -= 2.5; break; }
           case "ranged": { s = home ? 3 : near ? .4 : 0; if (up) { s += 3.6; why = "up where they can shoot down"; } if (home) why = "with a long view of the way in"; break; }
           case "caster": { s = home ? 3 : near && deeper ? 1.2 : 0; if (home) why = "at the back"; if (home && r.clear < 24 && u.w >= 2) s -= 1.2; break; }
           default: s = home ? 3 : near ? .8 : 0;
@@ -121,7 +121,7 @@ export function postAll(b, creatures, { mood = "ambush", seed = 1, text = "", pi
         if (easy && !c.leader && c.role !== "guard" && c.role !== "beast") { s += ["hall", "work"].includes(use) ? .9 : use === "sleep" ? .2 : ["pass", "store"].includes(use) ? -.5 : 0; s -= Math.max(0, u.who.length - 1) * (mood === "lair" ? .55 : .25); if (!home && s > 1) why = { hall: "at their ease", work: "at work", sleep: "in their room", store: "fetching something", outside: "out in the yard" }[use] ?? why; }
         if (!home && d > TOGETHER && !asleep) s -= .8;
         if (mates && mates < 4 && !asleep) s += .5; if (asleep && mates) s += .6;
-        if (over > 0 && u.w > 0) s -= 1.5 + over; if (r.party && c.state !== "alert") s -= 1.5; if (c.state === "hidden" || easy) s -= r.seen;
+        if (over > 0 && u.w > 0) s -= c.role === "beast" && home ? over * .3 : 1.5 + over; if (r.party && c.state !== "alert") s -= 1.5; if (c.state === "hidden" || easy) s -= r.seen;
         if (/\bsealed\b/.test(r.name)) s -= 2;
         s += hashf(seed, r.n, k) * .6;
         if (!best || s > best.s) best = { s, r, why }; }

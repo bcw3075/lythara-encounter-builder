@@ -89,7 +89,7 @@ function guardDoor(b, r, c, post) { if (!r.outside || c.role !== "guard") return
 export function cacheSpot(b, post, placed) {
   const worth = { store: 3, den: 1.8, sleep: 1.2, tomb: 1.5, work: .3, hall: .3 }; let best = null;
   for (const r of b.rooms) { if (r.outside || r.party || r.use === "shut") continue; const f = b.floors[r.floor], m = f.model, d = Math.min(...r.squares.map(k => post?.feet?.[r.floor][k] ?? Infinity)); if (!Number.isFinite(d)) continue;
-    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (worth[r.use] ?? 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 40;
+    const chests = f.chests.filter(q => r.squares.includes(m.idx(Math.floor(q[0]), Math.floor(q[1])))), s = (worth[r.use] ?? 0) + (chests.length ? .8 : 0) - Math.max(0, d - TOGETHER) / 80;
     if (best && s <= best.s) continue;
     const busy = new Set(placed.filter(q => q.floor === r.floor).flatMap(q => Array.from({ length: q.n * q.n }, (_, k) => m.idx(q.i + k % q.n, q.j + Math.floor(k / q.n))))), free = r.squares.filter(k => m.fits(k % m.cols, Math.floor(k / m.cols), 1, { taken: busy }) && !f.bad.has(k) && !r.ways.some(w => Math.max(Math.abs(k % m.cols + .5 - w.at[0]), Math.abs(Math.floor(k / m.cols) + .5 - w.at[1])) < .9)); if (!free.length) continue;
     const by = k => { const x = k % m.cols + .5, y = Math.floor(k / m.cols) + .5; return chests.length ? Math.min(...chests.map(q => Math.hypot(x - q[0], y - q[1]))) : -Math.min(...r.ways.map(w => Math.hypot(x - w.at[0], y - w.at[1])), 9); }, k = free.reduce((a, q) => by(q) < by(a) ? q : a);
