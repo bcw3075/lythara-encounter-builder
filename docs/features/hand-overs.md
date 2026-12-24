@@ -35,6 +35,7 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - (ho-5) {live} Seen done with PF2e's own Apply button, Toolbelt's row button, healing, a condition put on from the token, a pushed token dragged; undo opens it again; Auto goes on by itself after each.
 
 ## Traps
+- A flag update merges deeply: a record's `bad` that replaces an older one writes its emptied fields as null, or the old answer stays.
 - PF2e's undo sets `flags.pf2e.appliedDamage.isReverted` with a message update; nothing got through is `appliedDamage` null, and the card is still posted.
 - A damage card the module rolls with no item carries no origin (Trip's 1d6, a potion used up): that line can only be pressed done.
 - Two Strikes with one weapon, the second's damage put on the first's creature **and** lessened by a resistance: it closes the first line. Nothing on the card tells them apart.
