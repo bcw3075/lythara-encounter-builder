@@ -19,3 +19,11 @@ export function journalPages(brief, { threat, setup = [], treasure = [], treasur
 
 /** A note's text as HTML: one paragraph per line or blank-line block, each escaped (0.61.0, EB-52: a note of several paragraphs was one). */
 export const paragraphs = text => String(text ?? "").split(/\n+/).map(x => x.trim()).filter(Boolean).map(x => `<p>${esc(x)}</p>`).join("") || "<p></p>";
+
+/** The Overview after the build was moved: each creature's own line under "On the map" says where they are now. Only a line that still reads as the build wrote it
+    changes (the GM's own words stay). lines: [[name, the new line]] as `setup` had them. */
+export function movedLines(html, lines) {
+  const now = new Map(lines.map(([name, line]) => [esc(name), esc(line)]));
+  return String(html ?? "").replace(/(<li>(?:<p>)?)([^<]+)(?=<\/(?:p|li)>)/g, (all, open, text) => {
+    const m = /^(.+?): .*(?:ft of walking from the party(?:'|&#39;|&apos;)s way in|no walking way in from the party)$/.exec(text.trim()); return m && now.has(m[1]) ? `${open}${now.get(m[1])}` : all; });
+}

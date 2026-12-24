@@ -41,13 +41,18 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
   if (samples.length) for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const c = centre(i, j); let hit = 0; for (const s of samples) if (sees(s, c)) hit++; exposure[idx(i, j)] = +(hit / samples.length).toFixed(3); }
 
   /* walking cost in feet from the entry: diagonals count half as much again, as the 5-10 rule averages out */
-  const approach = new Array(n).fill(Infinity), heap = [];
-  const push = (d, k) => { heap.push([d, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
-  const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const a = 2 * c + 1, b = a + 1; let m = c; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
-  for (const [i, j] of entrySquares) if (inMap(i, j)) { approach[idx(i, j)] = 0; push(0, idx(i, j)); }
-  while (heap.length) { const [d, k] = pop(); if (d > approach[k]) continue; const i = k % cols, j = Math.floor(k / cols);
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const x = i + a, y = j + b; if (!inMap(x, y)) continue; const m = idx(x, y); if (blocked[m]) continue;
-      const step = 5 * (1 + (costs[m] ?? 0)) * (a && b ? 1.5 : 1), nd = d + step; if (nd < approach[m] && !walkBlocked(centre(i, j), centre(x, y))) { approach[m] = nd; push(nd, m); } } }
+  /** The same from any squares: [[i, j, feet already walked]]. Several floors join their walks over the stairs with it (building.mjs). */
+  const walk = from => {
+    const feet = new Array(n).fill(Infinity), heap = [];
+    const push = (d, k) => { heap.push([d, k]); let c = heap.length - 1; while (c > 0) { const p = (c - 1) >> 1; if (heap[p][0] <= heap[c][0]) break; [heap[p], heap[c]] = [heap[c], heap[p]]; c = p; } };
+    const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let c = 0; for (;;) { const a = 2 * c + 1, b = a + 1; let m = c; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === c) break; [heap[m], heap[c]] = [heap[c], heap[m]]; c = m; } } return top; };
+    for (const [i, j, d = 0] of from) if (inMap(i, j) && d < feet[idx(i, j)]) { feet[idx(i, j)] = d; push(d, idx(i, j)); }
+    while (heap.length) { const [d, k] = pop(); if (d > feet[k]) continue; const i = k % cols, j = Math.floor(k / cols);
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { if (!a && !b) continue; const x = i + a, y = j + b; if (!inMap(x, y)) continue; const m = idx(x, y); if (blocked[m]) continue;
+        const step = 5 * (1 + (costs[m] ?? 0)) * (a && b ? 1.5 : 1), nd = d + step; if (nd < feet[m] && !walkBlocked(centre(i, j), centre(x, y))) { feet[m] = nd; push(nd, m); } } }
+    return feet;
+  };
+  const approach = walk(entrySquares);
 
   /* rooms (0.42.0, F-6): the squares reached from each other by orthogonal steps that cross no wall that stops movement and no door of any kind
      (open, closed or locked: Rhea's "the space bounded by walls and doors"); blocked squares belong to none */
@@ -58,9 +63,12 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
     while (stack.length) { const k = stack.pop(), i = k % cols, j = Math.floor(k / cols); sq.push(k);
       for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = i + a, y = j + b; if (!inMap(x, y)) continue; const m = idx(x, y); if (blocked[m] || roomOf[m] >= 0 || cut(i, j, x, y)) continue; roomOf[m] = id; stack.push(m); } }
     rooms.push({ id, squares: sq, doors: 0 }); }
-  /* each door counts for the rooms on its two sides */
+  /* each door counts for the rooms on its two sides; where it is, the squares beside it (-1: off the map) and whether nobody walks through (locked) */
+  const doorsAt = [];
   for (const w of walls) { if (!w.door) continue; const mx = (w.ax + w.bx) / 2, my = (w.ay + w.by) / 2, len = Math.hypot(w.bx - w.ax, w.by - w.ay) || 1, nx = -(w.by - w.ay) / len * .5, ny = (w.bx - w.ax) / len * .5, seen = new Set();
-    for (const [x, y] of [[mx + nx, my + ny], [mx - nx, my - ny]]) { const i = Math.floor(x), j = Math.floor(y); if (!inMap(i, j)) continue; const r = roomOf[idx(i, j)]; if (r >= 0 && !seen.has(r)) { seen.add(r); rooms[r].doors++; } } }
+    const beside = [];
+    for (const [x, y] of [[mx + nx, my + ny], [mx - nx, my - ny]]) { const i = Math.floor(x), j = Math.floor(y); if (!inMap(i, j)) { beside.push(-1); continue; } beside.push(idx(i, j)); const r = roomOf[idx(i, j)]; if (r >= 0 && !seen.has(r)) { seen.add(r); rooms[r].doors++; } }
+    doorsAt.push({ at: [mx, my], beside, shut: w.move }); }
   const isWater = k => water ? !!water[k] : costs[k] === 2;
   const fits = (i, j, size = 1, { swim = false, taken = null } = {}) => { for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) { const x = i + a, y = j + b; if (!inMap(x, y)) return false; const k = idx(x, y); if (blocked[k] || occupied[k] || taken?.has(k) || (isWater(k) && !swim)) return false; } return true; };
   /* 0.46.1 (F1): the walls a Stride or Step can't cross inside a box of squares, as [ax, ay, bx, by] in square-corner units (a one-way wall adds "oneway"; a locked
@@ -75,7 +83,7 @@ export function buildModel({ cols, rows, walls = [], costs, occupied, entrySquar
      to 130 of them with every packet) tells nothing more, so it is left out */
   const inBlocked = w => !!w.dir && !w.closed && Array.from({ length: Math.ceil(Math.hypot(w.bx - w.ax, w.by - w.ay) * 4) + 2 }, (_, k, n = Math.ceil(Math.hypot(w.bx - w.ax, w.by - w.ay) * 4) + 1) => .01 + .98 * k / n).every(t => { const x = Math.floor(w.ax + (w.bx - w.ax) * t), y = Math.floor(w.ay + (w.by - w.ay) * t); return inMap(x, y) && !!blocked[idx(x, y)]; });
   const wallsIn = (x0, y0, x1, y1) => walls.filter(w => (w.move || w.closed) && !inBlocked(w)).map(w => ({ w, c: clip(w, x0, y0, x1 + 1, y1 + 1) })).filter(({ c }) => c && Math.hypot(c[2] - c[0], c[3] - c[1]) > .01).map(({ w, c }) => [...c.map(v => Math.round(v * 100) / 100), ...(w.dir ? ["oneway"] : []), ...(w.closed ? ["door"] : [])]);
-  return { cols, rows, idx, inMap, centre, sees, walkBlocked, isWater, costs, occupied, blocked, cover, exposure, approach, fits, roomOf, rooms, anchors: anchorsOf(read), partial: !read, entry: { squares: entrySquares, source: entrySource, edge: entryEdge }, wallCount: walls.length, wallsIn };
+  return { cols, rows, idx, inMap, centre, sees, walkBlocked, isWater, costs, occupied, blocked, cover, exposure, approach, walk, fits, roomOf, rooms, doorsAt, anchors: anchorsOf(read), partial: !read, entry: { squares: entrySquares, source: entrySource, edge: entryEdge }, wallCount: walls.length, wallsIn };
 }
 /* a few squares around where the party starts, so "in view" isn't judged from one point */
 export function entrySamples(squares, cols, rows) {
