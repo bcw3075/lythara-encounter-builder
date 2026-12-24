@@ -3,7 +3,7 @@
    didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
    docs/encounter-runner-checks.md in the private repo.
    A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
-import { acStatus, actionsAtStart, afterIWR, attackPenalty, degreeOf, frightenedAfter, mapOf, readText, slugOf, OFF_GUARD } from "./rules.mjs";
+import { acStatus, actionsAtStart, afterIWR, attackPenalty, cardsOf, degreeOf, frightenedAfter, mapOf, readText, slugOf, OFF_GUARD } from "./rules.mjs";
 
 const has = (t, slug) => t?.conds.some(c => c.slug === slug), val = (t, slug) => t?.conds.find(c => c.slug === slug)?.value ?? null, pool = t => t ? t.hp + t.temp : 0;
 const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw", "perception-check", "flat-check", "damage-roll"];
@@ -31,7 +31,7 @@ export function judgeCase(rec) {
   let attacks = c.attacksBefore ?? 0;   /* a turn planned again goes on counting */
   for (const S of rec.steps) {
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
-    const msgs = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(Boolean), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
+    const msgs = cardsOf(S, rec.msgs), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
     if (S.stall) f("G-5", "fault", "the step never ended", { got: `${S.state}: ${S.note ?? ""}` });
     if (S.dice?.left && !(c.flat && (c.flat.face ?? 12) < c.flat.dc)) f("RIG", "unsure", "a die asked for was never rolled", { got: JSON.stringify(S.faces) });
 

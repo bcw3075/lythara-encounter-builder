@@ -66,7 +66,7 @@ export function start({ ref = "" } = {}) {
     const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = canvas.tokens.placeables.find(t => t.actor?.isOwner && t.actor.type === "character" && text.includes(t.name)) ?? canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character").sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
       foe.setTarget(true, { releaseOthers: true }); const s = who.actor.system.actions.find(a => a.type === "strike" && a.ready && !a.item?.isRanged); await s.variants[0].roll({}); };
     const timer = setInterval(() => { for (const w of document.querySelectorAll(".leb-rx, .leb-save")) {
-      if (w.dataset.bench || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
+      if (w.dataset.bench || (w.classList.contains("leb-rx") && B.play.react === "wait") || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
       const save = w.classList.contains("leb-save");
       const text = (w.innerText ?? "").replace(/\s+/g, " ").slice(0, 400), pick = save ? buttons.find(b => b.dataset.action === "roll") : B.play.react === "pass" ? buttons.find(b => /^(pass|done)/.test(b.dataset.action)) : buttons.find(b => /^react/.test(b.dataset.action) && (B.play.react === "react" || new RegExp(B.play.react, "i").test(b.innerText))) ?? buttons.find(b => /^(done|ok)$/.test(b.dataset.action)) ?? buttons.find(b => b.dataset.action === "pass") ?? buttons[0];
       const doneAfter = pick?.dataset.action === "done" && /attack|Strike/.test(text) ? strikeBack : null;
@@ -103,7 +103,10 @@ export function start({ ref = "" } = {}) {
       for (let k = 0; k < 30; k++) { const m = game.messages.contents.find(m => !seen.has(m.id) && m.speaker?.token === who); if (m) return { card: m.id }; if (kind === "shield") break; await sleep(100); } return { card: null }; },
     /* a button of a card, by its action's name: PF2e's own damage and variant buttons */
     cardButton: async ({ card, action, nth = 0 }) => { const find = () => document.querySelectorAll(`[data-message-id="${card}"] [data-action="${action}"]`)[nth]; for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) throw new Error(`the card has no ${action} button`); b.click(); return true; },
-    walk: ({ id, to }) => walk(id, to), pressCard: ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; return pressCard(card, label); },
+    walk: ({ id, to }) => walk(id, to),
+    /* the die is drawn before the next card is pressed, or the two would swap faces */
+    pressCard: async ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; const done = await pressCard(card, label); for (let k = 0; done && k < 40 && B.q["*"]?.length; k++) await sleep(100); return done; },
+    waiting: () => !!document.querySelector(".leb-rx"), reload: () => { setTimeout(() => location.reload(), 600); return true; },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };
@@ -119,6 +122,7 @@ export function start({ ref = "" } = {}) {
   let seq = 0, line = Promise.resolve();
   B.ask = (...a) => { const mine = line.then(() => askNow(...a)); line = mine.catch(() => {}); return mine; };
   const askNow = async (to, op, data = {}, wait = 15000) => {
+    if (B.bare && to === "Angel Bridge") return null;   /* that page was loaded anew and has no tester (grid.mjs) */
     const me = `${Date.now()}.${++seq}`, user = game.users.getName(to);
     await game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) });
     for (let t = 0; t < wait; t += 50) { const f = user.getFlag(NS, KEY); if (f?.seq === me) { const o = JSON.parse(f.out); if (!o.ok) throw new Error(`${to}: ${o.error}`); return o.value; } await sleep(50); }

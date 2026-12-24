@@ -3,7 +3,11 @@
    H: what host.mjs shares (the board, snapshots, the tape, one planned turn), so this file has no Foundry call of its own and is tested in node. */
 import { faceFor, mapOf } from "./rules.mjs";
 import { judgeScript } from "./judge.mjs";
-import { SCRIPTS } from "./scripts.mjs";
+import { SCRIPTS as WRITTEN } from "./scripts.mjs";
+import { LIVES } from "./lives.mjs";
+import { POWERS } from "./powers.mjs";
+
+export const SCRIPTS = [...WRITTEN, ...LIVES];
 
 const PARTY = ["guard", "healer", "caster", "sneak", "champion"], plain = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** The packet's own id for a Strike, power or spell named in a script. */
@@ -32,7 +36,9 @@ export function attachRounds(B, H) {
     const degreeFor = (id, type, dc) => { let k = wants.findIndex(w => w.id === id && w.type === type && w.dc === dc);
       /* the same creature's save, but another one than the text's: judged, and played on with the degree that was meant */
       if (k < 0) { k = wants.findIndex(w => w.id === id); if (k >= 0) turn.odd.push({ id, want: `${wants[k].type} DC ${wants[k].dc}`, got: `${type} DC ${dc}` }); }
-      const degree = k < 0 ? null : wants.splice(k, 1)[0].degree; if (degree) turn.saves.push({ id, type, dc, degree }); return degree; };
+      const degree = k < 0 ? null : wants.splice(k, 1)[0].degree; if (degree) turn.saves.push({ id, type, dc, degree, asked: true }); return degree; };
+    /* the DC the script gives, where the card doesn't say its own */
+    const dcFor = (id, type) => wants.find(w => w.id === id && w.type === type)?.dc ?? null;
     const expect = (list, flat = null) => { wants = list; B.stage = null;
       /* a creature no player owns rolls at once, on this page: its face has to be there before */
       const mine = list.filter(w => !H.token(w.id)?.actor.hasPlayerOwner); wants = list.filter(w => !mine.includes(w)); for (const w of mine) turn.saves.push({ id: w.id, type: w.type, dc: w.dc, degree: w.degree });
@@ -40,8 +46,8 @@ export function attachRounds(B, H) {
     const open = () => H.saveCards().filter(s => !pressed.has(s.card));
     /* presses what is open and answers how many. Started from inside a wait too, so never twice at once */
     const tend = () => tending ??= (async () => { let n = 0; for (const s of open()) { pressed.add(s.card); n++; const d = degreeFor(s.token, s.type, s.dc), f = d ? faceFor(d, modOf(s.token, s.type), s.dc) : null;
-      if (!await B.ask(PLAYER, "pressCard", { card: s.card, label: "Save", q: f ? { "*": [f] } : {} })) turn.errors.push("a save's card has no Save button on the player's page"); } return n; })().catch(e => { turn.errors.push(e.message); return 0; }).finally(() => { tending = null; });
-    const settle = async ms => { await H.quiet(ms); while (await tend()) await H.quiet(CALM); };
+      if (!await B.ask(PLAYER, "pressCard", { card: s.card, label: "Save", q: f ? { "*": [f] } : {} })) { if (d) turn.saves.at(-1).asked = false; turn.errors.push("a save's card has no Save button on the player's page"); } } return n; })().catch(e => { turn.errors.push(e.message); return 0; }).finally(() => { tending = null; });
+    const settle = async ms => { await H.quiet(ms); await H.settled(); while (await tend()) await H.quiet(CALM); };
 
     const order = [...new Set([...c.turns.map(t => t.who), "me", ...PARTY, ...also.map((_, n) => `also${n + 1}`)])];
     let prev = null, carry = null;
@@ -57,7 +63,7 @@ export function attachRounds(B, H) {
         if (planned) r = await H.asked(id, old, tend);
         await settle(700); turn.start = shut(at);
         const whole = span(); expect(wantsOf(R, def.saves));
-        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, tend, calm: CALM });
+        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM });
         for (const d of def.do ?? []) { if (d.saves) expect(wantsOf(R, d.saves)); turn.items.push(await act(d, def, tok, span, shut, settle)); }
         await settle(500); turn.end = shut(whole); carry = null;
         /* what the end of its turn brings: the next turn begins in the same moment, so its saves are waited for too */
@@ -81,9 +87,9 @@ export function attachRounds(B, H) {
       for (const k of ["item", "strike"]) if (typeof o[k] === "string") { const id = idIn(you, o[k]); if (!id) miss ??= o[k]; else o[k] = id; }
       if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } return o; });
     if (miss) { turn.missing = miss; return; }
-    const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
+    const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans; if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
-    for (const k of ["degreeFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
+    for (const k of ["degreeFor", "dcFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
   }
 
   /** One thing somebody else does. */
@@ -94,8 +100,13 @@ export function attachRounds(B, H) {
         const me = tok(def.who), foe = tok(d.at ?? "me"), S = me.actor.system.actions.find(a => a.type === "strike" && a.slug === d.strike), n = d.n ?? 0; if (!S) throw new Error(`${def.who} has no ${d.strike}`);
         const face = H.ac(foe) + d.margin - (S.totalModifier + mapOf(n, H.agile(S)));
         if (face < 2 || face > 19) out.noFace = `the die would have to show ${face}`;   /* a natural 1 or 20 moves the degree by itself */
-        else { await B.ask(PLAYER, "arm", { q: { "*": [face] } }); const hit = await B.ask(PLAYER, "strike", { who: me.id, foe: foe.id, slug: d.strike, n, only: !d.apply }, 25000); out.face = { want: face, got: (await B.ask(PLAYER, "draws")).draws.find(x => x.set)?.face ?? null };
+        else { await B.ask(PLAYER, "arm", { q: { "*": d.flat ? [d.flat, face] : [face] } }); const hit = await B.ask(PLAYER, "strike", { who: me.id, foe: foe.id, slug: d.strike, n, only: !d.apply }, 25000); out.face = { want: face, got: (await B.ask(PLAYER, "draws")).draws.find(x => x.set)?.face ?? null };
           if (d.apply && hit?.damage) await H.applyCard(foe, hit); }
+      } else if (d.power || d.hand) {
+        /* an action of the basic kind at a chosen degree: from the player's page as its player uses it, or (hand) by the GM on this page, with PF2e's own calls */
+        const p = POWERS.find(x => x.id === (d.power ?? d.hand)), me = tok(def.who), foe = d.at ? tok(d.at) : null; if (!p) throw new Error(`no power ${d.power ?? d.hand}`); let face = null;
+        if (d.degree) { face = faceFor(d.degree, H.skill(me, p.skill), H.dcOf(foe, p.vs)); if (face == null || face < 2 || face > 19) throw new Error(`no plain face gives ${d.degree}`); }
+        if (d.power) out.did = await B.ask(PLAYER, "act", { who: me.id, kind: p.kind, slug: p.slug, targets: foe ? [foe.id] : [], face }, 25000); else await H.byHand(me, p, foe, face); still = 2500;
       } else if (d.move) { await H.move(who, d.move); still = 2500; }   /* a reaction waits for the move to be seen */
       else if (d.hurt != null) await H.hurt(who, d.hurt === "all" ? who.actor.system.attributes.hp.value : d.hurt, d.type ?? "slashing");
       else if (d.heal) await H.heal(who, d.heal);
