@@ -26,4 +26,5 @@ Conditions that take a monster's choices away: Fleeing and Confused. The module 
 
 ## Open items
 - With no one to attack, the rules have a confused creature hit itself; the module lets it do nothing.
+- A party member who strikes a friend while confused: that friend is offered no Shield Block.
 - The GM's Change is held to the same rules; Play it myself isn't.

@@ -68,7 +68,7 @@ const VERB = { stride: "Stride", step: "Step", fly: "Fly", swim: "Swim", strike:
 export function partsWords(read, { speeds = {}, strikes = [] } = {}) {
   let moves = 0; const say = p => {
     if (p.do === "strike") { const many = strikes.filter(s => fits(p, s)).length > 1; return `${p.opt ? "if you name one, " : ""}a ${p.w ?? (p.melee ? "melee" : "")}${p.w || p.melee ? " " : ""}Strike at "target"${many ? ` ("strike": which one)` : ""}`; }
-    const field = moves++ ? "then" : "to"; if (p.do === "step") return p.x === 2 ? `2 Steps to "${field}"` : `a Step to "${field}"`;
+    const field = moves++ ? "then" : "to"; if (p.do === "step") return p.x === 2 ? `2 Steps, ending on "${field}"` : `a Step to "${field}"`;
     const one = k => `${VERB[k]} (up to ${partFeet(p, speeds[k])} feet)`; return `${[p.do, p.or].filter(k => k && speeds[k] > 0).map(one).join(" or ")} to "${field}"`;
   };
   return read.parts.map(say).join(", then ");
@@ -87,7 +87,7 @@ function partSteps(step, ab, { ctx, here, elev, routes }) {
       if (!s) return { reason: `{they} {has|have} no Strike for ${ab.name}.` };
       made(k, { do: "strike", item: s.id, target: step.target }, { ...(p.bonus ? { bonus: p.bonus } : {}), ...(ab.parts.after ? { after: ab.parts.after } : {}), ...(ab.parts.hidden ? { hidden: true } : {}) }); continue;
     }
-    const field = moves++ ? "then" : "to", to = step[field];
+    const field = moves++ ? "then" : "to", to = p.do === "step" && p.x === 2 && n === 1 && Array.isArray(step.then) ? step.then : step[field];   /* two Steps written as "to" and "then" end on "then" */
     if (!Array.isArray(to)) { if (field === "then") continue; return { reason: `${ab.name} needs "to", the square its ${VERB[p.do]} ends on.` }; }
     const kind = p.or && (p.do === "stride" ? step.height != null || elev > 0 || !(ctx.speed > 0) : false) ? p.or : p.do, budget = { ...(p.x ? { x: p.x } : {}), ...(p.feet ? { feet: p.feet } : {}), ...(p.plus ? { plus: p.plus } : {}) };
     /* two Steps: the square between is one that a Step can reach and leave again */

@@ -67,10 +67,11 @@ const voiced = (combat, tokenId, text) => typeof text === "string" && text.inclu
    reads its record to know what is done, then did a finished stage again (an attack rolled twice, damage dealt twice). `w` counts this page's writes, so
    one that didn't land is seen. It is tried once more, then kept on this page (`turns` reads it as stored), the turn stops with words, and the next
    write sends it first: nothing goes ahead of it, so what is read here never runs out of order. */
-const kept = new Map(), written = new Map(), RETRY_MS = 300, NOT_SAVED = "Foundry didn't save the fight's record. Nothing is lost while this page stays open.";
+const kept = new Map(), written = new Map(), RETRY_MS = 300, SEND_MS = 10000, NOT_SAVED = "Foundry didn't save the fight's record. Nothing is lost while this page stays open.";
 async function send(combat, change) {
-  const me = game.user?.id ?? "gm", n = Math.max(stored(combat).w?.[me] ?? 0, written.get(combat.id) ?? 0) + 1; written.set(combat.id, n); let error = null;
-  try { await combat.update({ ...Object.fromEntries(Object.entries(change).map(([k, v]) => [`flags.${ID}.turns.${k}`, v])), [`flags.${ID}.turns.w.${me}`]: n }, { render: false, [ID]: { quiet: true } }); } catch (e) { error = e; }
+  const me = game.user?.id ?? "gm", n = Math.max(stored(combat).w?.[me] ?? 0, written.get(combat.id) ?? 0) + 1; written.set(combat.id, n); let error = null, timer = null;
+  const late = new Promise((_, no) => { timer = setTimeout(() => no(new Error("no answer")), SEND_MS); });   /* an answer that never comes counts as refused, so it can't hold up every later write */
+  try { await Promise.race([late, combat.update({ ...Object.fromEntries(Object.entries(change).map(([k, v]) => [`flags.${ID}.turns.${k}`, v])), [`flags.${ID}.turns.w.${me}`]: n }, { render: false, [ID]: { quiet: true } })]); } catch (e) { error = e; } finally { clearTimeout(timer); }
   if ((stored(combat).w?.[me] ?? 0) >= n) return true;
   if (!game.combats.has(combat.id)) { kept.delete(combat.id); if (error) throw error; return true; }   /* the fight is gone: nothing left to write to */
   console.warn(`${ID} | the fight's record didn't take a change`, error ?? "(no error)", change); return false;
@@ -88,7 +89,8 @@ async function writeOne(combat, change) {
     if (t) await new Promise(r => setTimeout(r, RETRY_MS));
     let ok = true;
     for (let first; ok && (first = kept.get(combat.id)?.[0]); ) { ok = await send(combat, keepManualTurns(stored(combat).requests, first)); if (ok) sent(combat.id, first); }
-    if (ok && await send(combat, change)) return;
+    const now = keepManualTurns(stored(combat).requests, mine); if (!Object.keys(now).length) return;   /* Play it myself, pressed while this waited its turn, wins */
+    if (ok && await send(combat, now)) return;
   }
   kept.set(combat.id, [...(kept.get(combat.id) ?? []), mine]);
   throw Object.assign(new Error(NOT_SAVED), { notSaved: true });
@@ -371,7 +373,7 @@ async function strikesOf(actor, combat = null, tok = null) {
     if (droppedWeapon(actor, a)) continue;   /* its weapon lies on the ground (a Release): "you.dropped" says so */
     let damage = null; try { damage = await a.damage({ getFormula: true }); } catch (e) { console.warn(`${ID} | damage formula`, e); }
     const { reload, unloaded } = reloadOf(actor, combat, tok, { id, strike: a });
-    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true, ...(handsFor(weaponOf(actor, a)) === 2 ? { hands: 2 } : {}) } : {}), ...(reload ? { reload } : {}), ...(unloaded ? { loaded: false } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
+    out.push({ id, name: a.label, ...(sheathedWeapon(actor, a) ? { sheathed: true, ...(handsFor(weaponOf(actor, a)) === 2 ? { hands: 2 } : {}) } : {}), ...(reload ? { reload } : {}), ...(unloaded ? { toLoad: unloaded } : {}), ...(weaponOf(actor, a)?.system?.usage?.value === "held-in-one-plus-hands" ? { bothHands: true } : {}), mod: strikeMods(a.variants.map(v => v.label)), reach: actor.getReach({ action: "attack", weapon: a.item }), ...(a.item?.isRanged ? { range: a.item.range?.increment ?? null, maxRange: a.item.range?.max ?? null } : {}), damage: typeof damage === "string" ? damage : null, traits: (a.traits ?? []).map(t => t.name).filter(t => t !== "attack"), effects: a.item?.system?.attackEffects?.value ?? [], ...(await ammoOf(actor, a).then(m => ammoFields(m, shotsFor(combat, tok, id, m))).catch(() => ({}))) });
   } return out;
 }
 const localize = k => game.i18n.localize(k);
@@ -893,7 +895,7 @@ async function packAttack(tok, target) {
   const near = alliesOf(tok.parent, tok).filter(t => t.object && t.id !== target.id && !isDown(t.actor) && t.actor.canAttack !== false).filter(t => {
     const reach = Number(t.actor.getReach?.({ action: "attack" })); const r = Number.isFinite(reach) ? reach : 5;
     return Math.min(...[t, ...partsOf(t)].filter(x => x.object).map(x => x.object.distanceTo(target.object, { reach: r }))) <= r; }).length;
-  const on = near >= 2;
+  const on = near >= 2 && !a.hasCondition?.("confused");   /* confused, it treats no one as its ally */
   await packOff(tok, on, rules);
   return on;
 }
@@ -937,7 +939,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const lv = levelOf(tok), { model, read } = await readMap(scene, { level: lv }), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
-  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])))), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
+  const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])), !!opts.dry)), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null) };
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
@@ -1492,10 +1494,12 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
 }
 /** Fleeing and Confused (0.75.0), for the plan check and the packet: { fleeing: { from } } (what it flees, by label, when it perceives it; null when that isn't
     known), { confused: { target } } (the creature it was rolled to attack this turn, by label; null when it perceives no one). */
-async function forcedNow(combat, tok, labels = {}) {
+async function forcedNow(combat, tok, labels = {}, dry = false) {
   const a = tok.actor, name = id => Object.entries(labels).find(([, x]) => x === id)?.[0] ?? turns(combat).labels?.[id] ?? null, out = {};
   if (a?.hasCondition?.("fleeing")) { const from = fleesFrom(tok); out.fleeing = { from: from && perceivesNow(tok, from) ? name(from.id) : null }; }
-  if (a?.hasCondition?.("confused")) { const pick = await confusedAt(combat, tok); if (pick) out.confused = { target: pick.id ? name(pick.id) : null }; }
+  if (a?.hasCondition?.("confused")) { const pick = await confusedAt(combat, tok, dry); if (pick) out.confused = { target: pick.id ? name(pick.id) : null };
+    /* a friend it can't make out well is as hard to hit as a foe */
+    const at = pick?.id ? sceneOf(combat).tokens.get(pick.id) : null; if (at && !at.actor?.isEnemyOf?.(a)) { let flat = 0; try { flat = flatDC(visionerApi()?.getVisibility(tok.id, at.id) ?? "observed"); } catch { /* no word from Visioner: seen */ } if (flat) out.confused.flat = flat; } }
   return out;
 }
 /** The token a creature flees: the origin of its Fleeing, or of the effect that put it on; null when neither says. */
@@ -1508,21 +1512,21 @@ function fleesFrom(tok) {
 }
 /** Whom a confused monster attacks this turn: rolled once a turn, in the open, among the creatures it perceives, friend or foe, that a Stride and its reach
     get to (else the nearest). Kept for the turn, so asking again never rolls again, unless that creature has died or is out of its sight. Off its own turn: null. */
-async function confusedAt(combat, tok) {
+async function confusedAt(combat, tok, dry = false) {
   if (combat.combatant?.token?.id !== tok.id) return null;
   const scene = sceneOf(combat), had = turns(combat).confusedAt?.[tok.id], ok = t => !!t && t.id !== tok.id && !isDeadNow(t.actor) && sameFloor(tok, t);
   const foes = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).filter(o => canTarget(o.state) && !o.pointed).map(o => o.token), friends = alliesOf(scene, tok).filter(t => !t.hidden && perceivesNow(tok, t));
   const all = [...foes, ...friends].filter(ok);
   if (had?.round === combat.round && (had.id ? all.some(t => t.id === had.id) : !all.length)) return had;
   const reach = Math.max(5, ...strikesWithIds(tok.actor).filter(x => !x.strike.item?.isRanged).map(x => tok.actor.getReach({ action: "attack", weapon: x.strike.item })));
-  const list = confusedChoices(all.map(t => ({ id: t.id, feet: tokenFeet(tok, t, scene), down: isDown(t.actor) })), Math.max(landSpeed(tok.actor), flySpeedOf(tok.actor)) + reach);
-  let n = 1;
-  if (list.length > 1) { const roll = await new Roll(`1d${list.length}`).evaluate(); n = roll.total;
+  const list = dry ? null : confusedChoices(all.map(t => ({ id: t.id, feet: tokenFeet(tok, t, scene), down: isDown(t.actor) })), Math.max(landSpeed(tok.actor), flySpeedOf(tok.actor)) + reach);
+  if (dry) return null;   /* a look that writes nothing rolls nothing */
+  const roll = list.length > 1 ? await new Roll(`1d${list.length}`).evaluate() : null, n = roll?.total ?? 1, pick = { round: combat.round, id: list[n - 1]?.id ?? null, n, of: list.length };
+  await saveTurns(combat, { [`confusedAt.${tok.id}`]: whole(pick) });   /* kept before it is shown: a page that reloads between the two never rolls again */
+  if (roll) {
     /* named as players may read them, as an Interact's card is */
-    const say = playerNamer(combat), as = id => { const l = turns(combat).labels?.[id]; return l ? say.named(l) : "a creature"; };
-    await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: esc(`Confused: whom ${pro("{they} {attacks|attack}", P(tok, combat))} this turn (${list.map((x, k) => `${k + 1} ${as(x.id)}`).join(", ")})`) }).catch(e => console.warn(`${ID} | confused roll`, e)); }
-  const pick = { round: combat.round, id: list[n - 1]?.id ?? null, n, of: list.length };
-  await saveTurns(combat, { [`confusedAt.${tok.id}`]: whole(pick) });
+    const say = playerNamer(combat), as = id => { const l = turns(combat).labels?.[id]; return l ? say.named(l) : "a creature"; }, told = list.map((x, k) => ({ k, w: as(x.id) })).filter(x => x.w !== "someone");   /* one the players can't see isn't told */
+    await roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: esc(`Confused: whom ${pro("{they} {attacks|attack}", P(tok, combat))} this turn (${told.map(x => `${x.k + 1} ${x.w}`).join(", ")})`) }).catch(e => console.warn(`${ID} | confused roll`, e)); }
   return pick;
 }
 /** What a creature is to Heal and Harm (0.46.0, moved here in 0.47.0): { undead: true }, { notLiving: true } for a construct that isn't living, or nothing
@@ -2492,8 +2496,7 @@ async function runStrike(combat, id, i, step, tok, target) {
       if (now === "flat") {
         await record({ flatStarted: true });
         const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${fdc}${fwhy ? ` (${esc(fwhy)})` : ""}` }); return r; });
-        await record({ flat: { dc: fdc, total: roll.total, ok: roll.total >= fdc } });
-        if (roll.total < fdc) await saveTurns(combat, unload(combat, tok, { id: step.item, strike }));   /* a failed flat check still spends what the attack costs */
+        await record({ flat: { dc: fdc, total: roll.total, ok: roll.total >= fdc } }, roll.total < fdc ? unload(combat, tok, { id: step.item, strike }) : {});   /* a failed flat check still spends what the attack costs */
         if (roll.total < fdc) await addNote(combat, id, `${step.itemName} at ${step.targetName} failed its DC ${fdc} flat check (${roll.total})${fwhy ? ` (${fwhy})` : ""}. The action is spent.`);
       } else if (now === "attack") {
         aimAt(target); await record({ started: true });
@@ -3794,7 +3797,7 @@ export function maskUnseen(message, html) {
 }
 /** The card targets a creature this user owns: PF2e's target, or Toolbelt's Target Helper targets (uuids). */
 function targetsMine(message) {
-  const f = message.flags ?? {}, uuids = [f.pf2e?.context?.target?.token, ...(f[TOOLBELT]?.targetHelper?.targets ?? [])].filter(u => typeof u === "string");
+  const f = message.flags ?? {}, uuids = [f.pf2e?.context?.target?.token, f[ID]?.to, ...(f[TOOLBELT]?.targetHelper?.targets ?? [])].filter(u => typeof u === "string");
   return uuids.some(u => { try { return !!fromUuidSync(u)?.isOwner; } catch { return false; } });
 }
 /** B-8's mask: the sender reads "An unseen creature", with no portrait. */
@@ -4089,7 +4092,7 @@ async function runSpell(combat, id, i, step, tok, target) {
     const pending = openBox(tok.id, { all: true });
     try {
       if (now === "cast") {
-        if (step.needsHold && !(holdsNow(combat, tok, target))) return "noHold";   /* the Grab before it failed, or the grip is broken */
+        if (step.needsHold && !holdsNow(combat, tok, target) && !maybeHeld(combat, tok, target)) return "noHold";   /* the Grab before it failed, or the grip is broken */
         if (target) aimAt(target); else stopAiming();   /* Toolbelt puts a row on the card for each of the runner's targets */
         /* 0.64.0: a single-target save spell's result is the Conditions Manager's when it takes the job now (its degree's damage and conditions) */
         const handed = !!step.cm && step.mode === "save" && !step.effectOnFail && !step.castOverlay && cmDoes(isAb ? "powerSaves" : "spellSaves");   /* review 6, 7: as the plan said, and not Lay on Hands' or Heal's own variants (their effect and damage are this module's) */ if (handed) { pending.handOver = isAb ? "powerSaves" : "spellSaves"; pending.handBase = rollsDamage(step); }
@@ -6203,9 +6206,9 @@ async function hitGate(combat, id, i, step, tok, target, what, get) {
 /** The monster as players may name it, inside a sentence. */
 const enemyName = tok => { const n = moverName(tok); return n === "A creature" ? "the creature" : n; };
 /** A line for everyone, spoken as the creature it is about. Never whispered (the module's rule). */
-async function sayToAll(target, words, { shows = false } = {}) {   /* shows (0.75.0): the line tells of something it was seen doing, so a player who can't see it doesn't get it (`markUnseen`) */
+async function sayToAll(target, words, { shows = false, to = null } = {}) {   /* shows (0.75.0): the line tells of something it was seen doing, so a player who can't see it doesn't get it (`markUnseen`), but for the owner of `to`, whom it is about */
   if (!words) return; words = words[0].toUpperCase() + words.slice(1);
-  try { await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: target }), content: `<p>${esc(words)}</p>`, flags: { [ID]: shows ? { act: true } : { reason: true } } }); }
+  try { await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: target }), content: `<p>${esc(words)}</p>`, flags: { [ID]: shows ? { act: true, ...(to ? { to } : {}) } : { reason: true } } }); }
   catch (e) { console.warn(`${ID} | reason`, e); }
 }
 /** Before a monster's damage is applied. hits: [{ target, hit }] (the damage each would take as rolled, after doubling or halving): one question for
@@ -6765,9 +6768,10 @@ async function dodgeOne(combat, by, message, { ranged = false, spell = false } =
   const c = combat.combatants.find(x => tidOf(x) === t.id), a = t.actor; if (!c || c.defeated || !t.getFlag?.(ID, "run") || t.id === by.id) return;
   if (Object.entries(turns(combat).requests ?? {}).some(([id, r]) => r?.tokenId === by.id && running.has(id))) return;   /* an attack the module is rolling itself: its own steps know nothing of this */
   const check = message.rolls?.[0], dc = Number(ctx.dc?.value ?? a?.armorClass?.value); if (!check || !Number.isFinite(dc)) return;
-  const degree = ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[ctx.outcome] ?? null, natural = check.dice?.[0]?.total;
+  const degree = ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[ctx.outcome] ?? null, natural = check.dice?.[0]?.total; let paid = false;
   const was = dodges.get(by.id), again = !!was && was.t === t.id && was.item === (ctx.origin?.item ?? message.flags?.pf2e?.origin?.uuid ?? null) && clock() - was.at < 120000 && (ctx.isReroll || !game.messages.get(was.message));
   let read = again ? was.read : null;
+  if (!read && !was && ctx.isReroll) { const r = Object.values(turns(combat).requests ?? {}).find(x => x?.reaction?.took && x.reaction.gate === "own" && x.tokenId === t.id && x.reaction.by === by.id && x.round === combat.round && x.turn === combat.turn); read = r ? ownReactions(a).find(x => x.does === "ac" && x.name === r.reaction.took) ?? null : null; if (read) paid = true; }   /* the page reloaded between the two rolls */
   if (!read) {
     if (!ableReactor(combat, t)) return;
     const seen = !!reactorSees(combat, t, by), dist = feetBetween(t, by, sceneOf(combat));
@@ -6775,11 +6779,12 @@ async function dodgeOne(combat, by, message, { ranged = false, spell = false } =
   }
   const add = read.status ? read.n : acAdds(read.n, Math.max(circNow(a), coverInDc(ctx.options))), d = dodged({ total: check.total, natural, dc, add, degree }, degreeAgainst);
   dodges.set(by.id, { t: t.id, read, message: message.id, item: ctx.origin?.item ?? message.flags?.pf2e?.origin?.uuid ?? null, at: clock() }); if (dodges.size > 200) dodges.clear();
-  const words = dodgeWords(enemyName(t), read.name, d), more = dodgeAfter(read, d.now).map(w => plainText(w, localize, { level: a.level })), low = add ? `AC ${dc + add} against this attack, not ${dc}` : `AC ${dc} all the same: its cover or shield gave as much already`;
-  if (again) { await sayToAll(t, `${words} (The same attack, rolled again.)`, { shows: true }); return addNote(combat, was.request, `Rolled again: ${check.total} against ${dc + add}. ${words}`); }
+  const words = dodgeWords(unseenFrom(t).length ? "the creature" : enemyName(t), read.name, d), line = { shows: true, to: by.uuid }, more = dodgeAfter(read, d.now).map(w => plainText(w, localize, { level: a.level })), low = add ? `AC ${dc + add} against this attack, not ${dc}` : `AC ${dc} all the same: its cover or shield gave as much already`;
+  if (paid) return sayToAll(t, `${words} (The same attack, rolled again.)`, line);
+  if (again) { await sayToAll(t, `${words} (The same attack, rolled again.)`, line); return addNote(combat, was.request, `Rolled again: ${check.total} against ${dc + add}. ${words}`); }
   const id = foundry.utils.randomID(8); dodges.get(by.id).request = id;
   await saveTurns(combat, { [`reacted.${t.id}`]: spentReaction(combat, t, "strike", { request: id }), [`requests.${id}`]: tookRequest(combat, c, by, read.name, [`${low}. ${words}`, d.was !== d.now ? "PF2e's card still shows the first result: go by this one." : "", more.length ? `Yours to do: ${more.join(" ")}` : ""].filter(Boolean).join(" ")) });
-  await sayToAll(t, words, { shows: true });
+  await sayToAll(t, words, line);
 }
 /* Ferocity: seen on the page that applies the damage, before it is written, so nobody ever reads 0 HP. `slain`: creatures a death effect is hitting now
    (PF2e: slain at once at 0 HP, so nothing keeps them up); `stayed`: used a moment ago, before the runner's record of it has arrived. */

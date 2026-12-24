@@ -14,7 +14,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **PF2e's card keeps its own result.** The line under it is what the table goes by, and it never says the AC to the players; the GM's card does.
 - **Ferocity changes the damage's own write, so nobody reads 0 HP:** no Dead mark, no "fell" line, no Strike as it falls. Not for a death effect, a disintegrated creature or massive damage (twice its Hit Points), nor when the GM types 0.
 - **An offer waiting on the GM's card doesn't keep Ferocity away:** the reaction isn't spent until it is used, so it goes on this, and the offer lapses. Two attacks arriving together get one dodge.
-- **Only those who see it read of it.** The dodge, Ferocity and a reload are things it is seen doing: a player who can't see the creature doesn't get the line (`sayToAll` with `shows`).
+- **Only those who see it read of it.** The dodge, Ferocity and a reload are things it is seen doing: a player who can't see the creature doesn't get the line (`sayToAll` with `shows`), but for the dodge the attacker does, from "An unseen creature": they must know their hit is a miss.
 - **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none. Do it spends the reaction and the GM moves the token.
 
 ## How it works

@@ -687,7 +687,7 @@ function checkPlanIt(plan, ctx) {
     else { const d = distanceTo(t, s.reach); if (d > s.reach) return { ok: false, reason: `${at}: ${t.name} is ${d} ft away${where}, out of reach of ${s.name} (${s.reach} ft)${s.reach === 0 ? "; reach 0: it must be in its target's own square, and a move may end there" : ""}.` }; }
     if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
     if (s.reload) toLoad[s.id] = s.reload;
-    put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: t.flat ?? 0 });
+    put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: (t.ally ? ctx.confused?.flat : t.flat) ?? 0 });
     attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
@@ -1114,8 +1114,8 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     if (P && (P.needs !== "other" || (P.asks && ab.needs?.sure)) && ctx.saveRows && !t?.ally) {
       if (!t) return no(`${ab.name} needs "target": the creature {they} {uses|use} it on.`);
       const name = t.name ?? step.target;
-      const soon = P.needs === "held" && !t.held && last?.grips === step.target;   /* the Grab just before it in this plan: looked at again before it is used */
-      if (P.needs === "held" && !t.held && !soon) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
+      const has = t.held || t.maybeHeld, soon = P.needs === "held" && !has && last?.grips === step.target;   /* the Grab just before it in this plan: looked at again before it is used */
+      if (P.needs === "held" && !has && !soon) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained, and {they} {has|have} no hold on ${name}.`);
       if (P.needs !== "held" && (P.range || P.reach)) { const far = P.reach ? ctx.reach ?? 5 : P.range, d = distanceTo(t, P.reach ? far : null); if (d > far) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${P.reach ? "reach" : "range"} (${far} ft).`); if (walled(t)) return no(wallWords({ name })); }
       const parts = saveParts(ab.reads?.() ?? null, { basic: P.save.basic, damaging: P.damaging, damages: P.damages, lasting: P.lasting }); if (!ctx.cmPowers) delete parts.cm;
       const rest = P.many ? Object.entries(ctx.targets ?? {}).filter(([l, x]) => l !== step.target && x.held).map(([l]) => l) : [];
