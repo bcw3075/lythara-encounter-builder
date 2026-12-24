@@ -77,7 +77,8 @@ export function attachFights(B, { actorOf, party, scene, mend, arm }) {
     try { await B.show(); if (game.paused) await game.togglePause(false, { broadcast: true });   /* Auto waits while the game is paused */
       for (let n = 0; n < times; n++) for (const id of ids) { if (F.stop) return "stopped"; if (F.spent >= most) return `stopped at $${F.spent.toFixed(2)}`; const def = FIGHTS.find(f => f.id === id); F.now = `${id} ${n + 1}`; const chat = new Set(game.messages.map(m => m.id)), out = await play(def, { route, rounds });
       F.spent += Object.values(out.uses).reduce((a, u) => a + (u?.cost ?? 0), 0); await upload(`bench-out/${runId}`, `${id}-${n + 1}.json`, out); F.done.push({ id, end: out.end, rounds: out.rounds, stalls: out.stalls, party: out.party, total: out.score?.total ?? null });
-      if (!keep) { await fight()?.delete({ [RUNNER]: { asked: true } }); await ChatMessage.deleteDocuments(game.messages.filter(m => !chat.has(m.id)).map(m => m.id)).catch(() => {}); } }
+      if (!keep) { await fight()?.delete({ [RUNNER]: { asked: true } }); /* ten at a time: a hundred at once froze the Runner's page for 12 s, the bridge's watchdog loaded it anew, and it came up without the next fight's combatants (2026-12-24) */
+        const mine = game.messages.filter(m => !chat.has(m.id)).map(m => m.id); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); await sleep(1500); } } }
       return "finished"; } catch (e) { F.error = `${e.message} ${(e.stack ?? "").split("\n")[1] ?? ""}`; return F.error; } finally { F.on = false; }
   };
   /** The table of one or more runs, counted by the installed module's card. */
