@@ -7,7 +7,7 @@ import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { byWords } from "./route.mjs";
 import { bookPrint } from "./memory.mjs";
-import { endWords, owedAll, owedWords, wentWrong } from "./owed.mjs";
+import { endWords, owedAll, owedWords, wentWrong, wrongNames } from "./owed.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
@@ -98,7 +98,7 @@ function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to t
   const pressLine = p => p.edit?.refused != null ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"}'s ${p.edit.what ?? "change"} wasn't used: ${p.edit.refused}`) }
     : p.edit ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"} changed the plan from step ${(p.edit.pos ?? 0) + 1}: ${p.edit.after?.length ? p.edit.after.join(" ") : "took out the rest."} (Was: ${(p.edit.before ?? []).join(" ")})`) }
     : { kind: "press", at: p.at, text: `${p.user ?? "A GM"} pressed ${p.do}${p.for ? ` for ${look.name?.(p.for) ?? "someone"}` : ""}.` };
-  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It went onto ${x.rec.bad.nm} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
+  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It went onto ${wrongNames(x.rec)} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
   for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
   steps.forEach((s, i) => {
     for (const p of presses.filter(p => (p.pos ?? 0) === i)) lines.push(pressLine(p));
@@ -117,6 +117,7 @@ function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to t
   if (r.handedOff) lines.push({ kind: "note", text: `The API couldn't plan this turn (${n.named(r.handedOff.reason ?? "")}): handed on to the chat, or to you.` });   /* 0.31.0 */
   if (r.note && !r.escaped) lines.push({ kind: "note", text: noteWords(n.named(r.note), null).replace(/\n/g, " ") });
   if (r.why && !r.parent && !r.replanned) lines.push({ kind: "end", text: `The turn ended: ${n.named(describeChanges(r.why, n.nameOf, undefined, f))}` });
+  if (r.gaveUp && r.state === "manual") lines.push({ kind: "end", text: `Angel gave up: ${n.named(r.verdict ?? "")}` });
   const end = r.state === "manual" ? r.endedBy ? "You ended the turn." : "You played the rest yourself." : r.gaveUp ? `Angel gave up: ${n.named(r.verdict ?? "")}` : r.replanned ? "Asked again (below)." : /^Couldn't do/.test(r.verdict ?? "") ? `${n.named(r.verdict)} You played the turn.` : null;
   if (end) lines.push({ kind: "end", text: end });
   return { id, at: r.at ?? 0, by: byWords(r.by),   /* the route, the model's short name, and on the API its seconds and cost (0.31.0) */ reason: plan?.reason ? (n.plain ?? n.named)(plan.reason) : null,
@@ -176,7 +177,7 @@ export function nightOf(ms, zone) { const f = z => new Intl.DateTimeFormat("en-C
 const clock = ms => ms ? new Date(ms).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }) : "";   /* the reader's own way of writing a time, as on the saved page */
 function partHTML(p, esc, { links, time = clock }) {
   const link = cards => links && cards?.length ? ` ${cards.map(id => `<a class="leb-h-card" data-message="${esc(id)}" title="Show this roll's card in chat"><i class="fa-solid fa-comment-dots"></i></a>`).join("")}` : "";
-  const head = `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${time(p.at)}` : ""})</span>` : ""}</p>`;
+  const head = !(p.asked || p.reason || p.waiting || p.by) ? "" : `<p class="leb-h-plan">${p.asked ? `<span class="leb-h-warn">Asked again: ${esc(p.asked)}</span><br>` : ""}${p.reason ? `<b>Plan:</b> ${esc(p.reason)}` : p.waiting ? "<em>Waiting for a plan.</em>" : ""}${p.by ? ` <span class="leb-h-by">(${esc(p.by)}${p.at ? `, ${time(p.at)}` : ""})</span>` : ""}</p>`;
   const plan = p.plan.length ? `<ol class="leb-h-steps">${p.plan.map(s => `<li>${esc(s.text)}${s.why ? ` <span class="leb-h-why">— ${esc(s.why)}</span>` : ""}</li>`).join("")}</ol>` : "";
   const lines = p.lines.map(l => l.kind === "step" ? `<li class="leb-h-act"><b>${l.n}.</b> ${esc(l.text)}${l.why ? ` <span class="leb-h-why">— ${esc(l.why)}</span>` : ""}<br><span class="leb-h-res">→ ${esc(l.result)}</span>${link(l.cards)}</li>`
     : l.kind === "owed" ? `<li class="leb-h-act">${esc(l.text)}<br><span class="leb-h-res">→ ${esc(l.result)}</span>${link(l.cards)}</li>`

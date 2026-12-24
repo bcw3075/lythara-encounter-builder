@@ -2,7 +2,7 @@
    fight scene open; any other GM's browser only asks it to, through the Combat's flag. Everything is kept on that flag, so a reload or a
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
-import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow } from "./owed.mjs";
+import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
@@ -882,6 +882,8 @@ function spellsOf(book) {
     traits: s.traits, text: cap(s.text, 900) }));
 }
 /** The spell a step casts, found again by its entry and item. */
+/** What a disrupted step still costs its creature, for the line that leaves it to her: a spell's slot or use (a cantrip costs none), an ability's limited use. */
+const lostCost = (step, actor) => { if (step.do === "spell") return spellFor(actor, step)?.spell.isCantrip ? null : "slot or use"; const f = step.do === "ability" ? actor?.items?.get?.(step.item)?.system?.frequency : null; return f?.max ? "a use" : null; };
 const spellFor = (actor, step) => { const entry = actor.spellcasting?.get(step.entryId); const spell = entry?.spells?.get(step.spellId) ?? actor.items.get(step.spellId); return entry && spell ? { entry, spell } : null; };
 const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?.(c));
 /** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then
@@ -3901,6 +3903,13 @@ async function closeSeen(combat, key, rec, how, token) {
   const mark = `${key}.${token}${how === "x" || how === "f" ? ".x" : ""}`, change = closeChange(key, rec, how, { tokens: [token], at: Date.now() }); if (!Object.keys(change).length || closingNow.has(mark) || closingNow.has(`${key}.${token}`)) return;   /* a killing blow's own card still counts while "no longer needed" is on its way */
   closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
 }
+/** A line that no longer follows her but was opened again by an undo: the same source put on that creature once more closes it, so the counts stay true. exact: only its very amount, when it could also be another line's on the wrong creature. */
+const againOn = (combat, card, exact) => { const x = owedAll(turns(combat), fightNow(combat)).findLast(x => !x.live && x.rec.k === "hp" && (x.rec.s === "heal") === card.healing && x.rec.c?.[card.token] === null && card.origin && cardOrigin(x.rec) === card.origin && (!exact || Math.floor((x.rec.n ?? 0) * (x.rec.sh?.[card.token] ?? 1)) === card.took)); return x ? { close: x.key } : null; };
+/** One more creature an owed damage wrongly landed on. The first card's save may still be on its way when the second comes: one press, several tokens. */
+async function wrongSeen(combat, key, rec, id, tok) {
+  const mark = `${key}.bad`, first = !closingNow.has(mark) && !wrongNow(rec), change = wrongChange(key, id, tok, first); if (!first) return saveTurns(combat, change);
+  closingNow.add(mark); try { await saveTurns(combat, change); } finally { closingNow.delete(mark); }
+}
 const owedOn = tok => { if (!isRunner() || !tok) return null; const combat = fightOn(tok.parent?.id); return combat && Object.keys(turns(combat).owed ?? {}).length ? combat : null; };
 const cardOrigin = rec => rec.m ? game.messages.get(rec.m)?.flags?.pf2e?.origin?.uuid ?? null : null;
 /** Damage or healing put on a creature from a chat card (PF2e's "damage taken" card): the line that asked for it is done, or the creature is the wrong one. */
@@ -3909,8 +3918,8 @@ export function onOwedCard(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = owedOn(tok); if (!combat) return;
   const lead = leadOf(tok), card = readTaken(message, lead.id); if (!card) return;
   const list = owedAll(turns(combat), fightNow(combat)).filter(x => x.live).sort((a, b) => a.rec.at - b.rec.at).map(x => ({ key: x.key, rec: x.rec, origin: cardOrigin(x.rec) }));
-  const hit = matchTaken(list, card, closingNow), rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit || (hit.wrong && wrongNow(rec))) return;   /* one mistake at a time: the first stays until it is undone or answered */
-  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : saveTurns(combat, { [`owed.${hit.wrong}.bad`]: { t: lead.id, nm: lead.name, m: card.id, u: null } });
+  const live = matchTaken(list, card, closingNow, Date.now()), hit = live?.close ? live : againOn(combat, card, !!live) ?? live, rec = hit && turns(combat).owed[hit.close ?? hit.wrong]; if (!hit) return;
+  const done = hit.close ? closeSeen(combat, hit.close, rec, card.id, lead.id) : wrongSeen(combat, hit.wrong, rec, card.id, lead);
   done.catch(e => console.warn(`${ID} | left for the GM`, e));
 }
 /** That card taken back (PF2e's undo): what it closed is open again. */
@@ -3931,7 +3940,7 @@ export function onOwedItem(item) {
 export function onOwedMove(doc) {
   const combat = owedOn(doc); if (!combat) return; const tok = leadOf(doc), scene = sceneOf(combat), now = fightNow(combat);
   for (const x of owedAll(turns(combat), now)) { if (x.rec.k !== "move" || !x.rec.t.includes(tok.id) || !ofThisTurn(x.req, now)) continue;
-    const by = scene.tokens.get(x.rec.by), [px, py] = squareOf(tok, scene); if (!by) continue; const at = { x: px, y: py, feet: feetBetween(by, tok, scene), by: squareOf(by, scene) };
+    const by = scene.tokens.get(x.rec.by); if (!by) continue; const to = landed(tok), from = landed(by), [px, py] = squareOf(to, scene), at = { x: px, y: py, feet: feetBetween(from, to, scene), by: squareOf(from, scene) };
     if (x.open && seenMove(x.rec, at)) closeSeen(combat, x.key, x.rec, "s", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
     else if (x.rec.c?.[tok.id] === "s" && px === x.rec.p[0] && py === x.rec.p[1]) saveTurns(combat, { [`owed.${x.key}.c.${tok.id}`]: null }).catch(e => console.warn(`${ID} | left for the GM`, e)); }
 }
@@ -3956,10 +3965,10 @@ export async function closeOwed(combat, key, how) {
 /** Auto goes on by itself once everything a step left her is dealt with (0.72.0): it waited for nothing else. The last step's: Auto ends the turn, as it
     would have. Without Auto the turn waits for her press, as ever. */
 const settlingOwed = new Set();
-async function owedSettled(combat) {
+async function owedSettled(combat) {   /* autoHeld: only a turn Auto itself would have ended, never one she finished by hand and ticked Auto later; nor one she stepped back to */
   if (!isRunner() || !combat?.started || !combat.combatant) return;
   const t = turns(combat), cur = currentRequest(combat), r = cur ?? finishedOf(t.requests, combat.round, combat.combatant.id); if (!r?.id || !(r.pos > 0)) return;
-  const waits = cur ? r.state === "ready" && r.gmWait && !r.hold : r.state === "done" && r.gmEnded, tok = sceneOf(combat)?.tokens.get(r.tokenId), key = `${r.id}.${r.pos}`;
+  const waits = cur ? r.state === "ready" && r.gmWait && !r.hold : r.state === "done" && r.gmEnded && r.autoHeld && !steppedBack.has(combat.id), tok = sceneOf(combat)?.tokens.get(r.tokenId), key = `${r.id}.${r.pos}`;
   if (!waits || !tok?.getFlag(ID, "auto") || running.has(r.id) || settlingOwed.has(key) || !stepSettled(t, r.id, r.pos - 1)) return;
   const changing = x => x.ask || x.edit || Object.values(x.edits ?? {}).some(e => e?.pos === x.pos); if (changing(r)) return;   /* she is changing the plan here, or cut it short here: the going on is hers */
   settlingOwed.add(key);
@@ -3971,6 +3980,18 @@ async function owedSettled(combat) {
   } finally { settlingOwed.delete(key); }
 }
 const owedLater = combat => { owedSettled(combat).catch(e => console.error(`${ID} | left for the GM`, e)); };
+/** What the Conditions Manager leaves to the GM of a save handed to it (TF-14), read from its rows on the card, a moment after the save: a line for her, or
+    null when it did it all. No answer in time after a failure is a line too. Read before the save is recorded, so a reload reads it again. */
+async function handedLeft(m, target, degree, ow) {
+  const CM = "angel-conditions-manager", mine = k => k === target.id || String(k ?? "").startsWith(`${target.id}-`);
+  const read = () => {
+    const all = Object.entries(game.messages.get(m)?.flags?.[CM]?.spellSaves ?? {}).filter(([k, x]) => x && mine(k)), now = all.filter(([, x]) => x.degree === degree && !x.undone); if (all.length) return now.length ? now.flatMap(([, x]) => x.rows ?? []) : null;
+    const last = target.actor?.flags?.[CM]?.lastSpellSave; return last?.card === m && mine(last.slot) ? last.rows ?? [] : null; };
+  let rows = read(); for (const end = Date.now() + (degree < 2 ? 4000 : 1000); !rows && Date.now() < end; rows = read()) await sleep(100);
+  const left = [...new Set((rows ?? []).filter(x => ["gm", "rest"].includes(x.state) && x.text).map(x => String(x.text).replace(/[.\s]+$/, "")))];
+  if (left.length) return { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager leaves this to you: ${left.join("; ")}.` };
+  return rows || degree >= 2 ? null : { ...ow, s: "rule", d: "left", w: `${ow.it} on ${target.name}: the Conditions Manager put nothing on for the ${CHECK_OUTCOMES[degree]}. Look at the card, and apply what it gives.` };
+}
 /** The save stage: the target's save from its row, rolled by the module for a creature no player owns, one whose player is offline, or when the GM pressed
     Roll it for them; otherwise "wait" for the player. "saved" once it's in. */
 async function awaitSave(combat, id, i, step, tok, target) {
@@ -3995,9 +4016,9 @@ async function awaitSave(combat, id, i, step, tok, target) {
   { const now = savedDegree(game.messages.get(card.id) ?? card, target.id); if (now != null && now !== rolled && degree === rolled) degree = rolled = now; }
   /* 0.64.0 (review 1, 2): handed to the Conditions Manager, the result is its job (it reads the row's degree); a reaction that changed the degree is the GM's */
   const handed = !!get().cast?.handed, m = card.id, ow = { it: step.itemName, to: target, by: tok, m };
-  const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : null
+  const mine = handed ? degree !== rolled ? { ...ow, s: "rule", w: `A reaction made ${target.name}'s save against ${step.itemName} a ${CHECK_OUTCOMES[degree]}, but the Conditions Manager applied the rolled ${CHECK_OUTCOMES[rolled]}: put it right from its card.` } : settles() ? null : await handedLeft(card.id, target, degree, ow)   /* from 0.14.7 on the Conditions Manager answers for itself (settleSaves) */
     : !rollsDamage(step) ? { ...ow, s: "result", n: degree, w: SAVE_WORD(step.save), h: true } : riderOwed(step, tok, { ...ow, dg: { [target.id]: CHECK_OUTCOMES[degree] } });
-  const gm = handed && degree === rolled && !settles() ? `The Conditions Manager applies ${target.name}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
+  const gm = handed && degree === rolled && !settles() && !mine ? `The Conditions Manager applies ${target.name}'s ${CHECK_OUTCOMES[degree]} against ${step.itemName}: its line on the card says what it did.` : null;
   /* the result, a Roll it for them it made unnecessary, and the GM's note in one save */
   await saveTurns(combat, { [`requests.${id}.log.${i}.save`]: { degree, ...(degree !== rolled ? { rolled } : {}) }, [`requests.${id}.log.${i}.waiting`]: null, [`requests.${id}.rollFor.${target.id}`]: null, ...(gm ? { [`requests.${id}.note`]: joinNote(combat, id, gm) } : {}), ...owe(combat, id, i, mine) });
   rerolled(combat, game.messages.get(card.id) ?? card);
@@ -4016,12 +4037,14 @@ async function settleSaves(combat, id, i, step, tok, saves) {
   const of = list => list.map(t => scene.tokens.get(t)), dg = Object.fromEntries(ids.map(t => [t, CHECK_OUTCOMES[saves[t]]])), ow = { it: step.itemName, by: tok, m, dg }, late = ids.filter(t => !got[t]), specs = [];
   if (late.length) specs.push({ ...ow, s: "result", d: "late", to: of(late), h: true, how: "The Conditions Manager didn't answer." });
   const words = new Map(); for (const t of ids) { const w = (got[t]?.left ?? []).join(" "); if (w) words.set(w, [...(words.get(w) ?? []), t]); }
-  let k = 0; for (const [w, list] of words) specs.push({ ...ow, s: "beyond", d: `left${k++}`, n: 1, to: of(list), w });
+  const byHand = step.damaging && !rollsDamage(step);   /* then what is left of a result goes in the damage's own line: Phantom Pain's says both in one breath */
+  let k = 0; if (!byHand) for (const [w, list] of words) specs.push({ ...ow, s: "beyond", d: `left${k++}`, n: 1, to: of(list), w });
   const item = itemOfStep(step, tok), asText = html => plainText(html, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null }), raw = localized(item?.system?.description?.value), more = item && !DRAIN_SPELLS[step.item] ? unconditional(asText(noLists(raw))) : "";
-  const none = more ? unaffected(asText(raw)) : [], always = ids.filter(t => !none.includes(saves[t]));
+  const none = more || byHand ? unaffected(asText(raw)) : [], always = ids.filter(t => !none.includes(saves[t]));
   if (more && always.length) specs.push({ ...ow, s: "beyond", d: "always", n: 1, to: of(always), w: more });
   /* its damage has no share a result gives it (Hallucinatory Breath: a save with no "basic" in PF2e's data): never dropped without a word */
-  if (step.damaging && !rollsDamage(step) && ids.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(ids), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card, which says who takes it, how much and when (${ids.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).` });
+  const hurt = byHand ? ids.filter(t => !none.includes(saves[t])) : [];
+  if (hurt.length) specs.push({ ...ow, s: "rule", d: "damage", to: of(hurt), h: true, w: `${step.itemName}'s damage is left to you: roll it from the card, which says who takes it, how much and when (${hurt.map(t => `${scene.tokens.get(t).name}: ${CHECK_OUTCOMES[saves[t]]}`).join(", ")}).${[...words].map(([w, list]) => ` ${listWords(of(list).map(t => t.name))}: ${w.replace(/[.\s]*$/, ".")}`).join("")}` });
   const on = ids.flatMap(t => got[t]?.on ?? []).join(" ");
   await save(combat, id, { log: { [i]: { settled: Object.fromEntries(ids.map(t => [t, got[t] ? (got[t].on ?? []).join(" ") || "nothing" : "no answer"])) } }, ...(on ? { note: joinNote(combat, id, on) } : {}) }, owe(combat, id, i, specs));
 }
@@ -4046,7 +4069,7 @@ const noRowsWhy = step => `${step.itemName}'s card has no target rows: is Toolbe
 /** What a follow-up's check leaves her (`followUpOutcome`'s `gm`): a push or a pull with where the creature stands now, a choice, or its own words. */
 function followUpOwed(combat, step, tok, target, rec, o) {
   const ow = { it: step.itemName, by: tok, m: rec.check?.message, h: true }, deg = rec.check?.degree, scene = sceneOf(combat);
-  if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(target, scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(tok, target, scene), ...squareOf(tok, scene)] }; }
+  if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(landed(target), scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(landed(tok), landed(target), scene), ...squareOf(landed(tok), scene)] }; }
   if (deg === 0 && step.check === "grapple") return { ...ow, s: "choice", to: tok, w: target.name, n: rec.held ? 1 : 0, on: ["grabbed", "prone"] };
   return { ...ow, s: "rule", to: step.check === "grapple" ? target : tok, w: followUpOutcome(step.check, deg, { held: !!rec.held, who: target.name, me: tok.name, forms: P(tok, combat) }).gm };
 }
@@ -4592,7 +4615,7 @@ function endAfter(combat, requestId) {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok)) return;   /* Auto read again: unticked in the 2 s, the GM ends it */
-      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && !endOf(x))) return save(combat, requestId, { gmEnded: true, autoEnd: false });   /* she took it back in those 2 s (0.72.0): the turn waits for her again */
+      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && !endOf(x))) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0): the turn waits for her again */
       await combat.nextTurn();
     } catch (e) { console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
@@ -4740,7 +4763,7 @@ async function runTurn(combat, requestId) {
         await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${tok.name}'s ${step.itemName ?? "spell"} was countered: the actions are spent and nothing was cast.`) }); work = null; }
       if (pre === "paused") return save(combat, requestId, { state: "stopped" });
       if (pre === "disrupted") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over, as for a counter: Interposing Earth's cover and the step's effects go (0.39.10) */
-        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent (any spell slot or use it costs is your call).`) }); work = null; }
+        await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent.`) }); const cost = lostCost(step, tok.actor); if (cost) await leave(combat, requestId, i, `Spend ${tok.name}'s ${step.itemName ?? "spell"} (${cost}) yourself: it was disrupted.`, tok); work = null; }
     }
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
@@ -4806,7 +4829,7 @@ async function runTurn(combat, requestId) {
       /* an ability whose effects are the GM's to apply: the turn waits for Next step, Auto or not (the look before the next action then sees what changed) */
       if (result === "gm" && request(combat, requestId).state !== "manual") { const end = i + 1 >= r.steps.length;
         if (!end && !Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i)) await addNote(combat, requestId, "Then press Next step.");   /* what the step left her is on her card, which says what comes after (0.72.0) */
-        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
+        return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true, autoHeld: !!tok.getFlag(ID, "auto") } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
     }
     if (request(combat, requestId).state === "manual") return;
     /* 0.75.0: a power whose move was cut short is over: what comes after it was planned from somewhere else */

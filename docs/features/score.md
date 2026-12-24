@@ -25,7 +25,7 @@ The score card: how a fight ran, counted from its own record, at the top of the 
 - `outcomeOf` reads a stopped turn's note: `MOVED_ON` (the GM went on) or `HANDED_BACK`. A unit test reads every stop in fight.mjs and fails on a note in neither.
 
 ## Checks
-- (sco-u) {unit} `tools/test/score.mjs`: every number against small fights written by hand; sc-34 to sc-39 (the first review's cases), sc-40 to sc-42 (three slips the scripted fights showed), lp-43 (the stamps make no write of their own), lp-44 (a fault in a stamp never costs the turn).
+- (sco-u) {unit} `tools/test/score.mjs`: every number against small fights written by hand; sc-34 to sc-39 (the first review's cases), sc-40 to sc-42 (three slips the scripted fights showed), sc-43 to sc-45 (a turn given up, seen live), sc-46 (Auto's one needed press, seen live), lp-43 (the stamps make no write of their own), lp-44 (a fault in a stamp never costs the turn).
 - (sco-1) {live} A chat-route fight, one monster on Auto and one by presses: turns, outcomes, refusals with their reason, presses and seconds on the card equal a count kept apart from the module (seconds within 1).
 - (sco-2) {live} Seeded: a hand-back, a refused plan, a reaction answered 20 s after it was asked, a 30 s pause of the game, Play it myself: each shows where it belongs.
 - (sco-3) {live,player} Marking a turn wrong and taking it back by real clicks in the History; Test Player can't open the History or the saved entry.
@@ -37,4 +37,5 @@ The score card: how a fight ran, counted from its own record, at the top of the 
 - **A fight made while the game was already paused** has no pause hook to start its count (a live fight, 2026-12-23, put 28 s of a pause under "carrying out the actions"): `pausesOf` starts it at the fight's first write.
 
 ## Open items
+- **Giving up is no change of state** (it writes `gaveUp`, the state stays), so `tlEntry` stamps it by itself (`x`); End turn comes from another page and stamps nothing. A turn the GM took before any stamp still has its length, and is never called one from before 0.70.0.
 - Seconds need the runner's page: a turn the GM drives entirely from another page has its presses counted and its stamps from the runner's answers to them.

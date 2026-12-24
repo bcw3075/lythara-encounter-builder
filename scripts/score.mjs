@@ -11,7 +11,9 @@ const TL_MOST = 48;
     runner's page reloaded before it. auto: the creature's Auto box now; carried: { a, p, c } waits in ms since the last entry (Auto's own pause, a
     reaction question, a choice). */
 export function tlEntry(stored, change, { auto = false, carried = null, reloaded = false } = {}) {
-  if (!stored || !change || !("state" in change || "pos" in change)) return null;
+  if (!stored || !change) return null;
+  if (change.gaveUp === true && !stored.gaveUp && Object.keys(stored.tl ?? {}).length < TL_MOST) return `x${stored.pos ?? 0}`;   /* no change of state, but from here the turn is the GM's */
+  if (!("state" in change || "pos" in change)) return null;
   const state = change.state ?? stored.state, pos = change.pos ?? stored.pos ?? 0;
   if (state === stored.state && pos === (stored.pos ?? 0) && !("extend" in change && change.extend)) return null;
   if (Object.keys(stored.tl ?? {}).length >= TL_MOST) return null;
@@ -60,7 +62,7 @@ const LONGEST = 30 * 60000, HEAP = { t: "module", q: "plan", s: "module", g: "mo
 
 /** The seconds of one turn, or null with the reason. marks: every turn change; pz: the game's pauses [from, to]. */
 function secondsOf(turn, parts, marks, pz, comesBack = false) {
-  const tls = parts.map(p => readTl(p.tl)); if (tls.some((t, i) => !t.length && parts[i].state !== "requested")) return { why: "played before 0.70.0, or before it was installed" };
+  const tls = parts.map(p => readTl(p.tl)); if (tls.some((t, i) => !t.length && !["requested", "manual"].includes(parts[i].state)) || (!marks.length && !tls.flat().length)) return { why: "played before 0.70.0, or before it was installed" };
   if (tls.flat().some(e => e.broken)) return { why: "Angel's page was reloaded during it" };
   const mine = marks.filter(m => m.key === `${turn.round}.${turn.cid}`), start = turn.back ? mine.at(-1) : mine[0];
   if (!start || start.guess) return { why: "its start isn't in the record" };
@@ -113,7 +115,7 @@ export function scoreOf(t = {}, fight = {}, { names = {}, say = null, uptoRound 
     const o = outcomeOf(parts, open), sec = secondsOf({ round: L.round, cid: L.combatantId, back: !!L.afterDelay }, parts, marks, pz, byKey.has(`${L.round}.${L.combatantId}.back`)), ids = parts.map(p => p.id);
     const thinks = uses.filter(u => ids.includes(u.requestId) && u.kind !== "choice" && Number.isFinite(u.seconds)), thinking = thinks.length ? thinks.reduce((n, u) => n + u.seconds, 0) : (n => n || null)(parts.reduce((n, p) => n + (p.by?.usage?.seconds ?? 0), 0));
     const handOver = sec.plan != null && thinking != null ? Math.max(0, sec.plan - thinking) : null, tl = parts.flatMap(p => readTl(p.tl)), g = tl.filter(e => e.s === "g"), auto = g.length ? (g.every(e => e.auto) ? "on" : g.some(e => e.auto) ? "mixed" : "off") : null;
-    const pressed = parts.flatMap(p => Object.values(p.presses ?? {})), ended = o.outcome === "done" && !L.autoEnd && !open ? 1 : 0, needed = auto === "off" ? tl.filter((e, i) => e.s === "g" && !["g", "v"].includes(tl[i - 1]?.s)).length + ended : 0, extraBy = {}; let all = pressed.length + ended;
+    const pressed = parts.flatMap(p => Object.values(p.presses ?? {})), ended = o.outcome === "done" && !L.autoEnd && !open ? 1 : 0, needed = (auto === "off" ? tl.filter((e, i) => e.s === "g" && !["g", "v"].includes(tl[i - 1]?.s)).length : 0) + ended, extraBy = {}; let all = pressed.length + ended;
     const plus = (k, n = 1) => { if (n > 0) extraBy[k] = (extraBy[k] ?? 0) + n; };
     const took = pressed.filter(p => p.do === "Play it myself").length; all -= took;   /* taking a turn over is counted as that, never as a press too many */
     for (const p of pressed) if (!GO.test(p.do ?? "") && p.do !== "Play it myself") plus(p.do ?? "?"); plus("a step's button pressed again, or after a Hold", Math.max(0, all - needed) - Object.values(extraBy).reduce((n, x) => n + x, 0));
@@ -164,7 +166,7 @@ export function scoreLines(score) {
   else if (end.n) add(end.n === 1 ? `The turn took ${s0(end.most)} s.` : s0(end.least) === s0(end.most) ? `Each turn took ${s0(end.most)} s.` : `Turns took ${s0(end.least)} to ${s0(end.most)} s.`);
   else if (T.done) add("How long the turns took isn't known for this fight.");
   const all = ["plan", "module", "people", "you", "pause"].map(k => S[k].sum); if (end.n && all.some(x => x > 0)) { const n = S.module.n || end.n, w = [[S.plan.sum, "waiting for Angel's plan"], [S.module.sum, "carrying out the actions"], [S.people.sum, "waiting for players' reactions and saves"], [S.you.sum, "waiting for your presses"], [S.pause.sum, "Auto's pause between actions"]].filter(([x]) => x / n >= .5); if (w.length) add(`Where that time goes, on average: ${w.map(([x, k]) => `${k} ${s0(x / n)} s`).join(", ")}.`); }
-  const P = T.presses, extra = P.off.extra + P.on.extra, sum = P.off.needed + extra; const press = sum ? `You pressed ${many(sum, "time")}; ${P.off.needed ? `${P.off.needed} ${was(P.off.needed, "was", "were")} needed to move the turns on` : "none were needed (Auto was on)"}.` : "", money = T.cost.fight != null ? `Angel's thinking cost ${cents(T.cost.fight)}${T.cost.perTurn != null ? `, about ${cents(T.cost.perTurn)} a turn` : ""}.` : ""; if (press || money) add([press, money].filter(Boolean).join(" "));
+  const P = T.presses, extra = P.off.extra + P.on.extra, need = P.off.needed + P.on.needed, sum = need + extra; const press = sum ? `You pressed ${many(sum, "time")}; ${need ? `${need} ${was(need, "was", "were")} needed to move the turns on` : "none were needed (Auto was on)"}.` : "", money = T.cost.fight != null ? `Angel's thinking cost ${cents(T.cost.fight)}${T.cost.perTurn != null ? `, about ${cents(T.cost.perTurn)} a turn` : ""}.` : ""; if (press || money) add([press, money].filter(Boolean).join(" "));
   return out;
 }
 /** The lists behind the card: [{ title, rows: [text] }]. */

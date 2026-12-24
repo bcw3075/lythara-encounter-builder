@@ -3,7 +3,11 @@
    H: what host.mjs shares (the board, snapshots, the tape, one planned turn), so this file has no Foundry call of its own and is tested in node. */
 import { faceFor, mapOf } from "./rules.mjs";
 import { judgeScript } from "./judge.mjs";
-import { SCRIPTS } from "./scripts.mjs";
+import { SCRIPTS as WRITTEN } from "./scripts.mjs";
+import { LIVES } from "./lives.mjs";
+import { POWERS } from "./powers.mjs";
+
+export const SCRIPTS = [...WRITTEN, ...LIVES];
 
 const PARTY = ["guard", "healer", "caster", "sneak", "champion"], plain = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** The packet's own id for a Strike, power or spell named in a script. */
@@ -83,7 +87,7 @@ export function attachRounds(B, H) {
       for (const k of ["item", "strike"]) if (typeof o[k] === "string") { const id = idIn(you, o[k]); if (!id) miss ??= o[k]; else o[k] = id; }
       if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } return o; });
     if (miss) { turn.missing = miss; return; }
-    const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
+    const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans; if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
     for (const k of ["degreeFor", "dcFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
   }
@@ -96,8 +100,13 @@ export function attachRounds(B, H) {
         const me = tok(def.who), foe = tok(d.at ?? "me"), S = me.actor.system.actions.find(a => a.type === "strike" && a.slug === d.strike), n = d.n ?? 0; if (!S) throw new Error(`${def.who} has no ${d.strike}`);
         const face = H.ac(foe) + d.margin - (S.totalModifier + mapOf(n, H.agile(S)));
         if (face < 2 || face > 19) out.noFace = `the die would have to show ${face}`;   /* a natural 1 or 20 moves the degree by itself */
-        else { await B.ask(PLAYER, "arm", { q: { "*": [face] } }); const hit = await B.ask(PLAYER, "strike", { who: me.id, foe: foe.id, slug: d.strike, n, only: !d.apply }, 25000); out.face = { want: face, got: (await B.ask(PLAYER, "draws")).draws.find(x => x.set)?.face ?? null };
+        else { await B.ask(PLAYER, "arm", { q: { "*": d.flat ? [d.flat, face] : [face] } }); const hit = await B.ask(PLAYER, "strike", { who: me.id, foe: foe.id, slug: d.strike, n, only: !d.apply }, 25000); out.face = { want: face, got: (l => l.find(x => x.face === face)?.face ?? l.at(-1)?.face ?? null)((await B.ask(PLAYER, "draws")).draws.filter(x => x.set)) };
           if (d.apply && hit?.damage) await H.applyCard(foe, hit); }
+      } else if (d.power || d.hand) {
+        /* an action of the basic kind at a chosen degree: from the player's page as its player uses it, or (hand) by the GM on this page, with PF2e's own calls */
+        const p = POWERS.find(x => x.id === (d.power ?? d.hand)), me = tok(def.who), foe = d.at ? tok(d.at) : null; if (!p) throw new Error(`no power ${d.power ?? d.hand}`); let face = null;
+        if (d.degree) { face = faceFor(d.degree, H.skill(me, p.skill), H.dcOf(foe, p.vs)); if (face == null || face < 2 || face > 19) throw new Error(`no plain face gives ${d.degree}`); out.dc = H.dcOf(foe, p.vs); }
+        if (d.power) out.did = await B.ask(PLAYER, "act", { who: me.id, kind: p.kind, slug: p.slug, targets: foe ? [foe.id] : [], face }, 25000); else await H.byHand(me, p, foe, face); still = 2500;
       } else if (d.move) { await H.move(who, d.move); still = 2500; }   /* a reaction waits for the move to be seen */
       else if (d.hurt != null) await H.hurt(who, d.hurt === "all" ? who.actor.system.attributes.hp.value : d.hurt, d.type ?? "slashing");
       else if (d.heal) await H.heal(who, d.heal);
@@ -112,6 +121,9 @@ export function attachRounds(B, H) {
   }
 
   /** Every scripted case, or those whose "creature/id" matches `only`. Findings are kept and saved with the bench's own. */
-  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
-  B.scripts = ({ only = null, list = SCRIPTS, ...o } = {}) => H.loop(list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`)), c => B.script(c), o);
+  /* a Strike or a basic action opens PF2e's roll window, and nobody is there to press Roll: off for every script */
+  const one = async c => { const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
+  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); await B.dialogs(false); try { return await one(c); } finally { await B.dialogs(true); } };
+  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; const own = list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`));
+    await B.dialogs(false); try { return await H.loop(own, one, o); } finally { await B.dialogs(true); } };
 }

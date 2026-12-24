@@ -78,3 +78,15 @@ export function readText(html, names = {}) {
 }
 const camel = s => s.replace(/^C/, "c").replace(/^S/, "s").replace(/^F/, "f").replace(/ /g, "");
 export const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+
+/** A repeatable source of numbers (mulberry32), and one seed out of several keys, so what one turn draws doesn't move what the next one does. */
+export function seeded(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+export const mix = (...keys) => { let h = 2166136261; for (const c of keys.join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+
+/** The cards of one span. A save written on the card that asked it (a "save" on the tape) counts as one too, unless a message of its own says the same. */
+export function cardsOf(span, msgs) {
+  const events = span?.events ?? [], cards = events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean), used = new Set();
+  for (const e of events) if (e.k === "save") { const twin = cards.find(m => !used.has(m) && m.type === "saving-throw" && m.token === e.token && m.outcome === e.degree && (m.dc == null || e.dc == null || m.dc === e.dc) && (m.rolls[0]?.total ?? e.total) === (e.total ?? m.rolls[0]?.total)); if (twin) { used.add(twin); continue; }
+    const own = { type: "saving-throw", token: e.token, dc: e.dc, outcome: e.degree, mods: [], text: "", rolls: [{ total: e.total }] }; used.add(own); cards.push(own); }
+  return cards;
+}

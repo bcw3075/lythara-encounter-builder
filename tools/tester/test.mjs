@@ -1,5 +1,7 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
+import { boutTests } from "./bouttest.mjs";
+import { runTests } from "./runtest.mjs";
 import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
@@ -28,6 +30,7 @@ const say = r => judgeCase(r).filter(f => f.sev !== "handed").map(f => `${f.chec
 const STRIKE = { do: "strike", item: "jaws", target: "E1" }, hit = (o = {}) => rec({ step: STRIKE, after: world({}, { hp: 21 }), msgs: [d20("attack-roll", 10, 12, 18, "success"), dmg(9)], ...o });
 clean("a hit", hit()); clean("a miss", hit({ after: world(), msgs: [d20("attack-roll", 3, 12, 18, "failure")] }));
 caught("G-2", "damage applied twice", hit({ after: world({}, { hp: 12 }) })); caught("G-2", "damage never applied", hit({ after: world() })); caught("G-2", "a miss that hurts", hit({ msgs: [d20("attack-roll", 3, 12, 18, "failure")] })); caught("G-2", "a hit with no damage roll", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "success")] }));
+{ const v = n => ({ type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `Venom, stage 1: 1d4 poison ${world().tokens.T.name} takes ${n} damage.` }), m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), v(4)]; clean("a venom's first stage in the middle of the Strike", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 4 }) })); caught("G-2", "a venom's first stage that took too much", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 6 }) })); }
 caught("G-1", "a bystander hurt", hit({ after: world({}, { hp: 21 }, { hp: 25 }) })); caught("G-1", "a bystander's conditions", hit({ after: world({}, { hp: 21 }, { conds: [cond("prone")] }) }));
 caught("G-11", "a hit called a miss", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "failure")] })); caught("G-9", "the wrong creature rolled at", hit({ msgs: [d20("attack-roll", 10, 12, 18, "success", { target: "B" }), dmg(9)] }));
 caught("G-12", "the wrong AC", hit({ msgs: [d20("attack-roll", 10, 12, 21, "success"), dmg(9)] })); caught("G-13", "no penalty for being frightened", hit({ before: world({ conds: [cond("frightened", 2)] }), after: world({ conds: [cond("frightened", 2)] }, { hp: 21 }) })); clean("a frightened hit", hit({ before: world({ conds: [cond("frightened", 2)] }), after: world({ conds: [cond("frightened", 2)] }, { hp: 21 }), msgs: [d20("attack-roll", 10, 10, 18, "success"), dmg(9)] }));
@@ -37,6 +40,8 @@ caught("G-15", "an error on a page", hit({ more: { errors: { bridge: [{ text: "x
 { const step = { do: "spell", item: "lance", target: "E1", damaging: true }, m = [d20("spell-attack-roll", 20, 12, 18, "criticalSuccess"), dmg(9)]; clean("a spell's critical hit, doubled as it is applied", hit({ step, msgs: m, after: world({}, { hp: 12 }) })); caught("G-2", "a spell's critical hit not doubled", hit({ step, msgs: m, after: world({}, { hp: 21 }) })); }
 clean("PF2e's own complaint when it doubles a roll", hit({ more: { errors: { bridge: [{ text: 'Failed to parse damage formula "{}"' }] } } }));
 /* ---------- the players' side ---------- */
+{ const w = { kind: "window", text: "Your reaction: Retributive Strike", buttons: ["Pass", "Retributive Strike"], pressed: "Retributive Strike" }, card = { type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `${world().tokens.T.name} takes 6 damage.` }, m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), card], x = hp => hit({ msgs: m, after: world({}, { hp }), extra: { asked: [w] }, c: { expect: "Retributive Strike" } });
+  caught("G-2", "more lost than its card says, inside what a reaction took off", x(21)); check("a hit less a reaction's resistance", !judgeCase(x(24)).some(f => f.check === "G-2"), judgeCase(x(24)).map(f => f.sig)); }
 { const SH = { shield: { raised: true, hp: 20, hardness: 5 } }, win = (pressed, name = "Shield Block") => ({ kind: "window", text: `Your reaction: ${name}`, buttons: ["Pass", name], pressed }), rx = (hp, sh, asked, c = {}) => hit({ before: world({}, SH), after: world({}, { hp, shield: { ...SH.shield, hp: sh } }), extra: { asked }, c: { expect: "Shield Block", ...c } });
   clean("a Shield Block", rx(26, 16, [win("Shield Block")])); clean("one passed", rx(21, 20, [win("Pass")])); caught("P-2", "a block that saves nothing", rx(21, 20, [win("Shield Block")])); caught("P-2", "a shield left whole", rx(26, 20, [win("Shield Block")])); caught("P-2", "a passed block that blocks", rx(26, 16, [win("Pass")]));
   caught("P-1", "a reaction never asked", rx(21, 20, [])); caught("P-1", "one asked twice", rx(21, 20, [win("Pass"), win("Pass")])); caught("P-1", "one asked with no trigger", rx(21, 20, [win("Pass")], { expect: null })); }
@@ -81,4 +86,5 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
   const outs = [{ id: "f", end: "x", rounds: 2, record: { requests: { x: r("a", 0), y: r("b", 12) }, marks: { [k(0)]: "1.a", [k(12)]: "1.b", [k(24)]: "2.p" }, apiUse: { x: { requestId: "x", cost: .01, seconds: 4 }, look: { cost: .06 } } }, fight: { round: 2, turn: 0, current: "p", order: [] }, packets: {} }], all = table(outs, scoreOf).at(-1);
   check("table: turns, refusals, seconds and cost of a run", all.turns === 2 && all.refused === 1 && all.plans === 3 && all.toPlan[0] === 5 && all.toEnd[0] === 12 && all.cost === .07 && all.costTurn === .035 && all.untimed === 0, all); }
 await scriptTests(check);
+boutTests(check); await runTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

@@ -11,6 +11,7 @@ A building's floors (Foundry's scene levels): a monster's turn reads the walls, 
 - **A monster's turn is about its own floor (0.68.2).** Until then every wall of every floor counted as one map: in an inn a wolf was refused its bite because a wall of the floor above stood between them, and a cellar's or upstairs' creature could be named as standing 10 or 20 ft up in the same room. Now walls, doors, regions, water, ground, cover and who stands where are read on the monster's own floor, and heights are counted from that floor's boards.
 - **Another floor's creatures are there only where Foundry shows that floor** (Angel's call, 0.68.2): from a wall walk or a tower's top a monster sees the yard below, as Foundry draws it, unless a floor or roof lies over the one below. Such a creature is in the packet with a height below 0, can be shot at and shoots back, but can't be walked to. Upwards Foundry shows nothing, so a monster in the yard isn't told of someone up on the wall until they come down.
 - **Friends on a floor that doesn't meet its own are left out of its packet** (Angel's call, 0.68.2): it can't see, heal, flank with or be warned by them. Sound doesn't go through a floor either.
+- **Building an encounter over several floors** is `places.md` (0.71.0).
 
 ## How it works
 - `level.mjs` is pure and duck-typed: `levelOf(tok)` is null on a scene with one level or none, and then everything answers as before this release. `onLevel` follows Foundry: a wall or region that names no levels is on all of them.

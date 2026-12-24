@@ -133,7 +133,7 @@ export const LASTING = [
     { who: "guard", endSaves: { guard: save("fortitude", 18, "criticalSuccess") }, over: [{ on: "guard", has: ["enfeebled", 1] }, rolls("guard", 1), { on: "guard", lost: [1, 10] }, { on: "guard", effect: "Giant Scorpion Venom (stage 1)" }] },
     { who: "me", do: [] },
     { who: "guard", endSaves: { guard: save("fortitude", 18, "success") }, over: [{ on: "guard", hasnt: "enfeebled" }, rolls("guard", 1), { on: "guard", noEffect: "Giant Scorpion Venom" }] }] },
-  { id: "venom:vn-6", creature: "Giant Centipede", check: "C-7", note: "a blow that deals no damage, a miss, a target immune to poison: nothing", text: CENTIPEDE, at: { me: [4, 8], guard: [5, 8] }, pre: { hp: { guard: 200 } }, turns: [
+  { id: "venom:vn-6", creature: "Giant Centipede", check: "C-7", ruling: true, note: "outright only for injury poisons put on a weapon; read the same for a creature's own venom, from 0.73.0 on (the conditions thread, 2026-12-24). a blow that deals no damage, a miss, a target immune to poison: nothing", text: CENTIPEDE, at: { me: [4, 8], guard: [5, 8] }, pre: { hp: { guard: 200 } }, turns: [
     { who: "me", steps: [bite("mandibles")], want: ["failure"], after: [[rolls("guard", 0), { on: "guard", noEffect: "Giant Centipede Venom" }]] },
     { who: "guard", do: [{ iwr: ["Resistance", "all-damage", 99] }] },
     { who: "me", steps: [bite("mandibles")], want: ["success"], after: [[rolls("guard", 0), { on: "guard", noEffect: "Giant Centipede Venom" }]] },

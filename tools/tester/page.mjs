@@ -1,14 +1,16 @@
 /* The part of the tester every page runs: the guard, the dice, the mailbox between pages and what a page can be asked to do. Nothing here judges. */
-import { uniformFor } from "./rules.mjs";
+import { mix, seeded, uniformFor } from "./rules.mjs";
 
 const NS = "world", KEY = "bench", RUNNER = "lythara-encounter-builder";
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/** Something outside the tester, waited for only so long: a write or a call that never answers must not hang a run nobody is watching. */
+export const limit = (p, ms, what) => { let id; return Promise.race([p, new Promise((_, no) => { id = setTimeout(() => no(Object.assign(new Error(`${what} didn't answer in ${ms / 1000} s`), { stall: true })), ms); })]).finally(() => clearTimeout(id)); };
 
 /** The tester only ever runs in PF2 Test, and stops when anyone but its own three accounts is there. Called before every write. */
 export const ACCOUNTS = ["Angel", "Angel Bridge", "Test Player"];
 export function guard() {
-  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw new Error("The tester runs in PF2 Test only.");
-  const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw new Error("Someone else is in the world: the tester stopped.");
+  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw Object.assign(new Error("The tester runs in PF2 Test only."), { guard: true });
+  const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw Object.assign(new Error("Someone else is in the world: the tester stopped."), { guard: true });
 }
 
 /** A creature moved as its player moves it: dragged along, so the module and the other mods see a real move and not a script's. */
@@ -19,7 +21,7 @@ export async function walk(id, to) {
 }
 /** A chat card's own button, pressed. `card`: a message's id. Answers false when the card has no such button. */
 export async function pressCard(card, label, wait = 3000) {
-  const find = () => [...document.querySelectorAll(`[data-message-id="${card}"] button`)].find(b => b.textContent.trim().startsWith(label) && !b.disabled);
+  const find = () => [...document.querySelectorAll(`[data-message-id="${card}"] button, [data-message-id="${card}"] a[data-action]`)].find(b => b.textContent.trim().startsWith(label) && !b.disabled);
   for (let t = 0; t < wait && !find(); t += 100) await sleep(100);
   const b = find(); if (!b) return false; b.click(); return true;
 }
@@ -41,10 +43,14 @@ export function start({ ref = "" } = {}) {
 
   /* ---- the dice: the next d20 of a stage shows the face asked for; every other die, and every modifier and degree, is Foundry's and PF2e's own ----
      The number is given through CONFIG.Dice.randomUniform for that one die, and the page's own source is put back at once. */
+  /* a fight played from a seed: while B.rand is there every die nobody chose a face for comes from it, so the same seed rolls the same. One wrapper, put on once
+     and taken off as the tester quits: two rolls at the same moment could otherwise leave it behind. */
+  const base = CONFIG.Dice.randomUniform, dice = () => B.rand ? B.rand() : base(); CONFIG.Dice.randomUniform = dice; B.rand = null; B.seed = (s, who) => { B.rand = s == null ? null : seeded(mix(s, who)); };
+  B.off.push(() => { B.rand = null; if (CONFIG.Dice.randomUniform === dice) CONFIG.Dice.randomUniform = base; });
   const Die = foundry.dice.terms.Die, roll = Die.prototype.roll;
   Die.prototype.roll = async function (...a) {
     const take = this.faces === 20 ? (B.q[B.stage]?.length ? B.stage : B.q["*"]?.length ? "*" : null) : null;
-    if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false }); return r; }
+    if (take == null) { const r = await roll.apply(this, a); if (this.faces === 20) B.draws.push({ stage: B.stage, face: r?.result, set: false, ...(B.rand ? { seed: true } : {}) }); return r; }
     const face = B.q[take].shift(), real = CONFIG.Dice.randomUniform; let used = false;
     CONFIG.Dice.randomUniform = () => { if (used) return real(); used = true; CONFIG.Dice.randomUniform = real; return uniformFor(face); };
     try { const r = await roll.apply(this, a); B.draws.push({ stage: B.stage, face: r?.result, want: face, set: true }); return r; } finally { CONFIG.Dice.randomUniform = real; }
@@ -59,12 +65,14 @@ export function start({ ref = "" } = {}) {
       const mine = (d.list ?? []).filter(x => (x.users ?? []).includes(game.user.id)); if (!mine.length) return;
       B.asked.push({ t: Date.now(), kind: "reaction", key: d.key, list: mine.map(x => ({ token: x.token ?? null, slug: x.slug, reaction: x.reaction, words: x.words ?? null })) }); });
     /* the reaction's own Strike, made as a player makes it: the monster targeted, the first melee Strike of whoever the window is about */
-    const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = canvas.tokens.placeables.find(t => t.actor?.isOwner && t.actor.type === "character" && text.includes(t.name)) ?? canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character").sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
+    /* the second window says only "Make your Reactive Strike now": it is for whoever the first one named */
+    let asker = null; const named = text => canvas.tokens.placeables.find(t => t.actor?.isOwner && t.actor.type === "character" && text.includes(t.name)) ?? null;
+    const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = named(text) ?? asker ?? canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character").sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
       foe.setTarget(true, { releaseOthers: true }); const s = who.actor.system.actions.find(a => a.type === "strike" && a.ready && !a.item?.isRanged); await s.variants[0].roll({}); };
     const timer = setInterval(() => { for (const w of document.querySelectorAll(".leb-rx, .leb-save")) {
-      if (w.dataset.bench || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
+      if (w.dataset.bench || (w.classList.contains("leb-rx") && B.play.react === "wait") || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
       const save = w.classList.contains("leb-save");
-      const text = (w.innerText ?? "").replace(/\s+/g, " ").slice(0, 400), pick = save ? buttons.find(b => b.dataset.action === "roll") : B.play.react === "pass" ? buttons.find(b => /^(pass|done)/.test(b.dataset.action)) : buttons.find(b => /^react/.test(b.dataset.action) && (B.play.react === "react" || new RegExp(B.play.react, "i").test(b.innerText))) ?? buttons.find(b => /^(done|ok)$/.test(b.dataset.action)) ?? buttons.find(b => b.dataset.action === "pass") ?? buttons[0];
+      const text = (w.innerText ?? "").replace(/\s+/g, " ").slice(0, 400); if (!save) asker = named(text) ?? asker; const pick = save ? buttons.find(b => b.dataset.action === "roll") : B.play.react === "pass" ? buttons.find(b => /^(pass|done)/.test(b.dataset.action)) : buttons.find(b => /^react/.test(b.dataset.action) && (B.play.react === "react" || new RegExp(B.play.react, "i").test(b.innerText))) ?? buttons.find(b => /^(done|ok)$/.test(b.dataset.action)) ?? buttons.find(b => b.dataset.action === "pass") ?? buttons[0];
       const doneAfter = pick?.dataset.action === "done" && /attack|Strike/.test(text) ? strikeBack : null;
       B.asked.push({ t: Date.now(), kind: "window", text, buttons: buttons.map(b => b.innerText.trim()), pressed: pick?.innerText.trim() ?? null }); setTimeout(async () => { try { await doneAfter?.(text); } catch (e) { B.errors.push({ t: Date.now(), kind: "bench", text: `the stand-in's own Strike: ${e.message}` }); } pick?.click(); }, 300); } }, 250);
     B.off.push(() => clearInterval(timer));
@@ -73,25 +81,37 @@ export function start({ ref = "" } = {}) {
   /* ---- the mailbox: Angel's page asks through its own user's flag, the page asked answers through its own ---- */
   const asks = {
     arm: ({ q }) => { B.q = q ?? {}; B.stage = null; B.draws = []; B.stages = []; return true; },
+    seed: ({ s }) => { B.seed(s, game.user.name); return true; },
     /* one more face behind those already there: a save the module's own page is about to roll */
     add: ({ faces }) => { (B.q["*"] ??= []).push(...faces); return true; },
     draws: () => { const out = { draws: B.draws, stages: B.stages, left: Object.values(B.q).flat().length }; B.q = {}; return out; },
     errors: () => B.errors.splice(0),
-    endFights: async () => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY]); for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
+    endFights: async ({ ids = null } = {}) => { const c = game.combats.filter(x => x.flags?.[NS]?.[KEY] && (!ids || ids.includes(x.id)));   /* asked late, it must not end the next fight */ for (const x of c) await x.delete(); return c.length; },   /* from the runner's page no Save or Discard is asked */
     fighters: () => game.combats.find(x => x.flags?.[NS]?.[KEY])?.combatants.size ?? 0,
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
-    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
+    /* drawn as itself: a hidden creature is only an outline there (Foundry's detectionFilter), which is right: its square is known */
+    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
     strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
       const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };
       const seen = new Set(game.messages.map(m => m.id)); await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40; k++) { const m = game.messages.contents.findLast(m => !seen.has(m.id) && m.isDamageRoll); if (m) return { degree: d, outcome: d === 3 ? "criticalSuccess" : "success", damage: m.id }; await sleep(100); } return { degree: d }; },
-    walk: ({ id, to }) => walk(id, to), 
+    /* a party member's own power, used as its player uses it: the targets marked, then the action or the spell of its own sheet. Answers the card it posted */
+    act: async ({ who, kind, slug, targets = [], face = null }) => { const t = canvas.tokens.get(who); if (!t) throw new Error("not on this page's map"); const seen = new Set(game.messages.map(m => m.id)), a = t.actor; canvas.tokens.setTargets(targets, { mode: "replace" }); t.control({ releaseOthers: true }); B.q = face ? { "*": [face] } : {}; B.stage = null;
+      if (kind === "shield") { const old = a.itemTypes.effect.filter(e => e.slug === "effect-raise-a-shield").map(e => e.id); if (old.length) await a.deleteEmbeddedDocuments("Item", old);   /* PF2e's own action lowers a shield that is up */
+        await game.pf2e.actions.raiseAShield({ actors: [a] }); }
+      else if (kind === "spell") { const sp = a.itemTypes.spell.find(s => s.slug === slug && s.spellcasting); if (!sp) throw new Error(`no ${slug} on the sheet`); await sp.spellcasting.cast(sp, { rank: sp.rank }); }
+      else await game.pf2e.actions.get(slug).use({ actors: [a] });
+      for (let k = 0; k < 30; k++) { const m = game.messages.contents.find(m => !seen.has(m.id) && m.speaker?.token === who); if (m) return { card: m.id }; if (kind === "shield") break; await sleep(100); } return { card: null }; },
+    /* a button of a card, by its action's name: PF2e's own damage and variant buttons */
+    cardButton: async ({ card, action, nth = 0 }) => { const find = () => document.querySelectorAll(`[data-message-id="${card}"] [data-action="${action}"]`)[nth]; for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) throw new Error(`the card has no ${action} button`); b.click(); return true; },
+    walk: ({ id, to }) => walk(id, to),
     /* the die is drawn before the next card is pressed, or the two would swap faces */
     pressCard: async ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; const done = await pressCard(card, label); for (let k = 0; done && k < 40 && B.q["*"]?.length; k++) await sleep(100); return done; },
+    waiting: () => !!document.querySelector(".leb-rx"), reload: () => { setTimeout(() => location.reload(), 600); return true; },
     boot: ({ ref: r }) => boot(r),   /* newer code on this page, without a call from outside */
     cards: ({ ids }) => (ids ?? []).map(id => { const m = game.messages.get(id); return { id, visible: !!m?.visible }; })
   };
@@ -107,8 +127,9 @@ export function start({ ref = "" } = {}) {
   let seq = 0, line = Promise.resolve();
   B.ask = (...a) => { const mine = line.then(() => askNow(...a)); line = mine.catch(() => {}); return mine; };
   const askNow = async (to, op, data = {}, wait = 15000) => {
+    if (B.bare && to === "Angel Bridge") return null;   /* that page was loaded anew and has no tester (grid.mjs) */
     const me = `${Date.now()}.${++seq}`, user = game.users.getName(to);
-    await game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) });
+    await limit(game.user.setFlag(NS, KEY, { seq: me, to, op, data: JSON.stringify(data) }), wait, `Foundry (asking ${to} for ${op})`);
     for (let t = 0; t < wait; t += 50) { const f = user.getFlag(NS, KEY); if (f?.seq === me) { const o = JSON.parse(f.out); if (!o.ok) throw new Error(`${to}: ${o.error}`); return o.value; } await sleep(50); }
     throw new Error(`${to} didn't answer ${op}`);
   };
