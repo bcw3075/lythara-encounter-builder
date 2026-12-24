@@ -154,9 +154,9 @@ export function attach(B) {
       const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
       const step = r.steps[i], S = { i, req: r.id, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
       await B.ask(BRIDGE, "arm", { q: facesFor(c, i, step, m, t, S) }); B.q = {}; B.draws = [];
-      await limit(api.fight.doIt(fight(), r.id), 45000, "Do it"); const pressed = new Set();
+      const did = await limit(api.fight.doIt(fight(), r.id), 45000, "Do it").then(() => null, e => { if (!e.stall) throw e; return e.message; }); const pressed = new Set();
       const key = q => q ? `${q.id}.${q.state}.${q.pos ?? 0}` : "none", was = key({ ...r });
-      try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); c.tend?.(); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
+      if (did) S.stall = did; else try { await until(() => { const q = latest(m.id); standIn(q, S, pressed, c); c.tend?.(); return !q || (key(q) !== was && !["running", "saves", "submitted"].includes(q.state) && !q.go && !q.react) ? true : null; }, 45000, "the step to end"); } catch (e) { if (!e.stall) throw e; S.stall = e.message; }
       S.over = true; await limit(Promise.resolve(S.rolling), 8000, "a save").catch(() => {}); delete S.rolling;
       await quiet(c.calm ?? 700); while (await c.tend?.()) await quiet(c.calm); const q = latest(m.id);   /* a script's saves are asked on cards of their own, after the step */
       Object.assign(S, { said: said(q?.note, r.note), after: snap(), events: tape.slice(S.from), state: q?.state ?? "gone", pos: q?.pos ?? null, note: q?.note ?? null, newRequest: q?.id !== r.id, claim: JSON.parse(JSON.stringify(reqs()[r.id]?.log?.[i] ?? null)), dice: await B.ask(BRIDGE, "draws"), mine: B.draws.splice(0) });
@@ -232,9 +232,9 @@ export function attach(B) {
   B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version, rec.msgs).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
   const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
   B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
-  const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } const r = await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); if (r === false || r?.error) throw new Error(r?.error ?? "the server took no file"); };
+  const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } const r = await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); if (!r?.path) throw new Error("the server took no file (too large, or an error it logged)");   /* v14 answers false, nothing or {} when it failed */ };
   /** Has this run's folder a run in it already? Its files would be written over. */
-  const taken = id => fetch(`/${FOLDER}/${id}/state.json`, { method: "HEAD", cache: "no-store" }).then(r => r.ok).catch(() => false);
+  const taken = id => fetch(foundry.utils.getRoute(`${FOLDER}/${id}/state.json`), { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(10000) }).then(r => r.ok).catch(() => false);
   B.save = async () => upload("state.json", { runId: W.runId, ref: B.ref, at: W.at, list: W.list, counts: W.counts, groups: W.groups, handed: W.handed, stalls: W.stalls, saved: Date.now() }).catch(e => say("save", e.message));
   B.loop = async ({ creatures = CREATURES.map(c => c.name), only = null, runId = `run-${Date.now().toString(36)}`, resume = null, max = Infinity } = {}) => {
     if (B.busy()) return "already running"; guard(); Object.assign(W, { on: true, stop: false, runId, dir: null, at: { creature: 0, case: 0 }, list: creatures, stalls: [], started: Date.now(), ...(resume ?? {}) }); let done = 0;
@@ -305,7 +305,7 @@ export function attach(B) {
     sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
     tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
     /** Done on a line of "Left for you", by the function its button calls. */
-    pressDone: async key => (await import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href)).closeOwed(fight(), key, "done"),
+    pressDone: key => limit(import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href).then(m => m.closeOwed(fight(), key, "done")), 45000, "pressing Done"), paused: () => game.paused,
     /** The world's pause put back as it was, and the tape off. */
     clear: () => B.clear(), rest: async () => { tape = null; if (W.unpaused) { await game.togglePause(true, { broadcast: true }); W.unpaused = false; } },
     /* each target's degree on a spell's card, from where Toolbelt keeps it */
