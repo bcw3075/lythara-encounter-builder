@@ -89,7 +89,7 @@ export function start({ ref = "" } = {}) {
     windows: () => [...foundry.applications.instances.values()].filter(a => a.options?.window?.frame !== false && a.hasFrame).map(a => a.title).concat(Object.values(ui.windows ?? {}).map(w => w.title)),
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
-    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => [id, canvas.tokens.get(id)?.visible ?? null])),
+    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible : null]; })),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
