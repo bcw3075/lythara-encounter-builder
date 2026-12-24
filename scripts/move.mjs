@@ -163,6 +163,16 @@ export function heightWhenCut(from = 0, to = 0, squares = 0, cut = true) {
 /** The world as a flier crosses it: ground terrain costs nothing and deep water is no bar, while trunks, rocks, walls and creatures stay as they are
     (trees are taller than it flies over, and walls stop Foundry's moves at any height). */
 export const flyWorld = w => ({ ...w, terrain: () => 0 });
+/** The world as a Trample crosses it (0.76.0): the spaces of creatures it can trample are open; any other creature is in the way, a friend too, since it
+    would be trampled. tramples(i, j): the square is held only by creatures of its size or smaller that it doesn't count as friends. */
+export const trampleWorld = (w, tramples) => ({ ...w, creature: (i, j) => w.creature(i, j) && !tramples(i, j) ? "enemy" : null });
+/** Whether two footprints share a square: each { square, size }. */
+export const sharesSpace = (a, b) => a.square[0] < b.square[0] + b.size && b.square[0] < a.square[0] + a.size && a.square[1] < b.square[1] + b.size && b.square[1] < a.square[1] + a.size;
+/** The labels (or ids) of those whose space a route enters after its first square, in the order it enters them, each once. who: { key: { square, size } }. */
+export function entered(route, size, who) {
+  const out = []; for (const sq of route.slice(1)) for (const [k, c] of Object.entries(who)) if (!out.includes(k) && sharesSpace({ square: sq, size }, c)) out.push(k);
+  return out;
+}
 
 /** The world as a Swim crosses it (Player Core Swim, Actions ID 2381; swim Speed, Rules ID 2346): only through deep water, which costs no more than an
     open square there, with the last square allowed on the bank (climbing out); walls, trunks, rocks and creatures as for a Stride. wet(i, j): the

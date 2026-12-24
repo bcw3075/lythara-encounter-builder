@@ -4,7 +4,7 @@
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
-import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
+import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
@@ -20,7 +20,7 @@ import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, rende
 import { apart, overlaid } from "./kept.mjs";
 import { needsFor, needsOf } from "./needs.mjs";
 import { confusedChoices } from "./forced.mjs";
-import { nameHolds, rendOf, swallowOf } from "./standard.mjs";
+import { nameHolds, rendOf, swallowOf, trampleOf } from "./standard.mjs";
 import { lessToggled, reloadsIn, strikesMade, morePart, movedFeet, partStart, partsFor, partsOf as powerParts, partsWords, tornPower } from "./parts.mjs";
 import { dodgeAfter, dodgeWords, dodged, readReaction, targetedBy } from "./trigger.mjs";
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
@@ -501,7 +501,7 @@ function abilityList(actor, began = null) {
 function standardPowers(actor, list, strikeNames) {
   for (const a of list) { if (!a.item || a.kind !== "action") continue; const raw = a.item.system.description?.value;
     const has = r => r && strikeNames.some(n => nameHolds(r.w, n)) ? r : null, slug = a.item.slug ?? game.pf2e.system.sluggify(a.item.name);
-    const got = slug === "rend" ? { rend: has(rendOf(raw)) } : slug === "swallow-whole" ? { swallow: swallowOf(raw) } : null;
+    const got = slug === "rend" ? { rend: has(rendOf(raw)) } : slug === "swallow-whole" ? { swallow: swallowOf(raw) } : slug === "trample" ? { trample: has(trampleOf(raw)) } : null;
     if (got && Object.values(got)[0]) { Object.assign(a, got); delete a.needs; delete a.savePower; } }
 }
 /** An ability's own healing of itself (0.65.0): the formula of its one healing @Damage link when its text says it regains Hit Points and holds no
@@ -622,14 +622,15 @@ async function blastDo(actor, step, work) {
   try { return await work(new game.pf2e.ElementalBlast(actor)); } finally { if (was !== want) await set(was).catch(e => console.warn(`${ID} | blast cost`, e)); }
 }
 /** Whether using it only puts its card in chat for the GM (0.75.0: the thinker is told, since the turn then waits for her): nothing `checkAbility` runs. */
-const cardOnly = a => ["action", "free"].includes(a.kind) && !(a.followUp || a.rend || a.swallow || a.blast || a.retch || a.escape || a.medicine || a.consumable || a.selfHeal || a.raiseShield || a.selfEffect || a.groupEffect || a.allyEffect || (a.areaAb && placeable(a.areaAb.area)))
+const cardOnly = a => ["action", "free"].includes(a.kind) && !(a.followUp || a.rend || a.swallow || a.trample || a.blast || a.retch || a.escape || a.medicine || a.consumable || a.selfHeal || a.raiseShield || a.selfEffect || a.groupEffect || a.allyEffect || (a.areaAb && placeable(a.areaAb.area)))
   && !(a.savePower && targetHelperOn() && (a.savePower.needs !== "other" || (a.savePower.asks && a.needs?.sure)));
 const speedsFor = actor => ({ stride: landSpeed(actor), fly: flySpeedOf(actor), swim: swimSpeedOf(actor) });   /* 0.75.0 */
 /** For the packet: what each ability is, in plain words, with what the module does with a follow-up. */
 function abilitiesOf(actor, began = null) {
   return abilityList(actor, began).map(a => ({ id: a.id, name: a.name, kind: a.kind, cost: a.cost, ...(a.traits.length ? { traits: a.traits } : {}), ...(a.usesLeft != null ? { usesLeft: a.usesLeft } : {}), ...(a.rechargeRound ? { recharging: a.rechargeRound - (game.combat?.round ?? 0) > LONG_WAIT ? "can't be used again this fight" : `can't be used again until round ${a.rechargeRound}` } : {}),
-    ...(a.needs ? { req: a.needs.sure ? "checked" : "judge" } : a.rend || a.swallow ? { req: "checked" } : {}),
+    ...(a.needs ? { req: a.needs.sure ? "checked" : "judge" } : a.rend || a.swallow || a.trample ? { req: "checked" } : {}),
     ...(a.rend ? { does: `after two ${a.rend.w} Strikes in a row that both hit one enemy ("target"), that Strike's damage again with no roll to hit; the module rolls and applies it` } : {}),   /* 0.76.0 */
+    ...(a.trample ? { does: `runs up to twice its Speed to "to" [x, y], through the spaces of the creatures named in "over" (labels, in order; ${a.trample.size} or smaller), and hurts everyone whose space it enters once: ${a.trample.w} damage, a DC ${a.trample.dc} basic Reflex save. It must end in a free square, goes round its friends, and can be struck for moving as a Stride can. No "target"` } : {}),
     ...(a.swallow ? { does: pro(`an Athletics check (it takes and counts toward the multiple attack penalty) against the Reflex DC of a creature {they} {holds|hold} in {their} jaws ("target", ${a.swallow.size} or smaller): on a success it is swallowed (grabbed, slowed 1, holding its breath) and takes the damage, again at the end of each of its turns. {Their} jaws are free again, and {they} can't attack it while it is inside`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}), ...(cardOnly(a) && !a.parts ? { gm: true } : {}),   /* 0.75.0 */
     ...(a.parts ? { runs: partsWords(a.parts, { speeds: speedsFor(actor), strikes: strikesWithIds(actor).map(({ strike }) => ({ name: String(strike.label ?? strike.item?.name ?? ""), ranged: !!strike.item?.isRanged })) }) } : {}),   /* 0.75.0 */
     ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
@@ -1363,7 +1364,7 @@ async function leaveWaiting(combat) {
     if (!["saves", "fled"].includes(r.state) || (r.round === combat.round && r.combatantId === combat.combatant?.id)) continue;
     if (r.state === "fled") { change[`requests.${id}.state`] = "done"; change[`requests.${id}.extend`] = null; change[`requests.${id}.note`] = [r.note, "The turn moved on while {they} stood at the map's edge."].filter(Boolean).join(" "); continue; }
     const step = r.steps?.[r.pos ?? 0];
-    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}.`].filter(Boolean).join(" ");
+    change[`requests.${id}.state`] = "done"; change[`requests.${id}.note`] = [r.note, `The turn moved on while ${step?.itemName ?? "a spell"} waited for ${step?.area?.aim || step?.mode === "trample" ? "saves" : `${step?.target ? `${step.target}'s` : "a"} save`}.`].filter(Boolean).join(" ");
     { const scene = sceneOf(combat), l = r.log?.[r.pos ?? 0] ?? {}, ids = l.waiting?.length ? l.waiting : [Object.entries(turns(combat).labels ?? {}).find(([, v]) => v === step?.target)?.[0]];   /* what is left of it follows her (0.72.0) */
       if (step) Object.assign(change, owe(combat, id, r.pos ?? 0, { s: "card", it: step.itemName ?? "A spell", to: ids.map(t => scene?.tokens.get(t)).filter(Boolean), by: scene?.tokens.get(r.tokenId), m: l.cast?.message })); }
   }
@@ -1827,9 +1828,9 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const level = levelOf(tok), { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)), level });   /* creatures are counted below, ally or enemy */
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
-  const who = new Map();
+  const who = new Map(), sizes = new Map();
   for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
-    for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) if (who.get(`${i},${j}`) !== "enemy") who.set(`${i},${j}`, rel); }
+    for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, rel === "ally" ? Infinity : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
@@ -1841,12 +1842,12 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const history = (tok.movementHistory ?? []).map(w => [Math.round((w.x - ox) / px), Math.round((w.y - oy) / px)]);
   const glide = burrowSpeed > 0 && glidesThroughRock(tok.actor) ? glideBounds(scene, model) : null;   /* Earth Glide (0.17.0) */
   const soil = soilOf(scene, model, read, isDeep, glide), occupied = sq => footprintAt(sq, size).some(([i, j]) => !!who.get(`${i},${j}`));
-  const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null } = {}) => {
+  const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null, tramples = null } = {}) => {
     const prefix = [...history]; for (const r of before) prefix.push(...(prefix.length && same(prefix.at(-1), r[0]) ? r.slice(1) : r));
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
     const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = most ?? (fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed);
     if (dig && surface && occupied(to)) return { ok: false, reason: `another creature is at [${to[0]}, ${to[1]}], so {they} can't come up there.` };   /* below ground no one is in its way; where it comes up, anyone it knows of is */
-    const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : world);
+    const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(world, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples)) : world);
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
     /* a Swim is priced by Foundry with its swim action, which Survey Sheet's regions don't slow; a bank square it climbs out onto keeps its own terrain cost */
     const bank = swim ? Math.max(0, ...footprintAt(to, size).filter(([i, j]) => !isDeep(i, j)).map(([i, j]) => model.costs[model.idx(i, j)] ?? 0)) * FT : 0;
@@ -4457,6 +4458,7 @@ async function rollSavesOnCard(message, targets) {
 /** What a damaging save does beyond the damage the module applies, for the GM (0.67.0, the bug check: 378 of PF2e's 1,135 such abilities and 26 spells did
     more, such as persistent damage or a push, and nothing said so): a line with its own sentences, or without when only its degrees say so. Null when it does nothing more. */
 function riderOwed(step, tok, ow) {
+  if (step.mode === "trample") return null;   /* 0.76.0: its text is all done here */
   const item = itemOfStep(step, tok);
   const more = item ? beyondDamage(plainText(item.system?.description?.value, localize, { level: tok.actor?.level ?? null, rank: step.rank ?? null })) : "";
   return more || step.critText ? { ...ow, s: "beyond", w: more || null } : null;
@@ -4516,6 +4518,23 @@ async function rollInlineDamage(card, n, tok) {
 }
 /** An area spell (Rhea, 2026-11-07): cast with every caught creature targeted, PF2e's area placed, then for a damaging basic save everyone's save and the
     damage by degree; anything else is the GM's from the card. Stages from nextArea; nothing repeats. */
+/** Trample (0.76.0): its run first, as a Stride's (reactions on the way and all), then the saves and damage of everyone whose space it entered, as an
+    area's. Stopped short, only those it got to. */
+async function runTrample(combat, id, i, step, tok) {
+  const get = () => request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat);
+  if (!get().moved) { const ran = await runMove(combat, id, i, { ...step, do: "stride" }, tok); if (ran !== "next" || request(combat, id).state === "manual") return ran; }
+  if (!get().trampled) {
+    const at = get().moved?.to ?? squareOf(tok, scene), end = step.route.findIndex(sq => same(sq, at)), route = step.route.slice(0, end + 1), most = SIZE_ORDER.indexOf(abilityList(tok.actor).find(a => a.id === step.item)?.trample?.cat ?? "med"), who = {};
+    for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && SIZE_ORDER.indexOf(t.actor.size) <= most && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !Object.keys(turns(combat).swallowed ?? {}).some(m => swallowedBy(combat, { id: m }, t)) && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = { square: squareOf(t, scene), size: sizeOf(t) };
+    await save(combat, id, { log: { [i]: { trampled: downNow(tok) && !same(at, step.to) ? [] : entered(route, sizeOf(tok), who) } } });
+  }
+  return get().trampled.length ? runArea(combat, id, i, step, tok) : "next";
+}
+/** Its Strike's own damage, rolled once as a hit, at nobody in particular: each one's save says how much of it they take. */
+async function trampleDamage(tok, step, pending) {
+  const strike = strikesWithIds(tok.actor).find(s => s.id === step.strike)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.strikeName} now.`);
+  aimAll([]); return watched(async () => { const card = waitFor(pending, "damage-roll"); await strike.damage({ event: clickWith("showDamageDialogs"), mapIncreases: 0 }); return card; });
+}
 async function runArea(combat, id, i, step, tok) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat);
   /* 0.48.0: an ability's own area (a breath weapon, an impulse) runs the same stages: PF2e's own Use posts its card (Toolbelt gives an action card with one
@@ -4534,7 +4553,7 @@ async function runArea(combat, id, i, step, tok) {
     try {
       if (now === "cast") {
         /* who it catches from where it stands now; GM-hidden creatures get no row on a public card, so the GM resolves them */
-        const { ids } = coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev });
+        const { ids } = step.mode === "trample" ? { ids: get().trampled ?? [] } : coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev });
         const spared = get().spared ?? [];
         /* 0.47.0 (P-2): Heal or Harm with 3 actions: only the kind it hurts saves (a row each); every creature of the kind it heals, friend or foe, itself too, is
            healed with no save (review 3: the 3-action version "targets all living and undead creatures", with no willing clause; check refuses a foe it would heal
@@ -4585,7 +4604,7 @@ async function runArea(combat, id, i, step, tok) {
       } else if (now === "damage") {
         const hurt = areaHurt(get(), step.shares ?? null); aimAll(Object.keys(hurt).map(t => scene.tokens.get(t)));
         await record({ damageStarted: true });
-        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok))
+        const message = step.mode === "trample" ? await trampleDamage(tok, step, pending) : isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok))
           : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step) ?? spell; await v.rollDamage(clickWith("showDamageDialogs")); return card; });   /* at its rank, and Heal or Harm's 3-action variant (0.47.0) */
         /* with automatic damage off the GM applies it: her line gives each creature's share, since the damage card isn't tied to the saves */
         const mends = get().mends ?? [];
@@ -4853,7 +4872,7 @@ async function runTurn(combat, requestId) {
       }
       /* an ability as it checks out now: a Grab whose Strike missed may still keep hold of a creature it has grabbed */
       if (step.power && step.do === "strike" && look.next?.do === "strike" && (look.next.flat !== step.flat || look.next.variant !== step.variant)) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }   /* after the move it may see its target better or worse */
-      if (step.do === "ability" && look.next?.do === "ability" && (look.next.mode !== step.mode || look.next.target !== step.target || (step.area?.aim && JSON.stringify(look.next.area) !== JSON.stringify(step.area)))) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
+      if (step.do === "ability" && look.next?.do === "ability" && (look.next.mode !== step.mode || look.next.target !== step.target || (step.mode === "trample" && JSON.stringify(look.next.route) !== JSON.stringify(step.route)) || (step.area?.aim && JSON.stringify(look.next.area) !== JSON.stringify(step.area)))) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* an area as it checks out now: where it stands and who it catches */
       if (step.do === "spell" && step.area?.aim && look.next?.do === "spell" && JSON.stringify(look.next.area) !== JSON.stringify(step.area)) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* someone readied (0.35.0): the step waits a moment for a Now!, then for the readied action; after one, the look runs again */
@@ -4892,7 +4911,7 @@ async function runTurn(combat, requestId) {
     else if (step.do === "ability") {
       const target = step.target ? sceneOf(combat).tokens.get(tokenIdOf(combat, r, step.target)) : null; if (step.target && !target && !begun()) return lost();   /* 0.30.0 (B-5): an ally's label too */
       if (target && wrongBelief(combat, tok, target)) return save(combat, requestId, { state: "stopped", note: joinNote(combat, requestId, `${tok.name} believes ${target.name} is at a square an ally pointed out, and that square is wrong: ${step.itemName} goes at nothing there. Its action is yours to rule on: play the rest yourself.`) });
-      const use = step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : step.mode === "save" ? () => runSpell(combat, requestId, i, step, tok, target) : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
+      const use = step.mode === "trample" ? () => runTrample(combat, requestId, i, step, tok) : step.area?.aim ? () => runArea(combat, requestId, i, step, tok) : step.target && !target ? over : step.mode === "save" ? () => runSpell(combat, requestId, i, step, tok, target) : () => runAbility(combat, requestId, i, step, tok, target);   /* 0.48.0: an ability's own area */
       work = async () => { const c = await castChecks(combat, requestId, i, step, tok); return c === "cast" ? use() : c; };   /* 0.73.0: its own conditions first */
     } else if (step.do === "spell") {
       const tid = step.target ? tokenIdOf(combat, r, step.target) : null, target = tid ? sceneOf(combat).tokens.get(tid) : null; if (step.target && !target && !begun()) return lost();
@@ -5987,6 +6006,7 @@ async function schadenUuid() { if (schadenCache) return schadenCache; const pk =
 /** The creatures a spell's save will be rolled by: an area's caught (not GM-hidden), or the target. */
 function saversOf(combat, tok, step, target) {
   const scene = sceneOf(combat);
+  if (step.mode === "trample") return (step.tramples ?? []).map(l => scene.tokens.get(tokenIdOf(combat, currentRequest(combat), l))).filter(t => t && !t.hidden);   /* 0.76.0 */
   if (step.area?.aim) { try { return coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev }).ids.map(t => scene.tokens.get(t)).filter(t => t && !t.hidden && t.id !== tok.id); } catch (e) { console.warn(`${ID} | savers`, e); return []; } }
   return target ? [target] : [];
 }
