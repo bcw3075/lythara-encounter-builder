@@ -7,7 +7,7 @@
    a line goes straight out from the caster, 5 ft wide; an emanation reaches out from every side of the caster's space, and the creature at its centre
    chooses whether it is affected (here: not). A creature is in an area if even one square of its space is. */
 import { distanceBetween } from "./move.mjs";
-import { areaSpares, burstRange, readable } from "./wording.mjs";
+import { areaSpares, burstRange, readable, savesLater } from "./wording.mjs";
 
 /** Area kinds the module can place. A cylinder is placed as a burst (PF2e does the same); cubes, squares, rings and walls stay with the GM. */
 export const PLACEABLE = ["burst", "cylinder", "cone", "line", "emanation"];
@@ -50,9 +50,37 @@ export function abilityArea(html) {
   /* a troop's attack: "The damage depends on the number of actions. 1 ⟨damage⟩ 2 ⟨damage⟩ 3 ⟨damage⟩" */
   const rows = []; if (/\b(?:number of actions|1 to 3|one-action version)\b/i.test(text)) for (const m of text.matchAll(/(?:^|[\s.])([1-3])\s+(?:Damage\s+)?⟨damage⟩/g)) if (Number(m[1]) === rows.length + 1) rows.push((text.slice(0, m.index + m[0].length).match(/⟨damage⟩/g) ?? []).length - 1);
   const byActions = rows.length > 1 ? rows : null;
-  const range = burstRange(s), spares = areaSpares(s);
+  const range = burstRange(s), spares = areaSpares(s), later = savesLater(s);
   return { area: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[0].size }, save: { stat: c[0], basic: c.includes("basic") || c.includes("basic:true") }, ...(dc ? { dc: Number(dc.slice(3)) } : {}),
-    ...(shrinks ? { shrunk: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[1].size } } : {}), damaging: harms.length > 0, damages: dmg.length, damageAt: byActions ? byActions[0] : near, ...(byActions ? { byActions } : {}), ...(range ? { range } : {}), ...(spares ? { spares } : {}) };
+    ...(shrinks ? { shrunk: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[1].size } } : {}), damaging: harms.length > 0, damages: dmg.length, damageAt: byActions ? byActions[0] : near, ...(byActions ? { byActions } : {}), ...(range ? { range } : {}), ...(spares ? { spares } : {}), ...(later ? { later } : {}), ...(harms.length && /persistent/.test(dmg[near] ?? "") ? { lasting: true } : {}) };
+}
+const basicOf = c => c.includes("basic") || c.includes("basic:true");
+/** A power aimed at one creature that asks it one save (0.73.0: Terrifying Croak, Worry, Shock Mind), read from its text; null for anything the module
+    can't run for real: an area, more than one check, a disease or poison's stages, a power that makes its user Strike or move, or one at several creatures.
+    needs: "held" when it only asks that its user holds the target; "other" for any other requirement (the GM's to judge). range: feet, when its text says; reach: a touch, or an adjacent creature.
+    damageAt: which `@Damage` link is the one its save halves, the others being a result's own; damages: how many the text rolls before its results;
+    lasting: that link holds persistent damage; many: its text lets it take every creature held at once (Constrict). */
+export function savePower(html) {
+  const s = String(html ?? ""), LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`;
+  const checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim())).map(p => [p[0].replace(/^type:/, ""), ...p.slice(1)]);
+  if (checks.length !== 1 || !["reflex", "fortitude", "will"].includes(checks[0][0]) || checks[0].some(x => /^defense:/.test(x)) || /@Template\[/.test(s) || /options:[^|\]]*\barea-(?:effect|damage)\b/.test(s) || savesLater(s)) return null;   /* a breath with no area link (Void Breath) is still an area */
+  const text = readable(s, { marks: true }), needsText = /\bRequirements?\b:?\s*([^\n]*)/i.exec(text)?.[1] ?? "", body = text.replace(/\b(?:Requirements?|Trigger|Frequency)\b:?\s*[^\n]*/gi, " ");
+  const lead = body.slice(0, body.indexOf("⟨check⟩"));   /* what comes before its save: a trap that waits, an arrow yet to hit, a creature that is willing: not now, not this one */
+  if (/\bnext time\b|\bwhenever\b|\bwilling\b|\bany (?:[\w-]+ ){0,4}creature\b|\bIf (?:[\w'-]+ ){1,5}hits?\b|\bAfter th(?:at|is)\b|\bcast(?:s|ing)?\b|\b(?:each|every|all|any) [\w⟩⟨ -]{0,30}?creatures?\b|\bcreatures along\b|\bhit by\b|\bas an? (?:\w+ ){0,3}Strike\b/i.test(lead) || /\bTrigger\b/.test(text)) return null;
+  if (!/\b(?:creatures?|targets?|enem(?:y|ies)|foes?|humanoid|animal|opponent|victim)\b/i.test(body) || (!basicOf(checks[0]) && !/\b(?:success|succeeds?|fails?|failure)\b/i.test(body))) return null;
+  if (/\bStage 1\b|\bSaving Throws? ⟨check⟩/.test(text) || /\b(?:makes?|attempts?) (?:a|an|one|two|three|up to \w+) (?:[\w',-]+ ){0,5}Strikes?\b|\bStrikes?\b[^.\n]{0,40}\b(?:the |a |one )(?:target|creature)\b|\b(?:Strides?|Flies|Fly|Leaps?|Burrows?|Swims?|Climbs?|Steps?)(?:[,.]| (?:up to|twice|and|then|toward|to)\b)|\bmoves? up to\b/.test(body)) return null;
+  if (/\b(?:each|every|all) (?:of )?(?:the |its |other |non-?\w+ |living |enemy )*(?:creatures?|enem(?:y|ies)|foes?|targets?)\b|\bcreatures (?:within|adjacent|in|inside|that)\b|\bup to (?:two|three|four|five|six|\d+) (?:\w+ )?(?:creatures|targets|enemies)\b|\bany number\b(?! of creatures grabbed)/i.test(body)) return null;
+  const c = checks[0], basic = basicOf(c), dc = c.find(x => /^dc:\d+$/.test(x));
+  const dmg = [...s.matchAll(new RegExp(`@Damage${LINK}`, "g"))].map(m => m[1]), order = [...text.matchAll(/⟨(check|damage)⟩/g)].map(m => m[1]), saveAt = order.indexOf("check"), place = order.map((k, n) => k === "damage" ? n : -1).filter(n => n >= 0);
+  const results = text.search(/(?:^|\n)\s*(?:Critical Success|Success|Failure|Critical Failure)\b/), before = results < 0 ? dmg.length : (text.slice(0, results).match(/⟨damage⟩/g) ?? []).length;
+  const harms = dmg.map((d, k) => k >= before || /healing/.test(d) ? -1 : k).filter(k => k >= 0), at = [...harms].sort((a, b) => Math.abs(place[a] - saveAt) - Math.abs(place[b] - saveAt) || a - b)[0] ?? 0;
+  if (basic && !harms.length) return null;
+  const range = /\b(?:creature|target|enemy|foe|humanoid|animal|one)\b[^.\n]{0,60}?\bwithin (\d+) (?:feet|ft)\b|\bwithin (\d+) (?:feet|ft)\b[^.\n]{0,40}?\b(?:creature|target|enemy|foe)\b/i.exec(body), near = !range && /\badjacent (?:creature|target|enemy|foe)\b|\btouch(?:es|ing)\b/i.test(lead);
+  const holds = /\bcreatures? (?:(?:it has |they have |that's )?(?:grabbed|restrained)(?: or restrained)? by (?:it|them)|(?:it has|they have|it's|they're) (?:grabbed|restrained|holding)(?: or restrained)?)\b/i.test(body);
+  /* a target its text picks by what already holds of it ("a creature Dazzled by their aura"), or a reach it doesn't say: the GM's to judge */
+  const picky = !holds && (/\bcreature (?:(?:that's|that is|who is|already|affected by|under|taking)\b|[A-Z][a-z]+ by\b)|\bonly (?:after|if|when)\b|\b(?:sleeping|unconscious|dying|unwilling|prone) (?:creature|target|humanoid|enemy|foe)\b|\bcreature (?:that|who) can see (?:its|their) own\b|\bwithin (?:its|their|the)\b[^.\n]*\b(?:aura|cloud|mist)\b|\bif the (?:creature|target) (?:was|is) already\b/.test(lead) || (!range && !near && !/\bcan see\b/i.test(lead)));
+  const needs = !needsText.trim() ? holds ? "held" : picky ? "other" : null : /^[^.\n]*\b(?:grabbed|restrained|grabbing|restraining)\b[^.\n]*\.?\s*$/i.test(needsText) && !/\b(?:last|previous|most recent) action\b|\bor (?!restrain|grab)|\band (?!restrain|grab)/i.test(needsText) ? "held" : "other";
+  return { save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(/\bany number of creatures\b/i.test(body) ? { many: true } : {}), ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
 }
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;

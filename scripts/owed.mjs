@@ -25,7 +25,7 @@ export function owedRec(r, i, spec, at) {
   if (!PATTERNS[spec.s]) throw new Error(`No such pattern: ${spec.s}`);
   const to = (Array.isArray(spec.to) ? spec.to : [spec.to]).filter(Boolean), out = { r, i, k: PATTERNS[spec.s], s: spec.s, it: short(spec.it, NAME), t: to.map(x => x.id), nm: to.map(x => short(x.name, NAME)), at };
   if (spec.by) { out.by = spec.by.id; out.bn = short(spec.by.name, NAME); }
-  for (const k of ["m", "n", "sh", "on", "p", "dg"]) if (spec[k] != null) out[k] = spec[k];
+  for (const k of ["m", "n", "sh", "on", "p", "dg", "rd", "tu"]) if (spec[k] != null) out[k] = spec[k];
   if (spec.w) out.w = short(spec.w, WORDS); if (spec.h) out.h = 1; if (spec.splash) out.sp = 1; if (spec.how) out.hw = Object.fromEntries(out.t.map(t => [t, short(spec.how, WORDS)]));
   return out;
 }
@@ -60,6 +60,8 @@ export const wentWrong = rec => wrongOn(rec).length > 0 && rec.bad.u !== "right"
 /** Whether a record still follows her for one round: until the creature that left it begins its next turn, or for a reaction, the one whose turn it was. fight: { round, turn, current, order: [{ id }] }. */
 export function owedLive(rec, req, fight = {}) {
   if (!req || !Number.isFinite(req.round) || !fight.round) return false;
+  /* one that came later than its step (a rider's save, 0.73.0) has its round from when it came */
+  if (Number.isFinite(rec?.rd)) return fight.round <= rec.rd || (fight.round === rec.rd + 1 && (fight.turn ?? 0) < (rec.tu ?? 0));
   const past = fight.round - req.round; if (past <= 0) return true; if (past > 1) return false;
   const at = (fight.order ?? []).findIndex(c => c.id === (req.reaction ? req.turnOf ?? req.combatantId : req.combatantId)), place = at >= 0 ? at : Number.isFinite(req.turn) ? req.turn : 0;
   return (fight.turn ?? 0) < place;
@@ -151,8 +153,8 @@ export function owedWords(rec, { all = false } = {}) {
   const text = { card: () => `${onIt}: use its chat card.`, place: () => `${it}: place its ${rec.w} from its chat card, then do what the card says.`,
     area: () => `${onIt}: its area is on the map. Do the rest from its chat card.`, hid: () => `${it} also caught ${on}, hidden from the players: ${rec.n ? "roll the save and apply the result" : "apply it"} yourself.`,
     norows: () => `${onIt}: roll the save${who.length > 1 ? "s" : ""} and apply the result yourself.`,
-    result: () => `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its chat card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its chat card.`,
-    beyond: () => `${onIt}: apply anything its text gives beyond its damage.`, rider: () => `${it} ${rec.n === 3 ? "critically " : ""}hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
+    result: () => rec.n == null ? `${onIt}: apply ${who.length > 1 ? "each one's result" : "that result"} from its chat card.` : `${onIt}: ${/^[aeiou]/.test(CHECK_OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${CHECK_OUTCOMES[rec.n] ?? "result"}${rec.w ? ` on the ${rec.w} save` : ""}. Apply that from its chat card.`, hit: () => `${onIt}: ${/^[aeiou]/.test(OUTCOMES[rec.n] ?? "") ? "an" : "a"} ${OUTCOMES[rec.n] ?? "hit"}. Apply what it does from its chat card.`,
+    beyond: () => rec.n && rec.w ? `${onIt} also: ${rec.w}` : `${onIt}: apply anything its text gives beyond its damage.`, rider: () => !rec.w ? `${it} ${rec.n === 3 ? "critically " : ""}hit ${on}, and PF2e has no damage for it: do what its text says, from ${me}'s sheet.` : `${it} ${rec.n === 3 ? "critically " : ""}hit ${on} and also gives ${rec.w}: apply it from ${me}'s sheet.`,
     dmg: () => one && [2, .5].includes(share(one)) ? `${it}: press ${share(one) === 2 ? "Double" : "Half"} on its damage card for ${on} (${amount(one)} damage in all).` : one ? `${it}: apply ${share(one) === 1 ? "" : `${SHARE[share(one)]} damage, `}${amount(one)}${share(one) === 1 ? " damage" : ""} to ${on} from its damage card.` : `${it}: apply its damage from the damage card: ${listWords(who.map(([t, n]) => `${n} ${SHARE[share(t)] ?? "full"} (${amount(t)})`))}.`,
     heal: () => `${it}: give ${on} ${rec.n} HP from its card.`,
     push: () => `${it}: move ${on} ${rec.n > 5 ? "up to " : ""}${rec.n} feet straight away from ${me}.`, pull: () => `${it}: move ${on} up to ${rec.n} feet closer to ${me}, still within reach.`, down: () => rec.w,
@@ -160,7 +162,7 @@ export function owedWords(rec, { all = false } = {}) {
     effect: () => `Put ${rec.w} on ${on || "the creature it is for"}${rec.m ? ` from ${it}'s card` : ""}.`, shield: () => `Raise ${on}'s shield from the sheet: it didn't go up.`,
     sheet: () => `Mark ${it} as used on ${on}'s sheet (its slot, or one use).`, rule: () => rec.w }[rec.s]?.() ?? rec.w ?? it;
   const how = rec.hw ? who.map(([t]) => rec.hw[t]).filter(Boolean).join(" ") : "";
-  return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w ? `Its text: “${rec.w}”` : "" };
+  return { text: how ? `${text} ${how}` : text, tip: rec.s === "beyond" && rec.w && !rec.n ? `Its text: “${rec.w}”` : "" };
 }
 /** The warning on a line whose damage landed on somebody else. */
 export const wrongWords = (rec, { past = false } = {}) => { const heal = rec.s === "heal", on = listWords(ofTheRest(rec, openFor(rec).length ? openFor(rec) : null).map(x => x[1])); return `${rec.it}'s ${heal ? "healing" : "damage"} ${endOf(rec) === "s" ? `also went onto ${wrongNames(rec)}` : `went onto ${wrongNames(rec)}, not ${on}`}.${past ? "" : ` If that was a mistake, undo it on ${new Set(wrongOn(rec).map(x => x.t)).size > 1 ? "each one" : wrongNames(rec)}'s damage card.`}`; };

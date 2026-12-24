@@ -9,6 +9,7 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 
 ## Decisions
 - **What the GM reads of it (0.68.0):** `seesWords` is Monster Turns' "Sees" row: names, with how well only where a creature isn't plainly seen, then whom it last knew of and when. The packet itself is unchanged.
+- **What its conditions cost it (0.73.0, schema 23):** `you.risks`, short sentences for stupefied, grabbed, restrained, deafened, sickened, fleeing and confused; left out when there are none ([saves-by-degree](saves-by-degree.md)).
 - **Texts without markup (0.67.0, schema 22):** `workOut` and `plainText` turn PF2e's inline rolls, links and embeds into words, at the spell's own rank.
 - **Schema 21 (0.66.0):** a harmful area spell or area ability carries "bestAims" (the aims from where it stands that catch the most foes it perceives and none of its friends; labels only). The working out is in `spells.md`.
 - **Schema 20 (0.65.0):** abilities may carry `medicine` (Battle Medicine: its check, DC and what it heals), `heals` (a healing potion or elixir, id `use-<slug>`, or an ability that heals only itself); an ally may carry `bmImmune` ("immune to your Battle Medicine"). The plan check's allies carry `unhurt` and `bmImmune` (never the packet's HP: only "unhurt").

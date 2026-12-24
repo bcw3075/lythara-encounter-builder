@@ -185,3 +185,7 @@ holdersOf
 data-pf2-dc
 regionShapeCenter
 registerTemplate
+api.saveSettled
+api.riderLeft
+api.strikeHit
+api.saveReads
