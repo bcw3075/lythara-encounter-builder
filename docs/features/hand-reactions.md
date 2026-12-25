@@ -1,7 +1,7 @@
 ---
 feature: hand-reactions
 files: [scripts/hand.mjs, scripts/ui/hand.mjs]
-functions: [fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:dropHow]
+functions: [fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:handTaken, fight.mjs:markHand, fight.mjs:handRelease, fight.mjs:handCard, fight.mjs:spellHit, fight.mjs:handHeld, fight.mjs:dropHow]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.77.0
 ---
@@ -28,7 +28,7 @@ The party's reactions when the GM plays a monster by hand: asked from the monste
 - A question cut short (an error, the turn moving on, a reload) frees its card and names what was used (`handCut`).
 - Targets of a damage card: PF2e's target, else Toolbelt's rows with each one's basic save, else whom the roller targets. A creature with no reaction to it isn't applied by the strip: "Apply to" names those that are, and the card's own buttons are there for the others afterwards.
 - `handApply` marks each creature done before its damage lands, so a second press or a reload never applies it twice.
-- The Conditions Manager puts a spell's damage on by itself, for a spell the GM casts from a monster's sheet too. So `markHand` marks such a damage card as it is made (`flags.lythara-encounter-builder.hand = { hold: true }`), the Conditions Manager (0.14.10 or newer) waits, and `handRelease` lets it go once the questions are over: `{ hold: false, mine: [token ids] }`, the creatures this module applies or left to the GM. Nobody who could react: let go at once. With an older Conditions Manager a spell's damage isn't asked about at all (`handTaken`): it is on already. `handHeld` picks a held card up again after a reload of the runner's page.
+- The Conditions Manager puts a spell's damage on by itself, for a spell the GM casts from a monster's sheet too. So `markHand` marks such a damage card as it is made (this module's flag `hand` on it: `{ hold: true }`), the Conditions Manager (0.14.10 or newer) waits, and `handRelease` lets it go once the questions are over: `{ hold: false, mine: [token ids] }`, the creatures this module applies or left to the GM. Nobody who could react: let go at once. With an older Conditions Manager a spell's damage isn't asked about at all (`handTaken`): it is on already. `handHeld` picks a held card up again after a reload of the runner's page.
 - An area whose creatures aren't on the card yet is waited for: the Conditions Manager reads the placed area and gives them their save rows while it holds.
 - A spell attack's damage counts by that attack's own result (`spellHit`): doubled by a critical hit when it was rolled as ordinary.
 - The strip (`ui/hand.mjs`) is drawn from the record on every render, on GM pages only, and `redrawHand` follows the fight's updates.
