@@ -189,6 +189,10 @@ export const SCRIPTS = [
   ...["unnoticed", "undetected", "observed"].map(state => (
     { id: `unseen:strike-while-${state}`, creature: "Hobgoblin Soldier", check: "S-2b", text: "Off-guard against a creature you are undetected or unnoticed by: -2 circumstance to AC", at: { me: [6, 6], guard: [7, 6], ...ASIDE }, pre: { hp: { guard: 200 }, sees: state === "observed" ? [] : [["guard", "me", state]] }, turns: [
       { who: "me", steps: [strike("longsword")], after: [[{ card: { type: "attack-roll", by: "me", target: "guard", ac: state === "observed" ? 0 : -2 }, times: 1 }]] }] })),
+  /* ---------- a hit that does no damage is still a hit: Grab asks for a successful Strike, not for a wound (Monster Core, Grab) ---------- */
+  { id: "nodamage:grab-still-follows", creature: "Python", check: "K-9", text: "Grab: Requirements The monster's last action was a successful Strike that lists Grab in its damage entry", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, turns: [
+    { who: "guard", do: [{ iwr: ["Resistance", "all-damage", 99] }] },
+    { who: "me", steps: [strike("jaws"), power("grab")], want: ["success", "success"], after: [[{ on: "guard", lost: 0 }], [{ on: "guard", has: "grabbed" }]] }] },
   /* ---------- a hero dropped by a spell or an area: dying 2 on its own critical failure, else 1 (Player Core, Getting Knocked Out) ---------- */
   ...[["criticalFailure", 2], ["failure", 1]].flatMap(([degree, dying]) => [["spell", "Aiuvarin Elementalist", { do: "spell", item: "thunderstrike", target: G }, 18], ["area", "Fire Scamp", power("Flame Breath"), 17]].map(([kind, creature, step, dc]) => (
     { id: `drops:${kind}-${degree}`, creature, check: "C-13", text: "Reduced to 0 Hit Points: dying 1, or dying 2 when it came from the creature's own critical failure", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, pre: { hp: { guard: 1 } }, turns: [
