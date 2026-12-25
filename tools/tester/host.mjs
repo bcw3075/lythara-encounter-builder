@@ -91,7 +91,7 @@ export function attach(B) {
   const areas = async () => { for (const id of [...made]) { if (scene().regions.has(id)) await scene().deleteEmbeddedDocuments("Region", [id]).catch(() => {}); if (!scene().regions.has(id)) made.delete(id); } if (made.size) throw new Error(`${made.size} left`); };
   /** After a run: no fight, no monster, no area of ours, and the party well. Each for itself; what failed is said. */
   B.clear = async () => { const bad = []; for (const [what, f] of [["the fight", () => endFights()], ["the monsters", () => { const l = scene().tokens.filter(t => t.getFlag(NS, "bench") === "monster").map(t => t.id); return l.length && scene().deleteEmbeddedDocuments("Token", l); }],
-    ["the areas", areas], ["the party", () => well()]]) {
+    ["the areas", areas], ["the walls", () => unwall()], ["the party", () => well()]]) {
       /* somebody else came in: nothing of the world is touched any more. A part that doesn't answer in time: the rest waits for the next run, and the board counts as busy until it has */
       try { guard(); } catch (e) { bad.push(`${what} and what follows (${e.message})`); break; }
       const p = Promise.resolve().then(f); B.clearing = p; p.catch(() => {}).finally(() => { if (B.clearing === p) B.clearing = null; });
@@ -137,9 +137,12 @@ export function attach(B) {
   /* c.at (a script's own places by role: me, guard ...), c.also ([name, square, { run }]: other monsters), c.pre.run and c.pre.auto are a script's only */
   /** The bench's fights gone: from the Runner's page, where no question is asked; what is left (that page has no tester, or didn't answer) from this one. */
   async function endFights() { if (!fight()) return; if (!B.bare) await B.ask(BRIDGE, "endFights", { ids: game.combats.filter(c => c.getFlag(NS, "bench")).map(c => c.id) }, 30000).catch(() => {}); for (const x of game.combats.filter(c => c.getFlag(NS, "bench"))) await x.delete({ [RUNNER]: { asked: true } }).catch(() => {}); }
+  /* a case's own walls (c.walls: [x0, y0, x1, y1] in squares), gone before the next one is set up and when the run ends */
+  const unwall = async () => { const l = scene().walls.filter(w => w.getFlag(NS, "bench") === "case").map(w => w.id); if (l.length) await scene().deleteEmbeddedDocuments("Wall", l); };
   async function arrange(actor, c) {
     guard(); await endFights(); await areas().catch(e => say("areas", e.message));
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
+    await unwall(); if (c.walls) await s.createEmbeddedDocuments("Wall", c.walls.map(l => ({ c: l.map(n => n * PX), flags: { [NS]: { bench: "case" } } })));
     const P = party(), have = P.map(a => s.tokens.find(t => t.actorId === a.id)), missing = P.filter((a, n) => !have[n]);
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
     await well(P);

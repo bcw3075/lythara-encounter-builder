@@ -3,6 +3,7 @@
 
    { id, creature, check (docs/encounter-runner-checks.md in the private repo), text (the words it rests on), at, also, pre, ruling, turns }
    ruling: true: the case rests on a reading of the rules that is Rhea's to make, so what differs is asked and never called a fault.
+   walls: [[x0, y0, x1, y1]], the case's own, in squares.
    at: { role: [column, row] }. Left out: the monster at 6,6, the guard next to it, the others 30 feet and more away. also: [[name, square, { run }]], other monsters.
    pre: { role: [condition or [condition, value]], hp: { role: n; over its maximum, the rest is temporary }, traits: { role: [trait] }, run: false (not ticked for Angel), auto: true }.
    turns, in order: { who, start, steps + want + saves + after + refuse | do, end, startSaves }. Whoever is named first acts first; who isn't named passes.
@@ -20,6 +21,9 @@ const G = "$guard", strike = (item, target = G) => ({ do: "strike", item, target
 const NOTHING = [{ on: "guard", lost: 0 }], DODGED = "attack is now a miss", ok = "success", no = "failure";
 const refused = (creature, id, steps, why, text, more = {}) => ({ id: `need:${id}`, creature, check: "K-9", text, ...more, turns: [{ who: "me", steps, refuse: true, why, end: NOTHING }] });
 const hit = (more = {}) => ({ strike: "longsword", margin: 0, ...more }), dodges = [{ said: DODGED, times: 1 }], stays = [{ said: "Nimble Dodge|Scurry|Avoid the Swat|Scuttle|Evade|Deflecting Gale", times: 0 }], cut = (more = {}) => ({ strike: "scimitar", margin: 1, ...more }), LANE = { sneak: [12, 6] };
+
+/* two walls with a one-square doorway at 8,6, the sneak lying in it, everybody else well beyond */
+const DOORWAY = { walls: [[8, 0, 8, 6], [8, 7, 8, 20], [9, 0, 9, 6], [9, 7, 9, 20], [8, 6, 9, 6], [8, 7, 9, 7]], at: { sneak: [8, 6], guard: [16, 6], healer: [16, 12], caster: [18, 12], champion: [18, 6] } };
 
 export const SCRIPTS = [
   /* ---------- a power whose requirement isn't met ---------- */
@@ -166,5 +170,12 @@ export const SCRIPTS = [
     { who: "me", steps: [{ do: "spell", item: "tangle-vine", target: G }, power("inspiring-display", { target: "$also1" })], after: [[], [{ on: "also1", temp: 4 }]] },
     { who: "guard", do: [] },
     { who: "me", start: [{ on: "also1", temp: 0 }], steps: [{ do: "none" }] }] },
+  /* ---------- a body in a one-square doorway (TF-18: refused up to 0.76.1, mended for 0.76.2). Player Core, Moving Through a Creature's Space: a space is shared with one that is
+     unconscious or dead and of its size or smaller; for a bigger body only the way over it is Angel's reading ---------- */
+  ...[["a-dead-foe", "Hobgoblin Soldier", [["dying", 4]], false], ["one-who-is-out", "Hobgoblin Soldier", ["unconscious"], false], ["one-who-is-bigger", "Goblin Warrior", ["unconscious"], true]].flatMap(([id, creature, sneak, ruling]) => [
+    { id: `body:over-${id}`, creature, check: "K-9", ruling, text: "A creature that is dead or unconscious isn't in the way: the doorway it lies in can be walked through", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [
+      { who: "me", steps: [{ do: "stride", to: [10, 6] }], end: [{ on: "me", moved: 20 }] }] },
+    ruling ? { id: `body:onto-${id}`, creature, check: "K-9", text: "A space is shared only with a body of its size or smaller", ...DOORWAY, pre: { sneak }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "me", moved: 0 }] }] }
+      : { id: `body:onto-${id}`, creature, check: "K-9", text: "A dead or unconscious creature of its size or smaller shares its space", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], end: [{ on: "me", moved: 10 }] }] }]),
   ...LASTING
 ];

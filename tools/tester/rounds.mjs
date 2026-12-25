@@ -94,7 +94,7 @@ export function attachRounds(B, H) {
     const named = v => { const id = R[v.slice(1)]; if (id === R[def.who]) return you.label; const l = Object.entries(r.labels ?? {}).find(([, x]) => x === id)?.[0] ?? H.labelOf(id); if (l) labels[l] = id; return l ?? null; }, labels = {}; let miss = null;
     const steps = def.steps.map(s => { const o = { ...s, why: "test" };
       for (const k of ["item", "strike"]) if (typeof o[k] === "string") { const id = idIn(you, o[k]); if (!id) miss ??= o[k]; else o[k] = id; }
-      if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } return o; });
+      if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } if (Array.isArray(o.over)) o.over = o.over.map(x => { const l = String(x).startsWith("$") ? named(x) : x; if (!l) miss ??= `${x.slice(1)} to run over`; return l; }); return o; });
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans;
