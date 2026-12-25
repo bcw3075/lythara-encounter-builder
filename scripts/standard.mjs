@@ -45,4 +45,4 @@ export function auraSwitch({ kind = "passive", rules = [], text = "" } = {}) {
   return { domain: sw.domain ?? "all", option: sw.option, starts, ends: starts === "senses" ? null : till ? (till === "end" ? "end" : "start") : mins ? Number(mins[1]) * (/^m/i.test(mins[2]) ? 10 : 1) : null, ...(/\bcan end [^.]* by taking this action again\b/i.test(t) ? { again: true } : {}), ...(/\bcreatures? (?:that's|that is|within \d+ feet) (?:in|of)\b/i.test(t) ? { asks: "now" } : /@Check\[/.test(t) && !/\bgains?\b|\bdifficult terrain\b/i.test(t) ? { whole: true } : {}) };
 }
 /** Is an aura the module switched on over now? a: its record { ends, round, armed }; at: { now, ended: whether its turn begins or has just ended, round }. */
-export const auraOver = (a, { now = false, ended = false, round = 0 } = {}) => (a.ends === "start" && now) || (a.ends === "end" && ended && !!a.armed) || (typeof a.ends === "number" && now && round >= a.round + a.ends);
+export const auraOver = (a, { now = false, ended = false, round = 0 } = {}) => !!a.late || (a.ends === "start" && now) || (a.ends === "end" && ended && !!a.armed) || (typeof a.ends === "number" && now && round >= a.round + a.ends);

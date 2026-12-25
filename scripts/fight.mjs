@@ -526,7 +526,7 @@ async function endAuras(combat, { ended = null, now = null, all = false } = {}) 
   for (const [t, list] of Object.entries(turns(combat).auras ?? {})) for (const [item, a] of Object.entries(list ?? {})) { if (!a || (typeof all === "string" && all !== t)) continue;
     if (!all && !auraOver(a, { now: now === t, ended: ended === t, round: combat.round })) { if (now === t && a.ends === "end" && !a.armed) change[`auras.${t}.${item}.armed`] = true; continue; }
     const tok = sceneOf(combat)?.tokens.get(t); let kept = false; await tok?.actor?.toggleRollOption?.(a.domain, a.option, item, false)?.catch?.(e => { kept = true; console.warn(`${ID} | aura`, e); });
-    if (!kept || all) change[`auras.${t}.${item}`] = null; }   /* a refused switch is tried again at the next turn (0.76.0) */
+    if (!kept || all) change[`auras.${t}.${item}`] = null; else change[`auras.${t}.${item}.late`] = true; }   /* a refused switch is tried again at every change of turn (0.76.0) */
   if (Object.keys(change).length && game.combats.has(combat.id)) await saveTurns(combat, change);
 }
 /** A grothlut starts moaning by itself, at no cost, at its first turn with an enemy it senses. */
@@ -2682,8 +2682,8 @@ async function aurasAsked(combat, id, tok, move) {
   if (typeof cmApi()?.asksOpen !== "function" || !(tok.actor?.itemTypes?.action ?? []).some(x => x.system?.traits?.value?.includes?.("aura"))) return move();
   const had = new Set(open().map(a => a.card)), res = await move(); if (res !== "next") return res;
   await new Promise(done => setTimeout(done, AURA_MS)); await answered(cmApi()?.asksSettled?.(), 5000).catch(() => null);   /* its cards come from the active GM's page; on that page, once its jobs are done */
-  const secs = reactionTimer(), until = secs ? clock() + secs * 1000 + 2000 : Infinity, waiting = () => open().filter(a => !had.has(a.card));
-  if (!secs && waiting().length) await addNote(combat, id, `Waiting for ${[...new Set(waiting().map(a => a.name))].join(", ")} to roll the save against ${tok.name}'s aura. Hold ends the wait.`);
+  const secs = reactionTimer(), until = clock() + (secs ? secs * 1000 + 2000 : 120000), waiting = () => open().filter(a => !had.has(a.card));
+  if (!secs && waiting().length) await addNote(combat, id, `Waiting for ${[...new Set(waiting().map(a => a.name))].join(", ")} to roll the save against ${tok.name}'s aura, 2 minutes at most. Hold ends the wait.`);
   while (waiting().length && clock() < until) { const n = request(combat, id); if (!n || n.state === "manual" || n.hold || turnMovedOn(combat, n)) return res; await new Promise(done => setTimeout(done, 250)); }
   const left = waiting(); if (left.length) await addNote(combat, id, `${left.map(a => `${a.name} hasn't rolled the save against ${a.source} yet`).join("; ")}: the turn went on, and the Save button on that card still works.`);
   return res;
@@ -3399,7 +3399,7 @@ async function runAbility(combat, id, i, step, tok, target) {
           /* the record and the GM's instruction in one save, so a reload can't keep one without the other */
           /* 0.49.0: keeping hold renews the Conditions Manager's grip (until the end of its next turn again) */
           const kept = step.mode === "hold" && target?.actor && cmApi() && await gripVia(tok, target, target.actor.hasCondition?.("restrained") ? "restrained" : "grabbed");
-          await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null, ...(asks() ? { asks: true } : {}) } } } }, asks() ? {} : step.mode === "card" ? { ...owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }), ...Object.fromEntries((step.loads ?? []).map(k => [`loaded.${tok.id}.${k}`, Math.max(0, (Number(turns(combat).loaded?.[tok.id]?.[k]) || 0) - 1)])) } : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
+          await save(combat, id, { log: { [i]: { posted: { message: message?.id ?? null, ...(asks() ? { asks: true } : {}) } } }, ...(asks() ? { note: joinNote(combat, id, `${ab.name}'s aura is on: the Conditions Manager asks its saves as creatures come into it or start their turn there.`) } : {}) }, asks() ? {} : step.mode === "card" ? { ...owe(combat, id, i, { s: "card", it: step.itemName, to: target, by: tok, m: message?.id, h: true }), ...Object.fromEntries((step.loads ?? []).map(k => [`loaded.${tok.id}.${k}`, Math.max(0, (Number(turns(combat).loaded?.[tok.id]?.[k]) || 0) - 1)])) } : kept ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, cm: true } } : {});
           return "next";
         };
         /* an aura it starts asks its own saves: the step is over once they are in, and leaves the GM nothing (0.76.0, Fable's review) */
@@ -4604,9 +4604,9 @@ async function runTrample(combat, id, i, step, tok) {
     for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && SIZE_ORDER.indexOf(t.actor.size) <= most && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !insideAny(t, combat) && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = { square: squareOf(t, scene), size: sizeOf(t) };
     /* cut short in somebody's space: it can't end there, and only the GM can say where it stands */
     const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), under = Object.entries(who).filter(([, w]) => footprintAt(w.square, w.size).some(s => mine.has(String(s)))).map(([t]) => scene.tokens.get(t)?.name).filter(Boolean);
-    await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who) } }, ...(under.length ? { note: joinNote(combat, id, `${tok.name} was stopped in ${listWords(under)}'s space: move {them} to the nearest free square.`) } : {}) });
+    await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who), ...(under.length ? { under: true } : {}) } } }, under.length ? owe(combat, id, i, { s: "rule", w: `${tok.name} was stopped in ${listWords(under)}'s space: move {them} to the nearest free square.`, to: tok, h: true }) : {});
   }
-  return get().trampled.length ? runArea(combat, id, i, step, tok) : "next";
+  const res = get().trampled.length ? await runArea(combat, id, i, step, tok) : "next"; return res === "next" && get().under ? "gm" : res;   /* what comes next is planned from where it really stands */
 }
 /** Its Strike's own damage, rolled once as a hit, at nobody in particular: each one's save says how much of it they take. */
 async function trampleDamage(tok, step, pending) {

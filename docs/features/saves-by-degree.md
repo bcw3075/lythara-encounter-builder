@@ -18,7 +18,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **Poison is asked when the blow is settled, not when the attack is rolled:** a hit that a reaction turned into a miss, or that dealt no damage, poisons nobody.
 - **A power owes its user's own flat checks** (Player Core pg. 443 and 445: grabbed for manipulate, deafened for auditory). Failed: the action is spent and nothing is posted, so its use isn't counted; the card says so.
 
-- **A monster's aura** (0.74.0): its saves are the Conditions Manager's to ask (its aura-saves.md). After a move of its own the turn waits for the players it came over, as long as for a reaction plus 2 seconds (with no countdown: until they roll, or Hold), then goes on and names who hasn't rolled (`aurasAsked`).
+- **A monster's aura** (0.74.0): its saves are the Conditions Manager's to ask (its aura-saves.md). After a move of its own the turn waits for the players it came over, as long as for a reaction plus 2 seconds (with no countdown: two minutes at most, or Hold), then goes on and names who hasn't rolled (`aurasAsked`).
 
 ## How it works
 - **Reading:** `savePower` (area.mjs) for a power at one creature, `abilityArea` for one with an area, `savesLater` and `unconditional` (wording.mjs) for when the save is asked and what the text gives whatever the result. `saveParts` turns the Conditions Manager's read into the step's `shares` and `cm`.
@@ -30,7 +30,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **A Strike that deals no damage** (a camel's Spit): PF2e posts no damage card, and waiting for one stopped the turn after 20 seconds. `dealsDamage` false: the step is recorded `harmless`, its riders and venom are settled all the same (a guardian naga's Spit is all venom), and the turn goes on. The reactions that could turn the hit into a miss are still asked.
 - **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves one line for the damage, put right at each further roll and closed when it is back at the result the damage was dealt for; the History and the card's note say the new result. A roll again while the reactions to the first one are asked counts for the damage itself.
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
-- **Auto's end of turn waits for a venom's first save (0.76.0, TF-17):** `venomAsked` in `endAfter`, when the creature whose turn comes next was poisoned this turn and hasn't rolled (its open `afflictCard` of kind "exposed"). The Conditions Manager counts a turn only for a venom that was there as the turn began, so ending first made the next save a round late. As long as for a reaction plus 2 seconds; with no countdown, until it is rolled or the GM ends the turn. Nobody else's venom is waited for.
+- **Auto's end of turn waits for a venom's first save (0.76.0, TF-17):** `venomAsked` in `endAfter`, when the creature whose turn comes next was poisoned this turn and hasn't rolled (its open `afflictCard` of kind "exposed"). The Conditions Manager counts a turn only for a venom that was there as the turn began, so ending first made the next save a round late. As long as for a reaction plus 2 seconds; with no countdown, two minutes at most. Nobody else's venom is waited for.
 
 ## Checks
 - (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-280 to lp-320, lp-330 to lp-332, `owed.mjs` ow-60 and ow-61.
