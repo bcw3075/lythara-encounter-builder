@@ -3,7 +3,7 @@
 import { PAID_MOST, alwaysSlowed, faceFor, mapOf, mix, seeded } from "./rules.mjs";
 import { degreesFor, feetBetween, plansFor, squaresBy } from "./thinker.mjs";
 import { attacksRolled, attacksUnrolled } from "./referee.mjs";
-import { addLooked, judgeBout, judgePower, slim } from "./ledger.mjs";
+import { addLooked, judgeBout, judgePower, slim, cantBe } from "./ledger.mjs";
 import { POWERS } from "./powers.mjs";
 import { reportOf } from "./report.mjs";
 import { toldOf } from "./told.mjs";
@@ -225,7 +225,7 @@ export function attachBouts(B, H) {
       if (p.roll === "save" && S.did?.card) S.saves = { ...Object.assign({}, ...[S.did.card, ...H.since(S.from).filter(e => e.k === "msg").map(e => e.id)].map(H.savesOn)), ...Object.fromEntries(H.since(S.from).filter(e => e.k === "save").map(e => [e.token, e.degree])) };
       S.after = H.snap(); S.events = H.since(S.from); H.keepCards(rec, S.events); S.lost = Object.fromEntries(targets.map(id => [id, (S.before.tokens[id]?.hp ?? 0) - (S.after.tokens[id]?.hp ?? 0)])); S.found = judgePower(S, p, rec.msgs); if (S.error) S.found.push({ check: "RIG", sev: "unsure", sig: `the stand-in couldn't use ${p.id}: ${S.error.slice(0, 60)}`, item: p.id });
       /* what no mod did is done by hand, as the GM would, so the fight goes on as it should; it is counted, and nothing is expected of whoever ends it */
-      if (p.roll === "check" && S.outcome) for (const id of targets) { const w = (p.on?.[S.outcome] ?? []).filter(x => !S.after.tokens[id]?.conds.some(c => c.slug === [x].flat()[0])); if (w.length) { S.byHand = w; await H.give(H.token(id).actor, w); } }
+      if (p.roll === "check" && S.outcome) for (const id of targets) { const w = (p.on?.[S.outcome] ?? []).filter(x => !cantBe(S.before.tokens[id], [x].flat()[0]) && !S.after.tokens[id]?.conds.some(c => c.slug === [x].flat()[0])); if (w.length) { S.byHand = w; await H.give(H.token(id).actor, w); } }
       if (p.heals && !S.error && S.found.some(f => f.sev === "handed")) { const m = S.events.filter(e => e.k === "msg").map(e => e.id).find(id => rec.msgs[id]?.type === "damage-roll"); if (m) { S.byHand = ["healing"]; await H.applyCard(H.token(targets[0]), { damage: m, outcome: "success" }); } }
       turn.loose = [...(turn.loose ?? []), ...(S.found.some(f => f.sev === "handed") ? targets : [])];
     }
