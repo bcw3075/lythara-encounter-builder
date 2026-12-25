@@ -114,7 +114,8 @@ function rigged(rec, def, t) {
     else if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
     if (it?.face && it.face.want !== it.face.got && !(d.flat < 11 && !seen(it.span).some(x => x.type === "attack-roll"))) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m && d.flat < 11 && !it?.error) continue;   /* a failed flat check may rightly stop the attack */ if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
-  const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
+  /* on Auto the turn's own part and its end are two spans, by hand the end holds the rest too: every event of the three once */
+  const events = [...new Map([t.start, t.end, t.over].flatMap(x => x?.events ?? []).map(e => [JSON.stringify(e), e])).values()], rolls = seen({ events }).filter(m => m.type === "saving-throw"), used = new Set();
   for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked && !rec.stall) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
   return null;
 }

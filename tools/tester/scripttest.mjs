@@ -100,6 +100,8 @@ export async function scriptTests(check) {
     check("a plan thought over again after a miss is no fault", !say(again).some(x => x.startsWith("G-3/fault")), say(again)); check("G-3 still catches a step that did nothing", say({ state: "ready", pos: 2 }).some(x => x.startsWith("G-3/fault")));
     const g = { id: "z", creature: "X", case: gaze, roles: { me: "M", guard: "T" }, msgs: {}, stall: "the player's page is away", turns: [{ who: "guard", items: [], saves: [], odd: [], errors: [] }] }, l = judgeScript(g); check("a case the tester stopped says so once", l.length === 1 && l[0].check === "G-5" && l[0].sev === "unsure", l.map(f => f.sig));
     g.turns[0].saves = [{ id: "T", type: "fortitude", dc: 16, degree: "failure", asked: true }]; check("the same with a save pressed in the stopped turn", judgeScript(g).length === 1);
+    { const save = { k: "save", token: "T", type: "fortitude", dc: 16, degree: "failure", total: 9 }, on = (end, over) => judgeScript({ id: "z", creature: "X", case: { ...gaze, turns: [{ who: "guard" }] }, roles: { me: "M", guard: "T" }, msgs: {}, turns: [{ who: "guard", items: [], saves: [{ id: "T", type: "fortitude", dc: 16, degree: "failure", asked: true }], odd: [], errors: [], start: sp([]), end: sp(end), over: sp(over) }] }).filter(f => f.check === "RIG").length;
+      check("Auto ended the turn: the save it asked before is seen, and one nobody rolled still isn't", on([save], []) === 0 && on([save], [save]) === 0 && on([], []) === 1); }
     g.turns = [{ who: "guard", items: [], saves: [], odd: [], errors: [], start: sp([]) }, ...g.turns]; check("a stop later on hides nothing of the turns before it", judgeScript(g).some(f => f.check === "C-8" && f.step === 0)); }
 
   /* what the module left to the GM isn't its fault */
