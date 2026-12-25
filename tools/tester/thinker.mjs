@@ -41,6 +41,7 @@ function forced({ you, perceived = [], allies = [] }, held, prone, others) {
   return list;
 }
 
+const INSIDE = /\bin the swarm['’]s space|\bin its space/i;
 const GRIP = /(?:has|it has|creature) (?:a creature )?grabbed or restrained/i;
 /** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
 export function options(packet) {
@@ -54,8 +55,12 @@ export function options(packet) {
   for (const s of you.strikes ?? []) if (s.toLoad) add(`reload:${s.id}`, 1, [{ do: "interact", reload: s.id }]);
   for (const s of ranged) for (const f of foes.filter(f => f.d <= num(s.range) * 2 && f.d > 5).slice(0, 2)) add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]);
   if (!held && foes[0] && !/prone/.test(conds)) for (const s of melee.slice(0, 1)) { const f = foes.find(f => f.d > (s.reach ?? 5)); if (f) for (const to of squaresBy(you, f, others, s.reach ?? 5, you.speed ?? 25).slice(0, 3)) { const at = feetBetween({ square: to, size: you.size }, f) <= (s.reach ?? 5); add("stride", at ? 2 : 1, [{ do: "stride", to }, ...(at ? [{ do: "strike", item: s.id, target: f.label }] : [])]); if (at) add("stride", 1, [{ do: "stride", to }]); } }
+  /* a swarm hurts only who shares its space (GM Core, Swarm), so it goes onto them: nobody's square is taken for it */
+  const swarm = (you.traits ?? []).includes("swarm"), inside = a => swarm && INSIDE.test(a.text ?? "");
+  if (swarm && !held && !/prone/.test(conds)) for (const f of foes.filter(f => f.d > 0).slice(0, 2)) for (const to of squaresBy(you, f, [], 0, you.speed ?? 25).slice(0, 2)) { add("swarm-onto", 1, [{ do: "stride", to }]);
+    if (feetBetween({ square: to, size: you.size }, f) === 0) for (const a of (you.abilities ?? []).filter(a => inside(a) && a.kind === "action" && a.usesLeft !== 0 && !a.recharging)) add(`ability:${a.id}`, 1 + Number(a.cost), [{ do: "stride", to }, { do: "ability", item: a.id }]); }
   for (const a of you.abilities ?? []) {
-    if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost);
+    if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost); if (inside(a) && foes[0]?.d !== 0) continue;
     if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.escape || a.medicine) continue;
     if (a.runs) { const step = runsStep(a, { you, foes, others, melee, held: held || /prone/.test(conds) }); if (step) add(`ability:${a.id}`, c, [step]); continue; }
     /* a power for one it has in its grip (Worry, Constrict): at somebody held, or right after a Grab; tried on just anybody it is only refused */

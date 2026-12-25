@@ -28,7 +28,9 @@ export const BOUTS = [
   { id: "picks", monsters: [["Hryngar Taskmaster", 6, 5], ["Dromaar Mountaineer", 6, 9]], party: field },
   { id: "made", monsters: [["Animated Armor", 6, 5], ["Animated Statue", 6, 9]], party: field },
   { id: "shots", monsters: [["Goblin Warrior", 2, 4], ["Goblin Warrior", 2, 8], ["Goblin Commando", 2, 12]], party: [[17, 7], [19, 8], [18, 6], [18, 10], [19, 12]] },
-  { id: "scare", monsters: [["Scarecrow", 6, 7]], party: field }
+  { id: "scare", monsters: [["Scarecrow", 6, 7]], party: field },
+  /* swarms: they have to go onto a hero to do anything (0.77.0, TF-23) */
+  { id: "swarms", monsters: [["Rat Swarm", 6, 5], ["Goblin Warrior", 6, 9]], party: field }
 ];
 
 /** What the paid thinker was told and did, a turn at a time, small enough to be read by somebody who grades it. */

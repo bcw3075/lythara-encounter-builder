@@ -179,6 +179,17 @@ export const SCRIPTS = [
       { who: "me", steps: [{ do: "stride", to: [10, 6] }], end: [{ on: "me", moved: 20 }] }] },
     ruling ? { id: `body:onto-${id}`, creature, check: "K-9", text: "A space is shared only with a body of its size or smaller", ...DOORWAY, pre: { sneak }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "me", moved: 0 }] }] }
       : { id: `body:onto-${id}`, creature, check: "K-9", text: "A dead or unconscious creature of its size or smaller shares its space", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], end: [{ on: "me", moved: 10 }] }] }]),
+  /* ---------- a swarm goes into a creature's space, nobody else does (TF-23: refused up to 0.77.0's third test build). GM Core, Swarm: it can occupy the same space as other
+     creatures, and must do so in order to use its damaging action. A Large swarm covers its square and the ones right of and below it ---------- */
+  ...[["", {}], ["-auto", { auto: true }]].map(([auto, pre]) => (
+    { id: `swarm:onto-one-then-another${auto}`, creature: "Rat Swarm", check: "K-9", from: "0.77.0", text: "Swarm: can occupy the same space as other creatures, and must do so in order to use its damaging action", at: { me: [4, 6], guard: [9, 6], ...ASIDE, sneak: [14, 6] }, pre, turns: [
+      { who: "me", steps: [{ do: "stride", to: [9, 6] }], end: [{ on: "me", moved: 25 }, { on: "guard", moved: 0 }, { on: "guard", lost: 0 }] },
+      { who: "me", steps: [{ do: "stride", to: [14, 6] }], end: [{ on: "me", moved: 25 }, { on: "sneak", moved: 0 }, { on: "sneak", lost: 0 }] }] })),
+  { id: "swarm:nobody-else", creature: "Rat Swarm", check: "K-9", from: "0.77.0", text: "Only the swarm may: another creature can't end its move in the swarm's space, nor in a hero's (Player Core, Moving Through a Creature's Space)", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, also: [["Hobgoblin Soldier", [12, 9], { run: true }]], turns: [
+    { who: "me", steps: [{ do: "stride", to: [9, 6] }], end: [{ on: "me", moved: 25 }] },
+    { who: "also1", steps: [{ do: "stride", to: [10, 7] }], refuse: true, why: "creature|there|end|space", end: [{ on: "also1", moved: 0 }] },
+    { who: "me", steps: [{ do: "stride", to: [4, 6] }], end: [{ on: "me", moved: 25 }] },
+    { who: "also1", steps: [{ do: "stride", to: [9, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "also1", moved: 0 }] }] },
   /* ---------- Trample, pressed and on Auto ---------- */
   ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }], ["one-who-drops-on-a-failure", { hp: { guard: 1 } }, "failure", { dead: true, dying: 1 }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }]].map(([id, pre, degree, { dead, dying }]) => (
     { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },
