@@ -67,13 +67,17 @@ export function attachRounds(B, H) {
         const planned = H.planned(id) && (def.steps || def.start); let r = null;
         if (planned) r = await H.asked(id, old, tend);
         await settle(700); turn.start = shut(at);
-        const whole = span(); expect(wantsOf(R, def.saves));
-        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM });
+        const whole = span();
+        /* on Auto the module ends the turn itself, so what the next one starts with can come before anybody here looks */
+        const before = c.pre?.auto && def.steps ? Object.fromEntries(order.map(r => [R[r], H.latest(R[r])?.id ?? null])) : null;
+        const nx = before ? c.turns[n + 1] : null; let ended = null; expect(wantsOf(R, def.saves, before && def.endSaves, nx && H.nextUp() === R[nx.who] ? nx.startSaves : null));
+        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM, over: () => { ended ??= span(); } });
         for (const d of def.do ?? []) { if (d.saves) expect(wantsOf(R, d.saves)); turn.items.push(await act(d, def, tok, span, shut, settle)); }
         await settle(500); turn.end = shut(whole); carry = null;
         /* what the end of its turn brings: the next turn begins in the same moment, so its saves are waited for too */
-        if (def.over || def.endSaves || def.endFlat) { const next = c.turns[n + 1], nid = next ? R[next.who] : null; carry = { at: span(), old: nid ? H.latest(nid)?.id ?? null : null };
-          expect(wantsOf(R, def.endSaves, nid && H.nextUp() === nid ? next.startSaves : null), def.endFlat ?? null); if (H.now() === id) await H.next(id); await settle(CALM); turn.over = shut(whole); }
+        const alone = !!before && H.now() !== id;   /* Auto ended it: its saves were waited for above, and nothing is pressed */
+        if (alone || def.over || def.endSaves || def.endFlat) { const next = c.turns[n + 1], nid = next ? R[next.who] : null; carry = { at: alone && ended || span(), old: nid ? (alone ? before[nid] : H.latest(nid)?.id ?? null) : null };
+          if (!alone) expect(wantsOf(R, def.endSaves, nid && H.nextUp() === nid ? next.startSaves : null), def.endFlat ?? null); if (H.now() === id) await H.next(id); await settle(CALM); turn.over = shut(carry.at === ended ? ended : whole); }
         prev = id;
         /* a turn played otherwise than written: nothing after it means anything */
         if (turn.missing || (turn.plan && turn.plan.state !== "ready" && !(c.pre?.auto && ["running", "done"].includes(turn.plan.state)) && !def.refuse)) break;
@@ -93,8 +97,9 @@ export function attachRounds(B, H) {
       if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } return o; });
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
-    const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans; if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
-    for (const k of ["degreeFor", "dcFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
+    const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans;
+    if (c.pre?.auto) { if (["ready", "running", "done"].includes(ans.state)) await H.playedOut(R[def.who], more.tend, more.over); } else if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
+    for (const k of ["degreeFor", "dcFor", "tend", "calm", "over"]) delete sub.case[k];   /* the record is saved as text */
   }
 
   /** One thing somebody else does. */
