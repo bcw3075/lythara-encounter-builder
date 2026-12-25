@@ -19,9 +19,11 @@ const cond = (t, s) => t?.conds?.find(c => c.slug === s) ?? null, pool = t => t 
 const COST = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, hide: 1, sneak: 1, seek: 1, interact: 1, sustain: 1, "command-animal": 1, "point-out": 1 };
 /** OW-1 (Encounter Builder 0.72.0 on, `turns.owed`): every step handed back to the GM has a record of its own; r and i say of which step. What the module says it
     left (claim.left) counts too. Rightly without one: a step stopped before anything was done, and a move or a Strike with nothing left to do. */
+/** A power the GM plays from its card: the step is done, and what it does is still to be done by hand. An aura switched on that way asks its own saves (0.76.0). */
+export const onItsCard = S => S.step.mode === "card" && !!S.claim?.posted && !S.claim?.aura;
 export function notOwed(steps, owed, version, msgs = {}) {
   if (owed == null && !keepsOwed(version)) return []; const l = Object.values(owed ?? {}).filter(o => o && typeof o === "object");
-  return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do) || hitWith(S, msgs)) && !l.some(o => o.r === S.req && o.i === S.i))
+  return steps.filter(S => S.req && (["manual", "stopped"].includes(S.state) || S.claim?.left || onItsCard(S)) && !(S.state === "stopped" && !S.events?.length) && (S.claim?.left || onItsCard(S) || !["stride", "step", "fly", "swim", "climb", "burrow", "crawl", "stand", "strike"].includes(S.step.do) || hitWith(S, msgs)) && !l.some(o => o.r === S.req && o.i === S.i))
     .map(S => ({ check: "OW-1", sev: "fault", sig: "a step went back to the GM and isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: null, got: `${S.state}: ${S.note ?? S.said ?? ""} (${l.length} records, none for this step)` }));
 }
 /** A Strike that hit before it was handed back or stopped: its damage is somebody's to do. */

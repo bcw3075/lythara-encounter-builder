@@ -75,6 +75,8 @@ export function boutTests(check) {
   check("fight: steps that slow down", of(rec(turn(), { meter: [...Array(12)].map((_, n) => ({ flagBytes: 1, maxUpdate: 1, stepMs: [n < 9 ? 1000 : 1300] })) })) === "G-6b:unsure"); check("fight: a turn that is over and still runs", of(rec(turn(), { edges: [{ ...edge({}, {}), stuck: ["running"] }] })) === "G-5:fault");
 
   { const S = { i: 1, req: "R", step: { do: "ability", item: "worry" }, before: snap(), after: snap(), events: [], state: "manual", note: "x", dice: {}, asked: [] }, sub = { id: "x", creature: "W", case: { id: "t", board: "bout", steps: [] }, me: "A", party: ["B"], labels: {}, items: {}, first: snap(), packet: { you: { actionsLeft: 3, conditions: [] }, perceived: [] }, steps: [S], msgs: {}, answer: { state: "ready" }, end: "done" }, ow = owed => judgeBout(rec(turn({ subs: [sub], owed, end: snap() }))).some(f => f.check === "OW-1");
+    const card = { ...S, state: "done", step: { do: "ability", item: "frenzy", mode: "card" }, claim: { posted: { message: "m" } } }, was = sub.steps; sub.steps = [card]; const none = ow({}), has = ow({ k: { r: "R", i: 1 } }); sub.steps = [{ ...card, claim: { ...card.claim, aura: "on" } }]; const aura = ow({}); sub.steps = was;
+    check("owed: a power left on its card without its line, and an aura needs none", none && !has && !aura, [none, has, aura]);
     check("owed: a step handed back without its record", ow({ k: { r: "R", i: 0 } }) && ow({}) && !ow({ k: { r: "R", i: 1 } }) && !ow(null)); }
 
   /* the first review's high findings, one test each */
