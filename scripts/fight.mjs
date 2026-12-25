@@ -3269,7 +3269,9 @@ const outOf = (combat, id) => Object.fromEntries(Object.entries(turns(combat).sw
 export async function onSpatOut(item) {
   if (!isRunner() || item.type !== "effect" || (item._stats?.compendiumSource ?? item.sourceId) !== SWALLOW_FX || !item.actor) return;
   const combat = startedFight(c => c.combatants.some(ofActor(item.actor))), t = combat?.combatants.find(ofActor(item.actor))?.token, change = t && !(item.actor.itemTypes?.effect ?? []).some(e => e.id !== item.id && (e._stats?.compendiumSource ?? e.sourceId) === SWALLOW_FX) ? outOf(combat, t.id) : {};
-  if (Object.keys(change).length) await saveTurns(combat, change);
+  if (!Object.keys(change).length) return;
+  for (const [key, rec] of Object.entries(turns(combat).owed ?? {})) if (key.endsWith("_swallowed")) Object.assign(change, closeChange(key, rec, "x", { tokens: [t.id], at: Date.now() }));   /* its line on the GM's card is dealt with (found live, 2026-12-25: it stayed open) */
+  await saveTurns(combat, change);
 }
 const carrying = new Map();
 /** Whoever it has swallowed goes where it is now. One at a time for each swallower, each worked out when its turn comes, so a quick move there and back
@@ -7254,8 +7256,10 @@ async function runOwnSave(combat, id, r, tok, target, end) {
   if (!reactionLeft(combat, tok, "other") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) });
-  aimAt(target); const card = await watched(() => game.pf2e.rollItemMacro(r.reaction.item, null)).catch(e => { console.warn(`${ID} | ${r.reaction.own}`, e); return null; });
-  await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, card?.id ? `${tok.name} used ${r.reaction.own}: ${target.name} rolls the save on its card, which says what follows.` : `${r.reaction.own}'s card didn't come: post it from ${tok.name}'s sheet. {Their} reaction is spent.`) });
+  /* found live (2026-12-25): the Conditions Manager leaves every card of this page alone unless it says it is handed over, so a failed save left nobody Prone */
+  const handed = cmDoes("powerSaves"), pending = openBox(tok.id, { all: true }); if (handed) pending.handOver = "powerSaves"; let card = null;
+  try { aimAt(target); card = await watched(() => game.pf2e.rollItemMacro(r.reaction.item, null)); } catch (e) { console.warn(`${ID} | ${r.reaction.own}`, e); } finally { closeBox(pending); }
+  await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, card?.id ? `${tok.name} used ${r.reaction.own}: ${target.name} rolls the save on its card, ${handed ? "which says what follows" : "and you apply what follows from it"}.` : `${r.reaction.own}'s card didn't come: post it from ${tok.name}'s sheet. {Their} reaction is spent.`) });
 }
 /** Moment I (0.39.0): a fiend or undead the module is about to have use its Reactive Strike. Asks Miraculous Intervention of the party beside it;
     at or below the reactor's level the reaction is disrupted, above it the reactor's own attack roll or spell attack roll made while the question
