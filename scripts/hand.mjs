@@ -12,6 +12,8 @@ export function handMoment({ type = null, casting = false, degree = null, total 
 export const handHitWords = ({ who = "A creature", spell = false, reaction = "", whom = null } = {}) => `${who}'s ${spell ? "spell attack" : "Strike"} hits ${whom ?? "you"} as rolled. React with ${reaction}?`;
 /** What part of a rolled amount a creature takes after a basic save (PF2e's own names for the results), 1 when there was no such save. */
 export const basicShare = success => ({ criticalSuccess: 0, success: 0.5, failure: 1, criticalFailure: 2 })[success] ?? 1;
+/** The same of a spell attack: by the attack's own result, and whether the damage was rolled as a critical's. */
+export const attackShare = (degree, crit = false) => degree < 2 ? 0 : (degree === 3 ? 2 : 1) / (crit ? 2 : 1);
 /** The newest finished question about this very attack, whose answers its damage still has to follow: [id, request] or null.
     at: { tokenId, by (whom it hit), item, round, turn } */
 export function attackBefore(requests = {}, at = {}) {

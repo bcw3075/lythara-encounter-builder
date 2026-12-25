@@ -28,10 +28,13 @@ The party's reactions when the GM plays a monster by hand: asked from the monste
 - A question cut short (an error, the turn moving on, a reload) frees its card and names what was used (`handCut`).
 - Targets of a damage card: PF2e's target, else Toolbelt's rows with each one's basic save, else whom the roller targets. A creature with no reaction to it isn't applied by the strip: "Apply to" names those that are, and the card's own buttons are there for the others afterwards.
 - `handApply` marks each creature done before its damage lands, so a second press or a reload never applies it twice.
+- The Conditions Manager puts a spell's damage on by itself, for a spell the GM casts from a monster's sheet too. So `markHand` marks such a damage card as it is made (`flags.lythara-encounter-builder.hand = { hold: true }`), the Conditions Manager (0.14.10 or newer) waits, and `handRelease` lets it go once the questions are over: `{ hold: false, mine: [token ids] }`, the creatures this module applies or left to the GM. Nobody who could react: let go at once. With an older Conditions Manager a spell's damage isn't asked about at all (`handTaken`): it is on already. `handHeld` picks a held card up again after a reload of the runner's page.
+- An area whose creatures aren't on the card yet is waited for: the Conditions Manager reads the placed area and gives them their save rows while it holds.
+- A spell attack's damage counts by that attack's own result (`spellHit`): doubled by a critical hit when it was rolled as ordinary.
 - The strip (`ui/hand.mjs`) is drawn from the record on every render, on GM pages only, and `redrawHand` follows the fight's updates.
 
 ## Checks
-- (hr-1) {unit} hd-1 to hd-8 and the loop's hp-1 to hp-31 pass.
+- (hr-1) {unit} hd-1 to hd-8 and the loop's hp-1 to hp-38 pass.
 - (hr-2) {live,player} The GM rolls a monster's Strike from its sheet at a champion's ally and then its damage: the champion's player is asked, the card says whom it waits for and its buttons are grey; refused: "Apply to" puts on the damage less the resistance and the monster is enfeebled 2; repented: no damage and nothing to press.
 - (hr-3) {live,player} Shield Block at the hit, by a player: the damage that follows is applied with the block, and the shield takes its part.
 - (hr-4) {live,player} A reaction that raises AC turns a hit into a miss: said to everyone, and damage rolled all the same is held with a way out.
@@ -39,9 +42,11 @@ The party's reactions when the GM plays a monster by hand: asked from the monste
 - (hr-6) {live} "Don't wait", "Use the card's buttons", and the setting off: the card's own buttons work, and nothing is applied twice.
 - (hr-7) {live} The runner's page reloads in the middle of a question: the card is free and says what was used.
 - (hr-9) {live,player} An area's damage with a basic save, saves rolled on its card: asked once, after the last save, and applied by that save; the row is dimmed.
+- (hr-10) {live,player} With the Conditions Manager on, a monster's area spell and its spell attack, cast by the GM: no damage lands before the questions are answered; then the creatures nobody reacted for get theirs from the Conditions Manager and the others from Apply, each once; with nobody who could react, the damage lands as ever.
 - (hr-8) {live} A monster the module runs still asks once for each of its steps.
 
 ## Traps
+- The Conditions Manager answers the same cards (spell damage, champion reactions, counteract): look there before acting on a new kind of card. It hid from every local test, because they stand in for one module only.
 - The request is running without being in `running`: `handLive` tells `handReload` which questions this page still has open.
 - PF2e's damage buttons are greyed by a class on the message (`leb-hand-lock`); Toolbelt 3's rows are copies of PF2e's `.damage-application`, one per target, so one class greys both. Its small buttons (roll the saves, set the targets) must stay free: the question waits for those saves.
 

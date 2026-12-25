@@ -27,7 +27,7 @@ import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, is
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
-import { attackBefore, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
+import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -1504,6 +1504,7 @@ export async function onRunnerReady(opts = {}) {
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
   for (const combat of game.combats) checkEmpty(combat);
   for (const combat of game.combats.filter(c => c.started)) try { await catchUp(combat, opts); owedLater(combat); /* her lines may have been closed while this page was away */ } catch (e) { console.error(`${ID} | catching up fight ${combat.id}`, e); }   /* 0.54.0 (EB-2): one fight's error never stops the rest */
+  await handHeld();   /* 0.77.0 */
 }
 async function catchUp(combat, opts = {}) {
   /* 0.57.0 (EB-29): a fight begun before the module was on, or whose start this page missed, gets its route here */
@@ -7537,13 +7538,31 @@ export async function onActionCard(message) {
    "attack", "damage" or "cast") that runs the same gates. PF2e rolls at her click, so it is asked with the roll on the table, and only about a hit. The damage
    isn't applied until it is answered: a strip on the card says whom it waits for (hand.mjs `handStrip`, ui/hand.mjs). */
 const handLines = new Map(), handLive = new Set(), handWaits = new Set(), handSetting = () => { try { return !!game.settings.get(ID, "handReactions"); } catch { return false; } };
-/** A monster's card that this module isn't making itself (the runner's `createChatMessage` hook). What must be read as the card arrives is read before the first wait. */
-export async function onHandCard(message) {
+/** The Conditions Manager puts a spell's damage on by itself, for a monster's spell the GM casts too. From 0.14.10 it waits for a card marked `hand.hold`; an older one can't be held. */
+const handTaken = message => { const cm = game.modules.get(CONDITIONS_MANAGER); if (!cm?.active || message.item?.type !== "spell" || message.author?.id === runner()?.id || message.flags?.[ID]?.hand) return false;
+  try { return !!game.settings.get(CONDITIONS_MANAGER, "spellDamage") && foundry.utils.isNewerVersion("0.14.10", cm.version ?? "0"); } catch { return false; } };
+/** Marked on the page that rolls it, before it is posted (`preCreateChatMessage`): a mark from the runner's page could come after the damage. */
+export function markHand(message) {
+  const f = message.flags?.pf2e ?? {}; if (!game.user.isGM || isRunner() || f.context?.type !== "damage-roll" || f.origin?.type !== "spell" || !handSetting() || runnerProblem()) return;
+  const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null; if (!tok?.actor || reactsLikeParty(tok.actor) || !fightOf(tok)) return;
+  message.updateSource({ [`flags.${ID}.hand`]: { hold: true } });
+}
+/** The questions about a held card are over: the Conditions Manager goes on with every creature but those this module applies, or left to the GM. */
+async function handRelease(message) {
+  if (!message?.flags?.[ID]?.hand?.hold || handWaits.has(message.id) || !game.messages.has(message.id)) return;
+  let x = null; for (const c of game.combats) for (const r of Object.values(turns(c).requests ?? {})) if (r?.reaction?.hand === "damage" && r.reaction.card === message.id && (r.at ?? 0) >= (x?.at ?? 0)) x = r;
+  const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = tok && fightOf(tok), all = () => combat ? handTargets(combat, message).map(y => y.target.id) : [];
+  await message.update({ [`flags.${ID}.hand`]: { hold: false, mine: !x ? [] : x.reaction.apply?.length ? x.reaction.apply.map(y => y.t) : x.reaction.miss || x.reaction.yours ? all() : [] } });
+}
+/** A monster's card that this module isn't making itself (the runner's `createChatMessage` hook). */
+export async function onHandCard(message) { try { return await handCard(message); } finally { if (isRunner()) await handRelease(message).catch(e => console.warn(`${ID} | held damage`, e)); } }
+/** What must be read as the card arrives is read before the first wait. */
+async function handCard(message) {
   if (!isRunner() || !handSetting() || !message.author?.isGM) return;
   const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null, combat = tok?.actor && fightOf(tok); if (!combat || reactsLikeParty(tok.actor) || tok.actor.alliance === "party") return;
   if (Object.entries(turns(combat).requests ?? {}).some(([id, r]) => r?.tokenId === tok.id && running.has(id))) return;   /* the module's own step asks for itself */
   const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, roll = message.rolls?.[0] ?? null, casting = !!f.casting && (f.origin?.rollOptions ?? []).includes("origin:action:slug:cast-a-spell");
-  const moment = handMoment({ type: ctx.type ?? null, casting, degree: DEGREE[ctx.outcome] ?? null, total: Math.floor(Number(roll?.total) || 0), heals: !!roll?.kinds && !roll.kinds.has?.("damage"), reroll: !!ctx.isReroll });
+  const moment = ctx.type === "damage-roll" && handTaken(message) ? null : handMoment({ type: ctx.type ?? null, casting, degree: DEGREE[ctx.outcome] ?? null, total: Math.floor(Number(roll?.total) || 0), heals: !!roll?.kinds && !roll.kinds.has?.("damage"), reroll: !!ctx.isReroll });
   const again = ctx.type === "attack-roll" && !ctx.isReroll; if (!moment && !again) return;
   const work = { attack: handAttack, damage: handDamage, cast: handCast }[moment] ?? null, before = handLines.get(tok.id) ?? null;
   const mine = (async () => {
@@ -7587,7 +7606,7 @@ function handUsed(combat, id, more = []) {
 async function handCut(combat, id, why) {
   const x = request(combat, id); if (!x) return; if (x.react?.key) emitSocket({ t: "close", combat: combat.id, request: id, key: x.react.key });
   const used = handUsed(combat, id, (x.react?.list ?? []).filter(y => ["react", "done"].includes(x.react.answers?.[y.id]))), words = `${why}.${used || " Ask them yourself."}${x.log?.[0]?.applying ? " Check the HP: the damage may be on already." : ""}`;
-  handLive.delete(id); await save(combat, id, { state: "done", go: false, react: null, choice: null, reaction: { after: false, said: words }, ...(used ? {} : { note: joinNote(combat, id, words) }) });
+  handLive.delete(id); await save(combat, id, { state: "done", go: false, react: null, choice: null, reaction: { after: false, said: words, yours: true }, ...(used ? {} : { note: joinNote(combat, id, words) }) });
   if (used) await leave(combat, id, 0, words, x.reaction.by ? sceneOf(combat)?.tokens.get(x.reaction.by) : null);   /* a line on Monster Turns until it is dealt with */
 }
 /** What the item of a card is for the gates, as `strikeFacts` says it of a Strike. */
@@ -7619,29 +7638,40 @@ async function handAttack(combat, tok, message) {
   if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. Roll its ordinary damage.` });
   return handClose(combat, id, names.length ? { said: `${listWords(names)}: counted when you roll the damage.` } : {});
 }
+/** What a spell attack's damage counts for at one creature, by the newest attack roll with that spell at it: damage rolled as ordinary is doubled by a critical hit, and critical damage halved by an
+    ordinary one. 1 for everything that isn't a spell attack. */
+function spellHit(message, t) {
+  const f = message.flags?.pf2e ?? {}; if (message.item?.type !== "spell") return 1;
+  const card = (game.messages.contents ?? []).slice(-60).findLast(m => { const c = m.flags?.pf2e?.context; return /attack-roll$/.test(c?.type ?? "") && c.target?.token === t.uuid && m.flags.pf2e.origin?.uuid === f.origin?.uuid && m.speaker?.token === message.speaker?.token; });
+  const outcome = card ? card.flags.pf2e.context.outcome : f.context?.target?.token === t.uuid ? f.context.outcome : null; if (!(outcome in DEGREE)) return 1;
+  return attackShare(DEGREE[outcome], f.context?.outcome === "criticalSuccess" || message.rolls?.[0]?.options?.degreeOfSuccess === 3);
+}
 /** Whom a damage card is for: PF2e's target, else Toolbelt's rows, else whom its roller has targeted now. [{ target, share }], share null while its basic save isn't rolled:
     Toolbelt rolls those on this very card, after it is posted. */
 function handTargets(combat, message) {
   const scene = sceneOf(combat), one = message.flags?.pf2e?.context?.target?.token, th = message.flags?.[TOOLBELT]?.targetHelper ?? {};
-  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : 1; };
+  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : spellHit(message, t); };
   const list = one ? [tokenByUuid(scene, one)] : th.targets?.length ? th.targets.map(u => tokenByUuid(scene, u)) : [...(message.author?.targets ?? [])].map(t => t.document ?? t);
   return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && reactsLikeParty(t.actor)).map(t => ({ target: t, share: saved(t) })).filter(x => x.share !== 0);
 }
 /** Its damage, before it is applied: the champion's reactions and the others that answer damage, with what was already used against the hit. Something used: the card
     waits for Apply (`handApply`); nothing: PF2e's own buttons, as ever. */
 async function handDamage(combat, tok, message, early = null) {
-  const roll = message.rolls[0], item = message.item, f = handFacts(item), list = handTargets(combat, message), ctx = message.flags.pf2e.context ?? {}, over = more => early ? handClose(combat, early, more) : null; if (!list.length) return over();
+  const roll = message.rolls[0], item = message.item, f = handFacts(item), list = handTargets(combat, message), ctx = message.flags.pf2e.context ?? {}, over = more => early ? handClose(combat, early, more) : null;
+  if (!list.length) { if (message.flags[ID]?.hand?.hold && item?.system?.area && !message.flags[TOOLBELT]?.targetHelper?.targets?.length) handWaits.add(message.id); return over(); }   /* its area isn't read yet: the rows it gets bring this back */
   if (counteredBefore(turns(combat).requests, { tokenId: tok.id, item: item?.uuid ?? null, round: combat.round, turn: combat.turn })) return handClose(combat, early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }), { miss: "Counterspell", why: `${item.name} was countered: there is nothing to apply.` });
-  if (list.some(x => x.share == null)) { handWaits.add(message.id); return over(); }   /* `onHandSaves` comes back once every save is in */
+  const types = typesOf(roll), facts = x => ({ target: x.target, hit: Math.floor(roll.total * (x.share ?? 2)), types, melee: f.melee, close: f.close, attack: f.attack && !!ctx.target?.token, strike: f.strike, magic: f.magic });
+  const maybe = h => { const hp = h.target.actor.hitPoints ?? {}, drops = (Number(hp.value) || 0) + (Number(hp.temp) || 0) <= h.hit;   /* a blow that drops it opens more reactions, and those facts are read from the record */
+    return drops || reactorsFor(combat, tok, "harm", { target: h.target, damageTypes: types, melee: h.melee, close: h.close, attack: h.attack, strike: h.strike, magic: h.magic }).length; };
+  if (list.some(x => x.share == null)) { if (list.some(x => maybe(facts(x)))) handWaits.add(message.id); return over(); }   /* `onHandSaves` comes back once every save is in; nobody could react: nothing to wait for */
   const [firstId, first] = (list.length === 1 && attackBefore(turns(combat).requests, { tokenId: tok.id, by: list[0].target.id, item: item?.uuid ?? null, round: combat.round, turn: combat.turn })) || [], prior = first ? answersOf(combat, firstId) : [];
   if (first?.reaction.miss) { const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }); await save(combat, firstId, { reaction: { used: true } }); return handClose(combat, id, { miss: first.reaction.miss }); }
   const was = first?.log?.[0]?.attack; if (was?.was === 3 && was.degree === 2 && ctx.outcome === "criticalSuccess")   /* the ordinary damage still to come takes the answers */
     return handClose(combat, early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }), { miss: "A reaction", why: `${listWords(prior.map(x => `${x.name}'s ${x.reaction}`)) || "A reaction"} made this an ordinary hit: roll its ordinary damage instead of this critical.` });
-  const types = typesOf(roll), hits = list.map(x => ({ target: x.target, hit: Math.floor(roll.total * x.share), types, melee: f.melee, close: f.close, attack: f.attack && !!ctx.target?.token, strike: f.strike, magic: f.magic })).filter(h => h.hit > 0); if (!hits.length) return over();
+  const lowered = f.spell && was?.was === 3 && was.degree === 2; if (lowered) list[0].share = 1;   /* its attack card still says critical */
+  const hits = list.map(facts).filter(h => h.hit > 0); if (!hits.length) return over();
   /* what the hit's question left: its answers, and whether it was critical; a hit nobody was asked about is read from the card */
   const seen = first ? first.log?.[0] ?? {} : ctx.outcome === "criticalSuccess" ? { attack: { message: null, degree: 3 } } : {}, had = first?.gates?.[0]?.before, carry = { log: { 0: seen }, gates: had ? { 0: { before: had } } : {} };
-  const maybe = h => { const hp = h.target.actor.hitPoints ?? {}, drops = (Number(hp.value) || 0) + (Number(hp.temp) || 0) <= h.hit;   /* a blow that drops it opens more reactions, and those facts are read from the record */
-    return drops || reactorsFor(combat, tok, "harm", { target: h.target, damageTypes: types, melee: h.melee, close: h.close, attack: h.attack, strike: h.strike, magic: h.magic }).length; };
   if (!prior.length && !hits.some(maybe)) return over();
   const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target, ...carry });
   if (early) await save(combat, id, { ...carry, labels: { T: list[0].target.id }, reaction: { by: list[0].target.id, after: false } });
@@ -7650,10 +7680,10 @@ async function handDamage(combat, tok, message, early = null) {
   const log = request(combat, id)?.log?.[0] ?? {}, words = [], apply = []; let hurt = false;
   for (const h of hits) { const hm = harmFor(combat, id, 0, h.target, h.hit), x = log.harm?.[h.target.id] ?? {}, mine = log.rxHit?.[h.target.id] ?? {};
     const by = [x.glimpse ? `Glimpse of Redemption (${x.glimpse.by}), ${hm.repent ? "it repented: no damage" : `it refused: resistance ${hm.resist} to all of it`}` : null, hm.earth ? `Interposing Earth, ${hm.earth} less` : null, log.shieldBlock || hm.spellBlock ? "Shield Block" : null,
-      ...(x.rx ?? []).map(r => `${r.reaction} (${r.by})`), x.drop ? `${x.drop.reaction} (${x.drop.by})` : null, mine.sacrifice ? "Sacrifice Armor" : null, mine.rebound ? "Rebounding Barrier" : null].filter(Boolean);
+      ...(x.rx ?? []).map(r => `${r.reaction} (${r.by})`), x.drop ? `${x.drop.reaction} (${x.drop.by})` : null, mine.sacrifice ? "Sacrifice Armor" : null, mine.rebound ? "Rebounding Barrier" : null, lowered ? "an ordinary hit, not a critical one" : null].filter(Boolean);
     if (!by.length) continue;
-    words.push(`${h.target.name}: ${by.join("; ")}.`); apply.push({ t: h.target.id, share: list.find(y => y.target === h.target)?.share ?? 1 }); if (!hm.repent) hurt = true; }
-  if (!apply.length) return handClose(combat, id, hg === "stopped" ? { said: "A reaction to this damage is yours to rule on: see Monster Turns, then use the card's buttons." } : {});
+    words.push(`${h.target.name}: ${by.join("; ")}.`); apply.push({ t: h.target.id, share: list.find(y => y.target === h.target)?.share ?? 1, ...(lowered ? { fixed: true } : {}) }); if (!hm.repent) hurt = true; }
+  if (!apply.length) return handClose(combat, id, hg === "stopped" ? { said: "A reaction to this damage is yours to rule on: see Monster Turns, then use the card's buttons.", yours: true } : {});
   await save(combat, id, { state: "ready", reaction: whole({ ...request(combat, id).reaction, words: words.join(" "), apply, only: list.length === 1 }) }); handLive.delete(id);
   if (!hurt) return doReaction(combat, id);   /* nothing to press: it repented */
 }
@@ -7663,8 +7693,8 @@ async function handApply(combat, id, tok) {
   if (!tok || !roll) { await leave(combat, id, 0, `The damage card is gone, so nothing was applied: put the damage on by hand. ${r.reaction.words ?? ""}`.trim(), (r.reaction.apply ?? []).map(x => scene?.tokens.get(x.t)).filter(Boolean)); return save(combat, id, { state: "done", go: false }); }
   await save(combat, id, { state: "running", go: false, log: { 0: { applying: true } } });
   const now = handTargets(combat, message);   /* a hero point may have changed a save since */
-  try { for (const { t, share: then } of r.reaction.apply ?? []) {
-    const share = now.find(x => x.target.id === t)?.share ?? (now.length ? 0 : then), target = scene.tokens.get(t); if (!target?.actor || request(combat, id).log?.[0]?.did?.[t]) continue;
+  try { for (const { t, share: then, fixed } of r.reaction.apply ?? []) {
+    const share = fixed ? then : now.find(x => x.target.id === t)?.share ?? (now.length ? 0 : then), target = scene.tokens.get(t); if (!target?.actor || request(combat, id).log?.[0]?.did?.[t]) continue;
     const hit = Math.floor(roll.total * share), hm = harmFor(combat, id, 0, target, hit), block = !!r.log?.[0]?.shieldBlock || !!hm.spellBlock, drop = r.log?.[0]?.harm?.[t]?.drop;
     await save(combat, id, { log: { 0: { did: { [t]: true } } } });   /* first: never applied twice */
     if (past && !hm.repent) {
@@ -7704,6 +7734,11 @@ async function handCast(combat, tok, message) {
 /** A question the reload of the runner's page cut off: what was answered can't be finished, so the card's own buttons come back and she is told what had been used. */
 async function handReload(combat) {
   for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x?.reaction?.hand && x.state === "running" && !running.has(id) && !handLive.has(id)) await handCut(combat, id, `${game.user.name}'s page reloaded during the reactions to this card`);
+}
+/** A held card the reload of the runner's page forgot: its question starts again, or it is let go (the runner's page is ready). */
+export async function handHeld() {
+  if (!isRunner()) return; for (const m of game.messages.contents.slice(-60)) if (m.flags?.[ID]?.hand?.hold && !handWaits.has(m.id)) {
+    const asked = game.combats.some(c => Object.values(turns(c).requests ?? {}).some(r => r?.reaction?.hand === "damage" && r.reaction.card === m.id)); await (asked ? handRelease(m) : onHandCard(m)).catch?.(e => console.warn(`${ID} | held damage`, e)); }
 }
 /** An item changed hands with no card (the runner's `updateItem` hook): drawing, stowing or picking up is an Interact, if it was an action. */
 export function onItemHands(item, change) {
