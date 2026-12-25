@@ -2,7 +2,7 @@
    the party played by a fixed script. The script is the same every time, so a change in the numbers comes from the monsters. It plays simply on purpose: go to the
    nearest foe it can see, Strike twice, heal whoever is lowest. Runs on Angel's page; the players' rolls, reactions and saves are made on Test Player's page. */
 import { sleep } from "./page.mjs";
-import { PAID_ALLOWED } from "./rules.mjs";
+import { PAID_MOST } from "./rules.mjs";
 import { table } from "./table.mjs";
 
 const RUNNER = "lythara-encounter-builder", NS = "world", PLAYER = "Test Player", PX = 100;
@@ -73,7 +73,7 @@ export function attachFights(B, { actorOf, party, scene, mend, arm }) {
   }
   const upload = async (dir, file, data) => { const FP = foundry.applications.apps.FilePicker.implementation; await FP.createDirectory("data", dir).catch(() => {}); await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); };
   /** Several fights in a row. most: stops before the next fight once this much was spent (dollars, from the fights' own record). */
-  F.run = async ({ ids = FIGHTS.map(f => f.id), route = "chat", rounds = 6, times = 1, runId = `fights-${Date.now().toString(36)}`, most = 3, keep = false } = {}) => { if (route !== "chat" && !PAID_ALLOWED) return "paid fights are off: they need a new yes from Rhea";
+  F.run = async ({ ids = FIGHTS.map(f => f.id), route = "chat", rounds = 6, times = 1, runId = `fights-${Date.now().toString(36)}`, most = PAID_MOST, keep = false } = {}) => { if (route !== "chat" && !(most <= PAID_MOST)) return `one run spends $${PAID_MOST} at most: tell the price of a larger batch first`;
     if (F.on || B.world.on) return "already running"; Object.assign(F, { on: true, stop: false, done: [], error: null, runId, spent: 0 });
     try { await B.show(); if (game.paused) await game.togglePause(false, { broadcast: true });   /* Auto waits while the game is paused */
       for (let n = 0; n < times; n++) for (const id of ids) { if (F.stop) return "stopped"; if (F.spent >= most) return `stopped at $${F.spent.toFixed(2)}`; const def = FIGHTS.find(f => f.id === id); F.now = `${id} ${n + 1}`; const chat = new Set(game.messages.map(m => m.id)), out = await play(def, { route, rounds });

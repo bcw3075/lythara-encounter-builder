@@ -289,7 +289,7 @@ export function attach(B) {
     /* Auto plays and ends the turn by itself, and may first wait for a venom's save (up to 22 s): pressing on before that cuts it off */
     playedOut: async (id, tend, over) => { const mine = () => fight()?.combatant?.tokenId === id;
       await until(() => { tend?.(); const q = latest(id); return !mine() || !q || !["ready", "running", "saves", "submitted"].includes(q.state) && !q.go ? true : null; }, 90000, "Auto to play the turn"); over?.();
-      await until(() => { tend?.(); return !mine() || latest(id)?.state !== "done" || null; }, 30000, "Auto to end the turn").catch(e => { if (!e.stall) throw e; }); return mine() && latest(id)?.state === "done" && !game.paused ? "stays" : null; },
+      await until(() => { tend?.(); return !mine() || latest(id)?.state !== "done" || null; }, 30000, "Auto to end the turn").catch(e => { if (!e.stall) throw e; }); const q = latest(id); return mine() && q?.state === "done" && q.autoEnd && !q.gmEnded && !q.delayed && !q.react && !game.paused ? "stays" : null; },
     subRecord: (rec, r, me, c) => ({ id: rec.id, creature: rec.creature, case: c, me, target: rec.roles.guard, party: PARTY.map(([, x]) => rec.roles[x]), names, items: rec.items ??= itemsOf(rec.creature), labels: { ...Object.fromEntries(Object.entries(fight()?.getFlag(RUNNER, "turns")?.labels ?? {}).map(([id, l]) => [l, id])), ...r.labels, ...c.labels }, packet: r.packet, asked: { state: r.state, note: r.note ?? null }, first: snap(), steps: [], refusals: [], msgs: rec.msgs }),
     ac: t => t.actor.system.attributes.ac.value, agile: S => !!S.item?.traits?.has?.("agile"), 
     /* a player's creature is moved from their page, any other from this one */

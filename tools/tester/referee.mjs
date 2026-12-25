@@ -21,12 +21,14 @@ const itemOf = (items, id) => items?.[id] ?? Object.values(items ?? {}).find(i =
 /** A power with the attack trait and no attack roll (Worry) is an attack all the same: it counts for the next one's penalty. */
 export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack") && !rolledItself(S, rec);
 /* a party member's reaction Strike in the same step isn't the monster's roll */
-const rolledItself = (S, rec) => S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && (!rec.me || !rec.msgs[e.id].token || rec.msgs[e.id].token === rec.me));
+/* an action with the attack trait that is a skill check (Escape, Trip, Shove): an attack all the same. The check after a hit (Grab, Knockdown) isn't one */
+const byCheck = (S, rec) => S.step.item === "escape" || S.step.do === "escape" || S.step.do === "ability" && S.step.mode !== "check" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack"), isAttack = (m, S, rec) => m?.type === "attack-roll" || m?.type === "skill-check" && byCheck(S, rec);
+const rolledItself = (S, rec) => S.events.some(e => e.k === "msg" && isAttack(rec.msgs[e.id], S, rec) && (!rec.me || !rec.msgs[e.id].token || rec.msgs[e.id].token === rec.me));
 const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
 /** The Strikes a power's own text has it make ("makes one Fangs Strike and two Tail Strikes": 3). Only a plain sentence about the creature itself is read. */
 export const strikesTold = html => { const s = /(?:^|[.;>\n]\s*)(?:Effect\s+)?The [\w' -]{1,40}? makes ([^.]*?\bStrikes?\b[^.]*)/.exec(String(html ?? "").replace(/<[^>]+>/g, "")); return s ? [...s[1].matchAll(/\b(an?|one|two|three|four)\b(?: [\w'-]+){0,3}? Strikes?\b/gi)].reduce((n, x) => n + NUMBER[x[1].toLowerCase()], 0) : 0; };
 /** The attack rolls the acting creature itself made in a step: a power may make two, and an Escape is an attack too (Player Core pg. 416), as a skill check. */
-export const attacksRolled = (S, rec) => S.events.filter(e => { const m = e.k === "msg" ? rec.msgs[e.id] : null; return m && (["attack-roll", "spell-attack-roll"].includes(m.type) || m.type === "skill-check" && S.step.item === "escape") && !rec.party?.includes(m.token) && (!rec.me || !m.token || m.token === rec.me); }).length;
+export const attacksRolled = (S, rec) => S.events.filter(e => { const m = e.k === "msg" ? rec.msgs[e.id] : null; return m && (m.type === "spell-attack-roll" || isAttack(m, S, rec)) && !rec.party?.includes(m.token) && (!rec.me || !m.token || m.token === rec.me); }).length;
 /** Attacks a step made that no roll of its own shows: a power with the attack trait, or the Strikes of a power the GM plays from its card. All of them count for the next one's penalty. */
 export const attacksUnrolled = (S, rec) => { if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
 /** Inside a monster nobody else sees it, and since 0.76.0 no packet but the swallower's tells of it (PF2e's own effect says so). */
