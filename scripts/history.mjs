@@ -7,7 +7,7 @@ import { IT, pro } from "./pronoun.mjs";
 import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { byWords } from "./route.mjs";
 import { bookPrint } from "./memory.mjs";
-import { endWords, owedAll, owedWords, wentWrong, wrongNames } from "./owed.mjs";
+import { endOf, endWords, owedAll, owedWords, wentWrong, wrongNames } from "./owed.mjs";
 
 const same = (a, b) => a?.[0] === b?.[0] && a?.[1] === b?.[1];
 const sq = s => s ? `${s[0]}, ${s[1]}` : "?";
@@ -62,7 +62,7 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
   else if (step.do === "interact") { tag(rec.posted?.message); text = join([flat, rec.opened ? "opened the door" : rec.reloaded ? "done" : rec.posted ? "its card posted for you to apply" : rec.started ? "card started, not confirmed" : ""]); }
   else if (step.do === "delay") text = rec.moved ? `turn ended; back in the order right after ${n.nameOf(step.after) ?? step.after}` : rec.ended ? "turn ended; {their} place in the order may not have moved (check the tracker)" : "";
   else if (step.do === "hide" || step.do === "seek") { tag(rec.card?.message); const c = card(rec.card?.message); text = join([c?.total != null ? `secret roll ${c.total}` : "", rec.applied === "applied" ? "Visioner applied the result" : rec.applied === "none" ? "Visioner changed nothing" : rec.gm ? "left to you on its card" : ""]); }
-  else if (step.do === "ability" && step.mode !== "save" && !step.area?.aim) {
+  else if (step.do === "ability" && !["save", "trample"].includes(step.mode) && !step.area?.aim) {
     tag(rec.posted?.message); if (rec.check) tag(rec.check.message);
     const c = card(rec.check?.message), eff = rec.effects ? join([rec.effects.target?.length ? `${target ?? "target"}: ${rec.effects.target.join(", ")}` : "", rec.effects.self?.length ? `{themself}: ${rec.effects.self.join(", ")}` : "", rec.effects.gm ? "the rest is yours" : ""]) : "";
     if (rec.attack) tag(rec.attack.message);
@@ -71,7 +71,7 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
     text = join([...own, flat, rec.check ? `${vs(c, "DC")}${c?.total != null ? ": " : ""}${CHECK_OUTCOMES[rec.check.degree] ?? "unknown"}` : "", blast, eff, damage(), put, rec.posted && step.mode !== "self" && step.mode !== "effect" ? (step.mode === "hold" ? "kept hold" : "its card posted for you to apply") : ""]);
   } else if (step.do === "spell" || step.do === "ability") {   /* 0.73.0: an ability with a save runs as a spell does */
     tag(rec.cast?.message);
-    const parts = [...own, rec.cast ? (step.do === "ability" ? "used" : "cast") : rec.castStarted ? (step.do === "ability" ? "use started" : "casting started") : "", flat];
+    const parts = [...own, step.mode === "trample" && rec.moved ? `ran to ${sq(rec.moved.to)}${rec.moved.cost != null ? `, ${rec.moved.cost} ft` : ""}` : "", rec.cast ? (step.do === "ability" ? "used" : "cast") : rec.castStarted ? (step.do === "ability" ? "use started" : "casting started") : "", flat];
     if (rec.attack) { tag(rec.attack.message); const c = card(rec.attack.message); parts.push(`${vs(c)}${c?.total != null ? ": " : ""}${OUTCOMES[rec.attack.degree] ?? "unknown"}`); }
     if (rec.save) { const s = tid && look.save?.(rec.cast?.message, tid); parts.push(`${target ?? "target"}'s save ${s?.total != null ? `${vs(s, "DC")}: ` : ""}${CHECK_OUTCOMES[rec.save.degree] ?? "unknown"}`); }
     if (rec.saves) parts.push(`saves: ${Object.entries(rec.saves).map(([t, d]) => { const s = look.save?.(rec.cast?.message, t); return `${look.name?.(t) ?? "someone"} ${s?.total != null ? `${vs(s, "DC")} ` : ""}${CHECK_OUTCOMES[d] ?? "no result"}`; }).join(", ") || "nobody caught"}`);
@@ -98,7 +98,7 @@ function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to t
   const pressLine = p => p.edit?.refused != null ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"}'s ${p.edit.what ?? "change"} wasn't used: ${p.edit.refused}`) }
     : p.edit ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"} changed the plan from step ${(p.edit.pos ?? 0) + 1}: ${p.edit.after?.length ? p.edit.after.join(" ") : "took out the rest."} (Was: ${(p.edit.before ?? []).join(" ")})`) }
     : { kind: "press", at: p.at, text: `${p.user ?? "A GM"} pressed ${p.do}${p.for ? ` for ${look.name?.(p.for) ?? "someone"}` : ""}.` };
-  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It went onto ${wrongNames(x.rec)} first` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
+  const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It ${endOf(x.rec) === "s" ? "also " : ""}went onto ${wrongNames(x.rec)}` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
   for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
   steps.forEach((s, i) => {
     for (const p of presses.filter(p => (p.pos ?? 0) === i)) lines.push(pressLine(p));
@@ -142,7 +142,7 @@ export function historyOf(t = {}, fight = {}, names = {}, look = {}, bandLog = [
     /* a monster's reaction on someone else's turn (0.21.0) is its own entry, where that turn sits in the round; a strike as it falls is named as
        one (0.56.0, EB-47), never "a Reactive Strike" */
     if (r.reaction) { const key = `${r.round}.react.${id}`, on = order.find(x => x.id === r.turnOf)?.name ?? "another creature";
-      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}: ${r.reaction.took || r.reaction.byHand ? `${r.reaction.took ?? r.reaction.byHand} on ${on}'s turn` : r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n, owedOf(id))], idx: at(r.turnOf) + 0.4 }); continue; }
+      turns.set(key, { key, combatantId: null, name: `${c?.name ?? names[r.tokenId] ?? r.reaction.gone ?? "A monster"}: ${r.reaction.gone ? `taken off the map on ${on}'s turn` : r.reaction.took || r.reaction.byHand || r.reaction.own ? `${r.reaction.took ?? r.reaction.byHand ?? r.reaction.own} on ${on}'s turn` : r.reaction.falling ? `${r.reaction.falling} on going down, on ${on}'s turn${r.reaction.by && names[r.reaction.by] ? ` (at ${names[r.reaction.by]})` : ""}` : `a Reactive Strike on ${on}'s turn (${names[r.reaction.by] ?? "a creature"} ${r.reaction.kind ?? "acted"})`}${r.skipped ? ", skipped" : r.lapsed ? ", not taken" : r.stepped ? ", none: the player said Steps" : ""}`, angel: true, reaction: true, parts: [partOf(id, r, look, n, owedOf(id))], idx: at(r.turnOf) + 0.4 }); continue; }
     const key = `${r.round}.${r.combatantId}${r.afterDelay ? ".back" : ""}`;
     const turn = turns.get(key) ?? { key, combatantId: r.combatantId, name: `${c?.name ?? names[r.tokenId] ?? "A monster"}${r.afterDelay ? " (back after delaying)" : ""}`, angel: true, parts: [], idx: r.delayed && Number.isFinite(r.turn) ? r.turn : at(r.combatantId, r) + (r.afterDelay ? 0.5 : 0), delayedOn: !!r.delayed };   /* the turn it delayed on sits where it was then, not where it is now */
     turn.parts.push(partOf(id, r, look, n, owedOf(id))); turns.set(key, turn);

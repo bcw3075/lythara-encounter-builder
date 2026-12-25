@@ -110,12 +110,14 @@ const COUNTED = { a: 1, an: 1, one: 1, single: 1, another: 1, two: 2, three: 3, 
     penalty): what it says it counts as, else the Strikes it names. A number that isn't fixed ("up to four", "against each") is 2, where the penalty stops
     growing. 0: it makes none, or someone else makes them. */
 export function strikesMade(text) {
-  let n = 0, verb = 0;
+  let n = 0, verb = 0, hands = 0;
   for (const line of String(text ?? "").split(/\n|(?<=[.!?;])\s+/)) {
     const as = /\bcounts? as (?:only )?(one|two|three|four|a number of) (?:attacks?|Strikes?)\b/.exec(line); if (as) return COUNTED[as[1]] ?? 2;
-    const s = line.trim().replace(/^Effect\s+/, "").replace(/^(?:After|While|When)\b[^,]*, (?=.*\bStrikes?\b)/, "");
+    const s = line.trim().replace(/\(with the same modifier[^)]*\)/, "").replace(/^Effect\s+/, "").replace(/^(?:After|While|When)\b[^,]*, (?=.*\bStrikes?\b)/, "");
     if (/^(?:Requirements?|Trigger|Frequency|Prerequisites?|Until|After|While|When|If [^,]*\bStrikes?\b|The (?:first|next)|Each (?!Strike|attack))\b|\bnext (?:[\w'\u2019-]+ ){0,3}Strike\b|\bas a reaction\b|, who can\b|\b(?:target|creature|ally|allies|enemy|enemies)s? (?:(?:that|who|can|then|immediately|successfully) )*(?:makes?|Strikes)\b/.test(s)) continue;
     const m = /(?<!\b(?:can't|cannot|to|don't|doesn't|until it) )\b(?:[Mm]akes?|making|[Aa]ttempts?|rolls)\b(.*)$/.exec(s), many = /\bup to (?:two|three|four|five|six)\b[^,]*\bStrikes\b|\bnumber of\b[^,]*\bStrikes\b|\bStrikes? (?:once )?(?:against|with) (?:each|up to|any)\b|\bone Strike with each\b/.test(s);
+    /* 0.76.1: a Grapple, Trip, Shove, Disarm or Reposition it attempts counts too, unless it hangs on something ("if it hits") or the text says it doesn't count */
+    if (/(?<!\b(?:can't|cannot|to|don't|doesn't|can|may) (?:then )?)\battempts? (?:an? (?:single )?Athletics check )?to (?:Grapple|Trip|Shove|Disarm|Reposition)\b/.test(s) && !/^If\b|^On an? (?:hit|success|critical)|\bgains?\b/.test(s) && !/\b(?:doesn't|does not|isn't|neither)\b[^.]*\bcount(?:s|ed)? toward\b/.test(text)) hands++;
     let here = 0; if (m) for (const x of m[1].matchAll(/\b(a|an|one|single|another|two|three|four|five|six)\b(?: [\w'\u2019-]+){0,5}? Strikes?\b/gi)) here += COUNTED[x[1].toLowerCase()];
     if (m && many) here = Math.max(here, 2);
     if (!here && m && /^(?: [\w'\u2019-]+){1,5} Strike\b/.test(m[1])) here = 1;
@@ -123,7 +125,7 @@ export function strikesMade(text) {
     if (!here && !m) verb += /\bas an? (?:ranged |rock )?Strike\b/.test(s) ? 1 : [...s.matchAll(/(^|[^,;]*[,;] )?(?:(?:The|the|They|they|It|it|An?) (?:(?!(?:its|their|with|all|deals|gains|and)\b)[\w'\u2019~-]+ ){0,3}|\b(?:and|then) |^)Strikes(?= (?:with|an?|the|that|again|at|in any)\b|[.,])/g)].filter(x => !/\b(?:resistance|Speed|saves?|aura)\b/.test(x[0])).length;
     n += here;
   }
-  return n || verb;
+  return (n || verb) + hands;
 }
 /** A plan with each such power's step written out as its parts: { steps, nums (each step's number in the plan as written), changed } or { ok: false, reason }. */
 export function expandParts(plan, ctx) {

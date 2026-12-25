@@ -1,7 +1,7 @@
 ---
 feature: saves-by-degree
 files: []
-functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:maybeHeld, fight.mjs:heldBy, fight.mjs:hitsLeft, fight.mjs:aurasAsked, fight.mjs:onRiderSave, fight.mjs:ridersMissed]
+functions: [turn.mjs:saveParts, turn.mjs:saveShare, turn.mjs:rollsDamage, turn.mjs:conditionRisks, turn.mjs:saveName, turn.mjs:eachSaves, fight.mjs:localized, fight.mjs:readsOf, fight.mjs:condsOf, fight.mjs:strikeSettled, fight.mjs:venomAsked, fight.mjs:looseHits, fight.mjs:settles, fight.mjs:settleSaves, fight.mjs:itemOfStep, fight.mjs:rerolled, fight.mjs:answered, fight.mjs:holdsNow, fight.mjs:maybeHeld, fight.mjs:heldBy, fight.mjs:hitsLeft, fight.mjs:aurasAsked, fight.mjs:onRiderSave, fight.mjs:ridersMissed]
 dependsOn: [turn-loop, abilities, areas, spells, hand-overs]
 since: 0.73.0
 ---
@@ -15,10 +15,10 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **Worry and Constrict are refused at a creature the monster doesn't hold**, going by the grips the module knows (not one the creature broke, when somebody else holds it now: `holdsNow`); right after a Grab in the same plan they are taken, and looked at again before they are used (`needsHold`): the Grab failed, so nothing is posted and the monster is asked again with the action unspent. One put on by hand from a sheet isn't known, so the power is refused: the safe side.
 - **A result's share of the damage comes from its own words** ("takes half damage"), and only when they make sense: never more for a better save, one roll, none of it persistent. Otherwise the damage is the GM's, as a line that holds the turn (a dragon's breath whose save isn't marked basic in PF2e's data).
 - **An area whose save comes later asks none as it is cast** (Acid Storm: "a creature that begins its turn in the area"). It is placed, and one line says the area stays; nothing asks the GM to roll at the cast. Before 0.73.0 seven such spells dealt their damage at the cast, against their text.
-- **Poison is asked when the blow is settled, not when the attack is rolled:** a hit that a reaction turned into a miss, or that dealt no damage, poisons nobody.
+- **Poison is asked when the blow is settled, not when the attack is rolled:** a hit that a reaction turned into a miss, or that dealt no damage, poisons nobody. Other riders go by their own words: "damaged by" needs damage, "hits" or "hit by" doesn't.
 - **A power owes its user's own flat checks** (Player Core pg. 443 and 445: grabbed for manipulate, deafened for auditory). Failed: the action is spent and nothing is posted, so its use isn't counted; the card says so.
 
-- **A monster's aura** (0.74.0): its saves are the Conditions Manager's to ask (its aura-saves.md). After a move of its own the turn waits for the players it came over, as long as for a reaction plus 2 seconds (with no countdown: until they roll, or Hold), then goes on and names who hasn't rolled (`aurasAsked`).
+- **A monster's aura** (0.74.0): its saves are the Conditions Manager's to ask (its aura-saves.md). After a move of its own the turn waits for the players it came over, as long as for a reaction plus 2 seconds (with no countdown: two minutes at most, or Hold), then goes on and names who hasn't rolled (`aurasAsked`).
 
 ## How it works
 - **Reading:** `savePower` (area.mjs) for a power at one creature, `abilityArea` for one with an area, `savesLater` and `unconditional` (wording.mjs) for when the save is asked and what the text gives whatever the result. `saveParts` turns the Conditions Manager's read into the step's `shares` and `cm`.
@@ -30,6 +30,7 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - **A Strike that deals no damage** (a camel's Spit): PF2e posts no damage card, and waiting for one stopped the turn after 20 seconds. `dealsDamage` false: the step is recorded `harmless`, its riders and venom are settled all the same (a guardian naga's Spit is all venom), and the turn goes on. The reactions that could turn the hit into a miss are still asked.
 - **A save rolled again** (a hero point) after the damage: the Conditions Manager changes its own part; `rerolled` leaves one line for the damage, put right at each further roll and closed when it is back at the result the damage was dealt for; the History and the card's note say the new result. A roll again while the reactions to the first one are asked counts for the damage itself.
 - **The packet:** `you.risks` (`conditionRisks`), in words, only for conditions whose cost isn't already in a number.
+- **Auto's end of turn waits for a venom's first save (0.76.0, TF-17):** `venomAsked` in `endAfter`, when the creature whose turn comes next was poisoned this turn and hasn't rolled (its open `afflictCard` of kind "exposed"). The Conditions Manager counts a turn only for a venom that was there as the turn began, so ending first made the next save a round late. As long as for a reaction plus 2 seconds; with no countdown, two minutes at most. Nobody else's venom is waited for.
 
 ## Checks
 - (sbd-u) {unit} `unit.mjs` sd-1 to sd-40, `loop.mjs` lp-280 to lp-320, lp-330 to lp-332, `owed.mjs` ow-60 and ow-61.

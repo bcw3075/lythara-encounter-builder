@@ -41,6 +41,13 @@ export function flankedAt(me, square, foes = []) {
   for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (oppositeSides(near[i], near[j], here)) { out.add(near[i].label); out.add(near[j].label); }
   return [...out];
 }
+/** Where one Step does it the most good (0.76.0, Goblin Scuttle), or null when it is as well off where it stands. A foe in its reach beats none, flanking one
+    beats that, and of equal squares the one fewest foes reach, then the nearest straight one. me: { square, size, reach, able }; squares: those it can Step to. */
+export function stepPick({ me, allies = [], foes = [], squares = [] }) {
+  const worth = sq => { const here = { ...at(me, sq), label: "\u0000me" }, near = foes.filter(f => reaches(here, f)); return near.some(f => flankedAt(f, f.square, [here, ...allies]).includes(here.label)) ? 2 : near.length ? 1 : 0; };
+  const now = worth(me.square), risk = sq => foes.filter(f => reaches(f, at(me, sq))).length, slant = sq => (sq[0] !== me.square[0] && sq[1] !== me.square[1] ? 1 : 0);
+  return squares.map(sq => ({ sq, w: worth(sq) })).filter(x => x.w > now).sort((a, b) => b.w - a.w || risk(a.sq) - risk(b.sq) || slant(a.sq) - slant(b.sq))[0]?.sq ?? null;
+}
 /** The squares around a footprint, one square out. */
 function ring(square, size) { const out = []; for (let j = -1; j <= size; j++) for (let i = -1; i <= size; i++) if (i < 0 || j < 0 || i >= size || j >= size) out.push([square[0] + i, square[1] + j]); return out; }
 /** Is its back covered at `square`? For each foe that reaches it there: is any free square beside it one from which a second foe would flank it

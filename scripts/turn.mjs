@@ -3,8 +3,9 @@
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import { needsUnmet } from "./needs.mjs";
 import { expandParts, partFeet } from "./parts.mjs";
+import { nameHolds, rendUnmet } from "./standard.mjs";
 import { confusedBar, fleeBar } from "./forced.mjs";
-import {FT, burrowVertical, climbDistance, distanceBetween, headingOf, heightCost, swimDistance } from "./move.mjs";
+import {FT, burrowVertical, climbDistance, distanceBetween, entered, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
 import { cleanSay } from "./speech.mjs";
@@ -332,7 +333,8 @@ function checkPlanIt(plan, ctx) {
     }
     if (ab) {
       if (ctx.cantAct) return { ok: false, reason: `${at}: ${ctx.cantAct}` };
-      const r = checkAbility(step, { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords, facts: () => needFacts(step.target) });
+      const now = { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, facts = () => needFacts(step.target);
+      const r = ab.trample ? checkTrample(step, now, { ctx, last, at, here, elev: hereElev, prone, tree, routes, facts }) : checkAbility(step, now, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords, facts });
       if (!r.ok) return r;
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
@@ -345,6 +347,7 @@ function checkPlanIt(plan, ctx) {
       attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
       if (r.step.check === "grapple") grabbed.add(r.step.target);
+      if (r.step.mode === "trample") { routes.push(r.step.route); here = [...r.step.to]; herePos = here; moved = true; took = tookProne = false; }   /* 0.76.0 */
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
@@ -681,6 +684,7 @@ function checkPlanIt(plan, ctx) {
     if (s.dropped || (s.weapon && released.has(s.weapon)) || (s.sheathed && released.has(s.id))) return { ok: false, reason: `${at}: {their} ${s.name} is on the ground${s.dropped ? "" : " (released earlier in this plan)"}, so {they} can't Strike with it.` };
     if (step.target == null || step.target === "") return { ok: false, reason: `${at}: a Strike needs "target": a creature {they} {fights|fight}.` };   /* 0.58.0 (EB-54): it read as not knowing of "undefined" */
     const t = ctx.targets?.[step.target] ?? ctx.slabs?.[step.target] ?? (ctx.confused?.target === step.target ? ctx.allies?.[step.target] : null); if (!t) return { ok: false, reason: ctx.allies?.[step.target] || ctx.allyLabels?.includes?.(step.target) ? `${at}: "${step.target}" is on {their} side: a Strike needs a creature {they} {fights|fight}.` : `${at}: {they} {doesn't|don't} know of "${step.target}".` };   /* an ally's label said "doesn't know of" until 0.19.0 */
+    if (t.swallowed) return { ok: false, reason: `${at}: ${t.name ?? step.target} is inside {them}, swallowed, and {they} can't attack a creature {they} {has|have} swallowed.` };   /* 0.76.0 */
     const where = steps.some(x => MOVES.includes(x.do)) ? ` from [${here[0]}, ${here[1]}]` : "";
     if (owes(s)) return { ok: false, reason: `${at}: {their} ${s.name} isn't loaded: ${owes(s) === 1 ? "an interact step" : `${owes(s)} interact steps`} with "reload": "${s.id}" first (1 action${owes(s) === 1 ? "" : " each"}).` };
     /* ammunition: shotsLeft is what the shot's own checks will let through (fight.mjs's ammoOf), counted through the plan */
@@ -690,7 +694,7 @@ function checkPlanIt(plan, ctx) {
     if (walled(t)) return { ok: false, reason: `${at}: ${wallWords(t, where)}` };
     if (s.reload) toLoad[s.id] = s.reload;
     put({ do: "strike", item: s.id, itemName: s.name, target: step.target, targetName: t.name ?? step.target, variant: Math.min(attacks, 2), flat: (t.ally ? ctx.confused?.flat : t.flat) ?? 0 });
-    attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
+    attacks++; took = tookProne = false; last = { do: "strike", item: s.id, target: step.target, effects: t.slab ? [] : s.effects ?? [], reach: s.reach, ranged: !!s.ranged, hit: null, ...(last?.do === "strike" ? { prev: { ...last, prev: null } } : {}) };   /* a blow at an earth barrier grabs or trips nothing (0.35.0) */
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
      when the plan says so itself (a "none" or a Delay) or when it is asked again after its last step (a Seek, coming up, fleeing, a yield). */
@@ -904,8 +908,8 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
   if (!rec.cast) return "ask";
   /* an area buff (0.47.0, P-1: Bless, Courageous Anthem): its effect goes on the friends it caught, with no area left on the map */
   if (mode === "buff") return rec.effected ? "next" : rec.effectStarted ? "ask" : "effect";
-  if (!rec.placed) return "place";
-  if (mode !== "area" || rec.noRows) return "gm";
+  if (!rec.placed && mode !== "trample") return "place";   /* a Trample's area is the way it ran (0.76.0) */
+  if ((mode !== "area" && mode !== "trample") || rec.noRows) return "gm";
   const ids = rec.rows ?? [], mends = rec.mends ?? [];   /* mends (0.47.0, P-2): the friends Heal or Harm with 3 actions heals, with no save */
   if (ids.some(id => rec.saves?.[id] == null)) return "save";
   const hurt = rolls ? ids.filter(id => saveShare(rec.saves[id], shares) > 0) : [];
@@ -916,7 +920,7 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
     if (apply || rec.mending) for (const id of mends) if (!rec.mended?.[id]) return rec.mending?.[id] ? "ask" : "mend";
   }
   if (settle && rec.cast.handed && ids.length && !rec.settled) return "settle";   /* 0.73.0: the Conditions Manager's answers read back */
-  if (!lasting && !rec.removed) return "remove";
+  if (!lasting && mode !== "trample" && !rec.removed) return "remove";
   return "next";
 }
 /** Checked steps as the thinker may see them: an area's `hits` (token ids of everyone it catches, for the GM's card) never go back, because they would
@@ -1047,6 +1051,9 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     let t = null; if (step.target) { t = ctx.targets[step.target] ?? null;
       if (!t) { const mine = ctx.allies?.[step.target] ?? null; if (!mine) return no(`{they} {doesn't|don't} know of "${step.target}".`);
         if (isAttack) return no(`"${step.target}" is on {their} side: ${ab.name} is an attack, and needs a creature {they} {fights|fight}.`); t = mine; } }
+    if (isAttack && t?.swallowed) return no(`${t.name ?? step.target} is inside {them}, swallowed, and {they} can't attack a creature {they} {has|have} swallowed.`);   /* 0.76.0 */
+    if (ab.rend) return checkRend(step, ab, t, { ctx, last, no });
+    if (ab.swallow) return checkSwallow(step, ab, t, { ctx, last, attacks, no });
     /* 0.46.0 (the live test: Elemental Blast, Channel Elements and Channeler's Stance were card only): a kineticist's Elemental Blast rolls like a Strike;
        an action with a self-effect (a stance, Channel Elements) puts its effect on, and one already on is refused (the kineticist re-entered Channeler's Stance);
        an action whose text gives one effect to a friend (Inspiring Display) puts that effect on the friend */
@@ -1153,15 +1160,72 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null } };
 }
+/** A Rend step (0.76.0): after two of the Strikes it names, in a row, that hit one enemy. The Strike's damage again, as a hit's, with no roll to hit. */
+function checkRend(step, ab, t, { ctx, last, no }) {
+  const target = step.target ?? (last?.do === "strike" ? last.target : null), on = target ? ctx.targets?.[target] : null;
+  if (!on || t?.ally) return no(`${ab.name} needs "target": the enemy {their} last two Strikes hit.`);
+  const why = rendUnmet(ab.rend, { last, target, name: on.name ?? target, strikes: ctx.strikes ?? [] }); if (why) return no(`{they} can't use ${ab.name}: ${why}.`);
+  const s = (ctx.strikes ?? []).find(x => x.id === last.item);
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "rend", strike: s.id, strikeName: s.name, target, targetName: on.name ?? target } };
+}
+/** Trample (0.76.0): { to, over } → the way from here through the space of each creature named, in that order, to `to`, at most twice its Speed, and who is
+    trampled: everyone it knows of whose space that way enters, named or not. It goes round its own friends and round anyone too big. */
+function checkTrample(step, ab, { ctx, last, at, here, elev, prone, tree, routes, facts }) {
+  const no = reason => ({ ok: false, reason: `${at}: ${reason}` }), T = ab.trample, size = ctx.me?.size ?? 1;
+  const gate = abilityGate(ab, { ctx, last, facts }); if (gate) return no(gate);
+  if (ctx.cantMove) return no(ctx.cantMove);
+  if (prone) return no(`{they} {is|are} prone, so {they} {has|have} to Stand first.`);
+  if (tree || elev > 0) return no(`${ab.name} is run on the ground, and {they} {is|are} up off it.`);
+  if (ctx.waterAt?.(here)) return no(`{they} {is|are} in deep water, where {they} can't run.`);
+  if (!Array.isArray(step.to) || !ctx.route) return no(`${ab.name} needs "to": the square {they} {ends|end} on, and "over": the creatures to run over, in order.`);
+  if (!(ctx.speed > 0)) return no(`{they} {has|have} no land Speed.`);
+  const budget = ctx.speed * 2, s = (ctx.strikes ?? []).find(x => nameHolds(T.w, x.name)); if (!s) return no(`{they} {has|have} no ${T.w} Strike now.`);
+  const over = [...new Set(step.over ?? [])], can = {};
+  for (const [l, t] of Object.entries(ctx.targets ?? {})) if (!t.swallowed && !t.dead && sizeRank(t.cat) <= sizeRank(T.cat) && !((t.elev ?? 0) >= size * FT)) can[l] = { square: t.square, size: t.size ?? 1 };
+  for (const l of over) { if (can[l]) continue; const t = ctx.targets?.[l];
+    if (!t) return no(ctx.allies?.[l] ? `"${l}" is on {their} side, and ${ab.name} would hurt them.` : `{they} {doesn't|don't} know of "${l}".`);
+    return no(t.swallowed ? `${t.name ?? l} is inside {them}.` : t.dead ? `${t.name ?? l} is dead.` : sizeRank(t.cat) > sizeRank(T.cat) ? (t.flat >= 11 ? `{they} can't run over ${t.name ?? l}.` : `${t.name ?? l} is too big to run over: ${T.size} at most.`) : `${t.name ?? l} is up in the air, out of the way.`); }
+  /* leg by leg: into each one's space where that way is shortest, then on to the end */
+  const legs = []; let from = here, cost = 0; const go = to => ctx.route(from, to, [...routes, ...legs], { kind: "trample", budget, tramples: T.cat });
+  const reach = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
+  for (const [n, l] of over.entries()) { const c = can[l]; if (legs.some(r => entered(r, size, { [l]: c }).length)) continue;
+    const next = can[over[n + 1]]?.square ?? step.to; let best = null;
+    for (let x = c.square[0] - size + 1; x < c.square[0] + c.size; x++) for (let y = c.square[1] - size + 1; y < c.square[1] + c.size; y++) { const r = go([x, y]); if (!r.ok) continue; const v = r.cost + reach([x, y], next) * FT; if (!best || v < best.v) best = { r, v }; }
+    if (!best) return no(`{they} can't get into ${ctx.targets[l].name ?? l}'s space from there.`);
+    legs.push(best.r.route); cost += best.r.cost; from = best.r.route.at(-1); }
+  if (ctx.occupiedAt?.(step.to)) return no(`another creature is at [${step.to[0]}, ${step.to[1]}], so {they} can't end there: go on past those {they} {runs|run} over.`);
+  if (!(from[0] === step.to[0] && from[1] === step.to[1])) { const r = go(step.to); if (!r.ok) return no(r.reason); legs.push(r.route); cost += r.cost; }
+  if (cost > budget) return no(`that way to [${step.to[0]}, ${step.to[1]}] takes ${cost} ft, more than twice {their} Speed (${budget} ft).`);
+  const route = legs.reduce((a, r) => a.length ? [...a, ...r.slice(1)] : [...r], []), tramples = entered(route, size, can);
+  if (!tramples.length) return no(`that way enters nobody's space: name who to run over in "over", or Stride.`);
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "trample", from: [...here], to: [...step.to], over, route, cost, tramples, save: "reflex", basic: true, damaging: true, dc: T.dc, strike: s.id, strikeName: s.name } };
+}
+/** A Swallow Whole step (0.76.0): an Athletics check, with the attack penalty (it has the attack trait), against the Reflex DC of a creature it holds, no
+    larger than the size its line gives; nothing more once it has swallowed one of that size. */
+function checkSwallow(step, ab, t, { ctx, last, attacks, no }) {
+  const S = ab.swallow; if (!t) return no(`${ab.name} needs "target": the creature {they} {holds|hold} in {their} jaws.`);
+  const name = t.name ?? step.target, soon = last?.grips === step.target;
+  if (!(t.held || t.maybeHeld || soon)) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained in {their} jaws, and {they} {has|have} no hold on ${name}.`);
+  if (sizeRank(t.cat) > sizeRank(S.cat)) return no(t.flat >= 11 ? `{they} can't swallow ${name}.` : `${name} is too big to swallow: ${S.size} at most.`);   /* a hidden creature's size isn't its to know */
+  const full = Object.values(ctx.targets ?? {}).find(x => x.swallowed && sizeRank(x.cat) >= sizeRank(S.cat)); if (full || ctx.full) return no(`{they} {has|have} swallowed ${full?.name ?? "a creature"} already, and {they} {has|have} no room for another.`);
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "swallow", target: step.target, targetName: name, rupture: S.rupture, flat: t.flat ?? 0, attack: true, mapCounts: true, variant: Math.min(attacks, 2), ...(t.held || t.maybeHeld ? {} : { needsHold: true }) } };
+}
 const TALK = ["say", "order"];
 /** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
 export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
 /** The same among a plan's steps before step i, with its record; null when there is none (`lastAction` then looks at what was done before the plan). */
 export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex(s => !TALK.includes(s?.do)); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
+/** The action before the last one (0.76.0: a Rend needs two hits in a row), as `lastAction` reads them: among a plan's steps before step i, then in the
+    thinker's list of what was done before the plan. */
+export function doneBefore(steps = [], log = {}, i = 0, done = []) {
+  const all = [...(done ?? []).filter(d => !TALK.includes(d?.do)).map(d => ({ done: d })), ...(steps ?? []).slice(0, i).map((step, k) => ({ step, rec: log?.[k] ?? {} })).filter(x => !TALK.includes(x.step?.do))];
+  return all.at(-2) ?? null;
+}
 /** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
     entry of `done` (a re-planned turn). strikes: what checkPlan gets, for the Strike's effects and reach. */
-export function lastAction({ step = null, rec = {}, done = null, strikes = [] } = {}) {
-  const strike = (item, target, hit) => { const s = strikes.find(x => x.id === item); return { do: "strike", item, target, effects: s?.effects ?? [], reach: s?.reach ?? 5, ranged: !!s?.ranged, hit }; };
+export function lastAction({ step = null, rec = {}, done = null, strikes = [], before = null } = {}) {   /* before: the action ahead of it (`doneBefore`), kept as `prev` on a Strike */
+  const prev = before ? lastAction({ ...before, strikes }) : null;
+  const strike = (item, target, hit) => { const s = strikes.find(x => x.id === item); return { do: "strike", item, target, effects: s?.effects ?? [], reach: s?.reach ?? 5, ranged: !!s?.ranged, hit, ...(prev ? { prev } : {}) }; };
   if (step) return step.do !== "strike" ? { do: step.do } : strike(step.item, step.target, rec?.flat && !rec.flat.ok ? false : rec?.attack ? rec.attack.degree >= 2 : null);
   if (done) return done.do !== "strike" ? { do: done.do } : strike(done.item, done.target, ["hit", "critical hit"].includes(done.result) ? true : ["miss", "critical miss", "flat check failed"].includes(done.result) ? false : null);
   return null;
@@ -1269,6 +1333,9 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "drink") return { do: "ability", item: step.item, target: step.target, result: rec.applied ? `${rec.amount ?? 0} HP healed` : rec.rolled ? `healing rolled (${rec.amount ?? "?"}) for the GM to apply` : "unknown" };   /* 0.65.0 */
+  if (step.do === "ability" && step.mode === "rend") return { do: "ability", item: step.item, target: step.target, result: rec.attack ? "dealt the damage again" : "unknown" };   /* 0.76.0 */
+  if (step.do === "ability" && step.mode === "trample") return { do: "ability", item: step.item, to: rec.moved?.to ?? step.to, result: rec.cast || !rec.moved ? spellResult(step, rec) : "moved; it entered nobody's space" };
+  if (step.do === "ability" && step.mode === "swallow" && rec.check) return { do: "ability", item: step.item, target: step.target, result: rec.check.degree >= 2 ? "swallowed" : "failed: not swallowed, still held" };
   if (step.do === "ability" && step.mode === "shield") return { do: "ability", item: step.item, result: rec.raised ? "shield raised" : rec.raiseFailed ? "the shield didn't go up" : "unknown" };
   if (step.do === "ability") return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.flat && !rec.flat.ok ? "flat check failed" : rec.check ? CHECK_OUTCOMES[rec.check.degree] ?? "unknown" : step.mode === "blast" ? (rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown") : step.mode === "group" ? (rec.effected ? `${step.effectName ?? "its effect"} is on ${(rec.effectOn ?? []).join(", ") || "nobody"}` : "unknown") : step.mode === "self" && rec.selfChecked && !(rec.selfChecked.degree >= 2) ? (rec.selfChecked.degree == null ? "check left to the GM" : `its check ${rec.selfChecked.degree === 0 ? "critically failed: no stance, and not again for 1 minute" : "failed: no stance"}`) : step.mode === "self" || step.mode === "effect" ? (rec.effected ? `${step.effectName ?? "its effect"} is on${step.mode === "effect" ? ` ${step.target}` : ""}` : "unknown") : rec.posted ? (step.mode === "hold" ? "kept hold" : "card posted for the GM to apply") : "unknown" };
   if (step.do === "sustain") return { do: "sustain", item: step.item, result: rec.posted ? "sustained" : "unknown" };
@@ -1284,7 +1351,7 @@ function spellResult(step, rec = {}) {
   if (rec.flat && !rec.flat.ok) return "flat check failed";
   if (step.mode === "card" || rec.noRows) return "card posted for the GM to apply";
   if (step.mode === "area" && rec.mends?.length && rec.results === "") return rec.mended && Object.keys(rec.mended).length ? "cast; it healed those of its kind there" : "cast; the healing is yours to apply from its card";
-  if (step.mode === "area") return rec.results != null || (rec.rows && !rec.rows.length) ? (rec.results ? `saves: ${rec.results}` : "cast; no one {they} {knows|know} of was in the area") : "waiting for saves";
+  if (step.mode === "area" || step.mode === "trample") return rec.results != null || (rec.rows && !rec.rows.length) ? (rec.results ? `saves: ${rec.results}` : "cast; no one {they} {knows|know} of was in the area") : "waiting for saves";
   if (step.mode === "attack") return rec.attack ? OUTCOMES[rec.attack.degree] ?? "unknown" : "unknown";
   if (step.mode === "missiles") return rec.applied ? `${step.missiles} missile${step.missiles === 1 ? "" : "s"} hit` : rec.damage ? `${step.missiles} missile${step.missiles === 1 ? "" : "s"} rolled` : "cast";
   if (step.mode === "heal") return rec.applied ? `healed ${rec.healed ?? "some"} HP` : rec.damage ? "healing rolled" : "cast";
@@ -1552,6 +1619,9 @@ function describeStepIt(s) {
     if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
     if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
+    if (s.mode === "trample") return `${s.itemName}: moves to square ${s.to[0]}, ${s.to[1]} (${s.cost} ft) through ${listWords(s.tramples ?? [])}, who ${(s.tramples ?? []).length === 1 ? "takes" : "each take"} ${s.strikeName} damage with a ${saveName(s)}.`;   /* 0.76.0 */
+    if (s.mode === "rend") return `${s.itemName} at ${s.targetName}: ${s.strikeName}'s damage again, with no roll to hit.`;   /* 0.76.0 */
+    if (s.mode === "swallow") return `${s.itemName} at ${s.targetName}: an Athletics check against {their2} Reflex DC${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}; on a success ${s.targetName} is swallowed and takes the damage.`.replace("{their2}", "its target's");
     if (s.mode === "blast") return `${s.itemName} (${s.element}, ${s.blastActions ?? 1} action${(s.blastActions ?? 1) === 1 ? "" : "s"}, ${s.melee ? "melee" : "ranged"}) at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "self") return `${s.itemName}: ${s.selfCheck ? `a ${s.selfCheck[0].toUpperCase()}${s.selfCheck.slice(1)} check, and on a success ` : ""}puts ${s.effectName ?? "its effect"} on {themself}.`;
     if (s.mode === "effect") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.targetName}.`;
@@ -1685,6 +1755,8 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
   if (mode === "selfheal") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.healStarted) return "selfheal"; return rec.healed ? (rec.healed === "gm" ? "gm" : "next") : "ask"; }   /* 0.65.0 */
   if (mode === "drink") { if (!rec.started) return "drink"; if (!rec.rolled) return "ask"; if (!apply) return "gm"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask"; }
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
+  /* 0.76.0: a Rend posts its card, and is then a Strike that has hit (`runStrike` goes on from there) */
+  if (mode === "rend") { if (!rec.started) return "post"; return rec.posted ? "rend" : "ask"; }
   if (mode === "retch" || mode === "escape") { if (!rec.started) return "roll"; return rec.rolled ? "next" : "ask"; }   /* 0.49.0: rolled once, never again after a reload */
   if (mode === "blast") {
     if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }
@@ -1692,7 +1764,7 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
     if (!rec.damageStarted) return "damage"; if (!rec.damage) return "ask";
     if (!apply && !rec.applying) return "next"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask";
   }
-  if (mode !== "check") { if (!rec.started) return "post"; return rec.posted ? (mode === "card" ? "gm" : "next") : "ask"; }
+  if (mode !== "check" && mode !== "swallow") { if (!rec.started) return "post"; return rec.posted ? (mode === "card" && !rec.posted.asks ? "gm" : "next") : "ask"; }   /* asks: an aura that asks its own saves leaves the GM nothing (0.76.0) */
   if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }
   if (!rec.started) return "check";
   if (!rec.check) return "ask";
