@@ -168,6 +168,14 @@ export function mindOf(scene, tok, combat = null, labelOf = () => null) {
   return { assembled, mind, held };
 }
 
+/** A monster's Mind for the model rule (`route.mjs` modelFor): the same line its packet carries, "other" when the GM wrote only words, the stat
+    block's guess when that line was taken away; null for a party member, whose page has none. */
+export function mindPickOf(tok, combat = null) {
+  if (!tok?.actor || playsByPage(partyOn(tok, combat))) return null;
+  const l = assemble(mindLayers(tok.parent ?? null, tok, combat)).lines.mind;
+  return l ? l.pick ?? "other" : fromStatBlock(statFacts(tok.actor)).mind.pick;
+}
+
 /* ---------- writing this encounter's lines ---------- */
 /* a write from Monster Minds (minds lines, bands) is stamped `mindsWrite`, so an open Build window takes in only those and keeps its unsaved rows
    (0.39.11, the overnight review's P-1); a brief sent from a chat carries no stamp and is loaded whole. A time, so two writes in a row both show. */
