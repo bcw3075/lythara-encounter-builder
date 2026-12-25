@@ -7,6 +7,8 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const inTurn = (before, { over, waits, face, roll, again }) => Promise.resolve(before).then(async () => { if (over()) return; if (!waits()) throw new Error("not its turn to be rolled yet"); await face(); if (!over()) await roll(); }).catch(e => over() ? null : again(e));
 /** Whose reaction a window asks for: its heading names them ("Your reaction: Seelah ..."), the words after it may name somebody else first. */
 export const askedOf = (text, list) => list.find(t => new RegExp(`^\\s*Your reaction:\\s*${t.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\w])`, "i").test(text)) ?? list.find(t => text.includes(t.name)) ?? null;
+/** How far a melee attack reaches: 5 feet, 10 with the reach trait, more where the trait says so (Player Core, Reach). */
+export const reachOf = item => { const t = (item?.system?.traits?.value ?? []).map(String), n = t.map(x => /^reach-(\d+)$/.exec(x)?.[1]).find(Boolean); return n ? Number(n) : t.includes("reach") ? 10 : 5; };
 /** Something outside the tester, waited for only so long: a write or a call that never answers must not hang a run nobody is watching. */
 export const limit = (p, ms, what) => { let id; return Promise.race([p, new Promise((_, no) => { id = setTimeout(() => no(Object.assign(new Error(`${what} didn't answer in ${ms / 1000} s`), { stall: true })), ms); })]).finally(() => clearTimeout(id)); };
 
@@ -72,7 +74,10 @@ export function start({ ref = "" } = {}) {
     /* the second window says only "Make your Reactive Strike now": it is for whoever the first one named */
     let asker = null; const mine = () => canvas.tokens.placeables.filter(t => t.actor?.isOwner && t.actor.type === "character"), named = text => askedOf(text, mine());
     const strikeBack = async text => { const foe = canvas.tokens.get(B.play.foe), who = named(text) ?? asker ?? mine().sort((a, b) => a.document.distanceTo?.(foe.document) - b.document.distanceTo?.(foe.document))[0];
-      foe.setTarget(true, { releaseOthers: true }); const s = who.actor.system.actions.find(a => a.type === "strike" && a.ready && !a.item?.isRanged); await s.variants[0].roll({}); };
+      foe.setTarget(true, { releaseOthers: true }); const near = a => { const r = reachOf(a.item), d = who.distanceTo?.(foe, { reach: r }) ?? who.document.distanceTo?.(foe.document, { reach: r }); return d == null || d <= r; };
+      const s = who.actor.system.actions.find(a => a.type === "strike" && a.ready && !a.item?.isRanged && near(a)); if (!s) { B.asked.push({ t: Date.now(), kind: "out of reach", token: who.id }); return; }   /* "if it's in your reach", says the window: then only Done is pressed */
+      const seen = new Set(game.messages.map(m => m.id)), r = await s.variants[0].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (!B.play.hits || d == null || d < 2) return;   /* a written case judges the attack alone; in a whole fight its damage is rolled too, and the bridge's page applies it */
+      await (d === 3 ? s.critical({}) : s.damage({})); for (let k = 0; k < 40 && !game.messages.contents.some(m => !seen.has(m.id) && m.isDamageRoll); k++) await sleep(100); };
     const timer = setInterval(() => { for (const w of document.querySelectorAll(".leb-rx, .leb-save")) {
       if (w.dataset.bench || (w.classList.contains("leb-rx") && B.play.react === "wait") || (w.classList.contains("leb-save") && !B.play.saves)) continue; const buttons = [...w.querySelectorAll("footer button, .form-footer button")]; if (!buttons.length) continue; w.dataset.bench = "1";
       const save = w.classList.contains("leb-save");
@@ -100,7 +105,7 @@ export function start({ ref = "" } = {}) {
     /* drawn as itself: a hidden creature is only an outline there (Foundry's detectionFilter), which is right: its square is known */
     sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })),
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
-    play: ({ keep, ...d }) => { Object.assign(B.play, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
+    play: ({ keep, ...d }) => { Object.assign(B.play, keep ? {} : { hits: false }, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
     strike: async ({ who, foe, slug, n, only = false }) => { const t = canvas.tokens.get(who), f = canvas.tokens.get(foe); if (!t || !f) throw new Error("not on this page's map"); f.setTarget(true, { releaseOthers: true });
       const s = t.actor.system.actions.find(a => a.type === "strike" && a.slug === slug), r = await s.variants[Math.min(n, s.variants.length - 1)].roll({}), d = r?.degreeOfSuccess ?? r?.options?.degreeOfSuccess ?? null; if (only || d == null || d < 2) return { degree: d };

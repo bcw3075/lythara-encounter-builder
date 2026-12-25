@@ -51,7 +51,7 @@ export function attachBouts(B, H) {
     const [[name, i, j], ...rest] = def.monsters, { m, T, also } = await H.setScene({ creature: name, at: { me: [i, j], ...Object.fromEntries(PARTY.map((r, n) => [r, def.party[n]])) }, also: rest.map(([n, x, y]) => [n, [x, y], { run: true, auto }]), pre: { auto } });
     const M = [m, ...also].map(t => t.id), P = T.map(t => t.id), kind = Object.fromEntries(M.map((id, n) => [id, def.monsters[n][0]])), items = {}, used = {}, gone = new Set(), demoralized = new Set(); PARTY.forEach((r, n) => { rec.roles[r] = P[n]; }); rec.roles.me = M[0];
     for (const [k, id] of M.entries()) if (def.monsters.slice(0, k).some(x => x[0] === def.monsters[k][0])) await H.token(id).update({ name: `${def.monsters[k][0]} ${k + 1}` });
-    const order = []; for (let n = 0; n < Math.max(M.length, P.length); n++) { if (M[n]) order.push(M[n]); if (P[n]) order.push(P[n]); } rec.order = order.length;
+    const order = []; for (let n = 0; n < Math.max(M.length, P.length); n++) { if (M[n]) order.push(M[n]); if (P[n]) order.push(P[n]); } rec.order = order.length; rec.heroes = Object.fromEntries(PARTY.map((r, n) => [r, H.heroOf?.(H.token(P[n]).actor) ?? null]));
     stopped(); await H.quiet(300, 3000); await H.clearErrors(); stopped(); H.tapeOn(); if (long) await keepUp(P, M, true); if (dirt) await soil(true);
     stopped(); try { if (paid) await H.pickModel(M, paid === "rule" ? null : paid); if (paid) await pace(); await H.begin(order, paid ? "api" : "chat"); } catch (e) { rec.end = "error"; rec.stall = e.message; } let unanswered = false, old = Object.fromEntries(M.map(id => [id, null])), edge = null, k = 0, row = { stepMs: [], turnMs: [], askMs: [] }, round = 1, stuck = 0, wedged = 0;
     try {
@@ -60,7 +60,7 @@ export function attachBouts(B, H) {
         const who = H.now(), side = M.includes(who) ? "monster" : "party", turn = { n: k, round: H.round(), who, side, name: H.token(who)?.name ?? "?", subs: [], tried: [], powers: [], at: Date.now() }, from = H.mark(); if (!who) { rec.end = "nobody's turn"; break; }
         O.at = `${rec.id}, round ${turn.round}, ${turn.name}`; O.beat = Date.now();
         const rnd = seeded(mix(seed, k)); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "seed", { s: mix(seed, k) }); B.rand = seeded(mix(seed, k, "gm"));
-        await B.ask(PLAYER, "play", { react: rnd() < .6 ? "react" : "pass", saves: auto, foe: side === "monster" ? who : M[0] });
+        await B.ask(PLAYER, "play", { react: rnd() < .6 ? "react" : "pass", saves: auto, foe: side === "monster" ? who : M[0], hits: true }); B.back = side === "monster";
         rec.turns.push(turn); let asked = null; unanswered = false;
         try {
           if (side === "monster" && up(body(H.snap(), who))) asked = await H.asked(who, old[who], tend);
@@ -191,16 +191,17 @@ export function attachBouts(B, H) {
     async function member(turn, rnd) {
       const who = turn.who, role = PARTY[P.indexOf(who)]; await H.mend?.(H.token(who).actor);   /* a broken shield can't be raised, and in a long fight it breaks */ let s = H.snap(), me = body(s, who); if (!up(me)) { turn.idle = "down"; return; }
       const v = x => s.tokens[who].conds.find(c => c.slug === x)?.value ?? 0; let acts = Math.max(0, 3 - Math.max(v("slowed"), v("stunned"))), n = 0; const A = H.token(who).actor;
-      if (me.conds.includes("prone") && acts) { await A.decreaseCondition("prone", { forceRemove: true }); acts--; }
+      const did = (what, more) => (turn.acts ??= []).push({ do: what, ...more }), held = b => b.conds.some(c => ["grabbed", "restrained", "immobilized"].includes(c));
+      if (me.conds.includes("prone") && acts && !held(me)) { await A.decreaseCondition("prone", { forceRemove: true }); acts--; did("stand"); }   /* Stand has the move trait: not while held */
       const near = () => { s = H.snap(); me = body(s, who); return M.filter(id => !gone.has(id)).map(id => body(s, id)).filter(up).map(f => ({ ...f, d: feetBetween(me, f) })).sort((a, b) => a.d - b.d); };
       const list = POWERS.filter(p => p.role === role && p.cost <= acts), p = list[Math.floor(rnd() * list.length * 1.3)];   /* now and then none */
       if (p) { const foes = near(); let on = []; if (p.ally) on = P.map(id => body(s, id)).filter(a => a.hp < a.max && feetBetween(me, a) <= p.reach).sort((a, b) => a.hp / a.max - b.hp / b.max).slice(0, 1).map(a => a.id); else if (p.reach) on = foes.filter(f => f.d <= p.reach && !(p.once && demoralized.has(`${who}${f.id}`))).slice(0, p.foes ?? 1).map(f => f.id);
         if (on.length || p.kind === "shield") { if (p.once) demoralized.add(`${who}${on[0]}`); await power(turn, p, who, on); acts -= p.cost; if (p.attack) n++; } }
       for (let g = 0; g < 6 && acts > 0; g++) { stopped(); const foe = near()[0]; if (!foe) break;
         const S = H.token(who).actor.system.actions.filter(x => x.type === "strike" && x.ready !== false).sort((a, b) => (a.slug === "basic-unarmed") - (b.slug === "basic-unarmed")), bow = S.find(x => x.item?.isRanged), use = bow && foe.d > 5 ? bow : S.find(x => !x.item?.isRanged); if (!use) break;
-        if (use !== bow && foe.d > 5 || use === bow && foe.d > 60) { if (me.conds.some(c => ["grabbed", "restrained", "immobilized"].includes(c))) break; const others = Object.keys(s.tokens).filter(id => id !== who).map(id => body(s, id)), to = squaresBy(me, foe, others, 5, 25)[0]; if (!to) break; await H.move(H.token(who), to).catch(e => (turn.odd ??= []).push(`walk: ${e.message}`)); await settle(1500); acts--; if (body(H.snap(), who).square.join() === me.square.join()) break; continue; }
+        if (use !== bow && foe.d > 5 || use === bow && foe.d > 60) { if (held(me) || me.conds.includes("prone")) break; const others = Object.keys(s.tokens).filter(id => id !== who).map(id => body(s, id)), to = squaresBy(me, foe, others, 5, 25)[0]; if (!to) break; await H.move(H.token(who), to).catch(e => (turn.odd ??= []).push(`walk: ${e.message}`)); await settle(1500); acts--; const at = body(H.snap(), who).square; did("stride", { from: me.square, to: at, meant: to }); if (at.join() === me.square.join()) break; continue; }
         if (n >= 2) break; const want = degreesFor([{ do: "strike" }], rnd)[0], t = H.token(foe.id), face = paid || natural ? null : faceFor(want, use.totalModifier + mapOf(n, H.agile(use)), H.ac(t)); await B.ask(PLAYER, "arm", { q: face ? { "*": [face] } : {} });
-        const hit = await B.ask(PLAYER, "strike", { who, foe: foe.id, slug: use.slug, n }, 25000); n++; acts--; if (hit?.damage && H.token(foe.id)) await H.applyCard(t, hit); await settle(900); await reactions(); }
+        const hit = await B.ask(PLAYER, "strike", { who, foe: foe.id, slug: use.slug, n }, 25000); did("strike", { item: use.slug, target: foe.id, n, from: me.square, degree: hit?.degree ?? null }); n++; acts--; if (hit?.damage && H.token(foe.id)) await H.applyCard(t, hit); await settle(900); await reactions(); }
     }
     /* a monster's own reaction is offered to the GM: taken or passed by the seed, and kept */
     async function reactions() { for (let q = 0; q < 6; q++) { const o = H.offers()[0]; if (!o) return; const pick = seeded(mix(seed, k, q))() < .7 ? "do" : "skip"; (rec.offered ??= []).push({ turn: k, token: o.token, pick }); await H.press(o.id, pick); await H.closed(o.id).catch(e => { rec.offered.at(-1).error = e.message; }); await settle(900); } }
@@ -228,7 +229,7 @@ export function attachBouts(B, H) {
     O.rec = null; O.beat = Date.now(); let rec, watch, thrown = null; const dead = new Promise((_, no) => { watch = setInterval(() => { if (Date.now() - O.beat > (O.dead ?? DEAD)) no(Object.assign(new Error(`no sign of life at ${O.at ?? "the start"}`), { hung: true })); }, Math.min(5000, (O.dead ?? DEAD) / 4)); });
     const going = play(def, o); going.catch(() => {});
     try { rec = await Promise.race([going, dead]); } catch (e) { if (e.message === "stopped" && !O.rec) throw e; if (e.hung) fightNo++; thrown = e; }
-    finally { clearInterval(watch); }
+    finally { clearInterval(watch); B.back = false; }
     if (rec?.paid || o.paid && O.rec?.paid) { const x = rec ?? O.rec, l = H.fighting?.() ? H.uses() : []; if (l.length > x.uses.length) x.uses = JSON.parse(JSON.stringify(l)); }
     /* what was hung may still answer (a connection that comes back): nothing new is begun until the old fight has let go, and if it never does the run ends */
     let loose = false; if (thrown?.hung) { O.loose = going; const free = going.then(() => {}, () => {}).then(() => { if (O.loose === going) O.loose = null; }); loose = await Promise.race([free.then(() => false), new Promise(r => setTimeout(() => r(true), O.wait ?? 300000))]); }
