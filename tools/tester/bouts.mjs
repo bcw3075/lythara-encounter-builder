@@ -23,7 +23,12 @@ export const BOUTS = [
   { id: "venom", monsters: [["Viper", 6, 5], ["Giant Centipede", 6, 7], ["Giant Scorpion", 5, 9]], party: field },
   { id: "croak", monsters: [["Boggard Warrior", 6, 5], ["Boggard Swampseer", 5, 8], ["Grioth Cultist", 4, 6]], party: field },
   { id: "breath", monsters: [["Hell Hound", 6, 5], ["River Drake", 6, 9]], party: field },
-  { id: "grips", monsters: [["Python", 6, 7], ["Dire Wolf", 5, 9], ["Giant Scorpion", 5, 4]], party: field }
+  { id: "grips", monsters: [["Python", 6, 7], ["Dire Wolf", 5, 9], ["Giant Scorpion", 5, 4]], party: field },
+  /* wished for by the simulator: fatal weapons, constructs, bows beyond their first range increment, a higher level */
+  { id: "picks", monsters: [["Hryngar Taskmaster", 6, 5], ["Dromaar Mountaineer", 6, 9]], party: field },
+  { id: "made", monsters: [["Animated Armor", 6, 5], ["Animated Statue", 6, 9]], party: field },
+  { id: "shots", monsters: [["Goblin Warrior", 2, 4], ["Goblin Warrior", 2, 8], ["Goblin Commando", 2, 12]], party: [[17, 7], [19, 8], [18, 6], [18, 10], [19, 12]] },
+  { id: "scare", monsters: [["Scarecrow", 6, 7]], party: field }
 ];
 
 /** What the paid thinker was told and did, a turn at a time, small enough to be read by somebody who grades it. */
