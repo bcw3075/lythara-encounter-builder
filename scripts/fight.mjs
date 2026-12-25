@@ -27,6 +27,7 @@ import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, is
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { attackBefore, basicShare, handHitWords, handMoment } from "./hand.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
@@ -1529,7 +1530,8 @@ async function catchUp(combat, opts = {}) {
     /* a Delay cut off by the reload after its turn ended and before its place moved (0.12.0): the request isn't current any more, so it is closed here */
     for (const [id, x] of Object.entries(turns(combat).requests ?? {})) { const s = x.steps?.[x.pos ?? 0]; if (x.state === "running" && s?.do === "delay" && x.log?.[x.pos ?? 0]?.ended && !x.log[x.pos ?? 0].moved && !running.has(id)) await save(combat, id, { state: "done", delayed: true, note: joinNote(combat, id, `${game.user.name}'s page reloaded as ${sceneOf(combat).tokens.get(x.tokenId)?.name ?? "the monster"} delayed: {their} turn ended, but {their} place in the order may not have moved. Check the tracker and drag {them} to just after ${s.after} if {they} {isn't|aren't}.`) }); }
     /* a monster's reaction cut off by the reload (0.21.0): never repeated; the chat and HP say how far it got */
-    for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x.reaction && x.state === "running" && !running.has(id)) await save(combat, id, { state: "done", go: false, note: joinNote(combat, id, `${game.user.name}'s page reloaded during this ${x.reaction.falling ?? x.reaction.strike ?? "Reactive Strike"}. Check the chat and HP: it may not have finished.`) });
+    await handReload(combat);
+    for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x.reaction && !x.reaction.hand && x.state === "running" && !running.has(id)) await save(combat, id, { state: "done", go: false, note: joinNote(combat, id, `${game.user.name}'s page reloaded during this ${x.reaction.falling ?? x.reaction.strike ?? "Reactive Strike"}. Check the chat and HP: it may not have finished.`) });
     /* 0.61.0 (EB-47): an Auto offer the reload caught before it struck is picked up again, as it would have been (still this turn's, still ready) */
     for (const [id, x] of Object.entries(turns(combat).requests ?? {})) { const by = x.reaction?.auto && x.state === "ready" && !x.go && !running.has(id) && !queued.has(id) && x.round === combat.round && x.turnOf === (combat.combatant?.id ?? null) ? sceneOf(combat)?.tokens.get(x.reaction.by) : null;
       if (by && sceneOf(combat).tokens.get(x.tokenId)?.getFlag(ID, "auto")) autoReaction(combat, id, by); }
@@ -3245,6 +3247,7 @@ const leave = (combat, id, i, words, to = null, more = {}) => addOwed(combat, id
 /** Damage rolled and, with automatic damage off, left to her: a record beside the damage card in the same write. share: what the roll counts for against
     this creature (2 for a spell attack's critical hit, a half after a save). */
 const oweDamage = (combat, id, i, step, tok, target, message, { share = 1, splash = false, how = "" } = {}) => applySetting() || !message || !target ? {} : owe(combat, id, i, { s: "dmg", it: step.itemName, to: target, by: tok, m: message.id, n: Math.floor(message.rolls?.[0]?.total ?? 0), ...(share !== 1 ? { sh: { [target.id]: share } } : {}), splash, how });
+const dropHow = (d, target) => `${d.by} used ${d.reaction} for ${target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${target.name}, ${target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${target.name} to 0 HP, ${target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`;
 const blockHow = target => `${target.name} used Shield Block: use the card's Shield Block button.`;
 /** How to apply a creature's damage, on the line that asks for it, so it lasts as long as the line does; with no such line, a note. */
 async function sayHow(combat, id, i, target, words) {
@@ -6061,7 +6064,7 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
       } else if (KNOWN[x.slug]?.pause) { result = result ?? "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${tok.name}'s ${cast.name}. Rule on it with ${pro("{their}", P(scene.tokens.get(x.token), combat))} player (the counteract and what happens to the spell), then press Do it to cast the spell anyway, or play the rest yourself.`); }
     } catch (err) { faultIn("cast reaction")(err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); result = result ?? "paused"; }
   }
-  if (result === "countered") { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
+  if (result === "countered" && !request(combat, id)?.reaction?.hand) { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
     try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } }
   if (siphon && result !== "countered" && (step.mode === "card" || (step.area?.aim && step.mode !== "area") || !applySetting())) await leave(combat, id, i, `Halve ${step.itemName ?? "the spell"}'s damage for everyone it hurts (Shadow Siphon).`);   /* review 9: damage the module doesn't apply itself */
   await save(combat, id, { gates: { [i]: { counter: { started: true, result: result ?? "none" } } }, ...(siphon ? { log: { [i]: { siphon: true } } } : {}) });
@@ -6697,7 +6700,7 @@ function harmFor(combat, id, i, target, hit = 0) {
     first, so a reload can't give it twice; damage applied by hand (automatic damage off) has no figure, so the GM is told. */
 async function drainAfter(combat, id, i, tok, target, { dealt = null, byHand = false } = {}) {
   const r = request(combat, id), step = r?.steps?.[i];
-  if (step?.do !== "spell" || !DRAIN_SPELLS[step.item] || !tok?.actor || r.log?.[i]?.drain?.[target.id] !== undefined) return;
+  if (r?.reaction?.hand || step?.do !== "spell" || !DRAIN_SPELLS[step.item] || !tok?.actor || r.log?.[i]?.drain?.[target.id] !== undefined) return;
   if (byHand || !Number.isFinite(Number(dealt))) { await save(combat, id, { log: { [i]: { drain: { [target.id]: 0 } } } });
     await leave(combat, id, i, `${step.itemName ?? "The spell"} gives ${tok.name} temporary HP from the damage ${target.name} took (${DRAIN_SPELLS[step.item].share === 1 ? "all of it" : "half of it"}, the larger amount kept, never added): give them by hand.`, tok); return; }
   const gain = drainGain(step.item, dealt);
@@ -6803,7 +6806,7 @@ async function harmByHand(combat, id, i, tok, hits) {
     if (typeof hg === "string" && hg !== "stopped") { if (hg !== "manual") await leave(combat, id, i, "The reactions to this damage weren't finished: ask them yourself before you apply it."); return hg; }   /* "stopped" (0.38.0): her instructions for the other rows are still given (review 3) */
     for (const h of hits) if (h.target) { const mine = request(combat, id).log?.[i]?.harm?.[h.target.id], d = mine?.drop;
       if (mine?.spellBlock) await sayHow(combat, id, i, h.target, blockHow(h.target));   /* Moment D (0.38.0): she applies the damage, so the spell is hers to carry out */
-      if (d) await sayHow(combat, id, i, h.target, `${d.by} used ${d.reaction} for ${h.target.name}: if this damage would ${d.slug === "breath-of-life" ? `kill ${h.target.name}, ${h.target.name} doesn't die and regains ${breathDice(d.rank)} HP` : `take ${h.target.name} to 0 HP, ${h.target.name} stays at 1 HP, ${d.by} takes the rest, and both become wounded 1 (or 1 more)`}; cast it from ${d.by}'s sheet then, or give the reaction back on the Party reactions row if it wasn't needed.`);
+      if (d) await sayHow(combat, id, i, h.target, dropHow(d, h.target));
       await afterHarm(combat, id, i, tok, h.target, { hit: h.hit, byHand: true });
       if (harmFor(combat, id, i, h.target, h.hit).repent) await noLonger(combat, id, i, "dmg", h.target.id); }   /* it repented: nothing is to be applied (0.72.0) */
     if (hg === "stopped") return "stopped"; }
@@ -6824,7 +6827,7 @@ async function glimpseChoice(combat, id, i, tok, ally, used) {
   const had = request(combat, id).log?.[i]?.choices?.[ally.id]; if (had?.choice) return had;
   const done = async (choice, by, reason = null) => { const v = { choice, by, ...(reason ? { reason } : {}) }; await save(combat, id, { choice: null, log: { [i]: { choices: { [ally.id]: v } } } }); return v; };
   if (tok.actor?.traits?.has?.("mindless") || (tok.actor?.system?.traits?.value ?? []).includes("mindless")) return done("refuse", "rule");   /* Player Core 2 pg. 93 */
-  const r = request(combat, id), packet = tok.getFlag(ID, "run") && runnable(tok) ? packetFor(combat, id) : null;
+  const r = request(combat, id), packet = !r.reaction?.hand && tok.getFlag(ID, "run") && runnable(tok) ? packetFor(combat, id) : null;   /* a blow the GM plays is hers to answer for (0.77.0) */
   /* the creature its blow lands on, as it knows it: this turn's label, or (a reaction has none of its own) the fight's */
   const label = (r.reaction ? null : Object.entries(r.labels ?? {}).find(([, t]) => t === ally.id)?.[0]) ?? (r.reaction ? turns(combat).labels?.[ally.id] : null) ?? null;
   /* a question left open by a reload of the runner's page is the same question: it isn't asked, or sent to the thinker, a second time (review 5) */
@@ -6888,8 +6891,8 @@ export const sceneOf = combat => { if (!combat) return null; if (combat.scene) r
 const startedFight = test => { const all = game.combats.filter(c => c.started && test(c)); return all.find(c => c.active) ?? all[0] ?? null; };
 const fightOf = tok => startedFight(c => sceneOf(c)?.id === tok?.parent?.id && c.combatants.some(x => tidOf(x) === tok.id));
 const tokenIn = (combat, actor) => combat.combatants.find(c => c.token && ofActor(actor)(c))?.token ?? null;
-/** The reaction requests of a fight that aren't finished: [{ id, ...request }]. */
-export const openReactions = combat => Object.entries(turns(combat).requests ?? {}).filter(([, r]) => r?.reaction && r.state !== "done").map(([id, r]) => ({ id, ...r }));
+/** The reaction requests of a fight that aren't finished: [{ id, ...request }]. A question about a blow the GM plays (0.77.0) is no reaction of the monster's. */
+export const openReactions = combat => Object.entries(turns(combat).requests ?? {}).filter(([, r]) => r?.reaction && !r.reaction.hand && r.state !== "done").map(([id, r]) => ({ id, ...r }));
 /** What a Strike's hit gives beyond its damage that nobody else applies (0.67.0: a ghoul's Paralysis, a wight's Drain Life went unsaid): the names of its
     listed attack effects, less the follow-ups a plan uses (Grab, Knockdown) and the poisons and diseases Angel's Conditions Manager asks the save for. */
 function strikeRiders(actor, strike, { all = false } = {}) {   /* all: poisons and diseases too (nobody asks their saves) */
@@ -7291,6 +7294,7 @@ async function unspend(combat, tok, rxName, kind = "strike") {
 async function runReaction(combat, id) {
   const r = request(combat, id); if (!r?.reaction || r.state !== "ready") return;
   const tok = sceneOf(combat).tokens.get(r.tokenId), target = sceneOf(combat).tokens.get(r.reaction.by), end = note => save(combat, id, { state: "done", go: false, note: joinNote(combat, id, note) });
+  if (r.reaction.hand) return handApply(combat, id, tok);   /* 0.77.0 */
   if (tok && r.reaction.does === "save") return runOwnSave(combat, id, r, tok, target, end);
   if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
     const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
@@ -7513,6 +7517,150 @@ export async function onActionCard(message) {
   if (trig.step) { stepCards.set(tok.actor.id, clock()); return; }
   if (trig.stride) { strideCards.set(tok.actor.id, clock()); return; }
   await offerAll(combat, tok, trig);
+}
+/* ---------- the party's reactions to a blow the GM plays by hand (0.77.0; rules P-3 and P-10, dl-6) ----------
+   "why was the champions resistance not asked to be applyed" (Rhea, 2026-12-05): the questions came only from the steps the module carries out itself, so a
+   monster she plays, or takes over, set off none. The runner's page sees every card, so each question is a small record of its own (`reaction.hand`:
+   "attack", "damage" or "cast") that runs the same gates. PF2e rolls at her click, so it is asked with the roll on the table, and only about a hit. The damage
+   isn't applied until it is answered: a strip on the card says whom it waits for (hand.mjs `handStrip`, ui/hand.mjs). */
+const handLines = new Map(), handLive = new Set(), handSetting = () => { try { return !!game.settings.get(ID, "handReactions"); } catch { return false; } };
+/** A monster's card that this module isn't making itself (the runner's `createChatMessage` hook). What must be read as the card arrives is read before the first wait. */
+export async function onHandCard(message) {
+  if (!isRunner() || !handSetting() || !message.author?.isGM) return;
+  const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null, combat = tok?.actor && fightOf(tok); if (!combat || reactsLikeParty(tok.actor) || tok.actor.alliance === "party") return;
+  if (Object.entries(turns(combat).requests ?? {}).some(([id, r]) => r?.tokenId === tok.id && running.has(id))) return;   /* the module's own step asks for itself */
+  const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, roll = message.rolls?.[0] ?? null, casting = !!f.casting && (f.origin?.rollOptions ?? []).includes("origin:action:slug:cast-a-spell");
+  const moment = handMoment({ type: ctx.type ?? null, casting, degree: DEGREE[ctx.outcome] ?? null, total: Math.floor(Number(roll?.total) || 0), heals: !!roll?.kinds && !roll.kinds.has?.("damage"), reroll: !!ctx.isReroll });
+  if (!moment) return;
+  const work = { attack: handAttack, damage: handDamage, cast: handCast }[moment], before = handLines.get(tok.id) ?? null;
+  const mine = (async () => {
+    const early = moment === "damage" && before ? await handOpen(combat, tok, message, { hand: "damage", after: true }) : null;   /* the question about its hit is still open: this card waits at once */
+    try { await before; } catch { /* it said so itself */ }
+    try { await work(combat, tok, message, early); }
+    catch (e) { if (e?.gone) return; console.error(`${ID} | reactions to a blow played by hand`, e); if (early) await handClose(combat, early).catch(() => {}); }
+  })();
+  handLines.set(tok.id, mine); try { await mine; } finally { if (handLines.get(tok.id) === mine) handLines.delete(tok.id); }
+}
+/** One question's record. Its only step names the attack, so the gates read it as they read a Reactive Strike's. */
+async function handOpen(combat, tok, message, { hand, by = null, after = false, log = {}, gates = {} } = {}) {
+  const id = foundry.utils.randomID(8), item = message.item ?? null, c = combat.combatants.find(x => tidOf(x) === tok.id), spell = !!item?.isOfType?.("spell"); handLive.add(id);
+  await saveTurns(combat, { [`requests.${id}`]: { state: "running", reaction: whole({ hand, by: by?.id ?? null, card: message.id, item: item?.uuid ?? null, name: item?.name ?? null, gate: "hand", sure: true, kind: "", strike: null, auto: false, ...(after ? { after: true } : {}) }), combatantId: c?.id ?? null, tokenId: tok.id, turnOf: combat.combatant?.id ?? null,
+    round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log, gates, labels: by ? { T: by.id } : {}, pos: 0, tries: 0, note: null,
+    steps: [{ do: spell ? "spell" : "strike", item: spell ? item.id : strikesWithIds(tok.actor).find(x => x.strike.item?.id === item?.id)?.id ?? null, itemName: item?.name ?? "attack", target: "T", targetName: by?.name ?? null, mode: "card" }] } });
+  return id;
+}
+/** The question is over with nothing left to do. said: what the strip on the card goes on saying; miss: who made the hit a miss. */
+async function handClose(combat, id, { said = null, miss = null } = {}) {
+  handLive.delete(id); if (game.combats.has(combat.id)) await save(combat, id, { state: "done", go: false, reaction: { after: false, ...(said ? { said } : {}), ...(miss ? { miss } : {}) } });
+}
+/** What the item of a card is for the gates, as `strikeFacts` says it of a Strike. */
+const handFacts = item => { const spell = !!item?.isOfType?.("spell"); return { ...(spell ? { melee: /touch/i.test(String(item.system?.range?.value ?? "")), close: false, attack: true, strike: false } : strikeFacts({ item })), spell, magic: isMagical(item) }; };
+/** The reactions used in this record's questions. */
+const answersOf = (combat, id) => Object.values(request(combat, id)?.gates?.[0] ?? {}).flatMap(g => g?.list ?? []).filter(x => x.answer === "done" && !x.free);
+/** It hit: what raises AC first (Interposing Earth, Nimble Dodge), read against the attack's own DC as on a Runner's turn; then, if it still hits, what answers a hit (Shield
+    Block, Reactive Shield). Its damage card reads the answers (`attackBefore`). */
+async function handAttack(combat, tok, message) {
+  const ctx = message.flags.pf2e.context, target = tokenByUuid(sceneOf(combat), ctx.target?.token), check = message.rolls?.[0], item = message.item; if (!target?.actor || !reactsLikeParty(target.actor) || !check || !item) return;
+  const f = handFacts(item), base = DEGREE[ctx.outcome], name = item.name, what = { melee: f.melee, damageTypes: item.dealsDamage === false ? ["none"] : damageTypesOf({ item }), magic: f.magic, strike: f.strike };
+  const ac = f.spell ? [] : reactorsFor(combat, tok, "attack", { target, melee: f.melee, ranged: !f.melee, strike: true }).filter(x => AC_ROWS.includes(x.slug) && x.token === target.id)
+    .map(x => ({ ...x, words: handHitWords({ who: moverName(tok), reaction: x.reaction }), gmWords: handHitWords({ who: tok.name, reaction: x.reaction, whom: target.name }) }));
+  if (!ac.length && !reactorsFor(combat, tok, "hit", { target, ...what, degree: base }).some(x => !KNOWN[x.slug]?.stops)) return;
+  const id = await handOpen(combat, tok, message, { hand: "attack", by: target, log: { 0: { attack: { message: message.id, degree: base } } } }), get = () => request(combat, id)?.log?.[0] ?? {}; let by = null;
+  if (ac.length) {
+    const res = await askReactions(combat, id, 0, "before", "attack", tok, ac, "Strike"); if (typeof res === "string") return handClose(combat, id);
+    const raised = acRaised(combat, id, 0, target), add = raised.bonus ? acAdds(raised.bonus, Math.max(circNow(target.actor), coverInDc(ctx.options))) : 0, dc = (Number(ctx.dc?.value ?? target.actor.armorClass?.value) || 0) + add, degree = add ? degreeAgainst(check.total, check.dice?.[0]?.total, dc) : base;
+    if (degree !== base) { by = raised.by; await save(combat, id, { log: { 0: { attack: { message: message.id, degree, was: base, against: dc } } } }); await addNote(combat, id, `${by}: against AC ${dc} ${name}'s ${OUTCOMES[base]} becomes a ${OUTCOMES[degree]}.`); }
+    if (degree < 2) { await sayToAll(target, missWords(target.name, by));
+      if (raised.earth) try { await raiseBarrier(combat, id, 0, target, tok, raised.earth.spell?.rank); }
+        catch (e) { console.error(`${ID} | barrier`, e); await leave(combat, id, 0, `${target.name}'s earth barrier should stand between ${target.name} and ${tok.name} for 3 rounds, but I couldn't put it on the map (${e.message}): yours to rule on.`); } }
+  }
+  if (get().attack.degree >= 2) { const hg = await hitGate(combat, id, 0, { itemName: name }, tok, target, what, get); if (hg === "manual" || hg === "gone") return handClose(combat, id);
+    if (hg === "missed") by = answersOf(combat, id).find(x => ["reactive-shield", "whispers-of-warning"].includes(x.slug))?.reaction ?? "A reaction"; }
+  const now = get().attack, names = answersOf(combat, id).map(x => `${x.name}'s ${x.reaction}`);
+  if (now.degree < 2) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}. Don't roll its damage.`, miss: by ?? "A reaction" });
+  if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. Roll its ordinary damage.` });
+  return handClose(combat, id, names.length ? { said: `${listWords(names)}: counted when you roll the damage.` } : {});
+}
+/** Whom a damage card is for: PF2e's target, else Toolbelt's rows with each one's basic save, else whom its roller has targeted now. [{ target, share }] */
+function handTargets(combat, message) {
+  const scene = sceneOf(combat), one = message.flags?.pf2e?.context?.target?.token, th = message.flags?.[TOOLBELT]?.targetHelper ?? {};
+  const saved = t => { for (const v of [th, ...Object.values(th.saveVariants ?? {})]) { const s = v?.saves?.[t.id]; if (s?.success && (v.basic ?? v.save?.basic)) return basicShare(s.success); } return 1; };
+  const list = one ? [tokenByUuid(scene, one)] : th.targets?.length ? th.targets.map(u => tokenByUuid(scene, u)) : [...(message.author?.targets ?? [])].map(t => t.document ?? t);
+  return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && reactsLikeParty(t.actor)).map(t => ({ target: t, share: one ? 1 : saved(t) })).filter(x => x.share > 0);
+}
+/** Its damage, before it is applied: the champion's reactions and the others that answer damage, with what was already used against the hit. Something used: the card
+    waits for Apply (`handApply`); nothing: PF2e's own buttons, as ever. */
+async function handDamage(combat, tok, message, early = null) {
+  const roll = message.rolls[0], item = message.item, f = handFacts(item), list = handTargets(combat, message), ctx = message.flags.pf2e.context ?? {}, over = more => early ? handClose(combat, early, more) : null; if (!list.length) return over();
+  const [firstId, first] = (list.length === 1 && attackBefore(turns(combat).requests, { tokenId: tok.id, by: list[0].target.id, item: item?.uuid ?? null, round: combat.round, turn: combat.turn })) || [], prior = first ? answersOf(combat, firstId) : [];
+  if (first?.reaction.miss) { const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }); await save(combat, firstId, { reaction: { used: true } }); return handClose(combat, id, { miss: first.reaction.miss }); }
+  const types = typesOf(roll), hits = list.map(x => ({ target: x.target, hit: Math.floor(roll.total * x.share), types, melee: f.melee, close: f.close, attack: f.attack && !!ctx.target?.token, strike: f.strike, magic: f.magic })).filter(h => h.hit > 0); if (!hits.length) return over();
+  /* what the hit's question left: its answers, and whether it was critical; a hit nobody was asked about is read from the card */
+  const seen = first ? first.log?.[0] ?? {} : ctx.outcome === "criticalSuccess" ? { attack: { message: null, degree: 3 } } : {}, had = first?.gates?.[0]?.before, carry = { log: { 0: seen }, gates: had ? { 0: { before: had } } : {} };
+  const maybe = h => { const hp = h.target.actor.hitPoints ?? {}, drops = (Number(hp.value) || 0) + (Number(hp.temp) || 0) <= h.hit;   /* a blow that drops it opens more reactions, and those facts are read from the record */
+    return drops || reactorsFor(combat, tok, "harm", { target: h.target, damageTypes: types, melee: h.melee, close: h.close, attack: h.attack, strike: h.strike, magic: h.magic }).length; };
+  if (!prior.length && !hits.some(maybe)) return over();
+  const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target, ...carry });
+  if (early) await save(combat, id, { ...carry, labels: { T: list[0].target.id }, reaction: { by: list[0].target.id, after: false } });
+  if (firstId) await save(combat, firstId, { reaction: { used: true } });
+  const hg = await harmGate(combat, id, 0, tok, hits); if (typeof hg === "string" && hg !== "stopped") return handClose(combat, id, { said: "The reactions to this damage weren't finished: ask them yourself before you apply it." });
+  const log = request(combat, id)?.log?.[0] ?? {}, words = [], apply = []; let hurt = false;
+  for (const h of hits) { const hm = harmFor(combat, id, 0, h.target, h.hit), x = log.harm?.[h.target.id] ?? {}, mine = log.rxHit?.[h.target.id] ?? {};
+    const by = [x.glimpse ? `Glimpse of Redemption (${x.glimpse.by}), ${hm.repent ? "it repented: no damage" : `it refused: resistance ${hm.resist} to all of it`}` : null, hm.earth ? `Interposing Earth, ${hm.earth} less` : null, log.shieldBlock || hm.spellBlock ? "Shield Block" : null,
+      ...(x.rx ?? []).map(r => `${r.reaction} (${r.by})`), x.drop ? `${x.drop.reaction} (${x.drop.by})` : null, mine.sacrifice ? "Sacrifice Armor" : null, mine.rebound ? "Rebounding Barrier" : null].filter(Boolean);
+    if (!by.length) continue;
+    words.push(`${h.target.name}: ${by.join("; ")}.`); apply.push({ t: h.target.id, share: list.find(y => y.target === h.target)?.share ?? 1 }); if (!hm.repent) hurt = true; }
+  if (!apply.length) return handClose(combat, id, hg === "stopped" ? { said: "A reaction to this damage is yours to rule on: see Monster Turns, then use the card's buttons." } : {});
+  handLive.delete(id); await save(combat, id, { state: "ready", reaction: whole({ ...request(combat, id).reaction, words: words.join(" "), apply }) });
+  if (!hurt) return doReaction(combat, id);   /* nothing to press: it repented */
+}
+/** Apply on the strip: the damage with what the reactions change, by the same steps as a Runner's Strike. "Use the card's buttons" (`past`): she applies it and is told how. */
+async function handApply(combat, id, tok) {
+  const r = request(combat, id), message = game.messages.get(r.reaction.card), roll = message?.rolls?.[0], scene = sceneOf(combat), past = !!r.reaction.past, said = [];
+  if (!tok || !roll) return save(combat, id, { state: "done", go: false, note: joinNote(combat, id, "The damage card is gone, so nothing was applied: apply it by hand.") });
+  await save(combat, id, { state: "running", go: false, log: { 0: { applying: true } } });
+  for (const { t, share } of r.reaction.apply ?? []) {
+    const target = scene.tokens.get(t); if (!target?.actor || request(combat, id).log?.[0]?.did?.[t]) continue;
+    const hit = Math.floor(roll.total * share), hm = harmFor(combat, id, 0, target, hit), block = !!r.log?.[0]?.shieldBlock || !!hm.spellBlock, drop = r.log?.[0]?.harm?.[t]?.drop;
+    await save(combat, id, { log: { 0: { did: { [t]: true } } } });   /* first: never applied twice */
+    if (past && !hm.repent) {
+      if (block) await sayHow(combat, id, 0, target, blockHow(target));
+      if (drop) await sayHow(combat, id, 0, target, dropHow(drop, target));
+      await afterHarm(combat, id, 0, tok, target, { hit, byHand: true }); continue; }
+    if (hm.repent) { await afterHarm(combat, id, 0, tok, target, { hit, was: hpNow(target), dealt: 0, block }); said.push(`${target.name} is unharmed: ${tok.name} repented.`); continue; }
+    const was = hpNow(target), guard = await armGuard(dropGuard(combat, id, 0, target)); let dealt = null;
+    try { dealt = await dealing(target, () => watched(() => applyFromCard(message, roll, target, share, block, hm)), guard); }
+    catch (e) { faultIn("damage played by hand")(e); await leave(combat, id, 0, `I couldn't apply this damage to ${target.name} (${e.message}): apply it from the card. ${r.reaction.words ?? ""}`, target); continue; }
+    if (guard) await afterDrop(combat, id, 0, tok, target, guard, { was, dealt });
+    await afterHarm(combat, id, 0, tok, target, { hit, was, dealt, block });
+    said.push(`Applied to ${target.name}${dealt != null ? `: ${dealt} damage` : ""}.`);
+  }
+  await save(combat, id, { state: "done", go: false, pos: 1, reaction: { said: (past ? [r.reaction.words, ...said] : said).filter(Boolean).join(" ") || null } });
+}
+/** The strip's "Use the card's buttons": the module applies nothing, and the rest of the reaction (the monster's condition, the words) is still done. */
+export async function handPast(combat, id) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");
+  const r = request(combat, id); if (!r?.reaction?.hand) return;
+  if (r.reaction.miss) return save(combat, id, { reaction: { past: true } });
+  if (r.state !== "ready" || r.go) return; await save(combat, id, { reaction: { past: true } }); return doReaction(combat, id);
+}
+/** A monster's spell, cast by the GM: Counterspell and the others of that moment that the module carries out itself. The slot is spent already, countered or not. */
+async function handCast(combat, tok, message) {
+  const item = message.item; if (!item?.isOfType?.("spell")) return;
+  const entry = item.spellcasting ?? null, sys = item.system ?? {}, tr = [...(sys.traits?.value ?? [])], cs = message.flags.pf2e.casting ?? {}, target = handTargets(combat, message)[0]?.target ?? null;
+  const cast = { slug: item.slug ?? "", name: item.name, rank: Number(cs.rank ?? item.rank) || 1, tradition: cs.tradition ?? entry?.tradition ?? null, rarity: sys.traits?.rarity ?? "common", dc: entry?.statistic?.dc?.value ?? null, damaging: Object.keys(sys.damage ?? {}).length > 0, teleport: tr.includes("teleportation"), monster: moverName(tok), gmMonster: tok.name };
+  const list = reactorsFor(combat, tok, "cast", { target, cast, kind: cast.name }).filter(x => !KNOWN[x.slug]?.pause); if (!list.length) return;
+  const id = await handOpen(combat, tok, message, { hand: "cast", by: target }), res = await askReactions(combat, id, 0, "before", "cast", tok, list, "casting a spell", `casting ${cast.name}`); if (typeof res === "string") return handClose(combat, id);
+  const out = await castAnswers(combat, id, 0, request(combat, id).steps[0], tok, res.list, cast);
+  return handClose(combat, id, out === "countered" ? { said: `Countered: ${cast.name} does nothing.` } : {});
+}
+/** A question the reload of the runner's page cut off: what was answered can't be finished, so the card's own buttons come back and she is told what had been used. */
+async function handReload(combat) {
+  for (const [id, x] of Object.entries(turns(combat).requests ?? {})) if (x?.reaction?.hand && x.state === "running" && !running.has(id) && !handLive.has(id)) {
+    const used = [...answersOf(combat, id), ...(x.react?.list ?? []).filter(y => ["react", "done"].includes(x.react.answers?.[y.id]))].map(y => `${y.name}'s ${y.reaction}`);
+    if (x.react?.key) emitSocket({ t: "close", combat: combat.id, request: id, key: x.react.key });
+    const words = `${game.user.name}'s page reloaded during the reactions to this card${used.length ? `. Used: ${listWords([...new Set(used)])}, so count ${used.length === 1 ? "it" : "them"} yourself` : ": ask them yourself"}.${x.log?.[0]?.applying ? " Check the HP: the damage may be on already." : ""}`;
+    await save(combat, id, { state: "done", go: false, react: null, choice: null, reaction: { after: false, said: words }, note: joinNote(combat, id, words) }); }
 }
 /** An item changed hands with no card (the runner's `updateItem` hook): drawing, stowing or picking up is an Interact, if it was an action. */
 export function onItemHands(item, change) {
