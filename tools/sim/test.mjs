@@ -184,20 +184,26 @@ group("standing up with someone on top", () => {
 /* the budget: Moderate is 80 for four, 60 for three, 100 for five */
 is("budgets", [3, 4, 5].map(n => budgetFor(n)), [60, 80, 100]);
 
-/* 15. "Cover": a line from middle to middle; +2 AC through something that blocks (touching it is enough), +1 through a creature (through its inside). AC 15 foe at [4, 0], attacker at [0, 0], the line along y = .5 */
+/* 15. "Cover": a line from middle to middle; +2 AC through something that blocks (touching it is enough; within the attacker's reach it has to cross the inside: review round 2, finding 4). A creature in the way gives none,
+   as in Foundry (the first comparison, 2026-12-25); with the option `creatureCover` +1, through its inside. AC 15 foe at [4, 0], attacker at [0, 0], the line along y = .5 */
 group("cover", () => {
   const a = hero("A", "front-liner", { strikes: [{ name: "Bow", bonus: 7, damage: "1d6", type: "piercing", traits: ["range-increment-60"] }] }), foe = cardOf(npc("M", { ac: 15 }, [melee("Bite", 5, "1d6", "piercing")])), big = size => cardOf(npc("Big", { size }, [melee("Fist", 5, "1d6", "bludgeoning")]));
-  const ac = (f, extra = null, cells = {}, to = [4, 0], from = [0, 0]) => { const c = bare(); for (const [q, v] of Object.entries(cells)) c[q] = v; begin(field([a, f, ...(extra ? [extra[0]] : [])], [from, to, ...(extra ? [extra[1]] : [])], c)); extra?.[2]?.(); attackNumbers(0, a.strikes[0], 1, ...from, 0); return atk.ac; };
+  let on = false, by = a; const ac = (f, extra = null, cells = {}, to = [4, 0], from = [0, 0]) => { const c = bare(); for (const [q, v] of Object.entries(cells)) c[q] = v; begin(field([by, f, ...(extra ? [extra[0]] : [])], [from, to, ...(extra ? [extra[1]] : [])], c), { creatureCover: on }); extra?.[2]?.(); attackNumbers(0, by.strikes[0], 1, ...from, 0); return atk.ac; };
+  is("by default no creature gives cover, friend, foe or giant: 15 each", [ac(foe, [a, [2, 0]]), ac(foe, [foe, [2, 0]]), ac(foe, [big("huge"), [2, 0]], {}, [8, 0])], [15, 15, 15]); on = true;   /* from here to the glaive: with the option */
   is("nothing between: 15", ac(foe), 15); is("a friend between: lesser, 16", ac(foe, [a, [2, 0]]), 16); is("a foe between: 16 too", ac(foe, [foe, [2, 0]]), 16); is("a trunk between: standard, 17", ac(foe, null, { 2: TRUNK }), 17); is("a trunk and a friend: the better one only, 17", ac(foe, [a, [3, 0]], { 2: TRUNK }), 17);
   is("a friend one row off the line: 15", ac(foe, [a, [2, 1]]), 15); is("one lying there gives none: 15", ac(foe, [a, [2, 0], () => { st.out[2] = 1; }]), 15);
   /* to [1, 1] the line goes from (.5, .5) to (1.5, 1.5) over the corner (1, 1), which [1, 0] shares: a trunk there is grazed (17), a creature there is not passed through (15) */
-  is("round a trunk's corner: 17", ac(foe, null, { 1: TRUNK }, [1, 1]), 17); is("past a creature's corner: 15", ac(foe, [a, [1, 0]], {}, [1, 1]), 15);
+  /* next to each other a grazed corner gives nothing: 15. Three squares off on the same diagonal ([3, 3], 20 ft) the graze counts: 17. With a 10-foot glaive [2, 2] is in reach: 15; but a trunk at [1, 0] on the straight line to [2, 0] is crossed: 17 */
+  is("a trunk's corner, next to each other: 15", ac(foe, null, { 1: TRUNK }, [1, 1]), 15); is("and farther off: 17", ac(foe, null, { 1: TRUNK }, [3, 3]), 17);
+  by = hero("G", "front-liner", { strikes: [{ name: "Glaive", bonus: 9, damage: "1d8+4", type: "slashing", traits: ["reach"] }] }); is("in a glaive's reach, grazed and crossed", [ac(foe, null, { 1: TRUNK }, [2, 2]), ac(foe, null, { 1: TRUNK }, [2, 0])], [15, 17]); by = a;
+  { const w = {}; w[1] = SOLID; is("a wall's corner between two in reach: 15", ac(foe, null, w, [1, 1]), 15); }
+  is("past a creature's corner: 15", ac(foe, [a, [1, 0]], {}, [1, 1]), 15);
   /* a wall's square at [2, 0], foe at [4, 1]: middle to middle rises 1 in 4, so at x = 2 it is at y = .875, inside the wall; a line from (.8, .8) to (4.8, 1.8) is at 1.1 there, clear: a shot, with standard cover */
   is("half behind a wall: a shot is open, at 17", [ac(foe, null, { 2: SOLID }, [4, 1]), engine.canHit(0, a.strikes[0], 1, 0, 0)], [17, true]);
   /* bigger creatures between two Medium ones: Large (one size bigger) lesser, Huge (two) standard. They stand at [2, 0] */
   is("a Large one between: 16; a Huge one: 17", [ac(foe, [big("lg"), [2, 0]], {}, [8, 0]), ac(foe, [big("huge"), [2, 0]], {}, [8, 0])], [16, 17]);
   /* cover and off-guard both count: prone foe behind a friend: 15 - 2 + 1 = 14 */
-  begin(field([a, foe, a], [[0, 0], [4, 0], [2, 0]])); st.prone[1] = 1; attackNumbers(0, a.strikes[0], 1, 0, 0, 0); is("off-guard behind a friend: 14", atk.ac, 14);
+  begin(field([a, foe, a], [[0, 0], [4, 0], [2, 0]]), { creatureCover: true }); st.prone[1] = 1; attackNumbers(0, a.strikes[0], 1, 0, 0, 0); is("off-guard behind a friend: 14", atk.ac, 14);
 });
 
 /* 16. The critical Trip: "1d6 bludgeoning damage", so resistance 3 to bludgeoning takes 3 off. Trip 20 (natural) + 6 = 26 against Reflex DC 15: 11 over: critical. Bite 10 + 9 = 19 against 18: 1 + 2 = 3 piercing. Trip face 5: 5 - 3 = 2. 20 - 3 - 2 = 15.
@@ -341,7 +347,7 @@ group("a basic save", () => {
 /* A wall stops an area: no line of effect. Beast [5, 5], solid [7, 5], hero [8, 5]: the line from (5.5, 5.5) to (8.5, 5.5) crosses it */
 group("an area and a wall", () => { const a = hero("A", "front-liner"), m = plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Fire Breath", BREATH)]), c = bare(); c[5 * W + 7] = SOLID; begin(field([a, m], [[8, 5], [5, 5]], c)); is("behind a wall", engine.caught(1, 0, eastOf(9, 5), 5, 5).foes, 0);
   /* "Cover": standard cover gives +2 to Reflex saves against areas. A trunk at [7, 5]: 10 + 5 + 2 = 17 against DC 17: a success: half of 9: 16 left; without it 15 fails: 11 left */
-  const hp = v => { const d = bare(); d[5 * W + 7] = v; stage([a, m], [[8, 5], [5, 5]], { 1: () => put(DO.AREA, 0, eastOf(9, 5)) }, [1, 20, 10], [5, 4], { cells: d }); return st.hp[0]; }; is("cover against an area", [hp(TRUNK), hp(0)], [16, 11]); });
+  const hp = v => { const d = bare(); d[5 * W + 7] = v; stage([a, m], [[8, 5], [5, 5]], { 1: () => put(DO.AREA, 0, eastOf(9, 5)) }, [1, 20, 10], [5, 4], { cells: d }); return st.hp[0]; }; is("reading to settle against Foundry: cover against an area", [hp(TRUNK), hp(0)], [16, 11]); });
 
 /* "Frightened 2": -2 to all checks and DCs. The frightened one's attack 9 - 2 = 7; AC 18 - 2 = 16; clumsy 1 beside it changes nothing (status penalties don't add up: the worst counts); clumsy 3 does: AC 15.
    "Enfeebled 1": a Strength Strike at 9 - 1 = 8, AC untouched. "Off-guard" is a circumstance penalty and adds: 18 - 2 - 2 = 14. */
@@ -404,7 +410,7 @@ group("Constrict", () => {
    9 + 6 = 15: to [4, 5]. 19 + 6 = 25: to [3, 5]. "Push 10 feet": 9: to [3, 5]. A trunk at [4, 5]: it stays. A natural 1: the pusher falls prone. No reaction is set off (forced movement) */
 group("Push", () => {
   const a = hero("A", "front-liner"), p = (f, name = "Push", cells = bare()) => { stage([a, grabber([deed(name, "<p>@Localize[PF2E.NPC.Abilities.Glossary.Push]</p>", { cost: 1 })], 6, ["push"])], [[5, 5], [6, 5]], { 1: () => { put(DO.STRIKE, 0, 0); put(DO.PUSH, 0, 0); } }, [1, 20, 15, f], [3], { cells }); return [st.x[0], st.y[0], st.prone[1]]; };
-  is("Push", [p(9), p(19), p(8), p(1)], [[4, 5, 0], [3, 5, 0], [5, 5, 0], [5, 5, 1]]); is("Push 10 feet", p(9, "Push 10 feet"), [3, 5, 0]); const c = bare(); c[5 * W + 4] = TRUNK; is("into a trunk", p(9, "Push", c), [5, 5, 0]);
+  is("Push", [p(9), p(19), p(8), p(1)], [[4, 5, 0], [3, 5, 0], [5, 5, 0], [5, 5, 1]]); /* READING TO SETTLE (README): "Push 10 feet" on a critical success: the longer of 10 and the listed 10, so [3, 5]; the other reading, twice the listed distance: [1, 5] */ is("reading to settle against Foundry: Push 10 feet", [p(9, "Push 10 feet"), p(19, "Push 10 feet")], [[3, 5, 0], [3, 5, 0]]); const c = bare(); c[5 * W + 4] = TRUNK; is("into a trunk", p(9, "Push", c), [5, 5, 0]);
 });
 /* "Trip" as an action of its own: Athletics +6 against Reflex DC 15, an attack: the first at no penalty: 9 + 6 = 15 prone; as the second attack 13 + 6 - 5 = 14: no. The Strike after two attacks is at -10 (the second Trip rolls an 8: 9, a plain failure; 5 or less would put it on the floor itself).
    "Shove" 5 feet; "Grapple" as Grab, but it counts */
@@ -484,16 +490,22 @@ group("the minds, tier 2", () => {
   const flee = m => { const c = M(m); return plan([guard(), F, c], [[4, 5], [10, 5], [5, 5]], 2, () => { st.seen[0] = 1; st.react[0] = 1; st.hp[1] = 5; st.focus[1] = 1; c.discipline = "pack"; })[0][0]; }; is("Step out of a known Reactive Strike", [flee("cunning"), flee("animal")], [DO.STEP, DO.STRIDE]);
   /* an area: two foes yes, one of two no, with a friend in it no; Mindless: one is enough */
   const breather = mind => { const c = plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Fire Breath", BREATH)]); c.mind = mind; return c; }, uses = (m, at, who = [F, F, breather(m)]) => kinds(plan(who, at, who.length - 1)).includes(DO.AREA);
-  is("an area on two", uses("simple", [[7, 5], [7, 6], [5, 5]]), true); is("not on one of two", uses("simple", [[7, 5], [20, 14], [5, 5]]), false); is("Mindless on one", uses("mindless", [[7, 5], [20, 14], [5, 5]]), true);
+  is("an area on two", uses("simple", [[7, 5], [7, 6], [5, 5]]), true); /* on one of two (review round 2, finding 6: above Mindless too, when it is worth more than its Strikes for the same two actions). The guess for a level 1 foe: AC 16.5, save +6. The breath, 2d6 (7), DC 17: a 1 fails critically (14), 2 to 10 fail (7),
+     11 to 19 succeed (3.5), a 20 critically (0): .7 + 3.15 + 1.575 = 5.4. A Stride and one Bite: +5 for 3.5 against 16.5: at most 2. So it breathes. Beside a foe, with a Bite of +9 for 3d8 (13.5): .85 x 13.5 = 11.5 and more for a second one: it bites */
+  is("on one of two, when it is worth more", uses("simple", [[7, 5], [20, 14], [5, 5]]), true); const biter = plain1("Beast", {}, [melee("Bite", 9, "3d8", "piercing"), deed("Fire Breath", BREATH)]); biter.mind = "simple"; is("not when its Strikes are worth more", uses("simple", [[6, 5], [20, 14], [5, 5]], [F, F, biter]), false);
+  is("never on one foe with a friend in it", uses("simple", [[7, 5], [8, 5], [5, 5]], [F, M("simple"), breather("simple")]), false); is("Mindless on one", uses("mindless", [[7, 5], [20, 14], [5, 5]]), true);
   /* grabbed: the caster Escapes, the restrained front-liner can do nothing else */
   const grip = lv => () => engine.grab(2, 0, 0, lv); is("a held caster Escapes first", kinds(plan([Z, F, grabber()], [[5, 5], [15, 5], [6, 5]], 0, grip(1)))[0], DO.ESCAPE); is("the restrained only Escape", [...new Set(kinds(plan([F, Z, grabber()], [[5, 5], [15, 5], [6, 5]], 0, grip(2))))], [DO.ESCAPE]); is("a held fighter fights on", kinds(plan([F, Z, grabber()], [[5, 5], [15, 5], [6, 5]], 0, grip(1)))[0], DO.STRIKE);
   /* a hold from last turn (one end of its turns left) is kept in place of the third Strike */
   is("a hold is kept", kinds(plan([F, grabber()], [[5, 5], [6, 5]], 1, () => { engine.grab(1, 0, 0, 1); st.holdLeft[1] = 1; })).at(-1), DO.HOLD); is("a shield instead of the third Strike", kinds(plan([guard(), M("simple")], [[4, 5], [5, 5]], 0)), [DO.STRIKE, DO.STRIKE, DO.RAISE]);
   /* whom it holds is already out: above Animal nobody squeezes on, but fights the one still standing; an animal goes on. And when its own Strike drops the one it holds (5 + 15 = 20 hits AC 18, 1 HP left), it doesn't go on to squeeze or keep hold as it had planned */
-  { const squeeze = deed("Constrict", "<p>@Damage[(1d6+4)[bludgeoning]], @Check[fortitude|dc:17|basic]</p><hr /><p>@Localize[PF2E.NPC.Abilities.Glossary.Constrict]</p>", { cost: 1 }), coil = m => { const c = grabber([squeeze]); c.mind = m; return c; }, held = m => kinds(plan([F, F, coil(m)], [[5, 5], [6, 6], [6, 5]], 2, () => { engine.grab(2, 0, 0, 1); st.attacks = 1; st.out[0] = 1; st.hp[0] = 0; st.dying[0] = 1; })).includes(DO.CONSTRICT); is("no squeezing the fallen above Animal", [held("animal"), held("simple"), held("cunning")], [true, false, false]);
+  { const squeeze = deed("Constrict", "<p>@Damage[(1d6+4)[bludgeoning]], @Check[fortitude|dc:17|basic]</p><hr /><p>@Localize[PF2E.NPC.Abilities.Glossary.Constrict]</p>", { cost: 1 }), coil = m => { const c = grabber([squeeze]); c.mind = m; return c; }, held = (m, other = [15, 6]) => kinds(plan([F, F, coil(m)], [[5, 5], other, [6, 5]], 2, () => { engine.grab(2, 0, 0, 1); st.attacks = 1; st.out[0] = 1; st.hp[0] = 0; st.dying[0] = 1; })).includes(DO.CONSTRICT); is("no squeezing the fallen above Animal", [held("animal"), held("simple"), held("cunning")], [true, false, false]); is("nor an animal, while someone who stands is in its reach", held("animal", [6, 6]), false);
     const drops = m => { const rec = []; playFight(field([F, F, coil(m)], [[5, 5], [6, 6], [6, 5]]), { think: i => { if (i !== 2) return; if (st.lastDo < 0) { engine.grab(2, 0, 0, 1); st.hp[0] = 1; } think(i); }, rounds: 1, faces: [1, 1, 20, 15, 1, 1, 1, 1, 1], rec }); return rec.filter(x => /constricts|keeps hold/.test(x)).length; }; is("nor after its own Strike dropped it", [drops("simple"), drops("cunning")], [0, 0]); }
-  /* its only gripping limb is on one who has fallen: it lets go ("Release" is a free action) and Strikes the one who stands */
-  { const g = grabber(); g.mind = "cunning"; let kept; const r = stage([F, F, g], [[5, 5], [6, 6], [6, 5]], { 2: () => { engine.grab(2, 0, 0, 1); st.out[0] = 1; st.hp[0] = 0; st.dying[0] = 1; put(DO.STRIKE, 0, 1); }, 0: () => { kept = st.hold[2]; } }, [1, 1, 20, 5]); is("lets go to Strike another", [r.says(/no longer holds/).length, r.says(/G.*Strikes/).length], [1, 1]); }
+  /* its only gripping limb is on someone: it may Strike another with it, and the hold goes on (settled against Foundry, 2026-12-25: a wolf bit one hero with the jaws that held another) */
+  { const g = grabber(); g.mind = "cunning"; let kept; const r = stage([F, F, g], [[5, 5], [6, 6], [6, 5]], { 2: () => { engine.grab(2, 0, 0, 1); hurt(0, 20, false, 2); put(DO.STRIKE, 0, 1); }, 1: () => { kept = st.hold[2]; } }, [1, 1, 20, 5]); is("the limb that holds one may Strike another", [r.says(/no longer holds/).length, r.says(/G.*Strikes/).length, kept], [0, 1, 1]); }
+  { const g = grabber(); let kept; const r = stage([F, F, g], [[5, 5], [6, 6], [6, 5]], { 2: () => { engine.grab(2, 0, 0, 1); put(DO.STRIKE, 0, 1); }, 0: () => { kept = st.hold[2]; } }, [1, 1, 20, 5]); is("also while the one it holds is up", [r.r.broke, r.says(/G.*Strikes/).length, kept], [null, 1, 1]); }
+  /* but one limb has one hold: it holds A, bites B (15 + 5 = 20) and Grabs B with the same claw (9 + 6 = 15): A is let go */
+  { const g = grabber(); let kept; stage([F, F, g], [[5, 5], [6, 6], [6, 5]], { 2: () => { engine.grab(2, 0, 0, 1); put(DO.STRIKE, 0, 1); put(DO.GRAB, 0, 1); }, 0: () => { kept = [st.held[0], st.held[1]]; } }, [1, 1, 20, 15, 9]); is("one limb, one hold", kept, [0, 1]); }
   is("the fleeing run", plan([F, M("simple")], [[5, 5], [6, 5]], 0, () => engine.give(0, C.FLEEING, 1, { src: 1, left: 1 })).every(s => s[0] === DO.STRIDE && s[1] < 5), true);   /* west, away from it, never past it */
 });
 /* 30. The module's plan check takes the new steps: Grab, keeping hold, Constrict, Push, Escape, Raise a Shield, Retch, an area; those it has no step for are counted as not built */
@@ -502,6 +514,121 @@ group("the plan check, tier 2", () => {
   stage([a, m], [[5, 5], [6, 5]], { 1: () => { put(DO.STRIKE, 0, 0); put(DO.GRAB, 0, 0); put(DO.CONSTRICT); }, "2:1": () => { put(DO.HOLD, 0, 0); put(DO.AREA, 0, eastOf(3, 5)); }, "3:1": () => put(DO.DEMORALIZE, 0) }, [1, 20, 15, 9, 10, 10, 10], [3, 3, 1, 1, 1], { rounds: 3, check: c.check });
   is("accepted", [c.out.checked, c.out.accepted, Object.keys(c.out.notBuilt)], [2, 2, ["demoralize: the module has no such step"]]);
 });
+
+/* ==== REVIEW ROUND 2 ==== */
+/* 32. The referee's own record. Each fault is put into the engine's state by a mind, as an engine that forgot the rule would leave it; the fight must stop. Without the fault the same fight goes on. */
+group("the referee's own record", () => {
+  const F = guard(), m = plain1("M"), broke = (cards, at, turns, faces, dmg, rounds = 1) => stage(cards, at, turns, faces, dmg, { rounds }).r.broke;
+  /* F at [5, 5] hits M as it Strides off (6 + 9 = 15): its reaction is gone until F's next turn. N, after M, puts it back */
+  const spent = f => broke([F, m, plain1("N")], [[5, 5], [6, 5], [12, 12]], { 1: () => stride([6, 5], [7, 5]), 2: f }, [20, 10, 1, 6], [3]); is("a reaction refilled", [spent(() => {}), spent(() => { st.react[0] = 1; })], [null, "a reaction came back before its owner's next turn"]);
+  /* F raises its shield in round 1; it comes down as round 2's turn begins. Kept up in round 2 with no action: a fault */
+  const up3 = f => broke([F, m], [[5, 5], [12, 12]], { 0: () => put(DO.RAISE), "2:0": f }, [20, 1], null, 2); is("a shield kept up", [up3(() => {}), up3(() => { st.raised[0] = 1; })], [null, "a shield is up that wasn't raised since its bearer's last turn began"]);
+  /* frightened 2, 1 after F's own turn; back at 4 in M's next turn, as the review planted it (the effect alone) and as a whole */
+  const fear = f => broke([F, m], [[5, 5], [12, 12]], { 1: () => engine.give(0, C.FRIGHTENED, 2), "2:1": f }, [1, 20], null, 2), four = () => { for (let e = 0; e < st.efN; e++) st.efVal[e] = 4; }; is("frightened forced", [fear(() => {}), fear(four), fear(() => { four(); st.cv[idx(C.FRIGHTENED, 0)] = 4; })], [null, "frightened isn't what its own rule leaves", "frightened isn't what its own rule leaves"]);
+  is("slowed forgotten too soon", broke([F, m], [[5, 5], [12, 12]], { 1: () => engine.give(0, C.SLOWED, 1, { src: 1, left: 2 }), 0: () => { st.efN = 0; st.cv.fill(0); } }, [1, 20], null), "slowed isn't what its own rule leaves");
+  /* slowed 1 takes one of three actions; stunned 1 the same and is then gone */
+  const three = k => broke([F, m], [[5, 5], [12, 12]], { 1: () => engine.give(0, k, 1, { src: 1, left: k === C.SLOWED ? 1 : 0 }), 0: () => { st.budget = st.left = 3; } }, [1, 20], null); is("an action too many for the slowed and the stunned", [three(C.SLOWED), three(C.STUNNED)], ["slowed or stunned took the wrong number of actions", "slowed or stunned took the wrong number of actions"]);
+  /* grabbed in round 1, so to the end of M's turn in round 2. Reset to 2 in that turn with no action spent on it: a fault. And one that goes on though the grabber walked off */
+  const g = f => broke([hero("A", "front-liner"), grabber()], [[5, 5], [6, 5]], { 1: () => { put(DO.STRIKE, 0, 0); put(DO.GRAB, 0, 0); }, ...f }, [1, 20, 15, 9], [3], 2), back = left => { st.hold[1] = 1; st.holdLeft[1] = left; st.holds[1] = 1; st.held[0] = 1; };
+  is("a hold reset", [g({}), g({ "2:1": () => { st.holdLeft[1] = 2; } }), g({ "2:1": () => stride([6, 5], [7, 5]), "2:0": () => back(1) })], [null, "a hold isn't what its own rule leaves", "a hold isn't what its own rule leaves"]);
+  /* persistent fire goes on until a flat 15: gone without one, or still there after one */
+  const fire = { n: 1, d: 6, flat: 0, mask: damageMask("fire"), type: "fire" }, b = (face, f) => broke([F, m], [[5, 5], [12, 12]], { 1: () => engine.burn(0, fire, 1), "2:1": f }, [1, 20, face], [1], 2); is("persistent damage", [b(14, () => {}), b(14, () => { st.pers[0].length = 0; }), b(15, () => { st.pers[0].push({ ...fire, times: 1 }); })], [null, "persistent damage isn't what its flat checks leave", "persistent damage isn't what its flat checks leave"]);
+});
+
+/* 33. The minds after review round 2. A plan is told as [kind, x or Strike, y or target] */
+group("the minds, round 2", () => {
+  const F = hero("F", "front-liner"), row1 = (y, x1, more = []) => { const c = bare().fill(SOLID); for (let x = 0; x <= x1; x++) c[y * W + x] = 0; for (const [x, v] of more) c[v * W + x] = 0; return c; };
+  const plan = (cards, at, i, f = null, left = 3, cells = bare()) => { begin(field(cards, at, cells)); st.budget = 3; st.left = left; st.round = 1; st.order.set(cards.map((_, k) => k)); f?.(); clearPlan(); think(i); return Array.from({ length: st.pn }, (_, k) => [st.pk[k], st.pa[k], st.pb[k]]); }, kinds = p => p.map(s => s[0]);
+  const made = (mind, items, o = {}) => { const c = plain1("M", o, items); c.mind = mind; return c; };
+  /* Finding 2. Row 0, one square wide: A [0, 0], a friend awake on [5, 0], M [11, 0]. To [10, 0] it is 50 ft, two Strides by the count of squares; but it can't stop on [5, 0], so it is laid as 20 (to [4, 0]), 25 (to [9, 0]) and 5: three moves and no Strike. So the front-liner takes its one Stride */
+  is("two Strides that are really three", plan([F, F, plain1("M")], [[0, 0], [5, 0], [11, 0]], 0, null, 3, row1(0, 12)), [[DO.STRIDE, 4, 0]]);
+  /* Row 2 open, and M in a niche at [8, 1] with a friend north of it at [8, 0]; friends stand on [3..5, 2]. Beside M at [7, 2]: 10 ft (to [2, 2]) and 25 ft, and a Strike. Opposite the friend at [8, 2]: 40 ft, but laid as 10, 25 and 5: no Strike. So no flank */
+  is("no flank that costs the Strike", plan([F, F, F, F, F, plain1("M")], [[0, 2], [3, 2], [4, 2], [5, 2], [8, 0], [8, 1]], 0, null, 3, row1(2, 9, [[8, 1], [8, 0]])), [[DO.STRIDE, 2, 2], [DO.STRIDE, 7, 2], [DO.STRIKE, 0, 5]]);
+  /* Finding 3. Guess of AC at level 1: 16.5. Mace +5 for 3.5, Bow +8 for 5.5 (range 60), 30 ft apart. From here three shots: 5.5 x (.625 + .125) + 5.5 x (.375 + .05) + 5.5 x (.125 + .05) = 7.4. One Stride and two blows: 3.5 x (.475 + .05) + 3.5 x (.225 + .05) = 2.8. It shoots.
+     With an Axe +8 for 10.5 and a Dart +3 for 2.5: 10.5 x .75 + 10.5 x .425 = 12.3 against at most 2.5 x 3 x .425 = 3.2: it walks in */
+  const bow = (bonus, inc, d = "1d10", more = []) => melee("Bow", bonus, d, "piercing", [`range-increment-${inc}`, ...more]);
+  is("the better weapon from where it stands", [kinds(plan([F, made("cunning", [melee("Mace", 5, "1d6", "bludgeoning"), bow(8, 60)])], [[0, 5], [6, 5]], 1)), kinds(plan([F, made("cunning", [melee("Axe", 8, "1d12+4", "slashing"), bow(3, 60, "1d4")])], [[0, 5], [6, 5]], 1))[0]], [[DO.STRIKE, DO.STRIKE, DO.STRIKE], DO.STRIDE]);
+  /* range increment 20, 45 ft away: one Stride brings it to 20 ft, and two shots with no range penalty. 70 ft away: from there it would be -6, -11, -16; one Stride nearer (45 ft) it is -4 and -9 */
+  const X = made("cunning", [bow(7, 20)]), near = plan([F, X], [[0, 5], [9, 5]], 1); is("a shooter closes to its first increment", [kinds(near), gapFt(near[0][1], near[0][2], 1, 0, 5, 1) <= 20], [[DO.STRIDE, DO.STRIKE, DO.STRIKE], true]);
+  is("no shot at -11 or worse", kinds(plan([F, X], [[0, 5], [14, 5]], 1)), [DO.STRIDE, DO.STRIKE, DO.STRIKE]); is("but when it can't move there is nothing better", kinds(plan([F, X], [[0, 5], [14, 5]], 1, () => engine.give(1, C.IMMOBILIZED, 1, { src: 0, left: 1 }))), [DO.STRIKE, DO.STRIKE, DO.STRIKE]);
+  /* two shots made already, 45 ft away with an increment of 20: a third would be at -10 - 4: it walks nearer */
+  is("nor as the third", kinds(plan([F, X], [[0, 5], [9, 5]], 1, () => { st.attacks = 2; }, 1)), [DO.STRIDE]);
+  /* Finding 7. A caster beside a monster seen to use Reactive Strike: an ordinary hero just walks off (and is struck at), a sharp one Steps out first */
+  const RS = deed("Reactive Strike", "<p>@Localize[PF2E.NPC.Abilities.Glossary.ReactiveStrike]</p>", { kind: "reaction" }), D = plain1("D", {}, [melee("Jaws", 9, "2d6", "piercing"), RS]), Z = o => ({ ...hero("Z", "caster", { strikes: [{ name: "Darts", bonus: 7, damage: "3d4", type: "piercing", traits: ["range-60"], actions: 2 }] }), ...o });
+  const slip = z => kinds(plan([z, D], [[5, 5], [6, 5]], 0, () => { st.seen[1] = 1; st.react[1] = 1; }))[0]; is("only sharp heroes Step out", [slip(Z({ skill: "ordinary" })), slip(Z({ skill: "sharp" }))], [DO.STRIDE, DO.STEP]);
+  /* A tactician at [0, 2], a caster at [7, 2], and between them a guard at [4, 1] seen to use Reactive Strike. In a passage one square wide it must leave [3..5, 2], all in the guard's reach: so it takes the guard. On open ground row 3 is out of that reach and costs no Stride more: it goes round and at the caster */
+  const T = made("tactician", [melee("Club", 5, "1d10", "bludgeoning")]), known = () => { st.seen[0] = 1; st.react[0] = 1; }, who = [guard(), Z({}), T], spots = [[4, 1], [7, 2], [0, 2]], at = p => p.find(s => s[0] === DO.STRIKE)?.[2];
+  is("the caster only past the guard: the guard", at(plan(who, spots, 2, known, 3, row1(2, 9, [[4, 1]]))), 0); const round = plan(who, spots, 2, known), left = []; for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) for (let q = 0; q < st.pl[k] - 1; q++) { const p = st.path[st.ps[k] + q]; left.push(gapFt(p % W, Math.floor(p / W), 1, 4, 1, 1)); } is("round the guard to the caster, leaving no square in its reach", [at(round), Math.min(...left) > 5], [1, true]);
+  /* Demoralize: the hero with the best Intimidation, for an action it has over; without a shared language too, at the rule's -4. R +5, G +4; M speaks nothing */
+  const talk = (name, role, n) => heroCard({ role, name, level: 1, ac: 18, hp: 20, saves: { fortitude: 5, reflex: 5, will: 5 }, speed: 25, perception: 0, traits: [], skills: { intimidation: n }, strikes: [{ name: "Sword", bonus: 9, damage: "1d8+4", type: "slashing", traits: [] }] }), R = talk("R", "skirmisher", 5), G = talk("G", "front-liner", 4);
+  const spare = (i, f) => kinds(plan([R, G, plain1("M")], [[4, 5], [6, 5], [5, 5]], i, () => { st.attacks = 2; f?.(); }, 1)); is("the best at it Demoralizes, the other Strikes", [spare(0), spare(1)], [[DO.DEMORALIZE], [DO.STRIKE]]); is("with the best one down, the next", spare(1, () => { st.cur = 2; hurt(0, 20, false, 2); }), [DO.DEMORALIZE]);
+  /* Item 12. Alone, Speed 25, the foe at [0, 5]. From [15, 5] it is 70 ft to [1, 5]: three Strides and no Strike; one Stride leaves two for the next turn: it takes one. From [20, 5] 95 ft, four Strides: it takes two. From [23, 5] 110 ft, five: all three. A Mindless one always all it needs */
+  const lone = (x, mind = "simple") => plan([F, made(mind, [melee("Bite", 5, "1d6", "piercing")])], [[0, 5], [x, 5]], 1).map(s => s[0] === DO.STRIDE || s[0] === DO.STEP ? 1 : 0).length; is("a lone monster keeps two Strides for the turn it Strikes", [lone(15), lone(20), lone(23), lone(15, "mindless")], [1, 2, 3, 3]);
+});
+
+/* 34. An area's own traits. "Nonlethal": 2d6 with 5 and 4, critical failure (2 + 5 = 7 against 17): 18 to a hero with 10 HP (20 would be massive): knocked out, not dying; without the trait dying 2.
+   "Incapacitation": a creature of a higher level than the one using it does one degree better: 8 + 5 = 13 against DC 17 fails: a level 1 hero is stunned 1, a level 3 hero succeeds */
+const KK = "@UUID[Compendium.pf2e.conditionitems.Item.", glare = (what, o) => deed("Glare", `<p>Each creature in a @Template[cone|distance:15] must succeed at a @Check[will|dc:17] save or be ${what}.</p>`, o), aimed = () => put(DO.AREA, 0, eastOf(9, 5));
+group("traits of an area", () => {
+  const go = traits => { stage([hero("A", "front-liner", { hp: 10 }), plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Fire Breath", BREATH, { traits })])], [[6, 5], [5, 5]], { 1: aimed }, [1, 20, 2], [5, 4]); return [st.hp[0], st.out[0], st.dying[0], st.dead[0]]; }; is("a nonlethal area", [go(["nonlethal"]), go([])], [[0, 1, 0, 0], [0, 1, 2, 0]]);
+  const stun = level => { let v; stage([{ ...hero("A", "front-liner"), level }, plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), glare(`${KK}Stunned]{Stunned 1}`, { traits: ["incapacitation"] })])], [[6, 5], [5, 5]], { 1: () => { aimed(); } , 0: () => { v = st.budget; } }, [1, 20, 8]); return v; }; is("incapacitation", [stun(1), stun(3)], [2, 3]);
+  /* a thing thrown or used up with no number and no wait in its text: played, but marked */
+  const toss = more => power(cardOf(npc("Brute", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Toss Flask", `<p>The brute throws a flask up to 20 feet away that explodes in a @Template[burst|distance:5]. Creatures within the burst take @Damage[2d6[fire]] damage with a @Check[reflex|dc:17|basic] save.${more}</p>`)])), "Toss Flask");
+  is("thrown, no limit stated", [toss(""), toss(" The brute can't use Toss Flask again for 1d4 rounds.")[0]], [["part", "not played: no limit stated"], "played"]);
+  /* READING TO SETTLE (README): persistent damage inside a basic save is halved and doubled with the rest. 2d6 fire (5, 4) and 1d6 persistent (3 when it comes): critical failure 18 and 3 x 2 = 6: 90 -> 66; success (12 + 5 = 17) 4 and 3 / 2 = 1: 85. The other reading leaves it whole: 3 */
+  const burnt = f => { stage([hero("A", "front-liner", { hp: 90 }), plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Fire Breath", BREATH.replace("2d6[fire]", "2d6[fire],1d6[persistent,fire]"))])], [[6, 5], [5, 5]], { 1: aimed }, [1, 20, f, 15], [5, 4, 1, 3]); return st.hp[0]; }; is("reading to settle against Foundry: persistent damage in a basic save", [burnt(2), burnt(12)], [66, 85]);
+});
+/* 35. "Until the end of its next turn": given in the monster's turn, there for the whole of the hero's, gone in the monster's next. "Until its next turn": gone as the hero's turn begins */
+group("lengths of its own turn", () => { const go = words => { const seen = []; stage([hero("A", "front-liner"), plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), glare(`${KK}Off-Guard] ${words}`)])], [[6, 5], [5, 5]], { 1: () => { aimed(); }, 0: () => seen.push(val(C.OFFGUARD, 0)), "2:1": () => seen.push(val(C.OFFGUARD, 0)) }, [1, 20, 8], null, { rounds: 2 }); return seen; };
+  is("the end, and the start", [go("until the end of its next turn"), go("until the start of its next turn")], [[1, 0], [0, 0]]); });
+/* 36. The Improved follow-ups cost nothing: Claw 15 + 5 hits, the try 9 + 6 = 15 succeeds. Actions left of three: 2, against 1 for the ordinary ones. And Improved Grab leaves two more Claws, at -5 and -10 */
+group("Improved follow-ups", () => {
+  const a = hero("A", "front-liner"), left = (fx, kind) => { stage([a, grabber([], 6, [fx])], [[5, 5], [6, 5]], { 1: () => { put(DO.STRIKE, 0, 0); put(kind, 0, 0); } }, [20, 1, 15, 9], [3]); return [st.left, st.held[0], st.prone[0], st.x[0]]; };
+  is("free, and the ordinary ones not", [left("improved-grab", DO.GRAB), left("improved-knockdown", DO.KNOCKDOWN), left("improved-push", DO.PUSH), left("grab", DO.GRAB)], [[2, 1, 0, 5], [2, 0, 1, 5], [2, 0, 0, 4], [1, 1, 0, 5]]);
+  is("two more Strikes after Improved Grab", stage([a, grabber([], 6, ["improved-grab"])], [[5, 5], [6, 5]], { 1: () => { put(DO.STRIKE, 0, 0); put(DO.GRAB, 0, 0); put(DO.STRIKE, 0, 0); put(DO.STRIKE, 0, 0); } }, [20, 1, 15, 9, 2, 3], [3]).says(/Strikes with/).map(s => /rolls (.*?) =/.exec(s)[1]), ["15 + 5", "2 + 0", "3 - 5"]);
+});
+/* 37. "Disrupting Actions": a critical Reactive Strike disrupts a manipulate action: the actions are spent and nothing happens. F [5, 5], the beast [6, 5] with a breath that has the trait, blowing west. 19 + 9 = 28 against 15: critical: (1 + 4) x 2 = 10: 20 -> 10; no breath.
+   6 + 9 = 15: a hit: 5: 15 left; the breath comes: 10 + 5 = 15 against 17 fails: 9: 20 -> 11. Without the trait nothing is set off. Standing up isn't a manipulate action: struck critically it stands all the same */
+group("what a Reactive Strike stops", () => {
+  const F = guard(), b = traits => plain1("Beast", {}, [melee("Bite", 5, "1d6", "piercing"), deed("Fire Breath", BREATH, { traits })]), go = (traits, ...f) => { stage([F, b(traits)], [[5, 5], [6, 5]], { 1: () => put(DO.AREA, 0, eastOf(3, 5)) }, [20, 1, ...f], [1, 5, 4]); return [st.hp[0], st.hp[1], st.left]; };
+  is("an area", [go(["manipulate"], 19, 10), go(["manipulate"], 6, 10)], [[20, 10, 1], [11, 15, 1]]); stage([F, b([])], [[5, 5], [6, 5]], { 1: () => put(DO.AREA, 0, eastOf(3, 5)) }, [20, 1, 10], [5, 4]); is("no manipulate trait, no Reactive Strike", [st.hp[0], st.hp[1]], [11, 20]);
+  const stood = stage([F, plain1("M")], [[5, 5], [6, 5]], { 1: () => { st.prone[1] = 1; put(DO.STAND); } }, [20, 1, 19], [1]); is("Stand, struck critically", [st.prone[1], st.hp[1], st.react[0]], [0, 10, 0]);
+  const shot = stage([F, plain1("X", {}, [melee("Javelin", 5, "1d6", "piercing", ["range-30"])])], [[5, 5], [6, 5]], { 1: () => put(DO.STRIKE, 0, 0) }, [20, 1, 6, 15], [1, 2]); is("a ranged Strike, struck before it flies", shot.says(/Strike/).map(s => s.slice(0, 8)), ["F (E1)'s", "X (M1) S"]); is("both land", [st.hp[1], st.hp[0]], [15, 18]);
+});
+/* 38. "Demoralize": immune to that one for 10 minutes, whether it worked or not, and to nobody else: T fails on A (7 + 7 = 14 against 15); in round 3 it may not try A again, but U may, and T may try B */
+group("Demoralize, once each", () => { const n = npc("T", {}, [melee("Bite", 5, "1d6", "piercing")]); n.system.skills.intimidation = { base: 7 }; n.system.details.languages = { value: ["common"] }; const T = cardOf(n), A = hero("A", "front-liner"), at = [[5, 5], [5, 7], [8, 5], [8, 7]], may = []; stage([A, A, T, T], at, { 2: () => put(DO.DEMORALIZE, 0), "3:2": () => { may.push(engine.canDemoralize(2, 0), engine.canDemoralize(2, 1), engine.canDemoralize(3, 0)); } }, [1, 1, 20, 1, 7], null, { rounds: 3 }); is("after a failure", may, [false, true, true]); });
+/* 39. The shapes, square by square (x: caught), each from the published rule: a square is in when its middle is.
+   BURST 10 feet at the corner (4, 4): middles within 2 squares of it: (.5, .5) .7, (1.5, .5) 1.6, (1.5, 1.5) 2.1 no.   EMANATION 10 feet from a Medium creature M on [4, 4]: from its edge: straight 1.5, (1.5, .5) 1.6, (1.5, 1.5) 2.1 no.
+       ........                                                                                                               ........
+       ........                                                                                                               ........
+       ...xx...  row 2                                                                                                        ...xxx..  row 2
+       ..xxxx..                                                                                                               ..xxxxx.
+       ..xxxx..                                                                                                               ..xxMxx.
+       ...xx...                                                                                                               ..xxxxx.
+       ........                                                                                                               ...xxx..
+   LINE 15 feet from M on [1, 1], east: [2..4, 1]. Toward the south-east it leaves M at (2, 2): along the diagonal the middles are at .7, 2.1 and 3.5 (over 3): [2, 2], [3, 3]; a square beside it, [2, 3], is .7 off the line (over .5).
+   CONE 15 feet from M on [1, 1], south-east, from the corner (2, 2): right and below of it, within 3: (.5, .5) .7, (1.5, .5) 1.6, (2.5, .5) 2.5, (1.5, 1.5) 2.1, (2.5, 1.5) 2.9, (2.5, 2.5) 3.5 no:
+       .......
+       .M.....
+       ..xxx..
+       ..xxx..
+       ..xx...
+   From a Large creature on [1..2, 1..2] a 5-foot emanation is the ring of squares round it: straight .5, corners .7: 4 x 4 all but its own four. */
+group("shapes on the grid", () => {
+  const draw = (type, size, at, aim, w = 8, h = 8, big = "med") => { const m = plain1("M", { size: big }); m.areas = [{ name: "x", type, size, range: 100, traits: [], spares: null, immune: 0, parts: [], res: [] }]; const out = []; for (let y = 0; y < h; y++) { let s = ""; for (let x = 0; x < w; x++) { if (x >= at[0] && x < at[0] + m.side && y >= at[1] && y < at[1] + m.side) { s += "M"; continue; } begin(field([hero("A", "front-liner"), m], [[x, y], at])); s += engine.caught(1, 0, aim, ...at).foes ? "x" : "."; } out.push(s); } return out; };
+  is("a 10-foot burst", draw("burst", 10, [0, 0], eastOf(4, 4), 8, 7), ["M.......", "........", "...xx...", "..xxxx..", "..xxxx..", "...xx...", "........"]);
+  is("a 10-foot emanation", draw("emanation", 10, [4, 4], 0, 8, 8), ["........", "........", "...xxx..", "..xxxxx.", "..xxMxx.", "..xxxxx.", "...xxx..", "........"]);
+  is("a 5-foot emanation from a Large creature", draw("emanation", 5, [1, 1], 0, 5, 5, "lg"), ["xxxx.", "xMMx.", "xMMx.", "xxxx.", "....."]);
+  is("a 15-foot line east, and south-east", [draw("line", 15, [1, 1], eastOf(5, 1), 7, 3), draw("line", 15, [1, 1], eastOf(5, 5), 6, 6)], [[".......", ".Mxxx..", "......."], ["......", ".M....", "..x...", "...x..", "......", "......"]]);
+  is("a 15-foot cone south-east", draw("cone", 15, [1, 1], eastOf(5, 5), 7, 6), [".......", ".M.....", "..xxx..", "..xxx..", "..xx...", "......."]);
+});
+/* 40. Directions in whole numbers. "Straight away" goes the nearest of eight ways; the edge between straight and diagonal lies at 22.5 degrees, where the short side is .4142 of the long one: 2 of 5 (.4) is straight, 5 of 12 (.4167) diagonal, 1 of 2 diagonal; and all round */
+group("eight ways", () => { is("which way", [[5, 2], [12, 5], [2, 1], [-2, 1], [0, -3], [-4, -4], [-1, 9]].map(d => engine.way8(...d)), [[1, 0], [1, 1], [1, 1], [-1, 1], [0, -1], [-1, -1], [0, 1]]);
+  /* no angle or root may decide who is in an area or which way a push goes: another machine could round them differently */
+  const src = fs.readFileSync(new URL("engine.mjs", import.meta.url), "utf8"), part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))); is("no angles, no roots", [part("export function caught(", "\n}"), part("function shove(", "\n}")].map(s => s.length > 100 && !/Math\.(cos|sin|hypot|sqrt|atan2|SQRT)/.test(s)), [true, true]); });
+/* 41. The record of a blow that is blocked: Bite 1d6+6 with a 3: 9, the shield stops 5: the block, then one damage line with what got through */
+group("one damage line", () => { const s = stage([guard(), plain1("M", {}, [melee("Bite", 5, "1d6+6", "piercing")])], [[5, 5], [6, 5]], { 0: () => put(DO.RAISE), 1: () => put(DO.STRIKE, 0, 0) }, [20, 1, 15], [3]).says(/damage|blocks|->/); is("after the block", [s.length, /^F \(E1\) blocks with its shield/.test(s[0]), /->/.test(s[0]), /^4 damage.*: F \(E1\) 20 -> 16 HP\.$/.test(s[1])], [2, true, false, true]); });
+/* 42. Animals and the fallen: a squeeze is tested in group 29 */
 
 /* 31. The area rulers agree: `caught` (squares of this map) with the module's `caughtBy` over wall segments, for every shape, on made maps with creatures of two sizes */
 group("areas agree with the module's", () => {
@@ -526,6 +653,9 @@ else {
   { const c = makeChecker({ spoilEvery: 1 }); for (let s = 1; s <= 200; s++) { c.reset(); playFight(lineup(s, cards, pool, heroes), { think, check: c.check }); } is("and refused every plan it must", [c.out.spoiled === c.out.checked && c.out.spoiled > 500, c.out.spoiledTaken], [true, {}]); }
   group("the three budgets", () => { const n = { low: 0, moderate: 0, severe: 0 }; let over = 0; for (let k = 1; k <= 3000; k++) { const l = lineup(k, cards, pool, heroes); n[l.threat]++; if (l.xp > budgetFor(l.cards.filter(c => c.role).length, l.threat)) over++; } is("each about a third of 3,000 seeds, none over its budget", [Object.values(n).every(v => v > 900 && v < 1100), over], [true, 0]); });
   group("a run says what it was made with", () => { const o = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL("run.mjs", import.meta.url)), "--fights", "20", "--procs", "1", "--sums"], { encoding: "utf8" })), commit = /^Commit: (.+)$/m.exec(fs.readFileSync(new URL("data/pf2e/SOURCE.txt", import.meta.url), "utf8"))[1]; is("the data's commit and the simulator's version", [o.creatureData.includes(commit), typeof sums.VERSION === "string" && o.simulator === sums.VERSION, cardsFile.dataSource().commit === commit], [true, true, true]); });
+  /* the same four faults in real fights, one at a time, planted before every plan (review round 2 found none of 300 such fights stopped). Not every fight has a reaction, a shield, fear or a hold in it: each fault must stop some, and the untouched fights none */
+  group("planted faults in real fights", () => { const plant = { nothing: () => {}, reactions: () => st.react.fill(1), shields: () => st.raised.fill(1), frightened: () => { for (let e = 0; e < st.efN; e++) if (st.efKind[e] === C.FRIGHTENED) st.efVal[e] = 4; }, holds: () => { for (let q = 0; q < st.holdLeft.length; q++) if (st.hold[q]) st.holdLeft[q] = 2; } };
+    const stops = f => { let n = 0; for (let s = 1; s <= 150; s++) if (playFight(lineup(s, cards, pool, heroes), { think: i => { f(); think(i); } }).broke) n++; return n; }, n = Object.fromEntries(Object.entries(plant).map(([k, f]) => [k, stops(f)])); is("each is caught", [n.nothing, n.reactions, n.shields, n.frightened > 0, n.holds > 0], [0, 150, 150, true, true]); });
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }
 console.log(`${good} passed, ${bad} failed.`); process.exitCode = bad ? 1 : 0;

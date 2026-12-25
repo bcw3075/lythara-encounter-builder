@@ -125,6 +125,8 @@ export function readArea(item, owner = "") {
   const w = abilityWait(html, item.name, { frequency: !!item.system.frequency }), freq = item.system.frequency; let wait = null;
   if (w && w.own !== false) { const m = /^(\d+)d(\d+)$/.exec(w.dice); wait = m ? { n: +m[1], d: +m[2], flat: 0 } : { n: 0, d: 1, flat: Number(w.dice) || 1 }; if (w.times > 1) { wait.flat = wait.flat * w.times || 40; wait.n = 0; } }
   else if (freq) wait = { n: 0, d: 1, flat: /round|turn/.test(freq.per) ? 1 : /^PT(\d+)M$/.test(freq.per) ? 10 * Number(/\d+/.exec(freq.per)[0]) : freq.per === "minute" ? 10 : 6000 };
+  /* a thing thrown or used up runs out, and this text says neither how many it has nor how long until the next */
+  if (!wait && (/\b(?:throws?|tosses|hurls?|lobs?|launch(?:es)?) (?:an?|one|its|their) /i.test(text) || traits.some(t => ["consumable", "alchemical", "bomb", "thrown"].includes(t)))) why.push("no limit stated");
   const more = why.length ? [...new Set(why)] : [];
   return { verdict: more.length ? "part" : "played", why: more.length ? `not played: ${more.join(" ")}` : "an area, a save and what each result does",
     power: { name: item.name, type: A.area.type, size: A.area.size, range: A.area.type === "burst" ? A.range ?? null : null, save: A.save.stat, dc: A.dc, cost: cost || 1, parts, res, wait, immune, immuneTo, shared, foesOnly: !!A.spares?.foes, spares: A.spares ?? null, traits, html } };

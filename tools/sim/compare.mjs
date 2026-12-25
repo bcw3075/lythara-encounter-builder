@@ -11,6 +11,7 @@ import { cardOf, heroCard, loadCards } from "./cards.mjs";
 import { C, C_NAME, DO, MAX, atk, attackNumbers, canHit, canStand, gap, playFight, put, saveMod, st, stuck } from "./engine.mjs";
 import { CELLS, H, W } from "./maps.mjs";
 import { damageMask, degreeOf, gapFt, readIwr } from "./rules.mjs";
+import { record } from "./referee.mjs";
 
 const DEGREE = ["criticalFailure", "failure", "success", "criticalSuccess"], PLAIN = ["critical failure", "failure", "success", "critical success"];
 const KINDS = ["attack roll", "attack allowed", "damage roll", "HP change", "athletics or other check", "saving throw", "conditions", "stat block", "HP over a turn"];
@@ -108,7 +109,7 @@ function compare(rec) {
       if (ran) throw STOP; if (k !== i) throw new Error("another creature acted first"); ran = true; out.words.length = 0;
       used.forEach((id, n) => { const z = at[id]; st.raised[n] = z.shield?.raised ? 1 : 0; for (const c of z.conds) { if (c.slug === "prone") st.prone[n] = 1; const x = C_NAME.indexOf(c.slug); if (x >= 0) st.cv[x * MAX + n] = Number(c.value) || 1;
         if (HELD.has(c.slug)) { const g = used.indexOf(z.effects.find(e => e.id === c.by)?.by ?? z.effects.find(e => /^(Grabbed|Restrained) by /.test(e.slug ?? ""))?.by); if (g >= 0) { const q = n * MAX + g; if (!st.hold[q]) st.holds[g]++; st.hold[q] = c.slug === "restrained" ? 2 : 1; st.holdLeft[q] = 2; st.holdBy[q] = Math.max(0, deck[g].strikes.findIndex(s => s.grab)); } st.held[n] = Math.max(st.held[n], c.slug === "restrained" ? 2 : 1); } } });
-      st.attacks = attacks; st.reactors[0] = st.reactors[1] = 0; out.got = todo(i, t, used); if (!st.pn) throw STOP; } });
+      record.adopt(st); st.attacks = attacks; st.reactors[0] = st.reactors[1] = 0; out.got = todo(i, t, used); if (!st.pn) throw STOP; } });
     } catch (e) { if (e !== STOP) throw e; }
     out.took = big - st.hp[t]; out.downA = !!st.prone[i]; out.downB = !!st.prone[t]; out.hold = st.hold[t * MAX + i]; out.freed = !st.held[i]; out.scared = st.cv[C.FRIGHTENED * MAX + t]; return out;
   }
@@ -142,7 +143,7 @@ function compare(rec) {
     /* may it be made at all? */
     if (use.some(r => r.wall)) cant("something solid may be in the way: the engine is given open ground", "attack allowed");
     else if (!near.length) { if (!T.seg && !react) cant("a hero's squares between the start and end of its turn aren't recorded", "attack allowed"); else verdict("attack allowed", turn, "differ", "out of reach", `${line}: the simulator doesn't allow it: ${use[0].far} feet away, and the Strike reaches ${s.ranged ? s.max : s.reach}. Foundry rolled it.${react ? " It was a reaction. Guess: the tester's strikeBack (tools/tester/page.mjs) rolls a hero's reaction Strike without looking at the reach: a finding about the tester, not the simulator." : " Guess: the reach on the simulator's card, or the module's."}`); }
-    else if (!near.some(r => r.free)) verdict("attack allowed", turn, "differ", "its holding limb", `${line}: the simulator doesn't allow it while the same ${s.name} holds someone else; Foundry rolled it and the hold went on. Guess: the simulator's own reading ("A limb that holds someone" in the README) is stricter than the module's; it could be a surprise in the module.`);
+    else if (!near.some(r => r.free)) verdict("attack allowed", turn, "differ", "in reach, but not allowed", `${line}: it is in reach and the simulator still doesn't allow it; Foundry rolled it. Guess: line of effect is judged differently.`);
     else verdict("attack allowed", turn, "agree");
     if (use.some(r => r.wall)) return cant("something solid may give cover: the engine is given open ground");
     if (!same(use, r => `${r.bonus}|${r.ac}`)) return cant("the squares it may have stood in give different answers");

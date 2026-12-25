@@ -115,7 +115,7 @@ export function cardOf(npc, source = null) {
 /** A hero stand-in as the same kind of card. */
 export function heroCard(h) {
   const strikes = h.strikes.flatMap(s => { const r = readStrike({ name: s.name, system: { traits: { value: s.traits }, bonus: { value: s.bonus }, damageRolls: { a: { damage: s.damage, damageType: s.type } } } }); return r.out.map(o => ({ ...o, cost: s.actions ?? 1, attr: s.attr ?? (s.actions ? "cast" : o.attr), dexDamage: s.attr === "dex" })); });
-  return finish({ name: h.name, pack: null, source: "stand-in", level: h.level, ac: h.ac, saves: h.saves, hp: h.hp, speed: h.speed, otherSpeeds: [], size: "med", side: 1, rank: 2, perception: h.perception, traits: h.traits, mind: null, discipline: null, iwr: readIwr(),
+  return finish({ name: h.name, skill: h.skill ?? "ordinary", pack: null, source: "stand-in", level: h.level, ac: h.ac, saves: h.saves, hp: h.hp, speed: h.speed, otherSpeeds: [], size: "med", side: 1, rank: 2, perception: h.perception, traits: h.traits, mind: null, discipline: null, iwr: readIwr(),
     athletics: h.skills?.athletics ?? 0, acrobatics: h.skills?.acrobatics ?? 0, intimidation: h.skills?.intimidation ?? null, unarmed: h.unarmed ?? null, langs: ["common"], immune: new Set(), freeHand: !!h.freeHand,
     areas: [], constrict: null, pushFeet: 5, reactive: h.reactive ? strikes.map((s, k) => s.ranged ? -1 : k).filter(k => k >= 0) : null, shield: h.shield ?? null, block: !!h.shield, actions: 3, flankable: true, sneak: h.sneak ?? null, strikes, powers: [], spells: [], role: h.role, heal: h.heal ?? null });
 }
@@ -141,4 +141,5 @@ export function loadCards(dir = DATA) {
   if (!fs.existsSync(dir)) throw new Error("There is no creature data yet. Run: node tools/sim/fetch.mjs");
   return PACKS.flatMap(p => walk(path.join(dir, p)).map(f => JSON.parse(fs.readFileSync(f, "utf8"))).filter(a => a.type === "npc").map(a => cardOf(a, p)));
 }
-export const heroCards = () => HEROES.map(heroCard);
+/** skill: "ordinary", or "sharp": they Step out of the reach of a foe they have seen use Reactive Strike. (The third kind of the design, a new table, waits for S3.) */
+export const heroCards = (skill = "ordinary") => HEROES.map(h => heroCard({ skill, ...h }));
