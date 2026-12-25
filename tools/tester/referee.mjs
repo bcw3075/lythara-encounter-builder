@@ -22,6 +22,8 @@ const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
 export const strikesTold = html => { const s = /(?:^|[.;>\n]\s*)(?:Effect\s+)?The [\w' -]{1,40}? makes ([^.]*?\bStrikes?\b[^.]*)/.exec(String(html ?? "").replace(/<[^>]+>/g, "")); return s ? [...s[1].matchAll(/\b(an?|one|two|three|four)\b(?: [\w'-]+){0,3}? Strikes?\b/gi)].reduce((n, x) => n + NUMBER[x[1].toLowerCase()], 0) : 0; };
 /** Attacks a step made that no roll of its own shows: a power with the attack trait, or the Strikes of a power the GM plays from its card. All of them count for the next one's penalty. */
 export const attacksUnrolled = (S, rec) => { if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
+/** Inside a monster nobody else sees it, and since 0.76.0 no packet but the swallower's tells of it (PF2e's own effect says so). */
+export const swallowed = t => (t.effects ?? []).some(e => /engulf[ -]and[ -]swallow[ -]whole/i.test(e.name ?? ""));
 export function judgeCase(rec) {
   const out = [], c = rec.case, add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, creature: rec.creature, item: f.item ?? c.steps?.at(-1)?.item ?? c.steps?.at(-1)?.do ?? null, want: f.want ?? null, got: f.got ?? null, step: f.step ?? null });
   const me = rec.first?.tokens?.[rec.me], by = id => rec.first?.tokens?.[id]?.name ?? id;
@@ -32,7 +34,7 @@ export function judgeCase(rec) {
     const y = rec.packet.you, want = actionsAtStart([...me.conds, ...alwaysSlowed(rec.items), ...(c.pre?.me ?? []).map(x => ({ slug: [x].flat()[0], value: [x].flat()[1] ?? null })).filter(k => !has(me, k.slug))]);   /* as the turn began: stunned 1 is paid and gone by the time the packet is made */ if (y.actionsLeft !== want) add("C-5", "fault", "actions at the start", { want, got: y.actionsLeft });
     if (y.hp !== `${me.hp}/${me.max}`) add("K-4", "fault", "its own hit points", { want: `${me.hp}/${me.max}`, got: y.hp });
     const words = JSON.stringify(y.conditions ?? []).toLowerCase(); for (const k of me.conds) if (!["off-guard", "immobilized"].includes(k.slug) && !words.includes(k.slug.replace(/-/g, " ")) && !words.includes(k.slug)) add("C-17", "fault", `not told it is ${k.slug}`, { want: k.slug, got: words.slice(0, 160) });
-    if (c.board === "open" || c.board === "far") { const seen = new Set(rec.packet.perceived.map(p => p.square.join())); for (const id of rec.party) { const t = rec.first.tokens[id]; if (t && !seen.has(t.sq.join())) add("K-4", "fault", "a foe in plain sight isn't told", { want: `${t.name} at ${t.sq}`, got: [...seen].join(" ") }); }
+    if (c.board === "open" || c.board === "far") { const seen = new Set(rec.packet.perceived.map(p => p.square.join())); for (const id of rec.party) { const t = rec.first.tokens[id]; if (t && !swallowed(t) && !seen.has(t.sq.join())) add("K-4", "fault", "a foe in plain sight isn't told", { want: `${t.name} at ${t.sq}`, got: [...seen].join(" ") }); }
       for (const p of rec.packet.perceived) { const t = Object.values(rec.first.tokens).find(x => x.sq.join() === p.square.join()); if (t && has(t, "prone") && !JSON.stringify(p).toLowerCase().includes("prone")) add("K-4", "fault", "a prone foe isn't said to be prone", { got: JSON.stringify(p.conditions) }); } }
   }
   if (c.offer) return noise(rec, add), out;

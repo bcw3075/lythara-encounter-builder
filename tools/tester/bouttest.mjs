@@ -4,7 +4,7 @@ import { mix, seeded } from "./rules.mjs";
 import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
-import { attacksUnrolled, attackWithNoRoll, strikesTold } from "./referee.mjs";
+import { attacksUnrolled, attackWithNoRoll, strikesTold, swallowed } from "./referee.mjs";
 import { inVersion } from "./rounds.mjs";
 import { planter } from "./plants.mjs";
 import { toldOf } from "./told.mjs";
@@ -63,6 +63,7 @@ export function boutTests(check) {
     const card = mode => attacksUnrolled({ step: { do: "ability", item: "frenzy", mode }, events: [] }, { me: "M", items: { q: { name: "Frenzy", traits: [], html: F } }, msgs: {} }); check("a frenzy left on its card counts its three Strikes, one played as steps doesn't", card("card") === 3 && card("steps") === 0);
     const dm = (token, total) => ({ type: "damage-roll", token, rolls: [{ total, instances: [{ type: "fire", total, persistent: false }] }] }), tk = hp => ({ tokens: { Z: { name: "Z", hp, temp: 0, conds: [], effects: [], iwr: { immunities: [], weaknesses: [], resistances: [] } } } });
     check("a player's spell is judged by its own damage, not a reaction's", !judgePower({ who: "A", targets: ["Z"], saves: { Z: "success" }, before: tk(20), after: tk(16), events: [{ k: "msg", id: "x" }, { k: "msg", id: "y" }] }, { id: "arc", roll: "save" }, { x: dm("M", 14), y: dm("A", 8) }).length);
+    check("a swallowed creature is known by PF2e's effect", swallowed({ effects: [{ name: "Effect: Engulf and Swallow Whole" }] }) && !swallowed({ effects: [{ name: "Bless" }] }));
     check("a case for some versions only", inVersion({ from: "0.76.0" }, "0.76.0") && !inVersion({ from: "0.76.0" }, "0.75.0") && inVersion({ until: "0.76.0" }, "0.75.10") && !inVersion({ until: "0.76.0" }, "0.76.0") && inVersion({}, "0.1.0")); }
 
   const trip = POWERS.find(p => p.id === "trip"), P = (outcome, conds) => ({ who: "A", targets: ["B"], before: { tokens: { A: T("A"), B: T("B") } }, after: { tokens: { A: T("A"), B: T("B", { conds }) } }, events: [msg] , o: outcome }), card = o => ({ F: { type: "skill-check", token: "A", outcome: o, text: "", rolls: [] } });
