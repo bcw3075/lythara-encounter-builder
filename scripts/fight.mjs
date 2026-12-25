@@ -1873,9 +1873,12 @@ const moveAction = (tok, kind) => kind === "crawl" ? "crawl" : kind === "fly" ? 
 const DEEP = /deep water/i;   /* Survey Sheet's name for its greater-difficult water. Other greater difficult terrain is just 10 ft more a square. */
 /** How a creature that is down (dead or unconscious) is in this one's way: "share", "over" or null (bodyWay); null too for one that isn't down. */
 const bodyOf = (tok, t) => isDown(t.actor) ? bodyWay(SIZE_ORDER.indexOf(tok.actor?.size), SIZE_ORDER.indexOf(t.actor.size)) : null;
+/** A swarm of any size can be in the same space as other creatures, and has to be to use its damaging action (GM Core pg. 334, Traits ID 707; TF-23). */
+const isSwarm = tok => !!tok.actor?.traits?.has?.("swarm");
 /** Whether a body it didn't know of leaves its move alone: one it can share a space with always, one it only steps over unless the move ends there.
+    Nobody is in a swarm's way.
     last: { square, size } where the move is meant to end. */
-const goesOver = (tok, t, scene, last) => { const b = bodyOf(tok, t); return b === "share" || b === "over" && !sharesSpace(last, { square: squareOf(t, scene), size: sizeOf(t) }); };
+const goesOver = (tok, t, scene, last) => { const b = bodyOf(tok, t); return isSwarm(tok) || b === "share" || b === "over" && !sharesSpace(last, { square: squareOf(t, scene), size: sizeOf(t) }); };
 /** route(from, to, before, { step, kind }) for checkPlan, for this monster on this scene as it stands now: a Stride's route, or with step a single 5-ft
     square (a Step or a Crawl, which kind names for the words). */
 async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed = 0, burrowSpeed = 0) {
@@ -1883,13 +1886,13 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const level = levelOf(tok), { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)), level });   /* creatures are counted below, ally or enemy */
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
-  const who = new Map(), sizes = new Map(), spare = new Set();
+  const who = new Map(), sizes = new Map(), spare = new Set(), swarm = isSwarm(tok);   /* who stays true for a swarm too: freeAt is about where others can stand */
   for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const ally = !!t.actor.isAllyOf?.(tok.actor), body = bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on */
     if (body && ally && !isDeadNow(t.actor)) for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) spare.add(`${i},${j}`);   /* a Trample still goes round a friend who is down */
     if (body === "share") continue;
     for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, ally && !isDeadNow(t.actor) ? Infinity : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
-  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
+  const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => swarm ? null : who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
@@ -1898,7 +1901,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
      as the rest of that path, so diagonals carry on from it, as the rules say. */
   const history = (tok.movementHistory ?? []).map(w => [Math.round((w.x - ox) / px), Math.round((w.y - oy) / px)]);
   const glide = burrowSpeed > 0 && glidesThroughRock(tok.actor) ? glideBounds(scene, model) : null;   /* Earth Glide (0.17.0) */
-  const soil = soilOf(scene, model, read, isDeep, glide), occupied = sq => footprintAt(sq, size).some(([i, j]) => !!who.get(`${i},${j}`));
+  const soil = soilOf(scene, model, read, isDeep, glide), occupied = sq => !swarm && footprintAt(sq, size).some(([i, j]) => !!who.get(`${i},${j}`));
   const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null, tramples = null } = {}) => {
     const prefix = [...history]; for (const r of before) prefix.push(...(prefix.length && same(prefix.at(-1), r[0]) ? r.slice(1) : r));
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
