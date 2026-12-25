@@ -87,7 +87,7 @@ export function judgeCase(rec) {
       if (n < c.flat.dc && T0 && T1 && (pool(T1) < pool(T0) || T1.conds.some(k => !T0.conds.some(x => x.slug === k.slug)) || msgs.some(m => ["saving-throw", "attack-roll", "spell-attack-roll", "damage-roll"].includes(m.type)))) f("C-14", "fault", "the flat check failed and the spell still took hold", { want: "nothing but the check", got: msgs.map(m => m.type).join() }); }
 
     /* a party member's reaction Strike in the same step isn't the monster's */
-    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll");
+    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll" && !rec.party?.includes(m.token));
     /* a shield raised against it counts for this very Strike: a hit can become a miss, a critical hit a hit */
     const fell = attack && S.asked?.some(x => x.kind === "window" && /^Reactive Shield/i.test(x.pressed ?? "")) ? T1?.shield?.raised ? shieldedDegree(attack) : attack.outcome : attack?.outcome;
     if (s.do === "strike" || attack) {
@@ -166,8 +166,9 @@ export function judgeCase(rec) {
     if (c.playerSave && S.i === 0) { const rolled = msgs.filter(m => m.type === "saving-throw"), win = (S.asked ?? []).filter(x => x.kind === "window" && !x.buttons?.some(b => /pass/i.test(b)));
       if (!win.length) f("P-4", "fault", "the player's page never showed its save"); if (rolled.length > 1) f("P-4", "fault", "one save rolled more than once", { got: rolled.length }); if (rolled.length === 1 && rolled[0].author && rolled[0].author !== "Test Player") f("P-4", "fault", "someone else rolled the player's save", { got: rolled[0].author }); }
 
+    for (const x of S.asked ?? []) if (x.kind === "out of reach") look("a hero's reaction, offered with nobody in reach", "the window says \"if it's in your reach\"");
     /* C-13: a hero this step brought to 0 (Player Core, Getting Knocked Out) */
-    for (const id of rec.party ?? []) if (A[id] && Z[id] && A[id].hp > 0 && Z[id].hp <= 0) { const m = saves.find(x => x.token === id) ?? (id === t ? attack : null), by0 = m === attack ? fell : m?.outcome;
+    for (const id of rec.party ?? []) if (A[id] && Z[id] && A[id].hp > 0 && Z[id].hp <= 0) { const own = saves.find(x => x.token === id), blow = id === t ? attack : null, m = own && blow ? null : own ?? blow, by0 = !m ? null : m === attack ? fell : m?.outcome;
       for (const x of fallen(A[id], Z[id], by0 == null ? null : m === attack ? by0 === "criticalSuccess" : by0 === "criticalFailure", (rec.items?.[attack?.item] ?? text)?.traits ?? [])) f("C-13", x.sev ?? "fault", x.sig, { want: x.want, got: `${by(id)}: ${x.got}` }); }
 
     /* what was left to the GM; and a step that shows nothing at all */
@@ -216,17 +217,18 @@ export function judgeCase(rec) {
 /** The Conditions Manager's own row for this creature and this degree says the GM puts the condition on: counted as handed over (ledger.mjs), not as missing. */
 const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
 const leftToGM = (S, msgs, token, slug, outcome) => S.events.filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? []).some(x => x.token === token && (x.degree == null || DEGREES[x.degree] === outcome) && x.text.split(/[.;]/).some(t => new RegExp(`\\b${slug}\\b`, "i").test(t) && !/no longer|already|recovers?|ends?\b/i.test(t)));
-function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
+export function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
 /* a note's kind: its words without names and numbers, so the same hand-over groups together */
 export const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);
 /** A hero just brought to 0 hit points: dying 1, or 2 when the blow was a critical hit or its own critical failure, plus its wounded value, and unconscious; by a
     nonlethal blow unconscious only (Player Core, Getting Knocked Out). crit: null when what brought it down isn't one roll. */
 export function fallen(a, z, crit, traits = []) {
   const max = 4 - (val(z, "doomed") ?? 0), wounded = val(a, "wounded") ?? 0, got = val(z, "dying") ?? 0, says = z.conds.map(c => `${c.slug} ${c.value ?? ""}`.trim()).join(", ") || "nothing", out = [];
-  if (z.dead || has(a, "dying") || got >= max) return look("C-13", "it is dead, or was dying already"), out;
+  const least = 1 + wounded, want = (crit == null ? [least, least + 1] : [least + (crit ? 1 : 0)]).map(n => Math.min(n, max));
+  if (has(a, "dying") || z.dead && got < max || (z.dead || got >= max) && want.includes(max)) return look("C-13", "it is dead, or was dying already"), out;
   if (traits.includes("nonlethal")) { look("C-13"); if (got) out.push({ sig: "a nonlethal blow left a hero dying", want: "unconscious, not dying", got: says }); if (!has(z, "unconscious")) out.push({ sig: "a hero at 0 hit points isn't unconscious", want: "unconscious", got: says }); return out; }
-  look("C-13"); const least = 1 + wounded, want = crit == null ? [least, least + 1] : [least + (crit ? 1 : 0)];
-  if (!want.map(n => Math.min(n, max)).includes(got)) out.push({ sig: got ? "a hero at 0 hit points has the wrong dying value" : "a hero at 0 hit points isn't dying", want: `dying ${want.join(" or ")}`, got: says });
+  look("C-13");
+  if (!want.includes(got)) out.push({ sig: got ? "a hero at 0 hit points has the wrong dying value" : "a hero at 0 hit points isn't dying", want: `dying ${want.join(" or ")}`, got: says });
   if (!has(z, "unconscious")) out.push({ sig: "a hero at 0 hit points isn't unconscious", want: "unconscious", got: says }); return out;
 }
 function uses(rec, S, add) {

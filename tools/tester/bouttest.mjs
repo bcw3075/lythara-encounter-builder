@@ -4,7 +4,7 @@ import { grip, mix, seeded } from "./rules.mjs";
 import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
-import { attacksUnrolled, attackWithNoRoll, fallen, strikesTold, swallowed } from "./referee.mjs";
+import { attacksUnrolled, attackWithNoRoll, fallen, strikesTold, swallowed, textOf } from "./referee.mjs";
 import { inVersion } from "./rounds.mjs";
 import { planter } from "./plants.mjs";
 import { toldOf } from "./told.mjs";
@@ -96,6 +96,8 @@ export function boutTests(check) {
     later.push(async () => { const old = globalThis.game; try { check("plants: on Auto, what fits the roll that fell", await go("success", ["extra", "bystander"]) === "extra:T" && await go("failure", ["extra", "bystander"]) === "bystander:B" && await go("failure", ["extra"]) === ":", [await go("success", ["extra", "bystander"]), await go("failure", ["extra", "bystander"])]); } finally { globalThis.game = old; } }); }
   /* the rules' own words: dying 1, 2 by a critical, plus wounded; nonlethal leaves it unconscious only */
   { const up = (...k) => T("B", { hp: 5, conds: k }), down = (...k) => T("B", { hp: 0, conds: k }), n = (a, z, crit, tr) => fallen(a, z, crit, tr).length, un = c("unconscious");
+    check("dying: straight to 4 by a plain hit is said, by wounded 3 it is right", n(up(), down(c("dying", 4), un), false) === 1 && !n(up(c("wounded", 3)), down(c("dying", 4), un), false));
+    check("a power's cost is found by the packet's own name for it", textOf({ items: { x9: { name: "Worry", type: "action", slug: null, cost: 1 } } }, { do: "ability", item: "worry", itemName: "Worry" })?.cost === 1);
     check("dying: by a hit, by a critical hit, and with wounded", !n(up(), down(c("dying", 1), un), false) && !n(up(), down(c("dying", 2), un), true) && !n(up(c("wounded", 1)), down(c("dying", 2), un), false));
     check("dying: what is wrong is said", n(up(), down(c("dying", 1), un), true) === 1 && n(up(), down(), false) === 2 && n(up(c("wounded", 1)), down(c("dying", 1), un), false) === 1 && n(up(), down(c("dying", 1), un), false, ["nonlethal"]) === 1); check("dying: not known whether critical", !n(up(), down(c("dying", 2), un), null) && n(up(), down(c("dying", 3), un), null) === 1); check("dying: dead isn't judged", !n(up(), T("B", { hp: 0, dead: true }), false)); }
   { const e = (stage, more) => ({ id: "v", name: "Venom", slug: "v", dur: {}, aff: { stage, last: 3, seq: 1, dc: 18, turnsLeft: 1, endsIn: null, ...more } }), a = T("B", { effects: [e(1)] }), z = (more, k = [], hp = 15) => T("B", { hp, conds: k, effects: [e(2, more)] }), s = [{ outcome: "failure", dc: 18 }], v = z1 => venomEdge(a, z1, s, null).map(f => f.sig).join("; "), g = { gives: [{ slug: "clumsy", value: 1 }], hurts: true };

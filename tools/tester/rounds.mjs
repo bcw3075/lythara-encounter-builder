@@ -10,6 +10,7 @@ import { POWERS } from "./powers.mjs";
 export const SCRIPTS = [...WRITTEN, ...LIVES];
 const older = (a, b) => { const [x, y] = [a, b].map(v => String(v).split(".").map(Number)); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0); return false; };
 /** A case written for some versions of the module only: from (that one counts), until (that one doesn't). */
+const OTHERS = "other sheets sit at the table: B.table(false) first";
 export const inVersion = (c, v) => !v || !(c.from && older(v, c.from)) && !(c.until && !older(v, c.until));
 
 const PARTY = ["guard", "healer", "caster", "sneak", "champion"], plain = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -134,7 +135,7 @@ export function attachRounds(B, H) {
   /** Every scripted case, or those whose "creature/id" matches `only`. Findings are kept and saved with the bench's own. */
   /* a Strike or a basic action opens PF2e's roll window, and nobody is there to press Roll: off for every script */
   const one = async c => { const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
-  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); await B.dialogs(false); try { return await one(c); } finally { await B.dialogs(true); } };
-  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; const own = list.filter(c => (!only || new RegExp(only).test(`${c.creature}/${c.id}`)) && inVersion(c, H.versions?.()["lythara-encounter-builder"]));
+  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); if (B.real) throw new Error(OTHERS); await B.dialogs(false); try { return await one(c); } finally { await Promise.resolve(B.clear?.()).catch(() => {}); await B.dialogs(true); } };
+  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; if (B.real) return OTHERS; const own = list.filter(c => (!only || new RegExp(only).test(`${c.creature}/${c.id}`)) && inVersion(c, H.versions?.()["lythara-encounter-builder"]));
     await B.dialogs(false); try { return await H.loop(own, one, o); } finally { await B.dialogs(true); } };
 }

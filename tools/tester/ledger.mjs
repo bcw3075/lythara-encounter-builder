@@ -2,7 +2,7 @@
    give. It keeps no model of every condition on purpose: a second rules engine would be wrong first. Six clocks with a source each, and one general rule:
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
-import { judgeCase, kind, look, lookedAt, takenBy } from "./referee.mjs";
+import { judgeCase, kind, look, lookedAt, takenBy, textOf } from "./referee.mjs";
 import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, frightenedAfter, keptUp, mapOf } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
@@ -61,7 +61,7 @@ export function venomEdge(a, z, saves, began = null) {
   /* another save of the same creature in that moment (an aura's) isn't the venom's: by the DC, where both are known */
   const dcs = due.map(e => e.aff.dc); if (saves.length > due.length && dcs.every(d => d != null)) saves = saves.filter(m => m.dc == null || dcs.includes(m.dc));
   const names = due.map(e => e.name).join(", "); if (saves.length < due.length) add("a venom's save wasn't rolled at the end of its victim's turn", due.length, saves.length, names); else if (saves.length > due.length) add("a venom's save was rolled too often at the end of one turn", due.length, saves.length, names);
-  if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) return out;
+  if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) { look("C-7, the stage's own effect", "virulent, or its stage has a floor"); return out; }
   const want = Math.max(0, Math.min(aff.last, aff.stage + BY[saves[0].outcome])), got = z.effects?.find(e => e.id === id)?.aff?.stage ?? 0; if (got !== want) add(`a venom's stage doesn't follow its save (${saves[0].outcome})`, `stage ${want}, from ${aff.stage}`, `stage ${got}`, name);
   /* and what that stage says is on its victim. The words are the Conditions Manager's own reading of them; new on 2026-12-25, so not yet a fault */
   const now = got === want && got > 0 ? z.effects.find(e => e.id === id).aff : null; if (now?.gives) { look("C-7, the stage's own effect"); const no = s => (z.iwr?.immunities ?? []).some(i => i.type === s);
@@ -171,7 +171,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
         push(n, l.filter(f => { if (f.check !== "G-15") return true; if (seen.has(f.sig)) return false; seen.add(f.sig); return true; }));
         for (const S of sub.steps) { const c = S.again ? 0 : costOf(S.step, sub.packet); /* asked anew with its action unspent */ if (c == null) sure = false; else spent += c;
           /* the packet's word for what a power costs, against its stat block's */
-          const own = S.step.do === "ability" ? sub.items?.[S.step.itemId ?? S.step.item]?.cost : null; if (S.step.do === "ability" && !S.step.power) { look("G-4, the sheet's cost", own == null ? "its stat block gives none" : c == null ? "the packet gives none" : null); if (own != null && c != null && c !== own && !S.again) add("G-4", "unsure", "a power's cost isn't its stat block's", { step: S.i, item: S.step.itemName ?? S.step.item, want: own, got: c }); } back.push(S); if (PLAIN.has(S.step.do) && !S.step.power) { plain.all++; if (S.state === "manual") { plain.back++; const w = `${S.step.do}: ${kind(S.note)}`; plain.why[w] = (plain.why[w] ?? 0) + 1; } } if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
+          const own = S.step.do === "ability" ? textOf(sub, S.step)?.cost : null; if (S.step.do === "ability" && !S.step.power) { look("G-4, the sheet's cost", own == null ? "its stat block gives none" : c == null ? "the packet gives none" : null); if (own != null && c != null && c !== own && !S.again) add("G-4", "unsure", "a power's cost isn't its stat block's", { step: S.i, item: S.step.itemName ?? S.step.item, want: own, got: c }); } back.push(S); if (PLAIN.has(S.step.do) && !S.step.power) { plain.all++; if (S.state === "manual") { plain.back++; const w = `${S.step.do}: ${kind(S.note)}`; plain.why[w] = (plain.why[w] ?? 0) + 1; } } if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
       /* what changed between one judged step and the next, and after the last, belongs to nobody: it came late or twice */
       { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? (T.auto ? T.unclear ? null : T.autoLast : T.end); if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
       /* on Auto its steps are judged as told apart (follow.mjs); the turn's cards as a whole are a second look, said only where the first was silent */
