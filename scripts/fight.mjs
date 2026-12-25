@@ -3863,8 +3863,9 @@ function hiddenFromWho(tok, { allies = false, any = false } = {}) {
 async function unnoticedAim(tok, target) {
   const vis = visionerApi(); if (!vis?.getVisibility || tok.hidden || !target?.actor) return;
   try { if (vis.getVisibility(target.id, tok.id) !== "unnoticed") return;
-    const marks = () => JSON.stringify((target.actor.itemTypes?.effect ?? []).filter(e => e.flags?.[VISIONER]).map(e => [e.id, e.system?.rules?.length])), was = marks();
-    await vis.setVisibility(target.id, tok.id, "undetected"); for (let t = 0; t < 15 && marks() === was; t++) await sleep(100); }   /* its off-guard effect may land a moment later */
+    await vis.setVisibility(target.id, tok.id, "undetected");
+    /* Visioner's off-guard is an effect on the hidden creature that names who it is hidden from (seen live 2026-12-25); it may land a moment later */
+    const on = () => (tok.actor?.itemTypes?.effect ?? []).some(e => e.flags?.[VISIONER] && JSON.stringify(e.system?.rules ?? []).includes(target.actor.signature)); for (let t = 0; t < 15 && !on(); t++) await sleep(100); }
   catch (e) { console.warn(`${ID} | unnoticed`, e); }
 }
 /** Out of hiding (Rhea, 2026-11-07, A): a hidden or undetected monster becomes observed by those creatures just before an action other than Hide, Sneak
@@ -6321,9 +6322,9 @@ async function raiseBarrier(combat, id, i, caster, source, rank) {
 }
 /** Change a barrier's record: the whole record read again and written back, so a field never lands on one just removed (review 8). */
 async function putBarrier(combat, key, change) { const now = turns(combat).barriers?.[key]; if (!now) return null; const b = { ...now, ...change }; await saveTurns(combat, { [`barriers.${key}`]: whole(b) }); return { ...b, key }; }
-/** Redraw a barrier's label after its HP or rounds changed. */
+/** Redraw a barrier's label after its HP or rounds changed. Found by its text: Foundry doesn't give new drawings back in the order they were asked for. */
 async function showBarrier(combat, b) {
-  const scene = game.scenes.get(b.scene), pic = scene?.drawings.get(b.pics?.[1]); if (pic) await pic.update({ text: barrierLabel(b) }).catch(e => console.warn(`${ID} | barrier`, e));
+  const scene = game.scenes.get(b.scene), pic = (b.pics ?? []).map(x => scene?.drawings.get(x)).find(x => x?.text); if (pic) await pic.update({ text: barrierLabel(b) }).catch(e => console.warn(`${ID} | barrier`, e));
 }
 /** Take a barrier off the map and out of the fight's records. why: a short reason for the card's note, or null. */
 async function dropBarrier(combat, key, why = null) {

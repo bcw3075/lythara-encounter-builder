@@ -37,7 +37,7 @@ export function handStrip(r, { asking = [], allies = [], monster = "The monster"
   if (r.state === "running") {
     if (r.choice && !r.choice.answer) return { lock: damage, lines: [`Glimpse of Redemption (${r.choice.by}): does ${monster} repent or refuse for ${r.choice.allyName ?? "the ally"}?`],
       buttons: [{ do: "repent", label: "Repent", title: "The ally is unharmed by this damage" }, { do: "refuse", label: "Refuse", title: "The ally resists the damage, and the monster is enfeebled 2 (or stupefied 2) until the end of its next turn" }] };
-    const names = asking.map(a => `${a.name} (${a.reaction})`), mine = asking.filter(a => a.gm), several = new Set(mine.map(a => a.name)).size > 1;
+    const names = [...new Set(asking.map(a => `${a.name} (${a.reaction})`))], mine = asking.filter(a => a.gm), several = new Set(mine.map(a => a.name)).size > 1;
     /* a creature with no player at a screen is the GM's to answer for, here as on Monster Turns */
     const own = mine.flatMap(a => a.rolling ? [{ do: "rx", row: a.row, answer: "done", label: "Done", title: `${a.name}'s ${a.reaction} is rolled` }]
       : [{ do: "rx", row: a.row, answer: a.makes ? "react" : "done", label: `${several ? `${a.name}: ` : ""}${a.use ?? a.reaction}`, title: `${a.name} uses it` }, { do: "rx", row: a.row, answer: "pass", label: `${several ? `${a.name}: ` : ""}${a.pass ?? "Pass"}`, title: `${a.name} doesn't` }]);
