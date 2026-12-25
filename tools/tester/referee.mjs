@@ -48,7 +48,10 @@ export function judgeCase(rec) {
     const rolled = new Set(msgs.filter(m => m.type === "saving-throw").map(m => m.token)), touched = new Set([rec.me, t, ...rolled, ...(S.saves ?? [])].filter(Boolean));
     for (const id of Object.keys(A)) { if (touched.has(id) || !Z[id]) continue; const a = A[id], z = Z[id];
       if (pool(a) !== pool(z)) f("G-1", "fault", "a bystander's hit points changed", { want: `${by(id)} ${pool(a)}`, got: pool(z) });
-      const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); if (ka !== kz && !s.area) f("G-1", "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
+      const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); 
+      /* whoever holds a creature and moves away lets go of it (Player Core, Grapple) */
+      const HOLDS = ["grabbed", "restrained", "immobilized", "off-guard"], letGo = M0 && M1 && M0.sq.join() !== M1.sq.join() && a.effects?.some(e => String(e.name).endsWith(` by ${M0.name}`)) && z.conds.every(k => a.conds.some(x => x.slug === k.slug)) && a.conds.every(k => HOLDS.includes(k.slug) || z.conds.some(x => x.slug === k.slug));
+      if (ka !== kz && !s.area && !letGo) f("G-1", "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
 
     const reacted = new Set((S.asked ?? []).filter(a => a.kind === "reaction").flatMap(a => a.list ?? []).map(x => x.token));
     /* G-7: every roll is the acting creature's, or the one saving */
@@ -78,7 +81,7 @@ export function judgeCase(rec) {
           const surprise = (S.before.round ?? 1) === 1 && Object.values(rec.items ?? {}).some(i => /haven.t acted yet are\b.{0,120}off-guard/is.test(i.html ?? "")),   /* it goes first in every case, so nobody has acted yet */
             off = surprise || OFF_GUARD.some(k => has(T0, k)) || ["hidden", "undetected", "unnoticed"].includes(T0.sees?.[rec.me]), status = 0, said = Number((attack.options ?? []).map(o => /^target:cover-bonus:(\d)$/.exec(o)?.[1]).find(Boolean) ?? 0), cover = said ? [said] : c.board === "cover" ? [0, 1, 2, 4] : [0];   /* PF2e writes the cover it counted on the card: a creature in the line gives 1 */
           /* `ac` is the sheet's own number: PF2e has already counted off-guard there when the condition is on the sheet */
-          const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) wants.add(T0.ac + k - o); void status; void acStatus;
+          const wants = new Set(); for (const k of cover) for (const o of off ? [0, 2] : [0]) { wants.add(T0.ac + k - o); if (k && T0.shield?.raised) for (const up of [1, 2]) wants.add(T0.ac + Math.max(0, k - up) - o); }   /* a raised shield is in `ac` already, and two circumstance bonuses never add up */ void status; void acStatus;
           /* in a fight nobody arranged it may be flanked, or have a creature in the line: the card says the first, and the second only moves the number by cover's own amounts */
           const flanked = c.board === "bout" && (attack.options ?? []).includes("target:condition:off-guard"), d12 = attack.dc - said - T0.ac + (flanked && !off ? 2 : 0), maybe = c.board === "bout" && ([1, 2, 4].includes(d12) || (off && [1, 2, 4].includes(d12 + 2)));
           if (!wants.has(attack.dc) && !(flanked && d12 === 0)) f("G-12", maybe ? "unsure" : "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
@@ -166,7 +169,8 @@ export function judgeCase(rec) {
     const hits = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.type === "attack-roll" && x.target === a.id && ["success", "criticalSuccess"].includes(x.outcome)).length;
     if (venoms.length > Math.max(1, hits)) f("G-2", "fault", "a venom's first stage landed twice in one step", { want: 1, got: `${venoms.length} on ${a.name}` });
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
-    const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`));
+    const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+/.test(x)), forOther = spared.length > 0 && !spared.some(x => x.includes(a.name));   /* one ally at a time is protected, and the card names that one */
+    const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`)) && !forOther;
     /* a reaction that lowers damage was used: what PF2e's own card says was taken is then exactly what must be gone (a planted 3 once hid inside a champion's resistance) */
     if (lowered && lost <= want) { const said = told.map(x => takenBy(x.text)), sum = Math.min(pool(a), said.reduce((n, x) => n + x, 0));
       if (!said.length || said.includes(null)) { if (lost !== want && !("expect" in rec.case)) f("G-2", "unsure", "a reaction lowered the damage and no card says by how much", { want: `at most ${want}`, got: `${lost} lost by ${a.name}` }); }

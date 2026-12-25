@@ -34,7 +34,7 @@ export function handedOver(steps, owed, msgs = {}, version = null) {
     for (const o of mine) out.push({ check: "G-3", sev: "handed", sig: `on the list (${o.k}, ${o.s}): ${kind(o.w ?? [o.on].flat().join(" "))}`, step: S.i, item: o.it, want: null, got: o.w ?? null });
     if (!keepsOwed(version)) continue;
     /* a line of the same step about something else doesn't cover it: it must name this creature, and be the one for what the Conditions Manager left or carry its words */
-    const covers = (o, x) => o.t?.includes(x.token) && (o.s === "rule" || String(o.w ?? "").includes(x.text.slice(0, 40)));
+    const covers = (o, x) => o.t?.includes(x.token) && (o.s === "rule" || [x.text.slice(0, 40), x.text.slice(-40)].some(w => w.trim() && String(o.w ?? "").includes(w)));
     const told = new Set(); for (const x of (S.events ?? []).filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? [])) if (!told.has(x.token) && !mine.some(o => covers(o, x)) && told.add(x.token)) out.push({ check: "OW-1", sev: "unsure", sig: "the Conditions Manager left it to the GM and it isn't on the list of what is owed", step: S.i, item: S.step.item ?? S.step.do, want: "a line on Monster Turns", got: `${x.name}: ${x.text}` }); }
   return out;
 }

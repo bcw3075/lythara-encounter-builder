@@ -29,6 +29,10 @@ const say = r => judgeCase(r).filter(f => f.sev !== "handed").map(f => `${f.chec
 /* ---------- a Strike ---------- */
 const STRIKE = { do: "strike", item: "jaws", target: "E1" }, hit = (o = {}) => rec({ step: STRIKE, after: world({}, { hp: 21 }), msgs: [d20("attack-roll", 10, 12, 18, "success"), dmg(9)], ...o });
 clean("a hit", hit());
+{ const holds = (by, slug = "grabbed") => ({ conds: [cond(slug)], effects: [{ name: `Grabbed by ${by}` }] }), step = { do: "step", to: [5, 6] }, go = by => rec({ step, before: world({}, {}, holds(by)), after: world({ sq: [5, 6] }) });
+  clean("a creature let go because its holder moved away", go("M")); caught("G-1", "one held by somebody else that comes free", go("X")); }
+{ const up = { ac: 19, shield: { raised: true, hp: 20, hardness: 5 } }, at = dc => hit({ before: world({}, up), after: world({}, { ...up, hp: 21 }), msgs: [d20("attack-roll", 10, 12, dc, "success", { options: ["target:cover-bonus:1"] }), dmg(9)] });
+  clean("cover adds nothing to a raised shield", at(19)); caught("G-12", "a lower AC than a raised shield's", at(18)); }
 { const up = { kind: "window", pressed: "Reactive Shield\nraised for you", buttons: ["Pass", "Reactive Shield"], text: "" }, sh = (face, hp, raised = true) => hit({ after: world({}, { hp, shield: { raised } }), msgs: [d20("attack-roll", face, 12, 18, "success"), dmg(9)], extra: { asked: [up] } }), dry = r => { delete r.msgs.m1; r.steps[0].events.pop(); return r; };
   clean("a hit Reactive Shield turned into a miss", dry(sh(7, 30))); caught("G-2", "a miss by Reactive Shield that still hurts", sh(7, 21)); caught("G-2", "no shield went up, so it still hits", dry(sh(7, 30, false))); clean("a hit in spite of Reactive Shield", sh(10, 21)); }
  clean("a miss", hit({ after: world(), msgs: [d20("attack-roll", 3, 12, 18, "failure")] }));
