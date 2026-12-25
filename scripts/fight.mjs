@@ -1870,6 +1870,9 @@ const moveAction = (tok, kind) => kind === "crawl" ? "crawl" : kind === "fly" ? 
 const DEEP = /deep water/i;   /* Survey Sheet's name for its greater-difficult water. Other greater difficult terrain is just 10 ft more a square. */
 /** How a creature that is down (dead or unconscious) is in this one's way: "share", "over" or null (bodyWay); null too for one that isn't down. */
 const bodyOf = (tok, t) => isDown(t.actor) ? bodyWay(SIZE_ORDER.indexOf(tok.actor?.size), SIZE_ORDER.indexOf(t.actor.size)) : null;
+/** Whether a body it didn't know of leaves its move alone: one it can share a space with always, one it only steps over unless the move ends there.
+    last: { square, size } where the move is meant to end. */
+const goesOver = (tok, t, scene, last) => { const b = bodyOf(tok, t); return b === "share" || b === "over" && !sharesSpace(last, { square: squareOf(t, scene), size: sizeOf(t) }); };
 /** route(from, to, before, { step, kind }) for checkPlan, for this monster on this scene as it stands now: a Stride's route, or with step a single 5-ft
     square (a Step or a Crawl, which kind names for the words). */
 async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed = 0, burrowSpeed = 0) {
@@ -2777,8 +2780,7 @@ async function runStride(combat, id, i, step, tok) {
   const swum = step.do === "swim" ? { swum: true } : {};   /* an automatic success (a swim Speed, calm water) or a rolled one */
   /* someone it didn't know was there, on the way: the move ends before their space, as the rules say. The thinker is asked again without being told why. */
   const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set(), last = { square: step.route?.at(-1) ?? squareOf(tok, scene), size: sizeOf(tok) };
-  const lies = t => { const b = bodyOf(tok, t); return b === "share" || b === "over" && !sharesSpace(last, { square: squareOf(t, scene), size: sizeOf(t) }); };   /* a body it didn't know of doesn't stop it either (0.76.2) */
-  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && !insideAny(t, combat) && !lies(t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
+  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && !insideAny(t, combat) && !goesOver(tok, t, scene, last)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
   /* a Burrow passes under everyone: only the square it comes up on can be taken (then it stays below, one square short) */
   const endKeys = dig && !step.below ? new Set(footprintAt(step.to, sizeOf(tok)).map(([a, b]) => `${a},${b}`)) : null;
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));
@@ -4646,7 +4648,7 @@ async function runTrample(combat, id, i, step, tok) {
       there[t.id] = { square: squareOf(t, scene), size: sizeOf(t) }; if (SIZE_ORDER.indexOf(t.actor.size) <= most && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = there[t.id]; }
     /* cut short in somebody's space: it can't end there, and only the GM can say where it stands */
     const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), start = new Set(footprintAt(step.route[0], sizeOf(tok)).map(String)), on = (w, set) => footprintAt(w.square, w.size).some(s => set.has(String(s)));
-    const under = Object.entries(there).filter(([t, w]) => on(w, mine) && !(on(w, start) && scene.tokens.get(t).actor.isAllyOf?.(tok.actor)))   /* a friend that was in its space from the start rides it */
+    const under = Object.entries(there).filter(([t, w]) => on(w, mine) && bodyOf(tok, scene.tokens.get(t)) !== "share" && !(on(w, start) && scene.tokens.get(t).actor.isAllyOf?.(tok.actor)))   /* a friend that was in its space from the start rides it; one who is down, and no bigger, can be stood on (0.76.2) */
      .map(([t]) => t);
     await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who), ...(under.length ? { under } : {}) } } }, under.length ? owe(combat, id, i, { s: "rule", d: "under", w: `${tok.name} was stopped in ${listWords(under.map(t => scene.tokens.get(t).name))}'s space: move {them} to the nearest free square.`, to: tok, h: true }) : {});
   }

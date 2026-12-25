@@ -110,7 +110,7 @@ const COUNTED = { a: 1, an: 1, one: 1, single: 1, another: 1, two: 2, three: 3, 
     penalty): what it says it counts as, else the Strikes it names. A number that isn't fixed ("up to four", "against each") is 2, where the penalty stops
     growing. 0: it makes none, or someone else makes them. */
 export function strikesMade(text) {
-  let n = 0, verb = 0, hands = 0;
+  let n = 0, verb = 0, hands = 0; text = String(text ?? "").replace(/\u2019/g, "'");
   for (const line of String(text ?? "").split(/\n|(?<=[.!?;])\s+/)) {
     const as = /\bcounts? as (?:only )?(one|two|three|four|a number of) (?:attacks?|Strikes?)\b/.exec(line); if (as) return COUNTED[as[1]] ?? 2;
     const s = line.trim().replace(/\(with the same modifier[^)]*\)/, "").replace(/^Effect\s+/, "").replace(/^(?:After|While|When)\b[^,]*, (?=.*\bStrikes?\b)/, "");
