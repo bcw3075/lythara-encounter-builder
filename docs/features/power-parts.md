@@ -19,6 +19,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - **A Stride inside a power is no Stride for Haste (Player Core: its extra action is for a Strike or a Stride alone).**
 
 ## How it works
+- **A Grapple, Trip, Shove, Disarm or Reposition the power attempts counts toward the penalty too (0.76.1),** unless it hangs on something ("if it hits", "on a hit") or the text says it doesn't count. Read against 12,680 monster abilities of PF2e: 34 changed, each read and right.
 - `abilityList` gives an ability `parts` when nothing else runs it, the reading is sure and the creature has the Strike and the Speed (`partsFor`). The packet says `runs`, in words.
 - The plan names the power once: `to`, `target`, `strike` (which, when there are several), `then` (a second move's square), `height` (a Fly). `checkPlan` calls `expandParts` first, and the answer's `expanded` is what `judgeNow` keeps as the plan. Each part carries `power: { of, k, first, half, … }`; a plan can't set it (`cleanPlan`), and `checkPlanIt` reads the numbers from the creature's own ability.
 - The first part pays the cost, meets the requirements and uses the power up (`abilityGate`); `openPower` posts PF2e's own card before it, which spends a frequency, and starts a recharge. The later parts cost nothing.

@@ -1252,10 +1252,10 @@ const lastTurn = new Map();
 /* 0.53.0 (review 5): fights the GM has stepped back in since the last real turn change: a waiting request there isn't closed as "moved on", since
    no turn has ended (the same rule `closeLeftWaiting` keeps by not running on a step back) */
 const steppedBack = new Set();
-/** Previous turn was pressed: that turn is hers to end. The mark on this page goes with a reload, so the finished turn's own record says it too. */
+/** Previous turn was pressed: that turn is hers to end. The mark on this page goes with a reload, so the finished turn's own record says it too; and with `autoEnd` left on it, the 10 s check ended a turn Auto had ended before a second time. */
 function markBack(combat) {
   steppedBack.add(combat.id); const r = combat.combatant ? finishedOf(turns(combat).requests, combat.round, combat.combatant.id) : null;
-  if (r?.autoHeld) save(combat, r.id, { autoHeld: false }).catch(faultIn("stepped back"));
+  if (r?.autoHeld || r?.autoEnd) save(combat, r.id, { autoHeld: false, autoEnd: false }).catch(faultIn("stepped back"));
 }
 /** A fight is over: nothing of it is kept on this page. */
 export const onCombatGone = combat => { hitsLeft(combat); kept.delete(combat?.id); written.delete(combat?.id); turnOf.delete(combat?.id); lastTurn.delete(combat?.id); steppedBack.delete(combat?.id); turnAt.delete(combat?.id); pausedNow.delete(combat?.id); pauseEnds.delete(combat?.id); clearTimeout(looking.get(combat?.id)); looking.delete(combat?.id);
@@ -1482,7 +1482,7 @@ async function refill(combat) {
   const still = () => game.combats.has(combat.id) && combat.started && !combat.combatants.size; if (!still()) return;
   const [real] = await CONFIG.DatabaseBackend.get(Combat.implementation, { query: { _id: combat.id }, broadcast: false }); if (!real?.combatants?.size) return;   /* really empty */
   for (let t = 1; atWork() || kept.size; t++) {   /* another fight's turn or plan first, and never while this page alone holds what Foundry didn't save */
-    if (t === 120) ui.notifications.warn("Encounter Runner: this page can't see who is in the fight and has to load again, but another fight's turn is still going on here. It plays no monster in the new fight until then.", { permanent: true });
+    if (t === 120) ui.notifications.warn(`Encounter Runner: this page can't see who is in the fight and has to load again, but ${atWork() ? "another fight's turn is still going on here" : "it still holds something of another fight that Foundry hasn't saved"}. It plays no monster in the new fight until then.`, { permanent: true });
     await sleep(500);
   }
   if (!still()) return;
@@ -3597,10 +3597,12 @@ export function onPlayerSeek(message) {
     await holdFloor(tok, async () => { if (await ensureScene(combat, tok, { steal: false }) && tok.object) await applyOnCard(message.id, "seek"); });   /* it has its own time limit; not `watched`, which would close a window somebody opened meanwhile */
   }).catch(e => console.warn(`${ID} | a player's Seek`, e));
 }
-/** A Seek this page had no time for is a line on the card of the turn that is up, not silence. */
+/** A Seek this page had no time for is a line on the card of the turn that is up, not silence. On a player's turn no monster's turn is there to carry it: it is a note of its own. */
 async function seekLeft(combat, tok, card) {
-  const r = game.combats.has(combat.id) && game.messages.has(card) ? currentRequest(combat) ?? finishedOf(turns(combat).requests, combat.round, combat.combatant?.id) : null; if (!r) return;
-  await leave(combat, r.id, r.pos ?? 0, `${tok.name}'s Seek wasn't applied, because a monster's turn kept this page: press Apply Changes on its card.`, tok, { m: card, d: `seek-${card}` });
+  if (!game.combats.has(combat.id) || !game.messages.has(card)) return;
+  const r = currentRequest(combat) ?? finishedOf(turns(combat).requests, combat.round, combat.combatant?.id), words = `${tok.name}'s Seek wasn't applied, because a monster kept this page busy: press Apply Changes on its card.`;
+  if (r) return leave(combat, r.id, r.pos ?? 0, words, tok, { m: card, d: `seek-${card}` });
+  await saveTurns(combat, { [`requests.${foundry.utils.randomID(8)}`]: tookRequest(combat, combat.combatants.find(c => tidOf(c) === tok.id) ?? { id: null, tokenId: tok.id }, null, "Seek", words) });
 }
 /** Run a change to a card and wait until the chat log has drawn it again, so a button found after it is the new one. */
 async function redrawn(id, change) {
@@ -4638,7 +4640,9 @@ async function runTrample(combat, id, i, step, tok) {
     for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !insideAny(t, combat)) {
       there[t.id] = { square: squareOf(t, scene), size: sizeOf(t) }; if (SIZE_ORDER.indexOf(t.actor.size) <= most && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = there[t.id]; }
     /* cut short in somebody's space: it can't end there, and only the GM can say where it stands */
-    const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), under = Object.entries(there).filter(([, w]) => footprintAt(w.square, w.size).some(s => mine.has(String(s)))).map(([t]) => t);
+    const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), start = new Set(footprintAt(step.route[0], sizeOf(tok)).map(String)), on = (w, set) => footprintAt(w.square, w.size).some(s => set.has(String(s)));
+    const under = Object.entries(there).filter(([t, w]) => on(w, mine) && !(on(w, start) && scene.tokens.get(t).actor.isAllyOf?.(tok.actor)))   /* a friend that was in its space from the start rides it */
+     .map(([t]) => t);
     await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who), ...(under.length ? { under } : {}) } } }, under.length ? owe(combat, id, i, { s: "rule", d: "under", w: `${tok.name} was stopped in ${listWords(under.map(t => scene.tokens.get(t).name))}'s space: move {them} to the nearest free square.`, to: tok, h: true }) : {});
   }
   const res = get().trampled.length ? await runArea(combat, id, i, step, tok) : "next"; return res === "next" && stillUnder(combat, get().under) ? "gm" : res;   /* what comes next is planned from where it really stands */
@@ -4919,7 +4923,7 @@ function endAfter(combat, requestId) {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok)) return;   /* Auto read again: unticked in the 2 s, the GM ends it */
-      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h) && !stepSettled(turns(combat), requestId, (n.pos ?? 0) - 1)) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0), or undid damage of the same step (it holds nothing by itself, but Auto had waited for it too): the turn waits for her again */
+      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && (n.autoHeld || !endOf(x))) && !stepSettled(turns(combat), requestId, (n.pos ?? 0) - 1)) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0), or undid damage of the same step (it holds nothing by itself, but Auto had waited for it too): the turn waits for her again */
       await combat.nextTurn();
     } catch (e) { if (!e?.gone) console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
@@ -7218,7 +7222,7 @@ async function attackSeen(combat, by, message, { ranged = false, spell = false }
 function othersDamage(by, since) {
   const all = game.messages?.contents ?? []; let others = false;
   for (let k = all.length - 1; k >= 0 && (all[k].timestamp ?? 0) >= since; k--) { const m = all[k]; if (m.flags?.pf2e?.context?.type !== "damage-roll") continue;
-    if (m.speaker?.token === by.id || (m.speaker?.actor && m.speaker.actor === by.actor?.id)) return false; others = true; }
+    if (m.speaker?.token ? m.speaker.token === by.id : m.speaker?.actor && m.speaker.actor === by.actor?.id) return false; others = true; }
   return others;
 }
 /** Damage dealt to a creature (the runner's `updateActor`, PF2e's own figure): the hit just before it, this turn, is what dealt it. */

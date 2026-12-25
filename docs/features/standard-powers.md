@@ -1,7 +1,7 @@
 ---
 feature: standard-powers
 files: [scripts/standard.mjs]
-functions: [fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras]
+functions: [fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone]
 dependsOn: [abilities, areas, moves, strike-damage, turn-loop]
 since: 0.76.0
 ---
@@ -23,6 +23,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - **Those the aura catches are asked by the Conditions Manager,** as they enter it or start their turn, so the action's own card asks nobody. Mesmerizing Tale's text also has everyone already inside save at once: that one keeps its area too.
 
 ## How it works
+- **Small fixes (0.76.1).** Swallow Whole marks its beginning (`swallowing`), so a reload in the middle doesn't post its card again; a line says where to look. A monster's token deleted with someone inside is said once (`swallowerGone`). A Trample can't end in anybody's space, friends and those too big to run over included (a friend in its space from the start rides it and doesn't count); the line to move it goes when all it stopped on are dead (`stillUnder`). The saves of a Trample gone on with after a stop are of those it really reached.
 - `standard.mjs` is pure: `rendOf`, `swallowOf`, `trampleOf` read the item's own line; `rendUnmet` says why a Rend can't be made; `auraSwitch` finds the switch (a `RollOption` with `toggleable` whose option an `Aura` rule on the same item asks for) and `auraOver` when it ends.
 - `standardPowers` marks the abilities (`rend`, `swallow`, `trample`, `aura`); turn.mjs checks a step (`checkRend`, `checkSwallow`, `checkTrample`), and `doneBefore` reads what was done just before.
 - `runTrample` runs its move as a Stride, writes who was trampled, then hands them to `runArea`.

@@ -28,6 +28,7 @@ Its own feature, before fleeing monsters. Her choices, one question at a time:
 - **0.57.0 (EB-53):** the window's folds belong to one fight; Save or Discard after another GM already ended the fight says so and saves nothing; an escaped monster with no name reads "the monster", not "it" (EB-28).
 
 ## How it works
+- **"It also went onto X" (0.76.1),** or "It went onto X" when that was the only one, for damage that landed on the wrong creature: the order wasn't known, so "first" is gone. A monster taken off the map with someone inside is an entry of its own.
 - **0.56.0 (code review EB-47):** a monster's strike as it falls is named by its ability ("Spiteful Bite on going down, on Hero's turn (at Hero)"), not "a Reactive Strike".
 - **The party's turns (0.45.0, F-9, `docs/features/party-minds.md`):** a saved page has a section "The party's turns" and the record on its flag `partyRecord`; a fight with a party record can be saved with no monster turn, and End Encounter asks for it; the signature includes the Combat's `partyLog`.
 - **The API route (0.31.0, `docs/features/api-route.md`; her sample of 2026-11-13):** a plan's "by" is `byWords` ("Angel (API, Opus 5.5) · 9.8 s · 4¢"; the chat's and a GM's as before, a model id shown by its short name), a turn the API handed on has a line saying so, and the window's top shows the fight's API total (`apiTotalWords`: every API plan once, refused ones and answered choices too).

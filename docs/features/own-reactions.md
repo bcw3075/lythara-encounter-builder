@@ -1,7 +1,7 @@
 ---
 feature: own-reactions
 files: [scripts/trigger.mjs]
-functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave]
+functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave, fight.mjs:othersDamage]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.75.0
 ---
@@ -25,6 +25,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **A move away (Slink, Skitter Away, Slip, Flinch Back) is offered in its own words** and the GM moves the token: where to is a choice. Only when an enemy comes beside it.
 
 ## How it works
+- **Whose damage was that (0.76.1, `othersDamage`)?** When only somebody else has rolled damage since a hit, what lands isn't that hit's: it stays waiting for its own. With no damage rolled in chat at all (typed in by hand) it still counts as the hit's.
 - `onActionCard` hands every attack roll to `dodgeAttack`: the target's token must be ticked, in the fight and able to react (`ableReactor`, shared with Reactive Strike). The bonus adds only what it beats of the circumstance bonuses already in the AC and of cover (`acAdds`), a status bonus adds whole; `dodged` compares and keeps a step PF2e gave the attack for other reasons.
 - An attack rolled again (a hero point) is the same attack: `dodges` remembers the last dodge by attacker, and the raised AC holds for it. It is the same attack only when the weapon is the same and the dodged attack's card is gone (PF2e takes the first card away on a reroll): a later attack rolled again gets no dodge. The taken reaction keeps that card's id, for a page that reloaded between the two.
 - With the runner away nothing keeps a creature up: nobody would spend the reaction or raise Wounded. If Foundry refuses the runner's record, Wounded and the line still follow.
