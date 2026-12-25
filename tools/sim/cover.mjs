@@ -1,5 +1,5 @@
 /* What the simulator plays of every creature in the data, and what it doesn't: node tools/sim/cover.mjs [--name "Wolf"] */
-import { loadCards } from "./cards.mjs";
+import { dataWords, loadCards } from "./cards.mjs";
 
 const cards = loadCards(), one = process.argv.indexOf("--name");
 if (one > 0) { const want = String(process.argv[one + 1]).toLowerCase(), found = cards.filter(c => c.name.toLowerCase() === want); if (!found.length) console.log("No creature of that name.");
@@ -8,7 +8,7 @@ if (one > 0) { const want = String(process.argv[one + 1]).toLowerCase(), found =
 /* an active power is one it does: a Strike, an action, a reaction, a spell. A passive is counted apart. */
 const active = c => c.powers.filter(p => p.kind !== "passive"), all = (list, ok) => list.every(p => ok.includes(p.verdict)), BANDS = [["-1 to 3", -1, 3], ["4 to 7", 4, 7], ["8 to 12", 8, 12], ["13 and up", 13, 99]];
 const line = (name, list) => { const n = list.length, f = x => `${String(x).padStart(4)} (${n ? (100 * x / n).toFixed(0) : 0}%)`.padEnd(13); return `${name.padEnd(11)}${String(n).padStart(5)}  ${f(list.filter(c => !c.spells.length && all(active(c), ["played"])).length)}${f(list.filter(c => !c.spells.length && all(active(c), ["played", "part"])).length)}${f(list.filter(c => !c.spells.length && all(c.powers, ["played"])).length)}${f(list.filter(c => !c.unfit).length)}`; };
-console.log(`${cards.length} creatures.\n\nLevel      Total  every active  all at least  every power,  can be put\n                  power played  part played   passives too  in a fight`);
+console.log(`${cards.length} creatures (${dataWords()}).\n\nLevel      Total  every active  all at least  every power,  can be put\n                  power played  part played   passives too  in a fight`);
 for (const [name, a, b] of BANDS) console.log(line(name, cards.filter(c => c.level >= a && c.level <= b))); console.log(line("All", cards));
 /* "key" powers: every Strike and spell, and every other power that deals damage, asks a save, gives a condition or moves a creature. So a sense or a language no longer counts against a creature. */
 const keys = c => c.powers.filter(p => p.key), kl = (name, list) => { const n = list.length, f = x => `${String(x).padStart(4)} (${n ? (100 * x / n).toFixed(0) : 0}%)`.padEnd(18), all_ = ok => list.filter(c => !c.spells.length && all(keys(c), ok)); return `${name.padEnd(11)}${String(n).padStart(5)}  ${f(all_(["played"]).length)}${f(all_(["played", "part"]).length)}${f(all_(["played", "part"]).filter(c => !c.unfit).length)}`; };

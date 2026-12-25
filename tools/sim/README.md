@@ -7,13 +7,13 @@ Plays small Pathfinder 2e fights in plain Node, thousands a minute, with no Foun
 ## Running it
 Node 22, no packages. From the repo's top folder:
 
-- `node tools/sim/fetch.mjs` downloads PF2e's public creature data into `data/` (git-ignored; do this once). `--from DIR` copies it from a folder instead. Never commit that data.
+- `node tools/sim/fetch.mjs` downloads PF2e's public creature data into `data/` (git-ignored; do this once, and again when the release it is pinned to changes: now 8.7.2, commit `42040d8b`, named at the top of the file). `--from DIR` copies it from a folder instead. Never commit that data.
 - `node tools/sim/test.mjs` runs its tests. The expected numbers were worked out by hand from the rules; a failing test means the engine is wrong, not the number.
 - `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level; only 1 works so far (below). `--no-check` leaves the plan check out and is about three times faster. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays heroes who think ahead, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two.
 - `node tools/sim/replay.mjs --seed 7` plays one fight again in plain English. `--check` adds what the plan check says; `--round 2` stops after round 2.
 - `node tools/sim/cover.mjs` counts what is played and not played over all creatures, and by level how many have all their **key** powers played: Strikes, spells, and whatever deals damage, asks for a save, gives a condition or moves a creature. `--name "Wolf"` shows one.
 
-The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
+The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's version and commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
 
 **Budgets and levels.** Each seed draws a Low (60), Moderate (80) or Severe (120 XP) budget for four heroes, with 20, 20 or 30 XP more or less for each hero more or fewer (GM Core, "Encounter Budget"); results are given for each. The party is level 1. Party levels 2 to 5 wait for real hero data: level 1 stand-ins with bigger numbers would not be honest.
 
@@ -25,14 +25,15 @@ The same seed always gives the same fight, however many processes share the work
 - **Following a hit:** Grab, Knockdown, Push and their Improved forms; keeping a hold; Constrict. One limb, one hold: a limb that grabs someone else lets go of the first.
 - **For anyone:** Trip, Grapple, Shove, Escape, Demoralize, with the skill modifiers on the card.
 - **Reactions:** Reactive Strike (one tied to a Strike, as "Tail Only", uses that Strike) and Shield Block, with Raise a Shield.
-- **Area powers read by rule** from their own text and fields, never by name (`powers.mjs`). Of the 210 found: 71 played, 56 in part, 83 not (34 of those are troops' attacks). A sentence with rules in it that the reader can't account for makes the power "part", and so does a thrown or consumable one with no limit stated; one it can't do honestly at all (a requirement, a cost to itself, Strikes or moves inside it, something that happens later) makes it "not".
+- **Area powers read by rule** from their own text and fields, never by name (`powers.mjs`). Of the 208 found: 71 played, 57 in part, 80 not (34 of those are troops' attacks). A sentence with rules in it that the reader can't account for makes the power "part", and so does a thrown or consumable one with no limit stated; one it can't do honestly at all (a requirement, a cost to itself, Strikes or moves inside it, something that happens later) makes it "not".
 
 ## What is not played
-- Spells; reactions but the two above; auras; powers with a save and one target; splash damage; other conditions; light, hiding, flying and swimming. Troops, creatures that can't walk, and creatures with no Strike the simulator can use (or only reach-0 ones in melee, which need their target's square) are not put in fights; `cover.mjs` counts them.
+- Spells; reactions but the two above; auras; powers with a save and one target; splash damage; other conditions; light, hiding, flying and swimming. Troops, objects that another creature controls, creatures that can't walk, and creatures with no Strike the simulator can use (or only reach-0 ones in melee, which need their target's square) are not put in fights; `cover.mjs` counts them.
 - The 5-foot Stride of a critical Escape. Grapple and Shove as actions of their own work in the engine, but no mind chooses them.
 - Strike traits such as versatile, sweep, forceful, two-hand, disarm: the Strike is "part".
 - Taking Cover and greater cover, moving through creatures three sizes apart, and a Tiny creature sharing a square.
-- Each creature's card lists its unplayed powers. **Most creatures have some**: 36 of 762 have every key power played, and none above level 7. Read any result beside `cover.mjs`. A Strike that carries rule elements (extra dice for a two-handed grip and the like) is marked "part", with their kinds named: none of them is read.
+- Each creature's card lists its unplayed powers. **Most creatures have some**: 36 of 763 have every key power played, and none above level 7. Read any result beside `cover.mjs`. A Strike that carries rule elements (extra dice for a two-handed grip and the like) is marked "part", with their kinds named: only a rune or a material given that way is read.
+- **What PF2e adds to a Strike** since 8.x is worked out as the system does (`strikesOf` in `cards.mjs`): the property runes and material of the weapon it is made from; runes, materials, traits and extra dice that an ability's rule elements always give; the Strikes of the shape a creature stands in. Not read: a rune's critical effect, any rune not in the table there (keen, fearsome), dice only on a critical hit or against some, and whatever hangs on a switch. The Strike names each. A Strike with a "thrown" trait is the throw only; the swing is another item.
 - Weapons aren't dropped by the fallen, ammunition doesn't run out, and nobody throws the last of a weapon it also fights with. Where the data gives no quantity, a thrown Strike is marked "part: thrown without limit".
 - The four heroes (`heroes.data.mjs`) are plain level 1 stand-ins, not real characters. **They win about 98 fights in 100 here**, so the win rate says little about how hard a budget is.
 
@@ -105,7 +106,7 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 
 **Never seen in those fights, so not settled:** a range penalty, fatal, an unconscious target's AC, a sickened target's AC. Seen once or twice only: deadly, flanking, Shield Block, Sneak Attack, damage at a weakness or resistance.
 
-**The creature data is older than Foundry's.** `fetch.mjs` takes the public repository's `master`, which is PF2e 6.12.4; a world on 8.7.2 has other numbers for some creatures. `compare.mjs` reports such a stat block as a difference.
+**The creature data is that of the release the fights were recorded on**, PF2e 8.7.2 (`fetch.mjs`; the public repository's `master` is older, 6.12.4). A world on another release may have other numbers; `compare.mjs` reports such a stat block as a difference.
 
 ### Reading what compare.mjs says
 - "agree", "differ" and "can't judge" are counted for each check. "onTrust" is what came from the record itself: a hero's own numbers, the choice to block with a shield, a condition an aura put on someone between two looks at the table.

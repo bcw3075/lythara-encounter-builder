@@ -73,6 +73,7 @@ export function readArea(item, owner = "") {
     const e = effects(main); give(1, e, whole); give(0, e, whole);
     if (crit) { const span = new RegExp(String.raw`^(?:for )?(?:(\d+)d(\d+)|(\d+)) (round|minute)s?$`, "i").exec(crit.t.trim()), lasting = e.conds.find(c => c.rounds);
       if (span) { const by = span[4].toLowerCase() === "minute" ? 10 : 1, r = span[1] ? { n: +span[1] * by, d: +span[2], flat: 0 } : { n: 0, d: 1, flat: +span[3] * by }; res[0].conds = res[0].conds.map(c => c.rounds ? { ...c, rounds: r, at: AT.MAKER } : c); }
+      else if (/^\d+ feet$/.test(crit.t.trim()) && !e.push) blame(whole);   /* a longer way of something that isn't played ("pushed downward") */
       else { const x = effects(/^\d+ feet$/.test(crit.t.trim()) ? `pushed ${crit.t}` : crit.t); if (lasting) { for (const c of x.conds) if (!c.rounds && !NATURAL.has(c.k)) { c.rounds = lasting.rounds; c.at = lasting.at; } x.noEnd = []; } give(0, x, whole); if (TELLS.test(x.left)) blame(whole); } }
     return e;
   };
@@ -133,6 +134,6 @@ export function readArea(item, owner = "") {
 }
 /** The same for a creature in its own coils: "Constrict", its damage and the basic Fortitude save. */
 export function readConstrict(item) {
-  const html = String(item.system.description?.value ?? ""), dc = Number(/@Check\[fortitude\|dc:(\d+)\|basic\]/.exec(html)?.[1]), parts = damageParts(damageLinks(html)[0] ?? ""); if (!dc || !parts) return null;
+  const html = String(item.system.description?.value ?? ""), dc = Number(/@Check\[fortitude\|dc:(\d+)\|basic(?:\|[^\]]*)?\]/.exec(html)?.[1]), parts = damageParts(damageLinks(html)[0] ?? ""); if (!dc || !parts) return null;
   return { name: item.name, dc, parts, cost: Number(item.system.actions?.value) || 1, html };
 }

@@ -6,7 +6,7 @@ import { fork } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { fileURLToPath } from "node:url";
 import { COUNT, WHO } from "./engine.mjs";
-import { dataSource, heroCards, loadCards } from "./cards.mjs";
+import { dataWords, heroCards, loadCards } from "./cards.mjs";
 import { budgetFor, levelFrom, poolOf, THREATS } from "./lineup.mjs";
 import { VERSION, add, empty, playRange } from "./sum.mjs";
 
@@ -34,7 +34,7 @@ function summary(s, cards, { seed, check, level }) {
   let creatures = 0; for (const [k, n] of Object.entries(s.fielded)) { creatures += n; const c = cards[k], left = new Set(c.powers.filter(p => p.verdict === "not").map(p => p.name)); if (c.spells.length) left.add("(its spells)"); for (const p of left) met[p] = (met[p] ?? 0) + n; }
   const steps = Object.fromEntries(Object.entries(s.plan.steps).sort((a, b) => b[1] - a[1]));
   const part = m => `${m.fights} fights, heroes ${pc(m.heroes, m.fights)}, monsters ${pc(m.monsters, m.fights)}, neither ${pc(m.neither, m.fights)}; ${(m.rounds / m.fights).toFixed(2)} rounds, ${(m.fell / m.fights).toFixed(2)} heroes dropped and ${(m.died / m.fights).toFixed(3)} died a fight`;
-  return { simulator: VERSION, creatureData: `PF2e commit ${dataSource().commit}`, partyLevel: level, heroes: has("sharp") ? "sharp" : "ordinary", creatureCover: !has("no-creature-cover"), fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),
+  return { simulator: VERSION, creatureData: dataWords(), partyLevel: level, heroes: has("sharp") ? "sharp" : "ordinary", creatureCover: !has("no-creature-cover"), fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),
     won: Object.fromEntries(Object.entries(s.won).map(([k, v]) => [k, `${v} (${pc(v, s.fights)})`])), heroesDroppedAFight: +(s.fell / s.fights).toFixed(3), heroesDiedAFight: +(s.died / s.fights).toFixed(4),
     byBudget: Object.fromEntries(THREATS.filter(k => s.threats[k]).map(k => [`${k} (${budgetFor(4, k)} XP for four)`, part(s.threats[k])])), byMap: Object.fromEntries(Object.entries(s.maps).sort().map(([k, m]) => [k, part(m)])), noWinner: sorted(s.stalls),
     refereeBreaks: sorted(s.breaks), planCheck: check ? { plans: s.plan.plans, checked: s.plan.checked, accepted: s.plan.accepted, refused: s.plan.checked - s.plan.accepted, stepsChecked: steps, contextNotBuilt: s.plan.notBuilt, refusals: sorted(s.plan.refused), plansThatMustBeRefused: { sent: s.plan.spoiled, wronglyAccepted: sorted(s.plan.spoiledTaken) } } : "left out",

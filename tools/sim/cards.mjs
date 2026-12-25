@@ -26,19 +26,80 @@ const UNPLAYED_TRAIT = /^(sweep|forceful|backswing|volley|backstabber|concussive
 
 /* rule elements a Strike carries that this file has no reading of, by kind. (All of them: none is read.) */
 const ruleKinds = item => [...new Set((item.system.rules ?? []).map(r => String(r?.key ?? "unnamed")))].sort();
-/** One Strike item as the simulator's Strikes: a weapon that can be swung and thrown is two, as the module lists it. weapon: the item it is made from, if the stat block carries it. */
-function readStrike(item, weapon = null) {
-  const t = item.system.traits?.value ?? [], num = re => { const m = t.map(x => re.exec(x)).find(Boolean); return m ? m.slice(1).map(Number) : null; }, why = [];
-  const given = item.system.range ?? {}, shoots = item.system.weaponType?.value === "ranged";   /* PF2e writes a range as traits, newer data also as `range`; weaponType says which kind of attack it is */
+
+/* ---- What PF2e adds to a Strike when it prepares the creature ----
+   Since 8.x a stat block's Strike holds only its own dice. What a rune, a material or an ability adds is worked out from the weapon it is linked to and from the rule elements of the creature's
+   abilities ("MeleePF2e.syncWeaponFeatures", "WeaponDamagePF2e.calculate", "AdjustStrike"). Only what holds for certain, always, is added here; what doesn't is named in the Strike's `why`. */
+const energy = (type, n = 6) => ({ dice: [{ damage: `1d${n}`, damageType: type }], left: "critical effect" });
+/** What a property rune does on a hit, from the system's own table (item/physical/runes.ts), by its slug without capitals or hyphens. left: what isn't played of it. A rune not listed isn't played at all. */
+const RUNES = { flaming: energy("fire"), frost: energy("cold"), shock: energy("electricity"), corrosive: energy("acid"), thundering: energy("sonic"), decaying: energy("void", 4),
+  holy: { ...energy("spirit", 4), trait: "holy", left: "extra against the unholy" }, unholy: { ...energy("spirit", 4), trait: "unholy", left: "extra against the holy" }, wounding: { dice: [{ damage: "1d6", damageType: "bleed", category: "persistent" }] },
+  returning: {}, ghosttouch: {} };   /* returning: read with the count of throws. Ghost touch: matters only against the incorporeal, and no hero is */
+for (const k of ["flaming", "frost", "shock", "corrosive", "thundering"]) RUNES[`greater${k}`] = { ...RUNES[k], left: "critical effect, and that it ignores resistance" };
+const runeKey = x => slug(x).replace(/-/g, "");
+/* a list of runes; one stat block has an object in its place, with an empty name in it */
+const propertyRunes = weapon => Object.values(weapon?.system?.runes?.property ?? {}).filter(x => typeof x === "string" && x);
+
+/** Does a rule element's predicate hold? true, false, or null when this file can't tell. here: { on: options that hold, known: the starts of options it can tell are not there } */
+function holds(p, here) {
+  if (p == null) return true;
+  if (Array.isArray(p)) { const all = p.map(x => holds(x, here)); return all.includes(false) ? false : all.includes(null) ? null : true; }
+  if (typeof p === "string") return here.on.has(p) ? true : here.known.some(k => p.startsWith(k)) ? false : null;
+  if (p.and) return holds(p.and, here); if (p.not !== undefined) { const v = holds(p.not, here); return v === null ? null : !v; }
+  if (p.or || p.nor) { const any = (p.or ?? p.nor).map(x => holds(x, here)), v = any.includes(true) ? true : any.includes(null) ? null : false; return p.or || v === null ? v : !v; }
+  return null;
+}
+/** The shape or type a creature is in as its stat block stands: PF2e's choices that are always on ("change-shape:hybrid"). A switch that can be off isn't known. */
+function standing(rules) {
+  const here = { on: new Set(), known: [] };
+  for (const { r } of rules) if (r.key === "RollOption" && r.alwaysActive && typeof r.option === "string" && !r.predicate?.length && r.suboptions?.length) { const pick = r.suboptions.some(x => x.value === r.selection) ? r.selection : r.suboptions[0].value; here.on.add(r.option).add(`${r.option}:${pick}`); here.known.push(`${r.option}:`); }
+  return here;
+}
+const REACH_OF = { tiny: "reach-0", huge: "reach-10", grg: "reach-15" };
+/** A Strike written as a rule element of an ability (the jaws of a creature that changes shape), as the Strike item PF2e makes of it, or null when its numbers aren't plain. */
+function strikeOfRule(r, size) {
+  const b = r.damage?.base, traits = [r.traits ?? []].flat().map(t => t === "reach" ? "reach-10" : t); if (typeof r.attackModifier !== "number" || !b || !/^d\d+$/.test(b.die) || !Number.isInteger(b.dice) || typeof (b.modifier ?? 0) !== "number") return null;
+  const range = r.range?.increment || r.range?.max ? r.range : null, called = String(r.slug ?? "").split("-").filter(Boolean).map(w => w[0].toUpperCase() + w.slice(1)).join(" ") || String(r.label ?? "").replace(/\.Label$/, "").split(".").pop();
+  if (!range && REACH_OF[size] && !traits.some(t => /^reach/.test(t))) traits.push(REACH_OF[size]);
+  return { type: "melee", name: called, system: { slug: r.slug ?? null, bonus: { value: r.attackModifier }, damageRolls: { base: { damage: `${b.dice}${b.die}${b.modifier ? (b.modifier > 0 ? "+" : "") + b.modifier : ""}`, damageType: b.damageType, category: null } }, traits: { value: traits }, range, attackEffects: { value: [] }, rules: [] } };
+}
+/** Every Strike of a stat block as PF2e prepares it: { item (a changed copy), weapon, made (what it is made of or carries, for weaknesses and resistances), why (what isn't played of what was added), runes }.
+    helped: the abilities whose dice, runes or shapes went into them. */
+function strikesOf(npc) {
+  const items = npc.items ?? [], rules = items.flatMap(i => (i.system.rules ?? []).filter(Boolean).map(r => ({ r, i }))), here = standing(rules), helped = new Set(), out = [];
+  const own = items.filter(i => i.type === "melee"), given = rules.filter(({ r, i }) => r.key === "Strike" && i.type === "action" && holds(r.predicate ?? [], here) === true).map(({ r, i }) => { const item = strikeOfRule(r, npc.system.traits?.size?.value); if (item) helped.add(i); return item; }).filter(Boolean);
+  for (const src of [...own, ...given]) {
+    const linked = src.flags?.pf2e?.linkedWeapon, weapon = linked ? items.find(w => w._id === linked) ?? null : null, sync = weapon?.type === "weapon" && src.flags.pf2e.syncWeaponFeatures !== false, name = src.system.slug || slug(src.name), rolls = Object.values(src.system.damageRolls ?? {}), why = [], made = [], read = new Set();
+    let traits = [...(src.system.traits?.value ?? [])]; const ranged = !!(src.system.range || traits.some(t => /^(thrown|range|range-increment)-\d+$/.test(t))), base = weapon?.system.baseItem, unarmed = traits.includes("unarmed"), kind = unarmed ? "unarmed" : weapon?.system.category;
+    const at = () => ({ on: new Set([...here.on, `item:slug:${name}`, `item:id:${src._id}`, ranged ? "item:ranged" : "item:melee", base && `item:base:${base}`, kind && `item:category:${kind}`, rolls[0] && `item:damage:type:${rolls[0].damageType}`, ...traits.map(t => `item:trait:${t}`)].filter(Boolean)), known: [...here.known, "item:slug:", "item:id:", "item:base:", "item:category:", "item:damage:type:", "item:trait:", "item:ranged", "item:melee"] });
+    const own_ = (x, i) => JSON.parse(JSON.stringify(x ?? []).replaceAll("{item|_id}", i._id ?? "").replaceAll("{item|id}", i._id ?? "")), said = i => i === src || i.type !== "action" ? "" : ` (${i.name})`;
+    for (const { r, i } of rules) if (r.key === "ItemAlteration" && r.itemType === "melee" && r.property === "traits" && typeof r.value === "string" && !r.value.includes("{") && holds(own_(r.predicate, i), at()) === true) { if (r.mode === "add" && !traits.includes(r.value)) { if (/^reach/.test(r.value)) traits = traits.filter(t => !/^reach/.test(t)); traits.push(r.value === "reach" ? "reach-10" : r.value); } else if (["remove", "subtract"].includes(r.mode)) traits = traits.filter(t => t !== r.value); }
+    const runes = new Set(sync ? propertyRunes(weapon).map(runeKey) : []), stuff = sync ? weapon.system.material?.type : null; if (stuff) made.push(stuff);
+    for (const { r, i } of rules) if (r.key === "AdjustStrike" && ["property-runes", "materials"].includes(r.property) && typeof r.value === "string" && holds(r.predicate ?? [], here) === true && (i.type !== "melee" || holds(own_(r.definition, i), at()) !== null)) { if (holds(own_(r.definition, i), at()) === true) { helped.add(i); if (r.property === "materials") made.push(r.value); else if (r.mode === "add") runes.add(runeKey(r.value)); else runes.delete(runeKey(r.value)); } if (i === src) read.add(r); }
+    const more = []; for (const k of runes) { const u = RUNES[k]; if (!u) { why.push(`the ${k} rune`); continue; } more.push(...(u.dice ?? [])); if (u.trait) made.push(u.trait); if (u.left) why.push(`the ${k} rune's ${u.left}`); }
+    /* extra dice that an ability always gives this Strike ("DamageDice" with nothing asked). On the Strike's own rules nothing changes: they are named, not read */
+    const mine = [`${name}-damage`, "strike-damage", src._id && `${src._id}-damage`, ranged ? "ranged-strike-damage" : "melee-strike-damage", base && `${base}-damage`];
+    for (const { r, i } of rules) if (r.key === "DamageDice" && i.type === "action" && [r.selector].flat().some(x => mine.includes(x)) && holds(r.predicate ?? [], here) === true) {
+      if (r.critical || r.override || r.category === "precision" || r.category === "splash" || !/^d\d+$/.test(r.dieSize) || !Number.isInteger(r.diceNumber) || !/^[a-z]+$/.test(r.damageType ?? "")) why.push(`extra dice${r.critical ? " on a critical hit" : ""}${said(i)}`); else { more.push({ damage: `${r.diceNumber}${r.dieSize}`, damageType: r.damageType, category: r.category ?? null }); helped.add(i); } }
+    /* a follow-up that stands only in a note on the damage roll: how a Strike made by a rule element lists its Grab */
+    const effects = [...(src.system.attackEffects?.value ?? [])]; if (given.includes(src)) for (const { r, i } of rules) if (r.key === "Note" && [r.selector].flat().includes(`${name}-damage`) && holds(r.predicate ?? [], here) === true) { const e = /Abilities\.Glossary\.((?:Improved)?(?:Grab|Knockdown|Push))\]/.exec(String(r.text))?.[1]; effects.push(slug(e ? e.replace(/^Improved/, "improved ") : i.name)); }
+    out.push({ item: { ...src, system: { ...src.system, traits: { ...src.system.traits, value: traits }, attackEffects: { value: [...new Set(effects)] }, damageRolls: Object.fromEntries([...rolls, ...more].map((d, k) => [k, d])), rules: (src.system.rules ?? []).filter(r => !read.has(r)) } }, weapon, made, why, runes, given: given.includes(src) });
+  }
+  return { strikes: out, helped };
+}
+/** One Strike item as the simulator's Strikes. weapon: the item it is made from, if the stat block carries it. A weapon that can be swung and thrown is two items on a stat block; the one with "thrown-20" is the throw and only that, as in PF2e's own reading. */
+function readStrike(item, { weapon = null, made = [], why: owed = [], runes = new Set() } = {}) {
+  const t = item.system.traits?.value ?? [], num = re => { const m = t.map(x => re.exec(x)).find(Boolean); return m ? m.slice(1).map(Number) : null; }, why = [...owed], stuff = [...t, ...made];
+  const given = item.system.range ?? {}, shoots = item.system.weaponType?.value === "ranged";   /* PF2e writes a range in `range`; before 8.0 as traits, with weaponType to say which kind of attack it is (hero stand-ins and older records still do) */
   const inc = num(/^range-increment-(\d+)$/)?.[0] ?? (Number(given.increment) || null), far = num(/^range-(\d+)$/)?.[0] ?? (Number(given.max) || null), thrown = num(/^thrown-(\d+)$/)?.[0], reach = t.includes("reach-0") ? 0 : num(/^reach-(\d+)$/)?.[0] ?? (t.includes("reach") ? 10 : 5);   /* a stat block prints any reach but 5 feet, whatever the creature's size */
   const deadly = t.map(x => /^deadly-(\d*)d(\d+)$/.exec(x)).find(Boolean), fatal = num(/^fatal-d(\d+)$/)?.[0] ?? 0, reload = num(/^reload-(\d+)$/)?.[0] ?? 0, parts = [], pers = [];
   for (const r of Object.values(item.system.damageRolls ?? {})) { const d = dice(r.damage);
-    if (!d) why.push(`damage "${r.damage}" not read`); else if (r.category === "splash") why.push("splash damage"); else if (r.category === "persistent" || r.damageType === "bleed") pers.push({ ...d, mask: damageMask(r.damageType, t), type: r.damageType, pers: true }); else parts.push({ ...d, mask: damageMask(r.damageType, t), type: r.damageType }); }
+    if (!d) why.push(`damage "${r.damage}" not read`); else if (r.category === "splash") why.push("splash damage"); else if (r.category === "persistent" || r.damageType === "bleed") pers.push({ ...d, mask: damageMask(r.damageType, stuff), type: r.damageType, pers: true }); else parts.push({ ...d, mask: damageMask(r.damageType, stuff), type: r.damageType }); }
   const effects = item.system.attackEffects?.value ?? []; for (const e of effects) if (!/^(improved-)?(knockdown|grab|push)$/.test(e)) why.push(`its ${e}`);
   for (const x of t) if (UNPLAYED_TRAIT.test(x)) why.push(`the ${x} trait`);
   for (const k of ruleKinds(item)) why.push(`rule element ${k}`);
   /* "Thrown": each throw is one weapon gone. How many it has is on the weapon the Strike is made from; one with a returning rune comes back */
-  const link = thrown && weapon ? item.flags.pf2e.linkedWeapon : item.flags?.pf2e?.linkedWeapon ?? null, returning = (weapon?.system.runes?.property ?? []).includes("returning"), many = thrown && weapon && !returning ? Number(weapon.system.quantity) : NaN;
+  const link = thrown && weapon ? item.flags.pf2e.linkedWeapon : item.flags?.pf2e?.linkedWeapon ?? null, returning = runes.has("returning"), many = thrown && weapon && !returning ? Number(weapon.system.quantity) : NaN;
   if (thrown && !returning && !(many >= 0)) why.push("thrown without limit");
   const base = { name: item.name, slug: slug(item.name), bonus: Number(item.system.bonus?.value) || 0, traits: t, agile: t.includes("agile"), gentle: t.includes("nonlethal"), parts, deadlyN: deadly ? Number(deadly[1] || 1) : 0, deadlyD: deadly ? +deadly[2] : 0, fatal, reload, effects, cost: 1, pers, attr: shoots || inc || far ? "dex" : "str", why, link, returning, stock: many >= 0 ? Math.min(many, 100) : -1, pool: -1, thrown: false, kept: false,
     knock: 0, grab: 0, push: 0, avg: parts.reduce((s, p) => s + p.n * (p.d + 1) / 2 + p.flat, 0) };
@@ -48,9 +109,8 @@ function readStrike(item, weapon = null) {
   if (!parts.length) return { out, why: why.length ? why : ["no damage of its own"] };
   if (inc) shot(inc, inc * 6); else if (far) shot(0, far);
   else if (shoots && !thrown) return { out, why: ["a ranged attack with no range in the data"] };
-  else { const only = shoots;
-    if (!(thrown && only)) { if (reach === 0) why.push("reach 0 (it has to share its target's square)"); else out.push({ ...base, ranged: false, reach, inc: 0, max: 0 }); }
-    if (thrown) shot(thrown, thrown * 6, { thrown: true, kept: !only }); }
+  else if (thrown) shot(thrown, thrown * 6, { thrown: true });
+  else if (reach === 0) why.push("reach 0 (it has to share its target's square)"); else out.push({ ...base, ranged: false, reach, inc: 0, max: 0 });
   return { out, why };
 }
 
@@ -88,26 +148,32 @@ function readPower(item, card) {
 /** The immunities a trait brings with it. PF2e's data doesn't list them on the stat block: the system adds them when it prepares the creature ("Mindless", "Construct"). A rule element of its own may take one away for good (a construct with a soul: spirit); one that does so only at times isn't read. */
 const FROM_TRAIT = { mindless: ["mental"], construct: ["bleed", "death-effects", "disease", "doomed", "drained", "fatigued", "healing", "nonlethal-attacks", "paralyzed", "poison", "sickened", "spirit", "unconscious", "vitality", "void"] };
 function immunitiesOf(npc) {
-  const own = npc.system.attributes.immunities ?? [], gone = new Set((npc.items ?? []).flatMap(i => i.system.rules ?? []).filter(r => r?.key === "Immunity" && r.mode === "remove" && !r.predicate?.length).map(r => r.type)), had = new Set(own.map(e => e.type));
+  const own = withRules(npc, npc.system.attributes.immunities ?? [], "Immunity"), gone = new Set((npc.items ?? []).flatMap(i => i.system.rules ?? []).filter(r => r?.key === "Immunity" && r.mode === "remove" && !r.predicate?.length).map(r => r.type)), had = new Set(own.map(e => e.type));
   return [...own, ...(npc.system.traits?.value ?? []).flatMap(t => FROM_TRAIT[t] ?? []).filter(t => !had.has(t) && !gone.has(t)).map(type => ({ type }))];
 }
+/** What a creature resists by a rule element with nothing asked, as PF2e adds it: kind is "Immunity", "Weakness" or "Resistance". One with a wording of its own ("custom") or a number still to be worked out isn't read. */
+const iwrRules = (npc, kind) => (npc.items ?? []).filter(i => i.type === "action").flatMap(i => i.system.rules ?? []).filter(r => r?.key === kind && (r.mode ?? "add") === "add" && !r.predicate?.length && !r.definition && typeof r.type === "string" && r.type !== "custom" && !r.type.includes("{") && (kind === "Immunity" || typeof r.value === "number")).map(r => ({ type: r.type, value: r.value, exceptions: r.exceptions ?? [], doubleVs: r.doubleVs ?? [] }));
+const withRules = (npc, own, kind) => [...own, ...iwrRules(npc, kind).filter(e => !own.some(o => o.type === e.type))];
 /** A PF2e npc as a card. */
 export function cardOf(npc, source = null) {
   const s = npc.system, traits = s.traits?.value ?? [], size = s.traits?.size?.value ?? "med", int = s.abilities?.int?.mod ?? null, guess = fromStatBlock({ traits, int }), sk = s.skills ?? {}, immunities = immunitiesOf(npc);
   const card = { name: npc.name, source, level: Number(s.details.level.value), ac: Number(s.attributes.ac.value), saves: { fortitude: s.saves.fortitude.value, reflex: s.saves.reflex.value, will: s.saves.will.value }, hp: Number(s.attributes.hp.max),
     speed: Number(s.attributes.speed?.value) || 0, otherSpeeds: (s.attributes.speed?.otherSpeeds ?? []).map(x => `${x.type} ${x.value}`), size, side: SIDE_OF[size] ?? 1, rank: Math.max(0, SIZES.indexOf(size)), perception: Number(s.perception?.mod) || 0, traits,
-    mind: guess.mind.pick, discipline: guess.discipline.pick, iwr: readIwr({ ...s.attributes, immunities }), athletics: Number(sk.athletics?.base ?? s.abilities?.str?.mod) || 0,
+    mind: guess.mind.pick, discipline: guess.discipline.pick, iwr: readIwr({ immunities, weaknesses: withRules(npc, s.attributes.weaknesses ?? [], "Weakness"), resistances: withRules(npc, s.attributes.resistances ?? [], "Resistance") }), athletics: Number(sk.athletics?.base ?? s.abilities?.str?.mod) || 0,
     intimidation: sk.intimidation ? Number(sk.intimidation.base) : null, acrobatics: Number(sk.acrobatics?.base ?? s.abilities?.dex?.mod) || 0, langs: s.details.languages?.value ?? [], dexy: (Number(s.abilities?.dex?.mod) || 0) > (Number(s.abilities?.str?.mod) || 0),
     immune: new Set(immunities.map(e => ({ "fear-effects": "fear" })[e.type] ?? e.type)), undead: traits.includes("undead"), construct: traits.includes("construct"),
     actions: 3, flankable: true, sneak: null, pack: null, strikes: [], powers: [], spells: [], areas: [], constrict: null, pushFeet: 5, reactiveOnly: null, reactive: null, shield: null, block: false, role: null, heal: null };
   if (traits.includes("swarm")) for (const k of ["grabbed", "prone", "restrained"]) card.immune.add(k);   /* "Swarm" (from memory) */
   const sh = (npc.items ?? []).find(i => i.type === "shield"); if (sh) card.shield = { ac: Number(sh.system.acBonus) || 0, hardness: Number(sh.system.hardness) || 0, hp: Number(sh.system.hp?.max) || 0, bt: Math.floor((Number(sh.system.hp?.max) || 0) / 2) };
-  for (const i of npc.items ?? []) {
-    if (i.type === "melee") { const id = i.flags?.pf2e?.linkedWeapon, r = readStrike(i, id ? npc.items.find(w => w._id === id) : null); card.strikes.push(...r.out); if (r.why.some(w => w.startsWith("reach 0"))) card.touch = true; card.powers.push({ name: i.name, kind: "strike", key: true, cost: 1, verdict: r.out.length ? r.why.length ? "part" : "played" : "not", why: r.why.length ? `not played: ${[...new Set(r.why)].join(", ")}` : "" }); }
-    else if (i.type === "action") card.powers.push({ ...readPower(i, card), key: isKey(i) });
+  const { strikes, helped } = strikesOf(npc), byItem = new Map(strikes.filter(x => !x.given).map((x, k) => [npc.items.filter(i => i.type === "melee")[k], x]));
+  for (const i of [...(npc.items ?? []), ...strikes.filter(x => x.given).map(x => x.item)]) {
+    if (i.type === "melee") { const got = byItem.get(i) ?? strikes.find(x => x.item === i), r = readStrike(got.item, got); card.strikes.push(...r.out); if (r.why.some(w => w.startsWith("reach 0"))) card.touch = true; card.powers.push({ name: i.name, kind: "strike", key: true, cost: 1, verdict: r.out.length ? r.why.length ? "part" : "played" : "not", why: r.why.length ? `not played: ${[...new Set(r.why)].join(", ")}` : "" }); }
+    else if (i.type === "action") { const p = { ...readPower(i, card), key: isKey(i) }; if (p.verdict === "not" && helped.has(i)) { p.verdict = "part"; p.why = "not played: anything but what it adds to the Strikes as the stat block stands"; } card.powers.push(p); }
     else if (i.type === "spell") card.spells.push(i.name);
   }
   for (const s of card.strikes) if (s.attr === "str" && s.traits.includes("finesse") && card.dexy) s.attr = "dex";
+  /* a follow-up that a Strike lists only in a note has no item of its own */
+  for (const x of strikes) if (x.given) for (const e of x.item.system.attackEffects.value) if (/^(improved-)?(grab|knockdown|push)$/.test(e) && !card.powers.some(p => slug(p.name) === e)) card.powers.push({ ...readPower({ name: e.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" "), system: { actionType: { value: "action" }, actions: { value: 1 } } }, card), key: true });
   if (card.reactiveOnly) { const melee = card.strikes.map((s, k) => ({ ...s, k })).filter(s => !s.ranged), l = limitStrikes(melee, card.reactiveOnly), p = card.powers.find(x => x.kind === "reaction" && /^reactive strike|^attack of opp/i.test(x.name)); if (!l.matched) { p.verdict = "not"; p.why = `none of its Strikes is called "${card.reactiveOnly.join(" or ")}"`; } else if (!melee.length) { p.verdict = "not"; p.why = "it has no melee Strike here"; } else card.reactive = l.strikes.map(s => s.k); }
   if (!card.shield || !card.shield.hp) { card.shield = null; card.block = false; for (const p of card.powers) if (/^(shield block|raise a shield)$/i.test(p.name)) { p.verdict = "not"; p.why = "no shield in its data"; } }
   /* a follow-up that no Strike of its lists can never happen here */
@@ -129,19 +195,21 @@ function finish(card) {
   strikeIds(card.strikes.map(s => ({ slug: s.slug, ranged: s.ranged }))).forEach((id, k) => { card.strikes[k].id = id; });
   card.reach = Math.max(0, ...card.strikes.filter(s => !s.ranged).map(s => s.reach));   /* how far its longest melee Strike reaches: flanking, Pack Attack */
   /* Strikes made with one weapon that is thrown share one count, kept by the first of them. `kept`: it is also swung */
-  card.strikes.forEach((s, k) => { if (s.ranged && s.thrown) { const same = x => x === s || (s.link ? x.link === s.link : s.kept && !x.ranged && x.name === s.name), first = card.strikes.findIndex(same); if (card.strikes.some(x => !x.ranged && same(x))) s.kept = true; if (s.stock >= 0) for (const x of card.strikes) if (same(x)) { x.pool = first; x.stock = s.stock; } } });
+  card.strikes.forEach((s, k) => { if (s.ranged && s.thrown) { const same = x => x === s || (s.link ? x.link === s.link : !x.link && !x.ranged && x.name === s.name), first = card.strikes.findIndex(same); if (card.strikes.some(x => !x.ranged && same(x))) s.kept = true; if (s.stock >= 0) for (const x of card.strikes) if (same(x)) { x.pool = first; x.stock = s.stock; } } });
   card.strikes.forEach((s, k) => { s.k = k; }); if (card.unarmed == null) card.unarmed = card.role ? null : Math.max(-9, ...card.strikes.filter(s => !s.ranged && !s.link).map(s => s.bonus));   /* a monster's Strikes made from no weapon item count as its unarmed attacks ("Escape") */
   card.squares = Math.floor(card.speed / 5); card.key = `${card.name}|${card.level}`;
   /* why this creature can't be put in a tier 1 fight, or null */
-  card.unfit = card.traits.includes("troop") ? "a troop (it fills several spaces)" : !card.strikes.length && !card.touch ? "no Strike the simulator plays" : card.touch && !card.reach ? `reach 0 only${card.strikes.length ? " (but for its ranged Strikes)" : ""}: it has to share its target's square` : card.speed < 10 ? "land Speed under 10 feet (it swims or flies)" : null;
+  card.unfit = card.immune?.has("object-immunities") ? "an object that another creature controls: its level doesn't say how strong it is" : card.traits.includes("troop") ? "a troop (it fills several spaces)" : !card.strikes.length && !card.touch ? "no Strike the simulator plays" : card.touch && !card.reach ? `reach 0 only${card.strikes.length ? " (but for its ranged Strikes)" : ""}: it has to share its target's square` : card.speed < 10 ? "land Speed under 10 feet (it swims or flies)" : null;
   return card;
 }
 
 const walk = d => fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name < b.name ? -1 : 1).flatMap(e => e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith(".json") && !e.name.startsWith("_") ? [path.join(d, e.name)] : []);
-/** Where the creature data came from: { commit, fetched } out of its SOURCE.txt. A seed's line-up depends on it. */
+/** Where the creature data came from: { version, commit, fetched } out of its SOURCE.txt. A seed's line-up depends on it. */
 export function dataSource(file = path.join(HERE, "data", "pf2e", "SOURCE.txt")) {
-  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "", line = k => new RegExp(`^${k}: *(.+)$`, "m").exec(text)?.[1].trim() ?? "not known"; return { commit: line("Commit"), fetched: line("Fetched") };
+  const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "", line = k => new RegExp(`^${k}: *(.+)$`, "m").exec(text)?.[1].trim() ?? "not known"; return { version: line("Version"), commit: line("Commit"), fetched: line("Fetched") };
 }
+/** The same in words, for the head of a summary. */
+export const dataWords = () => { const d = dataSource(); return `PF2e ${d.version}, commit ${d.commit}`; };
 /** Every creature of the two packs, in a fixed order (so the same seed draws the same line-up on any machine with the same data). */
 export function loadCards(dir = DATA) {
   if (!fs.existsSync(dir)) throw new Error("There is no creature data yet. Run: node tools/sim/fetch.mjs");

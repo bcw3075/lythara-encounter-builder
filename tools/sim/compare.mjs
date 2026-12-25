@@ -10,7 +10,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { cardOf, dataSource, heroCard, loadCards } from "./cards.mjs";
+import { cardOf, dataSource, dataWords, heroCard, loadCards } from "./cards.mjs";
 import { C, C_NAME, DO, MAX, atk, attackNumbers, burn, canHit, canStand, gap, playFight, put, saveMod, st, stuck } from "./engine.mjs";
 import { CELLS, H, W } from "./maps.mjs";
 import { damageMask, degreeOf, gapFt, readIwr } from "./rules.mjs";
@@ -87,7 +87,7 @@ export function compare(rec, find = cardNamed) {
     const got = clean[id], odd = []; if (got) { if (got.ac !== c.ac) odd.push(`AC ${c.ac} against ${got.ac}`); if (got.max !== c.hp) odd.push(`HP ${c.hp} against ${got.max}`); for (const s of ["fortitude", "reflex", "will"]) if (got.saves[s] !== c.saves[s]) odd.push(`${s} ${c.saves[s]} against ${got.saves[s]}`); }
     if (JSON.stringify(readIwr(k.iwr ?? {})) !== JSON.stringify(c.iwr)) odd.push("immunities, weaknesses or resistances");
     const items = Object.values(rec.shared?.itemsBy?.[c.name] ?? {}).filter(i => i.type === "melee"); for (const i of items) { const s = twin(c, i); if (!s) { if (c.powers.some(p => p.kind === "strike" && p.name === i.name && p.verdict === "not")) relied("a Strike on the stat block that the simulator says it leaves out"); else odd.push(`no Strike called ${i.name}`); continue; } if (s.bonus !== i.bonus) odd.push(`${i.name} ${signed(s.bonus)} against ${signed(i.bonus)}`); if (plainTraits(s) !== plainTraits(i)) odd.push(`${i.name}'s traits`); if ([...s.effects].sort().join() !== [...i.effects].sort().join()) odd.push(`${i.name}'s follow-ups`); }
-    verdict("stat block", turn, odd.length ? "differ" : "agree", "the card isn't the stat block Foundry has", `${k.name}: simulator against Foundry: ${odd.join("; ")}. Guess: the simulator's data (PF2e commit ${dataSource().commit.slice(0, 8)}) and the world's system (${rec.versions?.pf2e ?? "version not in the record"}) are different versions, or the world's copy was changed.`); }
+    verdict("stat block", turn, odd.length ? "differ" : "agree", "the card isn't the stat block Foundry has", `${k.name}: simulator against Foundry: ${odd.join("; ")}. Guess: the simulator's data (PF2e ${dataSource().version}, commit ${dataSource().commit.slice(0, 8)}) and the world's system (${rec.versions?.pf2e ?? "version not in the record"}) are different versions, or the world's copy was changed.`); }
 
   /* ---- the table at the moment of a card ---- */
   const copy = k => ({ ...k, conds: k.conds.map(x => ({ ...x })), effects: k.effects.map(x => ({ ...x })), shield: { ...(k.shield ?? {}) } });
@@ -351,7 +351,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
 function main() {
 const args = process.argv.slice(2), files = args.filter(a => !a.startsWith("--")), list = args.includes("--list");
 if (!files.length) { console.error("Give the path of a recorded fight: node tools/sim/compare.mjs <record.json> [more ...] [--list]"); process.exit(2); }
-const all = { records: 0, checks: {}, conditionsLeftOut: { "nothing on either side": 0, "the same as at the look before": 0 }, rulesMet: {}, rulesAgreed: {}, onTrust: {} }, told = [];
+const all = { creatureData: dataWords(), records: 0, checks: {}, conditionsLeftOut: { "nothing on either side": 0, "the same as at the look before": 0 }, rulesMet: {}, rulesAgreed: {}, onTrust: {} }, told = [];
 for (const file of files) { let rec; try { rec = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { console.error(`${file}: can't be read (${e.message})`); process.exitCode = 1; continue; } if (!rec.msgs || !rec.turns?.length || !rec.turns[0].start?.tokens) { console.error(`${file}: not a whole-fight record (it needs msgs, and turns with a start table)`); process.exitCode = 1; continue; }
   const r = compare(rec); all.records++; const join = (a, b) => { for (const [k, v] of Object.entries(b)) if (typeof v === "number") a[k] = (a[k] ?? 0) + v; else join(a[k] ??= {}, v); }; join(all.checks, r.tally); join(all.onTrust, r.trust); join(all.rulesMet, r.met); join(all.rulesAgreed, r.agreed); all.conditionsLeftOut["nothing on either side"] += r.quiet.empty; all.conditionsLeftOut["the same as at the look before"] += r.quiet.unchanged; told.push([file, r.notes]); }
 console.log(JSON.stringify(all, null, 1));
