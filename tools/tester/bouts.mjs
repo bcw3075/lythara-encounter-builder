@@ -52,7 +52,7 @@ export function attachBouts(B, H) {
     for (const [k, id] of M.entries()) if (def.monsters.slice(0, k).some(x => x[0] === def.monsters[k][0])) await H.token(id).update({ name: `${def.monsters[k][0]} ${k + 1}` });
     const order = []; for (let n = 0; n < Math.max(M.length, P.length); n++) { if (M[n]) order.push(M[n]); if (P[n]) order.push(P[n]); } rec.order = order.length;
     stopped(); await H.quiet(300, 3000); await H.clearErrors(); stopped(); H.tapeOn(); if (long) await keepUp(P, M, true); if (dirt) await soil(true);
-    stopped(); try { if (paid) await H.pickModel(M, paid === "rule" ? null : paid); if (paid) await pace(); await H.begin(order, paid ? "api" : "chat"); } catch (e) { rec.end = "error"; rec.stall = e.message; } let old = Object.fromEntries(M.map(id => [id, null])), edge = null, k = 0, row = { stepMs: [], turnMs: [], askMs: [] }, round = 1, stuck = 0, wedged = 0;
+    stopped(); try { if (paid) await H.pickModel(M, paid === "rule" ? null : paid); if (paid) await pace(); await H.begin(order, paid ? "api" : "chat"); } catch (e) { rec.end = "error"; rec.stall = e.message; } let unanswered = false, old = Object.fromEntries(M.map(id => [id, null])), edge = null, k = 0, row = { stepMs: [], turnMs: [], askMs: [] }, round = 1, stuck = 0, wedged = 0;
     try {
       for (; !rec.end; k++) {
         stopped(); if (paid && H.round() > round) { rec.meter.push({ round, ...H.meter(), ...row }); row = { stepMs: [], turnMs: [], askMs: [] }; round = H.round(); if (round > rounds) { rec.end = `${rounds} rounds`; break; } }   /* the dead are passed over, so the round is read, not counted */
@@ -60,7 +60,7 @@ export function attachBouts(B, H) {
         O.at = `${rec.id}, round ${turn.round}, ${turn.name}`; O.beat = Date.now();
         const rnd = seeded(mix(seed, k)); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "seed", { s: mix(seed, k) }); B.rand = seeded(mix(seed, k, "gm"));
         await B.ask(PLAYER, "play", { react: rnd() < .6 ? "react" : "pass", saves: auto, foe: side === "monster" ? who : M[0] });
-        rec.turns.push(turn); let asked = null;
+        rec.turns.push(turn); let asked = null; unanswered = false;
         try {
           if (side === "monster" && up(body(H.snap(), who))) asked = await H.asked(who, old[who], tend);
           turn.askMs = Date.now() - turn.at; if (asked) row.askMs.push(turn.askMs); await settle(900);
@@ -74,7 +74,7 @@ export function attachBouts(B, H) {
         await settle(turn.auto ? 1800 : 900); turn.end = H.snap(); turn.ms = Date.now() - turn.at; row.turnMs.push(turn.ms); const events = H.since(from); H.keepCards(rec, events); turn.cards = side === "monster" ? events.filter(e => e.k === "msg" && rec.msgs[e.id]?.author === BRIDGE).length : 0; await plant?.owed(turn.n, turn); turn.owed = plain(H.owed()); if (paid) spentHere(); turn.requests = H.reqsOf(who).map(r => r.id);
         if (side === "monster") old[who] = H.latest(who)?.id ?? null; turn.loose = [...new Set(turn.loose ?? [])];
         /* on Auto the turn passed by itself: what that change did is read here, before the party is made fit again */
-        if (turn.auto && turn.autoMark != null && H.now() !== who) { const ev = H.since(turn.autoMark); rec.edges.push({ turn: k, from: who, to: H.now(), round: turn.round, before: turn.autoLast, after: turn.end, events: ev, cards: ev.filter(e => e.k === "msg").length, loose: turn.loose, auto: true, stuck: H.reqsOf(who).filter(r => !r.reaction && ["requested", "submitted", "running", "saves"].includes(r.state)).map(r => r.state) }); }
+        if (turn.auto && turn.autoMark != null && H.now() !== who) { const ev = H.since(turn.autoMark); rec.edges.push({ turn: k, from: who, to: H.now(), round: turn.round, before: turn.autoLast, after: turn.end, events: ev, cards: ev.filter(e => e.k === "msg").length, loose: turn.loose, auto: true, ...(unanswered ? { rig: true } : {}), stuck: H.reqsOf(who).filter(r => !r.reaction && ["requested", "submitted", "running", "saves"].includes(r.state)).map(r => r.state) }); }
         /* one that ran off the map is let go, as the GM would: it is out of the fight, though its token stays, hidden */
         if (paid && side === "monster") { const q = H.latest(who); if (q?.state === "fled") { await H.letGo(q.id).then(() => { gone.add(who); turn.away = true; }, e => { (turn.odd ??= []).push(`letting it go: ${e.message}`); }); await settle(900); } }
         const s = H.snap(), standing = l => l.some(id => !gone.has(id) && up(body(s, id)));
@@ -102,7 +102,7 @@ export function attachBouts(B, H) {
     /* one at a time: whoever asks while a card is being pressed waits for that press, so a save that is only slow isn't called missing */
     function tend() { return tending ??= press().finally(() => { tending = null; }); }
     async function press() { let n = 0; for (const c of H.saveCards()) if (!pressed.has(c.card)) { pressed.add(c.card); n++; if (await B.ask(PLAYER, "pressCard", { card: c.card, label: "Save", q: {} }).catch(() => false)) continue;
-      const m = (missed.get(c.card) ?? 0) + 1; missed.set(c.card, m); if (m < 3) { pressed.delete(c.card); continue; } (rec.rig ??= []).push("the stand-in found no Save button on a save's card on the player's page"); if (edge) edge.rig = true; } return n; }
+      const m = (missed.get(c.card) ?? 0) + 1; missed.set(c.card, m); if (m < 3) { pressed.delete(c.card); continue; } (rec.rig ??= []).push("the stand-in found no Save button on a save's card on the player's page"); if (edge) edge.rig = true; else unanswered = true; } return n; }
     async function settle(ms) { stopped(); await H.quiet(ms); stopped(); for (let n = 0; n < 6 && await tend(); n++) await H.quiet(1200); }
 
     function madeBefore(turn) { return turn.subs.flatMap(s => s.steps.map(S => attacksRolled(S, s) + attacksUnrolled(S, s))).reduce((a, b) => a + b, 0); }
@@ -183,7 +183,7 @@ export function attachBouts(B, H) {
     /** What the follower told apart becomes the turn's steps, judged as if they had been pressed. From the first that couldn't be told apart on, none is: what came before it isn't known. */
     async function told(turn, sub, who, fol, saves) {
       delete sub.case.tend; delete sub.case.playerSave; if (!fol) return; const asked = await B.ask(PLAYER, "asked").catch(() => []); fol.stop().give(asked ?? [], saves.all); sub.end = H.latest(who)?.state ?? "gone"; turn.subs.push(sub);
-      if (fol.error) (rec.rig ??= []).push(`following a turn on Auto: ${fol.error}`); if (fol.dropped.length) sub.dropped = fol.dropped; const lost = [...(turn.unclear ? fol.steps : []), ...fol.unclear]; if (!turn.unclear) sub.steps = fol.steps; if (lost.length) turn.unclear = [...(turn.unclear ?? []), ...lost.map(S => ({ i: S.i, do: S.step?.do ?? null, ...(S.jumped ? { jumped: S.jumped } : {}), ...(S.never ? { never: true } : {}) }))];
+      if (fol.error) (rec.rig ??= []).push(`following a turn on Auto: ${fol.error}`); if (fol.dropped.length) sub.dropped = fol.dropped; const lost = [...(turn.unclear ? fol.steps : []), ...fol.unclear]; if (!turn.unclear) sub.steps = fol.steps; if (lost.length) turn.unclear = [...(turn.unclear ?? []), ...lost.map(S => ({ i: S.i, do: S.step?.do ?? null, ...(S.jumped ? { jumped: S.jumped } : {}), ...(S.never ? { never: true } : {}), ...(S.unsure ? { unsure: S.unsure } : {}) }))];
       for (const S of sub.steps) { H.keepCards(rec, S.events); noted(turn, sub, S, who); } turn.autoLast = fol.end; turn.autoMark = fol.mark; if (fol.mark != null) turn.autoEvents = H.since(turn.mark).slice(0, Math.max(0, fol.mark - turn.mark)).filter(e => ["msg", "hp"].includes(e.k)); }   /* the next creature's turn isn't its doing */
 
     /** A party member's turn: stand, one of its powers, then walk up and Strike with what is left. */
