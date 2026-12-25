@@ -136,6 +136,8 @@ export function judgePower(P, power, msgs) {
   return out;
 }
 
+/* PF2e's own words for whose damage it is: "X takes 5 damage", "X 's shield absorbs 5", "X is unscathed"; a venom's name can come first */
+const tookIt = (name, text) => ["takes", "'s shield", "is unscathed"].some(w => text.includes(`${name} ${w}`) || text.includes(name + w));
 /** A turn the module played by itself (Auto, the way a real game is run): no single step was seen, so its cards are judged in their order. Every roll's degree; the
     penalty of each melee Strike, when the turn held nothing but moves and Strikes and the monster's conditions stayed as they were; and what each creature lost
     against what PF2e's own cards say it took. */
@@ -146,7 +148,7 @@ export function judgeAuto(T, msgs) {
   let n = 0; for (const m of cards.filter(m => m.type === "attack-roll" && m.token === T.who)) { const it = T.autoItems?.[m.item], why = !it ? "its Strike isn't among its items" : !simple ? "a power in the same turn" : same(me) !== same(after) ? "its conditions changed in the turn" : it.traits.some(x => /^(range|thrown|volley)/.test(x)) ? "a ranged Strike" : null, p = attackPenalty(me?.conds ?? [], { finesse: !!it?.traits.includes("finesse") });
     look("G-13 on Auto", why ?? (p.sure ? null : "two penalties that depend on its ability")); if (!why && p.sure && die(m).length === 1) { const want = it.bonus + mapOf(n, it.traits.includes("agile")) - p.penalty, got = m.rolls[0].total - die(m)[0]; if (want !== got) add("G-13", "the attack bonus is wrong", `${want} (attack ${n + 1})`, `${got}: ${JSON.stringify(m.mods)}`); } n++; }
   /* each creature: what went, against what its cards say was taken */
-  for (const id of new Set([...T.autoEvents.filter(e => e.k === "hp" && e.now < e.was).map(e => e.token), ...Object.values(T.start?.tokens ?? {}).filter(t => cards.some(m => (m.damageTaken || m.type === "damage-taken") && m.text.startsWith(`${t.name} takes`))).map(t => t.id)])) { const t = T.start?.tokens?.[id], l = T.autoEvents.filter(e => e.k === "hp" && e.token === id), told = cards.filter(m => (m.damageTaken || m.type === "damage-taken") && t && m.text.startsWith(`${t.name} takes`)).map(m => takenBy(m.text)), twins = Object.values(T.start?.tokens ?? {}).filter(x => x.name === t?.name).length > 1;
+  for (const id of new Set([...T.autoEvents.filter(e => e.k === "hp" && e.now < e.was).map(e => e.token), ...Object.values(T.start?.tokens ?? {}).filter(t => cards.some(m => (m.damageTaken || m.type === "damage-taken") && tookIt(t.name, m.text))).map(t => t.id)])) { const t = T.start?.tokens?.[id], l = T.autoEvents.filter(e => e.k === "hp" && e.token === id), told = cards.filter(m => (m.damageTaken || m.type === "damage-taken") && t && tookIt(t.name, m.text)).map(m => takenBy(m.text)), twins = Object.values(T.start?.tokens ?? {}).filter(x => x.name === t?.name).length > 1;
     const lost = l.filter(e => e.now < e.was).reduce((k, e) => k + e.was - e.now, 0), why = !t ? "it came in the middle" : twins ? "two of one name" : told.includes(null) ? "a card that can't be read" : l.length && l.at(-1).now <= 0 ? "it went down" : null; look("G-2 on Auto", why); const sum = told.reduce((k, x) => k + x, 0); if (!why && sum !== lost) add("G-2", "hit points lost aren't what the damage cards say", sum, lost, { token: id }); }
   return out;
 }
