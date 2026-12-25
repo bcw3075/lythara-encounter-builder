@@ -16,6 +16,6 @@ console.log(`\nStrikes: ${words(tally.strike)}.\nActions, reactions and passives
 const why = {}; for (const c of cards) for (const p of c.powers) if (p.verdict === "part") for (const w of p.why.replace("not played: ", "").split(", ")) why[w] = (why[w] ?? 0) + 1;
 const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, n);
 console.log(`\nWhat is missing from the Strikes played in part, most often:\n${top(why, 12).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join("\n")}`);
-console.log(`\nPlayed, by name:\n${Object.entries(names).filter(([, r]) => r.played).sort((a, b) => b[1].played - a[1].played).map(([k, r]) => `  ${String(r.played).padStart(4)}  ${k}${r.not ? ` (and ${r.not} whose text it can't read)` : ""}`).join("\n")}`);
+console.log(`\nPlayed, by name:\n${Object.entries(names).filter(([, r]) => r.played).sort((a, b) => b[1].played - a[1].played).map(([k, r]) => `  ${String(r.played).padStart(4)}  ${k}${r.not ? ` (and ${r.not} not: its text isn't read, or none of its Strikes lists it)` : ""}`).join("\n")}`);
 console.log(`\nNot played, the 40 on most creatures:\n${Object.entries(names).filter(([, r]) => r.not).sort((a, b) => b[1].not - a[1].not || (a[0] < b[0] ? -1 : 1)).slice(0, 40).map(([k, r]) => `  ${String(r.not).padStart(4)}  ${k} (${r.kind})`).join("\n")}`);
 const unfit = {}; for (const c of cards.filter(c => c.unfit)) unfit[c.unfit] = (unfit[c.unfit] ?? 0) + 1; console.log(`\nNot put in fights:\n${top(unfit, 9).map(([k, n]) => `  ${String(n).padStart(4)}  ${k}`).join("\n")}`);

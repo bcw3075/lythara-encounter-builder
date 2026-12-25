@@ -5,7 +5,7 @@
                  `effectBetween` over this map's wall segments
      stride, step  the module's own `findRoute` and `findStep` over this map. Two things are this file's: Foundry's re-measuring of the route (left out: the
                  route's own cost is used) and what a wall's corner does (the map's own definition, the same as the engine's)
-     stand, reload, knockdown  faithful
+     stand, crawl, reload, knockdown  faithful
      heal        not built (monsters have none in tier 1); such a plan is counted as "context not built", never as a fault
    In one fight in SPOIL, at every turn, a plan that must be refused is sent too; one that is accepted is counted by its kind. */
 import { checkPlan, FOLLOW_UPS } from "../../scripts/turn.mjs";
@@ -16,8 +16,10 @@ import { H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
 
 export const SPOIL = 50;
 let me = 0;
+/* as the module sees a square (`mover` in fight.mjs): every creature in it counts, a fallen one too, and one foe makes it a foe's */
+const seen = q => { let r = null; for (const o of [st.occ[q], st.low[q]]) if (o >= 0 && o !== me) { if (st.side[o] !== st.side[me]) return "enemy"; r = "ally"; } return r; };
 const world = { cols: W, rows: H, shares: false, terrain: (x, y) => st.cells[y * W + x] === HARD ? 1 : 0, blocked: (x, y) => st.cells[y * W + x] >= TRUNK,
-  creature: (x, y) => { const o = st.occ[y * W + x]; return o < 0 || o === me ? null : st.side[o] === st.side[me] ? "ally" : "enemy"; },
+  creature: (x, y) => seen(y * W + x),
   wall: (a, b) => { if (!st.solid || a[0] === b[0] || a[1] === b[1]) return false; const n = st.sz[me]; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(a[1] + v) * W + b[0] + u] === SOLID || st.cells[(b[1] + v) * W + a[0] + u] === SOLID) return true; return false; } };
 /** The edges of the solid squares as wall segments, joined where they run on. */
 export function wallSegments(cells) {
@@ -52,7 +54,7 @@ export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
     const L = st.lastDo === DO.STRIKE && st.lastStrike >= 0 ? c.strikes[st.lastStrike] : null;
     return { actions: st.left, attacksBefore: st.attacks, strikes: f.reloads ? f.strikes.map((s, k) => ({ ...s, unloaded: st.load[i * STRIKES + k] })) : f.strikes, targets, allies, allyLabels: Object.keys(allies), abilities: f.abilities, spells: [],
       me: { square: [st.x[i], st.y[i]], size: st.sz[i], elev: 0, cat: c.size }, speed: c.speed, flySpeed: 0, swimSpeed: 0, prone: !!st.prone[i], cantAct: null, cantMove: null, cantAttack: null, round: st.round, mapSize: [W, H], fresh: st.left === st.budget && st.lastDo < 0,
-      last: st.lastDo < 0 ? null : L ? { do: "strike", item: L.id, target: labelOf(st.lastTarget), effects: L.effects, reach: L.reach, ranged: L.ranged, hit: st.lastHit } : { do: ["strike", "stride", "step", "stand", "ability", "interact", "spell"][st.lastDo] },
+      last: st.lastDo < 0 ? null : L ? { do: "strike", item: L.id, target: labelOf(st.lastTarget), effects: L.effects, reach: L.reach, ranged: L.ranged, hit: st.lastHit } : { do: ["strike", "stride", "step", "stand", "ability", "interact", "spell", "crawl"][st.lastDo] },
       route, effect: st.solid ? (a, an, b, bn) => effectBetween(a, an, b, bn, segs) : () => true };
   };
   const planOf = i => {
@@ -62,6 +64,7 @@ export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
         case DO.STRIKE: steps.push({ do: "strike", item: c.strikes[a].id, target: labelOf(b) }); break;
         case DO.STRIDE: steps.push({ do: "stride", to: [a, b] }); break;
         case DO.STEP: steps.push({ do: "step", to: [a, b] }); break;
+        case DO.CRAWL: steps.push({ do: "crawl", to: [a, b] }); break;
         case DO.STAND: steps.push({ do: "stand" }); break;
         case DO.RELOAD: steps.push({ do: "interact", reload: c.strikes[a].id }); break;
         case DO.KNOCKDOWN: steps.push({ do: "ability", item: followOf(c.strikes[a]), target: labelOf(b) }); break;

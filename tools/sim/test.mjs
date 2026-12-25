@@ -1,7 +1,13 @@
 /* The simulator's own tests: node tools/sim/test.mjs. Every expected number was worked out by hand from the rule's text first; the working is written
    beside it. A test that fails is a finding about the engine, never a reason to change the number. No creature data is needed but for the last group. */
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Dice, attackPenalty, canTrip, damageMask, degreeOf, dyingFrom, gapFt, massive, rangePenalty, readIwr, recovery, rollStrike, throughIwr } from "./rules.mjs";
+import * as engine from "./engine.mjs";   /* the newer names are used through these, so this file can also be run against older code to see its new tests fail */
+import * as lineups from "./lineup.mjs";
+import * as cardsFile from "./cards.mjs";
+import * as sums from "./sum.mjs";
 import { DO, GOAL, atk, attackNumbers, begin, clearPlan, dist, flood, flanks, hurt, loe, mend, newCounts, playFight, put, putWay, st, standable, stepCost } from "./engine.mjs";
 import { CELLS, H, HARD, KINDS, SOLID, TRUNK, W, drawMap, makeMap } from "./maps.mjs";
 import { refereeAct, refereeState } from "./referee.mjs";
@@ -15,6 +21,9 @@ import { effectBetween } from "../../scripts/area.mjs";
 
 let good = 0, bad = 0;
 const is = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) good++; else { bad++; console.log(`FAIL ${name}\n     got  ${a}\n     want ${b}`); } };
+
+/* a group of tests about one thing: one that throws counts as failed, and the rest still run */
+const group = (name, f) => { try { f(); } catch (e) { bad++; console.log(`FAIL ${name}\n     threw ${e.message}`); } };
 
 /* ---- little stat blocks, in the shape of PF2e's own data ---- */
 const melee = (name, bonus, damage, type, traits = [], effects = []) => ({ type: "melee", name, system: { bonus: { value: bonus }, damageRolls: { a: { damage, damageType: type } }, traits: { value: traits }, attackEffects: { value: effects } } });
@@ -55,8 +64,8 @@ is("weakness", through({ weaknesses: [w("fire", 5)] }), 21); is("resistance", th
 is("resistance with an exception", [through({ resistances: [w("physical", 5, { exceptions: ["silver"] })] }), through({ resistances: [w("physical", 5, { exceptions: ["silver"] })] }, ["silver"])], [11, 16]);
 is("resistance eats all of it", through({ resistances: [w("fire", 8)] }), 10); is("weakness, then resistance", through({ weaknesses: [w("slashing", 3)], resistances: [w("slashing", 5)] }), 14);
 is("resistance to all damage", through({ resistances: [w("all-damage", 5)] }), 6); is("only the highest resistance", through({ resistances: [w("slashing", 3), w("physical", 5)] }), 11);
-/* weakness 5 to holy, a holy blade: once for the hit: 16 + 5 = 21 */
-is("a weakness to holy counts once a hit", through({ weaknesses: [w("holy", 5)] }, ["holy"]), 21);
+/* READING TO SETTLE (README, "Rules still to confirm"): weakness 5 to holy, a holy blade with two types of damage. Played: once for the hit: 16 + 5 = 21. The other reading, once for each type: 26 */
+is("reading to settle against Foundry: a weakness to holy counts once a hit", through({ weaknesses: [w("holy", 5)] }, ["holy"]), 21);
 
 /* 5. Distance on the grid: the first diagonal 5 ft, the second 10. Creatures next to each other 5; 2 squares diagonal: 5 + 10 = 15; 3: 20; 4: 30. Four across and
    two down: two diagonals 15 and two straight 10: 25. With 10-foot reach, two diagonals count as in reach (10). */
@@ -85,8 +94,8 @@ is("dying from a blow", [dyingFrom(0, false), dyingFrom(0, true), dyingFrom(1, f
   hurt(0, 25, true, 2); is("knocked out", [st.hp[0], st.dying[0], st.prone[0], st.out[0], st.up[0], [...st.order.subarray(0, 3)], st.cur], [0, 2, 1, 1, 1, [1, 0, 2], 2]);
   /* healed for 5: awake, 5 HP, no longer dying, wounded 1, still prone. Hit to 0 again by an ordinary hit: dying 1 + 1 = 2 */
   mend(0, 5); is("healed", [st.hp[0], st.dying[0], st.wounded[0], st.out[0], st.prone[0], st.up[0]], [5, 0, 1, 0, 1, 2]); hurt(0, 6, false, 2); is("wounded adds to dying", st.dying[0], 2);
-  /* one more ordinary blow while dying 2: dying 3 */
-  hurt(0, 3, false, 2); is("hurt while dying", st.dying[0], 3);
+  /* READING TO SETTLE (README, "Rules still to confirm"): one more ordinary blow while dying 2 and wounded 1. Played: 1 more, dying 3. The other reading adds wounded again: 1 + 1 more, dying 4 */
+  hurt(0, 3, false, 2); is("reading to settle against Foundry: hurt while dying, wounded isn't added again", st.dying[0], 3);
   /* 40 damage in one blow to someone with 20 maximum HP: dead at once; 39 is not */
   is("massive damage", [massive(39, 20), massive(40, 20)], [false, true]); hurt(1, 40, false, 2); is("one massive blow", [st.dead[1], st.up[0]], [1, 0]); }
 /* a nonlethal attack to 0 HP: unconscious, not dying */
@@ -139,10 +148,174 @@ is("dying from a blow", [dyingFrom(0, false), dyingFrom(0, true), dyingFrom(1, f
   begin(field([a, m], [[0, 0], [1, 0]])); clearPlan(); is("no way through a foe", stepCost(0, 0, 0, 1, 0, 0), 0); }
 /* a way longer than one Speed is cut into moves of at most 25 ft: 8 squares straight is 25 and 15 */
 { solo(); const goal = [8, 0]; flood(0, 0, 0, 0, 400); clearPlan(); putWay(0, (goal[1] * W + goal[0]) * 2, 3); is("two Strides", [st.pn, st.pa[0], st.pa[1]], [2, 5, 8]); is("goals", GOAL.REACH, 1); }
-/* the budget: Moderate is 80 for four, 60 for three, 100 for five */
-is("budgets", [3, 4, 5].map(budgetFor), [60, 80, 100]);
+/* 14. Fallen creatures ("Moving Through a Creature's Space", "Prone and Incapacitated Creatures"): one may share the space of an unconscious or dead creature of its own size or smaller, friend or
+   foe; never end where someone awake is; go through a friend awake or not. In a row one square wide, 8 long: X at [0, 0], a hero (Medium) at [2, 0]. */
+const row = () => { const c = bare().fill(SOLID); for (let x = 0; x < 8; x++) c[x] = 0; return c; }, foeOf = size => cardOf(npc("M", { size }, [melee("Bite", 5, "1d6", "piercing")]));
+const wall2 = () => { const c = bare().fill(SOLID); for (let y = 0; y < 2; y++) for (let x = 0; x < 8; x++) c[y * W + x] = 0; return c; };
+const falls = (t, by) => { st.order.set([0, 1, 2]); st.cur = by; hurt(t, 20, false, by); };
+group("fallen creatures", () => {
+  const a = hero("A", "front-liner"), at = [[0, 0], [2, 0]], ends = (who, cells) => { begin(field([who, a, a], [...at, [7, 0]], cells)); falls(1, 0); return [stepCost(0, 1, 0, 2, 0, 0) > 0, standable(0, 2, 0)]; };
+  is("a Medium foe walks over a fallen Medium hero and may stop there", ends(foeOf("med"), row()), [true, true]); is("a Small foe does neither", ends(foeOf("sm"), row()), [false, false]); is("a Large foe does both", ends(foeOf("lg"), wall2()), [true, true]);
+  is("a friend does both", ends(a, row()), [true, true]);
+  /* awake: a friend goes through and doesn't stop, a foe does neither */
+  begin(field([a, a, foeOf("med")], [...at, [7, 0]], row())); is("through a friend, not into", [stepCost(0, 1, 0, 2, 0, 0) > 0, standable(0, 2, 0)], [true, false]); is("a foe's square: neither", [stepCost(2, 3, 0, 2, 0, 0) > 0, standable(2, 2, 0)], [false, false]);
+  /* and played: beyond the fallen friend in a passage one square wide stands the foe, at [4, 0]. From [0, 0] the nearest square in reach of it is [3, 0]: one Stride of 15 ft over the body, then Strikes */
+  const b = hero("B", "front-liner"), rec = [], set = field([a, b, foeOf("med")], [[0, 0], [2, 0], [4, 0]], row()), wasBegin = (i => { let first = true; return () => { if (first) { first = false; falls(1, 2); st.order.set([0, 1, 2]); st.cur = 0; } think(i); }; })(0);
+  playFight(set, { think: i => i === 0 ? wasBegin() : think(i), rec, rounds: 1, faces: [20, 1, 2, 2, 2, 2] }); is("over a body in a passage", rec.some(s => s.includes("A (E1) Strides 15 ft from [0, 0] to [3, 0]")), true);
+});
+group("standing up with someone on top", () => {
+  /* A falls at [2, 0]; M (Medium) walks onto it; A is healed: awake, prone, both in [2, 0], which the referee allows. "A prone creature can't stand up while someone else occupies its space, but it can Crawl":
+     A Crawls 5 ft, still prone, and Stands there */
+  const a = hero("A", "front-liner"), m = foeOf("med"); const said = []; let step = 0;
+  const lay = () => { begin(field([a, a, m], [[2, 0], [7, 0], [1, 0]])); falls(0, 2); };
+  lay(); clearPlan(); flood(2, 1, 0, 0, 1); putWay(2, (0 * W + 2) * 2, 1); is("a Step onto the body", [st.pk[0], st.pa[0], st.pb[0]], [DO.STEP, 2, 0]);
+  const rec = [], set = field([a, a, m], [[2, 0], [7, 0], [1, 0]]);
+  /* M goes first (20), then A (10), then B (5). M's turn: A drops, M Steps onto it. B's turn: A is healed. Round 2, A's turn */
+  playFight(set, { rounds: 2, rec, faces: [10, 5, 20], think: i => { if (st.round === 2) { if (i === 0 && !step++) said.push(engine.canStand(0)); if (i === 0) think(0); return; }
+    if (i === 2) { hurt(0, 20, false, 2); flood(2, 1, 0, 0, 1); putWay(2, 2 * 2, 1); } if (i === 1) { mend(0, 5); said.push(refereeState(st, 1)); } } });
+  is("shared by one that woke there: allowed, and it can't stand", said, [null, false]);
+  is("it Crawls out and Stands", rec.filter(s => /Crawls|Stands/.test(s)).map(s => s.trim().split(" from")[0]), ["A (E1) Crawls 5 ft", "A (E1) Stands up."]);
+  /* a second one awake in a square is still a fault: B, never fallen, put on A by hand */
+  begin(field([a, a, m], [[2, 0], [7, 0], [1, 0]])); st.budget = 3; st.left = 1; st.x[1] = 2; is("two awake in a square is a fault", refereeState(st, 0), "two creatures share a square");
+  /* and so is a Small one on a fallen Medium one */
+  begin(field([a, a, foeOf("sm")], [[2, 0], [7, 0], [1, 0]])); st.budget = 3; st.left = 1; falls(0, 2); is("a fallen one alone is fine", refereeState(st, 2), null); st.x[2] = 2; is("a Small one on a Medium one is a fault", refereeState(st, 2), "two creatures share a square");
+});
 
-/* 13. With the real creature data: the Wolf's card against its printed stat block (Monster Core), the same seed twice, and the plan check wired up. */
+/* the budget: Moderate is 80 for four, 60 for three, 100 for five */
+is("budgets", [3, 4, 5].map(n => budgetFor(n)), [60, 80, 100]);
+
+/* 15. "Cover": a line from middle to middle; +2 AC through something that blocks (touching it is enough), +1 through a creature (through its inside). AC 15 foe at [4, 0], attacker at [0, 0], the line along y = .5 */
+group("cover", () => {
+  const a = hero("A", "front-liner", { strikes: [{ name: "Bow", bonus: 7, damage: "1d6", type: "piercing", traits: ["range-increment-60"] }] }), foe = cardOf(npc("M", { ac: 15 }, [melee("Bite", 5, "1d6", "piercing")])), big = size => cardOf(npc("Big", { size }, [melee("Fist", 5, "1d6", "bludgeoning")]));
+  const ac = (f, extra = null, cells = {}, to = [4, 0], from = [0, 0]) => { const c = bare(); for (const [q, v] of Object.entries(cells)) c[q] = v; begin(field([a, f, ...(extra ? [extra[0]] : [])], [from, to, ...(extra ? [extra[1]] : [])], c)); extra?.[2]?.(); attackNumbers(0, a.strikes[0], 1, ...from, 0); return atk.ac; };
+  is("nothing between: 15", ac(foe), 15); is("a friend between: lesser, 16", ac(foe, [a, [2, 0]]), 16); is("a foe between: 16 too", ac(foe, [foe, [2, 0]]), 16); is("a trunk between: standard, 17", ac(foe, null, { 2: TRUNK }), 17); is("a trunk and a friend: the better one only, 17", ac(foe, [a, [3, 0]], { 2: TRUNK }), 17);
+  is("a friend one row off the line: 15", ac(foe, [a, [2, 1]]), 15); is("one lying there gives none: 15", ac(foe, [a, [2, 0], () => { st.out[2] = 1; }]), 15);
+  /* to [1, 1] the line goes from (.5, .5) to (1.5, 1.5) over the corner (1, 1), which [1, 0] shares: a trunk there is grazed (17), a creature there is not passed through (15) */
+  is("round a trunk's corner: 17", ac(foe, null, { 1: TRUNK }, [1, 1]), 17); is("past a creature's corner: 15", ac(foe, [a, [1, 0]], {}, [1, 1]), 15);
+  /* a wall's square at [2, 0], foe at [4, 1]: middle to middle rises 1 in 4, so at x = 2 it is at y = .875, inside the wall; a line from (.8, .8) to (4.8, 1.8) is at 1.1 there, clear: a shot, with standard cover */
+  is("half behind a wall: a shot is open, at 17", [ac(foe, null, { 2: SOLID }, [4, 1]), engine.canHit(0, a.strikes[0], 1, 0, 0)], [17, true]);
+  /* bigger creatures between two Medium ones: Large (one size bigger) lesser, Huge (two) standard. They stand at [2, 0] */
+  is("a Large one between: 16; a Huge one: 17", [ac(foe, [big("lg"), [2, 0]], {}, [8, 0]), ac(foe, [big("huge"), [2, 0]], {}, [8, 0])], [16, 17]);
+  /* cover and off-guard both count: prone foe behind a friend: 15 - 2 + 1 = 14 */
+  begin(field([a, foe, a], [[0, 0], [4, 0], [2, 0]])); st.prone[1] = 1; attackNumbers(0, a.strikes[0], 1, 0, 0, 0); is("off-guard behind a friend: 14", atk.ac, 14);
+});
+
+/* 16. The critical Trip: "1d6 bludgeoning damage", so resistance 3 to bludgeoning takes 3 off. Trip 20 (natural) + 6 = 26 against Reflex DC 15: 11 over: critical. Bite 10 + 9 = 19 against 18: 1 + 2 = 3 piercing. Trip face 5: 5 - 3 = 2. 20 - 3 - 2 = 15.
+   And with immunity to bludgeoning: 17. */
+group("a critical Trip's damage", () => {
+  const beast = cardOf(npc("Beast", { int: -4, ath: 6 }, [melee("Bite", 9, "1d6+2", "piercing", [], ["knockdown"])]));
+  const left = iwr => { const h = { ...hero("Fighter", "front-liner"), iwr: readIwr(iwr) }; let asked = 0; playFight(field([h, beast], [[5, 5], [6, 5]]), { think: i => { if (i === 1 && !asked++) { put(DO.STRIKE, 0, 0); put(DO.KNOCKDOWN, 0, 0); } }, rounds: 1, faces: [5, 15, 10, 20], damageFaces: [1, 5] }); return st.hp[0]; };
+  is("goes through resistance and immunity", [left({}), left({ resistances: [{ type: "bludgeoning", value: 3 }] }), left({ immunities: [{ type: "bludgeoning" }] })], [12, 15, 17]);
+});
+
+/* 17. What a card says of what it can't read. */
+const action = (name, text = "", kind = "passive") => ({ type: "action", name, system: { actionType: { value: kind }, actions: { value: null }, description: { value: `<p>${text}</p>` } } }), power = (c, name) => { const p = c.powers.find(x => x.name === name); return p ? [p.verdict, p.why] : null; };
+group("card verdicts", () => {
+  const ruled = melee("Maul", 5, "1d12", "bludgeoning"); ruled.system.rules = [{ key: "DamageDice" }, { key: "RollOption" }, { key: "DamageDice" }]; is("a Strike with rule elements is part played, each kind named", power(cardOf(npc("X", {}, [ruled])), "Maul"), ["part", "not played: rule element DamageDice, rule element RollOption"]);
+  is("Knockdown no Strike lists", power(cardOf(npc("X", {}, [action("Knockdown", "", "action"), melee("Claw", 5, "1d6", "slashing")])), "Knockdown"), ["not", "none of its Strikes lists it"]); is("Grab no Strike lists", power(cardOf(npc("X", {}, [action("Grab", "", "action"), melee("Claw", 5, "1d6", "slashing")])), "Grab"), ["not", "none of its Strikes lists it"]);
+  is("Knockdown a Strike lists", power(cardOf(npc("X", {}, [action("Knockdown", "", "action"), melee("Claw", 5, "1d6", "slashing", [], ["knockdown"])])), "Knockdown")[0], "played");
+  /* weaponType "ranged" and no range anywhere: not a melee Strike; with `range` data, that range: increment 40 (240 at most), or a plain 30 */
+  const shot = (range, type = "ranged") => { const m = melee("Spit", 5, "1d6", "acid", ["acid"]); m.system.weaponType = { value: type }; if (range) m.system.range = range; return cardOf(npc("X", {}, [m, melee("Fist", 5, "1d4", "bludgeoning")])); };
+  is("a ranged Strike without a range isn't played as melee", [shot().strikes.map(s => s.name), power(shot(), "Spit")], [["Fist"], ["not", "not played: a ranged attack with no range in the data"]]);
+  is("a range given as data", [{ increment: 40, max: null }, { increment: null, max: 30 }].map(g => { const s = shot(g).strikes[0]; return [s.ranged, s.inc, s.max]; }), [[true, 40, 240], [true, 0, 30]]);
+  const healing = cardOf((() => { const n = npc("X", {}, [melee("Claw", 5, "1d6", "slashing")]); n.system.attributes.hp.details = "regeneration 10 (deactivated by fire), void healing"; return n; })()); is("healing noted beside the HP", ["Regeneration", "Fast healing", "Void healing"].map(k => power(healing, k)?.[0] ?? null), ["not", null, "not"]);
+  is("Sneak Attack, however it is worded", ["The cat deals 1d6 extra precision damage to creatures that are Off-Guard.", "The spy deals an extra 2d6 precision damage to Off-Guard creatures.", "The dragon's Strikes deal an additional 3d6 precision damage to Off-Guard targets.", "It deals an extra 1d6 damage to Off-Guard creatures.", "It deals an additional 1d4 precision damage to offguard creatures."].map(t => cardOf(npc("X", {}, [action("Sneak Attack", t)])).sneak), [[1, 6], [2, 6], [3, 6], [1, 6], [1, 4]]);
+  is("Sneak Attack with more after a Feint is part played", power(cardOf(npc("X", {}, [action("Sneak Attack", "It deals an extra 1d6 precision damage to Off-Guard creatures. This increases to 2d6 against creatures off-guard due to its Feint.")])), "Sneak Attack")[0], "part");
+  /* only a reach-0 Strike in melee: it would have to share its target's square, so it isn't fielded, whether it also shoots or not */
+  const zero = melee("Jaws", 5, "1d4", "piercing", ["reach-0"]), ray = melee("Ray", 5, "1d4", "fire", ["range-30"]); is("reach 0 only isn't fielded", [cardOf(npc("X", {}, [zero])).unfit !== null, cardOf(npc("X", {}, [zero, ray])).unfit !== null, cardOf(npc("X", {}, [ray])).unfit, cardOf(npc("X", {}, [zero, melee("Claw", 5, "1d4", "slashing")])).unfit, cardOf(npc("X", {}, [])).unfit !== null], [true, true, null, null, true]);
+});
+/* "Precision" immunity: Sneak Attack's dice are left out. Prone target (off-guard, AC 15 - 2 = 13): 10 + 9 = 19 hits; 1d8+4 with a 3 is 7; the 1d6 (a 5) makes 12. HP 20: 8 left, or 13 with the immunity. */
+group("Sneak Attack", () => { const rogue = hero("R", "front-liner", { sneak: [1, 6] }), after = imm => { let asked = 0; playFight(field([rogue, cardOf(npc("M", { imm }, [melee("Bite", 5, "1d6", "piercing")]))], [[0, 0], [1, 0]]), { think: i => { if (i === 0 && !asked++) { st.prone[1] = 1; put(DO.STRIKE, 0, 1); } }, rounds: 1, faces: [20, 1, 10], damageFaces: [3, 5] }); return st.hp[1]; }; is("and immunity to precision", [after([]), after([{ type: "precision" }])], [8, 13]); });
+/* "Thrown": two javelins, so two throws and no third, though it has the action. With no count in the data: part played, no limit. A dagger it also swings (one of them): once thrown it can't be swung */
+group("thrown weapons run out", () => {
+  const thrower = (q, more = []) => { const j = melee("Javelin", 5, "1d6", "piercing", ["thrown-30"]); j.system.weaponType = { value: "ranged" }; if (q !== null) j.flags = { pf2e: { linkedWeapon: "w1" } }; return cardOf(npc("T", {}, [j, ...more, ...(q === null ? [] : [{ _id: "w1", type: "weapon", name: "Javelin", system: { quantity: q } }])])); };
+  const throws = c => { const rec = []; let asked = 0; const k = c.strikes.findIndex(s => s.ranged); playFight(field([hero("A", "front-liner"), c], [[0, 0], [4, 0]]), { think: i => { if (i === 1 && !asked++) for (let n = 0; n < 3; n++) put(DO.STRIKE, k, 0); }, rounds: 1, rec, faces: [1, 20, 2, 2, 2] }); return rec.filter(s => s.includes("Strikes with")).length; };
+  is("two javelins, two throws", throws(thrower(2)), 2); is("no count in the data: no limit, and the card says so", [throws(thrower(null)), power(thrower(null), "Javelin")], [3, ["part", "not played: thrown without limit"]]); is("a counted one is played whole", power(thrower(2), "Javelin"), ["played", ""]);
+  const sword = melee("Javelin", 5, "1d6", "piercing"); sword.flags = { pf2e: { linkedWeapon: "w1" } }; const c = thrower(1, [sword]); let asked = 0; const rec = [];
+  playFight(field([hero("A", "front-liner"), c], [[0, 0], [1, 0]]), { think: i => { if (i === 1 && !asked++) { put(DO.STRIKE, c.strikes.findIndex(s => s.ranged), 0); put(DO.STRIKE, c.strikes.findIndex(s => !s.ranged), 0); } }, rounds: 1, rec, faces: [1, 20, 2, 2] }); is("thrown, it can't be swung", rec.filter(s => s.includes("Strikes with")).length, 1);
+  begin(field([hero("A", "front-liner"), c], [[0, 0], [4, 0]])); st.left = st.budget = 3; clearPlan(); think(1); is("and the minds keep the last one in hand", st.pk[0], DO.STRIDE);
+});
+
+/* 18. The order of turns. "If your result is tied with a foe's, the foes go first": hero 10 + 0, monster 10 + 0: the monster has the first turn. */
+group("initiative", () => {
+  const a = hero("A", "front-liner"), m = foeOf("med"), rec = []; playFight(field([a, m], [[0, 0], [9, 9]]), { think: () => {}, rounds: 1, rec, faces: [10, 10] }); is("a tie goes to the foes", rec.filter(s => s.includes("'s turn")).map(s => s.slice(0, 6)), ["M (M1)", "A (E1)"]);
+  /* "Knocked Out and Dying": moved to just before the turn it fell in. Order M, B, A; in M's turn (place 0) A falls: A, M, B, and M's turn is now place 1, so B is next and A's check waits for the next round */
+  begin(field([a, a, m], [[0, 0], [5, 5], [1, 0]])); st.order.set([2, 1, 0]); st.cur = 0; hurt(0, 20, false, 2); is("falling, from behind", [[...st.order.subarray(0, 3)], st.cur], [[0, 2, 1], 1]);
+  /* order A, B, M, A falls in M's turn: B, A, M */
+  begin(field([a, a, m], [[0, 0], [5, 5], [1, 0]])); st.order.set([0, 1, 2]); st.cur = 2; hurt(0, 20, false, 2); is("falling, from before", [[...st.order.subarray(0, 3)], st.cur], [[1, 0, 2], 2]);
+});
+/* 19. "Recovery Checks" at dying 2 (DC 12): 20 is a success, a natural 20 makes it critical: 0. 12: 1. 11: 3. 2 is ten under: 4. A natural 1: critical failure already: 4. At dying 1 (DC 11) a 1 is ten under: 3.
+   In play: knocked out by a critical hit (dying 2), then a 20: dying 0, wounded 1, and still out at 0 HP. And then a 1 instead: dead. */
+group("recovery checks", () => {
+  is("each result at dying 2", [20, 12, 11, 2, 1].map(f => recovery(2, f)), [0, 1, 3, 4, 4]); is("a natural 1 at dying 1", recovery(1, 1), 3);
+  const a = hero("A", "front-liner"), m = foeOf("med"), run = f => { let once = 0; playFight(field([a, a, m], [[0, 0], [5, 5], [1, 0]]), { rounds: 2, faces: [10, 5, 20, f], think: i => { if (i === 2 && !once++) hurt(0, 20, true, 2); } }); return [st.dying[0], st.wounded[0], st.out[0], st.dead[0], st.hp[0]]; };
+  is("a natural 20 in play", run(20), [0, 1, 1, 0, 0]); is("a natural 1 in play", run(1), [4, 0, 1, 1, 0]);
+});
+/* 20. "Step": not into difficult terrain, and 5 feet only, so not the second diagonal of the turn. */
+group("Step", () => {
+  const a = hero("A", "front-liner"), m = foeOf("med"), step = (from, to) => { put(DO.STEP, ...to); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = from[1] * W + from[0]; st.path[st.pathN++] = to[1] * W + to[0]; };
+  const c = bare(); c[1] = HARD; is("into difficult ground: refused", playFight(field([a, m], [[0, 0], [9, 9]], c), { think: i => { if (i === 0) step([0, 0], [1, 0]); }, rounds: 1, faces: [20, 1] }).broke, "the mind chose a step the rules don't allow");
+  let asked = 0; playFight(field([a, m], [[0, 0], [9, 9]]), { think: i => { if (i === 0 && !asked++) { step([0, 0], [1, 1]); step([1, 1], [2, 2]); } }, rounds: 1, faces: [20, 1] }); is("a second diagonal: only the first is made", [st.x[0], st.y[0], asked], [1, 1, 2]);
+  asked = 0; playFight(field([a, m], [[0, 0], [9, 9]]), { think: i => { if (i === 0 && !asked++) { step([0, 0], [1, 1]); step([1, 1], [2, 1]); } }, rounds: 1, faces: [20, 1] }); is("a diagonal, then straight: both", [st.x[0], st.y[0]], [2, 1]);
+});
+/* 21. More flanking. A dying hero (AC 18) between two foes: off-guard -2 (once) and unconscious -4: 12, the same for one alone. A Large foe on [5..6, 5..6]: from [4, 5] and [7, 6] the line enters its left side
+   and leaves its right: flanked. From [4, 5] and [6, 4] it crosses the left side and the top: not opposite. */
+group("flanking the fallen and the big", () => {
+  const a = hero("A", "front-liner"), m = foeOf("med"), L = cardOf(npc("L", { size: "lg", ac: 15 }, [melee("Fist", 5, "1d6", "bludgeoning")]));
+  begin(field([a, a, m, m], [[5, 5], [0, 0], [4, 5], [6, 5]])); st.order.set([0, 1, 2, 3]); st.cur = 2; hurt(0, 20, false, 2); attackNumbers(2, m.strikes[0], 0, 4, 5, 0); const both = atk.ac; st.x[3] = 12; attackNumbers(2, m.strikes[0], 0, 4, 5, 0); is("a dying hero", [both, atk.ac], [12, 12]);
+  const ac = second => { begin(field([a, a, L], [[4, 5], second, [5, 5]])); attackNumbers(0, a.strikes[0], 2, 4, 5, 0); return atk.ac; }; is("a Large foe, opposite and not", [ac([7, 6]), ac([6, 4])], [13, 15]);
+  /* reach 10 over two diagonals: 5 + 10 = 15, but "you can reach 2 squares diagonally". Three: 20, no. Reach 5 over two: no */
+  const long = hero("G", "front-liner", { strikes: [{ name: "Glaive", bonus: 9, damage: "1d8+4", type: "slashing", traits: ["reach"] }] }), hits = (h, x) => { begin(field([h, m], [[0, 0], [x, x]])); return engine.canHit(0, h.strikes[0], 1, 0, 0); }; is("10-foot reach on a diagonal", [hits(long, 2), hits(long, 3), hits(a, 2)], [true, false, false]);
+  /* a friend two squares behind it flanks with a glaive, not with a sword */
+  const fl = f => { begin(field([a, f, m], [[6, 5], [3, 5], [5, 5]])); return flanks(0, 6, 5, 2); }; is("flanking with reach", [fl(long), fl(a)], [true, false]);
+});
+/* 22. "Reload 1": Strike, reload, Strike is the whole turn, the second at -5; and an empty crossbow can't shoot. */
+group("reload", () => {
+  const bow = cardOf(npc("X", {}, [melee("Crossbow", 5, "1d8", "piercing", ["range-increment-120", "reload-1"])])), a = hero("A", "front-liner"), rec = []; playFight(field([a, bow], [[0, 0], [9, 0]]), { think: i => { if (i === 1) think(1); }, rounds: 1, rec, faces: [1, 20, 2, 2] });
+  is("Strike, reload, Strike", rec.filter(s => s.startsWith("  X")).map(s => /reloads|attack penalty -5|Strikes/.exec(s.replace(/Strikes(?=.*penalty -5)/, ""))[0]), ["Strikes", "reloads", "attack penalty -5"]);
+  let asked = 0; const two = []; playFight(field([a, bow], [[0, 0], [9, 0]]), { think: i => { if (i === 1 && !asked++) { put(DO.STRIKE, 0, 0); put(DO.STRIKE, 0, 0); } }, rounds: 1, rec: two, faces: [1, 20, 2, 2] }); is("empty: one shot only", two.filter(s => s.includes("Strikes with")).length, 1);
+});
+/* 23. "Pack Attack": 1d4 more to a creature in reach of at least two of its allies. 15 + 9 = 24 against 18: a hit. 1d6+2 with a 3: 5; the d4 a 2: 7. HP 20: 13 with two allies beside the hero, 15 with one. */
+group("Pack Attack", () => {
+  const wolf = cardOf(npc("Wolf", { int: -4 }, [melee("Jaws", 9, "1d6+2", "piercing"), action("Pack Attack", "The wolf's Strikes deal 1d4 extra damage to creatures within the reach of at least two of the wolf's allies.")])), a = hero("A", "front-liner");
+  const left = third => { let asked = 0; playFight(field([a, wolf, wolf, wolf], [[5, 5], [4, 5], [5, 4], third]), { think: i => { if (i === 1 && !asked++) put(DO.STRIKE, 0, 0); }, rounds: 1, faces: [1, 20, 10, 5, 15], damageFaces: [3, 2] }); return st.hp[0]; }; is("two allies, and one", [left([4, 4]), left([12, 12])], [13, 15]);
+});
+
+/* 24. The plain minds. Speed 25 everywhere. A plan is told as [kind, x or Strike, y or target]. */
+group("the minds", () => {
+  const F = hero("F", "front-liner"), R = hero("R", "skirmisher", { strikes: [{ name: "Shortsword", bonus: 7, damage: "1d6+4", type: "piercing", traits: ["agile"] }] }), C = hero("C", "healer", { heal: { n: 1, d: 8, flat: 8, uses: 3, range: 30 } }), Z = hero("Z", "caster", { strikes: [{ name: "Darts", bonus: 7, damage: "3d4", type: "piercing", traits: ["range-60"], actions: 2 }] });
+  const kind = int => cardOf(npc("M", { int }, [melee("Bite", 5, "1d6", "piercing")])), M = kind(0), beast = kind(-4), husk = cardOf(npc("H", { int: -5, traits: ["mindless"] }, [melee("Fist", 5, "1d6", "bludgeoning")]));
+  const plan = (cards, at, i, f = null, left = 3) => { begin(field(cards, at)); st.budget = 3; st.left = left; st.order.set(cards.map((_, k) => k)); f?.(); clearPlan(); think(i); return Array.from({ length: st.pn }, (_, k) => [st.pk[k], st.pa[k], st.pb[k]]); }, kinds = p => p.map(s => s[0]);
+  /* foe 14 squares of walking away (70 ft, three Strides): one Stride only. 8 squares (two Strides): go, and one Strike */
+  is("a front-liner too far to Strike takes one Stride", plan([F, M], [[0, 5], [15, 5]], 0), [[DO.STRIDE, 5, 5]]); is("two Strides and a Strike", kinds(plan([F, M], [[0, 5], [9, 5]], 0)), [DO.STRIDE, DO.STRIDE, DO.STRIKE]);
+  /* front-liner 45 ft from the foe at [9, 5]: the skirmisher may come to 45 - 25 = 20 ft of it, x = 5: 20 ft of walking from [1, 5] */
+  is("a skirmisher stays within a Stride of the front", plan([F, R, M], [[0, 5], [1, 5], [9, 5]], 1), [[DO.STRIDE, 5, 5]]); is("and goes in when the front is there", kinds(plan([F, R, M], [[8, 5], [4, 5], [9, 5]], 1)).includes(DO.STRIKE), true);
+  /* a foe already in its reach: it fights, however far the front is */
+  is("a skirmisher with a foe in reach Strikes", kinds(plan([F, R, M], [[0, 5], [8, 5], [9, 5]], 1)), [DO.STRIKE, DO.STRIKE, DO.STRIKE]);
+  /* front-liner at [5, 5], 20 ft from the foe: healer and caster come no nearer than 25 ft: x = 4 */
+  is("a healer follows behind", plan([F, C, M], [[5, 5], [1, 5], [9, 5]], 1), [[DO.STRIDE, 4, 5]]); is("a healer level with the front stays", plan([F, C, M], [[0, 5], [0, 6], [9, 5]], 1), []);
+  /* foe 75 ft from the front-liner at [5, 5]: the caster stops at 80 ft, x = 4, too far for a 60-ft spell */
+  is("a caster follows behind", plan([F, Z, M], [[5, 5], [0, 5], [20, 5]], 1), [[DO.STRIDE, 4, 5]]);
+  /* friend at [6, 4], foe at [5, 5], itself at [4, 5]: [4, 6] is opposite the friend, one Step away. Step and two Strikes, not three Strikes; a Mindless one just Strikes; with no friend there is nothing better than the third */
+  const flank = [[4, 5], [6, 4], [5, 5]]; is("a Step to flank before a third Strike", plan([F, F, M], flank, 0), [[DO.STEP, 4, 6], [DO.STRIKE, 0, 2], [DO.STRIKE, 0, 2]]); is("nothing better: a third Strike", kinds(plan([F, M], [[4, 5], [5, 5]], 0)), [DO.STRIKE, DO.STRIKE, DO.STRIKE]);
+  is("in place of a third Strike, asked again after two", plan([F, F, M], flank, 0, () => { st.attacks = 2; }, 1), [[DO.STEP, 4, 6]]);
+  const foes = m => plan([F, m, m], [[5, 5], [4, 5], [6, 4]], 1); is("a cunning monster and an animal do the same, a mindless one doesn't", [kinds(foes(M)), kinds(foes(beast)), kinds(foes(husk))], [[DO.STEP, DO.STRIKE, DO.STRIKE], [DO.STEP, DO.STRIKE, DO.STRIKE], [DO.STRIKE, DO.STRIKE, DO.STRIKE]]);
+  /* a fallen hero beside it at [4, 5], one standing 5 squares off at [10, 5]; itself at [5, 5] */
+  const drop = () => { st.cur = 2; hurt(0, 20, false, 2); }, first = m => plan([F, F, m], [[4, 5], [10, 5], [5, 5]], 2, drop)[0]; is("the fallen: mindless and animal go on, others turn to who stands", [first(husk), first(beast), first(M)[0]], [[DO.STRIKE, 0, 0], [DO.STRIKE, 0, 0], DO.STRIDE]);
+  is("as near: the one standing first", plan([F, F, husk], [[4, 5], [6, 5], [5, 5]], 2, drop)[0], [DO.STRIKE, 0, 1]);
+  /* a cunning monster at [5, 5] between a hero with 1 HP left at [4, 5] and one at [6, 5]: a natural 20 + 5 = 25 against 18 is a hit, bettered to a critical one. The first hero falls, and the Strikes left turn to the other, never to the fallen */
+  { const rec = [], set = field([F, F, M], [[4, 5], [6, 5], [5, 5]]); let first = true; playFight(set, { think: i => { if (i !== 2) return; if (first) { first = false; st.hp[0] = 1; } think(2); }, rounds: 1, rec, faces: [5, 4, 20, 20, 2, 2], damageFaces: [3] }); is("one that drops is left alone in the same turn too", rec.filter(s => s.includes("Strikes with")).map(s => /at (F \(E\d\))/.exec(s)[1]), ["F (E1)", "F (E2)", "F (E2)"]); }
+  /* a blow at the fallen: 10 + 5 = 15 against 18 - 2 - 4 = 12: a hit: dying 1 -> 2 */
+  let asked = 0; playFight(field([F, F, husk], [[4, 5], [10, 5], [5, 5]]), { think: i => { if (i === 2 && !asked++) { hurt(0, 20, false, 2); put(DO.STRIKE, 0, 0); } }, rounds: 1, faces: [5, 4, 20, 10], damageFaces: [3] }); is("a blow at the fallen", [st.dying[0], st.dead[0]], [2, 0]);
+});
+
+/* 25. "Encounter Budget" (GM Core): Low 60, Moderate 80, Severe 120 for four; a hero more or fewer is worth 20, 20 and 30. */
+group("budgets and levels", () => {
+  is("Low and Severe for three, four, five", ["low", "severe"].map(t => [3, 4, 5].map(n => budgetFor(n, t))), [[40, 60, 80], [90, 120, 150]]); const no = v => { try { return lineups.levelFrom(v); } catch (e) { return e.message.slice(0, 25); } };
+  is("party levels", [no(1), no(3), no(6)], [1, "There are no level 3 hero", "--level takes a party lev"]);
+});
+
+/* 26. With the real creature data: the Wolf's card against its printed stat block (Monster Core), the same seed twice, and the plan check wired up. */
 if (!fs.existsSync(DATA)) { console.log("No creature data (node tools/sim/fetch.mjs), so the last group was not run."); bad++; }
 else {
   const cards = loadCards(), pool = poolOf(cards), heroes = heroCards(), wolf = cards.find(c => c.name === "Wolf"), j = wolf.strikes[0];
@@ -151,8 +324,10 @@ else {
   const play = seed => { const rec = []; playFight(lineup(seed, cards, pool, heroes), { think, rec }); return rec.join("\n"); }; let same = 0; for (let s = 1; s <= 200; s++) if (Buffer.from(play(s)).equals(Buffer.from(play(s)))) same++; is("200 seeds give byte-identical records twice", same, 200);
   /* recording and checking change nothing in the fight */
   { let off = 0; for (let s = 1; s <= 200; s++) { const set = lineup(s, cards, pool, heroes), a = playFight(set, { think }), b = playFight(set, { think, rec: [], counts: newCounts(), check: makeChecker().check }); if (JSON.stringify(a) !== JSON.stringify(b)) off++; } is("recording and checking don't change a fight", off, 0); }
-  const r = playRange({ from: 1, n: 500, cards, pool, heroes }); is("500 fights without a referee break", r.breaks, {}); is("the plan check saw every plan", r.plan.checked === r.plan.plans && r.plan.plans > 2000, true);
+  const r = playRange({ from: 1, n: 700, cards, pool, heroes }); is("700 fights without a referee break", r.breaks, {}); is("the plan check saw every plan", r.plan.checked === r.plan.plans && r.plan.plans > 2000, true);
   { const c = makeChecker({ spoilEvery: 1 }); for (let s = 1; s <= 200; s++) { c.reset(); playFight(lineup(s, cards, pool, heroes), { think, check: c.check }); } is("and refused every plan it must", [c.out.spoiled === c.out.checked && c.out.spoiled > 500, c.out.spoiledTaken], [true, {}]); }
+  group("the three budgets", () => { const n = { low: 0, moderate: 0, severe: 0 }; let over = 0; for (let k = 1; k <= 3000; k++) { const l = lineup(k, cards, pool, heroes); n[l.threat]++; if (l.xp > budgetFor(l.cards.filter(c => c.role).length, l.threat)) over++; } is("each about a third of 3,000 seeds, none over its budget", [Object.values(n).every(v => v > 900 && v < 1100), over], [true, 0]); });
+  group("a run says what it was made with", () => { const o = JSON.parse(execFileSync(process.execPath, [fileURLToPath(new URL("run.mjs", import.meta.url)), "--fights", "20", "--procs", "1", "--sums"], { encoding: "utf8" })), commit = /^Commit: (.+)$/m.exec(fs.readFileSync(new URL("data/pf2e/SOURCE.txt", import.meta.url), "utf8"))[1]; is("the data's commit and the simulator's version", [o.creatureData.includes(commit), typeof sums.VERSION === "string" && o.simulator === sums.VERSION, cardsFile.dataSource().commit === commit], [true, true, true]); });
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }
 console.log(`${good} passed, ${bad} failed.`); process.exitCode = bad ? 1 : 0;
