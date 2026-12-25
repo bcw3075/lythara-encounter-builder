@@ -1764,7 +1764,7 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
     if (!rec.damageStarted) return "damage"; if (!rec.damage) return "ask";
     if (!apply && !rec.applying) return "next"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask";
   }
-  if (mode !== "check" && mode !== "swallow") { if (!rec.started) return "post"; return rec.posted ? (mode === "card" ? "gm" : "next") : "ask"; }
+  if (mode !== "check" && mode !== "swallow") { if (!rec.started) return "post"; return rec.posted ? (mode === "card" && !rec.posted.asks ? "gm" : "next") : "ask"; }   /* asks: an aura that asks its own saves leaves the GM nothing (0.76.0) */
   if (flat) { if (!rec.flatStarted) return "flat"; if (!rec.flat) return "ask"; if (!rec.flat.ok) return "next"; }
   if (!rec.started) return "check";
   if (!rec.check) return "ask";
