@@ -330,9 +330,9 @@ export function attach(B) {
     savesOn: id => { const f = game.messages.get(id)?.flags?.["pf2e-toolbelt"]?.targetHelper ?? {}, out = {}, look = o => { if (!o || typeof o !== "object") return; for (const [k, v] of Object.entries(o)) { const d = v?.success ?? v?.outcome ?? v?.degreeOfSuccess; if (scene().tokens.has(k) && d != null) out[k] = typeof d === "number" ? ["criticalFailure", "failure", "success", "criticalSuccess"][d] : d; else look(v); } }; look(f); return out; },
     itemsOf, handled: f => { const g = f.sev === "handed" ? W.handed : W.groups, k = sig(f), had = !!g[k]; g[k] ??= { n: 0, sev: f.sev, first: f.where, want: f.want, got: f.got }; g[k].n++; g[k].last = f.where; return !had; } };
   /** PF2e's roll windows off for the tester's two accounts while it plays, and back as they were after. */
-  let before = null; B.dialogs = async back => { const U = ["Angel", PLAYER].map(n => game.users.getName(n)), K = ["showCheckDialogs", "showDamageDialogs"], S = "flags.pf2e.settings";
-    if (!back) { before ??= U.map(u => K.map(k => u.flags?.pf2e?.settings?.[k] ?? null)); for (const u of U) await u.update({ [`${S}.${K[0]}`]: false, [`${S}.${K[1]}`]: false }); }
-    else if (before) { for (const [n, u] of U.entries()) await u.update(Object.fromEntries(K.map((k, i) => [`${S}.${k}`, before[n][i] ?? true]))); before = null; } };
+  /* back on means on: what stood there before may itself be a stopped run's "off" (Test Player's was, 2026-12-25) */
+  B.dialogs = async back => { const U = ["Angel", PLAYER].map(n => game.users.getName(n)), K = ["showCheckDialogs", "showDamageDialogs"], S = "flags.pf2e.settings";
+    for (const u of U) await u.update(Object.fromEntries(K.map(k => [`${S}.${k}`, !!back]))); };
   /* a monster's save on a player's spell: the GM's own press on that target's row of the card */
   H.rollSave = async (card, id) => { const rows = () => [...document.querySelectorAll(`[data-message-id="${card}"] a[data-action="roll-save"]`)], find = () => { const l = rows(), t = H.token(id); return l.find(x => (x.closest("[data-target-uuid], [data-token-id], .pf2e-toolbelt-target-row, .target")?.outerHTML ?? "").includes(id)) ?? l.find(x => x.closest("li, .row, div")?.textContent.includes(t?.name)) ?? (l.length === 1 ? l[0] : null); };
     for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) return false; b.click(); await sleep(1200); return true; };
