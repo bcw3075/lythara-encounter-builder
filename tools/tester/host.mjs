@@ -324,7 +324,7 @@ export function attach(B) {
     told: () => Object.values(reqs()).filter(q => q.reaction).map(q => String(q.note ?? "")).filter(Boolean),
     /* what one creature is to another in Visioner, set as the GM sets it. Its public call refuses "unnoticed" (8.15.7): only its stealth initiative puts that on, the way it is done here */
     seen: async (o, t, state) => {
-      if (state === "unnoticed") { const { default: avs } = await import("/modules/pf2e-visioner/scripts/chat/services/infra/AvsOverrideManager.js"), a = canvas.tokens.get(o), b = canvas.tokens.get(t); await avs.setPairOverrides(a, new Map([[t, { target: b, state, detectionState: "undetected", awarenessState: "unnoticed", coverState: "none", hasCover: false, hasConcealment: true }]]), { source: "encounter_stealth_initiative" }); }
+      if (state === "unnoticed") { const { default: avs } = await import(`${location.origin}/modules/pf2e-visioner/scripts/chat/services/infra/AvsOverrideManager.js`), a = canvas.tokens.get(o), b = canvas.tokens.get(t); await avs.setPairOverrides(a, new Map([[t, { target: b, state, detectionState: "undetected", awarenessState: "unnoticed", coverState: "none", hasCover: false, hasConcealment: true }]]), { source: "encounter_stealth_initiative" }); }
       else await vis()?.setVisibility(o, t, state);
       await sleep(500); const got = vis()?.getVisibility(o, t); if (got !== state) throw new Error(`${state} was asked of Visioner and it says ${got}`); },
     leave: async t => { await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */
