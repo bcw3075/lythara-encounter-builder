@@ -53,6 +53,8 @@ export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d
 /** The circumstance bonus from cover already in a Strike's DC, by its card. */
 const coverIn = (options = []) => Math.max(0, ...options.map(o => Number(/cover-bonus:(\d+)$/.exec(o)?.[1] ?? 0)));
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
+/** Does step p begin without a press and without a pause, straight after the one before it: the next part of one power, or what follows an order or a word? */
+export const runsOn = (steps, p) => !!steps?.[p] && (["order", "say"].includes(steps[p - 1]?.do) || !!steps[p].power && !steps[p].power.first && steps[p - 1]?.power?.of === steps[p].power.of);
 /** One press that ran more than one part of a power (0.75.0), told apart: `cuts` are the moments the fight's record said a part was over ({ pos, t, mark, snap }).
     Returns the parts before the last; S itself becomes the last. S.from: where its events begin on the tape, which `mark` counts on. */
 export function splitParts(S, cuts, steps, log = {}, want = []) {

@@ -1,7 +1,8 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
 import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
-import { faceFor, splitParts } from "./rules.mjs";
+import { faceFor, runsOn, splitParts } from "./rules.mjs";
+import { follower } from "./follow.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
@@ -101,7 +102,8 @@ export function attach(B) {
   hook("updateToken", (t, c) => { if (t.parent === scene() && ("x" in c || "y" in c)) put("move", { token: t.id, to: sq(t) }); else if (t.parent === scene() && "elevation" in c) put("high", { token: t.id, to: c.elevation }); });
   hook("createChatMessage", m => put("msg", { id: m.id }));
   /* one press runs a whole power (0.75.0: Pounce is a Stride and a Strike), so its parts are told apart where the fight's record says that one is over and it still runs (stopped there, the later part never began) */
-  let watched = null; hook("updateCombat", c => { if (!watched || c !== fight()) return; const now = reqs()[watched.id], p = now?.pos ?? 0; if (now?.state === "running" && p > watched.pos && partOf(watched.steps, p)) { watched.pos = p; watched.cuts.push({ pos: p, t: Date.now(), mark: tape.length, snap: snap() }); } });
+  let watched = null; hook("updateCombat", c => { if (!watched || c !== fight()) return; const now = reqs()[watched.id], p = now?.pos ?? 0; if (now?.state === "running" && p > watched.pos && runsOn(watched.steps, p)) { watched.pos = p; watched.cuts.push({ pos: p, t: Date.now(), mark: tape.length, snap: snap() }); } });
+  let followed = null; hook("updateCombat", c => { if (followed && c === fight()) try { followed.saw(); } catch (e) { followed.error ??= e.message; say("follow", e.message); } });
   /* a save rolled from a card's own button is written on that card, with or without a message of its own: judge.mjs counts either, once */
   const variantsOf = m => Object.values(m?.flags?.["pf2e-toolbelt"]?.targetHelper?.saveVariants ?? {}), savesSeen = new Map();
   const newSaves = m => variantsOf(m).flatMap((v, n) => Object.entries(v?.saves ?? {}).flatMap(([token, s]) => { const key = `${m.id}|${n}|${token}`, now = `${s?.value}:${s?.success}`; if (!s?.success || savesSeen.get(key) === now) return []; savesSeen.set(key, now); return [{ key, msg: m.id, token, type: v.statistic ?? null, dc: Number(v.dc) || null, degree: s.success, total: s.value ?? null }]; }));
@@ -150,13 +152,12 @@ export function attach(B) {
 
   /** What a request's note says now and didn't before: it grows from step to step. */
   const said = (now, was) => (!now ? null : was && now.startsWith(was) ? now.slice(was.length).trim() || null : now);
-  const partOf = (steps, p) => !!steps[p]?.power && !steps[p].power.first && steps[p - 1]?.power?.of === steps[p].power.of;
   /** The accepted plan's steps, one press at a time, each with what it changed; a power's parts apart, though one press runs them all. */
   async function runSteps(rec, c, m, t) {
     for (let i = 0, guardN = 0; guardN < 8; guardN++) {
       const r = latest(m.id); if (!r || !["ready", "held"].includes(r.state) || (r.pos ?? 0) >= (r.steps?.length ?? 0)) break; i = r.pos ?? 0;
       const step = r.steps[i], S = { i, req: r.id, step: JSON.parse(JSON.stringify(step)), want: c.want?.[i] || null, before: snap(), from: tape.length };
-      let q0 = facesFor(c, i, step, m, t, S); for (let k = i + 1; partOf(r.steps, k); k++) q0 = { ...q0, ...facesFor(c, k, r.steps[k], m, t, S) }; S.faces = q0;
+      let q0 = facesFor(c, i, step, m, t, S); for (let k = i + 1; runsOn(r.steps, k); k++) q0 = { ...q0, ...facesFor(c, k, r.steps[k], m, t, S) }; S.faces = q0;
       const w = watched = { id: r.id, pos: i, steps: r.steps, cuts: [] }; await B.ask(BRIDGE, "arm", { q: q0 }); B.q = {}; B.draws = [];
       try {
       const did = await limit(api.fight.doIt(fight(), r.id), 45000, "Do it").then(() => null, e => { if (!e.stall) throw e; return e.message; }); const pressed = new Set();
@@ -288,10 +289,13 @@ export function attach(B) {
     runSteps: async (sub, me, t) => { await runSteps(sub, sub.case, scene().tokens.get(me), scene().tokens.get(t)); sub.end = latest(me)?.state ?? "gone"; },
     /* Auto plays and ends the turn by itself, and may first wait for a venom's save (up to 22 s): pressing on before that cuts it off */
     /* the saves a power on Auto waits for (a breath, a Trample): rolled as at the table, by their owner. seen: { pressed, S }, kept by the caller for one turn */
-    answerSaves: (id, seen, want) => { const q = latest(id); if (q?.state !== "saves") return; const key = `${q.id}.${q.pos ?? 0}`; if (seen.key !== key) { if (seen.S) seen.S.over = true; Object.assign(seen, { key, pressed: new Set(), S: { want: want() } }); } standIn(q, seen.S, seen.pressed, { playerSave: true, dcFor: seen.dcFor, degreeFor: seen.degreeFor }); },
+    answerSaves: (id, seen, want) => { const q = latest(id); if (q?.state !== "saves") return; const key = `${q.id}.${q.pos ?? 0}`; if (seen.key !== key) { if (seen.S) seen.S.over = true; Object.assign(seen, { key, pressed: new Set(), S: { want: want() } }); (seen.all ??= {})[key] = seen.S; } standIn(q, seen.S, seen.pressed, { playerSave: true, dcFor: seen.dcFor, degreeFor: seen.degreeFor }); },
     playedOut: async (id, tend, over, asked = {}) => { const seen = { ...asked }, mine = () => fight()?.combatant?.tokenId === id;
       await until(() => { tend?.(); H.answerSaves(id, seen, () => "success"); const q = latest(id); return !mine() || !q || !["ready", "running", "saves", "submitted"].includes(q.state) && !q.go ? true : null; }, 90000, "Auto to play the turn"); over?.();
       await until(() => { tend?.(); return !mine() || latest(id)?.state !== "done" || null; }, 30000, "Auto to end the turn").catch(e => { if (!e.stall) throw e; }); const q = latest(id); return mine() && q?.state === "done" && q.autoEnd && !q.gmEnded && !q.delayed && !q.react && !game.paused ? "stays" : null; },
+    /** A turn on Auto, watched from before its plan is handed in: each step with what it changed (follow.mjs). stop() ends it and answers it. */
+    follow: (who, id) => { const pause = 1000 * (Number(game.settings.get(RUNNER, "autoPause")) || 0), F = followed = follower({ id, snap, pause, tape: () => tape ?? [], read: () => { const q = reqs()[id]; return { q: q ? { id, ...q } : null, last: latest(who), mine: fight()?.combatant?.tokenId === who }; } }), timer = setInterval(() => { try { if (B.stopped) return clearInterval(timer); F.tick(); } catch (e) { F.error ??= e.message; say("follow", e.message); } }, 100), stop = F.stop;
+      F.stop = () => { clearInterval(timer); if (followed === F) followed = null; return stop(); }; return F; },
     subRecord: (rec, r, me, c) => ({ id: rec.id, creature: rec.creature, case: c, me, target: rec.roles.guard, party: PARTY.map(([, x]) => rec.roles[x]), names, items: rec.items ??= itemsOf(rec.creature), labels: { ...Object.fromEntries(Object.entries(fight()?.getFlag(RUNNER, "turns")?.labels ?? {}).map(([id, l]) => [l, id])), ...r.labels, ...c.labels }, packet: r.packet, asked: { state: r.state, note: r.note ?? null }, first: snap(), steps: [], refusals: [], msgs: rec.msgs }),
     ac: t => t.actor.system.attributes.ac.value, agile: S => !!S.item?.traits?.has?.("agile"), 
     /* a player's creature is moved from their page, any other from this one */

@@ -1,7 +1,8 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
-import { boutTests } from "./bouttest.mjs";
+import { boutTests, later } from "./bouttest.mjs";
 import { runTests } from "./runtest.mjs";
+import { followTests } from "./followtest.mjs";
 import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
@@ -117,5 +118,5 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
 { const { spawnSync } = await import("node:child_process"), { fileURLToPath } = await import("node:url"), r = spawnSync("eslint", ["--no-config-lookup", "-c", "tools/tester/lint.config.mjs", "tools/tester"], { cwd: fileURLToPath(new URL("../../", import.meta.url)), encoding: "utf8" });
   check("lint: no undefined or dead name in the tester", r.status === 0, r.error?.message ?? r.stdout); }
 await scriptTests(check);
-boutTests(check); await runTests(check);
+boutTests(check); for (const f of later) await f(); await runTests(check); followTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
