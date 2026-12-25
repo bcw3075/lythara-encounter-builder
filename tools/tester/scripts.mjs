@@ -185,6 +185,10 @@ export const SCRIPTS = [
       end: [{ on: "me", moved: 35 }, ...(dead ? [{ on: "guard", dead: true }, { on: "guard", has: ["dying", dying] }] : [ { on: "guard", lost: degree === "success" ? [4, 9] : [8, 18] }])] }] })),
   { id: "trample:onto-one-who-is-out", creature: "Rhinoceros", check: "K-22", from: "0.76.2", text: "Trample's way may end in the space of a creature that is unconscious and smaller, who is trampled", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, pre: { guard: ["unconscious"] }, turns: [
     { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
+  /* ---------- a hero dropped by a spell or an area: dying 2 on its own critical failure, else 1 (Player Core, Getting Knocked Out) ---------- */
+  ...[["criticalFailure", 2], ["failure", 1]].flatMap(([degree, dying]) => [["spell", "Aiuvarin Elementalist", { do: "spell", item: "thunderstrike", target: G }, 18], ["area", "Fire Scamp", power("Flame Breath"), 17]].map(([kind, creature, step, dc]) => (
+    { id: `drops:${kind}-${degree}`, creature, check: "C-13", text: "Reduced to 0 Hit Points: dying 1, or dying 2 when it came from the creature's own critical failure", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, pre: { hp: { guard: 1 } }, turns: [
+      { who: "me", steps: [step], saves: { guard: { type: "reflex", dc, degree } }, end: [{ on: "guard", dead: true }, { on: "guard", has: ["dying", dying] }] }] }))),
   /* ---------- a swallower that dies, or is taken off the map, with somebody inside: the GM is told once how they get out ---------- */
   ...[["dies", { hurt: "all", on: "me" }], ["is-deleted", { leave: "me" }]].map(([id, how]) => (
     { id: `swallow:${id}`, creature: "Snapping Flytrap", check: "K-22", text: SWALLOW, at: { me: [6, 6], guard: [8, 6], ...ASIDE }, pre: { hp: { guard: 200 } }, turns: [
