@@ -22,6 +22,7 @@ const NOTHING = [{ on: "guard", lost: 0 }], DODGED = "attack is now a miss", ok 
 const refused = (creature, id, steps, why, text, more = {}) => ({ id: `need:${id}`, creature, check: "K-9", text, ...more, turns: [{ who: "me", steps, refuse: true, why, end: NOTHING }] });
 const hit = (more = {}) => ({ strike: "longsword", margin: 0, ...more }), dodges = [{ said: DODGED, times: 1 }], stays = [{ said: "Nimble Dodge|Scurry|Avoid the Swat|Scuttle|Evade|Deflecting Gale", times: 0 }], cut = (more = {}) => ({ strike: "scimitar", margin: 1, ...more }), LANE = { sneak: [12, 6] };
 
+const TRAMPLE = "Trample: 3 actions, Medium or smaller, foot, DC 18 basic Reflex. It Strides up to double its Speed through the spaces of creatures of the listed size, who each take the listed Strike's damage", ASIDE = { healer: [20, 14], caster: [22, 14], sneak: [24, 14], champion: [26, 14] };
 /* two walls with a one-square doorway at 8,6, the sneak lying in it, everybody else well beyond */
 const DOORWAY = { walls: [[8, 0, 8, 6], [8, 7, 8, 20], [9, 0, 9, 6], [9, 7, 9, 20], [8, 6, 9, 6], [8, 7, 9, 7]], at: { sneak: [8, 6], guard: [16, 6], healer: [16, 12], caster: [18, 12], champion: [18, 6] } };
 
@@ -177,5 +178,11 @@ export const SCRIPTS = [
       { who: "me", steps: [{ do: "stride", to: [10, 6] }], end: [{ on: "me", moved: 20 }] }] },
     ruling ? { id: `body:onto-${id}`, creature, check: "K-9", text: "A space is shared only with a body of its size or smaller", ...DOORWAY, pre: { sneak }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "me", moved: 0 }] }] }
       : { id: `body:onto-${id}`, creature, check: "K-9", text: "A dead or unconscious creature of its size or smaller shares its space", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], end: [{ on: "me", moved: 10 }] }] }]),
+  /* ---------- Trample, pressed and on Auto ---------- */
+  ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true }]].map(([id, pre, degree, { dead }]) => (
+    { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },
+      end: [{ on: "me", moved: 35 }, dead ? { on: "guard", dead: true } : { on: "guard", lost: degree === "success" ? [4, 9] : [8, 18] }] }] })),
+  { id: "trample:onto-one-who-is-out", creature: "Rhinoceros", check: "K-22", from: "0.76.2", text: "Trample's way may end in the space of a creature that is unconscious and smaller, who is trampled", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, pre: { guard: ["unconscious"] }, turns: [
+    { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
   ...LASTING
 ];
