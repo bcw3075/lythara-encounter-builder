@@ -8,6 +8,7 @@ since: 0.20.0
 Player reactions during a monster's turn: Reactive Strike, Shield Block, Reactive Shield and Nimble Dodge asked at the right moment, in the player's window or on the GM's card. And monsters' Reactive Strikes on players' turns (0.21.0): offered on the GM's card, or taken at once by a monster with Angel and Auto ticked. And the party's own reactions (0.27.0): a reaction box for every party member, a champion's reaction to an ally's damage with the monster's repent or refuse, a reaction spell that shields its caster, and every reduction said in chat with its reason.
 
 ## Decisions
+- **A monster the GM plays by hand asks too (0.77.0):** `hand-reactions.md`.
 - **A monster's own reactions with nothing to choose are taken by themselves (0.75.0; Angel's pick, Rhea's to overrule).** Nimble Dodge, Ferocity and their kin are the subject of [own-reactions](own-reactions.md).
 - **A reaction that is only a glossary link has its trigger (0.75.0).** PF2e writes Ferocity, Buck and their kin on a creature as one `@Localize` link, so `reactionsFor` and `actionItems` read no trigger for 19 early creatures' reactions and the GM's list showed the bare name. Both put the glossary's text in first.
 - **The windows say what a reaction really does (0.69.0, F4, F7, F15 of the dress rehearsal).** Shield Block from the Shield spell says the spell ends and can't be cast again for 10 minutes (Player Core), not that a shield takes damage; Glimpse of Redemption says the enemy's two choices, once, above the allies to pick from; Counterspell's check is said once.

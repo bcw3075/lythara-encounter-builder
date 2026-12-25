@@ -112,6 +112,15 @@ export function isSpared(spares, who = {}) {
   const words = new Set([...(who.traits ?? []).map(t => String(t).toLowerCase()), ...String(who.name ?? "").toLowerCase().split(/[^a-z'-]+/).map(single)]);
   return (spares.not ?? []).some(w => String(w).split(" ").every(x => words.has(x)));
 }
+/** "Any creature with the frightened condition takes additional sonic damage equal to twice the value of its frightened condition" (Destructive Croak): what
+    each creature that has the condition takes more, as { condition, type, times }, or null (0.77.0). */
+const EXTRA = /[;,]?\s*(?:and )?(?:any|each|an?|every) creatures? with the ([a-z-]+) condition takes? (?:an )?additional ([a-z]+) damage equal to (twice |double |three times )?(?:the value of )?(?:its|their|the creature's) \1(?: condition)?(?:'s)?(?: value)?/i;
+export function conditionExtra(text) {
+  const m = EXTRA.exec(String(text ?? "").replace(/[’‘]/g, "'")); if (!m) return null;
+  return { condition: m[1].toLowerCase(), type: m[2].toLowerCase(), times: /three/i.test(m[3] ?? "") ? 3 : m[3] ? 2 : 1 };
+}
+/** The text without that part, for `beyondDamage`: it has lines of its own. */
+export const withoutExtra = text => String(text ?? "").replace(/[’‘]/g, "'").replace(EXTRA, "");
 /** What an ability or a basic-save spell does beyond the damage the module rolls, as its own sentences: the part the GM applies ("Creatures that fail
     also take 4d6 persistent fire damage"). "" when there is none. Its recharge and frequency aren't part of it. */
 export function beyondDamage(text, max = 420) {
@@ -120,7 +129,8 @@ export function beyondDamage(text, max = 420) {
     if (/^\W*(?:Frequency|Effect:)/i.test(s) || (/\bcan(?:'t|not)\b[^.]*\b(?:again|for \d+(?:d\d+)? rounds?)\b/i.test(s) && !/\b(?:fail|creatures?|targets?)/i.test(s))) continue;
     if (/\b(?:fails?|failed|fail(?:ing|ure)|critically|critical (?:success|failure|hit)|succeeds?|success)\b/i.test(s) || /^(?:Critical )?(?:Success|Failure)\b/.test(s)
       || /\b(?:creatures?|targets?|enem(?:y|ies)|they|it|each|those|area)\b[^.]*\b(?:also|additional(?:ly)?|is|are|becomes?|knocked|pushed|pulled|exposed|remains?)\b[^.]*\b(?:takes?|persistent|frightened|sickened|prone|pushed|pulled|stunned|slowed|drained|doomed|blinded|dazzled|deafened|enfeebled|clumsy|stupefied|immobilized|grabbed|restrained|fascinated|confused|off-guard|exposed|difficult terrain|hazardous|fatigued|paralyzed|petrified|unconscious|fleeing)\b/i.test(s)
-      || /\bgains?\b[^.]*\b(?:temporary Hit Points|fast healing|resistance)\b|\bregains?\b[^.]*\bHit Points\b|\b(?:remains?|lasts?)\b[^.]*\b(?:round|minute|hour|area)|\bdifficult terrain\b|\bconceal(?:s|ed|ing)\b|\btakes? [^.]*\binstead\b/i.test(s)) keep.push(s);
+      || /\bgains?\b[^.]*\b(?:temporary Hit Points|fast healing|resistance)\b|\bregains?\b[^.]*\bHit Points\b|\b(?:remains?|lasts?)\b[^.]*\b(?:round|minute|hour|area)|\bdifficult terrain\b|\bconceal(?:s|ed|ing)\b|\btakes? [^.]*\binstead\b/i.test(s)
+      || /\bplus\b[^.]*\badditional\b[^.]*\bdamage to (?:undead|living)\b/i.test(s)) keep.push(s);   /* 0.77.0: Sunburst, Eclipse Burst */
   }
   const all = keep.join(" "); return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
 }
