@@ -10,13 +10,14 @@ import { fileURLToPath } from "node:url";
 import { fromStatBlock } from "../../scripts/minds.mjs";   /* the module's own guess of Mind and Discipline: pure, takes { traits, int } */
 import { FOLLOW_UPS, strikeIds } from "../../scripts/turn.mjs";
 import { SIDE_OF, SIZES, damageMask, readIwr } from "./rules.mjs";
-import { HEROES } from "./heroes.data.mjs";
-import { readSpell } from "./spells.mjs";
+import { BUILDS } from "./heroes.data.mjs";
+import { readSpell, spellSlug } from "./spells.mjs";
+import { AT, C } from "./powers.mjs";
 import { asideOf, readArea, readAura, readCharge, readConstrict, readTrample, readIll, readOne, readRider, readVersus } from "./powers.mjs";
 import { reactiveLimit, extraReactions, limitStrikes } from "../../scripts/wording.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-export const DATA = path.join(HERE, "data", "pf2e", "packs"), PACKS = ["pathfinder-monster-core", "pathfinder-npc-core"];
+export const DATA = path.join(HERE, "data", "pf2e", "packs"), PACKS = ["pathfinder-monster-core", "pathfinder-npc-core"], SPELLS = path.join(DATA, "spells");
 export const MIND_IDS = ["mindless", "animal", "simple", "cunning", "tactician"];
 
 const slug = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -163,6 +164,7 @@ function readPower(item, card) {
   if (s === "pack-attack" && (m = /(\d+)d(\d+)(?: extra)? damage to (?:any )?creatures? (?:that's )?within (?:the )?reach of at least two/i.exec(text))) { card.pack = [+m[1], +m[2]]; return yes("extra dice when two allies reach the target"); }
   if (s === "slow" && /permanently slowed 1/i.test(text)) { card.actions = 2; return yes("two actions a turn"); }
   if (s === "all-around-vision") { card.flankable = false; return yes("can't be flanked"); }
+  if (kind === "passive" && (m = /^\+(\d) status to all saves vs\.? magic$/i.exec(name.trim()))) { card.vsMagic = Math.max(card.vsMagic, +m[1]); return yes("a bonus to saves against the heroes' spells"); }
   if (kind === "reaction") return no("no rule here reads this reaction");
   if (kind === "passive") return no(/^(telepathy|greater darkvision|low-light|.*sense|.*scent|.*vision|keen eyes)/i.test(name) ? "senses and speech don't matter in tier 1's lit, open fights" : /to all saves/i.test(name) ? "a bonus to saves against magic or some effects only: the areas played don't say which they are" : "no rule here reads it");
   return no("no rule here reads it");
@@ -194,7 +196,7 @@ function tie(card) {
 }
 /** Its spells as what it can do: areas and one-target powers, spell attacks as Strikes, a shield, a sure strike. Those that draw on one store of slots share a count (card.pools). */
 function learn(card) {
-  const pools = new Map(), pool = r => { if (r.uses === Infinity) return null; if (!pools.has(r.pool)) { pools.set(r.pool, card.pools.length); card.pools.push(r.uses); } return pools.get(r.pool); };
+  const pools = new Map(), pool = r => { if (r.uses === Infinity) return null; if (!pools.has(r.pool)) { pools.set(r.pool, card.pools.length); card.pools.push(r.uses); card.stores?.push(r.store); } return pools.get(r.pool); };
   for (const r of card.magic) { const own = pool(r); for (const p of r.powers) card.areas.push({ ...p, pool: own }); if (r.ward) { card.ward = r.ward; } if (r.sure) card.sure = { pool: own };
     for (const s of [r.strike, r.close && { ...r.strike, range: 0, parts: r.strike.parts.map(p => ({ ...p, d: 6 })), res: r.strike.res.map(x => ({ ...x, pers: x.pers.map(p => ({ ...p, d: 6 })) })) }]) if (s) { const t = s.traits, touch = !s.range, more = s.res.slice(0, 2).map(x => ({ ...x, mult: 0 })), does = x => x.conds.length || x.prone || x.push || x.pers.length;
       card.strikes.push({ name: s.name, slug: slug(s.name), bonus: s.bonus, traits: t, agile: false, gentle: t.includes("nonlethal"), parts: s.parts, deadlyN: 0, deadlyD: 0, fatal: 0, reload: 0, effects: [], cost: s.cost, pers: s.pers, attr: "cast", why: [], link: null, returning: false, stock: -1, pool: -1, thrown: false, kept: false, armed: false, splash: [], sweep: false, forceful: false, backswing: false, stab: 0, concussive: false, volley: 0, knock: 0, grab: 0, push: 0,
@@ -209,7 +211,7 @@ export function cardOf(npc, source = null) {
     mind: guess.mind.pick, discipline: guess.discipline.pick, iwr: readIwr({ immunities, weaknesses: withRules(npc, s.attributes.weaknesses ?? [], "Weakness"), resistances: withRules(npc, s.attributes.resistances ?? [], "Resistance") }), athletics: Number(sk.athletics?.base ?? s.abilities?.str?.mod) || 0,
     intimidation: sk.intimidation ? Number(sk.intimidation.base) : null, acrobatics: Number(sk.acrobatics?.base ?? s.abilities?.dex?.mod) || 0, langs: s.details.languages?.value ?? [], dexy: (Number(s.abilities?.dex?.mod) || 0) > (Number(s.abilities?.str?.mod) || 0),
     immune: new Set(immunities.map(e => ({ "fear-effects": "fear" })[e.type] ?? e.type)), undead: traits.includes("undead"), construct: traits.includes("construct"),
-    actions: 3, flankable: true, sneak: null, pack: null, strikes: [], powers: [], spells: [], areas: [], auras: [], versus: [], offTo: [], brave: false, prey: false, tied: [], magic: [], pools: [], ward: null, sure: null, charges: [], trample: null, slips: false, constrict: null, pushFeet: 5, reactiveOnly: null, reactive: null, shield: null, block: false, role: null, heal: null };
+    actions: 3, flankable: true, sneak: null, pack: null, strikes: [], powers: [], spells: [], areas: [], auras: [], versus: [], offTo: [], brave: false, prey: false, tied: [], magic: [], pools: [], ward: null, sure: null, charges: [], trample: null, slips: false, constrict: null, pushFeet: 5, reactiveOnly: null, reactive: null, shield: null, block: false, role: null, heal: null, vsMagic: Number(/^\+(\d) status to all saves vs\.? magic/i.exec(s.attributes.allSaves?.value ?? "")?.[1]) || 0 };
   if (traits.includes("swarm")) for (const k of ["grabbed", "prone", "restrained"]) card.immune.add(k);   /* "Swarm" (from memory) */
   const sh = (npc.items ?? []).find(i => i.type === "shield"); if (sh) card.shield = { ac: Number(sh.system.acBonus) || 0, hardness: Number(sh.system.hardness) || 0, hp: Number(sh.system.hp?.max) || 0, bt: Math.floor((Number(sh.system.hp?.max) || 0) / 2) };
   const { strikes, helped } = strikesOf(npc), byItem = new Map(strikes.filter(x => !x.given).map((x, k) => [npc.items.filter(i => i.type === "melee")[k], x]));
@@ -232,12 +234,63 @@ export function cardOf(npc, source = null) {
   if (s.attributes.hardness) card.powers.push({ name: "Hardness", kind: "passive", cost: null, verdict: "not", why: "no rule here reads it" });
   return finish(card);
 }
-/** A hero stand-in as the same kind of card. */
+/* ---- the heroes ---- */
+/* what a weapon group's critical hit adds ("Critical Specialization Effects"): a sword leaves the target off-guard to the start of the wielder's next turn, a knife deals 1d6 persistent bleed and the weapon's item bonus */
+const nothing = () => ({ mult: 0, conds: [], prone: false, push: 0, pers: [] }), onHit = (name, when, res, traits = []) => ({ name, when, save: null, parts: [], res: [0, 1, 2, 3].map(d => ({ ...nothing(), ...res(d) })), dc: 0, traits, immune: 0, immuneTo: [] });
+const SPECIAL = { sword: () => onHit("Critical specialization", "crit", () => ({ conds: [{ k: C.OFFGUARD, v: 1, rounds: { n: 0, d: 1, flat: 1 }, at: AT.MAKER }] })), knife: item => onHit("Critical specialization", "crit", () => ({ pers: [{ n: 1, d: 6, flat: item, type: "bleed", mask: damageMask("bleed", []), pers: true }] })) };
+/* a Strike as part of an activity of two actions: the same weapon, changed */
+const variant = (s, act, name, more) => ({ ...s, act, name: `${name} (${s.name})`, cost: 2, ...more });
+/** What each of a hero's class features and feats does here, with its verdict: [verdict, why, what it does to the card]. By its slug in PF2e's data. */
+const TRAINED = {
+  "reactive-strike": ["played", "a melee Strike at a foe that moves, manipulates or shoots in its reach", c => { c.reactive = c.strikes.map((s, k) => s.ranged || s.act ? -1 : k).filter(k => k >= 0); }],
+  "shield-block": ["played", "the raised shield takes its Hardness off a physical blow", c => { c.block = true; }],
+  "sudden-charge": ["played", "two Strides and a melee Strike for two actions, a flourish", c => { c.charges.push({ name: "Sudden Charge", cost: 2, moves: 2, only: c.strikes.map((s, k) => s.ranged || s.act ? -1 : k).filter(k => k >= 0), wait: null, flourish: true }); }],
+  "vicious-swing": ["played", "one Strike for two actions with another weapon die, two attacks for the attack penalty, a flourish", c => { const s = c.strikes[0], parts = s.parts.map((p, k) => k ? p : { ...p, n: p.n + 1 }); c.strikes.push(variant(s, "vicious", "Vicious Swing", { parts, avg: s.avg + (s.parts[0].d + 1) / 2, counts: 2, flourish: true })); }],
+  "intimidating-strike": ["played", "one Strike for two actions; when it deals damage, frightened 1, or 2 on a critical hit", c => { const s = c.strikes[0]; c.strikes.push(variant(s, "scare", "Intimidating Strike", { riders: [...(s.riders ?? []), onHit("Intimidating Strike", "harm", d => ({ conds: [{ k: C.FRIGHTENED, v: d === 0 ? 2 : 1, rounds: null, at: AT.MAKER }] }), ["emotion", "fear", "mental"])] })); }],
+  swipe: ["played", "one attack roll against two foes next to each other, two attacks for the attack penalty, a flourish", c => { c.strikes.push(variant(c.strikes[0], "swipe", "Swipe", { swipe: true, counts: 2, flourish: true })); }],
+  bravery: ["played", "frightened is 1 less, and a success against fear counts as critical", c => { c.brave = true; }],
+  "fighter-weapon-mastery": ["played", "swords: a critical hit leaves the target off-guard to the start of its next turn", c => { for (const s of c.strikes) if (SPECIAL[s.group]) (s.riders ??= []).push(SPECIAL[s.group](1)); }],
+  "sneak-attack": ["played", "extra dice against the off-guard", () => {}],
+  "surprise-attack": ["played", "whoever hasn't acted yet in round 1 is off-guard to it (it rolls Stealth for initiative)", c => { c.offTo.push("unacted"); }],
+  "twin-feint": ["played", "a Strike with each weapon at one foe, off-guard against the second", c => { c.feint = [0, 1]; }],
+  "nimble-dodge": ["played", "a reaction: +2 AC against one attack", c => { c.dodge = true; }],
+  "quick-draw": ["played", "the next dagger is drawn as part of the throw", () => {}],
+  "deny-advantage": ["played", "not off-guard to flankers of its level or lower", c => { c.denies = c.level; }],
+  "dread-striker": ["played", "the frightened are off-guard to it", c => { c.offTo.push(C.FRIGHTENED); }],
+  "weapon-tricks": ["played", "a critical hit on one who is off-guard: a sword leaves it off-guard, a knife makes it bleed", c => { for (const s of c.strikes) if (SPECIAL[s.group]) (s.riders ??= []).push({ ...SPECIAL[s.group](s.thrown ? 0 : 1), off: true }); }],
+  "divine-font": ["played", "Heals of the highest rank, besides the slots", () => {}],
+  "healing-hands": ["played", "its Heals roll d10s", c => { for (const a of c.areas) if (a.spell?.slug === "heal") for (const p of a.parts) p.d = 10; }],
+  "communal-healing": ["played", "a Heal on one creature gives another its rank in HP", c => { for (const a of c.areas) if (a.type === "mend" && a.spell?.slug === "heal") a.bond = a.spell.rank; }],
+  "directed-channel": ["not", "the three-action Heal is always the emanation here"],
+  "arcane-bond": ["played", "Drain Bonded Item: once a day a prepared spell already cast is cast again", c => { c.bonded = true; }],
+  "reach-spell": ["not", "no mind here plans a longer range"]
+};
+let spellFiles = null;
+/** A spell out of PF2e's own data, by its slug. */
+function spellData(want) {
+  if (!spellFiles) { if (!fs.existsSync(SPELLS)) throw new Error("The heroes' spells aren't there yet. Run: node tools/sim/fetch.mjs"); spellFiles = new Map(); for (const f of walk(SPELLS)) { const k = path.basename(f, ".json"); if (!spellFiles.has(k)) spellFiles.set(k, f); } }
+  const f = spellFiles.get(want); if (!f) throw new Error(`No spell "${want}" in the data`); return JSON.parse(fs.readFileSync(f, "utf8"));
+}
+/* the spells of a hero, read as a creature's are: each prepared spell is a store of its own ("slot", "font", "focus") */
+function teach(card, h) {
+  const list = [...(h.cantrips ?? []).map(k => [k, 0, 0, null]), ...(h.slots ?? []).map(([k, r, n]) => [k, r, n, "slot"]), ...(h.font ? [[...h.font, "font"]] : []), ...(h.focus ? [[h.focus[0], 0, h.focus[1], "focus"]] : [])];
+  list.forEach(([slug_, rank, n, kind], at) => { const src = spellData(slug_), id = `${kind ?? "cantrip"}-${at}`, item = { ...src, _id: id, system: { ...src.system, location: { value: "book" } } };
+    const npc = { system: { details: { level: { value: h.level } }, resources: { focus: { max: n } } }, items: [{ _id: "book", system: { prepared: { value: "prepared" }, spelldc: { dc: h.dc, value: h.attack }, slots: { [`slot${rank}`]: { prepared: Array.from({ length: n }, () => ({ id })) } } } }] };
+    const r = readSpell(item, npc); if (kind) { r.pool = id; r.uses = n; r.store = { kind, name: src.name, rank: r.rank }; } const label = `${src.name}${kind ? ` (rank ${r.rank}${kind === "slot" ? "" : `, ${kind}`}, ${n} a day)` : ""}`; card.spells.push(slug_ === "stabilize" ? { name: label, verdict: "not", why: "a dying friend gets a Heal instead" } : { name: label, verdict: r.verdict, why: r.why });
+    /* Heal against the undead: a basic Fortitude save (its great form heals or harms here, never both at once) */
+    if (spellSlug(src) === "heal") { const [one, two, three] = r.powers, harm = (p, more) => ({ ...p, type: "one", save: "fortitude", undead: true, res: [2, 1, .5, 0].map(mult => ({ ...nothing(), mult })), parts: p.parts.map(q => ({ ...q, flat: 0 })), ...more }); r.powers.push(harm(one, { range: null }), harm(two), harm(three, { type: "emanation" })); card.spells.at(-1).verdict = "part"; card.spells.at(-1).why = "not played: that its three-action form heals and harms at once"; }
+    if (r.powers.length || r.strike || r.ward) card.magic.push({ name: src.name, ...r }); });
+}
+/** A hero as the same kind of card: a full build (heroes.data.mjs), or a plain stand-in with no class powers (the tests and compare.mjs make those). */
 export function heroCard(h) {
-  const strikes = h.strikes.flatMap(s => { const r = readStrike({ name: s.name, system: { traits: { value: s.traits }, bonus: { value: s.bonus }, damageRolls: { a: { damage: s.damage, damageType: s.type } } } }); return r.out.map(o => ({ ...o, armed: !s.actions, alt: [], cost: s.actions ?? 1, attr: s.attr ?? (s.actions ? "cast" : o.attr), dexDamage: s.attr === "dex" })); });
-  return finish({ name: h.name, skill: h.skill ?? "ordinary", pack: null, source: "stand-in", level: h.level, ac: h.ac, saves: h.saves, hp: h.hp, speed: h.speed, otherSpeeds: [], size: "med", side: 1, rank: 2, perception: h.perception, traits: h.traits, mind: null, discipline: null, iwr: readIwr(),
+  const build = !!h.feats, strikes = h.strikes.flatMap(s => { const r = readStrike({ name: s.name, system: { traits: { value: s.traits }, bonus: { value: s.bonus }, damageRolls: { a: { damage: s.damage, damageType: s.type } } } }); return r.out.map(o => ({ ...o, armed: !s.actions, alt: build ? o.alt : [], cost: s.actions ?? 1, attr: s.attr ?? (s.actions ? "cast" : o.attr), dexDamage: build ? !!s.dexDamage : s.attr === "dex", ...(build ? { group: s.group, link: s.link ?? s.name, stock: s.stock ?? -1, reload: s.draw ?? 0 } : {}) })); });
+  const card = { name: h.name, skill: h.skill ?? "ordinary", pack: null, source: build ? "build" : "stand-in", build, level: h.level, ac: h.ac, saves: h.saves, hp: h.hp, speed: h.speed, otherSpeeds: [], size: "med", side: 1, rank: 2, perception: h.perception, initiative: h.initiative, traits: h.traits, mind: null, discipline: null, iwr: readIwr(),
     athletics: h.skills?.athletics ?? 0, acrobatics: h.skills?.acrobatics ?? 0, intimidation: h.skills?.intimidation ?? null, unarmed: h.unarmed ?? null, langs: ["common"], immune: new Set(), freeHand: !!h.freeHand,
-    areas: [], auras: [], versus: [], offTo: [], pools: [], ward: null, sure: null, charges: [], trample: null, slips: false, constrict: null, pushFeet: 5, reactive: h.reactive ? strikes.map((s, k) => s.ranged ? -1 : k).filter(k => k >= 0) : null, shield: h.shield ?? null, block: !!h.shield, actions: 3, flankable: true, sneak: h.sneak ?? null, strikes, powers: [], spells: [], role: h.role, heal: h.heal ?? null });
+    areas: [], auras: [], versus: [], offTo: [], pools: [], stores: [], ward: null, sure: null, charges: [], trample: null, slips: false, constrict: null, pushFeet: 5, reactive: h.reactive ? strikes.map((s, k) => s.ranged ? -1 : k).filter(k => k >= 0) : null, shield: h.shield ?? null, block: !build && !!h.shield, actions: 3, flankable: true, sneak: h.sneak ?? null, strikes, powers: [], spells: [], role: h.role, heal: h.heal ?? null };
+  if (!build) return finish(card);
+  card.className = h.className; card.magic = []; teach(card, h); learn(card); for (const k of h.feats) { const t = TRAINED[k]; if (!t) throw new Error(`No rule for "${k}"`); t[2]?.(card); card.powers.push({ name: k.split("-").map(w => w[0].toUpperCase() + w.slice(1)).join(" "), kind: "feat", verdict: t[0], why: t[1] }); }
+  finish(card); const drawn = card.strikes.findIndex(s => s.reload > 0); if (drawn >= 0) for (const s of card.strikes) if (!s.ranged && s.link === card.strikes[drawn].link) s.hand = drawn;   /* the dagger thrown was the one in its hand: until the next is drawn it can't swing one */
+  return card;
 }
 function finish(card) {
   strikeIds(card.strikes.map(s => ({ slug: s.slug, ranged: s.ranged }))).forEach((id, k) => { card.strikes[k].id = id; });
@@ -264,5 +317,5 @@ export function loadCards(dir = DATA) {
   if (!fs.existsSync(dir)) throw new Error("There is no creature data yet. Run: node tools/sim/fetch.mjs");
   return PACKS.flatMap(p => walk(path.join(dir, p)).map(f => JSON.parse(fs.readFileSync(f, "utf8"))).filter(a => a.type === "npc").map(a => cardOf(a, p)));
 }
-/** skill: "ordinary", or "sharp": they Step out of the reach of a foe they have seen use Reactive Strike. (The third kind of the design, a new table, waits for S3.) */
-export const heroCards = (skill = "ordinary") => HEROES.map(h => heroCard({ skill, ...h }));
+/** The four heroes of a level (1, 3 or 5). skill: "ordinary" or "sharp" (README, "The heroes' minds"). */
+export const heroCards = (skill = "ordinary", level = 1) => BUILDS[level].map(h => heroCard({ skill, ...h }));

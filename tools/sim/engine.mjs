@@ -12,12 +12,12 @@ export { AT, C, C_NAME };
 
 export const MAX = 24, STRIKES = 24, ROUNDS = 40, EFFECTS = 512, AREAS = 40, POOLS = 40;
 /* the kinds of step a mind can plan; a and b are a Strike's index and its target, a square, or a friend */
-export const DO = { STRIKE: 0, STRIDE: 1, STEP: 2, STAND: 3, KNOCKDOWN: 4, RELOAD: 5, HEAL: 6, CRAWL: 7, GRAB: 8, HOLD: 9, PUSH: 10, CONSTRICT: 11, TRIP: 12, GRAPPLE: 13, SHOVE: 14, ESCAPE: 15, DEMORALIZE: 16, RAISE: 17, RETCH: 18, AREA: 19, DISARM: 20, REGRIP: 21, PREY: 22, SURE: 23, CHARGE: 24, TRAMPLE: 25 };
-export const DO_NAME = ["strike", "stride", "step", "stand", "knockdown", "reload", "heal", "crawl", "grab", "hold", "push", "constrict", "trip", "grapple", "shove", "escape", "demoralize", "raise", "retch", "area", "disarm", "regrip", "name its prey", "sure strike", "charge", "trample"];
+export const DO = { STRIKE: 0, STRIDE: 1, STEP: 2, STAND: 3, KNOCKDOWN: 4, RELOAD: 5, HEAL: 6, CRAWL: 7, GRAB: 8, HOLD: 9, PUSH: 10, CONSTRICT: 11, TRIP: 12, GRAPPLE: 13, SHOVE: 14, ESCAPE: 15, DEMORALIZE: 16, RAISE: 17, RETCH: 18, AREA: 19, DISARM: 20, REGRIP: 21, PREY: 22, SURE: 23, CHARGE: 24, TRAMPLE: 25, FEINT: 26 };
+export const DO_NAME = ["strike", "stride", "step", "stand", "knockdown", "reload", "heal", "crawl", "grab", "hold", "push", "constrict", "trip", "grapple", "shove", "escape", "demoralize", "raise", "retch", "area", "disarm", "regrip", "name its prey", "sure strike", "charge", "trample", "twin feint"];
 /* what is counted, for each Mind and each hero's role */
-export const COUNT = ["turns", "stride", "step", "stand", "first attack", "second attack", "third attack or later", "of those, ranged", "hits", "critical hits", "knockdown tried", "knockdown landed", "reload", "heal", "no action open", "actions unused", "actions unused with a foe in reach", "crawl", "grab tried", "grab landed", "hold kept", "push tried", "push landed", "constrict", "trip, grapple or shove", "of those, landed", "escape tried", "escaped", "demoralize", "foe frightened by it", "shield raised", "shield block", "reactive strike", "of those, hit", "retch", "area power", "foes caught by it", "action lost", "in a foe's aura"];
+export const COUNT = ["turns", "stride", "step", "stand", "first attack", "second attack", "third attack or later", "of those, ranged", "hits", "critical hits", "knockdown tried", "knockdown landed", "reload", "heal", "no action open", "actions unused", "actions unused with a foe in reach", "crawl", "grab tried", "grab landed", "hold kept", "push tried", "push landed", "constrict", "trip, grapple or shove", "of those, landed", "escape tried", "escaped", "demoralize", "foe frightened by it", "shield raised", "shield block", "reactive strike", "of those, hit", "retch", "area power", "foes caught by it", "action lost", "in a foe's aura", "slot spell", "font heal", "focus spell", "cantrip", "bonded item drained", "sneak attack", "nimble dodge", "sudden charge", "vicious swing", "intimidating strike", "swipe", "twin feint"];
 export const WHO = ["mindless", "animal", "simple", "cunning", "tactician", "front-liner", "healer", "caster", "skirmisher"];
-const N = Object.fromEntries(["turns", "stride", "step", "stand", "a1", "a2", "a3", "ranged", "hits", "crits", "kdTry", "kdDone", "reload", "heal", "idle", "unused", "unusedReach", "crawl", "grabTry", "grabDone", "hold", "pushTry", "pushDone", "constrict", "manTry", "manDone", "escTry", "escDone", "demo", "demoDone", "raise", "block", "react", "reactHit", "retch", "area", "caught", "lost", "aura"].map((k, i) => [k, i]));
+const N = Object.fromEntries(["turns", "stride", "step", "stand", "a1", "a2", "a3", "ranged", "hits", "crits", "kdTry", "kdDone", "reload", "heal", "idle", "unused", "unusedReach", "crawl", "grabTry", "grabDone", "hold", "pushTry", "pushDone", "constrict", "manTry", "manDone", "escTry", "escDone", "demo", "demoDone", "raise", "block", "react", "reactHit", "retch", "area", "caught", "lost", "aura", "slot", "font", "focus", "cantrip", "drain", "sneak", "dodge", "charge", "vicious", "scare", "swipe", "feint"].map((k, i) => [k, i]));
 export const newCounts = () => new Int32Array(WHO.length * COUNT.length);
 
 /** An aim is one number: y * 32 + x of the square a cone or line points at, or of a burst's corner. */
@@ -39,7 +39,9 @@ export const st = {
   pers: Array.from({ length: MAX }, () => []),
   /* holds: hold[victim * MAX + holder] 1 grabbed, 2 restrained; for how many more ends of the holder's turns; by which Strike. held: the worst on each victim; holds: how many it has hold of */
   hold: i8(MAX * MAX), holdLeft: i8(MAX * MAX), holdBy: i8(MAX * MAX), held: i8(MAX), holds: i8(MAX),
-  react: i8(MAX), raised: i8(MAX), shHp: i16(MAX), seen: i8(MAX) /* has been seen to use Reactive Strike */, noEsc: i8(MAX), demo: i8(MAX * MAX), grip: i8(MAX) /* "Disarm": 1 its grip is loosened, 2 its weapon is on the ground */, prey: i8(MAX) /* whom it has named, or -1 */, acted: i8(MAX) /* has begun a turn in this fight */, first: i32(MAX) /* the round in which it last dealt what it deals once a round */, areaAt: i32(MAX * AREAS), uses: i8(MAX * POOLS) /* how often each store of spells can still be drawn on */, noWard: i8(MAX) /* its shield of force has stopped a blow, and is gone for ten minutes */, sure: i8(MAX), immune: new Map(), reactors: i32(2)
+  react: i8(MAX), raised: i8(MAX), shHp: i16(MAX), seen: i8(MAX) /* has been seen to use Reactive Strike */, noEsc: i8(MAX), demo: i8(MAX * MAX), grip: i8(MAX) /* "Disarm": 1 its grip is loosened, 2 its weapon is on the ground */, prey: i8(MAX) /* whom it has named, or -1 */, acted: i8(MAX) /* has begun a turn in this fight */, first: i32(MAX) /* the round in which it last dealt what it deals once a round */, areaAt: i32(MAX * AREAS), uses: i8(MAX * POOLS) /* how often each store of spells can still be drawn on */, noWard: i8(MAX) /* its shield of force has stopped a blow, and is gone for ten minutes */, sure: i8(MAX), immune: new Map(), reactors: i32(2),
+  /* the heroes' own. flour: a flourish was used this turn. feint: the Strike being made is the second of a Twin Feint. drained: the bonded item is spent for the day. saw: how a creature's saves have come out so far (creature * 3 + save), all a player at the table knows of them. learnt: it was seen to be immune to something */
+  flour: 0, feint: 0, walked: 0 /* a hero has gone its one Stride toward the foes this turn (party.mjs) */, drained: i8(MAX), saw: i8(MAX * 3), learnt: i8(MAX)
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
@@ -159,7 +161,7 @@ function meets(i, x, y, goal, t, feet) {
 const meetsOne = (i, x, y, goal, t, feet) => gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t], goal === GOAL.RANGE ? 0 : feet) <= feet && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) && (goal !== GOAL.FLANK || flanks(i, x, y, t));
 /** "Flanking": i, standing at (x, y), and a friend who is up and has it in melee reach are on opposite sides of t. (That i itself reaches it is the caller's to know.) */
 export function flanks(i, x, y, t) {
-  if (!st.card[t].flankable) return false;
+  if (!st.card[t].flankable || st.card[t].denies >= st.card[i].level) return false;   /* "Deny Advantage": not off-guard to flankers of its own level or lower */
   for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || !up(j) || !st.card[j].reach || gap(j, t, st.card[j].reach) > st.card[j].reach || !loe(st.x[j], st.y[j], st.sz[j], st.x[t], st.y[t], st.sz[t])) continue;
     A.square[0] = x; A.square[1] = y; A.size = st.sz[i]; B.square[0] = st.x[j]; B.square[1] = st.y[j]; B.size = st.sz[j]; M.square[0] = st.x[t]; M.square[1] = st.y[t]; M.size = st.sz[t]; if (oppositeSides(A, B, M)) return true; }
   return false;
@@ -168,7 +170,7 @@ export function flanks(i, x, y, t) {
 /* ---- planning helpers for the minds ---- */
 export const clearPlan = () => { st.pn = 0; st.pathN = 0; };
 export function put(kind, a = 0, b = 0) { const k = st.pn++; st.pk[k] = kind; st.pa[k] = a; st.pb[k] = b; st.ps[k] = 0; st.pl[k] = 0; }
-export const costOf = (i, k) => st.free > 0 && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) || st.pk[k] === DO.STRIKE && st.freeHit && (!st.freeHit.only || st.freeHit.only.includes(st.pa[k])) && st.card[i].strikes[st.pa[k]].cost === 1 ? 0 : st.pk[k] === DO.CHARGE ? st.card[i].charges[st.pa[k]].cost : st.pk[k] === DO.TRAMPLE ? st.card[i].trample.cost : st.pk[k] === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : st.pk[k] === DO.HEAL ? 2 : st.pk[k] === DO.KNOCKDOWN || st.pk[k] === DO.GRAB || st.pk[k] === DO.PUSH ? (followed(st.card[i].strikes[st.pa[k]], st.pk[k]) === 2 ? 0 : 1) : st.pk[k] === DO.AREA ? st.card[i].areas[st.pa[k]]?.cost ?? 1 : st.pk[k] === DO.CONSTRICT ? st.card[i].constrict?.cost ?? 1 : 1;
+export const costOf = (i, k) => st.free > 0 && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) || st.pk[k] === DO.STRIKE && st.freeHit && (!st.freeHit.only || st.freeHit.only.includes(st.pa[k])) && (st.freeHit.on === undefined || st.freeHit.on === st.pb[k]) && st.card[i].strikes[st.pa[k]].cost === 1 ? 0 : st.pk[k] === DO.FEINT ? 2 : st.pk[k] === DO.CHARGE ? st.card[i].charges[st.pa[k]].cost : st.pk[k] === DO.TRAMPLE ? st.card[i].trample.cost : st.pk[k] === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : st.pk[k] === DO.HEAL ? 2 : st.pk[k] === DO.KNOCKDOWN || st.pk[k] === DO.GRAB || st.pk[k] === DO.PUSH ? (followed(st.card[i].strikes[st.pa[k]], st.pk[k]) === 2 ? 0 : 1) : st.pk[k] === DO.AREA ? st.card[i].areas[st.pa[k]]?.cost ?? 1 : st.pk[k] === DO.CONSTRICT ? st.card[i].constrict?.cost ?? 1 : 1;
 /** Squares of its Speed now: a penalty to its Speeds never takes it under 5 feet. */
 export const pace = i => { const v = st.cv[C.SPEED * MAX + i]; return v ? Math.max(1, Math.floor((st.card[i].speed - v) / 5)) : st.card[i].squares; };
 const way = i16(CELLS * 2);
@@ -186,7 +188,7 @@ export function putWay(i, state, most, fits = null) {
     const e = farthest(i, k, fits); if (e === k) break;
     const c = way[e] >> 1, start = st.pathN; for (let q = k; q >= e; q--) st.path[st.pathN++] = way[q] >> 1;
     /* "Step": 5 feet, never into difficult ground, and never as a diagonal that counts 10 */
-    put(k - e === 1 && dist[way[e]] - dist[way[k]] === 1 ? DO.STEP : DO.STRIDE, c % W, Math.floor(c / W)); st.ps[st.pn - 1] = start; st.pl[st.pn - 1] = st.pathN - start; k = e; leg.used++;
+    put(k - e === 1 && dist[way[e]] - dist[way[k]] === 1 && pace(i) > 1 ? DO.STEP : DO.STRIDE, c % W, Math.floor(c / W)); st.ps[st.pn - 1] = start; st.pl[st.pn - 1] = st.pathN - start; k = e; leg.used++;
   }
   const c = way[k] >> 1; leg.x = c % W; leg.y = Math.floor(c / W); leg.par = way[k] & 1; leg.there = k === 0;
 }
@@ -218,7 +220,7 @@ export function give(t, k, v, { src = -1, left = 0, at = AT.MAKER, dc = 0, tag =
 }
 function drop(e) { const t = st.efWho[e], k = st.efKind[e], z = --st.efN; for (const a of [st.efWho, st.efKind, st.efVal, st.efSrc, st.efLeft, st.efAt, st.efDc, st.efEnd, st.efTag]) a[e] = a[z]; recount(t, k); if (rec && !st.dead[t] && !has(t, k)) say(`  ${nameOf(t)} is no longer ${C_NAME[k]}.`); }
 /* the lengths that are counted at this moment of i's slot */
-function tick(i, at) { for (let e = st.efN - 1; e >= 0; e--) if (st.efLeft[e] && st.efAt[e] === at && (at === AT.MAKER ? st.efSrc[e] : st.efWho[e]) === i && st.efLeft[e] < FOREVER / 2 && --st.efLeft[e] <= 0) drop(e); }
+function tick(i, at) { for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efLeft[e] && st.efAt[e] === at && (at === AT.MAKER ? st.efSrc[e] : st.efWho[e]) === i && st.efLeft[e] < FOREVER / 2 && --st.efLeft[e] <= 0) drop(e); }
 function lower(i, k, by) { for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i && st.efLeft[e] < FOREVER / 2 && st.efKind[e] === k && (st.efVal[e] -= by) <= 0) drop(e); recount(i, k); }
 /** "Persistent Damage": of two of one type only the higher counts. times: half or double by a basic save or a critical hit. */
 export function burn(t, p, times = 1) {
@@ -237,8 +239,11 @@ export const holderOf = v => { if (st.held[v]) for (let g = 0; g < st.n; g++) if
 /* ---- areas ---- */
 export const areaReady = (i, k) => st.areaAt[i * AREAS + k] <= st.round && left(i, st.card[i].areas[k].pool) > 0;
 /** How often what draws on this store can still be used (99: at will). */
-export const left = (i, pool) => pool === null || pool === undefined ? 99 : st.uses[i * POOLS + pool];
-function spend(i, pool) { if (pool === null || pool === undefined) return; record.spent(i, pool, st.card[i].pools[pool]); st.uses[i * POOLS + pool]--; }
+export const left = (i, pool) => pool === null || pool === undefined ? 99 : st.uses[i * POOLS + pool] || (drainable(i, pool) ? 1 : 0);
+/* "Drain Bonded Item": once a day, one prepared spell already cast is cast again without its slot. (Here only once the last such slot is empty: until then it makes no difference which is used.) */
+const drainable = (i, pool) => !!st.card[i].bonded && !st.drained[i] && st.card[i].stores[pool]?.kind === "slot";
+function spend(i, pool) { const kind = pool === null || pool === undefined ? "cantrip" : st.card[i].stores?.[pool]?.kind; if (kind && st.card[i].role) count(i, N[kind]); if (pool === null || pool === undefined) return;
+  if (!st.uses[i * POOLS + pool]) { record.drained(i); st.drained[i] = 1; count(i, N.drain); say(`  ${nameOf(i)} drains its bonded item to cast it again.`); return; } record.spent(i, pool, st.card[i].pools[pool]); st.uses[i * POOLS + pool]--; }
 /* directions in whole numbers, so every machine agrees on them. WAYS: the eight ways, by eighths of a turn. LINE: every 5 degrees, in millionths. The numbers below are twice the squares, because a square's middle lies on a half */
 const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]], UNIT = 1e6, LINE = Array.from({ length: 72 }, (_, k) => [Math.round(Math.cos(k * Math.PI / 36) * UNIT), Math.round(Math.sin(k * Math.PI / 36) * UNIT)]), turnOf = (rotation, step) => { const n = 360 / step; return (Math.round(rotation / step) % n + n) % n; };
 /** The nearest of the eight ways to (dx, dy), whole numbers: diagonal when the short side is over tan 22.5 (the root of 2, less 1) of the long one, which is (short + long) squared over twice long squared. */
@@ -278,7 +283,9 @@ export function friendOk(i, k, t, x, y) {
 /** Is this Strike the one a power like "The beast hit with a jaws Strike on its previous action" speaks of? */
 export const hitWith = (a, s) => !a.only || a.only.includes(s.k);
 /* immune to it: by its traits ("Immunity"), or for a while because it has had it before */
-const unmoved = (t, i, k) => { const a = st.card[i].areas[k], im = st.card[t].immune; if (a.living && (st.card[t].undead || st.card[t].construct)) return true; if (im?.size) for (const w of a.traits) if (im.has(w)) return true; return a.immune > 0 && st.immune.size > 0 && (st.immune.get(immuneKey(t, i, k)) ?? 0) > st.round; };
+const unmoved = (t, i, k) => { const a = st.card[i].areas[k], im = st.card[t].immune; if (a.living && (st.card[t].undead || st.card[t].construct) || a.undead && !st.card[t].undead) return true; if (im?.size && !(st.side[i] === 0 && st.side[t] === 1 && !plainToSee(t))) for (const w of a.traits) if (im.has(w)) return true; return a.immune > 0 && st.immune.size > 0 && (st.immune.get(immuneKey(t, i, k)) ?? 0) > st.round; };
+/** Would a player know what this one is immune to? The undead, constructs and the mindless show it; of any other, only once it has been seen (or the spell is thrown away finding out). */
+export const plainToSee = t => { const T = st.card[t]; return st.learnt[t] === 1 || T.undead || T.construct || T.mind === "mindless"; };
 const open = (px, py, qx, qy) => !st.solid || clear(px, py, qx, qy, Math.max(0, Math.floor(Math.min(px, qx)) - 1), Math.max(0, Math.floor(Math.min(py, qy)) - 1), Math.min(W - 1, Math.floor(Math.max(px, qx))), Math.min(H - 1, Math.floor(Math.max(py, qy))));
 /** May a burst's corner be chosen: in range (as the module measures it: the nearest of the four squares round it) and with line of effect to it. */
 export function cornerOk(i, k, aim, x, y) {
@@ -297,7 +304,7 @@ export function attackNumbers(i, s, t, x, y, attacks, reacting = false) {
   atk.pen = attackPenalty(attacks, s.agile); atk.range = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? -99 : 0;
   atk.bonus = s.bonus + atk.pen + atk.range - (st.prone[i] ? 2 : 0) + has(i, C.HEARTENED) - (atk.ill = pen(i, s.attr === "str" ? C.ENFEEBLED : s.attr === "dex" ? C.CLUMSY : C.STUPEFIED));   /* "Prone": -2 to attack rolls */
   /* "Off-Guard": -2 AC, once however many reasons. "Prone" and "Unconscious" are off-guard to everyone; "Flanking" to the flankers' melee attacks only */
-  atk.why = st.out[t] ? "unconscious" : st.prone[t] ? "prone" : st.held[t] ? "grabbed" : st.cv[C.PARALYZED * MAX + t] ? "paralyzed" : st.cv[C.OFFGUARD * MAX + t] ? "for now" : st.card[i].offTo?.length && against(i, t, st.card[i].offTo) ? "to this one" : !s.ranged && flanks(i, x, y, t) ? "flanked" : ""; atk.off = atk.why !== "";
+  atk.why = st.feint ? "feinted" : st.out[t] ? "unconscious" : st.prone[t] ? "prone" : st.held[t] ? "grabbed" : st.cv[C.PARALYZED * MAX + t] ? "paralyzed" : st.cv[C.OFFGUARD * MAX + t] ? "for now" : st.card[i].offTo?.length && against(i, t, st.card[i].offTo) ? "to this one" : !s.ranged && flanks(i, x, y, t) ? "flanked" : ""; atk.off = atk.why !== "";
   /* "Unconscious": -4 AC besides, a status penalty like the conditions', so only the worst counts. "Cover" and a raised shield are both circumstance bonuses: the better one */
   /* "Sweep", "Backswing": +1, a circumstance bonus, so once; "Volley"; a grip that "Disarm" loosened: -2 */
   if (st.order[st.cur] === i && !reacting) atk.lift = s.sweep && st.tried[s.k] & ~(1 << t) || s.backswing && st.missed[s.k] ? 1 : 0; else atk.lift = 0; atk.bad = (s.volley && feet <= s.volley ? 2 : 0) + (s.armed && st.grip[i] === 1 ? 2 : 0); atk.bonus += atk.lift - atk.bad;
@@ -323,10 +330,10 @@ function setSquares(i) { const n = st.sz[i], out = st.out[i]; if (st.sl[i]) { fo
 function clearSquares(i) { const n = st.sz[i]; if (st.sl[i]) { for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; if (st.slip[q] === i) st.slip[q] = -1; } return; } for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; st.occ[q] = -1; st.low[q] = -1; } for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && over(i, j)) setSquares(j); }
 /* it fell or came round where it is */
 function settle(i) { clearSquares(i); setSquares(i); st.woke[i] = st.out[i] ? 0 : 1; }
-const die = i => { if (!st.side[i]) st.died++; st.dead[i] = 1; st.out[i] = 1; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; clearSquares(i); say(`    ${nameOf(i)} ${st.side[i] ? "dies" : "dies (dying 4, or one massive blow)"}.`); };
+const die = i => { if (!st.side[i]) st.died++; st.dead[i] = 1; st.out[i] = 1; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; clearSquares(i); say(`    ${nameOf(i)} ${st.side[i] ? "dies" : "dies (dying 4, or one massive blow)"}.`); };
 
 /** The weapon behind this Strike is still there (thrown weapons are counted, and one that is also swung is gone from the hand once thrown). */
-export const inHand = (i, s) => !(s.spell && left(i, s.cast) <= 0) && !(s.armed && st.grip[i] === 2) && (s.pool < 0 || st.stock[i * STRIKES + s.pool] !== 0);
+export const inHand = (i, s) => !(s.hand >= 0 && st.load[i * STRIKES + s.hand] > 0) && !(s.spell && left(i, s.cast) <= 0) && !(s.armed && st.grip[i] === 2) && (s.pool < 0 || st.stock[i * STRIKES + s.pool] !== 0);
 
 /** Damage lands on t. by: whose turn it is. Exported for the tests. */
 export function hurt(t, n, crit, by, gentle = false) {
@@ -359,21 +366,26 @@ export function mend(t, n) {
 
 /** One attack roll and what it does: the Strike itself, or a Reactive Strike (reacting). n: attacks made this turn. Returns the degree of success. */
 function swing(i, s, b, n, reacting) {
-  const c = st.card[i]; attackNumbers(i, s, b, st.x[i], st.y[i], n, reacting);
+  const c = st.card[i]; attackNumbers(i, s, b, st.x[i], st.y[i], n, reacting); const off = atk.off, why = atk.why; if (st.card[b].dodge) dodge(i, b, n);
   let face = dice.d20(); if (!reacting && st.sure[i]) { const g = dice.d20(); say(`  ${nameOf(i)} strikes surely: ${face} and ${g}.`); face = Math.max(face, g); st.sure[i] = 0; } const total = face + atk.bonus, deg = degreeOf(total, atk.ac, face), crit = deg === 3;
-  if (rec) say(`  ${nameOf(i)}${reacting ? `'s Reactive Strike with ${s.name}` : ` ${s.cost > 1 ? "casts" : "Strikes with"} ${s.name}`}${s.ranged ? ` at range (${gap(i, b)} ft)` : ""} at ${nameOf(b)}: rolls ${face} ${atk.bonus < 0 ? "-" : "+"} ${Math.abs(atk.bonus)} = ${total} against AC ${atk.ac}${notes(i, s)}: ${["critical miss", "miss", "hit", "critical hit"][deg]}.`);
+  if (rec) say(`  ${nameOf(i)}${reacting ? `'s Reactive Strike with ${s.name}` : ` ${s.act ? "uses" : s.cost > 1 ? "casts" : "Strikes with"} ${s.name}`}${s.ranged ? ` at range (${gap(i, b)} ft)` : ""} at ${nameOf(b)}: rolls ${face} ${atk.bonus < 0 ? "-" : "+"} ${Math.abs(atk.bonus)} = ${total} against AC ${atk.ac}${notes(i, s)}: ${["critical miss", "miss", "hit", "critical hit"][deg]}.`);
   for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i && st.efDc[e] === NEXT) { record.used(i, st.efKind[e]); drop(e); } const nth = reacting ? 0 : st.swung[s.k]++; if (!reacting) { st.tried[s.k] |= 1 << b; st.missed[s.k] = deg < 2 ? 1 : 0; }
   if (deg < 2) { if (deg === 1 && s.splash.length) splash(i, s, b, true); return deg; }
   const T = st.card[b], hard = crit && !T.iwr.immCrit;   /* "Immunity" to critical hits: the damage of a hit */
   /* "Forceful": the second attack with it deals 1 more for each weapon die, a later one 2. "Backstabber": 1 more precision damage to one off-guard */
   const more = (s.forceful ? Math.min(2, nth) * s.parts[0].n : 0) + (s.stab && atk.off && !T.iwr.immPrecision ? s.stab : 0), less = (s.attr === "cast" || s.dexDamage || s.ranged && !s.thrown ? 0 : has(i, C.ENFEEBLED)) - more - (s.parts.length ? has(i, C.STRONGER) : 0);   /* "Enfeebled": Strength-based damage rolls too */
-  const sneak = c.sneak && atk.off && !T.iwr.immPrecision, pack = c.pack && packed(i, b); let m = rollStrike(dice, s, hard, sneak ? c.sneak[0] : 0, sneak ? c.sneak[1] : 0, pack ? c.pack[0] : 0, pack ? c.pack[1] : 0, amt, mask, less); for (const v of c.versus ?? []) { if (v.once && st.first[i] === st.round || v.only && !v.only.includes(s.k) || v.prec && T.iwr.immPrecision || v.to && !against(i, b, v.to)) continue; if (v.once) st.first[i] = st.round; const x = once(v) * (hard ? 2 : 1); if (v.mask) { amt[m] = x; mask[m++] = v.mask; } else amt[0] += x; }
+  const sneak = c.sneak && atk.off && !s.spell && !T.iwr.immPrecision, pack = c.pack && packed(i, b); let m = rollStrike(dice, s, hard, sneak ? c.sneak[0] : 0, sneak ? c.sneak[1] : 0, pack ? c.pack[0] : 0, pack ? c.pack[1] : 0, amt, mask, less); for (const v of c.versus ?? []) { if (v.once && st.first[i] === st.round || v.only && !v.only.includes(s.k) || v.prec && T.iwr.immPrecision || v.to && !against(i, b, v.to)) continue; if (v.once) st.first[i] = st.round; const x = once(v) * (hard ? 2 : 1); if (v.mask) { amt[m] = x; mask[m++] = v.mask; } else amt[0] += x; }
   let phys = false; for (const p of s.splash) { const k = s.parts.findIndex(q => q.mask === p.mask), v = once(p); if (k >= 0) amt[k] += v; else { amt[m] = v; mask[m++] = p.mask; } } for (let q = 0; q < m; q++) if (mask[q] & PHYSICAL) phys = true;
   let full = through(s, m, T.iwr); if (s.alt.length) { const own = mask[0]; let b0 = own; for (const a of s.alt) { mask[0] = a; const v = through(s, m, T.iwr); if (v > full) { full = v; b0 = a; } } mask[0] = b0; }   /* "Versatile": the type that gets most through; its own when as good */
   const d = phys ? block(b, full) : full;   /* "Shield Block" comes before the damage is taken */
   if (rec) { let rolled = 0; for (let q = 0; q < m; q++) rolled += amt[q]; say(`    ${d} damage${full !== rolled ? ` (${rolled} before its immunities, weaknesses and resistances)` : ""}${sneak ? ", with Sneak Attack" : ""}${pack ? ", with Pack Attack" : ""}${d < full ? `, ${full - d} stopped by the shield` : ""}: ${nameOf(b)} ${st.hp[b]} -> ${Math.max(0, st.hp[b] - d)} HP.`); }
-  if (c.discipline === "pack" && d > 0) st.focus[st.side[i]] = b;   /* whom the pack hurt last */
-  hurt(b, d, crit, st.order[st.cur], s.gentle); for (const p of s.pers) burn(b, p, hard ? 2 : 1); if (s.splash.length) splash(i, s, b, false); if (s.riders && !st.dead[b]) for (const r of s.riders) follow(i, b, r, deg, d); return deg;
+  if (sneak) { count(i, N.sneak); record.sneaks(st, i, b, why); } st.dealt = d; if (c.discipline === "pack" && d > 0) st.focus[st.side[i]] = b;   /* whom the pack hurt last */
+  hurt(b, d, crit, st.order[st.cur], s.gentle); for (const p of s.pers) burn(b, p, hard ? 2 : 1); if (s.splash.length) splash(i, s, b, false); if (s.riders && !st.dead[b]) for (const r of s.riders) if (!r.off || off) follow(i, b, r, deg, d); return deg;
+}
+/** "Nimble Dodge": a reaction to being the target of an attack, before the roll: +2 circumstance to AC against it (cover and a raised shield are circumstance bonuses too: the best one counts). It is used on the first attack that comes; one who thinks ahead lets a third attack go by. */
+function dodge(i, b, n) {
+  const had = Math.max(atk.cover, atk.shield); if (!st.react[b] || !up(b) || had >= 2 || has(b, C.STUNNED) || has(b, C.PARALYZED) || n > 1 && st.card[b].skill === "sharp") return;
+  record.reacted(b); st.react[b] = 0; atk.ac += 2 - had; count(b, N.dodge); say(`  ${nameOf(b)} dodges nimbly (+2 AC).`);
 }
 /** What a Strike brings with it, once it has hit: a save, a condition, damage or an affliction. */
 function follow(i, t, r, deg, d) {
@@ -485,9 +497,9 @@ function tryIt(i, k, kind, a, b, cost) {
   return true;
 }
 /** One creature's saving throw against damage and what comes with it. parts: the damage rolled once for all, in `rolled`; res: what each degree does. */
-const rolled = i32(8);
-function suffer(i, t, parts, res, save, dc, cover, traits, times, gentle = false, cap = st.card[i].level) { const incap = traits.includes("incapacitation");
-  const mod = saveMod(t, save) + cover, face = dice.d20(); let deg = degreeOf(face + mod, dc, face); if (incap && st.card[t].level > cap) deg = Math.min(3, deg + 1);   /* "Incapacitation": a target of a higher level (for a spell: over twice its rank) does one better */
+const rolled = i32(8), SAVES = ["fortitude", "reflex", "will"];
+function suffer(i, t, parts, res, save, dc, cover, traits, times, gentle = false, cap = st.card[i].level, magic = false) { const incap = traits.includes("incapacitation");
+  const mod = saveMod(t, save) + cover + (magic && st.card[t].vsMagic ? Math.max(0, st.card[t].vsMagic - has(t, C.STEADIER)) : 0), face = dice.d20(); let deg = degreeOf(face + mod, dc, face); if (st.side[t] === 1) st.saw[t * 3 + SAVES.indexOf(save)] += [-2, -1, 1, 2][deg]; if (incap && st.card[t].level > cap) deg = Math.min(3, deg + 1);   /* "Incapacitation": a target of a higher level (for a spell: over twice its rank) does one better */
   if (deg === 2 && save === "will" && st.card[t].brave && traits.includes("fear")) deg = 3;   /* "Bravery" */
   return land(i, t, parts, res[deg], deg, 1, times, gentle, dc, rec ? `${save} ${face} ${mod < 0 ? "-" : "+"} ${Math.abs(mod)} = ${face + mod} against DC ${dc}${cover ? " (cover +2)" : ""}: ${["critical failure", "failure", "success", "critical success"][deg]}` : "");
 }
@@ -509,16 +521,19 @@ function blurred(i) { if (!has(i, C.DAZZLED)) return false; const f = dice.d20()
 function act(i, k) {
   const kind = st.pk[k], a = st.pa[k], b = st.pb[k], cost = costOf(i, k), c = st.card[i]; if (cost > st.left) return false;
   if (kind === DO.STRIKE) {
-    const s = c.strikes[a]; if (st.dead[b] || st.side[b] === st.side[i] || !inHand(i, s) || st.load[i * STRIKES + a] > 0 || !canHit(i, s, b, st.x[i], st.y[i])) return false;
-    if (bars(i, true, s.cost > 1)) return false;
-    if (st.freeHit && !cost) { record.charged(i, 0); st.freeHit = null; st.free = 0; } st.left -= cost; st.lastDo = kind; st.lastStrike = a; st.lastTarget = b; st.lastHit = false; const n = st.attacks++; st.pen = attackPenalty(n, s.agile); if (s.reload) st.load[i * STRIKES + a] = s.reload; if (s.thrown && s.pool >= 0) st.stock[i * STRIKES + s.pool]--; if (s.spell) spend(i, s.cast);
-    if ((s.ranged || s.spell) && foils(i, s.cost > 1 && (!s.spell || s.traits.includes("manipulate")), s.ranged, s.cost > 1) || !up(i)) return true; if (blurred(i)) return true; if (st.dead[b]) return true;
+    const s = c.strikes[a], also = s.swipe ? st.ps[k] - 1 : -1; if (s.flourish && st.flour || also >= 0 && !swipes(i, s, b, also)) return false; if (st.dead[b] || st.side[b] === st.side[i] || !inHand(i, s) || st.load[i * STRIKES + a] > 0 || !canHit(i, s, b, st.x[i], st.y[i])) return false;
+    const manip = !s.act && s.cost > 1 && (!s.spell || s.traits.includes("manipulate")); if (bars(i, true, s.act ? false : s.cost > 1)) return false; st.feint = 0; if (s.flourish) { record.flourish(i); st.flour = 1; }
+    if (st.freeHit && !cost) { record.charged(i, 0); st.feint = st.freeHit.off ? 1 : 0; st.freeHit = st.freeHit.then ?? null; st.free = 0; } st.left -= cost; st.lastDo = kind; st.lastStrike = a; st.lastTarget = b; st.lastHit = false; const n = st.attacks; st.attacks += s.counts ?? 1; st.pen = attackPenalty(n, s.agile); if (s.reload) st.load[i * STRIKES + a] = s.reload; if (s.thrown && s.pool >= 0) st.stock[i * STRIKES + s.pool]--; if (s.spell) spend(i, s.cast);
+    if ((s.ranged || s.spell) && foils(i, manip, s.ranged, s.cost > 1) || !up(i)) return true; if (blurred(i)) return true; if (st.dead[b]) return true;
     count(i, n === 0 ? N.a1 : n === 1 ? N.a2 : N.a3); if (s.ranged) count(i, N.ranged);
-    const deg = swing(i, s, b, n, false); st.lastHit = deg >= 2; if (deg >= 2) { count(i, N.hits); if (deg === 3) count(i, N.crits); }
+    if (s.act) count(i, N[s.act]); const first = also >= 0 ? dice.mark() : null, deg = swing(i, s, b, n, false); st.feint = 0; if (c.role) st.mark[0] = b;
+    /* "Swipe": one attack roll and one damage roll, held against both */
+    if (also >= 0 && !st.dead[also]) { const end = dice.mark(); dice.back(first); if (swing(i, s, also, n, false) < 2 && deg >= 2) dice.back(end); }
+    st.lastHit = deg >= 2; if (deg >= 2) { count(i, N.hits); if (deg === 3) count(i, N.crits); }
     return true;
   }
   if (kind === DO.STRIDE || kind === DO.STEP || kind === DO.CRAWL) {
-    if (stuck(i)) return false;   /* "Immobilized", "Grabbed", "Restrained": no move actions */
+    if (stuck(i) || kind === DO.STEP && pace(i) < 2) return false;   /* "Step": only with a Speed of 10 feet or more. "Immobilized", "Grabbed", "Restrained": no move actions */
     if (!!st.prone[i] !== (kind === DO.CRAWL)) return false;   /* "Prone": the only move actions are Crawl and Stand. "Crawl": 5 feet, still prone, and only when prone */
     const s0 = st.ps[k], m = st.pl[k], far = kind === DO.STRIDE ? pace(i) : 1; let cost_ = 0, par = st.diag, x = st.x[i], y = st.y[i];
     if (m < 2 || st.path[s0] !== y * W + x) return false;
@@ -537,8 +552,11 @@ function act(i, k) {
   if (kind === DO.STAND) { if (!canStand(i) || stuck(i)) return false; st.prone[i] = 0; st.woke[i] = 0; st.left--; st.lastDo = kind; count(i, N.stand); say(`  ${nameOf(i)} Stands up.`); provoke(i, ON.MOVE); return true; }   /* "Move Actions That Trigger Reactions": one that leaves no square is answered once it is done */
   if (kind === DO.RELOAD) { const q = i * STRIKES + a; if (!(st.load[q] > 0) || bars(i, false, true)) return false; st.left--; st.lastDo = kind; if (foils(i, true, false, false)) return true; st.load[q]--; count(i, N.reload); say(`  ${nameOf(i)} reloads ${c.strikes[a].name}.`); return true; }
   /* "Strides and makes a Strike" as one activity: what it gives is kept until it is used or something else is done */
-  if (kind === DO.CHARGE) { const q = c.charges[a]; if (!q || !chargeReady(i, a) || st.prone[i] || stuck(i) || bars(i, true, false)) return false; st.left -= cost; record.charged(i, 1); st.free = q.moves; st.freeHit = q; if (q.wait) { record.resting(i, q.name, st.round, null); rests(i, AREAS - 1 - a, q); } st.lastDo = kind; say(`  ${nameOf(i)} uses ${q.name}.`); return true; }
+  if (kind === DO.CHARGE) { const q = c.charges[a]; if (!q || q.flourish && st.flour || !chargeReady(i, a) || st.prone[i] || stuck(i) || bars(i, true, false)) return false; st.left -= cost; record.charged(i, 1); st.free = q.moves; st.freeHit = q; if (q.flourish) { record.flourish(i); st.flour = 1; count(i, N.charge); } if (q.wait) { record.resting(i, q.name, st.round, null); rests(i, AREAS - 1 - a, q); } st.lastDo = kind; say(`  ${nameOf(i)} uses ${q.name}.`); return true; }
   if (kind === DO.TRAMPLE) return trample(i, a, b, cost);
+  /* "Twin Feint": a Strike with each of two weapons at one target, off-guard against the second */
+  if (kind === DO.FEINT) { const [p, q] = c.feint ?? [], s = c.strikes[p]; if (!s || st.dead[b] || st.side[b] === st.side[i] || bars(i, true, false) || !inHand(i, s) || !inHand(i, c.strikes[q]) || !canHit(i, s, b, st.x[i], st.y[i]) || !canHit(i, c.strikes[q], b, st.x[i], st.y[i])) return false;
+    st.left -= cost; st.lastDo = kind; record.charged(i, 2, b); st.free = 0; st.freeHit = { only: [p], on: b, then: { only: [q], on: b, off: true } }; count(i, N.feint); say(`  ${nameOf(i)} uses Twin Feint.`); return true; }
   if (MOVES[kind]) return tryIt(i, k, kind, a, b, cost);
   if (kind === DO.HOLD) { if (!st.hold[b * MAX + i] || !(c.strikes[a]?.grab) || bars(i, false, false)) return false; record.kept(i, b); st.holdLeft[b * MAX + i] = 2; st.left--; st.lastDo = kind; count(i, N.hold); say(`  ${nameOf(i)} keeps hold of ${nameOf(b)}.`); return true; }   /* "Grab": it extends the hold, with no roll */
   if (kind === DO.CONSTRICT) { const q = c.constrict; if (!q || !st.holds[i] || bars(i, false, false)) return false; st.left -= cost; st.lastDo = kind; count(i, N.constrict); say(`  ${nameOf(i)} constricts.`);
@@ -549,7 +567,7 @@ function act(i, k) {
     if (deg >= 2) { count(i, N.escDone); if (a >= 0) record.freed(a, i); else record.escaped(i); if (a >= 0) letGo(a, i); else for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i && (st.efKind[e] === C.IMMOBILIZED || st.efKind[e] === C.SPEED) && st.efDc[e] > 0) drop(e); } else if (deg === 0) st.noEsc[i] = 1; return true; }
   if (kind === DO.DEMORALIZE) {   /* "Demoralize": Intimidation against the Will DC, 30 feet; -4 without a shared language; whatever comes of it, not again on that one for 10 minutes */
     if (!canDemoralize(i, a) || bars(i, false, false)) return false; st.demo[a * MAX + i] = 1; st.left--; st.lastDo = kind; count(i, N.demo); const T = st.card[a], mute = !c.langs.some(l => T.langs.includes(l)), mod = c.intimidation - pen(i, C.STUPEFIED) - (mute ? 4 : 0), dc = 10 + saveMod(a, "will"), face = dice.d20(), deg = degreeOf(face + mod, dc, face);
-    say(`  ${nameOf(i)} tries to Demoralize ${nameOf(a)}: rolls ${face} ${mod < 0 ? "-" : "+"} ${Math.abs(mod)} = ${face + mod} against Will DC ${dc}${mute ? " (no shared language)" : ""}: ${deg >= 2 ? `frightened ${deg - 1}` : "nothing"}.`); if (deg >= 2 && give(a, C.FRIGHTENED, deg - 1)) count(i, N.demoDone); return true; }
+    say(`  ${nameOf(i)} tries to Demoralize ${nameOf(a)}: rolls ${face} ${mod < 0 ? "-" : "+"} ${Math.abs(mod)} = ${face + mod} against Will DC ${dc}${mute ? " (no shared language)" : ""}: ${deg >= 2 ? `frightened ${deg - 1}` : "nothing"}.`); if (unshaken(a)) { st.learnt[a] = 1; say(`    ${nameOf(a)} is immune to it.`); } else if (deg >= 2 && give(a, C.FRIGHTENED, deg - 1)) count(i, N.demoDone); return true; }
   if (kind === DO.PREY) { if (!c.prey || st.side[a] === st.side[i] || !up(a) || st.prey[i] === a || !loe(st.x[i], st.y[i], st.sz[i], st.x[a], st.y[a], st.sz[a]) || bars(i, false, false)) return false; st.prey[i] = a; st.left--; st.lastDo = kind; say(`  ${nameOf(i)} names ${nameOf(a)} its prey.`); return true; }
   if (kind === DO.REGRIP) { if (!st.grip[i] || bars(i, false, true)) return false; st.left--; st.lastDo = kind; if (foils(i, true, false, false)) return true; record.grip(i, 0); say(`  ${nameOf(i)} ${st.grip[i] === 2 ? "picks up its weapon" : "takes a new grip on its weapon"}.`); st.grip[i] = 0; return true; }
   if (kind === DO.SURE) { if (!c.sure || left(i, c.sure.pool) <= 0 || st.sure[i] || bars(i, false, false)) return false; spend(i, c.sure.pool); st.left--; st.lastDo = kind; if (foils(i, false, false, true)) return true; st.sure[i] = 1; say(`  ${nameOf(i)} casts Sure Strike.`); return true; }   /* "Sure Strike": the next attack this turn is rolled twice */
@@ -562,7 +580,7 @@ function act(i, k) {
     const q = c.areas[a], cx = b % AIM, cy = Math.floor(b / AIM); if (!q || !areaReady(i, a) || bars(i, q.traits.includes("attack"), q.traits.includes("manipulate")) || q.type === "burst" && !cornerOk(i, a, b, st.x[i], st.y[i])) return false; caught(i, a, b, st.x[i], st.y[i]); if (!caughtIds.length) return false;
     st.left -= cost; st.lastDo = kind; count(i, N.area); if (q.traits.includes("attack")) st.pen = attackPenalty(st.attacks++, false); if (q.wait) { st.areaAt[i * AREAS + a] = 1e6; record.resting(i, q.name, st.round, null); } spend(i, q.pool); say(q.type === "one" || q.type === "mend" || q.type === "boon" ? `  ${nameOf(i)} uses ${q.name} on ${caughtIds.map(nameOf).join(" and ")}.` : `  ${nameOf(i)} uses ${q.name} (${q.size}-foot ${q.type}${q.type === "emanation" ? "" : ` ${q.type === "burst" ? "at the corner" : "toward"} [${cx}, ${cy}]`}).`); const lost = foils(i, q.traits.includes("manipulate"), false, !!q.spell); if (!lost && (q.type === "mend" || q.type === "boon")) return helped(i, a, q);
     if (!lost) { const who = [...caughtIds]; if (q.type !== "one") caught(i, a, b, st.x[i], st.y[i]); const o = q.type === "burst" ? [cx, cy] : [st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2]; q.parts.forEach((p, z) => { rolled[z] = p.pers ? 0 : once(p); }); const dc = q.dc - pen(i);
-      for (const t of who) { if (st.dead[t]) continue; if (q.type === "one" && blurred(i)) continue; if (st.side[t] !== st.side[i] && up(t)) count(i, N.caught); const deg = !q.save ? land(i, t, q.parts, q.res[1], 1, 0, once, q.traits.includes("nonlethal"), q.dc) : suffer(i, t, q.parts, q.res, q.save, dc, q.save === "reflex" ? areaCover(o[0], o[1], t) : 0, q.traits, once, q.traits.includes("nonlethal"), q.cap), r = q.res[deg];
+      for (const t of who) { if (st.dead[t]) continue; if (q.type === "one" && blurred(i)) continue; if (st.side[i] === 0 && shielded(t, q.traits)) { st.learnt[t] = 1; say(`    ${nameOf(t)} is immune to it.`); continue; } if (st.side[t] !== st.side[i] && up(t)) count(i, N.caught); const deg = !q.save ? land(i, t, q.parts, q.res[1], 1, 0, once, q.traits.includes("nonlethal"), q.dc) : suffer(i, t, q.parts, q.res, q.save, dc, q.save === "reflex" ? areaCover(o[0], o[1], t) : 0, q.traits, once, q.traits.includes("nonlethal"), q.cap, !!q.spell), r = q.res[deg];
         record.asked(immuneKey(t, i, a), st.round, deg, q); if (q.immune && q.immuneTo.includes(deg)) st.immune.set(immuneKey(t, i, a), st.round + q.immune); if (q.ill && !st.dead[t] && deg < (q.exposesOn === "fail" ? 2 : 3)) expose(i, t, q.ill); topple(i, t, r, o[0], o[1], q.dc - 10); } }
     if (q.wait && up(i)) rests(i, a, q); return true; }
   if (kind === DO.HEAL) {   /* the stand-in healer's "Heal", two actions, 30 feet */
@@ -574,12 +592,16 @@ function act(i, k) {
 }
 /* what it does for its friends: healing, or a bonus for a while */
 function helped(i, a, q) {
-  for (const t of [...caughtIds]) { if (q.type === "mend") { let n = 0; for (const p of q.parts) n += once(p); const was = st.hp[t]; count(i, N.heal); mend(t, n); say(`    ${nameOf(t)} is healed ${n}: ${was} -> ${st.hp[t]} HP.`); }
+  for (const t of [...caughtIds]) { if (q.type === "mend") { let n = 0; for (const p of q.parts) n += once(p); const was = st.hp[t]; count(i, N.heal); mend(t, n); say(`    ${nameOf(t)} is healed ${n}: ${was} -> ${st.hp[t]} HP.`); if (q.bond && !q.size) bond(i, t, q); }
     for (const c of q.conds ?? []) if (give(t, c.k, c.v, { src: i, left: once(c.rounds), at: c.at, dc: q.next ? NEXT : 0 })) say(`    ${nameOf(t)} is ${C_NAME[c.k]} by ${c.v}.`); if (q.immune) { const key = immuneKey(t, i, a); record.asked(key, st.round, 2, { immune: q.immune, immuneTo: [2] }); st.immune.set(key, st.round + q.immune); } }
   if (q.wait && up(i)) rests(i, a, q); return true;
 }
+/* "Communal Healing": Heal cast on one creature gives another in the spell's range as many HP as its rank: the worst off */
+function bond(i, t, q) { let b = -1; for (let j = 0; j < st.n; j++) if (j !== t && st.side[j] === st.side[i] && !st.dead[j] && st.hp[j] < st.mx[j] && (j === i || gap(i, j) <= (q.range || 5) && loe(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j])) && (b < 0 || st.hp[j] / st.mx[j] < st.hp[b] / st.mx[b])) b = j; if (b < 0) return; const was = st.hp[b]; mend(b, q.bond); say(`    ${nameOf(b)} shares in it: ${was} -> ${st.hp[b]} HP.`); }
 function rests(i, slot, q) { const n = once(q.wait); st.areaAt[i * AREAS + slot] = st.round + n; record.resting(i, q.name, st.round, n); }
 const BASIC = [2, 1, .5, 0].map(mult => ({ mult, conds: [], prone: false, push: 0, pers: [] }));   /* "Basic Saving Throws" */
+/** "Swipe": two foes within reach and next to each other. */
+export const swipes = (i, s, b, c) => c !== b && st.side[c] !== st.side[i] && up(c) && canHit(i, s, c, st.x[i], st.y[i]) && gapFt(st.x[b], st.y[b], st.sz[b], st.x[c], st.y[c], st.sz[c]) <= 5;
 export const chargeReady = (i, k) => st.areaAt[i * AREAS + AREAS - 1 - k] <= st.round;
 /** "Trample": a straight run of b squares (way a of the eight; the rule lets it turn, this doesn't) of at most twice its Speed, through foes of the listed size or smaller; each it goes over takes the damage once, basic Reflex. Whom it would go over is in `trod`; false when it can't run there. */
 export const trod = [];
@@ -603,7 +625,8 @@ export const fleesFrom = i => { for (let e = 0; e < st.efN; e++) if (st.efWho[e]
 export const escapeMod = i => { const c = st.card[i]; return Math.max(c.athletics - pen(i, C.ENFEEBLED), c.acrobatics - pen(i, C.CLUMSY), (c.unarmed ?? -99) - pen(i, C.ENFEEBLED)); };
 /** The DC to Escape what immobilizes i when nobody holds it, or 0. */
 export const escapable = i => { for (let e = 0; e < st.efN; e++) if (st.efWho[e] === i && st.efKind[e] === C.IMMOBILIZED && st.efDc[e] > 0) return st.efDc[e]; return 0; };
-export const canDemoralize = (i, t) => { const c = st.card[i], T = st.card[t]; return c.intimidation !== null && st.side[t] !== st.side[i] && up(t) && !st.demo[t * MAX + i] && !["mental", "fear", "emotion", "auditory", "frightened"].some(k => T.immune?.has(k)) && gap(i, t) <= 30 && loe(st.x[i], st.y[i], st.sz[i], st.x[t], st.y[t], st.sz[t]); };
+const unshaken = t => ["mental", "fear", "emotion", "auditory", "frightened"].some(k => st.card[t].immune?.has(k));
+export const canDemoralize = (i, t) => { const c = st.card[i], T = st.card[t]; return c.intimidation !== null && st.side[t] !== st.side[i] && up(t) && !st.demo[t * MAX + i] && !(unshaken(t) && (st.side[i] || plainToSee(t))) && gap(i, t) <= 30 && loe(st.x[i], st.y[i], st.sz[i], st.x[t], st.y[t], st.sz[t]); };
 /** "Pack Attack": at least two of the attacker's allies have the target within reach. */
 function packed(i, t) { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && st.card[j].reach && gap(j, t, st.card[j].reach) <= st.card[j].reach) n++; return n >= 2; }
 const notes = (i, s) => { const o = []; if (atk.pen) o.push(`attack penalty ${atk.pen}`); if (atk.range) o.push(`range ${atk.range}`); if (atk.why) o.push(`target off-guard: ${atk.why}`); if (atk.lift) o.push("weapon trait +1"); if (atk.bad) o.push(`${s?.volley && st.grip[i] !== 1 ? "volley" : "grip"} -${atk.bad}`); if (atk.cover) o.push(`${atk.cover === 2 ? "standard" : "lesser"} cover`); if (atk.shield) o.push(atk.shield === 1 ? "parrying" : "shield raised"); if (atk.ill) o.push(`condition -${atk.ill}`); return o.length ? ` (${o.join("; ")})` : ""; };
@@ -613,22 +636,22 @@ function foeInReach(i) { for (let j = 0; j < st.n; j++) if (st.side[j] !== st.si
 
 /* what comes after these hangs on how they went, so the mind is asked again */
 const heldFell = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && st.out[v] && !outThen[v]) return true; return false; };
-const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE]);
+const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
 function turn(i, think, check) {
-  const c = st.card[i]; st.attacks = 0; st.diag = 0; st.lastDo = -1; st.lastHit = false; st.sure[i] = 0; st.free = 0; st.freeHit = null; st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.turns++; count(i, N.turns); if (st.left <= 0) return null;
+  const c = st.card[i]; st.attacks = 0; st.diag = 0; st.lastDo = -1; st.lastHit = false; st.sure[i] = 0; st.free = 0; st.freeHit = null; st.flour = st.feint = st.walked = 0; st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.turns++; count(i, N.turns); if (st.left <= 0) return null;
   let asked = 0, did = 0, seenAttacks = 0;
   for (;;) {
     if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
     let again = false;
     for (let k = 0; k < st.pn; k++) {
       const bad0 = refereeAct(st, i); if (bad0) return bad0;
-      if ((st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB || st.pk[k] === DO.HOLD) && st.out[st.pb[k]] && !outThen[st.pb[k]] || st.pk[k] === DO.CONSTRICT && heldFell(i)) { again = true; break; }   /* its target fell since: whether to go on with the fallen is for the mind to say */
+      if ((st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB || st.pk[k] === DO.HOLD || st.pk[k] === DO.FEINT) && st.out[st.pb[k]] && !outThen[st.pb[k]] || st.pk[k] === DO.CONSTRICT && heldFell(i)) { again = true; break; }   /* its target fell since: whether to go on with the fallen is for the mind to say */
       if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } const ok = act(i, k); if (!ok) { if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
-      did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks++; }
+      did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks += s.counts ?? 1; }
       else if (st.pk[k] === DO.TRIP || st.pk[k] === DO.GRAPPLE || st.pk[k] === DO.SHOVE || st.pk[k] === DO.DISARM || st.pk[k] === DO.ESCAPE || st.pk[k] === DO.AREA && c.areas[st.pa[k]].traits.includes("attack")) { const want = [0, -5, -10][Math.min(2, seenAttacks)]; if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks++; }
       const bad = refereeState(st, i); if (bad) return bad;
       if (!st.up[0] || !st.up[1] || !up(i)) return null;
-      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE)) { again = true; break; }
+      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE || c.build)) { again = true; break; }
     }
     if (!again || st.left <= 0) break;
   }
@@ -654,7 +677,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   rec = r; tally = counts; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
   let broke = null; const n = st.n;
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
-  const init = set.cards.map((c, i) => { const f = dice.d20(); if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${c.perception} = ${f + c.perception}.`); return f + c.perception; });
+  const init = set.cards.map((c, i) => { const f = dice.d20(), mod = c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
   const seq = init.map((_, i) => i).sort((a, b) => init[b] - init[a] || st.side[b] - st.side[a] || a - b); for (let k = 0; k < n; k++) st.order[k] = seq[k];
   for (st.round = 1; st.round <= rounds && st.up[0] && st.up[1] && !broke; st.round++) { say(`Round ${st.round}`);
     for (st.cur = 0; st.cur < n && st.up[0] && st.up[1] && !broke; st.cur++) { const i = st.order[st.cur]; record.turn(i); tick(i, AT.MAKER); if (st.dead[i]) continue;   /* a length counted by its maker's turns runs on though the maker is dead */
@@ -670,7 +693,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
 export function begin(set, { creatureCover = true } = {}) { st.creatureCover = creatureCover;
   const n = set.cards.length; if (n > MAX) throw new Error(`${n} creatures: ${MAX} at most`); record.clear(); record.loose = false;
   st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
-  st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
+  st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
   st.attacks = st.diag = 0; st.lastDo = st.lastStrike = st.lastTarget = -1; st.lastHit = false; let e = 0, m = 0;
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);
     st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; if (c.slips) { st.sl[i] = 1; st.slips++; } setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });

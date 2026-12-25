@@ -5,20 +5,20 @@
 import { H, HARD, W } from "./maps.mjs";
 import { AT, C, C_NAME } from "./powers.mjs";
 
-const MAX = 24;   /* the engine's most creatures (it can't be asked: it reads this file) */
+const POOLS = 40, MAX = 24;   /* the engine's most stores of spells and most creatures (it can't be asked: it reads this file) */
 
 const KINDS = C_NAME.length, i8 = n => new Int8Array(n), i32 = n => new Int32Array(n);
 /* begun, ended: how many of its turns have started and ended (the dead one's go on being counted: a length counted by them does too). used: its reaction is spent. up: its shield is raised. own: conditions that end by their own rule, by
    kind; timed: those with a length: until `by` has begun or ended so many turns. held: { v, g, level, until, and where both stood }. burns: persistent damage by type. due: the actions its turn should have (-1: not known) */
-const book = { grip: i8(MAX), back: new Map() /* the round in which a power that must come back is ready again */, cast: new Map() /* how often each store of spells was drawn on */, ills: [] /* { who, name, ill, stage, wait, most, good, due } */, immune: new Map() /* until which round, by the engine's name for whom and what */, begun: i32(MAX), ended: i32(MAX), used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null };
+const book = { grip: i8(MAX), back: new Map() /* the round in which a power that must come back is ready again */, cast: new Map() /* how often each store of spells was drawn on */, ills: [] /* { who, name, ill, stage, wait, most, good, due } */, immune: new Map() /* until which round, by the engine's name for whom and what */, begun: i32(MAX), ended: i32(MAX), drain: i8(MAX) /* its bonded item is drained */, charge: -1, free: 0 /* the Strikes an activity still holds */, feint: -1, flour: 0, used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null };
 const meanOf = (p, times) => (p.n * (p.d + 1) / 2 + p.flat) * times, spot = (st, k) => st.y[k] * W + st.x[k];
 export const record = {
-  clear() { for (const a of [book.grip, book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = book.ills.length = 0; book.immune.clear(); book.cast.clear(); book.back.clear(); for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; },
+  clear() { book.charge = -1; book.free = 0; book.feint = -1; book.flour = 0; for (const a of [book.drain, book.grip, book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = book.ills.length = 0; book.immune.clear(); book.cast.clear(); book.back.clear(); for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; },
   /** A state laid out by hand (compare.mjs) is taken as it is: the record starts from it. */
   adopt(st) { this.clear(); for (let k = 0; k < st.n; k++) { book.used[k] = st.react[k] ? 0 : 1; book.up[k] = st.raised[k]; for (let c = 0; c < KINDS; c++) book.own[c * MAX + k] = st.cv[c * MAX + k]; } this.loose = true; },
   loose: false,
   /** Its place in the order has come. Then "Start Your Turn": the shield down, the reaction back, and what stunned and slowed take. */
-  turn(i) { book.charge = -1; book.begun[i]++; book.due = -1; for (const s of book.checked) s.clear(); },
+  turn(i) { book.charge = -1; book.free = 0; book.feint = -1; book.flour = 0; book.begun[i]++; book.due = -1; for (const s of book.checked) s.clear(); },
   wake(i, actions) { book.used[i] = 0; book.up[i] = 0; const s = book.own[C.STUNNED * MAX + i], stun = Math.min(3, s); let slow = 3 - actions; for (const e of live()) if (e.who === i && e.k === C.SLOWED) slow = Math.max(slow, e.v); else if (e.who === i && e.k === C.PARALYZED) slow = 3; for (const q of book.ills) if (q.who === i) for (const c of q.ill.stages[q.stage - 1].conds) if (!spares(i, c.k)) { if (c.k === C.SLOWED) slow = Math.max(slow, c.v); else if (c.k === C.PARALYZED) slow = 3; } book.own[C.STUNNED * MAX + i] = s - stun; book.due = Math.max(0, 3 - Math.max(stun, slow, book.own[C.SLOWED * MAX + i])); },
   /** Its turn is ending: frightened falls by 1. */
   rest(i) { const f = C.FRIGHTENED * MAX + i; if (book.own[f] > 0) book.own[f]--; for (const q of book.ills) if (q.who === i) { q.due = 0; if (--q.most <= 0) q.due = 2; else if (--q.wait <= 0) q.due = 1; } },
@@ -32,7 +32,16 @@ export const record = {
   /** A power that has to come back is used in a round, and is ready again `wait` rounds later (null: the wait isn't rolled yet). */
   resting(i, name, round, wait) { const key = `${i}|${name}`; if (wait === null) { if ((book.back.get(key) ?? 0) > round) book.bad ??= "a power was used again before it had come back"; } else book.back.set(key, round + wait); },
   /** An activity that holds a Strike has begun (1), or that Strike is made (0). */
-  charged(i, on) { if (on) book.charge = i; else { if (book.charge !== i) book.bad ??= "a free Strike that no power gave"; book.charge = -1; } },
+  charged(i, on, twin = -1) { if (on) { book.charge = i; book.free = on; book.feint = twin; } else { if (book.charge !== i || book.free < 1) book.bad ??= "a free Strike that no power gave"; if (--book.free < 1) book.charge = -1; } },
+  /** "Flourish": one a turn. */
+  flourish() { if (book.flour) book.bad ??= "a second flourish in one turn"; book.flour = 1; },
+  /** "Drain Bonded Item": once a day. */
+  drained(i) { if (book.drain[i]) book.bad ??= "a bonded item was drained twice"; book.drain[i] = 1; },
+  /** Sneak Attack was dealt: is there a reason of its own for the target to be off-guard? Worked out again from the table and this record; `why` is only what the engine says it was. */
+  sneaks(st, i, t, why) {
+    const own = k => st.cv[k * MAX + t] > 0, c = st.card[i], ok = why === "feinted" ? book.feint === t && book.charge === -1 : st.out[t] || st.prone[t] || own(C.OFFGUARD) || own(C.PARALYZED) || book.held.some(h => h.v === t) || (c.offTo ?? []).some(k => typeof k === "number" ? own(k) : k === "unacted" ? st.round <= 1 && !book.begun[t] : true) || flankedBy(st, i, t);
+    if (!ok) book.bad ??= "a Sneak Attack on someone who isn't off-guard";
+  },
   /** A bonus for one attack only has been used. */
   used(i, k) { const at = book.timed.findIndex(e => e.who === i && e.k === k && e.next); if (at >= 0) book.timed.splice(at, 1); else book.bad ??= "a bonus was used that nobody gave"; },
   /** "Disarm": 1 a loosened grip, 2 the weapon on the ground, 0 it has it in hand again. */
@@ -56,6 +65,15 @@ export const record = {
 };
 let cards = null; const spares = (who, k) => !!cards?.[who]?.immune?.has(C_NAME[k]);
 const live = () => { if (book.timed.length) book.timed = book.timed.filter(e => e.link !== undefined ? book.own[e.link * MAX + e.who] > 0 || book.timed.some(o => o !== e && o.who === e.who && o.k === e.link) : (e.at === AT.MAKER ? book.begun[e.src] : e.at === AT.OWN_END ? book.ended[e.who] : book.begun[e.who]) < e.until); return book.timed; };
+/* "Flanking", worked out here a second time: some friend who is up and has it in melee reach stands so that a line from the middle of one's space to the middle of the other's goes in and out of the target's space by opposite sides or corners */
+function flankedBy(st, i, t) {
+  if (!st.card[t].flankable) return false; const x0 = st.x[t], y0 = st.y[t], x1 = x0 + st.sz[t], y1 = y0 + st.sz[t], ax = st.x[i] + st.sz[i] / 2, ay = st.y[i] + st.sz[i] / 2, e = 1e-6;
+  for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || st.dead[j] || st.out[j] || !st.card[j].reach) continue; const dx = st.x[j] + st.sz[j] / 2 - ax, dy = st.y[j] + st.sz[j] / 2 - ay; let a = 0, b = 1, no = false;
+    for (const [p, d, lo, hi] of [[ax, dx, x0, x1], [ay, dy, y0, y1]]) { if (!d) { if (p < lo - e || p > hi + e) no = true; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
+    if (no || a > b + e) continue; const near = (p, q) => Math.abs(p - q) < e, px = ax + a * dx, py = ay + a * dy, qx = ax + b * dx, qy = ay + b * dy;
+    if (near(px, x0) && near(qx, x1) || near(px, x1) && near(qx, x0) || near(py, y0) && near(qy, y1) || near(py, y1) && near(qy, y0)) return true; }
+  return false;
+}
 const want = i8(KINDS * MAX), seen = i8(KINDS * MAX);
 /* the engine's state against the record */
 function compare(st, i) {
@@ -66,6 +84,8 @@ function compare(st, i) {
     if (st.grip[k] !== book.grip[k]) return "a grip isn't what Disarm left";
     if (st.raised[k] !== book.up[k]) return book.up[k] ? "a raised shield came down before its bearer's next turn" : "a shield is up that wasn't raised since its bearer's last turn began";
     const list = st.pers[k], own = book.burns[k]; if (list.length !== own.size) return "persistent damage isn't what its flat checks leave"; for (const p of list) if (own.get(p.type) !== meanOf(p, p.times)) return "persistent damage isn't what its flat checks leave"; }
+  /* spells and powers left: what the day began with, less what was cast. (A state laid out by hand has no such count) */
+  if (!record.loose && st.uses) for (let k = 0; k < n; k++) { const all = st.card[k].pools; if (all?.length) for (let q = 0; q < all.length; q++) if (st.uses[k * POOLS + q] !== Math.min(all[q], 100) - (book.cast.get(`${k}|${q}`) ?? 0)) return `${st.card[k].stores?.[q]?.kind === "font" ? "a font's heals aren't" : st.card[k].stores?.[q]?.kind === "focus" ? "the focus points aren't" : "the spell slots aren't"} what the casting left`; if (st.drained && st.drained[k] !== book.drain[k]) return "a bonded item isn't what the casting left"; }
   want.set(book.own); for (const e of live()) if (!st.dead[e.who] && e.v > want[e.k * MAX + e.who]) want[e.k * MAX + e.who] = e.v;
   for (const q of book.ills) for (const c of q.ill.stages[q.stage - 1].conds) if ((![C.FRIGHTENED, C.SICKENED, C.DRAINED, C.STUNNED].includes(c.k) || q.ill.fixed && c.k === C.SICKENED) && c.v > want[c.k * MAX + q.who] && !spares(q.who, c.k)) want[c.k * MAX + q.who] = c.v;
   /* what the engine counts with (cv), and what stands behind it */

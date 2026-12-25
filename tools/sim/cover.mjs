@@ -1,6 +1,9 @@
-/* What the simulator plays of every creature in the data, and what it doesn't: node tools/sim/cover.mjs [--name "Wolf"] */
-import { dataWords, loadCards } from "./cards.mjs";
+/* What the simulator plays of every creature in the data, and what it doesn't: node tools/sim/cover.mjs [--name "Wolf"] [--heroes] */
+import { dataWords, heroCards, loadCards } from "./cards.mjs";
+import { LEVELS } from "./lineup.mjs";
 
+/* --heroes: what is played of each hero's class powers and spells */
+if (process.argv.includes("--heroes")) { for (const l of LEVELS) for (const c of heroCards("ordinary", l)) { console.log(`${c.name}, level ${l}`); for (const p of [...c.powers, ...c.spells]) console.log(`  ${p.verdict.padEnd(7)}${p.name}${p.why ? `: ${p.why}` : ""}`); } process.exit(); }
 const cards = loadCards(), one = process.argv.indexOf("--name");
 if (one > 0) { const want = String(process.argv[one + 1]).toLowerCase(), found = cards.filter(c => c.name.toLowerCase() === want); if (!found.length) console.log("No creature of that name.");
   for (const c of found) { console.log(`${c.name}, level ${c.level}: ${c.mind}, discipline ${c.discipline}${c.unfit ? `; not put in fights: ${c.unfit}` : ""}`); for (const p of c.powers) console.log(`  ${p.verdict.padEnd(7)}${p.name} (${p.kind})${p.why ? `: ${p.why}` : ""}`); for (const p of c.spells) console.log(`  ${p.verdict.padEnd(7)}${p.name} (spell): ${p.why}`); }

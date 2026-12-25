@@ -1,21 +1,23 @@
 # The fight simulator
 
-Plays small Pathfinder 2e fights in plain Node, thousands a minute, with no Foundry. It is for looking at how coded minds play many different monsters, and for running the module's own plan check on every turn they choose. It is test code: it isn't in the module's zip and changes nothing in play. It has its third tier of rules (S3): saves, conditions, Athletics actions, reactions and area powers (S2); weapon traits, saves that ride on a Strike, afflictions, powers at one creature, auras and spells (S3).
+Plays small Pathfinder 2e fights in plain Node, tens of thousands a minute, with no Foundry. It is for looking at how coded minds play many different monsters, and for running the module's own plan check on every turn they choose. It is test code: it isn't in the module's zip and changes nothing in play. It has its fourth tier of rules: saves, conditions, Athletics actions, reactions and area powers (S2); weapon traits, saves that ride on a Strike, afflictions, powers at one creature, auras and spells (S3); four real heroes at levels 1, 3 and 5, with their feats, spells and minds (S4).
 
-**What it can't tell you:** anything about Foundry itself (cards, windows, conditions landing, speed at the table), or whether play is clever or fun. Its rules have been compared with eight fights recorded in Foundry (`compare.mjs`; what that settled, and what those fights never tested, is below): treat its win rates as a warning light only. **Nor does it say how these creatures, or real players, would play: both sides are run by plain stand-in minds** (below).
+**What it can't tell you:** anything about Foundry itself (cards, windows, conditions landing, speed at the table), or whether play is clever or fun. Its rules have been compared with eight fights recorded in Foundry (`compare.mjs`; what that settled, and what those fights never tested, is below): treat its win rates as a warning light only. **Nor does it say how these creatures, or real players, would play: both sides are run by coded minds, and the heroes are four fixed builds** (below).
 
 ## Running it
 Node 22, no packages. From the repo's top folder:
 
-- `node tools/sim/fetch.mjs` downloads PF2e's public creature data into `data/` (git-ignored; do this once, and again when the release it is pinned to changes: now 8.7.2, commit `42040d8b`, named at the top of the file). `--from DIR` copies it from a folder instead. Never commit that data.
+- `node tools/sim/fetch.mjs` downloads PF2e's public data (creatures, classes, feats, spells, equipment) into `data/` (git-ignored; do this once, and again when the release it is pinned to changes: now 8.7.2, commit `42040d8b`, named at the top of the file). `--from DIR` copies it from a folder instead. Never commit that data.
 - `node tools/sim/test.mjs` runs its tests. The expected numbers were worked out by hand from the rules; a failing test means the engine is wrong, not the number.
-- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level; only 1 works so far (below). `--no-check` leaves the plan check out and is about three times faster. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays heroes who think ahead, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two.
+- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level: 1, 3 or 5; without it each seed picks its own (below). `--no-check` leaves the plan check out and is about half as fast again. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays the "sharp" heroes, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two, and `--level`.
 - `node tools/sim/replay.mjs --seed 7` plays one fight again in plain English. `--check` adds what the plan check says; `--round 2` stops after round 2.
-- `node tools/sim/cover.mjs` counts what is played and not played over all creatures, and by level how many have all their **key** powers played: Strikes, spells, and whatever deals damage, asks for a save, gives a condition or moves a creature. `--name "Wolf"` shows one.
+- `node tools/sim/cover.mjs` counts what is played and not played over all creatures, and by level how many have all their **key** powers played: Strikes, spells, and whatever deals damage, asks for a save, gives a condition or moves a creature. `--name "Wolf"` shows one; `--heroes` lists the four heroes' feats and spells with a verdict each.
 
 The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's version and commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
 
-**Budgets and levels.** Each seed draws a Low (60), Moderate (80) or Severe (120 XP) budget for four heroes, with 20, 20 or 30 XP more or less for each hero more or fewer (GM Core, "Encounter Budget"); results are given for each. The party is level 1. Party levels 2 to 5 wait for real hero data: level 1 stand-ins with bigger numbers would not be honest.
+**Budgets and levels.** Each seed draws a Low (60), Moderate (80) or Severe (120 XP) budget for four heroes, with 20, 20 or 30 XP more or less for each hero more or fewer (GM Core, "Encounter Budget"); results are given for each. The party is level 1, 3 or 5: with `--level` as asked, else by a die of each seed's own, thrown for nothing else (`levelOf` in `lineup.mjs`), so seed 7 and seed 7 `--level` with that same level are one fight. Asked for another level, a seed is another fight. Levels 2 and 4 have no heroes written out.
+
+**Who can be met:** creatures from two levels under the party to two over it (20, 30, 40, 60 and 80 XP), and three levels over (120 XP) only as a single foe, alone in its fight. That needs a severe budget with four heroes, or more heroes.
 
 ## What is played
 - **Tier 1.** Initiative; three actions; Stride, Step, Stand, Crawl, reload; Strikes with the attack penalty, reach, range steps, degrees of success, damage by type, critical hits with deadly and fatal; immunities, weaknesses and resistances; HP, dying, wounded, recovery checks, nonlethal knock-outs; prone, off-guard, flanking, cover; difficult ground, walls, the 5-10 diagonal count, big creatures; fallen creatures (one may stop in the square of an unconscious one of its own size or smaller; who wakes under someone must Crawl out before Standing); thrown weapons counted by the quantity on the stat block. Sneak Attack, Pack Attack, All-Around Vision, a zombie's slowness.
@@ -56,19 +58,35 @@ Read from the creature's own item data, never by its name. (memory) marks what r
 - **A Stride (or two) and a Strike in one** ("Pounce", a charge): the Strike counts for the attack penalty.
 - **Trample:** up to twice its Speed in a straight line over foes small enough, each once, basic Reflex; it must end where it can stand.
 
+### Tier 4, the heroes, one line a rule
+**For everyone, since tier 4:** a Step needs a Speed of 10 feet or more; slower, one square is a Stride.
+
+Each number of each hero has its working beside it in `heroes.data.mjs`; `test.mjs` makes them again from PF2e's class, armour and weapon files.
+
+- **Vicious Swing:** two actions, one Strike with one more weapon die, two attacks for the penalty. **Intimidating Strike:** two actions, frightened 1 when it deals damage, 2 on a critical hit. **Swipe:** two actions, one attack roll against two foes next to each other, damage rolled once (memory), two attacks for the penalty. **Sudden Charge:** two Strides and a melee Strike for two actions. **Flourish:** one a turn.
+- **Sneak Attack:** extra dice against the off-guard, with agile, finesse and thrown weapons. **Surprise Attack:** in round 1 whoever hasn't acted is off-guard to it. **Twin Feint:** a Strike with each weapon, off-guard against the second. **Dread Striker:** the frightened are off-guard to it. **Deny Advantage:** flankers of its level or lower don't make it off-guard.
+- **Nimble Dodge:** a reaction, +2 circumstance AC against one attack; with a shield up or cover only the difference counts.
+- **Drawing:** a thrown dagger is gone, and the next takes an action to draw; with Quick Draw none.
+- **Critical specialization** (memory): a sword leaves the target off-guard to the start of its owner's next turn, a knife 1d6 persistent bleed (and the item bonus). The fighter's always from level 5; the rogue's only against the off-guard.
+- **Heal:** one action by touch, two at 30 feet with +8 a rank, three for all living in 30 feet, foes too. Against the undead, a basic Fortitude save; one use heals or harms, never both. **Healing Hands:** d10s. **Communal Healing:** one other gets the spell's rank in HP: the hurt friend in range with the least of its HP left.
+- **The day's stores:** each prepared spell its own count, the font 4 (5 from level 5) Heals of the highest rank, one focus point. **Drain Bonded Item:** once, free, a prepared spell already cast is cast again.
+- **"+1 status to all saves vs. magic"** on a monster counts against the heroes' spells.
+- **The referee** keeps its own count of each store, the bonded item, flourishes and the Strikes an activity gives, and works out for itself whether a Sneak Attack had its reason (flanking by its own geometry). `test.mjs` plants a slot used twice, a font's Heal too many, a focus point from nowhere, an item drained twice and a Sneak Attack with no off-guard; each stops the fight.
+
 ## What is not played
 - Spells that are sustained, cast as a reaction, or that charm, hide, summon, build walls or change the ground (the commonest: Charm, Invisibility, Laughing Fit, Translocate, Darkness); reactions but the two above; confused, controlled, blinded, concealed, hidden and invisible; light, flying and swimming. Troops, objects that another creature controls, creatures that can't walk, and creatures with no Strike or bite the simulator can use are not put in fights; `cover.mjs` counts them.
-- **"Set aside"** is a verdict of its own, next to played, part and not: what is no fight power (Light, Detect Magic), takes minutes to cast, or has nothing to work on here (water, sunlight, falling, a dispelling when the heroes cast nothing that lasts). `cover.mjs` counts those apart, and they don't hold a creature back.
+- **"Set aside"** is a verdict of its own, next to played, part and not: what is no fight power (Light, Detect Magic), takes minutes to cast, or has nothing to work on here (water, sunlight, falling). `cover.mjs` counts those apart, and they don't hold a creature back.
 - The 5-foot Stride of a critical Escape. Grapple, Shove and Disarm as actions of their own work in the engine, but no mind chooses them.
 - A few Strike traits (ranged trip, tethered and the like): the Strike is "part" and names them.
 - Taking Cover and greater cover, moving through creatures three sizes apart.
-- Each creature's card lists its unplayed powers. **Most creatures have some**: 169 of 763 have every key power played (123 of 311 at levels -1 to 3, 42 of 219 at 4 to 7, 4 above), and 230 at least in part. Read any result beside `cover.mjs`. A Strike that carries rule elements (extra dice for a two-handed grip and the like) is marked "part", with their kinds named: only a rune or a material given that way is read.
+- Each creature's card lists its unplayed powers. **Most creatures have some**: 168 of 763 have every key power played (122 of 311 at levels -1 to 3, 42 of 219 at 4 to 7, 4 above), and 229 at least in part. Read any result beside `cover.mjs`. A Strike that carries rule elements (extra dice for a two-handed grip and the like) is marked "part", with their kinds named: only a rune or a material given that way is read.
 - **What PF2e adds to a Strike** since 8.x is worked out as the system does (`strikesOf` in `cards.mjs`): the property runes and material of the weapon it is made from; runes, materials, traits and extra dice that an ability's rule elements always give; the Strikes of the shape a creature stands in. Not read: a rune's critical effect, any rune not in the table there (keen, fearsome), dice only on a critical hit or against some, and whatever hangs on a switch. The Strike names each. A Strike with a "thrown" trait is the throw only; the swing is another item.
 - Weapons aren't dropped by the fallen, ammunition doesn't run out, and nobody throws the last of a weapon it also fights with. Where the data gives no quantity, a thrown Strike is marked "part: thrown without limit".
-- The four heroes (`heroes.data.mjs`) are plain level 1 stand-ins, not real characters. **They win about 98 fights in 100 here**, so the win rate says little about how hard a budget is.
+- **Of the heroes:** hero points; potions, scrolls, wands, staves and talismans; First Aid, Battle Medicine, Aid, Hide and Recall Knowledge; Reach Spell, Directed Channel, Stabilize (a verdict "not" on their cards). They change no weapon, drop nothing, and don't Delay or Ready. The fall of the day isn't played: every fight starts fresh, so nobody saves a slot for the next one.
+- **The heroes win about 99 fights in 100** (severe: 96 to 98), so the win rate says little about how hard a budget is; heroes dropped a fight says more.
 
 ## The plan check
-Every monster's plan goes to the module's `checkPlan`. A plan with Demoralize, Trip, a parry, a charge, Trample, or an Escape from an effect nobody holds is counted as "context not built": the module has no such step, or none this file builds. Four kinds of refusal are known, two of them from routes: the module picks another route to the same square and counts its diagonals differently (a Stride "more than its Speed", a Step that "counts as 10 ft"); and it treats fallen bodies as in the way ("another creature is at", "no way to"). From tier 3: a swarm bigger than Tiny may not enter a foe's square there ("no way to").
+Every monster's plan goes to the module's `checkPlan`. A plan with Demoralize, Trip, a parry, a charge, Trample, or an Escape from an effect nobody holds is counted as "context not built": the module has no such step, or none this file builds. Four kinds of refusal are known, two of them from routes: the module picks another route to the same square and counts its diagonals differently (a Stride "more than its Speed", a Step that "counts as 10 ft"); and it treats fallen bodies as in the way ("another creature is at", "no way to"). From tier 3: a swarm bigger than Tiny may not enter a foe's square there ("no way to"). From tier 4, once in 60,000 fights: a monster's three-action Heal that would heal heroes too.
 
 ## Cover: the test used
 An approximation; Foundry's own cover comes from its walls and from modules and may differ. If no line of effect is open, there is no attack at all. Otherwise one line is drawn from the middle of the attacker's space to the middle of the target's:
@@ -78,7 +96,7 @@ An approximation; Foundry's own cover comes from its walls and from modules and 
 - Only the best counts.
 
 ## The minds
-Stand-ins, kept plain on purpose, so the rules have something sensible to work on. In order:
+The monsters', and the plain stand-in heroes' that `test.mjs` and `compare.mjs` still use; the four real heroes have minds of their own (below). In order:
 
 - **Everyone** Stands first when prone. "Nearest" is by walking distance. No one thinks of cover. Fleeing: runs. Restrained: Escapes. Grabbed or immobilized: fights whom it reaches, else Escapes; the healer and the caster try to Escape first, once.
 - **Flanking (all but Mindless, Simple and the caster):** takes a way to its foe that flanks when that costs no action more and leaves the Strike, counted in moves as they are really laid; already in reach, Steps into a flank if that leaves two Strikes, or in place of a third Strike.
@@ -96,7 +114,6 @@ Stand-ins, kept plain on purpose, so the rules have something sensible to work o
 - **A swarm** goes onto its foe and bites until its actions are gone.
 - **A charge** when nobody is in reach and it brings the Strike there. **Trample** over two or more, or over one when that is worth more than its Strikes.
 - **Demoralize:** of the heroes, the one up with the best Intimidation, with an action to spare; of the monsters, Cunning and above. A foe who shares a language comes first; the others are tried at -4.
-- **Heroes and Reactive Strike:** the stand-ins are "ordinary" and don't Step out of the reach of a foe seen to use it. "Sharp" ones (`--sharp`) do, as Cunning monsters do.
 
 | Monster's mind | Whom it goes for | How it fights | Avoids a known Reactive Strike |
 |---|---|---|---|
@@ -108,11 +125,39 @@ Stand-ins, kept plain on purpose, so the rules have something sensible to work o
 
 Above Animal, nobody Strikes or squeezes the fallen while someone it can get nearer to stands.
 
-- **Front-liner:** goes for the nearest foe if it can still Strike when it gets there (two Strides at most); else takes one Stride, Raises its shield and stops.
-- **Skirmisher:** the same, going up to two Strides for a flank, and never ends more than one Stride nearer to the foes than the nearest front-liner, unless a foe is in its reach already.
-- **Healer:** heals the dying, then anyone under half HP. Fights once a front-liner is next to a foe, or when a foe within one Stride is as near to it as to the front-liner; else follows one Stride at a time, 5 feet or more behind the front-liner.
-- **Caster:** keeps 30 feet away when it can, and casts; with no one in sight and range it follows as the healer does.
-- With no front-liner up, the first of skirmisher, healer and caster still up leads in that place.
+### The heroes' minds (`party.mjs`)
+Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
+
+| What | Its number |
+|---|---|
+| Focus fire: a foe hurt, under half, nearly down (under a quarter) | +10, +25, +50% on a blow; +15% on the one last struck |
+| A foe next to the caster or healer | +25% |
+| A fighter's place that gives the rogue a flank | 1.5 damage |
+| Danger of a place, for each foe near: fighter, rogue, healer, wizard | 0.1, 0.25, 0.3, 0.8 of a blow (0.4 of it from 5 to 30 feet; half when the fighter is nearer) |
+| More foes than friends within 30 feet | 0.7 of a blow each |
+| A fighter walking away from a foe no other fighter holds | 1 blow each |
+| Healing one who is down; one likely to drop before the healer's next turn | 2.2 blows; 1.2 blows and half of each point |
+| Healing one under half who isn't in that danger; above half | half of each point; nothing |
+| A spell slot, against a cantrip | must be worth 3 damage more a rank; three times that when one foe is left, under half; 0.6 of it when a friend is down or under half; half more for the bonded item |
+| A slot spell on a foe nearly down | not cast (Force Barrage and areas only with someone fresher in it) |
+| An area spell | only with no friend in it; with a slot only over two foes or more, or the last one |
+| A shield up | the blows it is likely to turn: in practice it takes the place of a third Strike |
+| Frightened 1 | half a blow, 0.3 when no friend is at that foe |
+
+- **The fighter** goes in front, and doesn't use up its turn to arrive alone: when a Stride leaves it short, it stops with its shield up unless a friend is in the fight.
+- **The rogue** flanks, Twin Feints when it can't, throws a dagger to 30 feet, and while there is nobody to hit goes no more than 15 feet ahead of the fighter.
+- **The cleric** stays behind until the fight has come, casts Bless in the first two rounds, Heals once a plan and then looks again, and otherwise casts Divine Lance and raises its shield.
+- **The wizard** keeps its distance: acts, then moves away, or the other way round.
+- **Casters** Step out of the reach of a Reactive Strike they have seen before they cast.
+
+**What a hero knows:** what a player at the table would. Friends' HP exactly. Of a foe: where it is, its size and conditions, a shield up, and how hurt it looks (unhurt, hurt, under half, nearly down). Never its HP, AC, saves or resistances: those are guessed from the hero's own level (AC 15 + 1.5 a level, saves 5 + level), alike for all. That undead, constructs and the mindless shrug some things off is plain to see; any other immunity is learnt by wasting something on it.
+
+**"Ordinary" (the default) and "sharp" (`--sharp`) differ in three things and no more:**
+1. A sharp hero remembers how each foe's saves came out in this fight, and leans its spells to the one that looked weak.
+2. A sharp fighter or rogue counts the blow it costs to Stride out of the reach of a Reactive Strike it has seen. (Casters do so in both.)
+3. A sharp rogue doesn't spend Nimble Dodge on a third attack.
+
+Over 20,000 fights the two win equally often (99%).
 
 ## Rules still to confirm
 Played one way for now, each to be settled against Foundry or the book. Those marked (test) have a test named "reading to settle against Foundry".
@@ -150,6 +195,17 @@ From tier 3, all from memory unless a recording is named:
 28. **Escaping an effect that immobilizes** is possible only where the text gives a DC to Escape.
 29. **A spell answered by a Reactive Strike** is lost only on a critical hit, with its actions and its slot.
 
+From tier 4, all from memory:
+
+30. **Critical specialization** of swords and knives as above; the rogue's bleed adds the weapon's item bonus.
+31. **Swipe** rolls its damage once for both foes. **Vicious Swing** adds one die at these levels.
+32. **Circumstance bonuses to AC** (cover, a raised shield, Nimble Dodge, the Shield cantrip) don't add up: the best counts.
+33. **Doubling rings** give the dagger in the other hand the shortsword's potency and striking at level 5, and a thrown dagger nothing.
+34. **Surprise Attack** is given whenever the rogue rolls Stealth for initiative, which it always does here.
+35. **Drain Bonded Item** is free and works on any prepared spell cast earlier that day.
+36. **Heal's one-action form** reaches 5 feet. **Communal Healing** may go to the cleric itself.
+37. **Which items are usual at a level:** +1 weapon at 3, +1 striking and +1 armour at 5, a plain steel shield throughout.
+
 ## Settled against Foundry
 Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared with `compare.mjs`:
 
@@ -169,4 +225,4 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
-`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `sum.mjs` adds results up, `compare.mjs` holds the rules against a fight recorded in Foundry.
+`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses for the monsters and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `sum.mjs` adds results up, `compare.mjs` holds the rules against a fight recorded in Foundry.

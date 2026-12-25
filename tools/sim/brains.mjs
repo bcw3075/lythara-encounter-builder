@@ -31,6 +31,7 @@ import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, armsReach, aim
 import { aimCandidates } from "../../scripts/area.mjs";
 import { attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
+import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
 
 const casts = new Int8Array(POOLS) /* what the plan leaves of each store of spells */, load = new Int8Array(STRIKES), stock = new Int8Array(STRIKES), FAR = 400;
 
@@ -148,8 +149,8 @@ function rise(i, left) {
 }
 function empty(i, x, y) { const n = st.sz[i]; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const f = st.low[v * W + u]; if (f >= 0 && f !== i) return false; } return true; }
 /** Where i starts from this turn, once up: { x, y, par, left } in `me`; false when the turn is used up (it had to stay down and hit whom it could, or getting up took it all). */
-const me = { x: 0, y: 0, par: 0, left: 0 };
-function start(i, left) {
+export const me = { x: 0, y: 0, par: 0, left: 0 };
+export function start(i, left) {
   me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = left; if (!st.prone[i]) return true;
   me.left = left = rise(i, left); if (!left) return false;
   if (leg.par < 0) { let w = 1, f = nearestHit(i, me.x, me.y, 1); if (f < 0) f = nearestHit(i, me.x, me.y, w = 2); if (f >= 0) strikes(i, f, me.x, me.y, left, w, 0); return false; }
@@ -203,9 +204,10 @@ function dreaded(i) { let any = false; for (let j = 0; j < st.n; j++) if (st.sid
 /* a friend is up, and none has a foe in reach yet */
 function friendsComing(i) { let any = false; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) { any = true; if (foeGap(j, st.x[j], st.y[j]) <= Math.max(5, st.card[j].reach)) return false; } return any; }
 /** Standing at (x, y), is it in reach of a foe that has been seen to use Reactive Strike and has a reaction left? */
-function watched(i, x, y) { for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !st.seen[j] || !st.react[j] || !up(j)) continue; for (const k of st.card[j].reactive) { const r = st.card[j].strikes[k].reach; if (gapFt(st.x[j], st.y[j], st.sz[j], x, y, st.sz[i], r) <= r) return true; } } return false; }
+export function watched(i, x, y) { for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !st.seen[j] || !st.react[j] || !up(j)) continue; for (const k of st.card[j].reactive) { const r = st.card[j].strikes[k].reach; if (gapFt(st.x[j], st.y[j], st.sz[j], x, y, st.sz[i], r) <= r) return true; } } return false; }
 /** Writes a Step to a square out of such a foe's reach, the one nearest to where `to` (a flooded state) lies: { x, y, par }, or null when there is none. */
 function stepOut(i, x, y, par, to = -1) {
+  if (pace(i) < 2) return null;
   const q = to >= 0 ? to >> 1 : -1, gx = q % W, gy = Math.floor(q / W); let b = null, w = 1e9; for (let d = 0; d < 9; d++) { if (d === 4) continue; const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || watched(i, u, v)) continue; const g = q >= 0 ? Math.max(Math.abs(u - gx), Math.abs(v - gy)) + (u !== x && v !== y ? .1 : 0) : -foeGap(i, u, v); if (g < w) { w = g; b = { x: u, y: v, par: u !== x && v !== y ? 1 - par : par }; } }
   if (b) { put(DO.STEP, b.x, b.y); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = b.y * W + b.x; leg.par = b.par; } return b;
 }
@@ -254,8 +256,8 @@ const foeOf = i => { let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (st.
 /* there are only so many of it: a spell from a slot, or a power that has to come back */
 const rare = (i, a) => a.pool != null || !!a.wait;
 /* what a condition is worth for each point of it, in Strikes of the one who has it (a guess); a length counts up to three rounds */
-const ILLS = { [C.FRIGHTENED]: .25, [C.SICKENED]: .35, [C.CLUMSY]: .15, [C.ENFEEBLED]: .15, [C.STUPEFIED]: .1, [C.DRAINED]: .3, [C.SLOWED]: .5, [C.STUNNED]: .5, [C.OFFGUARD]: .25, [C.IMMOBILIZED]: .3, [C.FLEEING]: .8, [C.DAZZLED]: .15, [C.PARALYZED]: 1.5, [C.FATIGUED]: .15, [C.SPEED]: .01 };
-const strikeOf = level => 5 + 1.5 * Math.max(0, level), meanOf = parts => parts.reduce((s, p) => s + p.n * (p.d + 1) / 2 + p.flat, 0);
+export const ILLS = { [C.FRIGHTENED]: .25, [C.SICKENED]: .35, [C.CLUMSY]: .15, [C.ENFEEBLED]: .15, [C.STUPEFIED]: .1, [C.DRAINED]: .3, [C.SLOWED]: .5, [C.STUNNED]: .5, [C.OFFGUARD]: .25, [C.IMMOBILIZED]: .3, [C.FLEEING]: .8, [C.DAZZLED]: .15, [C.PARALYZED]: 1.5, [C.FATIGUED]: .15, [C.SPEED]: .01 };
+const strikeOf = level => 5 + 1.5 * Math.max(0, level); export const meanOf = parts => parts.reduce((s, p) => s + p.n * (p.d + 1) / 2 + p.flat, 0);
 /** What a power is worth at foe t, in damage: what it deals on the average (lasting damage counted twice) and what its conditions are worth. The save is a guess, 5 + its own level, as the AC is. */
 function gain(i, a, t) {
   const hurt = meanOf(a.parts.filter(p => !p.pers)), burns = 2 * meanOf(a.parts.filter(p => p.pers)), one = strikeOf(st.card[t].level), mod = 5 + Math.max(0, st.card[i].level), of = r => { let v = r.mult * (hurt + burns) + 2 * meanOf(r.pers) + (r.prone && !st.prone[t] ? .35 * one : 0) + (r.push ? .1 * one : 0); for (const c of r.conds) if (has(t, c.k) < c.v) v += (ILLS[c.k] ?? 0) * (c.v - has(t, c.k)) * one * (c.rounds ? Math.min(3, c.rounds.n * (c.rounds.d + 1) / 2 + c.rounds.flat) : 1); return v; };
@@ -285,10 +287,11 @@ function followUp(i, s, t, left) {
 function flee(i) {
   const g = fleesFrom(i); if (stuck(i)) return void escape(i); if (!start(i, st.left) || g < 0) return; let { x, y, par, left } = me; const far = (u, v) => gapFt(u, v, st.sz[i], st.x[g], st.y[g], st.sz[g]);
   for (; left > 0; left--) { flood(i, x, y, par, pace(i)); let b = -1, w = far(x, y), n = 0; for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || !dist[s]) continue; const q = s >> 1, u = q % W, v = (q - u) / W, d = far(u, v); if (d < w || d === w && (b < 0 || dist[s] >= n) || !standable(i, u, v)) continue; b = s; w = d; n = dist[s]; }
-    if (b < 0) return; putWay(i, b, 1); if (!leg.used) return; x = leg.x; y = leg.y; par = leg.par; }
+    if (b < 0) return; const pn = st.pn, pathN = st.pathN; putWay(i, b, 1); if (!leg.used) return; if (far(leg.x, leg.y) < far(x, y)) { st.pn = pn; st.pathN = pathN; return; }   /* the way there ends short, nearer to what it fears: it stays */
+    x = leg.x; y = leg.y; par = leg.par; }
 }
 /** One try to get free, when there is something to get free of. */
-function escape(i) { if (st.noEsc[i]) return false; const g = holderOf(i); if (g < 0 && !escapable(i)) return false; put(DO.ESCAPE, g); return true; }
+export function escape(i) { if (st.noEsc[i]) return false; const g = holderOf(i); if (g < 0 && !escapable(i)) return false; put(DO.ESCAPE, g); return true; }
 /** Held, or fixed where it is: true when that settles the turn. */
 function heldFast(i) {
   const c = st.card[i]; if (st.held[i] === 2) { escape(i); return true; } if ((c.role === "healer" || c.role === "caster") && st.left === 3 && escape(i)) return true;
@@ -311,12 +314,12 @@ function shooter(i, far) {
 /* ---- the heroes: approaching together ---- */
 /** How far the front is from the foes, for i: the gap of the nearest other front-liner who is up; with none, of whoever leads in that place. 0: i is a front-liner or leads itself, and nothing holds it back. */
 const LEADS = ["front-liner", "skirmisher", "healer", "caster"];
-function frontGap(i) {
+export function frontGap(i) {
   let role = LEADS.length; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && up(j)) role = Math.min(role, LEADS.indexOf(st.card[j].role)); if (st.card[i].role === LEADS[role]) return 0;
   let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && up(j) && st.card[j].role === LEADS[role]) d = Math.min(d, foeGap(j, st.x[j], st.y[j])); return d;
 }
 /** One Stride along the way to the nearest foe (or to where it is nearest to one), ending no nearer to the foes than `back` feet. */
-function advance(i, back, goal = GOAL.REACH, feet = reachOf(i)) {
+export function advance(i, back, goal = GOAL.REACH, feet = reachOf(i)) {
   leg.used = 0; let to = flood(i, me.x, me.y, me.par, FAR, goal, -1, feet); if (to < 0) to = closest(i, me.x, me.y); if (to >= 0) putWay(i, to, 1, back ? (x, y) => foeGap(i, x, y) >= back : null);
 }
 /* a friend who is dying, else the most hurt one below half its HP, or -1 */
@@ -371,7 +374,7 @@ function bites(i, x, y, left, moved = false) {
 }
 function mindOf(i) {
   const c = st.card[i], left = st.left; if (left <= 0) return; st.back = 0; st.maul = !c.role && (c.mind === "mindless" || c.mind === "animal") ? 1 : 0; used.shield = used.scare = used.retch = false;
-  if (has(i, C.FLEEING)) return flee(i); if (stuck(i) && heldFast(i)) return;
+  if (has(i, C.FLEEING)) return flee(i); if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
   if (c.role === "healer") return healer(i, left); if (c.role === "caster") return caster(i, left); if (!start(i, left)) return;
   if (c.role) { const front = c.role === "skirmisher" && nearestHit(i, me.x, me.y, 1) < 0 ? frontGap(i) : 0; return fighter(i, { team: true, dash: c.role === "skirmisher", back: Math.max(0, front - c.speed) }); }
   if (c.slips && bites(i, me.x, me.y, me.left)) return; if (c.areas.length && area(i)) return; if (c.trample && tramples(i)) return; if (c.mind !== "mindless" || c.charges.length) ready_(i); if (me.left < 0) return;

@@ -8,6 +8,9 @@ export { degreeOf };   /* "Step 4: Determine the Degree of Success": 10 over or 
 export class Dice {
   constructor(seed = 0, faces = null, damageFaces = null) { this.reset(seed, faces, damageFaces); }
   reset(seed, faces = null, damageFaces = null) { this.s = seed | 0; this.faces = faces; this.at = 0; this.dmg = damageFaces; this.dat = 0; this.ranDry = false; return this; }
+  /** Where the dice are now, and back to there: for one roll held against two targets ("Swipe"). */
+  mark() { return [this.s, this.at, this.dat]; }
+  back(m) { [this.s, this.at, this.dat] = m; }
   next() { let t = this.s = this.s + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
   int(n) { return Math.floor(this.next() * n); }
   d20() { if (this.faces) { if (this.at < this.faces.length) return this.faces[this.at++]; this.ranDry = true; } return 1 + Math.floor(this.next() * 20); }
