@@ -1,6 +1,6 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
-import { mix, seeded } from "./rules.mjs";
+import { grip, mix, seeded } from "./rules.mjs";
 import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
@@ -32,6 +32,8 @@ export function boutTests(check) {
   check("thinker: the last plan is to do nothing", all(pk()).at(-1).steps[0].do === "none"); check("thinker: a follow-up comes straight after its Strike", all(pk()).every(p => p.steps.every((s, n) => s.item !== "grab" || p.steps[n - 1]?.do === "strike")));
   check("thinker: no plan costs more than it has", [3, 2, 1].every(n => all(pk({ actionsLeft: n })).every(p => p.steps.reduce((c, s) => c + (costOf(s, pk({ actionsLeft: n })) ?? 0), 0) <= n)));
   check("thinker: an area goes at its best aim", options(pk()).find(o => o.key === "ability:breath")?.steps[0].toward?.join() === "9,6");
+  { const w = (slug, held, hands = 1) => ({ slug, shield: false, held, hands }), sh = held => ({ slug: "steel-shield", shield: true, held, hands: 1 }), is = (l, want) => JSON.stringify(grip(l)) === JSON.stringify(want);
+    check("a stranger's sheet: in hand stays, else the first weapon and a shield if a hand is free", is([w("dagger", 0), w("axe", 1)], { axe: 1 }) && is([w("mace", 0), sh(0)], { mace: 1, "steel-shield": 1 }) && is([w("greatsword", 0, 2), sh(0)], { greatsword: 2 }) && is([sh(1), w("mace", 0)], { mace: 1, "steel-shield": 1 }) && is([], {})); }
   check("thinker: a held monster is first tried with a Stride that must be refused, and has no other", all(pk({ conditions: ["grabbed"] }))[0].tag === "mustRefuse" && !options(pk({ conditions: ["grabbed"] })).some(o => o.steps.some(s => s.do === "stride")));
   check("thinker: prone, it can stand and doesn't Stride", options(pk({ conditions: ["prone"] })).some(o => o.key === "stand") && !options(pk({ conditions: ["prone"] })).some(o => o.key === "stride"));
   check("thinker: nobody seen, it only rests or uses what needs no foe", !dos(pk({}, [])).some(s => s.do === "strike" || s.do === "stride")); check("thinker: a dead foe is left alone", !dos(pk({}, [{ ...E1, healthWord: "Dead" }])).some(s => s.target === "E1"));

@@ -1,7 +1,7 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
 import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
-import { faceFor, runsOn, splitParts } from "./rules.mjs";
+import { faceFor, runsOn, splitParts, grip } from "./rules.mjs";
 import { follower } from "./follow.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf } from "./referee.mjs";
@@ -49,7 +49,14 @@ export function attach(B) {
     await s.activate(); await B.show();
     return { scene: s.id, party: party().map(a => [a.name, a.level, a.items.filter(i => i.system.actionType?.value === "reaction").map(i => i.name)]) };
   };
-  const party = () => PARTY.map(([, r]) => game.actors.find(a => a.getFlag(NS, "bench") === r));
+  /* a table's own sheets may stand in for the bench's (B.table): copies in this world, flagged real1, real2 ... in the order of the seats */
+  const real = () => game.actors.filter(a => /^real\d$/.test(a.getFlag(NS, "bench") ?? "")).sort((a, b) => a.getFlag(NS, "bench").localeCompare(b.getFlag(NS, "bench")));
+  const party = () => B.real ? real() : PARTY.map(([, r]) => game.actors.find(a => a.getFlag(NS, "bench") === r));
+  /** Copies of a table's own sheets (their data as the other world gave it) into this world, in the bench's folder and out of any player's list but the tester's. */
+  B.enlist = async sheets => { if (B.busy?.()) throw new Error("already running"); guard(); const folder = game.folders.find(f => f.type === "Actor" && f.name === "Bench"), player = game.users.getName(PLAYER); if (real().length) await Actor.deleteDocuments(real().map(a => a.id));
+    for (const [n, src] of sheets.entries()) { const o = { ...src, folder: folder?.id ?? null, ownership: { default: 0, [player.id]: 3 }, flags: { ...src.flags, [NS]: { bench: `real${n + 1}` } } }; delete o._id; await Actor.create(o); } return real().length; };
+  /** Who sits at the table: true for the real sheets' copies, false for the bench's five. The others leave the board. */
+  B.table = async on => { if (B.busy?.()) throw new Error("already running"); guard(); if (on && real().length < 2) throw new Error("no real sheets in this world"); B.real = !!on; const mine = new Set(party().map(a => a.id)), away = tokens().filter(t => t.actor?.type === "character" && t.actor.getFlag(NS, "bench") && !mine.has(t.actorId)).map(t => t.id); if (away.length) await scene().deleteEmbeddedDocuments("Token", away); return party().map(a => [a.getFlag(NS, "bench"), a.level]); };
   B.show = async () => { if (canvas.scene?.id !== scene().id) await scene().view(); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "view", { scene: scene().id }).catch(e => say("view", p, e.message)); };
 
   /* ---------- the monster ---------- */
@@ -123,7 +130,7 @@ export function attach(B) {
   const mend = async a => { const l = a.itemTypes.shield.filter(i => i.system.hp.value < i.system.hp.max).map(i => ({ _id: i.id, "system.hp.value": i.system.hp.max })); if (l.length) await a.updateEmbeddedDocuments("Item", l); };   /* a shield broken by the last case is rightly never offered to block */
   /* what each holds from the start: fists are always ready, so a sheathed sword would never be used */
   const HELD = { guard: { longsword: 1, "wooden-shield": 1 }, healer: { scimitar: 1 }, sneak: { shortbow: 2 }, caster: { staff: 1 }, champion: { longsword: 1, "steel-shield": 1 } };
-  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? {}; for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); }
+  const arm = async a => { const want = HELD[a.getFlag(NS, "bench")] ?? grip(a.items.filter(i => i.isOfType?.("weapon", "shield")).map(i => ({ slug: i.slug, shield: i.type === "shield", held: i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0, hands: /^2|two/.test(String(i.system.usage?.value ?? "").replace("held-in-", "")) ? 2 : 1 }))); for (const i of a.items.filter(i => i.isOfType?.("weapon", "shield"))) { const h = want[i.slug] ?? 0, has = i.system.equipped?.carryType === "held" ? i.system.equipped.handsHeld : 0; if (h !== has) await i.update({ "system.equipped": h ? { carryType: "held", handsHeld: h } : { carryType: "worn", handsHeld: 0 } }); }
     const ammo = a.items.find(i => i.type === "ammo"), bow = a.items.find(i => i.slug === "shortbow"); if (ammo && bow) { await ammo.update({ "system.quantity": 50 }); if (bow.system.selectedAmmoId !== ammo.id) await bow.update({ "system.selectedAmmoId": ammo.id }); } };   /* no choice of arrows to answer in the middle of a shot */
   /** The party whole again, with nothing on it that a case left. */
   const well = async (P = party()) => {
@@ -308,6 +315,9 @@ export function attach(B) {
     hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); if (t.actor?.type === "npc" && !(t.actor.system.attributes.hp.value > 0)) await sleep(2000); },   /* what it does as it dies is said a moment later */
     heal: (t, n) => t.actor.applyDamage({ damage: -n, token: t }),
     applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
+    /* a sheet that isn't the bench's: which of the known powers it can really use */
+    real: () => !!B.real,
+    can: (a, p) => p.kind === "spell" ? a.items.some(i => i.type === "spell" && i.system.slug === p.slug && !!i.spellcasting) : p.kind === "shield" ? !!a.heldShield : !!a.skills?.[p.skill] && (!p.attack || a.skills[p.skill].rank > 0),
     /* what the fight tells the GM on its own window (a reaction taken, somebody still inside a fallen monster) */
     told: () => Object.values(reqs()).filter(q => q.reaction).map(q => String(q.note ?? "")).filter(Boolean),
     leave: async t => { await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */

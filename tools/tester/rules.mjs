@@ -119,3 +119,5 @@ export function cardsOf(span, msgs) {
     const own = { type: "saving-throw", token: e.token, dc: e.dc, outcome: e.degree, mods: [], text: "", rolls: [{ total: e.total }] }; used.add(own); cards.push(own); }
   return cards;
 }
+/** What a stranger's sheet holds in a fight: what it has in hand already, else its first weapon and, with a hand free, its shield. */
+export function grip(list) { const inHand = list.filter(x => x.held); if (inHand.some(x => !x.shield)) return Object.fromEntries(inHand.map(x => [x.slug, x.held])); const w = list.find(x => !x.shield), sh = list.find(x => x.shield); return { ...(w ? { [w.slug]: w.hands } : {}), ...(sh && w?.hands !== 2 ? { [sh.slug]: 1 } : {}) }; }
