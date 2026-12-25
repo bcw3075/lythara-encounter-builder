@@ -109,7 +109,9 @@ export function judgeCase(rec) {
 
     /* Grab, Knockdown and the like */
     if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;
-      if (!m) { if (!S.stall) f("G-3", "fault", "a follow-up with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
+      /* Grab used on one it already holds rolls nothing: the hold goes on to the end of its next turn (Monster Core, Grab) */
+      const goesOn = s.check !== "trip" && ["grabbed", "restrained"].some(k => T0 && T1 && has(T0, k) && has(T1, k));
+      if (!m) { if (!S.stall && !goesOn) f("G-3", "fault", "a follow-up with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
       else { const want = FLOWS[s.check][m.outcome] ?? []; for (const w of want) if (!has(T1, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}: ${w} isn't on the target`, { want: w, got: T1?.conds.map(k => k.slug).join() });
         if (!want.length) for (const w of ["grabbed", "restrained", "prone"]) if (has(T1, w) && !has(T0, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}, and the target is ${w}`, { want: "nothing" });
         if (m.outcome === "criticalFailure" && s.check === "trip" && !has(M1, "prone")) f("C-4", "fault", "a critically failed Knockdown leaves the monster standing", { want: "prone", got: M1.conds.map(k => k.slug).join() });
