@@ -18,6 +18,12 @@ export function attackBefore(requests = {}, at = {}) {
   return Object.entries(requests).filter(([, r]) => r?.reaction?.hand === "attack" && !r.reaction.used && r.tokenId === at.tokenId && r.reaction.by === at.by && (r.reaction.item ?? null) === (at.item ?? null) && r.round === at.round && r.turn === at.turn)
     .sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0))[0] ?? null;
 }
+/** Older questions about the same attack (this monster, creature and weapon, this turn) whose damage never came: a new attack roll ends them, so the next damage card can't take
+    their answers for its own. The ids. */
+export const staleAttacks = (requests = {}, at = {}) => { const out = [], left = { ...requests }; for (let x; (x = attackBefore(left, at));) { out.push(x[0]); delete left[x[0]]; } return out; };
+/** This spell was countered when it was cast this turn: [id, request] or null. at: { tokenId, item, round, turn } */
+export const counteredBefore = (requests = {}, at = {}) => { const last = Object.entries(requests).filter(([, r]) => r?.reaction?.hand === "cast" && !r.reaction.used && at.item && r.tokenId === at.tokenId && r.reaction.item === at.item && r.round === at.round && r.turn === at.turn)
+  .sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0))[0]; return last?.[1].reaction.countered ? last : null; };
 /** What a hand question's record says of itself on Monster Turns and in the History. */
 export const handLine = ({ monster = "A monster", hand = "attack", name = null, target = null } = {}) => hand === "cast" ? `${monster} casts ${name ?? "a spell"}, played by you.` : `${monster}'s ${name ?? "attack"}${target ? ` ${hand === "damage" ? "hurts" : "hits"} ${target}` : ""}, played by you.`;
 /** The strip on the card: { lock (PF2e's own damage buttons wait), lines, buttons: [{ do, label, title, main }] } or null for none.
@@ -36,9 +42,11 @@ export function handStrip(r, { asking = [], allies = [], monster = "The monster"
     return { lock: damage, lines: [names.length ? `Waiting for ${names.join(", ")}.` : damage && x.after ? "Waiting for the reactions to this hit." : r.steps?.length && r.log?.[0]?.applying ? "Applying the damage." : "Checking the party's reactions."],
       buttons: names.length ? [...own, { do: "skip", label: "Don't wait", title: "Skip every reaction not answered yet" }] : [] };
   }
-  if (x.miss && damage) return x.past ? null : { lock: true, lines: [`${x.miss} made this attack a miss: there is nothing to apply.`], buttons: [past] };
+  if (x.miss && damage) return x.past ? null : { lock: true, lines: [x.why ?? `${x.miss} made this attack a miss: there is nothing to apply.`], buttons: [past] };
   if (r.state === "ready" && damage) return r.go ? { lock: true, lines: ["Applying the damage."], buttons: [] }
     : { lock: true, lines: [`${x.words ?? "A reaction changes this damage."}`], buttons: [{ do: "apply", label: `Apply to ${allies.join(" and ") || "the target"}`, title: "The damage goes on with what the reactions change, and the rest of the reaction is done", main: true }, past] };
+  /* its one target has the damage already: the card's own buttons would put it on a second time */
+  if (r.state === "done" && x.said && x.applied && !x.past) return { lock: true, lines: [x.said], buttons: [{ ...past, title: "The damage is on already: the card's own damage buttons put it on again" }] };
   if (r.state === "done" && x.said) return { lock: false, lines: [x.said], buttons: [] };
   return null;
 }

@@ -6,8 +6,9 @@ import { makesItself } from "../react.mjs";
 import { answerReaction, chooseFor, continueReactions, doReaction, handPast, runnerProblem, sceneOf } from "../fight.mjs";
 import { addStyle } from "./frame.mjs";
 
+/* `.damage-application` is PF2e's row and Toolbelt's copies of it, one per target; Toolbelt's own small buttons (roll the saves, set the targets) stay free */
 const STYLE = `.leb-hand{margin:.375rem 0 0;padding:.375rem 0 0;border-top:1px solid var(--leb-line)}.leb-hand p{margin:0 0 .25rem}.leb-hand .leb-btns{display:flex;flex-wrap:wrap;gap:.25rem}.leb-hand button{flex:1 1 auto;width:auto;min-height:2rem;line-height:1.2;white-space:normal}
-.leb-hand-lock .damage-application,.leb-hand-lock [class*="target-helper"] button,.leb-hand-lock .pf2e-toolbelt-target-buttons{opacity:.4;pointer-events:none}`;
+.leb-hand-lock .damage-application{opacity:.4;pointer-events:none}`;
 /** The question about this card: [combat, id, record] or null. The newest, should there be two. */
 function questionOf(messageId) {
   let out = null;
