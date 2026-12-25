@@ -4435,7 +4435,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         const hm = harmFor(combat, id, i, target, hit);
         await record({ applying: true }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock || hm.spellBlock, hm)), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock || hm.spellBlock, { ...hm, failed: get().save?.degree === 0 })), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock || hm.spellBlock });
@@ -4756,7 +4756,7 @@ async function runArea(combat, id, i, step, tok) {
         const hit = Math.floor(roll.total * hurt[t]), hm = harmFor(combat, id, i, target, hit);
         await record({ applying: { [t]: true } }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, hurt[t], hm.spellBlock, hm)), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, hurt[t], hm.spellBlock, { ...hm, failed: rec.saves?.[t] === 0 })), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: hm.spellBlock });
         /* its own area hurting itself (a deliberate burst it stands in) isn't news to the look before its next action: the record and the baseline in one save */
@@ -4830,7 +4830,8 @@ async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock 
   const context = message.flags.pf2e?.context ?? {}, { origin, keep } = damageOptions(context.options ?? []), actor = target.actor.getContextualClone(origin, rxEffects(hm));
   less = Math.max(0, Math.min(less, Math.floor(roll.total * multiplier)));
   const side = target.actor.alliance && message.actor ? [`origin:${target.actor.alliance === message.actor.alliance ? "ally" : "enemy"}`] : [];
-  const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions()]);
+  /* 0.76.2: its own critical failure on the save is told with the damage (the card can't know it): knocked out by it, it is at dying 2, not 1 */
+  const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions(), ...(hm.failed ? ["check:outcome:critical-failure"] : [])]);
   await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: context.outcome });
 }
 /** PF2e's own figure for one application (0.38.0, Rhea 2026-11-17: "You should be recording the full damage"): the `damageTaken` its update
