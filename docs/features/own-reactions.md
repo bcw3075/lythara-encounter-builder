@@ -20,7 +20,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **Goblin Scuttle is an offer,** because where to Step is a choice: to a goblin with an enemy it perceives within 10 feet, so a pack crossing a room makes none.
 - **It takes the Step itself when one is worth it (0.76.0; Angel's pick):** a square that brings an enemy into its reach, or better, flanks one with a friend. With Auto ticked it goes by itself then. A Step that stops being worth it before Auto gets to it spends nothing and waits for the GM. When no Step gains anything, Do it spends the reaction and the GM moves the token, as before.
 - **A Strike or a save on somebody else's attack is offered like a Reactive Strike (0.76.0; Angel's pick, hers to overrule):** by itself with Auto ticked, Do it or Skip without. Avenging Bite answers any attack on a friend, a miss too, with the Strike its text names; Quick Capture a hit; Slip Up and Mass Wriggle the damage of a melee blow.
-- **A save's card says what follows.** Do it posts the creature's own card aimed at the attacker; the result is that card's and the Conditions Manager's.
+- **A save's card says what follows.** Do it posts the creature's own card aimed at the attacker; the result is that card's and the Conditions Manager's: the card is handed to it (`handOver: "powerSaves"`), because it leaves every other card of the runner's page alone (found live, 2026-12-25: nobody fell Prone).
 - **Buck is always "Not certain":** the text leaves a trusted rider alone, and only the GM knows who is unwelcome. Only for an enemy of the mount.
 - **A move away (Slink, Skitter Away, Slip, Flinch Back) is offered in its own words** and the GM moves the token: where to is a choice. Only when an enemy comes beside it.
 
