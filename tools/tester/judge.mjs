@@ -31,8 +31,8 @@ export function factFails(f, span, roles, msgs) {
   if (f.open) return many((span.open ?? []).filter(t => t === roles[f.open]).length, `an offer to ${f.open} still open`);
   if (f.offer) return many((span.offers ?? []).filter(o => o.token === roles[f.offer]).length, `a reaction offered to ${f.offer}`);
   if (f.card) { const w = f.card, sum = (m, is) => (m.mods ?? []).filter(is).reduce((n, x) => n + x[1], 0);
-    const fits = cards.filter(m => m.type === w.type && (!w.by || m.token === roles[w.by]) && (!w.target || m.target === roles[w.target]) && (!w.outcome || m.outcome === w.outcome)), as = m => ("map" in w ? sum(m, x => /multiple-attack|^map/.test(x[0] ?? "")) === w.map : true) && ("circumstance" in w ? sum(m, x => x[2] === "circumstance") === w.circumstance : true);
-    const bad = many(fits.filter(as).length, JSON.stringify(w)); return bad && fits.length ? { ...bad, got: `${bad.got}; ${fits.map(m => JSON.stringify(m.mods)).join(" ")}` } : bad; }
+    const fits = cards.filter(m => m.type === w.type && (!w.by || m.token === roles[w.by]) && (!w.target || m.target === roles[w.target]) && (!w.outcome || m.outcome === w.outcome)), base = span.before.tokens[roles[w.target]]?.ac, as = m => ("ac" in w ? m.dc === base + w.ac : true) && ("map" in w ? sum(m, x => /multiple-attack|^map/.test(x[0] ?? "")) === w.map : true) && ("circumstance" in w ? sum(m, x => x[2] === "circumstance") === w.circumstance : true);
+    const bad = many(fits.filter(as).length, JSON.stringify(w)); return bad && fits.length ? { ...bad, got: `${bad.got}; ${fits.map(m => `${"ac" in w ? `DC ${m.dc}, AC ${base} ` : ""}${JSON.stringify(m.mods)}`).join(" ")}` } : bad; }
   /* what one creature is to another by Visioner; what a player's own page shows */
   if (f.sees) { const [o, t, want] = f.sees, got = span.after.tokens[roles[o]]?.sees?.[roles[t]] ?? null; return got === want ? null : { want: `${t} is ${want} to ${o}`, got }; }
   /* the player's page draws what any of that player's characters still sees: with one of them seeing it, this says nothing */

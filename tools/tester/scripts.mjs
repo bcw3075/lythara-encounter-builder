@@ -5,7 +5,7 @@
    ruling: true: the case rests on a reading of the rules that is Rhea's to make, so what differs is asked and never called a fault.
    walls: [[x0, y0, x1, y1]], the case's own, in squares.
    at: { role: [column, row] }. Left out: the monster at 6,6, the guard next to it, the others 30 feet and more away. also: [[name, square, { run }]], other monsters.
-   pre: { role: [condition or [condition, value]], hp: { role: n; over its maximum, the rest is temporary }, traits: { role: [trait] }, run: false (not ticked for Angel), auto: true }.
+   pre: { sees: [[who looks, at whom, Visioner's state]], role: [condition or [condition, value]], hp: { role: n; over its maximum, the rest is temporary }, traits: { role: [trait] }, run: false (not ticked for Angel), auto: true }.
    turns, in order: { who, start, steps + want + saves + after + refuse | do, end, startSaves }. Whoever is named first acts first; who isn't named passes.
      steps: a plan's, with the stat block's names and "$role" as a target. want and after go by the steps really run: a Pounce is two, a Boar Charge two.
      refuse: true (the plan must be turned down; why: a word its reason has, so a plan turned down for something else isn't taken for it) or "may" (turned
@@ -185,6 +185,10 @@ export const SCRIPTS = [
       end: [{ on: "me", moved: 35 }, ...(dead ? [{ on: "guard", dead: true }, { on: "guard", has: ["dying", dying] }] : [ { on: "guard", lost: degree === "success" ? [4, 9] : [8, 18] }])] }] })),
   { id: "trample:onto-one-who-is-out", creature: "Rhinoceros", check: "K-22", from: "0.76.2", text: "Trample's way may end in the space of a creature that is unconscious and smaller, who is trampled", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, pre: { guard: ["unconscious"] }, turns: [
     { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
+  /* ---------- a Strike by a creature its target hasn't noticed: the target is off-guard, -2 to AC (Player Core, Undetected and Unnoticed); ER-C4's ---------- */
+  ...["unnoticed", "undetected", "observed"].map(state => (
+    { id: `unseen:strike-while-${state}`, creature: "Hobgoblin Soldier", check: "S-2b", text: "Off-guard against a creature you are undetected or unnoticed by: -2 circumstance to AC", at: { me: [6, 6], guard: [7, 6], ...ASIDE }, pre: { hp: { guard: 200 }, sees: state === "observed" ? [] : [["guard", "me", state]] }, turns: [
+      { who: "me", steps: [strike("longsword")], after: [[{ card: { type: "attack-roll", by: "me", target: "guard", ac: state === "observed" ? 0 : -2 }, times: 1 }]] }] })),
   /* ---------- a hero dropped by a spell or an area: dying 2 on its own critical failure, else 1 (Player Core, Getting Knocked Out) ---------- */
   ...[["criticalFailure", 2], ["failure", 1]].flatMap(([degree, dying]) => [["spell", "Aiuvarin Elementalist", { do: "spell", item: "thunderstrike", target: G }, 18], ["area", "Fire Scamp", power("Flame Breath"), 17]].map(([kind, creature, step, dc]) => (
     { id: `drops:${kind}-${degree}`, creature, check: "C-13", text: "Reduced to 0 Hit Points: dying 1, or dying 2 when it came from the creature's own critical failure", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, pre: { hp: { guard: 1 } }, turns: [

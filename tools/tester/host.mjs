@@ -322,6 +322,7 @@ export function attach(B) {
     can: (a, p) => p.kind === "spell" ? a.items.some(i => i.type === "spell" && i.system.slug === p.slug && !!i.spellcasting) : p.kind === "shield" ? !!a.heldShield : !!a.skills?.[p.skill] && (!p.attack || a.skills[p.skill].rank > 0),
     /* what the fight tells the GM on its own window (a reaction taken, somebody still inside a fallen monster) */
     told: () => Object.values(reqs()).filter(q => q.reaction).map(q => String(q.note ?? "")).filter(Boolean),
+    seen: async (o, t, state) => { await vis()?.setVisibility(o, t, state); await sleep(500); },   /* what one creature is to another in Visioner, set as the GM sets it */
     leave: async t => { await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */
     offers, closed: id => until(() => !["ready", "requested", "running"].includes(reqs()[id]?.state) || null, 25000, "the reaction to be done"),
     /* a card's button, on the newest card that has it: false when none has */
