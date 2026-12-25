@@ -2,12 +2,12 @@
    give. It keeps no model of every condition on purpose: a second rules engine would be wrong first. Six clocks with a source each, and one general rule:
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
-import { judgeCase, kind, look, lookedAt } from "./referee.mjs";
-import { actionsAtStart, afterIWR, alwaysSlowed, frightenedAfter, keptUp } from "./rules.mjs";
+import { judgeCase, kind, look, lookedAt, takenBy } from "./referee.mjs";
+import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, frightenedAfter, keptUp, mapOf } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["L-0", "L-1", "C-3b", "C-6", "OW-1", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5", "C-7"]);
+export const UNPROVEN = new Set(["L-0", "C-6", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);   /* L-1, C-3b, OW-1 and C-7 left it on 2026-12-25: a planted fault caught, and 72 old fights with 188, 42 and 47 of them due raised one, which was real */
 /** The counts of several fights added up. */
 export const addLooked = (all, one) => { for (const [k, v] of Object.entries(one ?? {})) { const t = all[k] ??= { judged: 0, skipped: {} }; t.judged += v.judged; for (const [w, n] of Object.entries(v.skipped)) t.skipped[w] = (t.skipped[w] ?? 0) + n; } return all; };
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
@@ -129,6 +129,21 @@ export function judgePower(P, power, msgs) {
   return out;
 }
 
+/** A turn the module played by itself (Auto, the way a real game is run): no single step was seen, so its cards are judged in their order. Every roll's degree; the
+    penalty of each melee Strike, when the turn held nothing but moves and Strikes and the monster's conditions stayed as they were; and what each creature lost
+    against what PF2e's own cards say it took. */
+export function judgeAuto(T, msgs) {
+  const out = [], add = (check, sig, want, got, x = {}) => out.push({ check, sev: "fault", sig: `${sig} (Auto)`, want, got, ...x }), cards = (T.autoEvents ?? []).filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean); if (!T.autoEvents) return out;
+  const die = m => m.rolls?.[0]?.dice?.find(d => d.faces === 20)?.results ?? [], me = T.start?.tokens?.[T.who], after = T.end?.tokens?.[T.who], same = t => (t?.conds ?? []).map(c => c.slug + (c.value ?? "")).sort().join(), simple = !!T.autoPlans && T.autoPlans.flat().every(s => (PLAIN.has(s.do) && !s.power) || ["none", "delay", "say"].includes(s.do));
+  for (const m of cards) if (m.dc != null && m.outcome && m.type !== "flat-check" && m.rolls?.[0]?.total != null && die(m).length === 1) { look("G-11 on Auto"); const d = degreeOf({ total: m.rolls[0].total, die: die(m)[0], dc: m.dc }); if (d !== m.outcome && d !== m.unadjusted) add("G-11", "the degree is wrong", d, `${m.outcome} (${m.rolls[0].total} against ${m.dc})`); }
+  let n = 0; for (const m of cards.filter(m => m.type === "attack-roll" && m.token === T.who)) { const it = T.autoItems?.[m.item], why = !it ? "its Strike isn't among its items" : !simple ? "a power in the same turn" : same(me) !== same(after) ? "its conditions changed in the turn" : it.traits.some(x => /^(range|thrown|volley)/.test(x)) ? "a ranged Strike" : null, p = attackPenalty(me?.conds ?? [], { finesse: !!it?.traits.includes("finesse") });
+    look("G-13 on Auto", why ?? (p.sure ? null : "two penalties that depend on its ability")); if (!why && p.sure && die(m).length === 1) { const want = it.bonus + mapOf(n, it.traits.includes("agile")) - p.penalty, got = m.rolls[0].total - die(m)[0]; if (want !== got) add("G-13", "the attack bonus is wrong", `${want} (attack ${n + 1})`, `${got}: ${JSON.stringify(m.mods)}`); } n++; }
+  /* each creature: what went, against what its cards say was taken */
+  for (const id of new Set(T.autoEvents.filter(e => e.k === "hp" && e.now < e.was).map(e => e.token))) { const t = T.start?.tokens?.[id], l = T.autoEvents.filter(e => e.k === "hp" && e.token === id), told = cards.filter(m => (m.damageTaken || m.type === "damage-taken") && t && m.text.startsWith(`${t.name} takes`)).map(m => takenBy(m.text)), twins = Object.values(T.start?.tokens ?? {}).filter(x => x.name === t?.name).length > 1;
+    const lost = l.filter(e => e.now < e.was).reduce((k, e) => k + e.was - e.now, 0), why = !t ? "it came in the middle" : twins ? "two of one name" : told.includes(null) ? "a card that can't be read" : l.at(-1).now <= 0 ? "it went down" : null; look("G-2 on Auto", why); const sum = told.reduce((k, x) => k + x, 0); if (!why && sum !== lost) add("G-2", "hit points lost aren't what the damage cards say", sum, lost, { token: id }); }
+  return out;
+}
+
 /** The whole fight. Findings carry `turn`, the place in rec.turns, so a fault's file can hold that turn alone. */
 export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && unproven.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? (f.token && nameOf(turn, f.token)) ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
@@ -150,6 +165,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
         for (const S of sub.steps) { const c = costOf(S.step, sub.packet); if (c == null) sure = false; else spent += c; back.push(S); if (PLAIN.has(S.step.do) && !S.step.power) { plain.all++; if (S.state === "manual") { plain.back++; const w = `${S.step.do}: ${kind(S.note)}`; plain.why[w] = (plain.why[w] ?? 0) + 1; } } if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
       /* what changed between one judged step and the next, and after the last, belongs to nobody: it came late or twice */
       { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? T.end; if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
+      if (T.auto) for (const f of judgeAuto(T, rec.msgs)) add(f.check, f.sev, f.sig, f);
       if (T.auto) for (const e of T.hits ?? []) if (e.now < e.was && !e.shown) add("G-2", "unsure", "hit points lost with no damage card (Auto)", { token: e.token, want: e.was, got: e.now });
       look("G-4", T.auto ? "on Auto" : sure ? null : "a cost that can't be read"); if (sure && spent > had) add("G-4", "fault", "more actions than it had", { want: had, got: spent });
       for (const f of notOwed(back, T.owed, rec.versions?.["lythara-encounter-builder"], rec.msgs)) add(f.check, f.sev, f.sig, f);
