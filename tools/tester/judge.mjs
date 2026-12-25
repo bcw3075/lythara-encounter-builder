@@ -27,6 +27,7 @@ export function factFails(f, span, roles, msgs) {
   if (f.said) { const l = cards.filter(m => new RegExp(f.said, "i").test(m.text)); if (!f.names) return many(l.length, `"${f.said}" in chat`);
     /* "Within 20 feet: A, B.": exactly these, by the names their tokens have */
     const got = (/Within \d+ feet: ([^.]*)\./.exec(l.at(-1)?.text ?? "")?.[1] ?? "nobody named").split(", ").sort(), want = f.names.map(r => span.before.tokens[roles[r]]?.name).sort(); return got.join() === want.join() ? null : { want: want.join(", "), got: got.join(", ") }; }
+  if (f.told) return many((span.told ?? []).filter(x => new RegExp(f.told, "i").test(x)).length, `"${f.told}" on the GM's window`);
   if (f.open) return many((span.open ?? []).filter(t => t === roles[f.open]).length, `an offer to ${f.open} still open`);
   if (f.offer) return many((span.offers ?? []).filter(o => o.token === roles[f.offer]).length, `a reaction offered to ${f.offer}`);
   if (f.card) { const w = f.card, sum = (m, is) => (m.mods ?? []).filter(is).reduce((n, x) => n + x[1], 0);

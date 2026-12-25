@@ -308,6 +308,9 @@ export function attach(B) {
     hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); if (t.actor?.type === "npc" && !(t.actor.system.attributes.hp.value > 0)) await sleep(2000); },   /* what it does as it dies is said a moment later */
     heal: (t, n) => t.actor.applyDamage({ damage: -n, token: t }),
     applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
+    /* what the fight tells the GM on its own window (a reaction taken, somebody still inside a fallen monster) */
+    told: () => Object.values(reqs()).filter(q => q.reaction).map(q => String(q.note ?? "")).filter(Boolean),
+    leave: async t => { await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */
     offers, closed: id => until(() => !["ready", "requested", "running"].includes(reqs()[id]?.state) || null, 25000, "the reaction to be done"),
     /* a card's button, on the newest card that has it: false when none has */
     pressLast: async label => { for (const e of (tape ?? []).filter(x => x.k === "msg").reverse()) { if (await pressCard(e.id, label, 0)) return true; } return false; },

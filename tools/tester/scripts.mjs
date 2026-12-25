@@ -22,6 +22,7 @@ const NOTHING = [{ on: "guard", lost: 0 }], DODGED = "attack is now a miss", ok 
 const refused = (creature, id, steps, why, text, more = {}) => ({ id: `need:${id}`, creature, check: "K-9", text, ...more, turns: [{ who: "me", steps, refuse: true, why, end: NOTHING }] });
 const hit = (more = {}) => ({ strike: "longsword", margin: 0, ...more }), dodges = [{ said: DODGED, times: 1 }], stays = [{ said: "Nimble Dodge|Scurry|Avoid the Swat|Scuttle|Evade|Deflecting Gale", times: 0 }], cut = (more = {}) => ({ strike: "scimitar", margin: 1, ...more }), LANE = { sneak: [12, 6] };
 
+const SWALLOW = "Swallow Whole: 1 action, Medium, 1d8+1 bludgeoning and 1d6 acid, Rupture 5. If the swallower dies, whoever is inside can be cut free by creatures beside the body with 3 actions in all";
 const TRAMPLE = "Trample: 3 actions, Medium or smaller, foot, DC 18 basic Reflex. It Strides up to double its Speed through the spaces of creatures of the listed size, who each take the listed Strike's damage", ASIDE = { healer: [20, 14], caster: [22, 14], sneak: [24, 14], champion: [26, 14] };
 /* two walls with a one-square doorway at 8,6, the sneak lying in it, everybody else well beyond */
 const DOORWAY = { walls: [[8, 0, 8, 6], [8, 7, 8, 20], [9, 0, 9, 6], [9, 7, 9, 20], [8, 6, 9, 6], [8, 7, 9, 7]], at: { sneak: [8, 6], guard: [16, 6], healer: [16, 12], caster: [18, 12], champion: [18, 6] } };
@@ -184,5 +185,10 @@ export const SCRIPTS = [
       end: [{ on: "me", moved: 35 }, dead ? { on: "guard", dead: true } : { on: "guard", lost: degree === "success" ? [4, 9] : [8, 18] }] }] })),
   { id: "trample:onto-one-who-is-out", creature: "Rhinoceros", check: "K-22", from: "0.76.2", text: "Trample's way may end in the space of a creature that is unconscious and smaller, who is trampled", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, pre: { guard: ["unconscious"] }, turns: [
     { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
+  /* ---------- a swallower that dies, or is taken off the map, with somebody inside: the GM is told once how they get out ---------- */
+  ...[["dies", { hurt: "all", on: "me" }], ["is-deleted", { leave: "me" }]].map(([id, how]) => (
+    { id: `swallow:${id}`, creature: "Snapping Flytrap", check: "K-22", text: SWALLOW, at: { me: [6, 6], guard: [8, 6], ...ASIDE }, pre: { hp: { guard: 200 } }, turns: [
+      { who: "me", steps: [strike("leaf"), power("improved grab"), power("swallow whole")], want: ["success", "success", "success"], after: [[], [{ on: "guard", has: "grabbed" }], [{ on: "guard", effect: "Swallow Whole" }]] },
+      { who: "guard", do: [{ ...how, after: [{ told: "still inside", times: 1 }] }] }] })),
   ...LASTING
 ];

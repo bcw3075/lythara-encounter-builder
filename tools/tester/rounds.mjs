@@ -34,7 +34,7 @@ export function attachRounds(B, H) {
     await H.quiet(300, 3000); await H.clearErrors(); H.tapeOn(); await B.ask(PLAYER, "play", { react: c.react ?? "pass", saves: false, foe: m.id });
     const offers = new Map(), look = () => { for (const o of H.offers()) if (!offers.has(o.id)) offers.set(o.id, { ...o, at: H.mark() }); };
     const span = () => ({ before: H.snap(), from: H.mark(), known: new Set(offers.keys()) });
-    const shut = s => { look(); const events = H.since(s.from); H.keepCards(rec, events); return { before: s.before, after: H.snap(), events, offers: [...offers.values()].filter(o => o.at >= s.from && !s.known.has(o.id)), open: H.offers().map(o => o.token) }; };
+    const shut = s => { look(); const events = H.since(s.from); H.keepCards(rec, events); return { before: s.before, after: H.snap(), events, offers: [...offers.values()].filter(o => o.at >= s.from && !s.known.has(o.id)), open: H.offers().map(o => o.token), told: H.told?.() ?? [] }; };
 
     /* ---- saves: each is pressed on its owner's page, with the face for the degree the script gives that save ---- */
     let wants = [], turn = null, tending = null; const pressed = new Set(), modOf = (id, type) => H.token(id)?.actor.saves?.[type]?.mod ?? 0;
@@ -119,6 +119,7 @@ export function attachRounds(B, H) {
         if (d.power) out.did = await B.ask(PLAYER, "act", { who: me.id, kind: p.kind, slug: p.slug, targets: foe ? [foe.id] : [], face }, 25000); else await H.byHand(me, p, foe, face); still = 2500;
       } else if (d.move) { await H.move(who, d.move); still = 2500; }   /* a reaction waits for the move to be seen */
       else if (d.hurt != null) await H.hurt(who, d.hurt === "all" ? who.actor.system.attributes.hp.value : d.hurt, d.type ?? "slashing");
+      else if (d.leave) await H.leave(tok(d.leave));
       else if (d.heal) await H.heal(who, d.heal);
       else if (d.give) await H.give(who.actor, d.give);
       else if (d.take) for (const x of d.take) await H.takeOff(who.actor, x);
