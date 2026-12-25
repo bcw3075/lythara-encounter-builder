@@ -73,6 +73,8 @@ export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (a
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
     clumsy for a Dexterity one. The two status penalties don't add: the worst counts. */
+/** Feet between two creatures of a snapshot, from their nearest squares, every second diagonal counting 10 (Player Core, Grid Movement). */
+export function feetApart(a, b) { const gap = n => Math.max(0, a.sq[n] < b.sq[n] ? b.sq[n] - a.sq[n] - (a.w ?? 1) + 1 : a.sq[n] - b.sq[n] - (b.w ?? 1) + 1), x = gap(0), y = gap(1), d = Math.min(x, y); return 5 * (Math.max(x, y) + Math.floor(d / 2)); }
 export function attackPenalty(conds, { ranged = false, finesse = false } = {}) {
   const v = s => conds.find(c => c.slug === s)?.value ?? 0, status = [v("frightened"), v("sickened"), ranged || finesse ? 0 : v("enfeebled"), ranged ? v("clumsy") : 0];
   return { penalty: Math.max(...status) + (conds.some(c => c.slug === "prone") ? 2 : 0), sure: !(finesse && (v("clumsy") || v("enfeebled"))) };

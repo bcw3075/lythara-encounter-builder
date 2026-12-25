@@ -98,7 +98,7 @@ export function attachRounds(B, H) {
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans;
-    if (c.pre?.auto) { if (["ready", "running", "done"].includes(ans.state)) await H.playedOut(R[def.who], more.tend, more.over); } else if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
+    if (c.pre?.auto) { if (["ready", "running", "done"].includes(ans.state)) turn.auto = await H.playedOut(R[def.who], more.tend, more.over); } else if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
     for (const k of ["degreeFor", "dcFor", "tend", "calm", "over"]) delete sub.case[k];   /* the record is saved as text */
   }
 

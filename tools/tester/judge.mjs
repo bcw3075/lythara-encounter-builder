@@ -71,9 +71,10 @@ export function judgeScript(rec) {
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
+    if (t.auto === "stays") add("G-5", "fault", `${c.id}: ${where}: Auto finished its turn and didn't end it`, { step: n });
     for (const o of t.odd ?? []) add(c.check, "fault", `${c.id}: another save than the text's`, { ...o, step: n });
     /* a card drawn again shows Visioner's button once more though its work is done (applyOnCard says why): what counts is whether the press was still needed */
-    const idle = (d, sp) => !!sp?.before && !!d.after?.length && d.after.every(f => !factFails(f, { ...sp, after: sp.before }, rec.roles, rec.msgs));
+    const idle = (d, sp) => !!sp?.before && !(sp.events ?? []).length &&   /* it changed nothing at all, not only nothing the case names */ !!d.after?.length && d.after.every(f => !factFails(f, { ...sp, after: sp.before }, rec.roles, rec.msgs));
     for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found && !idle(d, t.items[k].span)) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
     /* the hide round trip asks nothing of the GM (S-7): each press it needed is one left to them */
     if (/^hide:/.test(c.id)) for (const [k, d] of (def.do ?? []).entries()) if (d.as === "gm" && t.items[k]?.found && !idle(d, t.items[k].span)) add(c.check, "handed", `${c.id}: the GM had to press "${d.press}"`, { want: "no press", got: "1", step: n });

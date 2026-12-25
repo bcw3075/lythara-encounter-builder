@@ -67,7 +67,7 @@ export function attach(B) {
         iwr: { immunities: h.immunities.map(plainIwr), weaknesses: h.weaknesses.map(plainIwr), resistances: h.resistances.map(plainIwr) }, traits: [...(a.traits ?? [])],
         uses: usesOf(a), sees: Object.fromEntries(T.filter(o => o.id !== t.id).map(o => { try { return [o.id, v?.getVisibility(t.id, o.id) ?? "observed"]; } catch { return [o.id, null]; } })) }]; })) }; };
   /* a venom's or a disease's place in its stages, as the Conditions Manager keeps it */
-  const affOf = e => { const f = e.flags?.["angel-conditions-manager"]?.affliction; return f ? { aff: { stage: f.stage ?? 0, last: Math.max(0, ...(f.stages ?? []).map(s => s.n)), seq: f.seq ?? null, turnsLeft: f.turns?.left ?? null, endsIn: f.endsAt == null ? null : f.endsAt - game.time.worldTime, virulent: !!f.virulent, floor: !!f.floor } } : {}; };
+  const affOf = e => { const f = e.flags?.["angel-conditions-manager"]?.affliction; return f ? { aff: { stage: f.stage ?? 0, last: Math.max(0, ...(f.stages ?? []).map(s => s.n)), seq: f.seq ?? null, dc: f.dc?.value ?? (Number.isFinite(f.dc) ? f.dc : null), turnsLeft: f.turns?.left ?? null, endsIn: f.endsAt == null ? null : f.endsAt - game.time.worldTime, virulent: !!f.virulent, floor: !!f.floor } } : {}; };
   const plainIwr = e => ({ type: e.type, value: e.value ?? null, ...(e.exceptions?.length ? { exceptions: e.exceptions.map(x => x.label ?? x) } : {}), ...(e.doubleVs?.length ? { doubleVs: e.doubleVs.map(x => x.label ?? x) } : {}) });
   const usesOf = a => { const o = { focus: a.system.resources?.focus?.value ?? null };
     for (const i of a.items) { if (i.type === "spellcastingEntry") for (const [k, s] of Object.entries(i.system.slots ?? {})) { if (s.max > 0) o[`slot:${i.id}:${k}`] = s.prepared?.length && i.system.prepared?.value === "prepared" ? s.prepared.filter(p => p.id && !p.expended).length : s.value; }
@@ -289,7 +289,7 @@ export function attach(B) {
     /* Auto plays and ends the turn by itself, and may first wait for a venom's save (up to 22 s): pressing on before that cuts it off */
     playedOut: async (id, tend, over) => { const mine = () => fight()?.combatant?.tokenId === id;
       await until(() => { tend?.(); const q = latest(id); return !mine() || !q || !["ready", "running", "saves", "submitted"].includes(q.state) && !q.go ? true : null; }, 90000, "Auto to play the turn"); over?.();
-      await until(() => { tend?.(); return !mine() || latest(id)?.state !== "done" || null; }, 30000, "Auto to end the turn").catch(e => { if (!e.stall) throw e; }); },
+      await until(() => { tend?.(); return !mine() || latest(id)?.state !== "done" || null; }, 30000, "Auto to end the turn").catch(e => { if (!e.stall) throw e; }); return mine() && latest(id)?.state === "done" && !game.paused ? "stays" : null; },
     subRecord: (rec, r, me, c) => ({ id: rec.id, creature: rec.creature, case: c, me, target: rec.roles.guard, party: PARTY.map(([, x]) => rec.roles[x]), names, items: rec.items ??= itemsOf(rec.creature), labels: { ...Object.fromEntries(Object.entries(fight()?.getFlag(RUNNER, "turns")?.labels ?? {}).map(([id, l]) => [l, id])), ...r.labels, ...c.labels }, packet: r.packet, asked: { state: r.state, note: r.note ?? null }, first: snap(), steps: [], refusals: [], msgs: rec.msgs }),
     ac: t => t.actor.system.attributes.ac.value, agile: S => !!S.item?.traits?.has?.("agile"), 
     /* a player's creature is moved from their page, any other from this one */
