@@ -1,0 +1,40 @@
+/* Many fights, fast: node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4 [--no-check] [--sums]
+   Seeds seed to seed + fights - 1, shared out over that many processes; prints one JSON summary. --no-check leaves the module's plan check out.
+   --sums prints only what the seeds decide (no times), so two runs can be compared byte for byte. */
+import { fork } from "node:child_process";
+import { availableParallelism } from "node:os";
+import { fileURLToPath } from "node:url";
+import { COUNT, WHO } from "./engine.mjs";
+import { heroCards, loadCards } from "./cards.mjs";
+import { poolOf } from "./lineup.mjs";
+import { add, empty, playRange } from "./sum.mjs";
+
+const arg = (name, or) => { const k = process.argv.indexOf(`--${name}`); return k < 0 ? or : Number(process.argv[k + 1]); }, has = name => process.argv.includes(`--${name}`);
+const whole = (name, v, least) => { if (!Number.isSafeInteger(v) || v < least) { console.error(`--${name} takes a whole number, ${least} or more.`); process.exit(1); } return v; };
+
+if (process.send && has("worker")) {
+  const cards = loadCards(), pool = poolOf(cards), heroes = heroCards();
+  process.on("message", m => { const t = process.hrtime.bigint(), s = playRange({ from: m.from, n: m.n, cards, pool, heroes, check: m.check }); process.send({ sum: s, seconds: Number(process.hrtime.bigint() - t) / 1e9 }, () => process.disconnect()); });
+  process.send({ ready: true });
+} else await main();
+
+async function main() {
+  const fights = whole("fights", arg("fights", 10000), 1), seed = whole("seed", arg("seed", 1), 0), procs = Math.min(whole("procs", arg("procs", availableParallelism()), 1), fights), check = !has("no-check"), cards = loadCards();
+  const size = Math.floor(fights / procs), parts = Array.from({ length: procs }, (_, k) => ({ from: seed + k * size + Math.min(k, fights % procs), n: size + (k < fights % procs ? 1 : 0), check })), total = empty(), own = [];
+  /* the clock starts when every process has read its cards, so it times fights and not files */
+  const kids = parts.map(() => fork(fileURLToPath(import.meta.url), ["--worker"])); await Promise.all(kids.map(k => new Promise((ok, no) => { k.once("message", ok); k.once("exit", c => no(new Error(`a process ended early (${c})`))); })));
+  const t = process.hrtime.bigint(), got = await Promise.all(kids.map((k, i) => new Promise((ok, no) => { k.once("message", ok); k.once("exit", c => no(new Error(`the process with seeds from ${parts[i].from} ended early (${c})`))); k.send(parts[i]); }))), seconds = Number(process.hrtime.bigint() - t) / 1e9;
+  for (const g of got) { add(total, g.sum); own.push(Math.round(g.sum.fights / g.seconds)); }
+  const out = summary(total, cards, { seed, check }); if (!has("sums")) Object.assign(out, { speed: { procs, seconds: +seconds.toFixed(2), fightsASecond: Math.round(fights / seconds), fightsASecondEachProcess: own } });
+  console.log(JSON.stringify(out, null, 2));
+}
+function summary(s, cards, { seed, check }) {
+  const row = w => Object.fromEntries(COUNT.map((k, c) => [k, s.counts[w * COUNT.length + c]]).filter(([, v]) => v)), pc = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : "none", met = {}, sorted = bag => Object.fromEntries(Object.entries(bag).sort((a, b) => b[1].n - a[1].n || (a[0] < b[0] ? -1 : 1)));
+  let creatures = 0; for (const [k, n] of Object.entries(s.fielded)) { creatures += n; const c = cards[k], left = new Set(c.powers.filter(p => p.verdict === "not").map(p => p.name)); if (c.spells.length) left.add("(its spells)"); for (const p of left) met[p] = (met[p] ?? 0) + n; }
+  const steps = Object.fromEntries(Object.entries(s.plan.steps).sort((a, b) => b[1] - a[1]));
+  return { fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),
+    won: Object.fromEntries(Object.entries(s.won).map(([k, v]) => [k, `${v} (${pc(v, s.fights)})`])), byMap: Object.fromEntries(Object.entries(s.maps).sort().map(([k, m]) => [k, `${m.fights} fights, heroes ${pc(m.heroes, m.fights)}, monsters ${pc(m.monsters, m.fights)}, neither ${pc(m.neither, m.fights)}`])),
+    refereeBreaks: sorted(s.breaks), planCheck: check ? { plans: s.plan.plans, checked: s.plan.checked, accepted: s.plan.accepted, refused: s.plan.checked - s.plan.accepted, stepsChecked: steps, contextNotBuilt: s.plan.notBuilt, refusals: sorted(s.plan.refused), plansThatMustBeRefused: { sent: s.plan.spoiled, wronglyAccepted: sorted(s.plan.spoiledTaken) } } : "left out",
+    movesShown: Object.fromEntries(WHO.map((w, k) => [w, row(k)])), creaturesMet: creatures, kindsMet: Object.keys(s.fielded).length,
+    notPlayedMetMost: Object.fromEntries(Object.entries(met).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 25)) };
+}

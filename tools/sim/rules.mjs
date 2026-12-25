@@ -1,0 +1,90 @@
+/* The simulator's rules of Pathfinder 2e, tier 1, as pure functions with no fight state. Each names the rule it follows as Archives of Nethys
+   (2e.aonprd.com) titles it. Where the module already has the rule in a pure file, its own function is used, so a fault there shows here too. */
+import { degreeOf } from "../../scripts/turn.mjs";
+export { degreeOf };   /* "Step 4: Determine the Degree of Success": 10 over or under the DC, a natural 20 one better, a natural 1 one worse */
+
+/** The one source of chance: mulberry32, seeded. A queue of d20 faces (and one of damage faces, in the order the dice are rolled) can stand in for
+    it, so a recorded fight's dice can be played again here; when a queue runs dry the seed takes over and `ranDry` says so. */
+export class Dice {
+  constructor(seed = 0, faces = null, damageFaces = null) { this.reset(seed, faces, damageFaces); }
+  reset(seed, faces = null, damageFaces = null) { this.s = seed | 0; this.faces = faces; this.at = 0; this.dmg = damageFaces; this.dat = 0; this.ranDry = false; return this; }
+  next() { let t = this.s = this.s + 0x6D2B79F5 | 0; t = Math.imul(t ^ t >>> 15, 1 | t); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }
+  int(n) { return Math.floor(this.next() * n); }
+  d20() { if (this.faces) { if (this.at < this.faces.length) return this.faces[this.at++]; this.ranDry = true; } return 1 + Math.floor(this.next() * 20); }
+  die(n) { if (this.dmg) { if (this.dat < this.dmg.length) return this.dmg[this.dat++]; this.ranDry = true; } return 1 + Math.floor(this.next() * n); }
+}
+
+/** "Multiple Attack Penalty": the second attack in a turn takes -5, the third and later -10; -4 and -8 with an agile weapon. n: attacks made already. */
+export const attackPenalty = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
+/** "Range and Range Increment": -2 for each increment past the first; nothing past the sixth (null). A plain maximum (inc 0) has no penalty. */
+export const rangePenalty = (feet, inc, max) => feet > max ? null : inc > 0 && feet > inc ? -2 * (Math.ceil(feet / inc) - 1) : 0;
+
+/** Feet between two creatures' spaces, "Distance on the Grid" ("Grid Movement": every second diagonal counts double). Whole numbers only and no
+    objects, because it runs millions of times; test.mjs holds it against the module's `distanceBetween` (scripts/move.mjs), which should replace it if it
+    ever takes plain numbers. reach 10 reaches two squares diagonally ("Reach"), which is the module's `reach` option too. */
+export function gapFt(ax, ay, as, bx, by, bs, reach = 0) {
+  if (bx < ax + as && bx + bs > ax && by < ay + as && by + bs > ay) return 0;
+  const dx = Math.max(bx - ax - as, ax - bx - bs, 0) + 1, dy = Math.max(by - ay - as, ay - by - bs, 0) + 1, lo = dx < dy ? dx : dy, hi = dx < dy ? dy : dx;
+  return ((lo * 3 >> 1) + hi - lo - (reach === 10 && lo > 1 ? 1 : 0)) * 5;
+}
+
+/* ---- damage: "Damage Rolls", "Immunity", "Weakness", "Resistance" ---- */
+/* Everything a piece of damage can be, one bit each: its type, then what the weapon is made of or carries. */
+const BITS = ["all-damage", "physical", "bludgeoning", "piercing", "slashing", "fire", "cold", "acid", "electricity", "sonic", "force", "vitality", "void", "spirit", "mental", "poison", "bleed",
+  "silver", "cold-iron", "adamantine", "holy", "unholy", "magical", "ghost-touch", "water", "earth", "air", "wood", "metal"];
+export const BIT = Object.fromEntries(BITS.map((b, i) => [b, 1 << i]));
+const TRAITS_FROM = BITS.indexOf("silver"), PHYSICAL = ["bludgeoning", "piercing", "slashing", "bleed"];
+/** The bits of one piece of damage: its type and the Strike's traits. */
+export const damageMask = (type, traits = []) => traits.reduce((m, t) => BITS.indexOf(t) >= TRAITS_FROM ? m | BIT[t] : m, BIT["all-damage"] | (BIT[type] ?? 0) | (PHYSICAL.includes(type) ? BIT.physical : 0));
+/** A creature's immunities, weaknesses and resistances as bits. `left` lists the ones tier 1 has no use for or can't read, by name. */
+export function readIwr({ immunities = [], weaknesses = [], resistances = [] } = {}) {
+  const out = { imm: [], weak: [], res: [], immCrit: false, immPrecision: false, left: [] };
+  const known = t => BIT[t] !== undefined, except = (e, what) => (e.exceptions ?? []).reduce((m, x) => { if (known(x)) return m | BIT[x]; out.left.push(`${what} ${e.type} except ${typeof x === "string" ? x : x?.label ?? "something"}`); return m; }, 0);
+  for (const e of immunities) if (e.type === "critical-hits") out.immCrit = true; else if (e.type === "precision") out.immPrecision = true; else if (known(e.type)) out.imm.push({ m: BIT[e.type], ex: except(e, "immunity") }); else out.left.push(`immunity ${e.type}`);
+  for (const e of weaknesses) if (known(e.type)) out.weak.push({ m: BIT[e.type], ex: except(e, "weakness"), v: Number(e.value) || 0, once: BITS.indexOf(e.type) >= TRAITS_FROM }); else out.left.push(`weakness ${e.type}`);
+  for (const e of resistances) if (known(e.type)) { const dv = e.doubleVs ?? []; out.res.push({ m: BIT[e.type], ex: except(e, "resistance"), v: Number(e.value) || 0, twice: dv.includes("non-magical") }); for (const x of dv) if (x !== "non-magical") out.left.push(`resistance ${e.type} doubled against ${x}`); } else out.left.push(`resistance ${e.type}`);
+  return out;
+}
+/** What gets through of a hit: amt and mask, n pieces. "Immunity" first, then the highest weakness that applies to each piece, then its highest
+    resistance. A weakness to what a weapon is made of or carries (silver, holy) counts once a hit, not once for each damage type (our reading of
+    "Weakness": it is the touch that hurts, and one Strike is one touch). */
+export function throughIwr(amt, mask, n, iwr) {
+  let total = 0, once = false;
+  for (let k = 0; k < n; k++) {
+    let a = amt[k]; const m = mask[k]; if (a <= 0) continue;
+    let no = false; for (const e of iwr.imm) if (m & e.m && !(m & e.ex)) { no = true; break; } if (no) continue;
+    let w = 0, wo = false; for (const e of iwr.weak) if (m & e.m && !(m & e.ex) && !(e.once && once) && e.v > w) { w = e.v; wo = e.once; }
+    a += w; if (wo) once = true;
+    let r = 0; for (const e of iwr.res) if (m & e.m && !(m & e.ex)) { const v = e.twice && !(m & BIT.magical) ? e.v * 2 : e.v; if (v > r) r = v; }
+    if (a > r) total += a - r;
+  }
+  return total;
+}
+/** One hit's damage, into amt and mask; returns how many pieces. "Doubling Damage" ("Critical hits"): everything rolled and added is doubled on a
+    critical hit, except what a critical hit itself adds: "Deadly" (its dice) and "Fatal" (the weapon's dice become that size, doubled, and one more such
+    die, not doubled). extra: dice added to the Strike's own type (Sneak Attack, Pack Attack), doubled like the rest. "at least 1 damage": before
+    resistances. */
+export function rollStrike(dice, s, crit, extraN, extraD, extra2N, extra2D, amt, mask) {
+  const f = crit && s.fatal ? s.fatal : 0; let n = 0, all = 0;
+  for (const p of s.parts) {
+    let a = p.flat; const faces = f && n === 0 ? f : p.d; for (let k = 0; k < p.n; k++) a += dice.die(faces);
+    if (n === 0) { for (let k = 0; k < extraN; k++) a += dice.die(extraD); for (let k = 0; k < extra2N; k++) a += dice.die(extra2D); }
+    if (a < 0) a = 0; if (crit) a *= 2;
+    if (crit && n === 0) { if (f) a += dice.die(f); for (let k = 0; k < s.deadlyN; k++) a += dice.die(s.deadlyD); }
+    amt[n] = a; mask[n] = p.mask; all += a; n++;
+  }
+  if (n && all < 1) amt[0] = crit ? 2 : 1;
+  return n;
+}
+
+/* ---- "Hit Points, Healing, and Dying" ---- */
+export const DEAD_AT = 4;   /* "Dying": at dying 4 you die */
+/** "Knocked Out and Dying": a character brought to 0 HP is dying 1, or 2 by a critical hit, plus the value of "Wounded". */
+export const dyingFrom = (wounded, crit) => (crit ? 2 : 1) + wounded;
+/** "Recovery Checks": a flat check against 10 + dying; critical success 2 less, success 1 less, failure 1 more, critical failure 2 more. */
+export const recovery = (dying, face) => Math.max(0, dying + [2, 1, -1, -2][degreeOf(face, 10 + dying, face)]);
+/** "Instant Death" / "Massive Damage": one blow of twice your maximum HP or more kills at once. */
+export const massive = (damage, max) => damage >= 2 * max;
+/** "Trip": only a creature at most one size larger. Ranks: 0 tiny, 1 small, 2 medium, 3 large, 4 huge, 5 gargantuan. */
+export const SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"], SIDE_OF = { tiny: 1, sm: 1, med: 1, lg: 2, huge: 3, grg: 4 };   /* "Size, Space, and Reach" */
+export const canTrip = (mine, theirs) => theirs <= mine + 1;
