@@ -1,4 +1,4 @@
-/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--check] [--round 3] [--sharp] [--creature-cover] (the last two as in run.mjs)
+/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--check] [--round 3] [--sharp] [--no-creature-cover] (the last two as in run.mjs)
    --check also puts every monster's plan through the module's plan check and prints what it says. --round stops the record after that round. */
 import { drawMap } from "./maps.mjs";
 import { playFight, st } from "./engine.mjs";
@@ -17,7 +17,7 @@ set.cards.forEach((c, i) => { const w = c.role ? c.role : `level ${c.level}, ${c
   console.log(`  ${c.role ? c.name[0] : i - set.cards.filter(x => x.role).length + 1}  ${c.name}: ${w}, AC ${c.ac}, ${c.hp} HP, Speed ${c.speed}.${left.length ? ` Left out: ${left.join(", ")}.` : ""}`); });
 console.log(`\n${drawMap(set.map.cells, mark)}\n(. open, "," difficult ground, T a trunk, # wall; [column, row] from the top left, counted from 0)\n`);
 const check = checker && (i => { const n = Object.values(checker.out.refused).reduce((s, r) => s + r.n, 0), had = new Map(Object.entries(checker.out.refused).map(([k, r]) => [k, r.n])); checker.check(i); if (Object.values(checker.out.refused).reduce((s, r) => s + r.n, 0) > n) for (const [k, r] of Object.entries(checker.out.refused)) if (r.n > (had.get(k) ?? 0)) rec.push(`  [the module's plan check refuses ${st.label[i]}'s plan: ${k}]`); });
-const r = playFight(set, { think, check, rec, creatureCover: process.argv.includes("--creature-cover") }), stop = arg("round"), end = stop ? rec.indexOf(`Round ${stop + 1}`) : -1;
+const r = playFight(set, { think, check, rec, creatureCover: !process.argv.includes("--no-creature-cover") }), stop = arg("round"), end = stop ? rec.indexOf(`Round ${stop + 1}`) : -1;
 console.log((end > 0 ? rec.slice(0, end) : rec).join("\n"));
 if (checker) console.log(`\nPlan check: ${checker.out.checked} plans, ${checker.out.accepted} accepted.${seed % SPOIL ? "" : ` ${checker.out.spoiled} plans that must be refused were sent, ${Object.keys(checker.out.spoiledTaken).length} kinds wrongly accepted.`}`);
 if (r.broke) process.exitCode = 1;

@@ -1,6 +1,6 @@
-/* Many fights, fast: node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4 [--level 1] [--no-check] [--sums] [--sharp] [--creature-cover]
+/* Many fights, fast: node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4 [--level 1] [--no-check] [--sums] [--sharp] [--no-creature-cover]
    Seeds seed to seed + fights - 1, shared out over that many processes; prints one JSON summary. --no-check leaves the module's plan check out.
-   --sharp: the heroes think ahead (README, "The minds"). --creature-cover: a creature in the way gives lesser cover.
+   --sharp: the heroes think ahead (README, "The minds"). --no-creature-cover: a creature in the way gives none.
    --sums prints only what the seeds decide (no times), so two runs can be compared byte for byte. */
 import { fork } from "node:child_process";
 import { availableParallelism } from "node:os";
@@ -15,7 +15,7 @@ const whole = (name, v, least) => { if (!Number.isSafeInteger(v) || v < least) {
 
 if (process.send && has("worker")) {
   const cards = loadCards(), heroes = heroCards(has("sharp") ? "sharp" : "ordinary"); let pool = null;
-  process.on("message", m => { pool = poolOf(cards, m.level); const t = process.hrtime.bigint(), s = playRange({ from: m.from, n: m.n, cards, pool, heroes, check: m.check, creatureCover: has("creature-cover") }); process.send({ sum: s, seconds: Number(process.hrtime.bigint() - t) / 1e9 }, () => process.disconnect()); });
+  process.on("message", m => { pool = poolOf(cards, m.level); const t = process.hrtime.bigint(), s = playRange({ from: m.from, n: m.n, cards, pool, heroes, check: m.check, creatureCover: !has("no-creature-cover") }); process.send({ sum: s, seconds: Number(process.hrtime.bigint() - t) / 1e9 }, () => process.disconnect()); });
   process.send({ ready: true });
 } else await main();
 
@@ -23,7 +23,7 @@ async function main() {
   const fights = whole("fights", arg("fights", 10000), 1), seed = whole("seed", arg("seed", 1), 0), procs = Math.min(whole("procs", arg("procs", availableParallelism()), 1), fights), check = !has("no-check"), cards = loadCards(); let level = 1; try { level = levelFrom(arg("level", 1)); } catch (e) { console.error(e.message); process.exit(1); }
   const size = Math.floor(fights / procs), parts = Array.from({ length: procs }, (_, k) => ({ from: seed + k * size + Math.min(k, fights % procs), n: size + (k < fights % procs ? 1 : 0), check, level })), total = empty(), own = [];
   /* the clock starts when every process has read its cards, so it times fights and not files */
-  const kids = parts.map(() => fork(fileURLToPath(import.meta.url), ["--worker", ...["sharp", "creature-cover"].filter(has).map(k => `--${k}`)])); await Promise.all(kids.map(k => new Promise((ok, no) => { k.once("message", ok); k.once("exit", c => no(new Error(`a process ended early (${c})`))); })));
+  const kids = parts.map(() => fork(fileURLToPath(import.meta.url), ["--worker", ...["sharp", "no-creature-cover"].filter(has).map(k => `--${k}`)])); await Promise.all(kids.map(k => new Promise((ok, no) => { k.once("message", ok); k.once("exit", c => no(new Error(`a process ended early (${c})`))); })));
   const t = process.hrtime.bigint(), got = await Promise.all(kids.map((k, i) => new Promise((ok, no) => { k.once("message", ok); k.once("exit", c => no(new Error(`the process with seeds from ${parts[i].from} ended early (${c})`))); k.send(parts[i]); }))), seconds = Number(process.hrtime.bigint() - t) / 1e9;
   for (const g of got) { add(total, g.sum); own.push(Math.round(g.sum.fights / g.seconds)); }
   const out = summary(total, cards, { seed, check, level }); if (!has("sums")) Object.assign(out, { speed: { procs, seconds: +seconds.toFixed(2), fightsASecond: Math.round(fights / seconds), fightsASecondEachProcess: own } });
@@ -34,7 +34,7 @@ function summary(s, cards, { seed, check, level }) {
   let creatures = 0; for (const [k, n] of Object.entries(s.fielded)) { creatures += n; const c = cards[k], left = new Set(c.powers.filter(p => p.verdict === "not").map(p => p.name)); if (c.spells.length) left.add("(its spells)"); for (const p of left) met[p] = (met[p] ?? 0) + n; }
   const steps = Object.fromEntries(Object.entries(s.plan.steps).sort((a, b) => b[1] - a[1]));
   const part = m => `${m.fights} fights, heroes ${pc(m.heroes, m.fights)}, monsters ${pc(m.monsters, m.fights)}, neither ${pc(m.neither, m.fights)}; ${(m.rounds / m.fights).toFixed(2)} rounds, ${(m.fell / m.fights).toFixed(2)} heroes dropped and ${(m.died / m.fights).toFixed(3)} died a fight`;
-  return { simulator: VERSION, creatureData: `PF2e commit ${dataSource().commit}`, partyLevel: level, heroes: has("sharp") ? "sharp" : "ordinary", creatureCover: has("creature-cover"), fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),
+  return { simulator: VERSION, creatureData: `PF2e commit ${dataSource().commit}`, partyLevel: level, heroes: has("sharp") ? "sharp" : "ordinary", creatureCover: !has("no-creature-cover"), fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),
     won: Object.fromEntries(Object.entries(s.won).map(([k, v]) => [k, `${v} (${pc(v, s.fights)})`])), heroesDroppedAFight: +(s.fell / s.fights).toFixed(3), heroesDiedAFight: +(s.died / s.fights).toFixed(4),
     byBudget: Object.fromEntries(THREATS.filter(k => s.threats[k]).map(k => [`${k} (${budgetFor(4, k)} XP for four)`, part(s.threats[k])])), byMap: Object.fromEntries(Object.entries(s.maps).sort().map(([k, m]) => [k, part(m)])), noWinner: sorted(s.stalls),
     refereeBreaks: sorted(s.breaks), planCheck: check ? { plans: s.plan.plans, checked: s.plan.checked, accepted: s.plan.accepted, refused: s.plan.checked - s.plan.accepted, stepsChecked: steps, contextNotBuilt: s.plan.notBuilt, refusals: sorted(s.plan.refused), plansThatMustBeRefused: { sent: s.plan.spoiled, wronglyAccepted: sorted(s.plan.spoiledTaken) } } : "left out",

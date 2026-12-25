@@ -2,14 +2,14 @@
 
 Plays small Pathfinder 2e fights in plain Node, thousands a minute, with no Foundry. It is for looking at how coded minds play many different monsters, and for running the module's own plan check on every turn they choose. It is test code: it isn't in the module's zip and changes nothing in play. It has its second tier of rules (S2): saves, conditions, Athletics actions, reactions and area powers.
 
-**What it can't tell you:** anything about Foundry itself (cards, windows, conditions landing, speed at the table), or whether play is clever or fun. Its rules have been compared with one fight recorded in Foundry (`compare.mjs`; what that settled is below), and one fight is little: treat its win rates as a warning light only. **Nor does it say how these creatures, or real players, would play: both sides are run by plain stand-in minds** (below).
+**What it can't tell you:** anything about Foundry itself (cards, windows, conditions landing, speed at the table), or whether play is clever or fun. Its rules have been compared with eight fights recorded in Foundry (`compare.mjs`; what that settled, and what those fights never tested, is below): treat its win rates as a warning light only. **Nor does it say how these creatures, or real players, would play: both sides are run by plain stand-in minds** (below).
 
 ## Running it
 Node 22, no packages. From the repo's top folder:
 
 - `node tools/sim/fetch.mjs` downloads PF2e's public creature data into `data/` (git-ignored; do this once). `--from DIR` copies it from a folder instead. Never commit that data.
 - `node tools/sim/test.mjs` runs its tests. The expected numbers were worked out by hand from the rules; a failing test means the engine is wrong, not the number.
-- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level; only 1 works so far (below). `--no-check` leaves the plan check out and is about three times faster. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays heroes who think ahead, `--creature-cover` lets creatures in the way give cover (both below); `replay.mjs` takes the same two.
+- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level; only 1 works so far (below). `--no-check` leaves the plan check out and is about three times faster. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays heroes who think ahead, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two.
 - `node tools/sim/replay.mjs --seed 7` plays one fight again in plain English. `--check` adds what the plan check says; `--round 2` stops after round 2.
 - `node tools/sim/cover.mjs` counts what is played and not played over all creatures, and by level how many have all their **key** powers played: Strikes, spells, and whatever deals damage, asks for a save, gives a condition or moves a creature. `--name "Wolf"` shows one.
 
@@ -43,7 +43,7 @@ Every monster's plan goes to the module's `checkPlan`. A plan with Demoralize, T
 An approximation; Foundry's own cover comes from its walls and from modules and may differ. If no line of effect is open, there is no attack at all. Otherwise one line is drawn from the middle of the attacker's space to the middle of the target's:
 
 - It touches a wall's square or a trunk's, even at an edge or corner: standard cover, +2 AC. **Within the attacker's reach** (5 feet at least) an edge or corner is not enough: it must cross the inside of the square.
-- **Creatures in the way give none.** The option `creatureCover` (`--creature-cover`; off by default) plays the book's lesser cover: +1 AC when the line runs through the inside of the space of a creature that is up; standard if that creature is two or more sizes bigger than both. The fallen, and a creature sharing the attacker's or target's space, give none even then.
+- **A creature in the way gives lesser cover**: +1 AC when the line runs through the inside of the space of a creature that is up; standard if that creature is two or more sizes bigger than both. The fallen, and a creature sharing the attacker's or target's space, give none. `--no-creature-cover` leaves creatures out.
 - Only the best counts.
 
 ## The minds
@@ -85,21 +85,33 @@ Played one way for now, each to be settled against Foundry or the book. Those ma
 5. **Nonlethal blows at someone knocked out and not dying.** Played: they don't start it dying.
 6. **A Strike PF2e marks as ranged with no range in its data** is not played.
 7. **Reactions before one's first turn.** Played: none. The book leaves it to the GM.
-8. **Critical failure on a Grapple.** Played: the grappler falls prone. The book lets the target choose to grab it instead.
+8. **Critical failure on a Grapple.** Played: the grappler falls prone. The book lets the target choose to grab it instead. (`compare.mjs` accepts either.)
 9. **Push with a listed distance, on a critical success** (test). Played: the longer of 10 feet and the listed distance. The other reading: twice the listed distance.
 10. **Pushing someone a third creature holds.** Played: a check against the holder's Fortitude DC, as forced movement against a hold. The other reading: it simply moves and the hold ends.
 11. **Who is in an area.** Played: a square counts when its middle is inside the shape, as Foundry does. The book's templates count squares 5-10.
-12. **Cover against an area** (test). Played: standard cover from a wall or trunk adds its +2 to Reflex. Creatures give none, and with `creatureCover` lesser cover still gives nothing to Reflex.
+12. **Cover against an area** (test). Played: standard cover from a wall or trunk adds its +2 to Reflex. Lesser cover, from a creature, gives nothing to Reflex.
 13. **Persistent damage on the dying.** Played: raises dying by 1, like any damage.
 14. **A monster's Escape with an unarmed attack.** Played: the bonus of its best melee Strike that isn't a weapon, if better than Athletics or Acrobatics.
 15. **Demoralize with no shared language.** Played: -4, as the action's own text says, and heroes and monsters share only what their cards list.
 16. **Persistent damage inside a basic save** (test). Played: halved and doubled with the rest. The other reading: it stays whole.
 
 ## Settled against Foundry
-Seen in one recorded fight, compared with `compare.mjs`:
+Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared with `compare.mjs`:
 
-- **A limb that holds someone may Strike someone else**, and the hold goes on: a wolf bit one hero with the jaws that held another.
-- **Creatures in the way give no cover** by default: none of the 41 attack cards had any, though on two of them a creature stood in the way.
+- **A limb that holds someone may Strike someone else**, and the hold goes on.
+- **A creature in the way gives lesser cover**, +1 AC. This file first said it gives none, from a single fight: that was wrong. In that world the cover comes from PF2e Visioner; its numbers agree with the book but for one case: it leaves out a big creature whose middle lies too far off the line. The simulator keeps to the book there, and `compare.mjs` gives that difference a reason of its own.
+- **Grab on someone already held** keeps the hold with no roll.
+- **Mindless creatures and constructs** have the immunities their trait brings (mental; bleed, poison, spirit, vitality, void and several conditions), though the public data doesn't list them on the stat block. (A mindless one was met; for constructs this rests on PF2e's own code, as none was.)
+
+**Never seen in those fights, so not settled:** a range penalty, fatal, an unconscious target's AC, a sickened target's AC. Seen once or twice only: deadly, flanking, Shield Block, Sneak Attack, damage at a weakness or resistance.
+
+**The creature data is older than Foundry's.** `fetch.mjs` takes the public repository's `master`, which is PF2e 6.12.4; a world on 8.7.2 has other numbers for some creatures. `compare.mjs` reports such a stat block as a difference.
+
+### Reading what compare.mjs says
+- "agree", "differ" and "can't judge" are counted for each check. "onTrust" is what came from the record itself: a hero's own numbers, the choice to block with a shield, a condition an aura put on someone between two looks at the table.
+- A creature that isn't in the data is played from what the record has of it; its stat block and skills stay unjudged.
+- "rulesMet" and "rulesAgreed" say how often each rule came up and how often the card then agreed. A rule at 0 is untested, not right.
+- A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
 `cards.mjs` reads stat blocks, `powers.mjs` reads area powers and Constrict from their text, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `sum.mjs` adds results up, `compare.mjs` holds the rules against a fight recorded in Foundry.

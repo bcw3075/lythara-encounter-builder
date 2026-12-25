@@ -85,16 +85,22 @@ function readPower(item, card) {
   return no("no rule here reads it");
 }
 
+/** The immunities a trait brings with it. PF2e's data doesn't list them on the stat block: the system adds them when it prepares the creature ("Mindless", "Construct"). A rule element of its own may take one away for good (a construct with a soul: spirit); one that does so only at times isn't read. */
+const FROM_TRAIT = { mindless: ["mental"], construct: ["bleed", "death-effects", "disease", "doomed", "drained", "fatigued", "healing", "nonlethal-attacks", "paralyzed", "poison", "sickened", "spirit", "unconscious", "vitality", "void"] };
+function immunitiesOf(npc) {
+  const own = npc.system.attributes.immunities ?? [], gone = new Set((npc.items ?? []).flatMap(i => i.system.rules ?? []).filter(r => r?.key === "Immunity" && r.mode === "remove" && !r.predicate?.length).map(r => r.type)), had = new Set(own.map(e => e.type));
+  return [...own, ...(npc.system.traits?.value ?? []).flatMap(t => FROM_TRAIT[t] ?? []).filter(t => !had.has(t) && !gone.has(t)).map(type => ({ type }))];
+}
 /** A PF2e npc as a card. */
 export function cardOf(npc, source = null) {
-  const s = npc.system, traits = s.traits?.value ?? [], size = s.traits?.size?.value ?? "med", int = s.abilities?.int?.mod ?? null, guess = fromStatBlock({ traits, int }), sk = s.skills ?? {};
+  const s = npc.system, traits = s.traits?.value ?? [], size = s.traits?.size?.value ?? "med", int = s.abilities?.int?.mod ?? null, guess = fromStatBlock({ traits, int }), sk = s.skills ?? {}, immunities = immunitiesOf(npc);
   const card = { name: npc.name, source, level: Number(s.details.level.value), ac: Number(s.attributes.ac.value), saves: { fortitude: s.saves.fortitude.value, reflex: s.saves.reflex.value, will: s.saves.will.value }, hp: Number(s.attributes.hp.max),
     speed: Number(s.attributes.speed?.value) || 0, otherSpeeds: (s.attributes.speed?.otherSpeeds ?? []).map(x => `${x.type} ${x.value}`), size, side: SIDE_OF[size] ?? 1, rank: Math.max(0, SIZES.indexOf(size)), perception: Number(s.perception?.mod) || 0, traits,
-    mind: guess.mind.pick, discipline: guess.discipline.pick, iwr: readIwr(s.attributes), athletics: Number(sk.athletics?.base ?? s.abilities?.str?.mod) || 0,
+    mind: guess.mind.pick, discipline: guess.discipline.pick, iwr: readIwr({ ...s.attributes, immunities }), athletics: Number(sk.athletics?.base ?? s.abilities?.str?.mod) || 0,
     intimidation: sk.intimidation ? Number(sk.intimidation.base) : null, acrobatics: Number(sk.acrobatics?.base ?? s.abilities?.dex?.mod) || 0, langs: s.details.languages?.value ?? [], dexy: (Number(s.abilities?.dex?.mod) || 0) > (Number(s.abilities?.str?.mod) || 0),
-    immune: new Set((s.attributes.immunities ?? []).map(e => ({ "fear-effects": "fear" })[e.type] ?? e.type)), undead: traits.includes("undead"), construct: traits.includes("construct"),
+    immune: new Set(immunities.map(e => ({ "fear-effects": "fear" })[e.type] ?? e.type)), undead: traits.includes("undead"), construct: traits.includes("construct"),
     actions: 3, flankable: true, sneak: null, pack: null, strikes: [], powers: [], spells: [], areas: [], constrict: null, pushFeet: 5, reactiveOnly: null, reactive: null, shield: null, block: false, role: null, heal: null };
-  if (traits.includes("mindless")) card.immune.add("mental"); if (traits.includes("swarm")) for (const k of ["grabbed", "prone", "restrained"]) card.immune.add(k);   /* "Mindless", "Swarm" (from memory) */
+  if (traits.includes("swarm")) for (const k of ["grabbed", "prone", "restrained"]) card.immune.add(k);   /* "Swarm" (from memory) */
   const sh = (npc.items ?? []).find(i => i.type === "shield"); if (sh) card.shield = { ac: Number(sh.system.acBonus) || 0, hardness: Number(sh.system.hardness) || 0, hp: Number(sh.system.hp?.max) || 0, bt: Math.floor((Number(sh.system.hp?.max) || 0) / 2) };
   for (const i of npc.items ?? []) {
     if (i.type === "melee") { const id = i.flags?.pf2e?.linkedWeapon, r = readStrike(i, id ? npc.items.find(w => w._id === id) : null); card.strikes.push(...r.out); if (r.why.some(w => w.startsWith("reach 0"))) card.touch = true; card.powers.push({ name: i.name, kind: "strike", key: true, cost: 1, verdict: r.out.length ? r.why.length ? "part" : "played" : "not", why: r.why.length ? `not played: ${[...new Set(r.why)].join(", ")}` : "" }); }

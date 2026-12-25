@@ -25,7 +25,7 @@ export const AIM = 32;
 const i8 = n => new Int8Array(n), i16 = n => new Int16Array(n), i32 = n => new Int32Array(n);
 /** The fight's state. One fight at a time in a process. */
 export const st = {
-  creatureCover: false, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(CELLS), solid: false, occ: i8(CELLS), low: i8(CELLS), focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
+  creatureCover: true, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(CELLS), solid: false, occ: i8(CELLS), low: i8(CELLS), focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
   /* occ: who is awake in a square; low: the biggest one lying unconscious in it (the dead hold no square). woke: came round where it fell and has not left that square or stood up */
   side: i8(MAX), rk: i8(MAX), woke: i8(MAX), hp: i16(MAX), x: i16(MAX), y: i16(MAX), sz: i8(MAX), dying: i8(MAX), wounded: i8(MAX), prone: i8(MAX), out: i8(MAX), dead: i8(MAX), heals: i8(MAX), who: i8(MAX), load: i8(MAX * STRIKES), stock: i8(MAX * STRIKES) /* thrown weapons left, by the Strike that holds the count; -1: no limit */, order: i32(MAX), cur: 0,
   /* the turn being played */
@@ -85,7 +85,7 @@ function clear(px, py, qx, qy, x0, y0, x1, y1) {
 /** "Cover" (Player Core): draw a line from the middle of the attacker's space to the middle of the target's. Through something that blocks: standard cover, +2 AC. Through a creature: lesser, +1, or
     standard when that creature is two or more sizes bigger than both. Only the best counts. THE TEST HERE, an approximation (Foundry's own cover comes from its walls and from modules, and may differ):
       blocked ground (a wall's square or a trunk's): the line touches the closed 5-foot square; its edge or a corner is enough ("grazes"). Within the attacker's reach (its longest melee Strike's, 5 feet at least) it has to run through the inside
-      a creature: none, as in Foundry, where PF2e gives none by itself. With the option `creatureCover`: the line runs through the inside of its space; along an edge or over a corner is not enough. The fallen give none, nor does anyone who shares the attacker's or the target's space
+      a creature: the line runs through the inside of its space; along an edge or over a corner is not enough. The fallen give none, nor does anyone who shares the attacker's or the target's space. (`creatureCover: false` leaves creatures out.)
     A target with no line of effect at all can't be attacked (`loe`), so greater cover never comes up. */
 export function coverOf(i, x, y, t) {
   const n = st.sz[i], m = st.sz[t], bx = st.x[t], by = st.y[t], px = x + n / 2, py = y + n / 2, qx = bx + m / 2, qy = by + m / 2;
@@ -510,9 +510,9 @@ function rest(i) {
 }
 
 /** Plays one fight. set: a line-up (lineup.mjs). opts: { think(i) (brains.mjs), check(i) (plancheck.mjs) or null, counts (newCounts()) or null, rec (an array the
-    plain-words record goes into) or null, faces and damageFaces (dice to use instead of the seed's), rounds, creatureCover (a creature in the way gives lesser cover; off, as in Foundry) }.
+    plain-words record goes into) or null, faces and damageFaces (dice to use instead of the seed's), rounds, creatureCover (a creature in the way gives lesser cover; on unless false) }.
     Out: { won: "heroes" | "monsters" | "neither", rounds, turns, broke: null or why the referee stopped it, ranDry, fell and died (how often a hero dropped, how many died) }. */
-export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = false }) {
+export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = true }) {
   rec = r; tally = counts; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
   let broke = null; const n = st.n;
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
@@ -529,7 +529,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   say(broke ? "The fight was stopped." : won === "neither" ? `No one had won after ${rounds} rounds.` : `The ${won} win in round ${st.round - 1}.`); const out = { won, rounds: Math.min(st.round - 1, rounds), turns: st.turns, broke, ranDry: dice.ranDry, fell: st.fell, died: st.died }; rec = null; tally = null; return out;
 }
 /** Lays a line-up out in the state arrays. Exported for the tests, which look at one rule at a time. */
-export function begin(set, { creatureCover = false } = {}) { st.creatureCover = creatureCover;
+export function begin(set, { creatureCover = true } = {}) { st.creatureCover = creatureCover;
   const n = set.cards.length; if (n > MAX) throw new Error(`${n} creatures: ${MAX} at most`); record.clear(); record.loose = false;
   st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.occ.fill(-1); st.low.fill(-1); st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.areaAt.fill(0); st.immune.clear(); st.reactors[0] = st.reactors[1] = 0;
