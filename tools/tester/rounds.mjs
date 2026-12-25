@@ -126,6 +126,7 @@ export function attachRounds(B, H) {
       else if (d.give) await H.give(who.actor, d.give);
       else if (d.take) for (const x of d.take) await H.takeOff(who.actor, x);
       else if (d.iwr !== undefined) await H.wear(who.actor, d.iwr && [{ key: d.iwr[0], type: d.iwr[1], ...(d.iwr[2] ? { value: d.iwr[2] } : {}) }]);
+      else if (d.better) await H.wear(who.actor, [{ key: "AdjustDegreeOfSuccess", selector: "saving-throw", predicate: [d.better], adjustment: { success: "one-degree-better" } }]);
       else if (d.wait) await H.sleep(d.wait * 1000);
       else if (d.as === "gm") { out.found = await H.pressLast(d.press); if (!out.found && !d.gone) out.error = `no card has the button "${d.press}"`; }
       else if (d.press) { const o = H.offers().find(x => x.token === who.id); if (!o) out.error = "no reaction is offered, so nothing to press"; else { await H.press(o.id, d.press); await H.closed(o.id); } }

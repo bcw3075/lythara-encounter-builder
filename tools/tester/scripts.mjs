@@ -11,7 +11,7 @@
      refuse: true (the plan must be turned down; why: a word its reason has, so a plan turned down for something else isn't taken for it) or "may" (turned
      down or stopped in time: the facts hold either way).
      do: { strike, margin (the attack's total less the AC), n (which attack of the turn, from 0), apply, loose (another sum is fine) }, { move } (made as its
-     player makes it), { hurt, type }, { heal }, { give }, { take }, { iwr: [rule, type, value] or null }, { wait: seconds }, { press: "do" | "skip" } (a reaction
+     player makes it), { hurt, type }, { heal }, { give }, { take }, { iwr: [rule, type, value] or null }, { better: a trait } (successes against it are critical), { wait: seconds }, { press: "do" | "skip" } (a reaction
      offered to `on`), { press: a button's words, as: "gm" } (the newest card that has it; gone: no card may have it); on: whom, if not `who`; saves: that line's.
      start: facts from the last scripted thing to the turn's start; after: over that step or line; end: over the whole turn; over: the same with the turn's end.
      startSaves, saves, endSaves: { role: { type, dc, degree } or a list }, given by type and DC, whichever comes first. endFlat: the face of the flat check there. */
