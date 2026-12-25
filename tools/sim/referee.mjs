@@ -1,6 +1,9 @@
 /* The simulator's own never-events, looked at before and after every action of every fight. They guard the simulator, not the module. Each answers in words,
    or null when all is well; the engine stops the fight and hands back its seed. The attack penalty is worked out a second time in the engine's turn loop. */
 import { H, HARD, W } from "./maps.mjs";
+import { C_NAME } from "./powers.mjs";
+
+const MAX = 24;   /* the engine's most creatures (it can't be asked: it reads this file) */
 
 /** Before an action: may this one act at all? */
 export function refereeAct(st, i) {
@@ -13,9 +16,12 @@ const lies = (st, k) => st.out[k] === 1 || (st.woke[k] === 1 && st.prone[k] === 
 export function refereeState(st, i) {
   if (st.left < 0 || st.left > st.budget) return `more actions than it has (${st.budget - st.left} of ${st.budget})`;
   if (st.pathN > st.path.length) return "a path ran over its room";
+  /* every condition with a length ends in time; those that end by themselves stay in bounds */
+  for (let e = 0; e < st.efN; e++) { if (st.dead[st.efWho[e]]) return "a dead creature has a condition"; if (st.round > st.efEnd[e]) return `${C_NAME[st.efKind[e]]} outlasted its time`; if (st.efVal[e] <= 0) return `${C_NAME[st.efKind[e]]} ${st.efVal[e]}`; }
+  if (st.held) for (let g = 0; g < st.n; g++) if (st.holds[g]) for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + g]) { if (st.dead[g] || st.out[g]) return "one who is down holds someone"; if (st.dead[v]) return "a dead creature is held"; if (st.side[v] === st.side[g]) return "a creature holds its friend"; if (!(st.holdLeft[v * MAX + g] > 0)) return "a hold outlasted its time"; }
   let own = 0, up0 = 0, up1 = 0;
   for (let k = 0; k < st.n; k++) {
-    if (st.hp[k] < 0 || st.hp[k] > st.card[k].hp) return `HP out of bounds (${st.hp[k]} of ${st.card[k].hp})`;
+    if (st.hp[k] < 0 || st.hp[k] > (st.mx?.[k] ?? st.card[k].hp)) return `HP out of bounds (${st.hp[k]} of ${st.mx[k]})`;
     if (st.dead[k]) continue; const n = st.sz[k], x = st.x[k], y = st.y[k];
     if (st.hp[k] === 0 && !st.out[k]) return "a creature at 0 HP is up"; if (st.dying[k] < 0 || st.dying[k] >= 4) return `dying ${st.dying[k]} on a living creature`; if (st.dying[k] && st.hp[k] > 0) return "a dying creature has HP"; if (st.side[k] === 1 && st.out[k]) return "a monster is unconscious, not dead";
     if (!st.out[k]) { if (st.side[k]) up1++; else up0++; }

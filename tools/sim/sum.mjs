@@ -6,7 +6,7 @@ import { makeChecker } from "./plancheck.mjs";
 import { lineup } from "./lineup.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "S1.2 (2026-12-25)";
+export const VERSION = "S2.0 (2026-12-25)";
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
 export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {} });

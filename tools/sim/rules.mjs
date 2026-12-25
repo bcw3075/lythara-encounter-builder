@@ -63,12 +63,12 @@ export function throughIwr(amt, mask, n, iwr) {
 /** One hit's damage, into amt and mask; returns how many pieces. "Doubling Damage" ("Critical hits"): everything rolled and added is doubled on a
     critical hit, except what a critical hit itself adds: "Deadly" (its dice) and "Fatal" (the weapon's dice become that size, doubled, and one more such
     die, not doubled). extra: dice added to the Strike's own type (Sneak Attack, Pack Attack), doubled like the rest. "at least 1 damage": before
-    resistances. */
-export function rollStrike(dice, s, crit, extraN, extraD, extra2N, extra2D, amt, mask) {
+    resistances. less: what "Enfeebled" takes off, before any doubling. */
+export function rollStrike(dice, s, crit, extraN, extraD, extra2N, extra2D, amt, mask, less = 0) {
   const f = crit && s.fatal ? s.fatal : 0; let n = 0, all = 0;
   for (const p of s.parts) {
     let a = p.flat; const faces = f && n === 0 ? f : p.d; for (let k = 0; k < p.n; k++) a += dice.die(faces);
-    if (n === 0) { for (let k = 0; k < extraN; k++) a += dice.die(extraD); for (let k = 0; k < extra2N; k++) a += dice.die(extra2D); }
+    if (n === 0) { a -= less; for (let k = 0; k < extraN; k++) a += dice.die(extraD); for (let k = 0; k < extra2N; k++) a += dice.die(extra2D); }
     if (a < 0) a = 0; if (crit) a *= 2;
     if (crit && n === 0) { if (f) a += dice.die(f); for (let k = 0; k < s.deadlyN; k++) a += dice.die(s.deadlyD); }
     amt[n] = a; mask[n] = p.mask; all += a; n++;
