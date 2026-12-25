@@ -4,7 +4,7 @@
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
-import { BURROW_DEPTH, FT, NEAR_MARGIN, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
+import { BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
@@ -1868,6 +1868,8 @@ function cantMove(actor) {
     Stride or Step (one after a Crawl and a Stand in the same plan). */
 const moveAction = (tok, kind) => kind === "crawl" ? "crawl" : kind === "fly" ? "fly" : kind === "swim" ? "swim" : kind === "burrow" ? "burrow" : ["crawl", "fly", "swim", "climb", "burrow"].includes(tok.movementAction) ? "walk" : tok.movementAction;   /* a Stride after a landing or a swim walks */
 const DEEP = /deep water/i;   /* Survey Sheet's name for its greater-difficult water. Other greater difficult terrain is just 10 ft more a square. */
+/** How a creature that is down (dead or unconscious) is in this one's way: "share", "over" or null (bodyWay); null too for one that isn't down. */
+const bodyOf = (tok, t) => isDown(t.actor) ? bodyWay(SIZE_ORDER.indexOf(tok.actor?.size), SIZE_ORDER.indexOf(t.actor.size)) : null;
 /** route(from, to, before, { step, kind }) for checkPlan, for this monster on this scene as it stands now: a Stride's route, or with step a single 5-ft
     square (a Step or a Crawl, which kind names for the words). */
 async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed = 0, burrowSpeed = 0) {
@@ -1875,9 +1877,11 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const level = levelOf(tok), { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)), level });   /* creatures are counted below, ally or enemy */
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
-  const who = new Map(), sizes = new Map();
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const rel = t.actor.isAllyOf?.(tok.actor) ? "ally" : "enemy";
-    for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, rel === "ally" ? Infinity : SIZE_ORDER.indexOf(t.actor.size))); } }
+  const who = new Map(), sizes = new Map(), spare = new Set();
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const ally = !!t.actor.isAllyOf?.(tok.actor), body = bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on */
+    if (body && ally && !isDeadNow(t.actor)) for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) spare.add(`${i},${j}`);   /* a Trample still goes round a friend who is down */
+    if (body === "share") continue;
+    for (const [i, j] of footprintAt(squareOf(t, scene), sizeOf(t))) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, ally && !isDeadNow(t.actor) ? Infinity : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
@@ -1894,7 +1898,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
     const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = most ?? (fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed);
     if (dig && surface && occupied(to)) return { ok: false, reason: `another creature is at [${to[0]}, ${to[1]}], so {they} can't come up there.` };   /* below ground no one is in its way; where it comes up, anyone it knows of is */
-    const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(world, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples)) : world);
+    const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(world, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples), (i, j) => spare.has(`${i},${j}`)) : world);
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
     /* a Swim is priced by Foundry with its swim action, which Survey Sheet's regions don't slow; a bank square it climbs out onto keeps its own terrain cost */
     const bank = swim ? Math.max(0, ...footprintAt(to, size).filter(([i, j]) => !isDeep(i, j)).map(([i, j]) => model.costs[model.idx(i, j)] ?? 0)) * FT : 0;
@@ -2772,8 +2776,9 @@ async function runStride(combat, id, i, step, tok) {
   }
   const swum = step.do === "swim" ? { swum: true } : {};   /* an automatic success (a swim Speed, calm water) or a rolled one */
   /* someone it didn't know was there, on the way: the move ends before their space, as the rules say. The thinker is asked again without being told why. */
-  const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set();
-  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && !insideAny(t, combat)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
+  const known = knownTo(combat, tok, sense(combat, tok, turns(combat).memory?.[tok.id] ?? {})), taken = new Set(), last = { square: step.route?.at(-1) ?? squareOf(tok, scene), size: sizeOf(tok) };
+  const lies = t => { const b = bodyOf(tok, t); return b === "share" || b === "over" && !sharesSpace(last, { square: squareOf(t, scene), size: sizeOf(t) }); };   /* a body it didn't know of doesn't stop it either (0.76.2) */
+  for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !known.has(leadOf(t).id) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && !insideAny(t, combat) && !lies(t)) for (const [a, b] of footprintAt(squareOf(t, scene), sizeOf(t))) taken.add(`${a},${b}`);   /* an escaped token is gone, not an unknown creature; a burrowed one is under the ground */
   /* a Burrow passes under everyone: only the square it comes up on can be taken (then it stays below, one square short) */
   const endKeys = dig && !step.below ? new Set(footprintAt(step.to, sizeOf(tok)).map(([a, b]) => `${a},${b}`)) : null;
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));

@@ -353,7 +353,7 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("prompt explains the band (0.26.0)", /Its band \("band"/.test(h.prompt) && /"yourJob"/.test(h.prompt) && /"fallBack"/.test(h.prompt) && /Next in line takes over: the highest-ranking member left/.test(h.prompt) && /"bandNow"/.test(h.prompt) && /then its band's plan as far as its discipline holds it to it/.test(h.prompt) && /discipline is None gets neither "alliesDid" nor "side"/.test(h.prompt) && /in the fight only its leader's orders change it/.test(h.prompt) && /then the orders it has heard from its leader/.test(h.prompt));
   check("prompt explains the notebook (0.25.0)", /Its notebook \("notebook"/.test(h.prompt) && /"remembers"/.test(h.prompt) && /"alliesDid"/.test(h.prompt) && /\(unsure\)/.test(h.prompt) && /a Mindless creature has no notebook/.test(h.prompt));
   check("t661-3 (EB-66, EB-67) prompt 53: the asks as the code makes them, off-guard a penalty, a Down foe in bestAims, \"stay\" up front", /a cantrip doesn't count/.test(h.prompt) && /ends its off-guard penalty/.test(h.prompt) && !/off-guard bonus/.test(h.prompt) && /You see only "healthWord"s, so the module decides/.test(h.prompt) && /marked "\(down\)"/.test(h.prompt) && /adds "stay" from the first plan/.test(h.prompt) && /holds for the rest of the turn/.test(h.prompt));
-  check("prompt explains asking again", h.promptVersion === 59 && /A "choice" event/.test(h.prompt) && /Release doesn't count/.test(h.prompt) && /Players are asked for their reactions/.test(h.prompt) && !/doesn't ask players for reactions yet/.test(h.prompt) && /The GM asks for the rest of this turn/.test(h.prompt) && !/someone it doesn't perceive/.test(h.prompt) && /"replan"/.test(h.prompt) && /attacksMade/.test(h.prompt) && /"done"/.test(h.prompt));
+  check("prompt explains asking again", h.promptVersion === 60 && /A "choice" event/.test(h.prompt) && /Release doesn't count/.test(h.prompt) && /Players are asked for their reactions/.test(h.prompt) && !/doesn't ask players for reactions yet/.test(h.prompt) && /The GM asks for the rest of this turn/.test(h.prompt) && !/someone it doesn't perceive/.test(h.prompt) && /"replan"/.test(h.prompt) && /attacksMade/.test(h.prompt) && /"done"/.test(h.prompt));
 }
 
 /* ---- moving (0.4.6) ---- */
@@ -2210,7 +2210,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       const hs = stepResult({ do: "say", intent: "yield", say: "Mercy!" }, { said: true, yielded: true, langName: "Goblin", message: "m1" }, {}, { nameOf: () => null });
       check("history: a say step's line", typeof hs === "object" ? /said in Goblin/.test(JSON.stringify(hs)) && /stands down/.test(JSON.stringify(hs)) : /said in Goblin/.test(String(hs)));
       const h9 = hello(1);
-      check("speech: the hello carries prompt version 34, packet schema 9 and the say step", h9.promptVersion === 59 && h9.packetSchema === 25 && h9.stepKinds.includes("say") && h9.canDo.includes("say") && h9.prompt.includes('"do": "say"') && h9.prompt.includes('"speech.canYield"') && h9.prompt.includes('"part": "yield"') && h9.prompt.includes('"yielded": true')); }
+      check("speech: the hello carries prompt version 34, packet schema 9 and the say step", h9.promptVersion === 60 && h9.packetSchema === 25 && h9.stepKinds.includes("say") && h9.canDo.includes("say") && h9.prompt.includes('"do": "say"') && h9.prompt.includes('"speech.canYield"') && h9.prompt.includes('"part": "yield"') && h9.prompt.includes('"yielded": true')); }
     /* bands: the named second */
     { const rows = [{ band: "p", count: 3 }, { band: "p", count: 2 }, { band: "q", count: 1 }];
       const b2 = Bd.cleanBand({ name: "P", leader: { row: 0, n: 0 }, second: { row: 1, n: 1 } }, { rows });
@@ -2218,7 +2218,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       check("band: the second is set like the leader mark (Angel never over the GM's)", Bd.applyBand(b2, { second: { row: 0, n: 2 } }, { by: "angel", rows }).skipped.join() === "second" && Bd.applyBand(b2, { second: null }, { by: "gm", rows }).band.second === null && Bd.applyBand({ ...b2, second: { row: 1, n: 1, by: "angel" } }, { second: { row: 0, n: 2 } }, { by: "angel", rows }).band.second.n === 2);
       check("band: a row taken out moves or drops the second; a second on another band's row is dropped", Bd.rowRemoved([b2], 0)[0].second.row === 0 && Bd.rowRemoved([b2], 1)[0].second === null && Bd.briefBands([{ name: "p", second: { row: 2, n: 0 } }], [{ band: "p" }, { band: "p" }, { band: "q" }], [{ count: 1 }, { count: 1 }, { count: 1 }])[0].second === null); }
     /* the thinker's instructions, and the small wording fix */
-    { const h8 = hello(1); check("order: the hello carries prompt version 34, packet schema 9 and the order step", h8.promptVersion === 59 && h8.packetSchema === 25 && h8.stepKinds.includes("order") && h8.canDo.includes("order") && h8.prompt.includes('"do": "order"') && h8.prompt.includes('"toldOf"') && h8.prompt.includes('"orders.heard"') && !/nobody gives new orders yet/.test(h8.prompt)); }
+    { const h8 = hello(1); check("order: the hello carries prompt version 34, packet schema 9 and the order step", h8.promptVersion === 60 && h8.packetSchema === 25 && h8.stepKinds.includes("order") && h8.canDo.includes("order") && h8.prompt.includes('"do": "order"') && h8.prompt.includes('"toldOf"') && h8.prompt.includes('"orders.heard"') && !/nobody gives new orders yet/.test(h8.prompt)); }
     check("memory: a creature healing itself reads as such", Mem2.render({ "001": { k: "heal", a: "E5", t: "E5", r: 1, at: 1 } }, { rung: 3 }).remembers[0].text === "E5 healed themself." && Mem2.render({ "001": { k: "heal", a: "E5", t: "E2", r: 1, at: 1 } }, { rung: 3 }).remembers[0].text === "E5 healed E2.");
   }
 }
@@ -2319,7 +2319,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("sides: a turncoat's own packet says where it came from, and nothing for one that didn't change", cp.since === 3 && /in a band/.test(cp.was) && cp.lastHeard.length === 1 && /no longer follows/.test(cp.note) && Sd.changedForPacket(first.entry) === null && !("lastHeard" in Sd.changedForPacket(turn.entry, {})));
   /* the prompt */
   const h30 = hello(1);
-  check("tier 3d: the hello carries prompt version 34, packet schema 9 and both steps", h30.promptVersion === 59 && h30.packetSchema === 25 && h30.canDo.includes("command-animal") && h30.canDo.includes("point-out") && h30.prompt.includes('"do": "command-animal"') && h30.prompt.includes('"do": "point-out"') && /"alliesLost": true/.test(h30.prompt) && /"pointed": true/.test(h30.prompt) && /"you.changedSides"/.test(h30.prompt) && /"went": "wrong"/.test(h30.prompt));
+  check("tier 3d: the hello carries prompt version 34, packet schema 9 and both steps", h30.promptVersion === 60 && h30.packetSchema === 25 && h30.canDo.includes("command-animal") && h30.canDo.includes("point-out") && h30.prompt.includes('"do": "command-animal"') && h30.prompt.includes('"do": "point-out"') && /"alliesLost": true/.test(h30.prompt) && /"pointed": true/.test(h30.prompt) && /"you.changedSides"/.test(h30.prompt) && /"went": "wrong"/.test(h30.prompt));
 }
 /* ---------- each creature's own pronoun (0.30.1, R-2) ---------- */
 {
@@ -2415,7 +2415,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
       && apiFightWords({ apiUse: { a: { model: "claude-opus-5-5", cost: 0.04 }, b: { model: "claude-new-6" } } }) === "Angel through the API this fight: 2 answers, 4¢ for the ones with a price (Opus 1, New 1)."; })());
   check("rt-8 a handed-on choice keeps its own number to answer with", /"seq": 41 }/.test(Br3.choiceOut({ seq: 77, choiceSeq: 41, kind: "choice", combatId: "c", requestId: "r" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith)
     && /"seq": 41 }/.test(Br3.choiceOut({ seq: 41, choiceSeq: 41, kind: "choice" }, { round: 1, choice: { kind: "glimpse", words: "w", seq: 41 } }).choice.answerWith) && Br3.cleanMeta({ by: "api", model: "claude-opus-5-5", usage: { in: 10, out: 5, seconds: 2, cost: 0.01 } }).usage.cost === 0.01);
-  check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 59);
+  check("rt-9 the hello tells the API route to answer with the JSON alone", /On the API route you answer each event with the JSON alone/.test(Br3.hello(1).prompt) && /on the API route the picture comes with the event/.test(Br3.hello(1).prompt) && Br3.hello(1).promptVersion === 60);
 }
 /* ---------- her Speak / Yield box (0.32.0; sb-1) ---------- */
 { const Sp = await import("../../scripts/speech.mjs"), Pn = await import("../../scripts/pronoun.mjs"), Or = await import("../../scripts/orders.mjs");
@@ -2482,7 +2482,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("lk-7 who gets the look: the API when it listens on the API route, else a listening chat; the chat on the chat route; nobody when off; a handed-on look goes to the chat",
     Rt4.API_KINDS.includes("look") && Rt4.whoGets({ route: "api", kind: "look", api: true }) === "api" && Rt4.whoGets({ route: "api", kind: "look", api: false, chat: true }) === "chat" && Rt4.whoGets({ route: "chat", kind: "look", api: true }) === "chat"
     && Rt4.whoGets({ route: "off", kind: "look" }) === null && Rt4.whoGets({ route: "api", kind: "look", api: true, handedOff: true }) === "chat");
-  check("lk-7 the hello (prompt version 33) explains the look event and how to answer it", Br4.hello(1).promptVersion === 59 && /A "look" event comes once, when a fight starts/.test(Br4.hello(1).prompt) && /requestId "look"/.test(Br4.hello(1).prompt) && /for a "look" event the look/.test(Br4.hello(1).prompt));
+  check("lk-7 the hello (prompt version 33) explains the look event and how to answer it", Br4.hello(1).promptVersion === 60 && /A "look" event comes once, when a fight starts/.test(Br4.hello(1).prompt) && /requestId "look"/.test(Br4.hello(1).prompt) && /for a "look" event the look/.test(Br4.hello(1).prompt));
 }
 /* ---------- 0.33.1: the button-up review's fixes ---------- */
 {
@@ -2679,7 +2679,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Fk.flankNote({ use: Fk.flankUse("cunning", "loose"), open: 1, block: { habit: "seeks" }, steps: [{ do: "strike" }], noFlank: "It would cost its attack. " }) === "A flank was open and not taken: It would cost its attack."
     && /a packet \(schema 25\)/.test(hello(1).prompt) && /"flank", when there is one/.test(hello(1).prompt));
   check("fk-11 the packet carries flank after what it perceives and remembers, and not at all when there is none; a plan keeps its noFlank", pkF.schema === PACKET_SCHEMA && Object.keys(pkF).join() === "schema,you,allies,perceived,memory,flank,ground,round,note,done" && !("flank" in packetOf({ you: {} })) && cleanPlan({ steps: [{ do: "none" }], noFlank: " too many of them " }).plan.noFlank === "too many of them" && !("noFlank" in cleanPlan({ steps: [{ do: "none" }] }).plan));
-  const hf = hello(1); check("fk-12 the hello (prompt version 38) explains flanking, its danger fields, that an unseen reaction is never known, and noFlank", hf.promptVersion === 59 && /two creatures flank a foe/.test(hf.prompt) && /"mayProvoke"/.test(hf.prompt) && /never knows a foe's reaction before it has seen it used/.test(hf.prompt) && /add "noFlank" to the plan/.test(hf.prompt) && /"flankedBy"/.test(hf.prompt));
+  const hf = hello(1); check("fk-12 the hello (prompt version 38) explains flanking, its danger fields, that an unseen reaction is never known, and noFlank", hf.promptVersion === 60 && /two creatures flank a foe/.test(hf.prompt) && /"mayProvoke"/.test(hf.prompt) && /never knows a foe's reaction before it has seen it used/.test(hf.prompt) && /add "noFlank" to the plan/.test(hf.prompt) && /"flankedBy"/.test(hf.prompt));
 }
 /* ---------- party minds learned from play (0.45.0, F-9) ---------- */
 { const Pm = await import(pathToFileURL(path.join(HERE, "../../scripts/party.mjs")).href), Mi = await import(pathToFileURL(path.join(HERE, "../../scripts/minds.mjs")).href);
@@ -2749,7 +2749,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("pm-9 review 15: a relinked page keeps its old id and learns from fights saved under it", relinked.formerIds.join() === "old1" && Pm.freshFights(relinked, [{ combatId: "c1", members: { old1: { name: "Ann", angel: false, turns: [{ round: 1 }] } } }]).length === 1);
   check("pm-1 review 15: a page counts up to 500 fights", Pm.cleanPartyEntry({ actorId: "a", name: "A", fights: Array.from({ length: 600 }, (_, i) => `c${i}`) }).fights.length === 500);
   /* pm-11 the hello explains a party profile */
-  check("pm-11 the hello (prompt 41, packet 14) explains a party member's own profile", hello(1).promptVersion === 59 && hello(1).packetSchema === 25 && /"profile": "party"/.test(hello(1).prompt) && /"looksAfter"/.test(hello(1).prompt) && /\(seen in N fights\)/.test(hello(1).prompt));
+  check("pm-11 the hello (prompt 41, packet 14) explains a party member's own profile", hello(1).promptVersion === 60 && hello(1).packetSchema === 25 && /"profile": "party"/.test(hello(1).prompt) && /"looksAfter"/.test(hello(1).prompt) && /\(seen in N fights\)/.test(hello(1).prompt));
 }
 /* 0.46.0: card-only actions that the module now rolls and applies itself (the 2026-11-24 live test) */
 {
@@ -3802,4 +3802,6 @@ await group("0.61.0", async () => {
   check("tr-8 its stages: no area to place or take away, one roll, each by their own save", nextArea({ castStarted: true, cast: {}, rows: ["a", "b"] }, { mode: "trample" }) === "save" && nextArea({ castStarted: true, cast: {}, rows: ["a", "b"], saves: { a: 2, b: 0 } }, { mode: "trample", apply: true }) === "damage" && nextArea({ castStarted: true, cast: {}, rows: ["a"], saves: { a: 3 } }, { mode: "trample", apply: true }) === "next");
   check("tr-9 its words, for the card and the thinker", /runs|moves to square 12, 1 \(60 ft\) through .*each take Hoof damage/.test(describeStep(s)) && !/undefined|[{}]/.test(describeStep(s)) && doneStep(s, { moved: { to: [3, 1] }, trampled: [] }).result === "moved; it entered nobody's space", describeStep(s));
   check("tr-10 a plan's \"over\" is labels only", cleanPlan({ steps: [{ do: "ability", item: "trample", to: [1, 1], over: ["E1"] }] }).plan?.steps[0].over?.[0] === "E1" && !cleanPlan({ steps: [{ do: "ability", item: "trample", to: [1, 1], over: "E1" }] }).ok); }
+/* 0.76.2, TF-18: how a body is in the way, by size (0 tiny to 5 gargantuan) */
+{ const { bodyWay } = await import("../../scripts/move.mjs"); check("mv-bd0 shared when it is the mover's size or smaller, stepped over up to Medium, else in the way; an unknown size stays in the way", bodyWay(2, 2) === "share" && bodyWay(3, 2) === "share" && bodyWay(1, 2) === "over" && bodyWay(0, 1) === "over" && bodyWay(2, 3) === null && bodyWay(4, 5) === null && bodyWay(-1, 2) === null && bodyWay(2, -1) === null); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
