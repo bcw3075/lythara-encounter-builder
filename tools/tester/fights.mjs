@@ -4,7 +4,7 @@
 import { sleep } from "./page.mjs";
 import { table } from "./table.mjs";
 
-const RUNNER = "lythara-encounter-builder", NS = "world", PLAYER = "Test Player", BRIDGE = "Angel Bridge", PX = 100;
+const RUNNER = "lythara-encounter-builder", NS = "world", PLAYER = "Test Player", PX = 100;
 /* the bench's board (host.mjs): open ground west, a wall on x = 21 from y = 5 to 11, a dark room south-west. at: squares */
 export const FIGHTS = [
   { id: "undead", why: "Mindless", monsters: [["Skeleton Guard", 5, 6], ["Skeleton Guard", 5, 9], ["Zombie Shambler", 4, 7], ["Zombie Shambler", 4, 11]], party: [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]] },

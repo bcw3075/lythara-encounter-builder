@@ -113,6 +113,8 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
     return [...shared].filter(n => !given.includes(n) && new RegExp(`(?<![.\\w$])${n}\\(`).test(code) && !new RegExp(`function ${n}\\b|\\b${n} = |[{(,] ?${n} ?[,})]|\\b${n}\\([^)]*\\) ?\\{`).test(code)); };
   check("every shared name a tester file calls is imported there", Object.entries(files).every(([, t]) => !missing(t).length), Object.entries(files).flatMap(([f, t]) => missing(t).map(n => `${f}: ${n}`)));
   check("a missing import is seen", missing(files["host.mjs"].replace("inTurn, ", "")).join() === "inTurn", missing(files["host.mjs"].replace("inTurn, ", ""))); }
+{ const { spawnSync } = await import("node:child_process"), { fileURLToPath } = await import("node:url"), r = spawnSync("eslint", ["--no-config-lookup", "-c", "tools/tester/lint.config.mjs", "tools/tester"], { cwd: fileURLToPath(new URL("../../", import.meta.url)), encoding: "utf8" });
+  check("lint: no undefined or dead name in the tester", r.status === 0, r.error?.message ?? r.stdout); }
 await scriptTests(check);
 boutTests(check); await runTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

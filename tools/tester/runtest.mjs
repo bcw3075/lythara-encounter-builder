@@ -8,7 +8,7 @@ import { judgeCase, takenBy } from "./referee.mjs";
 import { reportOf } from "./report.mjs";
 import { actionsAtStart, alwaysSlowed, shieldedDegree } from "./rules.mjs";
 
-function mk(over={}){ let now=0,order=[],round=1,calls={asked:0,ups:[]},ids=[];
+function mk(over={}){ let now=0,order=[],round=1,calls={asked:0,ups:[]};
  const tk={}; const mkT=(id,side)=>tk[id]={id,name:id,update:async()=>{},actorId:id,actor:{system:{actions:[],attributes:{hp:{value:20,max:20,temp:60}}},hasCondition:()=>false,update:async()=>{},items:[]},side};
  const snap=()=>({t:Date.now(),round,tokens:Object.fromEntries(Object.values(tk).map(t=>[t.id,{id:t.id,name:t.name,side:t.side,sq:t.side==="monster"?[1,1]:[9,9],w:1,hp:20,temp:60,max:20,conds:[],effects:[],shield:{raised:false},iwr:{immunities:[],resistances:[],weaknesses:[]}}]))});
  const H={PLAYER:"P",BRIDGE:"B",W:{},guard(){},versions:()=>({}),noise:()=>[],upload:async(f,d)=>{calls.ups.push([f,d])},say(){},quiet:async()=>true,sleep:async()=>{},clearErrors:async()=>{},tapeOn(){},tapeOff(){},mark:()=>0,since:()=>[],keepCards(){},snap,token:id=>tk[id],

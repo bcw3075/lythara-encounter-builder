@@ -4,7 +4,8 @@ import { mix, seeded } from "./rules.mjs";
 import { costOf, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
-import { attackWithNoRoll } from "./referee.mjs";
+import { attacksUnrolled, attackWithNoRoll, strikesTold } from "./referee.mjs";
+import { inVersion } from "./rounds.mjs";
 import { planter } from "./plants.mjs";
 import { toldOf } from "./told.mjs";
 import { judgeBox } from "./grid.mjs";
@@ -56,7 +57,13 @@ export function boutTests(check) {
   { const ages = {}, on = { A: { effects: [{ id: "e", slug: "bless", dur: { unit: "rounds", value: 1 }, expired: false }] } }; let n = 0; for (let k = 0; k < 14; k++) n += judgeEdge(edge(on, on), {}, ages, 2).filter(f => f.check === "L-1").length; check("clock: an effect of one round that never ends is said once", n === 1, n); }
 
   check("clock: a note that follows somebody's change isn't its cause", ids(edge({}, { C: { conds: [c("sickened", 1)] } }, [{ k: "item+", token: "C", slug: "sickened", t: 1 }, { k: "msg", id: "S", t: 2 }]), { S: { type: null, token: "C", text: "Retch needs a DC", rolls: [] } }) === "L-0" && ids(edge({}, { C: { conds: [c("sickened", 1)] } }, [{ k: "msg", id: "S", t: 1 }, { k: "item+", token: "C", slug: "sickened", t: 2 }]), { S: { type: null, token: "C", text: "Sickened by the stench", rolls: [] } }) === "");
-  { const S = { step: { do: "ability", item: "worry" }, events: [] }, w = t => ({ items: { M0BuH1pWhtWsVIYm: { name: "Worry", traits: t } }, msgs: {} }); check("a power with the attack trait counts as an attack", attackWithNoRoll(S, w(["attack"])) && !attackWithNoRoll(S, w([]))); }
+  { const S = { step: { do: "ability", item: "worry" }, events: [] }, w = t => ({ items: { M0BuH1pWhtWsVIYm: { name: "Worry", traits: t } }, msgs: {} }); check("a power with the attack trait counts as an attack", attackWithNoRoll(S, w(["attack"])) && !attackWithNoRoll(S, w([])));
+    const by = who => ({ ...w(["attack"]), me: "M", msgs: { r: { type: "attack-roll", token: who } } }), E = { ...S, events: [{ k: "msg", id: "r" }] }; check("a party member's reaction Strike isn't the power's own roll", attacksUnrolled(E, by("A")) === 1 && attacksUnrolled(E, by("M")) === 0);
+    const F = "<p>The river drake makes one Fangs Strike and two Tail Strikes in any order.</p>", X = "<p>The grioth cultist makes a Strike with a voidglass weapon.</p>\n<p>If the Strike hits, it deals 2d6 more.</p>"; check("the Strikes a power tells of", strikesTold(F) === 3 && strikesTold(X) === 1 && strikesTold("<p>The wolf shakes it.</p>") === 0 && strikesTold("<p>If the Strike hits, the target makes a Strike</p>") === 0, [strikesTold(F), strikesTold(X)]);
+    const card = mode => attacksUnrolled({ step: { do: "ability", item: "frenzy", mode }, events: [] }, { me: "M", items: { q: { name: "Frenzy", traits: [], html: F } }, msgs: {} }); check("a frenzy left on its card counts its three Strikes, one played as steps doesn't", card("card") === 3 && card("steps") === 0);
+    const dm = (token, total) => ({ type: "damage-roll", token, rolls: [{ total, instances: [{ type: "fire", total, persistent: false }] }] }), tk = hp => ({ tokens: { Z: { name: "Z", hp, temp: 0, conds: [], effects: [], iwr: { immunities: [], weaknesses: [], resistances: [] } } } });
+    check("a player's spell is judged by its own damage, not a reaction's", !judgePower({ who: "A", targets: ["Z"], saves: { Z: "success" }, before: tk(20), after: tk(16), events: [{ k: "msg", id: "x" }, { k: "msg", id: "y" }] }, { id: "arc", roll: "save" }, { x: dm("M", 14), y: dm("A", 8) }).length);
+    check("a case for some versions only", inVersion({ from: "0.76.0" }, "0.76.0") && !inVersion({ from: "0.76.0" }, "0.75.0") && inVersion({ until: "0.76.0" }, "0.75.10") && !inVersion({ until: "0.76.0" }, "0.76.0") && inVersion({}, "0.1.0")); }
 
   const trip = POWERS.find(p => p.id === "trip"), P = (outcome, conds) => ({ who: "A", targets: ["B"], before: { tokens: { A: T("A"), B: T("B") } }, after: { tokens: { A: T("A"), B: T("B", { conds }) } }, events: [msg] , o: outcome }), card = o => ({ F: { type: "skill-check", token: "A", outcome: o, text: "", rolls: [] } });
   check("power: a Trip that lands and shows", !judgePower(P("", [c("prone")]), trip, card("success")).length); check("power: one left to be put on by hand is counted, not a fault", judgePower(P("", []), trip, card("success"))[0]?.sev === "handed"); check("power: one that failed and still took hold", judgePower(P("", [c("prone")]), trip, card("failure"))[0]?.sev === "fault");

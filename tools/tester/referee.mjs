@@ -14,7 +14,14 @@ const attackMod = (msgs, slug) => msgs.find(m => m.type === "attack-roll")?.mods
 /* the items are kept by their sheet's id; a plan names a power by its slug */
 const itemOf = (items, id) => items?.[id] ?? Object.values(items ?? {}).find(i => String(i.name ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === id);
 /** A power with the attack trait and no attack roll (Worry) is an attack all the same: it counts for the next one's penalty. */
-export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack") && !S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll");
+export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack") && !rolledItself(S, rec);
+/* a party member's reaction Strike in the same step isn't the monster's roll */
+const rolledItself = (S, rec) => S.events.some(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && (!rec.me || !rec.msgs[e.id].token || rec.msgs[e.id].token === rec.me));
+const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
+/** The Strikes a power's own text has it make ("makes one Fangs Strike and two Tail Strikes": 3). Only a plain sentence about the creature itself is read. */
+export const strikesTold = html => { const s = /(?:^|[.;>\n]\s*)(?:Effect\s+)?The [\w' -]{1,40}? makes ([^.]*?\bStrikes?\b[^.]*)/.exec(String(html ?? "").replace(/<[^>]+>/g, "")); return s ? [...s[1].matchAll(/\b(an?|one|two|three|four)\b(?: [\w'-]+){0,3}? Strikes?\b/gi)].reduce((n, x) => n + NUMBER[x[1].toLowerCase()], 0) : 0; };
+/** Attacks a step made that no roll of its own shows: a power with the attack trait, or the Strikes of a power the GM plays from its card. All of them count for the next one's penalty. */
+export const attacksUnrolled = (S, rec) => { if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
 export function judgeCase(rec) {
   const out = [], c = rec.case, add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, creature: rec.creature, item: f.item ?? c.steps?.at(-1)?.item ?? c.steps?.at(-1)?.do ?? null, want: f.want ?? null, got: f.got ?? null, step: f.step ?? null });
   const me = rec.first?.tokens?.[rec.me], by = id => rec.first?.tokens?.[id]?.name ?? id;
@@ -35,7 +42,7 @@ export function judgeCase(rec) {
   /* ---- each step ---- */
   let went = null, began = null, attacks = c.attacksBefore ?? 0, pending = 0;   /* a turn planned again goes on counting */
   for (const S of rec.steps) {
-    attacks += pending; pending = attackWithNoRoll(S, rec) ? 1 : 0;
+    attacks += pending; pending = attacksUnrolled(S, rec);
     const s = S.step, A = S.before.tokens, Z = S.after.tokens, item = s.item ?? s.do, f = (check, sev, sig, x = {}) => add(check, sev, sig, { item, step: S.i, ...x });
     const msgs = cardsOf(S, rec.msgs), t = rec.labels?.[s.target] ?? null, T0 = A[t], T1 = Z[t], M0 = A[rec.me], M1 = Z[rec.me];
     /* a power done as steps of its own (0.75.0): what a charge adds is due when its moves went far enough (one planned again halfway: by the card) */
@@ -69,7 +76,7 @@ export function judgeCase(rec) {
       if (n < c.flat.dc && T0 && T1 && (pool(T1) < pool(T0) || T1.conds.some(k => !T0.conds.some(x => x.slug === k.slug)) || msgs.some(m => ["saving-throw", "attack-roll", "spell-attack-roll", "damage-roll"].includes(m.type)))) f("C-14", "fault", "the flat check failed and the spell still took hold", { want: "nothing but the check", got: msgs.map(m => m.type).join() }); }
 
     /* a party member's reaction Strike in the same step isn't the monster's */
-    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll"), taken = msgs.filter(m => m.damageTaken);
+    const attack = msgs.find(m => ["attack-roll", "spell-attack-roll"].includes(m.type) && !rec.party?.includes(m.token)), dmg = msgs.filter(m => m.type === "damage-roll");
     /* a shield raised against it counts for this very Strike: a hit can become a miss, a critical hit a hit */
     const fell = attack && S.asked?.some(x => x.kind === "window" && /^Reactive Shield/i.test(x.pressed ?? "")) ? T1?.shield?.raised ? shieldedDegree(attack) : attack.outcome : attack?.outcome;
     if (s.do === "strike" || attack) {
@@ -105,7 +112,7 @@ export function judgeCase(rec) {
     for (const m of saves) { const a = A[m.token], z = Z[m.token]; if (!a || !z) continue;
       if (dmg[0] && s.save?.basic !== false && (s.basic || s.save?.basic || /basic/.test(text?.html ?? ""))) damage(dmg[0], { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[m.outcome], a, z, f, S, text?.traits ?? []);
       if (read) conditions(read, m.outcome, a, z, f, S, text?.traits); }
-    if (attack && read && T0 && T1) conditions(read, fell, T0, T1, f, S, it?.traits);
+    if (attack && read && T0 && T1) conditions(read, fell, T0, T1, f, S, (rec.items?.[attack.item] ?? text)?.traits);
 
     /* Grab, Knockdown and the like */
     if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;
@@ -167,11 +174,11 @@ export function judgeCase(rec) {
     const inst = partsOf(m), whole = m.rolls[0]?.total; if (whole == null) return;
     const parts = inst.length ? inst.map(i => ({ type: i.type, total: Math.floor(i.total * factor) })) : [{ type: "untyped", total: Math.floor(whole * factor) }], want0 = afterIWR(parts, a.iwr, traits), one = Math.floor(inst.reduce((n, i) => n + i.total, 0) * factor);
     /* the first stage of a venom lands in the middle of the Strike that carries it, on a card of its own */
-    const told = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => (x?.damageTaken || x?.type === "damage-taken") && x.text.includes(a.name)), venoms = told.filter(x => /stage \d+: /.test(x.text)), venom = venoms.reduce((n, x) => n + (takenBy(x.text) ?? 0), 0);
+    const told = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => (x?.damageTaken || x?.type === "damage-taken") && x.text.includes(a.name) && !/\bstarts taking\b/.test(x.text)), venoms = told.filter(x => /stage \d+: /.test(x.text)), venom = venoms.reduce((n, x) => n + (takenBy(x.text) ?? 0), 0);
     const hits = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.type === "attack-roll" && x.target === a.id && ["success", "criticalSuccess"].includes(x.outcome)).length;
     if (venoms.length > Math.max(1, hits)) f("G-2", "fault", "a venom's first stage landed twice in one step", { want: 1, got: `${venoms.length} on ${a.name}` });
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
-    const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+/.test(x)), forOther = spared.length > 0 && !spared.some(x => x.includes(a.name));   /* one ally at a time is protected, and the card names that one */
+    const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+/.test(x)), forOther = spared.length > 0 && !spared.some(x => x.includes(`${a.name} takes`));   /* one ally at a time is protected, and the card names that one */
     const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`)) && !forOther;
     /* a reaction that lowers damage was used: what PF2e's own card says was taken is then exactly what must be gone (a planted 3 once hid inside a champion's resistance) */
     if (lowered && lost <= want) { const said = told.map(x => takenBy(x.text)), sum = Math.min(pool(a), said.reduce((n, x) => n + x, 0));

@@ -1,9 +1,8 @@
 /* Whole fights, judged step by step: every monster is run by the module, one press at a time, with free plans from thinker.mjs; the party plays from the player's
    page. One seed fixes the plans, the party's choices and the dice. It does and records; ledger.mjs judges. H: what host.mjs shares. */
-import { faceFor, mapOf, mix, seeded } from "./rules.mjs";
+import { alwaysSlowed, faceFor, mapOf, mix, seeded } from "./rules.mjs";
 import { degreesFor, feetBetween, plansFor, squaresBy } from "./thinker.mjs";
-import { alwaysSlowed } from "./rules.mjs";
-import { attackWithNoRoll } from "./referee.mjs";
+import { attacksUnrolled } from "./referee.mjs";
 import { judgeBout, judgePower, slim } from "./ledger.mjs";
 import { POWERS } from "./powers.mjs";
 import { reportOf } from "./report.mjs";
@@ -104,7 +103,7 @@ export function attachBouts(B, H) {
       const m = (missed.get(c.card) ?? 0) + 1; missed.set(c.card, m); if (m < 3) { pressed.delete(c.card); continue; } (rec.rig ??= []).push("the stand-in found no Save button on a save's card on the player's page"); if (edge) edge.rig = true; } return n; }
     async function settle(ms) { stopped(); await H.quiet(ms); stopped(); for (let n = 0; n < 6 && await tend(); n++) await H.quiet(1200); }
 
-    function madeBefore(turn, who) { return turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length + turn.subs.flatMap(s => s.steps.filter(S => attackWithNoRoll(S, s))).length; }
+    function madeBefore(turn, who) { return turn.subs.flatMap(s => s.steps).flatMap(S => S.events).filter(e => e.k === "msg" && rec.msgs[e.id]?.type === "attack-roll" && rec.msgs[e.id].token === who).length + turn.subs.flatMap(s => s.steps.map(S => attacksUnrolled(S, s))).reduce((a, b) => a + b, 0); }
     /** One accepted plan, pressed to its end and timed. */
     async function press1(turn, sub, who, sly) { turn.subs.push(sub); await H.runSteps(sub, who, P[0]); await sly; delete sub.case.tend; delete sub.case.playerSave; for (const S of sub.steps) { S.ms = S.after.t - S.before.t; row.stepMs.push(S.ms); if (["manual", "stopped"].includes(S.state) || S.claim?.gm || S.claim?.left) turn.loose = [...(turn.loose ?? []), who, sub.labels?.[S.step.target] ?? null, ...(S.saves ?? [])].filter(Boolean); } }
 

@@ -273,7 +273,7 @@ export function attach(B) {
   const offers = () => Object.entries(reqs()).filter(([, q]) => q.reaction && !q.reaction.took && ["ready", "requested"].includes(q.state)).map(([id, q]) => ({ id, token: q.tokenId, state: q.state }));
   /* the largest single write to the fight's record, and how large the record is */
   let maxUpdate = 0; hook("updateCombat", (c, ch) => { const f = ch.flags?.[RUNNER]; if (f && c === fight()) maxUpdate = Math.max(maxUpdate, JSON.stringify(f).length); });
-  const H = { PLAYER, BRIDGE, give, quiet, snap, latest, runSteps, saveCards, sleep,
+  const H = { PLAYER, BRIDGE, give, quiet, snap, latest, saveCards, sleep,
     setScene: async c => arrange(await actorOf(c.creature), { board: "open", ...c }), token: id => scene().tokens.get(id), 
     setHp: (a, n) => { const max = a.system.attributes.hp.max; return a.update({ "system.attributes.hp.value": Math.min(n, max), "system.attributes.hp.temp": Math.max(0, n - max) }); },   /* more than its maximum: the rest is temporary */
     /* rule elements on a creature for one case (a resistance, a trait), as an effect; null takes them off */
