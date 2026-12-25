@@ -512,7 +512,7 @@ async function afterUse(combat, id, i, ab, tok, record, get) {
   await startRecharge(combat, id, i, ab, tok, record, get);
   if (!ab.aura || get().aura) return;
   const off = !!ab.aura.again && !!tok.actor.rollOptions?.[ab.aura.domain]?.[ab.aura.option], done = await setAura(combat, tok, ab.item, ab.aura, !off);
-  await record({ aura: off ? "off" : "on" }); if (!done) await addNote(combat, id, `I couldn't turn ${tok.name}'s ${ab.name} aura ${off ? "off" : "on"}: tick its switch on the sheet (Actions).`);
+  await record({ aura: !done ? "failed" : off ? "off" : "on" }); if (!done) await addNote(combat, id, `I couldn't turn ${tok.name}'s ${ab.name} aura ${off ? "off" : "on"}: tick its switch on the sheet (Actions).`);
 }
 /** Turn an aura's switch, and keep when it ends. True once PF2e has it so. */
 async function setAura(combat, tok, item, sw, on) {
@@ -525,8 +525,8 @@ async function endAuras(combat, { ended = null, now = null, all = false } = {}) 
   const change = {};
   for (const [t, list] of Object.entries(turns(combat).auras ?? {})) for (const [item, a] of Object.entries(list ?? {})) { if (!a || (typeof all === "string" && all !== t)) continue;
     if (!all && !auraOver(a, { now: now === t, ended: ended === t, round: combat.round })) { if (now === t && a.ends === "end" && !a.armed) change[`auras.${t}.${item}.armed`] = true; continue; }
-    const tok = sceneOf(combat)?.tokens.get(t); let kept = false; await tok?.actor?.toggleRollOption?.(a.domain, a.option, item, false)?.catch?.(e => { kept = true; console.warn(`${ID} | aura`, e); });
-    if (!kept || all) change[`auras.${t}.${item}`] = null; else change[`auras.${t}.${item}.late`] = true; }   /* a refused switch is tried again at every change of turn (0.76.0) */
+    const tok = sceneOf(combat)?.tokens.get(t); const got = await tok?.actor?.toggleRollOption?.(a.domain, a.option, item, false)?.catch?.(e => { console.warn(`${ID} | aura`, e); return null; });
+    if (got !== null || all) change[`auras.${t}.${item}`] = null; else change[`auras.${t}.${item}.late`] = true; }   /* a refused switch is tried again at every change of turn (0.76.0) */
   if (Object.keys(change).length && game.combats.has(combat.id)) await saveTurns(combat, change);
 }
 /** A grothlut starts moaning by itself, at no cost, at its first turn with an enemy it senses. */
