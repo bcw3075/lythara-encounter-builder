@@ -2559,11 +2559,22 @@ const stopAiming = () => { if (game.user.targets.size) canvas.tokens?.setTargets
 async function strikeSettled(combat, id, i, step, tok, target) {
   const l = request(combat, id)?.log?.[i] ?? {}; if (!l.attack?.handed || l.riders || !(l.attack.degree >= 2)) return;
   const dealt = l.harmless ? false : l.applied ? (l.dealt ?? 0) > 0 || (Array.isArray(l.hp) && l.hp[1] < l.hp[0]) : null, ow = { s: "rider", it: step.itemName, to: target, by: tok, n: l.attack.degree, m: l.attack.message };
-  let got = null; try { got = await answered(cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }), 15000); } catch (e) { console.warn(`${ID} | strike riders`, e); }
-  if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; await save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length || l.harmless ? owe(combat, id, i, { ...ow, w: more.length ? listWords(more) : null }) : {}); return; }
-  const left = (got.left ?? []).filter(x => !x.nothing), bare = l.harmless && !(got.took ?? []).length && !(got.left ?? []).length, said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
-  await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length || bare ? owe(combat, id, i, { ...ow, w: bare ? null : listWords([...new Set(said)]) }) : {});
+  const own = names => l.harmless && names.length && names.every(n => n === step.itemName) ? null : names.length ? listWords(names) : null;   /* a cave worm's Regurgitate "gives Regurgitate" says nothing: its text is the line */
+  const settle = async got => {
+    if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = strike ? strikeRiders(tok.actor, strike, { all: true }) : []; return save(combat, id, { log: { [i]: { riders: { took: [], left: more } } } }, more.length || l.harmless ? owe(combat, id, i, { ...ow, w: own(more) }) : {}); }
+    const left = (got.left ?? []).filter(x => !x.nothing), bare = l.harmless && !(got.took ?? []).length && !(got.left ?? []).length, said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
+    await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length || bare ? owe(combat, id, i, { ...ow, w: own([...new Set(said)]) }) : {});
+  };
+  let got = null, late = true; const ask = (async () => { try { return await cmApi()?.strikeHit?.({ card: l.attack.message, degree: l.attack.degree, dealt }) ?? null; } catch (e) { console.warn(`${ID} | strike riders`, e); return null; } })();
+  got = await answered(ask.then(x => { late = false; return x; }), RIDER_MS);
+  /* no answer in time, but its mark on the card says it took the hit: its saves are being asked, so nothing is named for her twice. Its answer is written when it comes */
+  if (!got && late && game.messages.get(l.attack.message)?.flags?.[CONDITIONS_MANAGER]?.strikeHit) {
+    await save(combat, id, { log: { [i]: { riders: { took: [], left: [] } } } }); ask.then(settle).catch(turnFault);
+    return addNote(combat, id, `The Conditions Manager is still asking what ${step.itemName} gives ${target.name}: what it leaves to you comes on this card.`);
+  }
+  await settle(got);
 }
+const RIDER_MS = 15000;
 /** A power made of parts begins (0.75.0): PF2e's own use of it, for its card and its frequency, and the wait before it can be used again. Once: one begun before
     a reload isn't posted again. */
 async function openPower(combat, id, i, step, tok) {
@@ -2643,9 +2654,9 @@ async function runStrike(combat, id, i, step, tok, target) {
         let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: !strike.item?.isRanged, damageTypes: strike.item?.dealsDamage === false ? ["none"] : damageTypesOf(strike), magic: isMagical(strike.item) }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }   /* Shield Block, Reactive Shield (0.20.0) */
         if (hr === "manual") { await strikeSettled(combat, id, i, step, tok, target); return "next"; } if (hr === "held" || hr === "gone" || hr === "ask" || hr === "stopped") return hr; if (hr === "missed") continue;
         /* a camel's Spit: PF2e posts no damage card, so none is waited for, and a block has nothing to take (0.73.0) */
-        const degree = get().attack.degree, harmless = strike.item?.dealsDamage === false; aimAt(target); await record(harmless ? { harmless: true } : { damageStarted: true });
+        const degree = get().attack.degree, harmless = strike.item?.dealsDamage === false; aimAt(target); const at0 = get().attack, more = at0.handed || at0.rend ? null : strikeRiders(tok.actor, strike), bare = harmless && more && (!more.length || more.every(n => n === step.itemName));
+        await record(harmless ? { harmless: true } : { damageStarted: true }, more && (more.length || harmless) ? owe(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, ...(bare ? {} : { w: listWords(more) }), n: degree, m: at0.message }) : {});   /* its line in the same write, so a reload can't lose it */
         if (degree === 3) await critRecharge(combat, id, tok).catch(e => unkept(combat, id, e, `what ${tok.name}'s critical hit recharged: check its text`));
-        if (!get().attack.handed && !get().attack.rend) { const more = strikeRiders(tok.actor, strike); if (more.length) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, w: listWords(more), n: get().attack.degree, m: get().attack.message }); else if (harmless) await addOwed(combat, id, i, { s: "rider", it: step.itemName, to: target, by: tok, n: degree, m: get().attack.message }); }
         if (harmless) continue;
         await packAttack(tok, target).catch(e => console.warn(`${ID} | pack attack`, e));   /* 0.46.1: Pack Attack's toggle set by the map before the damage roll */
         const message = await watched(async () => { const card = waitFor(pending, "damage-roll"); await strike[degree === 3 ? "critical" : "damage"]({ event: clickWith("showDamageDialogs"), target: target.object, mapIncreases: step.variant }); return card; });
