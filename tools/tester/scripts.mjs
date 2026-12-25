@@ -11,7 +11,7 @@
      refuse: true (the plan must be turned down; why: a word its reason has, so a plan turned down for something else isn't taken for it) or "may" (turned
      down or stopped in time: the facts hold either way).
      do: { strike, margin (the attack's total less the AC), n (which attack of the turn, from 0), apply, loose (another sum is fine) }, { move } (made as its
-     player makes it), { hurt, type }, { heal }, { give }, { take }, { iwr: [rule, type, value] or null }, { wait: seconds }, { press: "do" | "skip" } (a reaction
+     player makes it), { hurt, type }, { heal }, { give }, { take }, { iwr: [rule, type, value] or null }, { better: a trait } (successes against it are critical), { wait: seconds }, { press: "do" | "skip" } (a reaction
      offered to `on`), { press: a button's words, as: "gm" } (the newest card that has it; gone: no card may have it); on: whom, if not `who`; saves: that line's.
      start: facts from the last scripted thing to the turn's start; after: over that step or line; end: over the whole turn; over: the same with the turn's end.
      startSaves, saves, endSaves: { role: { type, dc, degree } or a list }, given by type and DC, whichever comes first. endFlat: the face of the flat check there. */
@@ -179,6 +179,17 @@ export const SCRIPTS = [
       { who: "me", steps: [{ do: "stride", to: [10, 6] }], end: [{ on: "me", moved: 20 }] }] },
     ruling ? { id: `body:onto-${id}`, creature, check: "K-9", text: "A space is shared only with a body of its size or smaller", ...DOORWAY, pre: { sneak }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "me", moved: 0 }] }] }
       : { id: `body:onto-${id}`, creature, check: "K-9", text: "A dead or unconscious creature of its size or smaller shares its space", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], end: [{ on: "me", moved: 10 }] }] }]),
+  /* ---------- a swarm goes into a creature's space, nobody else does (TF-23: refused up to 0.77.0's third test build). GM Core, Swarm: it can occupy the same space as other
+     creatures, and must do so in order to use its damaging action. A Large swarm covers its square and the ones right of and below it ---------- */
+  ...[["", {}], ["-auto", { auto: true }]].map(([auto, pre]) => (
+    { id: `swarm:onto-one-then-another${auto}`, creature: "Rat Swarm", check: "K-9", from: "0.77.0", text: "Swarm: can occupy the same space as other creatures, and must do so in order to use its damaging action", at: { me: [4, 6], guard: [9, 6], ...ASIDE, sneak: [14, 6] }, pre, turns: [
+      { who: "me", steps: [{ do: "stride", to: [9, 6] }], end: [{ on: "me", moved: 25 }, { on: "guard", moved: 0 }, { on: "guard", lost: 0 }] },
+      { who: "me", steps: [{ do: "stride", to: [14, 6] }], end: [{ on: "me", moved: 25 }, { on: "sneak", moved: 0 }, { on: "sneak", lost: 0 }] }] })),
+  { id: "swarm:nobody-else", creature: "Rat Swarm", check: "K-9", from: "0.77.0", text: "Only the swarm may: another creature can't end its move in the swarm's space, nor in a hero's (Player Core, Moving Through a Creature's Space)", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, also: [["Hobgoblin Soldier", [12, 9], { run: true }]], turns: [
+    { who: "me", steps: [{ do: "stride", to: [9, 6] }], end: [{ on: "me", moved: 25 }] },
+    { who: "also1", steps: [{ do: "stride", to: [10, 7] }], refuse: true, why: "creature|there|end|space", end: [{ on: "also1", moved: 0 }] },
+    { who: "me", steps: [{ do: "stride", to: [4, 6] }], end: [{ on: "me", moved: 25 }] },
+    { who: "also1", steps: [{ do: "stride", to: [9, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "also1", moved: 0 }] }] },
   /* ---------- Trample, pressed and on Auto ---------- */
   ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }], ["one-who-drops-on-a-failure", { hp: { guard: 1 } }, "failure", { dead: true, dying: 1 }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }]].map(([id, pre, degree, { dead, dying }]) => (
     { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },
@@ -187,8 +198,8 @@ export const SCRIPTS = [
     { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
   /* ---------- a Strike by a creature its target hasn't noticed: the target is off-guard, -2 to AC (Player Core, Undetected and Unnoticed); ER-C4's ---------- */
   ...["unnoticed", "undetected", "observed"].map(state => (
-    { id: `unseen:strike-while-${state}`, creature: "Hobgoblin Soldier", check: "S-2b", text: "Off-guard against a creature you are undetected or unnoticed by: -2 circumstance to AC", at: { me: [6, 6], guard: [7, 6], ...ASIDE }, pre: { hp: { guard: 200 }, sees: state === "observed" ? [] : [["guard", "me", state]] }, turns: [
-      { who: "me", steps: [strike("longsword")], after: [[{ card: { type: "attack-roll", by: "me", target: "guard", ac: state === "observed" ? 0 : -2 }, times: 1 }]] }] })),
+    { id: `unseen:strike-while-${state}`, creature: "Hobgoblin Soldier", check: "S-2b", text: "Off-guard against a creature you are undetected or unnoticed by: -2 circumstance to AC", at: { me: [6, 6], guard: [7, 6], ...ASIDE }, /* concealed: in the open an unseen monster is rightly found before it strikes */ pre: { hp: { guard: 200 }, ...(state === "observed" ? {} : { me: ["concealed"], sees: [["guard", "me", state]] }) }, turns: [
+      { who: "me", steps: [strike("longsword")], after: [[{ card: { type: "attack-roll", by: "me", target: "guard", ac: state === "observed" ? 0 : -2 }, times: 1 }, /* found, and still concealed where it was */ { sees: ["guard", "me", state === "observed" ? "observed" : "concealed"] }]], ...(state === "observed" ? {} : { start: [{ sees: ["guard", "me", state] }] }) }] })),
   /* ---------- a hit that does no damage is still a hit: Grab asks for a successful Strike, not for a wound (Monster Core, Grab) ---------- */
   { id: "nodamage:grab-still-follows", creature: "Python", check: "K-9", text: "Grab: Requirements The monster's last action was a successful Strike that lists Grab in its damage entry", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, turns: [
     { who: "guard", do: [{ iwr: ["Resistance", "all-damage", 99] }] },

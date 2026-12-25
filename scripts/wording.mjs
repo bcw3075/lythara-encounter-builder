@@ -236,3 +236,7 @@ export function limitStrikes(strikes = [], only = []) {
   const words = s => String(s.name ?? "").toLowerCase(), keep = strikes.filter(s => only.some(o => words(s).includes(single(o)) || words(s).includes(o)));
   return keep.length ? { strikes: keep, matched: true } : { strikes, matched: false };
 }
+
+/** "Scarecrow's Leer", not "Scarecrow's Scarecrow's Leer" (0.77.0): a creature's power, said as its own once when the power's name begins with the
+    creature's or a word of it (a Sandpoint Devil's Devil's Howl). */
+export const powerOf = (by, power) => { const m = /^(.+?)['’]s\s+(.+)$/.exec(String(power ?? "")); return `${by}'s ${m && ` ${String(by).toLowerCase()} `.includes(` ${m[1].toLowerCase()} `) ? m[2] : power}`; };

@@ -26,7 +26,7 @@ import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, str
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, critRecharges, extraReactions, isSpared, oneEach, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, critRecharges, extraReactions, isSpared, oneEach, powerOf, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
@@ -513,7 +513,7 @@ async function afterUse(combat, id, i, ab, tok, record, get) {
   await startRecharge(combat, id, i, ab, tok, record, get);
   if (!ab.aura || get().aura) return;
   const off = !!ab.aura.again && !!tok.actor.rollOptions?.[ab.aura.domain]?.[ab.aura.option], done = await setAura(combat, tok, ab.item, ab.aura, !off);
-  await record({ aura: !done ? "failed" : off ? "off" : "on" }); if (!done) await addNote(combat, id, `I couldn't turn ${tok.name}'s ${ab.name} aura ${off ? "off" : "on"}: tick its switch on the sheet (Actions).`);
+  await record({ aura: !done ? "failed" : off ? "off" : "on" }); if (!done) await addNote(combat, id, `I couldn't turn ${powerOf(tok.name, ab.name)} aura ${off ? "off" : "on"}: tick its switch on the sheet (Actions).`);
 }
 /** Turn an aura's switch, and keep when it ends. True once PF2e has it so. */
 async function setAura(combat, tok, item, sw, on) {
@@ -5097,10 +5097,10 @@ async function runTurn(combat, requestId) {
       if (pre === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} hasn't been done. Check the reactions in chat, then press Do it to carry on or play the rest yourself.`.trim() });
       if (pre === "down") { await save(combat, requestId, { pos: i, state: "done", note: joinNote(combat, requestId, `${tok.name} went down to a reaction before {they} could act.`) }); return endAfter(combat, requestId); }
       if (pre === "countered") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over: its +1 and cover go (review 3) */
-        await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${tok.name}'s ${step.itemName ?? "spell"} was countered: the actions are spent and nothing was cast.`) }); work = null; }
+        await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${powerOf(tok.name, step.itemName ?? "spell")} was countered: the actions are spent and nothing was cast.`) }); work = null; }
       if (pre === "paused") return save(combat, requestId, { state: "stopped" });
       if (pre === "disrupted") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over, as for a counter: Interposing Earth's cover and the step's effects go (0.39.10) */
-        const cost = lostCost(step, tok.actor); await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent.`) }, cost ? owe(combat, requestId, i, { s: "rule", w: `Spend ${tok.name}'s ${step.itemName ?? "spell"} (${cost}) yourself: it was disrupted.`, to: tok }) : {}); work = null; }
+        const cost = lostCost(step, tok.actor); await save(combat, requestId, { log: { [i]: { disrupted: true } }, note: joinNote(combat, requestId, `A critical Reactive Strike disrupted ${tok.name}'s ${actWords(step).replace(/^\{their\} /, "")}: the action is spent.`) }, cost ? owe(combat, requestId, i, { s: "rule", w: `Spend ${powerOf(tok.name, step.itemName ?? "spell")} (${cost}) yourself: it was disrupted.`, to: tok }) : {}); work = null; }
     }
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
@@ -6047,7 +6047,7 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
   const used = list.filter(x => x.answer === "done" && x.gate === "cast"); if (!used.length) return null;
   const had = request(combat, id).gates?.[i]?.counter;
   if (had?.result) return had.result === "paused" ? null : had.result === "countered" ? "countered" : null;   /* paused once: her Do it means go on */
-  if (had?.started) { await addNote(combat, id, `The page reloaded while ${tok.name}'s ${cast.name} was being countered: check the chat for the counteract check and spend any slot yourself. If it was countered, play the rest of the turn yourself; if not, Do it casts the spell.`); await save(combat, id, { gates: { [i]: { counter: { result: "ask" } } } }); return "ask"; }
+  if (had?.started) { await addNote(combat, id, `The page reloaded while ${powerOf(tok.name, cast.name)} was being countered: check the chat for the counteract check and spend any slot yourself. If it was countered, play the rest of the turn yourself; if not, Do it casts the spell.`); await save(combat, id, { gates: { [i]: { counter: { result: "ask" } } } }); return "ask"; }
   await save(combat, id, { gates: { [i]: { counter: { started: true } } } });
   const scene = sceneOf(combat); let result = null, siphon = false;
   const roll = async (x, mod, dc, mine, reaction) => {
@@ -6062,7 +6062,7 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
       if (x.slug.startsWith("counterspell")) {
         const e = a.spellcasting?.get(x.copy?.entryId), sp = e?.spells?.get(x.copy?.spellId);
         let spent = false; try { spent = !!(e && sp && await e.consume(sp, x.copy.rank, x.copy.slot)); } catch (err) { console.warn(`${ID} | counterspell slot`, err); }
-        if (!spent) await leave(combat, id, i, `I couldn't spend ${x.name}'s ${cast.name} for Counterspell: spend it yourself.`);
+        if (!spent) await leave(combat, id, i, `I couldn't spend ${powerOf(x.name, cast.name)} for Counterspell: spend it yourself.`);
         if (await roll(x, x.mod, x.dc, x.copy?.rank ?? cast.rank, "Counterspell")) result = "countered";
       } else if (x.slug === "nullify") {
         if (x.spell) await castReaction(combat, id, x);   /* here, not as the question closed (0.67.2) */
@@ -6079,11 +6079,11 @@ async function castAnswers(combat, id, i, step, tok, list, cast) {
         const users = answerersOf(a); if (users.length) emitSocket({ t: "told", users, title: `Recognize Spell: ${x.name}`, lines: [words] });
         await addNote(combat, id, `${x.name}'s Recognize Spell (rolled in secret: ${r.total} vs DC ${x.rdc}, ${CHECK_OUTCOMES[degree]}): ${degree === 0 ? `tell ${pro("{them}", P(scene.tokens.get(x.token), combat))} it is another spell of your choice.` : users.length ? `told ${pro("{them}", P(scene.tokens.get(x.token), combat))}: "${words}"` : `tell ${pro("{them}", P(scene.tokens.get(x.token), combat))}: "${words}"`}`);
         if (degree === 3) await a.createEmbeddedDocuments("Item", [{ name: "Recognize Spell (+1)", type: "effect", img: "icons/svg/eye.svg", system: { rules: ["ac", "saving-throw"].map(selector => ({ key: "FlatModifier", selector, type: "circumstance", value: 1, label: "Recognize Spell", slug: "leb-recognize-spell" })), duration: { value: -1, unit: "unlimited" } }, flags: { [ID]: { recognize: true } } }]);   /* against this spell only: gone when the step ends */
-      } else if (KNOWN[x.slug]?.pause) { result = result ?? "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${tok.name}'s ${cast.name}. Rule on it with ${pro("{their}", P(scene.tokens.get(x.token), combat))} player (the counteract and what happens to the spell), then press Do it to cast the spell anyway, or play the rest yourself.`); }
+      } else if (KNOWN[x.slug]?.pause) { result = result ?? "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${powerOf(tok.name, cast.name)}. Rule on it with ${pro("{their}", P(scene.tokens.get(x.token), combat))} player (the counteract and what happens to the spell), then press Do it to cast the spell anyway, or play the rest yourself.`); }
     } catch (err) { faultIn("cast reaction")(err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); result = result ?? "paused"; }
   }
   if (result === "countered" && !request(combat, id)?.reaction?.hand) { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
-    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${tok.name}'s ${cast.name} (slot or use) yourself.`, tok); } }
+    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${powerOf(tok.name, cast.name)} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${powerOf(tok.name, cast.name)} (slot or use) yourself.`, tok); } }
   if (siphon && result !== "countered" && (step.mode === "card" || (step.area?.aim && step.mode !== "area") || !applySetting())) await leave(combat, id, i, `Halve ${step.itemName ?? "the spell"}'s damage for everyone it hurts (Shadow Siphon).`);   /* review 9: damage the module doesn't apply itself */
   await save(combat, id, { gates: { [i]: { counter: { started: true, result: result ?? "none" } } }, ...(siphon ? { log: { [i]: { siphon: true } } } : {}) });
   return result;
@@ -6134,7 +6134,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
     stop } (stop: a Pause row that stops the turn for her ruling) or "manual" / "gone". Kept on the gate as `fsa`, so it is never done twice. */
 async function saveAfter(combat, id, i, step, tok, saves) {
   const had = request(combat, id).gates?.[i]?.fsa; if (had?.result) return { saves: { ...saves, ...(had.saves ?? {}) }, stop: had.result === "stopped" };
-  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to the saves against ${tok.name}'s ${step.itemName ?? "spell"} were carried out: check the chat for anything already rolled or given, then press Do it to go on as the saves stand.`);   /* review 4: never rolled or given twice */
+  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to the saves against ${powerOf(tok.name, step.itemName ?? "spell")} were carried out: check the chat for anything already rolled or given, then press Do it to go on as the saves stand.`);   /* review 4: never rolled or given twice */
     await save(combat, id, { gates: { [i]: { fsa: whole({ started: true, result: "stopped", saves }) } } }); return { saves, stop: true }; }
   const isAb = step.do === "ability", scene = sceneOf(combat), sp = isAb ? abilityList(tok.actor).find(a => a.id === step.item)?.item ?? null : spellFor(tok.actor, step)?.spell, traits = [...(sp?.system?.traits?.value ?? [])], ids = Object.keys(saves), list = [];   /* 0.48.0 live test: an ability's area has no spell to find */
   for (const t of ids) { const sv = scene.tokens.get(t); if (!sv || saves[t] == null) continue;
@@ -6185,7 +6185,7 @@ async function saveBefore(combat, id, i, step, tok, list, sv) {
   const used = list.filter(x => x.answer === "done" && SAVE_BEFORE.includes(x.slug)); if (!used.length) return null;
   const had = request(combat, id).gates?.[i]?.fsb;
   if (had?.result) return had.result === "countered" ? "countered" : null;
-  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to ${tok.name}'s ${sv.name} save were carried out: check the chat for a counteract check already rolled, then press Do it to carry on.`); await save(combat, id, { gates: { [i]: { fsb: { started: true, result: "ask" } } } }); return "ask"; }
+  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to ${powerOf(tok.name, sv.name)} save were carried out: check the chat for a counteract check already rolled, then press Do it to carry on.`); await save(combat, id, { gates: { [i]: { fsb: { started: true, result: "ask" } } } }); return "ask"; }
   await save(combat, id, { gates: { [i]: { fsb: { started: true } } } });
   const scene = sceneOf(combat), spared = [], prophecy = []; let result = null, end = step.mode === "save" || step.mode === "area" ? "step" : "turn";   /* resolved from its card: the save comes after the step (review 2) */
   const counter = async (x, mod, dc, mine, why) => { const r = await new Roll(`1d20 + ${Number(mod) || 0}`).evaluate(), nat = r.dice[0]?.results?.[0]?.result ?? r.total - mod, degree = degreeAgainst(r.total, nat, dc), ok = counteracts(degree, mine, sv.rank);
@@ -6210,9 +6210,9 @@ async function saveBefore(combat, id, i, step, tok, list, sv) {
         if (await counter(x, x.mod, x.dc, x.myRank, `${sv.name} is countered`)) result = "countered"; }
     } catch (err) { faultIn("save reaction")(err); await leave(combat, id, i, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); }
   }
-  if (spared.length) await addNote(combat, id, `${listWords(spared.map(t => scene.tokens.get(t)?.name ?? "someone"))} ${spared.length === 1 ? "ignores" : "ignore"} ${tok.name}'s ${sv.name} (Skeptic's Defense): no save, no effect.`);
+  if (spared.length) await addNote(combat, id, `${listWords(spared.map(t => scene.tokens.get(t)?.name ?? "someone"))} ${spared.length === 1 ? "ignores" : "ignore"} ${powerOf(tok.name, sv.name)} (Skeptic's Defense): no save, no effect.`);
   if (result === "countered") { const f = spellFor(tok.actor, step);   /* a countered spell is lost: its slot or use is spent all the same */
-    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${tok.name}'s ${sv.name} (slot or use) yourself.`, tok); } }
+    try { if (f && !(await f.entry.consume(f.spell, Number(step.rank ?? f.spell.rank) || 1))) await leave(combat, id, i, `Spend ${powerOf(tok.name, sv.name)} (slot or use) yourself.`, tok); } catch (err) { console.warn(`${ID} | countered slot`, err); await leave(combat, id, i, `Spend ${powerOf(tok.name, sv.name)} (slot or use) yourself.`, tok); } }
   await save(combat, id, { gates: { [i]: { fsb: { started: true, result: result ?? "none" } } }, log: { [i]: { ...(spared.length ? { spared } : {}), ...(prophecy.length ? { prophecy } : {}) } } });
   return result;
 }
@@ -6224,7 +6224,7 @@ async function beforeRx(combat, id, i, step, tok, target, list) {
   const used = list.filter(x => x.answer === "done" && BEFORE_RX.includes(x.slug)); if (!used.length) return null;
   const had = request(combat, id).gates?.[i]?.rxb;
   if (had?.result) return null;   /* done once (a stop's Do it means go on) */
-  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to ${tok.name}'s ${step.itemName ?? "attack"} were being carried out: check the chat for a save already rolled, then press Do it to carry on.`); await save(combat, id, { gates: { [i]: { rxb: { ...had, started: true, result: "ask" } } } }); return "ask"; }
+  if (had?.started) { await addNote(combat, id, `The page reloaded while the reactions to ${powerOf(tok.name, step.itemName ?? "attack")} were being carried out: check the chat for a save already rolled, then press Do it to carry on.`); await save(combat, id, { gates: { [i]: { rxb: { ...had, started: true, result: "ask" } } } }); return "ask"; }
   const flatRow = used.filter(x => KNOWN[x.slug]?.flat).sort((a, b) => flatOf(b.slug) - flatOf(a.slug))[0] ?? null;   /* nothing is rolled for it, so it is saved first and kept through a reload (review 6) */
   await save(combat, id, { gates: { [i]: { rxb: { started: true, ...(flatRow ? { flat: flatOf(flatRow.slug), flatBy: flatRow.reaction } : {}) } } } });
   const scene = sceneOf(combat); let result = null, flat = 0, flatBy = null;
@@ -6249,7 +6249,7 @@ async function beforeRx(combat, id, i, step, tok, target, list) {
           if (c.immobilized) await conditionFx(tok.actor, "Immobilized", "Anchoring Air (immobilized)", "own");
         }
         await sayToAll(tok, curseWords(x.slug, enemyName(tok).replace(/^t/, "T"), deg, x.name, P(tok, combat)));
-      } else if (row.stops) { result = "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${tok.name}'s ${step.itemName ?? "attack"}. Rule on it with ${pro("{their}", P(r, combat))} player, then press Do it to make the attack anyway (at whoever is there now), or play the rest yourself.`); }
+      } else if (row.stops) { result = "paused"; await addNote(combat, id, `${x.name} used ${x.reaction} against ${powerOf(tok.name, step.itemName ?? "attack")}. Rule on it with ${pro("{their}", P(r, combat))} player, then press Do it to make the attack anyway (at whoever is there now), or play the rest yourself.`); }
     } catch (err) { faultIn("reaction")(err); await addNote(combat, id, `I couldn't finish ${x.name}'s ${x.reaction} (${err.message}): resolve it yourself.`); result = result ?? "paused"; }
   }
   await save(combat, id, { gates: { [i]: { rxb: { started: true, result: result ?? "none", ...(flat ? { flat, flatBy } : {}) } } } });
@@ -6378,7 +6378,7 @@ async function runSlabStrike(combat, id, i, step, tok, b) {
   if (!b) return "gone";
   const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   const ammo = await ammoOf(tok.actor, strike).catch(() => null), own = !!ammo?.stack;
-  if (get().started) { await addNote(combat, id, `${tok.name}'s ${step.itemName} at the earth barrier may already be in chat: check its cards and the barrier's HP, then press Next step.`); return "ask"; }
+  if (get().started) { await addNote(combat, id, `${powerOf(tok.name, step.itemName)} at the earth barrier may already be in chat: check its cards and the barrier's HP, then press Next step.`); return "ask"; }
   if (ammo && !ammo.unreadable && (shotsFor(combat, tok, step.item, ammo) ?? 1) < 1) return "noShot";
   if (!stepGate("attack", id)) return "stopped";
   if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
