@@ -4673,7 +4673,7 @@ export async function doIt(combat, requestId, { resume = false } = {}) {
   if (running.has(requestId)) return;
   running.add(requestId); try { await runTurn(combat, requestId); } catch (e) {
     /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running" */
-    if (!e.notSaved) throw e; await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${NOT_SAVED} Press Do it to carry on.`) }).catch(() => ui.notifications.error(NOT_SAVED));
+    if (!e.notSaved) throw e; await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${NOT_SAVED} Check the last step in the chat, then press Do it to carry on.`) }).catch(() => ui.notifications.error(NOT_SAVED));
   } finally { running.delete(requestId); stopAiming(); }
   owedLater(combat);   /* what its last step left her may have been dealt with while it still ran (0.72.0) */
   /* a save that landed between reading the card and writing "saves" fired no hook this page would act on: look once more */
@@ -4852,7 +4852,8 @@ async function runTurn(combat, requestId) {
     }
     const stayFrom = ["stand", "drop-prone", "climb"].includes(step.do) && tok.object ? { at: placeOf(tok, sceneOf(combat)).pos, elev: elevUp(tok) } : null;   /* a Climb is asked from where it was (review finding 16) */
     if (work) {
-      let result; try { result = await work(); } catch (e) { if (e?.gone) throw e; console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
+      let result; try { result = await work(); } catch (e) { if (e?.gone || e?.notSaved) throw e;   /* a record Foundry refused (tl-15): `doIt` says so, and Do it goes on from the record; read as a fault of the step, it told the GM to play the rest by hand. The questions before and after a hit keep their own catch: a monster's reaction has no Do it to go on from */
+        console.error(e); result = "ask"; await addNote(combat, requestId, e.message); }   /* joined: the gates' notes for this step stay (0.39.10) */
       /* 0.73.0: a result nobody answered for, or damage left to the GM, waits for her as any step left to her does */
       if (result === "next" && request(combat, requestId).log?.[i]?.settled && Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i && x.h && !endOf(x))) result = "gm";
       if (!["wait", "held", "castHeld", "stopped", "gm"].includes(result)) await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));

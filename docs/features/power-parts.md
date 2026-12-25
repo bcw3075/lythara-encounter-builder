@@ -40,6 +40,7 @@ Powers made of plain actions: a Pounce is a Stride and a Strike, a Gallop two St
 - An order to a band has a `part` of its own ("objective"), so a step's part of a power is called `power`.
 
 ## Open items
+- The instructions never explain a power's `saves` line (the module rolls or asks the save and applies it), nor whether a move's 20 feet is distance travelled; a cold reader of the packets (0.75.0, pt-L1) trusted the packet and planned right, but had to guess. For the second half's prompt.
 - A Strike in the middle of a move, two Strikes in one move, and a changed damage are still cards (the second half of this work).
 - Clicking Scurry's "or Climbs" isn't offered: the power runs as its Stride.
 - A Pounce begun in the air, or at a creature already adjacent, needs a square to go to and can be refused.
