@@ -39,6 +39,8 @@ export function handedOver(steps, owed, msgs = {}, version = null) {
   const l = Object.entries(owed ?? {}).filter(([, o]) => o?.s).map(([key, o]) => ({ ...o, key })), out = [];
   for (const S of steps) { const mine = l.filter(o => S.req && o.r === S.req && o.i === S.i);
     for (const o of mine) out.push({ check: "G-3", sev: "handed", sig: `on the list (${o.k}, ${o.s}): ${kind(o.w ?? [o.on].flat().join(" "))}`, step: S.i, item: o.it, want: null, got: o.w ?? null });
+    /* PF2e's damage card names each extra die ("Clawing Fear +1d6 Mental"): a line that asks for it again would have it added twice */
+    for (const o of mine.filter(o => o.s === "rider" && o.w)) if ((S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.type === "damage-roll" && String(msgs[e.id].text).includes(`${o.w} +`))) out.push({ check: "G-3", sev: "fault", sig: "the GM is asked for damage that is already in the roll", step: S.i, item: o.it, want: "no line", got: o.w });
     if (!keepsOwed(version)) continue;
     /* a line of the same step about something else doesn't cover it: it must name this creature, and be the one for what the Conditions Manager left or carry its words */
     const covers = (o, x) => o.t?.includes(x.token) && (o.s === "rule" || [x.text.slice(0, 40), x.text.slice(-40)].some(w => w.trim() && String(o.w ?? "").includes(w)));

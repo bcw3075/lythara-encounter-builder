@@ -1,7 +1,7 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
 import { grip, mix, seeded } from "./rules.mjs";
-import { costOf, fearHeld, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
+import { costOf, fearHeld, handedOver, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
 import { attacksUnrolled, attackWithNoRoll, fallen, strikesTold, swallowed, textOf } from "./referee.mjs";
@@ -77,6 +77,8 @@ export function boutTests(check) {
     check("a case for some versions only", inVersion({ from: "0.76.0" }, "0.76.0") && !inVersion({ from: "0.76.0" }, "0.75.0") && inVersion({ until: "0.76.0" }, "0.75.10") && !inVersion({ until: "0.76.0" }, "0.76.0") && inVersion({}, "0.1.0")); }
 
   const trip = POWERS.find(p => p.id === "trip"), P = (outcome, conds) => ({ who: "A", targets: ["B"], before: { tokens: { A: T("A"), B: T("B") } }, after: { tokens: { A: T("A"), B: T("B", { conds }) } }, events: [msg] , o: outcome }), card = o => ({ F: { type: "skill-check", token: "A", outcome: o, text: "", rolls: [] } });
+  { const asks = (text, w = "Clawing Fear") => handedOver([{ i: 1, req: "R", step: { do: "strike", item: "claw" }, events: [{ k: "msg", id: "d" }] }], { a: { r: "R", i: 1, k: "judge", s: "rider", it: "Claw", w } }, { d: { type: "damage-roll", text } }, "0.77.0").filter(f => f.sev === "fault").length;
+    check("a line for damage that PF2e already rolled is caught", asks("Damage Roll: Claw ( Hit ) 2d6 + 7 Bludgeoning Clawing Fear +1d6 Mental 18") === 1 && asks("Damage Roll: Claw ( Hit ) 2d6 + 7 Bludgeoning 15") === 0 && asks("Clawing Fear +1d6 Mental", "Knockback") === 0); }
   { const scare = { id: "demoralize", roll: "check", on: { success: [["frightened", 1]] } }, Q = (types, z) => { const x = P("", z ? [c("frightened", 1)] : []); x.before.tokens.B.iwr = { immunities: types.map(type => ({ type })) }; return judgePower(x, scare, card("success")).map(f => f.sev).join(); };
     check("power: a Demoralize does nothing to what is immune to fear or to mental effects", Q(["fear-effects"]) === "" && Q(["mental"]) === "" && Q(["poison"]) === "handed"); check("power: frightened on what is immune to it is caught", Q(["fear-effects"], true) === "fault");
     const arc = (hard, now) => { const w = (hp, h) => ({ tokens: { Z: { name: "Z", hp, temp: 0, conds: [], effects: [], ...(h ? { hardness: h } : {}), iwr: { immunities: [], weaknesses: [], resistances: [] } } } }); return judgePower({ who: "A", targets: ["Z"], saves: { Z: "failure" }, before: w(20, hard), after: w(now, hard), events: [{ k: "msg", id: "y" }] }, { id: "arc", roll: "save" }, { y: { type: "damage-roll", token: "A", rolls: [{ total: 7, instances: [{ type: "electricity", total: 7, persistent: false }] }] } }).map(f => f.sev).join(); };
