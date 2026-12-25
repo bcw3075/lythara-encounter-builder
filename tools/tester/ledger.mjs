@@ -6,8 +6,8 @@ import { judgeCase, kind, look, lookedAt, takenBy } from "./referee.mjs";
 import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, frightenedAfter, keptUp, mapOf } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
-export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["L-0", "C-6", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);   /* L-1, C-3b, OW-1 and C-7 left it on 2026-12-25: a planted fault caught, and 72 old fights with 188, 42 and 47 of them due raised one, which was real */
+export const ALLOWED = ["G-1", "G-2", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-13", "C-14", "C-17", "K-2"];
+export const UNPROVEN = new Set(["C-13", "L-0", "C-6", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5"]);   /* L-1, C-3b, OW-1 and C-7 left it on 2026-12-25: a planted fault caught, and 72 old fights with 188, 42 and 47 of them due raised one, which was real */
 /** The counts of several fights added up. */
 export const addLooked = (all, one) => { for (const [k, v] of Object.entries(one ?? {})) { const t = all[k] ??= { judged: 0, skipped: {} }; t.judged += v.judged; for (const [w, n] of Object.entries(v.skipped)) t.skipped[w] = (t.skipped[w] ?? 0) + n; } return all; };
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
@@ -63,6 +63,10 @@ export function venomEdge(a, z, saves, began = null) {
   const names = due.map(e => e.name).join(", "); if (saves.length < due.length) add("a venom's save wasn't rolled at the end of its victim's turn", due.length, saves.length, names); else if (saves.length > due.length) add("a venom's save was rolled too often at the end of one turn", due.length, saves.length, names);
   if (due.length !== 1 || saves.length !== 1) return out; const { aff, id, name } = due[0]; if (aff.virulent || aff.floor) return out;
   const want = Math.max(0, Math.min(aff.last, aff.stage + BY[saves[0].outcome])), got = z.effects?.find(e => e.id === id)?.aff?.stage ?? 0; if (got !== want) add(`a venom's stage doesn't follow its save (${saves[0].outcome})`, `stage ${want}, from ${aff.stage}`, `stage ${got}`, name);
+  /* and what that stage says is on its victim. The words are the Conditions Manager's own reading of them; new on 2026-12-25, so not yet a fault */
+  const now = got === want && got > 0 ? z.effects.find(e => e.id === id).aff : null; if (now?.gives) { look("C-7, the stage's own effect"); const no = s => (z.iwr?.immunities ?? []).some(i => i.type === s);
+    for (const g of now.gives) if (!no(g.slug) && ((cond(z, g.slug) == null) || (cond(z, g.slug).value ?? 0) < (g.value ?? 0))) out.push({ check: "C-7", sev: "unsure", sig: `a venom's stage doesn't give ${g.slug}`, want: `${g.slug} ${g.value ?? ""}`.trim(), got: cond(z, g.slug) ? `${g.slug} ${cond(z, g.slug).value}` : "not on it", item: name });
+    if (now.hurts && pool(z) >= pool(a) && !z.iwr?.resistances?.length && !z.iwr?.immunities?.length) out.push({ check: "C-7", sev: "unsure", sig: "a venom's stage does no damage", want: `less than ${pool(a)}`, got: pool(z), item: name }); }
   return out;
 }
 
@@ -105,7 +109,7 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began
   /* L-0: anything else that changed has to show its cause: a card by it or at it, or an effect that ran out */
   for (const [id, t] of Object.entries(A)) { const n = Z[id]; if (!n || t.dead || loose.has(id)) continue; /* a card with no roll that comes after the change tells of it (a note on somebody sickened): it isn't its cause */
     const first = E.events.find(e => e.token === id && ["hp", "item+", "item-", "item~"].includes(e.k))?.t, late = new Set(E.events.filter(e => e.k === "msg" && first != null && e.t > first).map(e => msgs[e.id]).filter(m => m && !m.type && !m.damageTaken)), shown = cards.some(m => !late.has(m) && (m.token === id || m.target === id || (!m.token && m.actor === t.actor) || (m.applied?.uuid ?? "").includes(id))), where = id === E.from ? "whose turn ended" : id === E.to ? "whose turn began" : "somebody else";
-    if (pool(t) !== pool(n) && !known.has(`${id}|hp`)) look("L-0", shown ? "a card by it or at it explains it" : null);
+    if (pool(t) !== pool(n) && !known.has(`${id}|hp`)) look("L-0", !shown ? null : cards.some(m => !late.has(m) && (m.damageTaken || /damage|heal|regain|hit points/i.test(m.text ?? "") || /damage|heal/.test(m.type ?? ""))) ? "a card about damage or healing explains it" : "only a card about something else is there");
     if (pool(t) !== pool(n) && !known.has(`${id}|hp`) && !shown) add("L-0", "fault", `hit points changed between turns, of ${where}`, { token: id, want: pool(t), got: pool(n) });
     const said = l => new Map(l.map(c => [c.slug, c.value ?? null])), x = said(t.conds), w = said(n.conds), over = t.effects.some(e => !n.effects.some(q => q.id === e.id)) || n.effects.some(e => e.expired && !t.effects.find(q => q.id === e.id)?.expired);
     for (const s of new Set([...x.keys(), ...w.keys()])) if ((x.has(s) !== w.has(s) || x.get(s) !== w.get(s)) && !known.has(`${id}|${s}`) && !shown && !over && !["off-guard", "immobilized", "unconscious"].includes(s)) add("L-0", "fault", `${s} changed between turns, of ${where}`, { token: id, want: x.has(s) ? x.get(s) ?? "on" : "off", got: w.has(s) ? w.get(s) ?? "on" : "off" }); }
@@ -165,7 +169,9 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       for (const sub of T.subs) { const l = judgeCase(sub).filter(f => ALLOWED.includes(f.check));
         /* a turn that hung is said once, and what an error says once a fight */
         push(n, l.filter(f => { if (f.check !== "G-15") return true; if (seen.has(f.sig)) return false; seen.add(f.sig); return true; }));
-        for (const S of sub.steps) { const c = S.again ? 0 : costOf(S.step, sub.packet); /* asked anew with its action unspent */ if (c == null) sure = false; else spent += c; back.push(S); if (PLAIN.has(S.step.do) && !S.step.power) { plain.all++; if (S.state === "manual") { plain.back++; const w = `${S.step.do}: ${kind(S.note)}`; plain.why[w] = (plain.why[w] ?? 0) + 1; } } if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
+        for (const S of sub.steps) { const c = S.again ? 0 : costOf(S.step, sub.packet); /* asked anew with its action unspent */ if (c == null) sure = false; else spent += c;
+          /* the packet's word for what a power costs, against its stat block's */
+          const own = S.step.do === "ability" ? sub.items?.[S.step.itemId ?? S.step.item]?.cost : null; if (S.step.do === "ability" && !S.step.power) { look("G-4, the sheet's cost", own == null ? "its stat block gives none" : c == null ? "the packet gives none" : null); if (own != null && c != null && c !== own && !S.again) add("G-4", "unsure", "a power's cost isn't its stat block's", { step: S.i, item: S.step.itemName ?? S.step.item, want: own, got: c }); } back.push(S); if (PLAIN.has(S.step.do) && !S.step.power) { plain.all++; if (S.state === "manual") { plain.back++; const w = `${S.step.do}: ${kind(S.note)}`; plain.why[w] = (plain.why[w] ?? 0) + 1; } } if (S.ms > limits.stepMs && !S.stall) add("G-5", "fault", "a step took too long", { step: S.i, item: S.step.do, want: limits.stepMs, got: S.ms }); } }
       /* what changed between one judged step and the next, and after the last, belongs to nobody: it came late or twice */
       { const S = T.subs.flatMap(s => s.steps); for (const [k, s] of S.entries()) { const z = S[k + 1]?.before ?? (T.auto ? T.unclear ? null : T.autoLast : T.end); if (!z || !s.after?.tokens) continue; for (const [id, t] of Object.entries(s.after.tokens)) { const q = z.tokens[id]; if (!q || T.loose?.includes(id)) continue; if (pool(t) !== pool(q)) add("L-0", "fault", "hit points changed after a step was over", { token: id, want: pool(t), got: pool(q) }); } } }
       /* on Auto its steps are judged as told apart (follow.mjs); the turn's cards as a whole are a second look, said only where the first was silent */
