@@ -2382,6 +2382,10 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
     && Rt.modelFor({ casts: true, level: 4, partyLevel: 2 }).model === "opus" && Rt.modelFor({ casts: true, level: 3, partyLevel: 2 }).model === "sonnet"
     && Rt.modelFor({ casts: false, level: 9, partyLevel: 2 }).model === "sonnet" && Rt.modelFor({ casts: true, level: null, partyLevel: 2 }).model === "sonnet"
     && Rt.modelFor({}).model === "sonnet" && Rt.modelFor({ casts: true, level: 1, partyLevel: 3 }).why === "casts spells, but is 2 below the party");
+  check("rt-1b Opus for all but mindless ones (Rhea, 2026-12-25)", ["animal", "simple", "cunning", "tactician", "other"].every(m => { const r = Rt.modelFor({ mind: m }); return r.model === "opus" && r.by === "rule" && !!r.why; })
+    && Rt.modelFor({ mind: "mindless" }).model === "sonnet" && Rt.modelFor({ mind: "mindless" }).why === "is mindless" && Rt.modelFor({ mind: "mindless", leads: true }).model === "opus"
+    && Rt.modelFor({ mind: "mindless", casts: true, level: 5, partyLevel: 2 }).model === "opus" && Rt.modelFor({ mind: "cunning", leads: true }).why === "leads {their} band"
+    && Rt.modelFor({ mind: "cunning", pick: "sonnet" }).model === "sonnet" && Rt.modelFor({ mind: "cunning", pick: "sonnet" }).rule === "opus" && Rt.modelFor({ mind: null }).model === "sonnet");
   check("rt-2 her tick wins and the rule is kept beside it", (() => { const a = Rt.modelFor({ pick: "sonnet", leads: true }), b = Rt.modelFor({ pick: "opus" }), c = Rt.modelFor({ pick: "bogus", leads: true });
     return a.model === "sonnet" && a.by === "gm" && a.rule === "opus" && b.model === "opus" && b.rule === "sonnet" && c.model === "opus" && c.by === "rule"; })());
   check("rt-3 who gets an event: API, then a chat, then nobody", Rt.whoGets({ route: "api", api: true }) === "api" && Rt.whoGets({ route: "api", api: false }) === "chat"

@@ -2,7 +2,8 @@
    flag and the API thinker's light in world settings, the bridge's worker does the calling. See docs/features/api-route.md.
    Rhea, 2026-11-12: Sonnet by default, Opus for band leaders "and Opus on the bosses with spells as well". 2026-11-13 (q-28-api): a boss with
    spells is any monster that can cast spells and is two or more levels above the party, with a per-monster Opus tick, set by that rule and hers
-   to flip either way. */
+   to flip either way. 2026-12-25 (her card, "Yes, all but mindless ones"): Opus for every monster with a mind; the rules above stay for a
+   mindless one, and for whatever has no Mind to read (a party member played by its page). */
 
 /** The ways a fight's monsters can be thought for: the API (the bridge's worker), a chat (through the bridge's fight tools), or nobody. */
 export const ROUTES = ["api", "chat", "off"];
@@ -13,6 +14,8 @@ export const MODELS = ["sonnet", "opus", "fable"];
 export const MODEL_WORDS = { sonnet: "Sonnet", opus: "Opus", fable: "Fable" };
 /** How many levels above the party a spellcaster must be for Opus (q-28-api). */
 export const OPUS_LEVELS_ABOVE = 2;
+/** Why a monster with a mind is thought for by Opus, in words for the GM. */
+const MIND_WHY = { animal: "thinks like an animal", simple: "has a simple mind", cunning: "has a cunning mind", tactician: "has a trained tactician's mind" };
 /** The event kinds the API answers: a stall asks the thinker to look into something, which only a chat with tools can do. The fight-start look
     (0.33.0) needs bridge 0.4.1's worker, which answers it. */
 export const API_KINDS = ["turn", "retry", "replan", "choice", "look"];
@@ -22,13 +25,14 @@ export const routeOf = (own, fallback = "api") => ROUTES.includes(own) ? own : R
 
 /** Which model thinks for one monster, and why, in words for the GM.
     In: pick (her pick: "sonnet" | "opus" | "fable" | null for the rule); leads (it leads its band now, a successor included); casts (its stat block has a
-    spell outside rituals); level, partyLevel (numbers, or null when unknown). Out: { model, by: "gm" | "rule", why, rule } where `rule` is what
+    spell outside rituals); level, partyLevel (numbers, or null when unknown); mind (a key of minds.mjs MINDS, "other" for words of her own, null
+    when it has none to read). Out: { model, by: "gm" | "rule", why, rule } where `rule` is what
     the rule alone would pick, so the window can say what unticking undoes. */
-export function modelFor({ pick = null, leads = false, casts = false, level = null, partyLevel = null } = {}) {
+export function modelFor({ pick = null, leads = false, casts = false, level = null, partyLevel = null, mind = null } = {}) {
   const above = Number.isFinite(level) && Number.isFinite(partyLevel) ? level - partyLevel : null;
   const boss = casts && above != null && above >= OPUS_LEVELS_ABOVE;
-  const rule = leads || boss ? "opus" : "sonnet";
-  const why = leads ? "leads {their} band" : boss ? `casts spells and is level ${level}, ${above} above the party (${partyLevel})` : casts && above != null ? `casts spells, but is ${above >= 0 ? `only ${above} above` : `${-above} below`} the party` : "";
+  const minded = !!mind && mind !== "mindless", rule = leads || boss || minded ? "opus" : "sonnet";
+  const why = leads ? "leads {their} band" : boss ? `casts spells and is level ${level}, ${above} above the party (${partyLevel})` : minded ? MIND_WHY[mind] ?? "has a mind" : casts && above != null ? `casts spells, but is ${above >= 0 ? `only ${above} above` : `${-above} below`} the party` : mind === "mindless" ? "is mindless" : "";
   if (MODELS.includes(pick)) return { model: pick, by: "gm", why, rule };
   return { model: rule, by: "rule", why, rule };
 }
