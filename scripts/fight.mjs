@@ -7257,9 +7257,9 @@ async function runOwnSave(combat, id, r, tok, target, end) {
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) });
   /* found live (2026-12-25): the Conditions Manager leaves every card of this page alone unless it says it is handed over, so a failed save left nobody Prone */
-  const handed = cmDoes("powerSaves"), pending = openBox(tok.id, { all: true }); if (handed) pending.handOver = "powerSaves"; let card = null;
+  const pending = openBox(tok.id, { all: true }); if (cmDoes("powerSaves")) pending.handOver = "powerSaves"; let card = null;
   try { aimAt(target); card = await watched(() => game.pf2e.rollItemMacro(r.reaction.item, null)); } catch (e) { console.warn(`${ID} | ${r.reaction.own}`, e); } finally { closeBox(pending); }
-  await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, card?.id ? `${tok.name} used ${r.reaction.own}: ${target.name} rolls the save on its card, ${handed ? "which says what follows" : "and you apply what follows from it"}.` : `${r.reaction.own}'s card didn't come: post it from ${tok.name}'s sheet. {Their} reaction is spent.`) });
+  await save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, card?.id ? `${tok.name} used ${r.reaction.own}: ${target.name} rolls the save on its card, which says what follows.` : `${r.reaction.own}'s card didn't come: post it from ${tok.name}'s sheet. {Their} reaction is spent.`) });
 }
 /** Moment I (0.39.0): a fiend or undead the module is about to have use its Reactive Strike. Asks Miraculous Intervention of the party beside it;
     at or below the reactor's level the reaction is disrupted, above it the reactor's own attack roll or spell attack roll made while the question
