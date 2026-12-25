@@ -3265,14 +3265,16 @@ async function swallowCheck(combat, id, i, step, tok, target, pending, record) {
 async function swallowed(combat, id, i, step, tok, target, ab) {
   const done = more => saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: [], self: [], damage: null, gm: null, ...more.rec }, ...(more.also ?? {}) });
   if (!(request(combat, id).log[i].check.degree >= 2)) return done({ rec: {} });
-  const card = await watched(() => game.pf2e.rollItemMacro(ab.item.uuid, null)).catch(e => { console.warn(`${ID} | swallow`, e); return null; });
+  const again = !!request(combat, id).log[i].swallowing;   /* 0.76.1: a reload in the middle of it: its card isn't posted twice */
+  if (!again) await save(combat, id, { log: { [i]: { swallowing: true } } });
+  const card = again ? null : await watched(() => game.pf2e.rollItemMacro(ab.item.uuid, null)).catch(e => { console.warn(`${ID} | swallow`, e); return null; });
   const put = await putEffect(target.actor, { effect: SWALLOW_FX, item: ab.item.slug }, { from: { tok, item: ab.item } }), scene = sceneOf(combat);
   await gripGone(tok, target);
   await saveTurns(combat, { ...outOf(combat, target.id), [`swallowed.${tok.id}.${target.id}`]: { round: combat.round, rupture: step.rupture, full: SIZE_ORDER.indexOf(target.actor.size) >= SIZE_ORDER.indexOf(ab.swallow.cat) } });   /* first: going in is no move of its own */
   const at = insideAt(tok, target, scene); if (target.x !== at.x || target.y !== at.y || target.elevation !== tok.elevation) await watched(() => target.update(at, { teleport: true }));
   const label = step.target, seen = request(combat, id).seen?.others?.[label] ? { [`requests.${id}.seen.others.${label}.square`]: squareOf(target, scene) } : {};   /* its own doing is no news */
   await done({ rec: { swallowed: true, card: card?.id ?? null, damage: card ? "card" : null }, also: { ...seen, [`grips.${tok.id}.${target.id}`]: null } });
-  if (!card) await leave(combat, id, i, `${step.itemName}'s card didn't come: roll its damage for ${target.name} from ${tok.name}'s sheet.`, target, { by: tok });
+  if (!card) await leave(combat, id, i, again ? `The page reloaded during ${step.itemName}: roll its damage for ${target.name} from its card in chat, or from ${tok.name}'s sheet if the card isn't there.` : `${step.itemName}'s card didn't come: roll its damage for ${target.name} from ${tok.name}'s sheet.`, target, { by: tok });
   if (put !== "on") await addOwed(combat, id, i, { s: "effect", it: step.itemName, w: "Effect: Engulf and Swallow Whole", to: target, by: tok, on: [SWALLOW_FX, "effect-engulf-and-swallow-whole"] });
   await leave(combat, id, i, `${target.name} is swallowed by ${tok.name}. At the end of each of ${target.name}'s turns, roll the damage from ${step.itemName}'s card. ${target.name} gets out by Escaping, or when one attack or spell deals ${step.rupture} or more piercing or slashing damage to ${tok.name}. Then take Effect: Engulf and Swallow Whole off, and put the token beside ${tok.name}.`, target, { d: "swallowed", it: step.itemName, by: tok, m: card?.id ?? null });
 }
@@ -4118,6 +4120,7 @@ export function onTokenGone(tok) {
   if (!isRunner() || !tok?.id) return;
   try { onOwedGone(tok, { removed: true }); } catch (e) { console.warn(`${ID} | left for the GM`, e); }
   for (const combat of game.combats.filter(c => c.started && sceneOf(c)?.id === tok.parent?.id)) {
+    swallowerGone(combat, tok).catch(faultIn("swallowed"));
     const r = currentRequest(combat);
     if (r?.state === "saves" && !running.has(r.id) && Object.values(r.log ?? {}).some(l => (l?.waiting ?? []).includes(tok.id))) doIt(combat, r.id, { resume: true }).catch(turnFault);
   }
@@ -4181,6 +4184,9 @@ export function onOwedFallen(actor, change) {
 function onOwedGone(tok, { removed = false } = {}) {
   const combat = owedOn(tok); if (!combat) return; if (!removed && !(tok.actor && isDeadNow(tok.actor))) return;
   for (const x of owedAll(turns(combat), fightNow(combat))) if (x.open && openFor(x.rec).includes(tok.id) && (removed || x.rec.s === "dmg")) closeSeen(combat, x.key, x.rec, removed ? "x" : "f", tok.id).catch(e => console.warn(`${ID} | left for the GM`, e));
+  /* a Trample stopped on it (0.76.1): with nobody alive under it, there is nobody to move off */
+  for (const x of owedAll(turns(combat), fightNow(combat))) { const ids = x.open && x.key.endsWith("_under") ? x.req?.log?.[x.rec.i]?.under : null;
+    if (Array.isArray(ids) && ids.includes(tok.id) && !stillUnder(combat, ids, tok.id)) closeSeen(combat, x.key, x.rec, "x", x.rec.t[0]).catch(e => console.warn(`${ID} | left for the GM`, e)); }
 }
 /** Her Done or Skip on a line, or "right": the warning on it was no mistake. From any GM's page. */
 export async function closeOwed(combat, key, how) {
@@ -4628,14 +4634,17 @@ async function runTrample(combat, id, i, step, tok) {
   const get = () => request(combat, id).log?.[i] ?? {}, scene = sceneOf(combat);
   if (!get().moved) { const ran = await runMove(combat, id, i, { ...step, do: "stride" }, tok); if (ran !== "next" || request(combat, id).state === "manual") return ran; }
   if (!get().trampled) {
-    const at = get().moved?.to ?? squareOf(tok, scene), route = step.route.slice(0, endOfRun(step, at, get().moved?.cost) + 1), most = SIZE_ORDER.indexOf(abilityList(tok.actor).find(a => a.id === step.item)?.trample?.cat ?? "med"), who = {};
-    for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && SIZE_ORDER.indexOf(t.actor.size) <= most && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !insideAny(t, combat) && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = { square: squareOf(t, scene), size: sizeOf(t) };
+    const at = get().moved?.to ?? squareOf(tok, scene), route = step.route.slice(0, endOfRun(step, at, get().moved?.cost) + 1), most = SIZE_ORDER.indexOf(abilityList(tok.actor).find(a => a.id === step.item)?.trample?.cat ?? "med"), who = {}, there = {};   /* there: everyone it can't end its run on, friends and those too big to run over included (0.76.1) */
+    for (const t of scene.tokens) if (t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !isDeadNow(t.actor) && !t.getFlag(ID, "escaped") && !isBelow(t) && sameFloor(tok, t) && heightOf(t, tok).elev < sizeOf(tok) * FT && !insideAny(t, combat)) {
+      there[t.id] = { square: squareOf(t, scene), size: sizeOf(t) }; if (SIZE_ORDER.indexOf(t.actor.size) <= most && !t.actor.isAllyOf?.(tok.actor)) who[t.id] = there[t.id]; }
     /* cut short in somebody's space: it can't end there, and only the GM can say where it stands */
-    const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), under = Object.entries(who).filter(([, w]) => footprintAt(w.square, w.size).some(s => mine.has(String(s)))).map(([t]) => scene.tokens.get(t)?.name).filter(Boolean);
-    await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who), ...(under.length ? { under: true } : {}) } } }, under.length ? owe(combat, id, i, { s: "rule", w: `${tok.name} was stopped in ${listWords(under)}'s space: move {them} to the nearest free square.`, to: tok, h: true }) : {});
+    const mine = new Set(footprintAt(at, sizeOf(tok)).map(String)), under = Object.entries(there).filter(([, w]) => footprintAt(w.square, w.size).some(s => mine.has(String(s)))).map(([t]) => t);
+    await save(combat, id, { log: { [i]: { trampled: entered(route, sizeOf(tok), who), ...(under.length ? { under } : {}) } } }, under.length ? owe(combat, id, i, { s: "rule", d: "under", w: `${tok.name} was stopped in ${listWords(under.map(t => scene.tokens.get(t).name))}'s space: move {them} to the nearest free square.`, to: tok, h: true }) : {});
   }
-  const res = get().trampled.length ? await runArea(combat, id, i, step, tok) : "next"; return res === "next" && get().under ? "gm" : res;   /* what comes next is planned from where it really stands */
+  const res = get().trampled.length ? await runArea(combat, id, i, step, tok) : "next"; return res === "next" && stillUnder(combat, get().under) ? "gm" : res;   /* what comes next is planned from where it really stands */
 }
+/** Is anyone it was stopped on still there and alive? With all of them dead it may stand where it is (0.76.1). but: one that is going now. */
+const stillUnder = (combat, ids, but = null) => ids === true || (ids ?? []).some(t => { const a = t !== but && sceneOf(combat)?.tokens.get(t)?.actor; return !!a && !isDeadNow(a); });
 /** Its Strike's own damage, rolled once as a hit, at nobody in particular: each one's save says how much of it they take. */
 async function trampleDamage(tok, step, pending) {
   const strike = strikesWithIds(tok.actor).find(s => s.id === step.strike)?.strike; if (!strike) throw new Error(`${tok.name} has no ${step.strikeName} now.`);
@@ -4886,8 +4895,9 @@ async function venomAsked(combat, id, tok) {
   const all = combat.turns ?? [], from = all.findIndex(c => c.id === r.combatantId), next = from < 0 ? null : all.map((_, k) => all[(from + 1 + k) % all.length]).find(c => !c.defeated); if (!next?.actor || next.id === r.combatantId) return;
   const open = () => { const now = request(combat, id); return !!now && now.state === "done" && game.combats.has(combat.id) && !turnMovedOn(combat, now) && endsItself(now, tok) && game.messages.contents.some(m => { const c = m.flags?.[CONDITIONS_MANAGER]?.afflictCard; return c?.kind === "exposed" && !c.used && !c.undone && c.actor === next.actor.uuid && m.timestamp >= (r.at ?? r.since ?? Infinity); }); };
   if (!open()) return;
-  const who = next.token?.name ?? next.name, secs = reactionTimer(), until = clock() + (secs ? secs * 1000 + 2000 : 120000);   /* no countdown: two minutes at most, so a player who is away or a save rolled off its card can't hold the fight */
-  await addNote(combat, id, `The turn ends once ${who} has rolled the save against the venom, or in ${secs ? `${secs + 2} seconds` : "2 minutes"}.`);
+  const who = next.token?.name ?? next.name, secs = reactionTimer(), full = secs ? secs * 1000 + 2000 : 120000, until = Math.min(r.venomUntil ?? Infinity, clock() + full);   /* no countdown: two minutes at most, so a player who is away or a save rolled off its card can't hold the fight */
+  if (r.venomUntil == null) { await save(combat, id, { venomUntil: until });   /* 0.76.1: a page that loads again waits only for the rest of it */
+    await addNote(combat, id, `The turn ends once ${who} has rolled the save against the venom, or in ${secs ? `${secs + 2} seconds` : "2 minutes"}.`); }
   while (open() && clock() < until) await new Promise(done => setTimeout(done, 250));
   if (open()) await addNote(combat, id, `${who} hasn't rolled the save against the venom yet: the turn went on, and the save button on that card still works.`);
   else await new Promise(done => setTimeout(done, 1500));   /* rolled: the venom itself is put on a moment after */
@@ -6060,7 +6070,7 @@ async function beforeAction(combat, id, i, step, tok, target) {
   /* a monster casting (0.36.0, Moment E): Counterspell, Recognize Spell, Nullify, Shadow Siphon and the Pause rows, in the same question */
   if (w.cast) add(reactorsFor(combat, tok, "cast", { target: step.area?.aim ? null : target, cast: w.cast, kind: w.cast.name, skipped }));
   /* a save the spell will call for (0.38.0, Moment F before the roll), for each creature that will roll it, in the same question */
-  if (w.save) { const savers = saversOf(combat, tok, step, target);
+  if (w.save) { const savers = saversOf(combat, tok, step, target, request(combat, id).log?.[i]?.trampled);
     for (const sv of savers) add(reactorsFor(combat, tok, "save", { target: sv, savers: savers.map(t => t.id), isSpell: true, saveStat: w.save.stat, traits: w.save.traits, spellDc: w.save.dc, spellRank: w.save.rank, kind: `${sv.name}'s save`, gmKind: w.save.name, skipped })
       .map(x => x.slug === "prophets-luck" ? { ...x, id: `${x.id}:${sv.id}`, ally: sv.id, reaction: `${x.reaction.replace(/^Prophet's Luck: it/, `Prophet's Luck: ${sv.id === x.token ? "you" : sv.name}`).replace(/you succeeds$/, "you succeed").replace(/you fails$/, "you fail")}` } : { ...x, ally: sv.id })); }
   if (request(combat, id)?.reaction) for (let k = list.length - 1; k >= 0; k--) if (KNOWN[list[k].slug]?.stops) list.splice(k, 1);   /* a monster's Reactive Strike can't stop for a ruling (review 2, 0.37.0) */
@@ -6128,9 +6138,9 @@ let schadenCache = null;
 /** PF2e's own Spell Effect: Schadenfreude (Success), found by name in its spell effects. */
 async function schadenUuid() { if (schadenCache) return schadenCache; const pk = game.packs.get("pf2e.spell-effects"), idx = await pk?.getIndex(); const e = idx?.find(x => /^Spell Effect: Schadenfreude/.test(x.name)); if (!e) throw new Error("Schadenfreude's effect isn't in PF2e's compendium."); return (schadenCache = e.uuid ?? `Compendium.pf2e.spell-effects.Item.${e._id}`); }
 /** The creatures a spell's save will be rolled by: an area's caught (not GM-hidden), or the target. */
-function saversOf(combat, tok, step, target) {
+function saversOf(combat, tok, step, target, trampled = null) {   /* trampled: whose space the run really entered, once it has been made (0.76.1) */
   const scene = sceneOf(combat);
-  if (step.mode === "trample") return (step.tramples ?? []).map(l => scene.tokens.get(tokenIdOf(combat, currentRequest(combat), l))).filter(t => t && !t.hidden);   /* 0.76.0 */
+  if (step.mode === "trample") return (trampled ?? (step.tramples ?? []).map(l => tokenIdOf(combat, currentRequest(combat), l))).map(t => scene.tokens.get(t)).filter(t => t && !t.hidden);   /* 0.76.0 */
   if (step.area?.aim) { try { return coverage(scene, tok, step.area.aim, { square: squareOf(tok, scene), size: sizeOf(tok), elev: heightOf(tok).elev }).ids.map(t => scene.tokens.get(t)).filter(t => t && !t.hidden && t.id !== tok.id); } catch (e) { console.warn(`${ID} | savers`, e); return []; } }
   return target ? [target] : [];
 }
@@ -7199,16 +7209,25 @@ const lastHits = new Map();
 async function attackSeen(combat, by, message, { ranged = false, spell = false } = {}) {
   const ctx = message.flags?.pf2e?.context ?? {}; let t = null; try { t = fromUuidSync(ctx.target?.token); } catch { /* no token */ } if (!t?.actor || t.parent?.id !== sceneOf(combat)?.id || t.id === by.id) return [];
   const said = ({ criticalFailure: 0, failure: 1, success: 2, criticalSuccess: 3 })[ctx.outcome] ?? null, dodge = dodges.get(by.id), degree = dodge?.message === message.id ? dodge.now ?? said : said, melee = !ranged && !spell;   /* a hit its own dodge made a miss is a miss (0.76.0) */
-  if (degree >= 2) lastHits.set(t.id, { by: by.id, melee, at: clock(), turn: `${combat.id}.${combat.round}.${combat.turn}` }); else if (degree != null && ctx.isReroll) lastHits.delete(t.id);
+  if (degree >= 2) lastHits.set(t.id, { by: by.id, melee, at: clock(), when: message.timestamp ?? 0, turn: `${combat.id}.${combat.round}.${combat.turn}` }); else if (degree != null && ctx.isReroll) lastHits.delete(t.id);
   if (ctx.isReroll && degree < 2) return [];   /* the attack itself was seen at its first roll */
   return offerOwn(combat, { by, on: t, melee, degree: degree ?? 1, reroll: !!ctx.isReroll });
+}
+/** Has only somebody else rolled damage since this one's hit (0.76.1)? Then the hit's own damage hasn't come yet, and what landed isn't its. With no damage
+    rolled at all (typed in by hand) it is still taken for the hit's. */
+function othersDamage(by, since) {
+  const all = game.messages?.contents ?? []; let others = false;
+  for (let k = all.length - 1; k >= 0 && (all[k].timestamp ?? 0) >= since; k--) { const m = all[k]; if (m.flags?.pf2e?.context?.type !== "damage-roll") continue;
+    if (m.speaker?.token === by.id || (m.speaker?.actor && m.speaker.actor === by.actor?.id)) return false; others = true; }
+  return others;
 }
 /** Damage dealt to a creature (the runner's `updateActor`, PF2e's own figure): the hit just before it, this turn, is what dealt it. */
 export async function onHurt(actor, change, options) {
   if (!isRunner() || options?.fromTroop || !(Number(options?.damageTaken) > 0) || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return [];
   const combat = startedFight(c => c.combatants.some(ofActor(actor))), t = combat?.combatants.find(ofActor(actor))?.token, hit = t && lastHits.get(t.id); if (!hit) return [];
-  lastHits.delete(t.id); if (hit.turn !== `${combat.id}.${combat.round}.${combat.turn}` || clock() - hit.at > 180000) return [];
-  const by = sceneOf(combat)?.tokens.get(hit.by); return by ? offerOwn(combat, { by, on: t, melee: hit.melee, degree: 2, dealt: true }) : [];
+  if (hit.turn !== `${combat.id}.${combat.round}.${combat.turn}` || clock() - hit.at > 180000) { lastHits.delete(t.id); return []; }
+  const by = sceneOf(combat)?.tokens.get(hit.by); if (by && othersDamage(by, hit.when)) return [];   /* the hit is kept: its own damage may still come */
+  lastHits.delete(t.id); return by ? offerOwn(combat, { by, on: t, melee: hit.melee, degree: 2, dealt: true }) : [];
 }
 /** Offer every ticked monster whose own reaction this sets off. on: the creature attacked. */
 async function offerOwn(combat, { by, on, melee, degree, dealt = false, reroll = false }) {
@@ -7591,6 +7610,14 @@ async function swallowerFell(combat, c, t) {
   const inside = insideOf(combat, t).filter(x => !turns(combat).swallowed[t.id][x.id].fell); if (!inside.length) return;
   const id = foundry.utils.randomID(8), who = listWords(inside.map(x => x.name));
   await saveTurns(combat, { ...Object.fromEntries(inside.map(x => [`swallowed.${t.id}.${x.id}.fell`, true])), [`requests.${id}`]: { ...tookRequest(combat, c, null, null, `${who} ${inside.length > 1 ? "are" : "is"} still inside ${t.name}. Creatures beside the body can cut ${inside.length > 1 ? "each of them" : who} free with 3 actions in all. Then take Effect: Engulf and Swallow Whole off, and put the token beside ${t.name}.`), reaction: whole({ by: null, gate: "falling", sure: false, kind: "fell", falling: "Swallow Whole", strike: null }) } });
+}
+/** Its token was taken off the map with someone still inside (0.76.1), and nothing said yet: they count as out from now on, but the effect and where their token
+    stands are the GM's. A moment later, once the fight has let the monster go too. */
+async function swallowerGone(combat, tok) {
+  const read = () => { const rec = turns(combat).swallowed?.[tok.id] ?? {}; return Object.keys(rec).map(id => sceneOf(combat)?.tokens.get(id)).filter(t => t?.actor && rec[t.id] && !rec[t.id].fell && hasEffect(t.actor, SWALLOW_FX)); };
+  if (!read().length) return; await new Promise(done => setTimeout(done, 500)); if (!game.combats.has(combat.id) || !combat.started) return;
+  const inside = read(); if (!inside.length) return; const who = listWords(inside.map(x => x.name)), many = inside.length > 1;
+  await saveTurns(combat, { ...Object.fromEntries(inside.map(x => [`swallowed.${tok.id}.${x.id}.fell`, true])), [`requests.${foundry.utils.randomID(8)}`]: { ...tookRequest(combat, { id: null, tokenId: tok.id }, null, null, `${who} ${many ? "were" : "was"} still inside ${tok.name}. Take Effect: Engulf and Swallow Whole off ${many ? "each of them" : who}, and put the token${many ? "s" : ""} where ${tok.name} was.`), reaction: whole({ by: null, gate: "falling", sure: false, kind: "gone", gone: tok.name, falling: "Swallow Whole", strike: null }) } });
 }
 async function offerFalling(combat, c, t, f) {
   const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;
