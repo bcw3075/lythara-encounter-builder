@@ -27,11 +27,12 @@ export function factFails(f, span, roles, msgs) {
   if (f.said) { const l = cards.filter(m => new RegExp(f.said, "i").test(m.text)); if (!f.names) return many(l.length, `"${f.said}" in chat`);
     /* "Within 20 feet: A, B.": exactly these, by the names their tokens have */
     const got = (/Within \d+ feet: ([^.]*)\./.exec(l.at(-1)?.text ?? "")?.[1] ?? "nobody named").split(", ").sort(), want = f.names.map(r => span.before.tokens[roles[r]]?.name).sort(); return got.join() === want.join() ? null : { want: want.join(", "), got: got.join(", ") }; }
+  if (f.told) return many((span.told ?? []).filter(x => new RegExp(f.told, "i").test(x)).length, `"${f.told}" on the GM's window`);
   if (f.open) return many((span.open ?? []).filter(t => t === roles[f.open]).length, `an offer to ${f.open} still open`);
   if (f.offer) return many((span.offers ?? []).filter(o => o.token === roles[f.offer]).length, `a reaction offered to ${f.offer}`);
   if (f.card) { const w = f.card, sum = (m, is) => (m.mods ?? []).filter(is).reduce((n, x) => n + x[1], 0);
-    const fits = cards.filter(m => m.type === w.type && (!w.by || m.token === roles[w.by]) && (!w.target || m.target === roles[w.target]) && (!w.outcome || m.outcome === w.outcome)), as = m => ("map" in w ? sum(m, x => /multiple-attack|^map/.test(x[0] ?? "")) === w.map : true) && ("circumstance" in w ? sum(m, x => x[2] === "circumstance") === w.circumstance : true);
-    const bad = many(fits.filter(as).length, JSON.stringify(w)); return bad && fits.length ? { ...bad, got: `${bad.got}; ${fits.map(m => JSON.stringify(m.mods)).join(" ")}` } : bad; }
+    const fits = cards.filter(m => m.type === w.type && (!w.by || m.token === roles[w.by]) && (!w.target || m.target === roles[w.target]) && (!w.outcome || m.outcome === w.outcome)), base = span.before.tokens[roles[w.target]]?.ac, as = m => ("ac" in w ? m.dc === base + w.ac : true) && ("map" in w ? sum(m, x => /multiple-attack|^map/.test(x[0] ?? "")) === w.map : true) && ("circumstance" in w ? sum(m, x => x[2] === "circumstance") === w.circumstance : true);
+    const bad = many(fits.filter(as).length, JSON.stringify(w)); return bad && fits.length ? { ...bad, got: `${bad.got}; ${fits.map(m => `${"ac" in w ? `DC ${m.dc}, AC ${base} ` : ""}${JSON.stringify(m.mods)}`).join(" ")}` } : bad; }
   /* what one creature is to another by Visioner; what a player's own page shows */
   if (f.sees) { const [o, t, want] = f.sees, got = span.after.tokens[roles[o]]?.sees?.[roles[t]] ?? null; return got === want ? null : { want: `${t} is ${want} to ${o}`, got }; }
   /* the player's page draws what any of that player's characters still sees: with one of them seeing it, this says nothing */
@@ -61,7 +62,7 @@ export function judgeScript(rec) {
   let left = false;   /* a condition that was left to the GM isn't there, so what the script says of its life means nothing */
   for (const [n, t] of rec.turns.entries()) {
     if (left) break;
-    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && t.plan.state !== "ready";
+    const def = c.turns[n], where = `turn ${n + 1}, ${t.who}`, steps = t.me?.steps ?? [], refused = t.plan && !(t.plan.state === "ready" || c.pre?.auto && ["running", "done"].includes(t.plan.state));
     /* a plain card (mode "card") is the GM's to play out: since 0.72.0 that stands in the list of what is owed, and no longer in the note */
     const gm = S => !!(S && (S.step?.mode === "card" || ["manual", "stopped"].includes(S.state) || S.claim?.gm === true || S.claim?.left || HANDED.test((S.said === undefined ? S.note : S.said) ?? "")));
     const spanOf = S => ({ before: S.before, after: S.after, events: S.events, shown: S.playerSees == null ? null : { [t.me?.me]: S.playerSees } });
@@ -71,10 +72,13 @@ export function judgeScript(rec) {
       add(c.check, handed && (!span || needsDoing(f, span, rec.roles)) ? "handed" : c.ruling ? "unsure" : "fault", `${c.id}: ${c.ruling ? "a ruling: " : ""}${label}: ${JSON.stringify(f).slice(0, 110)}`, { ...bad, step: n }); } };
     /* what the case itself couldn't do is no fault of the module's, but it is never silent */
     for (const e of [...(t.errors ?? []), ...t.items.map(x => x.error).filter(Boolean)]) add("RIG", "unsure", `${c.id}: ${where}: ${e.replace(/\d+/g, "#").slice(0, 90)}`, { got: e, step: n });
+    if (t.auto === "stays") add("G-5", "fault", `${c.id}: ${where}: Auto finished its turn and didn't end it`, { step: n });
     for (const o of t.odd ?? []) add(c.check, "fault", `${c.id}: another save than the text's`, { ...o, step: n });
-    for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
+    /* a card drawn again shows Visioner's button once more though its work is done (applyOnCard says why): what counts is whether the press was still needed */
+    const idle = (d, sp) => !!sp?.before && !(sp.events ?? []).length &&   /* it changed nothing at all, not only nothing the case names */ !!d.after?.length && d.after.every(f => !factFails(f, { ...sp, after: sp.before }, rec.roles, rec.msgs));
+    for (const [k, d] of (def.do ?? []).entries()) if (d.gone && t.items[k]?.found && !idle(d, t.items[k].span)) add(c.check, "fault", `${c.id}: ${where}: the button "${d.press}" is still there`, { want: "no such button", got: "pressed", step: n });
     /* the hide round trip asks nothing of the GM (S-7): each press it needed is one left to them */
-    if (/^hide:/.test(c.id)) for (const [k, d] of (def.do ?? []).entries()) if (d.as === "gm" && t.items[k]?.found) add(c.check, "handed", `${c.id}: the GM had to press "${d.press}"`, { want: "no press", got: "1", step: n });
+    if (/^hide:/.test(c.id)) for (const [k, d] of (def.do ?? []).entries()) if (d.as === "gm" && t.items[k]?.found && !idle(d, t.items[k].span)) add(c.check, "handed", `${c.id}: the GM had to press "${d.press}"`, { want: "no press", got: "1", step: n });
     /* the whole-turn judge, less what a script says better: a penalty or bonus it names itself, and what a plan stopped, or thought over again, on purpose left undone */
     const last = steps.at(-1), stop = def.refuse === "may" && last && (["manual", "stopped"].includes(last.state) || last.newRequest) ? last.i : Infinity, named = k => (def.after?.[k] ?? []).some(f => f.card && ("map" in f.card || "circumstance" in f.card));
     if (t.plan && !refused) for (const f of judgeCase(t.me)) if (!(c.skip ?? []).includes(f.check) && !(f.check === "G-13" && named(f.step)) && !(["G-3", "RIG"].includes(f.check) && f.step >= stop)) out.push({ ...f, sig: `${f.sig} (scripted)` });
@@ -110,7 +114,8 @@ function rigged(rec, def, t) {
     else if (d.strike) { const it = t.items[k], want = `an attack ${d.margin} over the AC`; if (it?.noFace) return { why: NO, want, got: it.noFace };
     if (it?.face && it.face.want !== it.face.got && !(d.flat < 11 && !seen(it.span).some(x => x.type === "attack-roll"))) return { why: NO, want: it.face.want, got: it.face.got };
     const m = seen(it?.span).find(x => x.type === "attack-roll" && x.token === id(t.who)); if (!m && d.flat < 11 && !it?.error) continue;   /* a failed flat check may rightly stop the attack */ if (!m) return { why: NO, want, got: it?.error ?? "no attack roll" }; const by = m.rolls[0].total - m.dc; if (by !== d.margin && !d.loose) return { why: "the die came and the sum is another", want, got: `${by} over` }; }
-  const rolls = [t.start, t.over ?? t.end].flatMap(seen).filter(m => m.type === "saving-throw"), used = new Set();
+  /* on Auto the turn's own part and its end are two spans, by hand the end holds the rest too: every event of the three once */
+  const events = [...new Map([t.start, t.end, t.over].flatMap(x => x?.events ?? []).map(e => [JSON.stringify(e), e])).values()], rolls = seen({ events }).filter(m => m.type === "saving-throw"), used = new Set();
   for (const s of t.saves ?? []) { const m = rolls.find(x => x.token === s.id && (x.dc ?? s.dc) === s.dc && !used.has(x)); if (!m) { if (s.asked && !rec.stall) return { why: NO, want: `a DC ${s.dc} save: ${s.degree}`, got: "no roll seen" }; continue; } used.add(m); if (m.outcome !== s.degree && !rolls.some(x => x.token === s.id && x.dc === s.dc && !used.has(x) && x.outcome === s.degree)) return { why: OTHER, want: `a DC ${s.dc} save: ${s.degree}`, got: m.outcome }; }
   return null;
 }

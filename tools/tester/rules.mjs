@@ -53,6 +53,8 @@ export const shieldedDegree = m => { const die = m.rolls?.[0]?.dice?.find(d => d
 /** The circumstance bonus from cover already in a Strike's DC, by its card. */
 const coverIn = (options = []) => Math.max(0, ...options.map(o => Number(/cover-bonus:(\d+)$/.exec(o)?.[1] ?? 0)));
 /** The multiple attack penalty on the nth attack of a turn, counting from 0 (Player Core pg. 402). */
+/** Does step p begin without a press and without a pause, straight after the one before it: the next part of one power, or what follows an order or a word? */
+export const runsOn = (steps, p) => !!steps?.[p] && (["order", "say"].includes(steps[p - 1]?.do) || !!steps[p].power && !steps[p].power.first && steps[p - 1]?.power?.of === steps[p].power.of);
 /** One press that ran more than one part of a power (0.75.0), told apart: `cuts` are the moments the fight's record said a part was over ({ pos, t, mark, snap }).
     Returns the parts before the last; S itself becomes the last. S.from: where its events begin on the tape, which `mark` counts on. */
 export function splitParts(S, cuts, steps, log = {}, want = []) {
@@ -73,6 +75,11 @@ export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (a
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
     clumsy for a Dexterity one. The two status penalties don't add: the worst counts. */
+/** The most one run may spend on the module's own thinking (the API route), in dollars. Rhea, 2026-12-25: tests may use the module as normal, reviewing and judging never
+    go through the API. A larger batch needs its price told first, and then a change of this line. */
+export const PAID_MOST = 2;
+/** Feet between two creatures of a snapshot, from their nearest squares, every second diagonal counting 10 (Player Core, Grid Movement). */
+export function feetApart(a, b) { const gap = n => Math.max(0, a.sq[n] < b.sq[n] ? b.sq[n] - a.sq[n] - (a.w ?? 1) + 1 : a.sq[n] - b.sq[n] - (b.w ?? 1) + 1), x = gap(0), y = gap(1), d = Math.min(x, y); return 5 * (Math.max(x, y) + Math.floor(d / 2)); }
 export function attackPenalty(conds, { ranged = false, finesse = false } = {}) {
   const v = s => conds.find(c => c.slug === s)?.value ?? 0, status = [v("frightened"), v("sickened"), ranged || finesse ? 0 : v("enfeebled"), ranged ? v("clumsy") : 0];
   return { penalty: Math.max(...status) + (conds.some(c => c.slug === "prone") ? 2 : 0), sure: !(finesse && (v("clumsy") || v("enfeebled"))) };
@@ -112,3 +119,5 @@ export function cardsOf(span, msgs) {
     const own = { type: "saving-throw", token: e.token, dc: e.dc, outcome: e.degree, mods: [], text: "", rolls: [{ total: e.total }] }; used.add(own); cards.push(own); }
   return cards;
 }
+/** What a stranger's sheet holds in a fight: what it has in hand already, else its first weapon and, with a hand free, its shield. */
+export function grip(list) { const inHand = list.filter(x => x.held); if (inHand.some(x => !x.shield)) return Object.fromEntries(inHand.map(x => [x.slug, x.held])); const w = list.find(x => !x.shield), sh = list.find(x => x.shield); return { ...(w ? { [w.slug]: w.hands } : {}), ...(sh && w?.hands !== 2 ? { [sh.slug]: 1 } : {}) }; }

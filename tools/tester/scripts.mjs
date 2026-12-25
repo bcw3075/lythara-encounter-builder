@@ -3,8 +3,9 @@
 
    { id, creature, check (docs/encounter-runner-checks.md in the private repo), text (the words it rests on), at, also, pre, ruling, turns }
    ruling: true: the case rests on a reading of the rules that is Rhea's to make, so what differs is asked and never called a fault.
+   walls: [[x0, y0, x1, y1]], the case's own, in squares.
    at: { role: [column, row] }. Left out: the monster at 6,6, the guard next to it, the others 30 feet and more away. also: [[name, square, { run }]], other monsters.
-   pre: { role: [condition or [condition, value]], hp: { role: n; over its maximum, the rest is temporary }, traits: { role: [trait] }, run: false (not ticked for Angel), auto: true }.
+   pre: { sees: [[who looks, at whom, Visioner's state]], role: [condition or [condition, value]], hp: { role: n; over its maximum, the rest is temporary }, traits: { role: [trait] }, run: false (not ticked for Angel), auto: true }.
    turns, in order: { who, start, steps + want + saves + after + refuse | do, end, startSaves }. Whoever is named first acts first; who isn't named passes.
      steps: a plan's, with the stat block's names and "$role" as a target. want and after go by the steps really run: a Pounce is two, a Boar Charge two.
      refuse: true (the plan must be turned down; why: a word its reason has, so a plan turned down for something else isn't taken for it) or "may" (turned
@@ -20,6 +21,11 @@ const G = "$guard", strike = (item, target = G) => ({ do: "strike", item, target
 const NOTHING = [{ on: "guard", lost: 0 }], DODGED = "attack is now a miss", ok = "success", no = "failure";
 const refused = (creature, id, steps, why, text, more = {}) => ({ id: `need:${id}`, creature, check: "K-9", text, ...more, turns: [{ who: "me", steps, refuse: true, why, end: NOTHING }] });
 const hit = (more = {}) => ({ strike: "longsword", margin: 0, ...more }), dodges = [{ said: DODGED, times: 1 }], stays = [{ said: "Nimble Dodge|Scurry|Avoid the Swat|Scuttle|Evade|Deflecting Gale", times: 0 }], cut = (more = {}) => ({ strike: "scimitar", margin: 1, ...more }), LANE = { sneak: [12, 6] };
+
+const SWALLOW = "Swallow Whole: 1 action, Medium, 1d8+1 bludgeoning and 1d6 acid, Rupture 5. If the swallower dies, whoever is inside can be cut free by creatures beside the body with 3 actions in all";
+const TRAMPLE = "Trample: 3 actions, Medium or smaller, foot, DC 18 basic Reflex. It Strides up to double its Speed through the spaces of creatures of the listed size, who each take the listed Strike's damage", ASIDE = { healer: [20, 14], caster: [22, 14], sneak: [24, 14], champion: [26, 14] };
+/* two walls with a one-square doorway at 8,6, the sneak lying in it, everybody else well beyond */
+const DOORWAY = { walls: [[8, 0, 8, 6], [8, 7, 8, 20], [9, 0, 9, 6], [9, 7, 9, 20], [8, 6, 9, 6], [8, 7, 9, 7]], at: { sneak: [8, 6], guard: [16, 6], healer: [16, 12], caster: [18, 12], champion: [18, 6] } };
 
 export const SCRIPTS = [
   /* ---------- a power whose requirement isn't met ---------- */
@@ -166,5 +172,31 @@ export const SCRIPTS = [
     { who: "me", steps: [{ do: "spell", item: "tangle-vine", target: G }, power("inspiring-display", { target: "$also1" })], after: [[], [{ on: "also1", temp: 4 }]] },
     { who: "guard", do: [] },
     { who: "me", start: [{ on: "also1", temp: 0 }], steps: [{ do: "none" }] }] },
+  /* ---------- a body in a one-square doorway (TF-18: refused up to 0.76.1, mended for 0.76.2). Player Core, Moving Through a Creature's Space: a space is shared with one that is
+     unconscious or dead and of its size or smaller; for a bigger body only the way over it is Angel's reading ---------- */
+  ...[["a-dead-foe", "Hobgoblin Soldier", [["dying", 4]], false], ["one-who-is-out", "Hobgoblin Soldier", ["unconscious"], false], ["one-who-is-bigger", "Goblin Warrior", ["unconscious"], true]].flatMap(([id, creature, sneak, ruling]) => [
+    { id: `body:over-${id}`, creature, check: "K-9", ruling, text: "A creature that is dead or unconscious isn't in the way: the doorway it lies in can be walked through", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [
+      { who: "me", steps: [{ do: "stride", to: [10, 6] }], end: [{ on: "me", moved: 20 }] }] },
+    ruling ? { id: `body:onto-${id}`, creature, check: "K-9", text: "A space is shared only with a body of its size or smaller", ...DOORWAY, pre: { sneak }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], refuse: true, why: "creature|there|end|space", end: [{ on: "me", moved: 0 }] }] }
+      : { id: `body:onto-${id}`, creature, check: "K-9", text: "A dead or unconscious creature of its size or smaller shares its space", ...DOORWAY, pre: { sneak, ...(id === "a-dead-foe" ? { hp: { sneak: 0 } } : {}) }, turns: [{ who: "me", steps: [{ do: "stride", to: [8, 6] }], end: [{ on: "me", moved: 10 }] }] }]),
+  /* ---------- Trample, pressed and on Auto ---------- */
+  ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }], ["one-who-drops-on-a-failure", { hp: { guard: 1 } }, "failure", { dead: true, dying: 1 }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }]].map(([id, pre, degree, { dead, dying }]) => (
+    { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },
+      end: [{ on: "me", moved: 35 }, ...(dead ? [{ on: "guard", dead: true }, { on: "guard", has: ["dying", dying] }] : [ { on: "guard", lost: degree === "success" ? [4, 9] : [8, 18] }])] }] })),
+  { id: "trample:onto-one-who-is-out", creature: "Rhinoceros", check: "K-22", from: "0.76.2", text: "Trample's way may end in the space of a creature that is unconscious and smaller, who is trampled", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, pre: { guard: ["unconscious"] }, turns: [
+    { who: "me", steps: [{ do: "ability", item: "trample", to: [9, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree: "failure" } }, end: [{ on: "me", moved: 25 }, { on: "guard", lost: ">0" }, { said: "nearest free square", times: 0 }] }] },
+  /* ---------- a Strike by a creature its target hasn't noticed: the target is off-guard, -2 to AC (Player Core, Undetected and Unnoticed); ER-C4's ---------- */
+  ...["unnoticed", "undetected", "observed"].map(state => (
+    { id: `unseen:strike-while-${state}`, creature: "Hobgoblin Soldier", check: "S-2b", text: "Off-guard against a creature you are undetected or unnoticed by: -2 circumstance to AC", at: { me: [6, 6], guard: [7, 6], ...ASIDE }, pre: { hp: { guard: 200 }, sees: state === "observed" ? [] : [["guard", "me", state]] }, turns: [
+      { who: "me", steps: [strike("longsword")], after: [[{ card: { type: "attack-roll", by: "me", target: "guard", ac: state === "observed" ? 0 : -2 }, times: 1 }]] }] })),
+  /* ---------- a hero dropped by a spell or an area: dying 2 on its own critical failure, else 1 (Player Core, Getting Knocked Out) ---------- */
+  ...[["criticalFailure", 2], ["failure", 1]].flatMap(([degree, dying]) => [["spell", "Aiuvarin Elementalist", { do: "spell", item: "thunderstrike", target: G }, 18], ["area", "Fire Scamp", power("Flame Breath"), 17]].map(([kind, creature, step, dc]) => (
+    { id: `drops:${kind}-${degree}`, creature, check: "C-13", text: "Reduced to 0 Hit Points: dying 1, or dying 2 when it came from the creature's own critical failure", at: { me: [4, 8], guard: [5, 8], ...ASIDE }, pre: { hp: { guard: 1 } }, turns: [
+      { who: "me", steps: [step], saves: { guard: { type: "reflex", dc, degree } }, end: [{ on: "guard", dead: true }, { on: "guard", has: ["dying", dying] }] }] }))),
+  /* ---------- a swallower that dies, or is taken off the map, with somebody inside: the GM is told once how they get out ---------- */
+  ...[["dies", { hurt: "all", on: "me" }], ["is-deleted", { leave: "me" }]].map(([id, how]) => (
+    { id: `swallow:${id}`, creature: "Snapping Flytrap", check: "K-22", text: SWALLOW, at: { me: [6, 6], guard: [8, 6], ...ASIDE }, pre: { hp: { guard: 200 } }, turns: [
+      { who: "me", steps: [strike("leaf"), power("improved grab"), power("swallow whole")], want: ["success", "success", "success"], after: [[], [{ on: "guard", has: "grabbed" }], [{ on: "guard", effect: "Swallow Whole" }]] },
+      { who: "guard", do: [{ ...how, after: [{ told: "still inside", times: 1 }] }] }] })),
   ...LASTING
 ];

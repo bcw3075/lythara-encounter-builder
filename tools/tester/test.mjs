@@ -1,7 +1,8 @@
 /* The referee proved: a clean record of each kind raises nothing, and each fault planted in it is named by the check that is there for it.
    node tools/tester/test.mjs */
-import { boutTests } from "./bouttest.mjs";
+import { boutTests, later } from "./bouttest.mjs";
 import { runTests } from "./runtest.mjs";
+import { followTests } from "./followtest.mjs";
 import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
@@ -29,6 +30,10 @@ const say = r => judgeCase(r).filter(f => f.sev !== "handed").map(f => `${f.chec
 /* ---------- a Strike ---------- */
 const STRIKE = { do: "strike", item: "jaws", target: "E1" }, hit = (o = {}) => rec({ step: STRIKE, after: world({}, { hp: 21 }), msgs: [d20("attack-roll", 10, 12, 18, "success"), dmg(9)], ...o });
 clean("a hit", hit());
+{ const holds = (by, slug = "grabbed") => ({ conds: [cond(slug)], effects: [{ name: `Grabbed by ${by}` }] }), step = { do: "step", to: [5, 6] }, go = by => rec({ step, before: world({}, {}, holds(by)), after: world({ sq: [5, 6] }) });
+  clean("a creature let go because its holder moved away", go("M")); caught("G-1", "one held by somebody else that comes free", go("X")); }
+{ const up = { ac: 19, shield: { raised: true, hp: 20, hardness: 5 } }, at = dc => hit({ before: world({}, up), after: world({}, { ...up, hp: 21 }), msgs: [d20("attack-roll", 10, 12, dc, "success", { options: ["target:cover-bonus:1"] }), dmg(9)] });
+  clean("cover adds nothing to a raised shield", at(19)); caught("G-12", "a lower AC than a raised shield's", at(18)); }
 { const up = { kind: "window", pressed: "Reactive Shield\nraised for you", buttons: ["Pass", "Reactive Shield"], text: "" }, sh = (face, hp, raised = true) => hit({ after: world({}, { hp, shield: { raised } }), msgs: [d20("attack-roll", face, 12, 18, "success"), dmg(9)], extra: { asked: [up] } }), dry = r => { delete r.msgs.m1; r.steps[0].events.pop(); return r; };
   clean("a hit Reactive Shield turned into a miss", dry(sh(7, 30))); caught("G-2", "a miss by Reactive Shield that still hurts", sh(7, 21)); caught("G-2", "no shield went up, so it still hits", dry(sh(7, 30, false))); clean("a hit in spite of Reactive Shield", sh(10, 21)); }
  clean("a miss", hit({ after: world(), msgs: [d20("attack-roll", 3, 12, 18, "failure")] }));
@@ -56,6 +61,7 @@ clean("PF2e's own complaint when it doubles a roll", hit({ more: { errors: { bri
 { const w = { kind: "window", text: "Your reaction: Retributive Strike", buttons: ["Pass", "Retributive Strike"], pressed: "Retributive Strike" }, card = { type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `${world().tokens.T.name} takes 6 damage.` }, m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), card], x = hp => hit({ msgs: m, after: world({}, { hp }), extra: { asked: [w] }, c: { expect: "Retributive Strike" } });
   caught("G-2", "more lost than its card says, inside what a reaction took off", x(21)); check("a hit less a reaction's resistance", !judgeCase(x(24)).some(f => f.check === "G-2"), judgeCase(x(24)).map(f => f.sig)); }
 { const SH = { shield: { raised: true, hp: 20, hardness: 5 } }, win = (pressed, name = "Shield Block") => ({ kind: "window", text: `Your reaction: ${name}`, buttons: ["Pass", name], pressed }), rx = (hp, sh, asked, c = {}) => hit({ before: world({}, SH), after: world({}, { hp, shield: { ...SH.shield, hp: sh } }), extra: { asked }, c: { expect: "Shield Block", ...c } });
+  const low = (hp, sh) => hit({ before: world({}, { ...SH, hp: 3 }), after: world({}, { hp, conds: [cond("dying", 1), cond("unconscious")], shield: { ...SH.shield, hp: sh } }), extra: { asked: [win("Shield Block")] }, c: { expect: "Shield Block" } }); clean("a Shield Block with 3 hit points left: the shield takes all that is over", low(0, 16)); caught("P-2", "a shield that takes only what the hero had left", low(0, 17));
   clean("a Shield Block", rx(26, 16, [win("Shield Block")])); clean("one passed", rx(21, 20, [win("Pass")])); caught("P-2", "a block that saves nothing", rx(21, 20, [win("Shield Block")])); caught("P-2", "a shield left whole", rx(26, 20, [win("Shield Block")])); caught("P-2", "a passed block that blocks", rx(26, 16, [win("Pass")]));
   caught("P-1", "a reaction never asked", rx(21, 20, [])); caught("P-1", "one asked twice", rx(21, 20, [win("Pass"), win("Pass")])); caught("P-1", "one asked with no trigger", rx(21, 20, [win("Pass")], { expect: null })); }
 /* ---------- a spell with a save ---------- */
@@ -64,6 +70,7 @@ const save = (outcome, after, o = {}) => rec({ step: { do: "spell", item: "fear"
   clean("a save the player rolls", save("failure", z, { ...by("Test Player"), extra: { asked: [w] } })); caught("P-4", "a save rolled for the player", save("failure", z, { ...by("Angel Bridge"), extra: { asked: [w] } })); caught("P-4", "a save rolled twice", save("failure", z, { ...by("Test Player", 2), extra: { asked: [w] } })); caught("P-4", "a save never shown", save("failure", z, by("Test Player"))); }
 clean("a failed save against Fear", save("failure", { conds: [cond("frightened", 2)] })); clean("a success", save("success", { conds: [cond("frightened", 1)] }));
 caught("C-1", "a condition not put on", save("failure", {}));
+{ const r = save("failure", {}); r.items = { ...r.items, fear: { ...items.fear, traits: ["mental"] } }; const T = { type: "mental", value: null }; for (const w of [r.steps[0].before, r.steps[0].after]) w.tokens.T.iwr = { immunities: [T], weaknesses: [], resistances: [] }; clean("nor on one immune to the power's own kind", r); }
 { const left = (token, text, degree = 1) => { const r = save("failure", {}); Object.values(r.msgs)[0].cmLeft = [{ token, degree, name: token, text }]; return r; };
   clean("a condition its own card leaves to the GM", left("T", "Frightened 2")); caught("C-1", "missing, and another creature's row", left("B", "Frightened 2")); caught("C-1", "missing, and another degree's row", left("T", "Frightened 1", 2)); caught("C-1", "missing, and a row that only names it", left("T", "no longer frightened")); } caught("C-1", "the wrong value", save("failure", { conds: [cond("frightened", 1)] })); caught("C-1", "a condition from another degree", save("criticalSuccess", { conds: [cond("frightened", 1)] }));
 caught("G-10", "a slot not spent", save("failure", { conds: [cond("frightened", 2)] }, { after: world({ uses: { "slot:e:slot1": 2 } }, { conds: [cond("frightened", 2)] }) })); caught("G-10", "two slots spent", save("failure", {}, { after: world({ uses: { "slot:e:slot1": 0 } }, { conds: [cond("frightened", 2)] }) }));
@@ -73,6 +80,8 @@ caught("C-14", "no flat check while stupefied", save("failure", { conds: [cond("
   caught("C-14", "the flat check rolled twice", rec({ step, before: W(2), after: W(1), msgs: [flat(3), flat(12)], c: S })); caught("C-14", "the wrong DC", rec({ step, before: W(2), after: W(1), msgs: [flat(3, 5)], c: S })); caught("G-10", "a lost spell that costs nothing", rec({ step, before: W(2), after: W(2), msgs: [flat(3)], c: S })); }
 /* ---------- Grab and Knockdown ---------- */
 const follow = (kind, outcome, t, me = {}) => rec({ step: { do: "ability", item: kind, itemName: kind, mode: "check", check: kind, target: "E1" }, after: world(me, t), msgs: [{ type: "skill-check", token: "M", outcome, unadjusted: outcome, dc: null, mods: [], text: "", rolls: [{ total: 20, dice: [] }] }] });
+{ const on = { conds: [cond("grabbed")] }, again = (b, a) => rec({ step: { do: "ability", item: "grab", itemName: "Grab", mode: "check", check: "grapple", target: "E1" }, before: world({}, b), after: world({}, a), msgs: [{ type: null, token: "M", outcome: null, mods: [], text: "Grab", rolls: [] }] });
+  clean("Grab that only goes on holding", again(on, on)); caught("G-3", "Grab on a free creature with no roll", again({}, on)); }
 clean("a Grab", follow("grapple", "success", { conds: [cond("grabbed")] })); caught("C-3", "a Grab that doesn't hold", follow("grapple", "success", {})); caught("C-3", "a failed Grab that holds", follow("grapple", "failure", { conds: [cond("grabbed")] }));
 clean("a Knockdown", follow("trip", "success", { conds: [cond("prone")] })); caught("C-4", "a Knockdown that leaves it standing", follow("trip", "success", {})); caught("C-4", "a critically failed one with no fall", follow("trip", "criticalFailure", {}));
 /* ---------- doubled, uses, places, the turn's edges ---------- */
@@ -106,6 +115,8 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
     return [...shared].filter(n => !given.includes(n) && new RegExp(`(?<![.\\w$])${n}\\(`).test(code) && !new RegExp(`function ${n}\\b|\\b${n} = |[{(,] ?${n} ?[,})]|\\b${n}\\([^)]*\\) ?\\{`).test(code)); };
   check("every shared name a tester file calls is imported there", Object.entries(files).every(([, t]) => !missing(t).length), Object.entries(files).flatMap(([f, t]) => missing(t).map(n => `${f}: ${n}`)));
   check("a missing import is seen", missing(files["host.mjs"].replace("inTurn, ", "")).join() === "inTurn", missing(files["host.mjs"].replace("inTurn, ", ""))); }
+{ const { spawnSync } = await import("node:child_process"), { fileURLToPath } = await import("node:url"), r = spawnSync("eslint", ["--no-config-lookup", "-c", "tools/tester/lint.config.mjs", "tools/tester"], { cwd: fileURLToPath(new URL("../../", import.meta.url)), encoding: "utf8" });
+  check("lint: no undefined or dead name in the tester", r.status === 0, r.error?.message ?? r.stdout); }
 await scriptTests(check);
-boutTests(check); await runTests(check);
+boutTests(check); for (const f of later) await f(); await runTests(check); followTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

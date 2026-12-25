@@ -41,6 +41,7 @@ function forced({ you, perceived = [], allies = [] }, held, prone, others) {
   return list;
 }
 
+const GRIP = /(?:has|it has|creature) (?:a creature )?grabbed or restrained/i;
 /** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
 export function options(packet) {
   const you = packet.you, left = you.actionsLeft ?? 0, out = [], add = (key, cost, steps) => { if (cost <= left) out.push({ key, cost, steps }); }, conds = JSON.stringify(you.conditions ?? []).toLowerCase(), held = mustStay(you);
@@ -57,6 +58,9 @@ export function options(packet) {
     if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost);
     if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.escape || a.medicine) continue;
     if (a.runs) { const step = runsStep(a, { you, foes, others, melee, held: held || /prone/.test(conds) }); if (step) add(`ability:${a.id}`, c, [step]); continue; }
+    /* a power for one it has in its grip (Worry, Constrict): at somebody held, or right after a Grab; tried on just anybody it is only refused */
+    if (GRIP.test(`${a.saves ?? ""} ${/Requirements[^\n]*/.exec(a.text ?? "")?.[0] ?? ""}`)) { const h = foes.find(f => /grabbed|restrained/.test(JSON.stringify(f.conditions ?? []).toLowerCase())); if (h) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id, target: h.label }]);
+      else for (const s of melee) for (const g of follow(s).filter(g => /grab/.test(g.id))) { const f = foes.find(f => f.d <= (s.reach ?? 5)); if (f) add(`grip:${a.id}`, 1 + (Number(g.cost) || 0) + c, [{ do: "strike", item: s.id, target: f.label }, { do: "ability", item: g.id, target: f.label }, { do: "ability", item: a.id, target: f.label }]); } continue; }
     const step = { do: "ability", item: a.id }; if (a.area) { const b = a.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
     else if (a.effect) { if (/already on/.test(a.effect)) continue; if (/friend it targets/.test(a.effect)) { const f = (packet.allies ?? [])[0]; if (!f) continue; step.target = f.label; } } else if (!a.heals && !a.retch && foes[0]) step.target = foes[0].label;
     add(`ability:${a.id}`, c, [step]);

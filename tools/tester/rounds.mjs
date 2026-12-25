@@ -8,6 +8,10 @@ import { LIVES } from "./lives.mjs";
 import { POWERS } from "./powers.mjs";
 
 export const SCRIPTS = [...WRITTEN, ...LIVES];
+const older = (a, b) => { const [x, y] = [a, b].map(v => String(v).split(".").map(Number)); for (let i = 0; i < 3; i++) if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0); return false; };
+/** A case written for some versions of the module only: from (that one counts), until (that one doesn't). */
+const OTHERS = "other sheets sit at the table: B.table(false) first";
+export const inVersion = (c, v) => !v || !(c.from && older(v, c.from)) && !(c.until && !older(v, c.until));
 
 const PARTY = ["guard", "healer", "caster", "sneak", "champion"], plain = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 /** The packet's own id for a Strike, power or spell named in a script. */
@@ -27,11 +31,12 @@ export function attachRounds(B, H) {
     for (const [r, list] of Object.entries(c.pre ?? {})) if (R[r]) await H.give(tok(r).actor, list);
     /* a switch on the sheet (a grothlut that moans) */
     for (const [r, o] of Object.entries(c.pre?.on ?? {})) { const a = tok(r).actor, i = a.items.find(i => (i.system.rules ?? []).some(x => x.key === "RollOption" && x.option === o)); await a.toggleRollOption(i?.system.rules.find(x => x.option === o)?.domain ?? "all", o, i?.id ?? null, true); }
+    for (const [o, t, state] of c.pre?.sees ?? []) await H.seen(R[o], R[t], state);
     for (const [r, hp] of Object.entries(c.pre?.hp ?? {})) await H.setHp(tok(r).actor, hp);
     await H.quiet(300, 3000); await H.clearErrors(); H.tapeOn(); await B.ask(PLAYER, "play", { react: c.react ?? "pass", saves: false, foe: m.id });
     const offers = new Map(), look = () => { for (const o of H.offers()) if (!offers.has(o.id)) offers.set(o.id, { ...o, at: H.mark() }); };
     const span = () => ({ before: H.snap(), from: H.mark(), known: new Set(offers.keys()) });
-    const shut = s => { look(); const events = H.since(s.from); H.keepCards(rec, events); return { before: s.before, after: H.snap(), events, offers: [...offers.values()].filter(o => o.at >= s.from && !s.known.has(o.id)), open: H.offers().map(o => o.token) }; };
+    const shut = s => { look(); const events = H.since(s.from); H.keepCards(rec, events); return { before: s.before, after: H.snap(), events, offers: [...offers.values()].filter(o => o.at >= s.from && !s.known.has(o.id)), open: H.offers().map(o => o.token), told: H.told?.() ?? [] }; };
 
     /* ---- saves: each is pressed on its owner's page, with the face for the degree the script gives that save ---- */
     let wants = [], turn = null, tending = null; const pressed = new Set(), modOf = (id, type) => H.token(id)?.actor.saves?.[type]?.mod ?? 0;
@@ -64,16 +69,20 @@ export function attachRounds(B, H) {
         const planned = H.planned(id) && (def.steps || def.start); let r = null;
         if (planned) r = await H.asked(id, old, tend);
         await settle(700); turn.start = shut(at);
-        const whole = span(); expect(wantsOf(R, def.saves));
-        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM });
+        const whole = span();
+        /* on Auto the module ends the turn itself, so what the next one starts with can come before anybody here looks */
+        const before = c.pre?.auto && def.steps ? Object.fromEntries(order.map(r => [R[r], H.latest(R[r])?.id ?? null])) : null;
+        const nx = before ? c.turns[n + 1] : null; let ended = null; expect(wantsOf(R, def.saves, before && def.endSaves, nx && H.nextUp() === R[nx.who] ? nx.startSaves : null));
+        if (def.steps) await monster(rec, turn, def, r, c, R, { degreeFor, dcFor, tend, calm: CALM, over: () => { ended ??= span(); } });
         for (const d of def.do ?? []) { if (d.saves) expect(wantsOf(R, d.saves)); turn.items.push(await act(d, def, tok, span, shut, settle)); }
         await settle(500); turn.end = shut(whole); carry = null;
         /* what the end of its turn brings: the next turn begins in the same moment, so its saves are waited for too */
-        if (def.over || def.endSaves || def.endFlat) { const next = c.turns[n + 1], nid = next ? R[next.who] : null; carry = { at: span(), old: nid ? H.latest(nid)?.id ?? null : null };
-          expect(wantsOf(R, def.endSaves, nid && H.nextUp() === nid ? next.startSaves : null), def.endFlat ?? null); if (H.now() === id) await H.next(id); await settle(CALM); turn.over = shut(whole); }
+        const alone = !!before && H.now() !== id;   /* Auto ended it: its saves were waited for above, and nothing is pressed */
+        if (alone || def.over || def.endSaves || def.endFlat) { const next = c.turns[n + 1], nid = next ? R[next.who] : null; carry = { at: alone && ended || span(), old: nid ? (alone ? before[nid] : H.latest(nid)?.id ?? null) : null };
+          if (!alone) expect(wantsOf(R, def.endSaves, nid && H.nextUp() === nid ? next.startSaves : null), def.endFlat ?? null); if (H.now() === id) await H.next(id); await settle(CALM); turn.over = shut(carry.at === ended ? ended : whole); }
         prev = id;
         /* a turn played otherwise than written: nothing after it means anything */
-        if (turn.missing || (turn.plan && turn.plan.state !== "ready" && !def.refuse)) break;
+        if (turn.missing || (turn.plan && turn.plan.state !== "ready" && !(c.pre?.auto && ["running", "done"].includes(turn.plan.state)) && !def.refuse)) break;
       }
     } catch (e) { if (e.message === "stopped") throw e; rec.stall = e.message; rec.stalled = !!e.stall; }
     await tending; B.q = {}; for (const p of [BRIDGE, PLAYER]) await B.ask(p, "arm", { q: {} }).catch(() => {});
@@ -87,11 +96,12 @@ export function attachRounds(B, H) {
     const named = v => { const id = R[v.slice(1)]; if (id === R[def.who]) return you.label; const l = Object.entries(r.labels ?? {}).find(([, x]) => x === id)?.[0] ?? H.labelOf(id); if (l) labels[l] = id; return l ?? null; }, labels = {}; let miss = null;
     const steps = def.steps.map(s => { const o = { ...s, why: "test" };
       for (const k of ["item", "strike"]) if (typeof o[k] === "string") { const id = idIn(you, o[k]); if (!id) miss ??= o[k]; else o[k] = id; }
-      if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } return o; });
+      if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } if (Array.isArray(o.over)) o.over = o.over.map(x => { const l = String(x).startsWith("$") ? named(x) : x; if (!l) miss ??= `${x.slice(1)} to run over`; return l; }); return o; });
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
-    const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans; if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
-    for (const k of ["degreeFor", "dcFor", "tend", "calm"]) delete sub.case[k];   /* the record is saved as text */
+    const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans;
+    if (c.pre?.auto) { if (["ready", "running", "done"].includes(ans.state)) turn.auto = await H.playedOut(R[def.who], more.tend, more.over, { degreeFor: more.degreeFor, dcFor: more.dcFor }); } else if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
+    for (const k of ["degreeFor", "dcFor", "tend", "calm", "over"]) delete sub.case[k];   /* the record is saved as text */
   }
 
   /** One thing somebody else does. */
@@ -111,6 +121,7 @@ export function attachRounds(B, H) {
         if (d.power) out.did = await B.ask(PLAYER, "act", { who: me.id, kind: p.kind, slug: p.slug, targets: foe ? [foe.id] : [], face }, 25000); else await H.byHand(me, p, foe, face); still = 2500;
       } else if (d.move) { await H.move(who, d.move); still = 2500; }   /* a reaction waits for the move to be seen */
       else if (d.hurt != null) await H.hurt(who, d.hurt === "all" ? who.actor.system.attributes.hp.value : d.hurt, d.type ?? "slashing");
+      else if (d.leave) await H.leave(tok(d.leave));
       else if (d.heal) await H.heal(who, d.heal);
       else if (d.give) await H.give(who.actor, d.give);
       else if (d.take) for (const x of d.take) await H.takeOff(who.actor, x);
@@ -125,7 +136,7 @@ export function attachRounds(B, H) {
   /** Every scripted case, or those whose "creature/id" matches `only`. Findings are kept and saved with the bench's own. */
   /* a Strike or a basic action opens PF2e's roll window, and nobody is there to press Roll: off for every script */
   const one = async c => { const rec = await play(c); rec.findings = [...judgeScript(rec), ...H.noise(rec)]; return rec; };
-  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); await B.dialogs(false); try { return await one(c); } finally { await B.dialogs(true); } };
-  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; const own = list.filter(c => !only || new RegExp(only).test(`${c.creature}/${c.id}`));
+  B.script = async id => { const c = typeof id === "string" ? SCRIPTS.find(x => x.id === id || `${x.creature}/${x.id}` === id) : id; if (!c) throw new Error(`no script ${id}`); if (B.busy?.()) throw new Error("already running"); if (B.real) throw new Error(OTHERS); await B.dialogs(false); try { return await one(c); } finally { await Promise.resolve(B.clear?.()).catch(() => {}); await B.dialogs(true); } };
+  B.scripts = async ({ only = null, list = SCRIPTS, ...o } = {}) => { if (B.busy()) return "already running"; if (B.real) return OTHERS; const own = list.filter(c => (!only || new RegExp(only).test(`${c.creature}/${c.id}`)) && inVersion(c, H.versions?.()["lythara-encounter-builder"]));
     await B.dialogs(false); try { return await H.loop(own, one, o); } finally { await B.dialogs(true); } };
 }
