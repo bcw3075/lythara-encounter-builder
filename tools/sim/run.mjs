@@ -31,7 +31,7 @@ async function main() {
 }
 function summary(s, cards, { seed, check, level }) {
   const row = w => Object.fromEntries(COUNT.map((k, c) => [k, s.counts[w * COUNT.length + c]]).filter(([, v]) => v)), pc = (a, b) => b ? `${(100 * a / b).toFixed(1)}%` : "none", met = {}, sorted = bag => Object.fromEntries(Object.entries(bag).sort((a, b) => b[1].n - a[1].n || (a[0] < b[0] ? -1 : 1)));
-  let creatures = 0; for (const [k, n] of Object.entries(s.fielded)) { creatures += n; const c = cards[k], left = new Set(c.powers.filter(p => p.verdict === "not").map(p => p.name)); if (c.spells.length) left.add("(its spells)"); for (const p of left) met[p] = (met[p] ?? 0) + n; }
+  let creatures = 0; for (const [k, n] of Object.entries(s.fielded)) { creatures += n; const c = cards[k], left = new Set([...c.powers, ...c.spells].filter(p => p.verdict === "not").map(p => p.name)); for (const p of left) met[p] = (met[p] ?? 0) + n; }
   const steps = Object.fromEntries(Object.entries(s.plan.steps).sort((a, b) => b[1] - a[1]));
   const part = m => `${m.fights} fights, heroes ${pc(m.heroes, m.fights)}, monsters ${pc(m.monsters, m.fights)}, neither ${pc(m.neither, m.fights)}; ${(m.rounds / m.fights).toFixed(2)} rounds, ${(m.fell / m.fights).toFixed(2)} heroes dropped and ${(m.died / m.fights).toFixed(3)} died a fight`;
   return { simulator: VERSION, creatureData: dataWords(), partyLevel: level, heroes: has("sharp") ? "sharp" : "ordinary", creatureCover: !has("no-creature-cover"), fights: s.fights, seeds: `${seed} to ${seed + s.fights - 1}`, turnsAFight: +(s.turns / s.fights).toFixed(1), roundsAFight: +(s.rounds / s.fights).toFixed(2), averageXp: +(s.xp / s.fights).toFixed(1),

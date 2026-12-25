@@ -48,14 +48,14 @@ export function readIwr({ immunities = [], weaknesses = [], resistances = [] } =
 /** What gets through of a hit: amt and mask, n pieces. "Immunity" first, then the highest weakness that applies to each piece, then its highest
     resistance. A weakness to what a weapon is made of or carries (silver, holy) counts once a hit, not once for each damage type (our reading of
     "Weakness": it is the touch that hurts, and one Strike is one touch). */
-export function throughIwr(amt, mask, n, iwr) {
-  let total = 0, once = false;
+export function throughIwr(amt, mask, n, iwr, as = 0) {   /* as: for immunity and resistance only, piercing and bludgeoning count as this one ("Concussive") */
+  let total = 0, once = false; const PB = BIT.piercing | BIT.bludgeoning;
   for (let k = 0; k < n; k++) {
-    let a = amt[k]; const m = mask[k]; if (a <= 0) continue;
-    let no = false; for (const e of iwr.imm) if (m & e.m && !(m & e.ex)) { no = true; break; } if (no) continue;
+    let a = amt[k]; const m = mask[k], g = as && m & PB ? m & ~PB | as : m; if (a <= 0) continue;
+    let no = false; for (const e of iwr.imm) if (g & e.m && !(g & e.ex)) { no = true; break; } if (no) continue;
     let w = 0, wo = false; for (const e of iwr.weak) if (m & e.m && !(m & e.ex) && !(e.once && once) && e.v > w) { w = e.v; wo = e.once; }
     a += w; if (wo) once = true;
-    let r = 0; for (const e of iwr.res) if (m & e.m && !(m & e.ex)) { const v = e.twice && !(m & BIT.magical) ? e.v * 2 : e.v; if (v > r) r = v; }
+    let r = 0; for (const e of iwr.res) if (g & e.m && !(g & e.ex)) { const v = e.twice && !(m & BIT.magical) ? e.v * 2 : e.v; if (v > r) r = v; }
     if (a > r) total += a - r;
   }
   return total;

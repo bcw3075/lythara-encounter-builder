@@ -10,22 +10,43 @@ const MAX = 24;   /* the engine's most creatures (it can't be asked: it reads th
 const KINDS = C_NAME.length, i8 = n => new Int8Array(n), i32 = n => new Int32Array(n);
 /* begun, ended: how many of its turns have started and ended (the dead one's go on being counted: a length counted by them does too). used: its reaction is spent. up: its shield is raised. own: conditions that end by their own rule, by
    kind; timed: those with a length: until `by` has begun or ended so many turns. held: { v, g, level, until, and where both stood }. burns: persistent damage by type. due: the actions its turn should have (-1: not known) */
-const book = { begun: i32(MAX), ended: i32(MAX), used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null };
+const book = { grip: i8(MAX), back: new Map() /* the round in which a power that must come back is ready again */, cast: new Map() /* how often each store of spells was drawn on */, ills: [] /* { who, name, ill, stage, wait, most, good, due } */, immune: new Map() /* until which round, by the engine's name for whom and what */, begun: i32(MAX), ended: i32(MAX), used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null };
 const meanOf = (p, times) => (p.n * (p.d + 1) / 2 + p.flat) * times, spot = (st, k) => st.y[k] * W + st.x[k];
 export const record = {
-  clear() { for (const a of [book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = 0; for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; },
+  clear() { for (const a of [book.grip, book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = book.ills.length = 0; book.immune.clear(); book.cast.clear(); book.back.clear(); for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; },
   /** A state laid out by hand (compare.mjs) is taken as it is: the record starts from it. */
   adopt(st) { this.clear(); for (let k = 0; k < st.n; k++) { book.used[k] = st.react[k] ? 0 : 1; book.up[k] = st.raised[k]; for (let c = 0; c < KINDS; c++) book.own[c * MAX + k] = st.cv[c * MAX + k]; } this.loose = true; },
   loose: false,
   /** Its place in the order has come. Then "Start Your Turn": the shield down, the reaction back, and what stunned and slowed take. */
-  turn(i) { book.begun[i]++; book.due = -1; for (const s of book.checked) s.clear(); },
-  wake(i, actions) { book.used[i] = 0; book.up[i] = 0; const s = book.own[C.STUNNED * MAX + i], stun = Math.min(3, s); let slow = 3 - actions; for (const e of live()) if (e.who === i && e.k === C.SLOWED) slow = Math.max(slow, e.v); book.own[C.STUNNED * MAX + i] = s - stun; book.due = Math.max(0, 3 - Math.max(stun, slow, book.own[C.SLOWED * MAX + i])); },
-  end(i, dead) { book.ended[i]++; if (dead) return; const f = C.FRIGHTENED * MAX + i; if (book.own[f] > 0) book.own[f]--; for (const type of book.burns[i].keys()) if (!book.checked[i].has(type)) book.bad ??= "persistent damage had no flat check at the end of the turn"; },
+  turn(i) { book.charge = -1; book.begun[i]++; book.due = -1; for (const s of book.checked) s.clear(); },
+  wake(i, actions) { book.used[i] = 0; book.up[i] = 0; const s = book.own[C.STUNNED * MAX + i], stun = Math.min(3, s); let slow = 3 - actions; for (const e of live()) if (e.who === i && e.k === C.SLOWED) slow = Math.max(slow, e.v); else if (e.who === i && e.k === C.PARALYZED) slow = 3; for (const q of book.ills) if (q.who === i) for (const c of q.ill.stages[q.stage - 1].conds) if (!spares(i, c.k)) { if (c.k === C.SLOWED) slow = Math.max(slow, c.v); else if (c.k === C.PARALYZED) slow = 3; } book.own[C.STUNNED * MAX + i] = s - stun; book.due = Math.max(0, 3 - Math.max(stun, slow, book.own[C.SLOWED * MAX + i])); },
+  /** Its turn is ending: frightened falls by 1. */
+  rest(i) { const f = C.FRIGHTENED * MAX + i; if (book.own[f] > 0) book.own[f]--; for (const q of book.ills) if (q.who === i) { q.due = 0; if (--q.most <= 0) q.due = 2; else if (--q.wait <= 0) q.due = 1; } },
+  end(i, dead) { book.ended[i]++; if (dead) return; for (const q of book.ills) if (q.who === i && q.due === 1) book.bad ??= "an affliction's stage ran out and no save was made"; book.ills = book.ills.filter(q => q.who !== i || q.due !== 2); for (const type of book.burns[i].keys()) if (!book.checked[i].has(type)) book.bad ??= "persistent damage had no flat check at the end of the turn"; },
   reacted(i) { if (book.used[i]) book.bad ??= "a second reaction before its owner's next turn"; book.used[i] = 1; },
-  raised(i) { book.up[i] = 1; },
-  given(who, k, v, src, left, at) { if (left) book.timed.push({ who, k, v, src, at, until: at === AT.MAKER ? book.begun[src] + left : at === AT.OWN_END ? book.ended[who] + left : book.begun[who] + left }); else book.own[k * MAX + who] = Math.max(book.own[k * MAX + who], v); },
+  raised(i, how = 1) { book.up[i] = how; },
+  /** The shield of force has stopped a blow and is gone. */
+  lowered(i) { book.up[i] = 0; },
+  /** A spell was cast out of a store that holds so many a day. */
+  spent(i, pool, most) { const k = `${i}|${pool}`, n = (book.cast.get(k) ?? 0) + 1; book.cast.set(k, n); if (n > most) book.bad ??= "a spell or power was used more often than it can be"; },
+  /** A power that has to come back is used in a round, and is ready again `wait` rounds later (null: the wait isn't rolled yet). */
+  resting(i, name, round, wait) { const key = `${i}|${name}`; if (wait === null) { if ((book.back.get(key) ?? 0) > round) book.bad ??= "a power was used again before it had come back"; } else book.back.set(key, round + wait); },
+  /** An activity that holds a Strike has begun (1), or that Strike is made (0). */
+  charged(i, on) { if (on) book.charge = i; else { if (book.charge !== i) book.bad ??= "a free Strike that no power gave"; book.charge = -1; } },
+  /** A bonus for one attack only has been used. */
+  used(i, k) { const at = book.timed.findIndex(e => e.who === i && e.k === k && e.next); if (at >= 0) book.timed.splice(at, 1); else book.bad ??= "a bonus was used that nobody gave"; },
+  /** "Disarm": 1 a loosened grip, 2 the weapon on the ground, 0 it has it in hand again. */
+  grip(i, v) { book.grip[i] = v; },
+  /** Exposed to an affliction, or its save at the end of a turn: which stage that leaves is worked out here from the degree alone. */
+  exposed(who, ill, deg) { const by = [2, 1, 0, 0][deg], old = book.ills.find(q => q.who === who && q.name === ill.name); if (old && !ill.kinds.includes("poison")) book.bad ??= "a second save against a disease it already has"; if (!by || ill.onset) return; const q = old ?? { who, name: ill.name, ill, stage: 0, wait: 0, most: ill.most || Infinity, good: 0, due: 0 }; if (!old) book.ills.push(q); this.stage(q, q.stage + by); },
+  fought(who, ill, deg) { const q = book.ills.find(x => x.who === who && x.name === ill.name); if (!q || q.due !== 1) { book.bad ??= "a save against an affliction that wasn't due"; return; } q.due = 0; let by = [2, 1, -1, -2][deg]; if (ill.virulent) { if (deg === 2) { by = q.good ? -1 : 0; q.good = q.good ? 0 : 1; } else { q.good = 0; by = Math.max(-1, by); } } this.stage(q, q.stage + by); },
+  stage(q, n) { if (n < 1) { book.ills = book.ills.filter(x => x !== q); return; } q.stage = Math.min(n, q.ill.stages.length); q.wait = q.ill.stages[q.stage - 1].rounds || Infinity; },
+  /** One creature was asked for a save against one power: never while it is immune, and what that save makes it immune to. */
+  asked(key, round, deg, power) { if (book.immune.get(key) > round) book.bad ??= "a save against something it is immune to for now"; if (power.immune && power.immuneTo.includes(deg)) book.immune.set(key, round + power.immune); },
+  spared(key, until) { book.immune.set(key, until); },
+  given(who, k, v, src, left, at, link = 0, next = false, dc = 0) { if (link) book.timed.push({ who, k, v, src, at, until: Infinity, link: link - 1 }); else if (left) book.timed.push({ who, k, v, src, at, next, dc, until: at === AT.MAKER ? book.begun[src] + left : at === AT.OWN_END ? book.ended[who] + left : book.begun[who] + left }); else book.own[k * MAX + who] = Math.max(book.own[k * MAX + who], v); },
   retched(i, by) { const q = C.SICKENED * MAX + i; book.own[q] = Math.max(0, book.own[q] - by); },
-  escaped(i) { book.own[C.IMMOBILIZED * MAX + i] = 0; book.timed = book.timed.filter(e => e.who !== i || e.k !== C.IMMOBILIZED); },
+  escaped(i) { book.own[C.IMMOBILIZED * MAX + i] = 0; book.timed = book.timed.filter(e => e.who !== i || e.k !== C.IMMOBILIZED && e.k !== C.SPEED || !(e.dc > 0)); },
   grabbed(st, g, v, level) { this.freed(g, v); book.held.push({ g, v, level, until: book.ended[g] + 2, a: spot(st, g), b: spot(st, v) }); },
   kept(g, v) { for (const h of book.held) if (h.g === g && h.v === v) h.until = book.ended[g] + 2; },
   freed(g, v) { book.held = book.held.filter(h => h.g !== g || h.v !== v); },
@@ -33,16 +54,20 @@ export const record = {
   flat(i, type, face) { book.checked[i].add(type); if (face >= 15) book.burns[i].delete(type); },
   whole(i) { book.burns[i].delete("bleed"); }
 };
-const live = () => { if (book.timed.length) book.timed = book.timed.filter(e => (e.at === AT.MAKER ? book.begun[e.src] : e.at === AT.OWN_END ? book.ended[e.who] : book.begun[e.who]) < e.until); return book.timed; };
+let cards = null; const spares = (who, k) => !!cards?.[who]?.immune?.has(C_NAME[k]);
+const live = () => { if (book.timed.length) book.timed = book.timed.filter(e => e.link !== undefined ? book.own[e.link * MAX + e.who] > 0 || book.timed.some(o => o !== e && o.who === e.who && o.k === e.link) : (e.at === AT.MAKER ? book.begun[e.src] : e.at === AT.OWN_END ? book.ended[e.who] : book.begun[e.who]) < e.until); return book.timed; };
 const want = i8(KINDS * MAX), seen = i8(KINDS * MAX);
 /* the engine's state against the record */
 function compare(st, i) {
-  if (book.bad) return book.bad; const n = st.n;
+  if (book.bad) return book.bad; const n = st.n; cards = st.card; if (book.ills.length) book.ills = book.ills.filter(q => !st.dead[q.who]);
+  if (st.ills) { let there = 0; for (let k = 0; k < n; k++) for (const q of st.ills[k]) { there++; if (book.ills.find(x => x.who === k && x.name === q.ill.name)?.stage !== q.stage) return "an affliction isn't at the stage its saves leave"; } if (there !== book.ills.length) return "an affliction isn't at the stage its saves leave"; }
   for (let k = 0; k < n; k++) { if (st.dead[k]) { for (let c = 0; c < KINDS; c++) book.own[c * MAX + k] = 0; book.burns[k].clear(); continue; } if (st.out[k]) book.up[k] = 0;
     if (st.react[k] === book.used[k]) return book.used[k] ? "a reaction came back before its owner's next turn" : "a reaction is gone that wasn't used";
+    if (st.grip[k] !== book.grip[k]) return "a grip isn't what Disarm left";
     if (st.raised[k] !== book.up[k]) return book.up[k] ? "a raised shield came down before its bearer's next turn" : "a shield is up that wasn't raised since its bearer's last turn began";
     const list = st.pers[k], own = book.burns[k]; if (list.length !== own.size) return "persistent damage isn't what its flat checks leave"; for (const p of list) if (own.get(p.type) !== meanOf(p, p.times)) return "persistent damage isn't what its flat checks leave"; }
   want.set(book.own); for (const e of live()) if (!st.dead[e.who] && e.v > want[e.k * MAX + e.who]) want[e.k * MAX + e.who] = e.v;
+  for (const q of book.ills) for (const c of q.ill.stages[q.stage - 1].conds) if ((![C.FRIGHTENED, C.SICKENED, C.DRAINED, C.STUNNED].includes(c.k) || q.ill.fixed && c.k === C.SICKENED) && c.v > want[c.k * MAX + q.who] && !spares(q.who, c.k)) want[c.k * MAX + q.who] = c.v;
   /* what the engine counts with (cv), and what stands behind it */
   if (!record.loose) { seen.fill(0); for (let e = 0; e < st.efN; e++) { const q = st.efKind[e] * MAX + st.efWho[e]; if (st.efVal[e] > seen[q]) seen[q] = st.efVal[e]; } }
   for (let c = 0; c < KINDS; c++) for (let k = 0; k < n; k++) { const q = c * MAX + k; if (st.cv[q] !== want[q] || !record.loose && seen[q] !== want[q]) return `${C_NAME[c]} isn't what its own rule leaves`; }
@@ -77,7 +102,7 @@ export function refereeState(st, i) {
     if (st.hp[k] === 0 && !st.out[k]) return "a creature at 0 HP is up"; if (st.dying[k] < 0 || st.dying[k] >= 4) return `dying ${st.dying[k]} on a living creature`; if (st.dying[k] && st.hp[k] > 0) return "a dying creature has HP"; if (st.side[k] === 1 && st.out[k]) return "a monster is unconscious, not dead";
     if (!st.out[k]) { if (st.side[k]) up1++; else up0++; }
     if (x < 0 || y < 0 || x + n > W || y + n > H) return "a creature is off the map";
-    for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u, h = st.occ[q] >= 0 ? st.occ[q] : st.low[q]; if (st.cells[q] > HARD) return "a creature stands in something solid"; if (h === k) own++; else if (h < 0) return "a square is held by no one"; else if (!mayShare(st, k, h)) return "two creatures share a square"; }
+    for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u, h = st.sl?.[k] ? st.slip[q] : st.occ[q] >= 0 ? st.occ[q] : st.low[q]; if (st.cells[q] > HARD) return "a creature stands in something solid"; if (h === k) { if (!st.sl?.[k]) own++; } else if (st.sl?.[k]) return h < 0 ? "a square is held by no one" : "two creatures share a square"; else if (h < 0) return "a square is held by no one"; else if (!mayShare(st, k, h)) return "two creatures share a square"; }
   }
   if (up0 !== st.up[0] || up1 !== st.up[1]) return "the count of who is up is wrong";
   let held = 0; for (let q = 0; q < W * H; q++) if (st.occ[q] >= 0 || st.low[q] >= 0) held++;
