@@ -2709,7 +2709,7 @@ async function runStride(combat, id, i, step, tok) {
   /* the step's record, the baseline's square and any note go in one save: a reload between two saves would leave the step done with the old square,
      and the look before the next action would re-plan for its own move */
   const fly = step.do === "fly", dig = step.do === "burrow", up = () => heightUp(tok);
-  const finish = async (rec, extra = null) => { await carrying.get(tok.id); const at = squareOf(tok, scene), change = { log: { [i]: fly ? { ...rec, ...(rec.moved ? { moved: { ...rec.moved, elev: up() } } : {}) } : dig && rec.moved ? { ...rec, moved: { ...rec.moved, below: isBelow(tok) } } : rec } };
+  const finish = async (rec, extra = null) => { await bringInside(combat, tok); const at = squareOf(tok, scene), change = { log: { [i]: fly ? { ...rec, ...(rec.moved ? { moved: { ...rec.moved, elev: up() } } : {}) } : dig && rec.moved ? { ...rec, moved: { ...rec.moved, below: isBelow(tok) } } : rec } };
     if (request(combat, id).seen) change.seen = { me: { square: at } };   /* no baseline, nothing to move */
     /* gone under the ground: everyone vanishing from its senses is its own doing, so the baseline starts again from there (no re-plan for it). Coming up,
        what it perceives anew is news, and the look before the next action asks again if it changed (0.16.0). */
@@ -3273,7 +3273,7 @@ export async function onSpatOut(item) {
 }
 const carrying = new Map();
 /** Whoever it has swallowed goes where it is now. One at a time for each swallower, each worked out when its turn comes, so a quick move there and back
-    ends where the monster does. The monster's own step waits for it (`finish` in runMove). */
+    ends where the monster does. The monster's own step waits for it (`finish` in runStride), which also brings along whoever a halted move left behind. */
 function bringInside(combat, doc) {
   if (!insideOf(combat, doc).length) return Promise.resolve();
   const next = (carrying.get(doc.id) ?? Promise.resolve()).then(() => carryInside(combat, doc)).catch(e => console.warn(`${ID} | swallowed`, e)).finally(() => { if (carrying.get(doc.id) === next) carrying.delete(doc.id); });
