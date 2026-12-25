@@ -4837,6 +4837,21 @@ const autoPause = () => Math.max(0, Number(game.settings.get(ID, "autoPause")) |
    when the turn finished by itself: a card for the GM to apply, a stop, Play it myself or a turn handed to the GM leave it to the GM. Nothing ends a
    turn that has moved on, or one with another request still going (a re-plan). */
 const END_MS = 2000, ending = new Set();
+/** The one whose turn comes next was poisoned this turn and hasn't rolled (0.76.0, TF-17): the Conditions Manager counts a turn only for a venom that is
+    there as the turn begins, so ending now would give its first stage's save a round late. Waits as long as for an aura's save (`aurasAsked`), and only
+    for that one: nobody else's venom loses anything. */
+async function venomAsked(combat, id, tok) {
+  await answered(cmApi()?.asksSettled?.(), 5000).catch(() => null);   /* the question may still be on its way */
+  const r = request(combat, id); if (!r) return;
+  const all = combat.turns ?? [], from = all.findIndex(c => c.id === r.combatantId), next = from < 0 ? null : all.map((_, k) => all[(from + 1 + k) % all.length]).find(c => !c.defeated); if (!next?.actor || next.id === r.combatantId) return;
+  const open = () => { const now = request(combat, id); return !!now && now.state === "done" && game.combats.has(combat.id) && !turnMovedOn(combat, now) && endsItself(now, tok) && game.messages.contents.some(m => { const c = m.flags?.[CONDITIONS_MANAGER]?.afflictCard; return c?.kind === "exposed" && !c.used && !c.undone && c.actor === next.actor.uuid && m.timestamp >= (r.at ?? r.since ?? Infinity); }); };
+  if (!open()) return;
+  const who = next.token?.name ?? next.name, secs = reactionTimer(), until = secs ? clock() + secs * 1000 + 2000 : Infinity;
+  if (!secs) await addNote(combat, id, `Waiting for ${who} to roll the save against the venom before the turn ends.`);
+  while (open() && clock() < until) await new Promise(done => setTimeout(done, 250));
+  if (open()) await addNote(combat, id, `${who} hasn't rolled the save against the venom yet: the turn went on, and the save button on that card still works.`);
+  else await new Promise(done => setTimeout(done, 1500));   /* rolled: the venom itself is put on a moment after */
+}
 /* a plan that does nothing at all (turn.mjs's idlePlan): Do it ends the turn too, Auto or not (Rhea, live test 2026-11-23) */
 const endsItself = (r, tok) => !!tok?.getFlag(ID, "auto") || (!r?.reaction && idlePlan(r?.steps));   /* a reaction never ends the turn (0.39.11 review) */
 function endAfter(combat, requestId) {
@@ -4850,6 +4865,7 @@ function endAfter(combat, requestId) {
     try {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* paused: the turn ends once the GM unpauses, if it is still this monster's */
       for (let t = 0; t < 400 && (running.has(requestId) || condLater.has(requestId) || request(combat, requestId)?.react); t++) await new Promise(r => setTimeout(r, 300));   /* a Comforting Presence question on the finished turn (0.39.2, review 1): the turn waits for it, at most 2 minutes */
+      await venomAsked(combat, requestId, tok);
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok)) return;   /* Auto read again: unticked in the 2 s, the GM ends it */
