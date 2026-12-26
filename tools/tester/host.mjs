@@ -60,7 +60,7 @@ export function attach(B) {
   B.show = async () => { if (canvas.scene?.id !== scene().id) await scene().view(); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "view", { scene: scene().id }).catch(e => say("view", p, e.message)); };
 
   /* ---------- the monster ---------- */
-  const find = async name => { for (const id of ["pathfinder-monster-core", "pathfinder-monster-core-2", "pathfinder-npc-core", "pathfinder-bestiary", "pathfinder-bestiary-2", "pathfinder-bestiary-3"]) { const p = game.packs.get(`pf2e.${id}`), e = p && (await p.getIndex()).find(x => x.name === name && x.type === "npc"); if (e) return p.getDocument(e._id); } return null; };
+  const find = async name => { for (const id of ["pathfinder-monster-core", "pathfinder-monster-core-2", "pathfinder-npc-core", "pathfinder-bestiary", "pathfinder-bestiary-2", "pathfinder-bestiary-3", "pfs-season-1-bestiary"]) { const p = game.packs.get(`pf2e.${id}`), e = p && (await p.getIndex()).find(x => x.name === name && x.type === "npc"); if (e) return p.getDocument(e._id); } return null; };
   const actorOf = async name => { const had = game.actors.find(a => a.getFlag(NS, "benchOf") === name); if (had) return had; const src = await find(name); if (!src) throw new Error(`No creature named ${name}`);
     const o = src.toObject(); delete o._id; return Actor.create({ ...o, folder: game.folders.find(f => f.type === "Actor" && f.name === "Bench").id, flags: { ...o.flags, [NS]: { benchOf: name, bench: "monster", source: src.uuid } }, prototypeToken: { ...o.prototypeToken, actorLink: false } }); };
 
