@@ -3,7 +3,7 @@
 import { boutTests, later } from "./bouttest.mjs";
 import { runTests } from "./runtest.mjs";
 import { followTests } from "./followtest.mjs";
-import { judgeCase } from "./referee.mjs";
+import { judgeCase, strikesTold } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
 import { scoreOf } from "../../scripts/score.mjs";
@@ -37,6 +37,12 @@ clean("a hit", hit());
 { const up = { kind: "window", pressed: "Reactive Shield\nraised for you", buttons: ["Pass", "Reactive Shield"], text: "" }, sh = (face, hp, raised = true) => hit({ after: world({}, { hp, shield: { raised } }), msgs: [d20("attack-roll", face, 12, 18, "success"), dmg(9)], extra: { asked: [up] } }), dry = r => { delete r.msgs.m1; r.steps[0].events.pop(); return r; };
   clean("a hit Reactive Shield turned into a miss", dry(sh(7, 30))); caught("G-2", "a miss by Reactive Shield that still hurts", sh(7, 21)); caught("G-2", "no shield went up, so it still hits", dry(sh(7, 30, false))); clean("a hit in spite of Reactive Shield", sh(10, 21)); }
  clean("a miss", hit({ after: world(), msgs: [d20("attack-roll", 3, 12, 18, "failure")] }));
+/* Interposing Earth (the long night with the real sheets, 2026-12-26): standard cover against this Strike, and a manipulate action that provokes */
+{ const wall = { type: null, token: "T", mods: [], rolls: [], text: "Interposing Earth R Spell 1 Divine Earth Manipulate Duration 3 rounds Trigger You are the target of a Strike" }, sting = more => d20("attack-roll", 9, 12, 18, "success", { item: "sting", ...more }), jaws2 = d20("attack-roll", 3, 12, 18, "failure"), named = { ...STRIKE, itemName: "Jaws" }, two = r => { r.items = { ...r.items, sting: { ...items.jaws, name: "Sting" } }; return r; };
+  clean("a hit Interposing Earth turned into a miss", hit({ after: world(), msgs: [wall, d20("attack-roll", 7, 12, 18, "success")] })); caught("G-2", "a hit in spite of the barrier, with no damage roll", hit({ after: world(), msgs: [wall, d20("attack-roll", 8, 12, 18, "success")] })); caught("G-2", "a miss by the barrier that still hurts", hit({ msgs: [wall, d20("attack-roll", 7, 12, 18, "success"), dmg(9)] }));
+  clean("its own Reactive Strike at the caster comes before the Strike", two(rec({ step: named, after: world({}, { hp: 21 }), msgs: [wall, sting(), dmg(9), jaws2] }))); clean("another monster's Reactive Strike at the caster", two(rec({ step: named, msgs: [wall, sting({ token: "X", ...{} }), jaws2] })));
+  caught("G-7", "another monster's roll with nothing that provokes", two(rec({ step: named, msgs: [sting({ token: "X" }), jaws2] }))); caught("G-13", "the step's own Strike with a wrong bonus after a Reactive Strike", two(rec({ step: named, msgs: [wall, sting(), d20("attack-roll", 3, 8, 18, "failure")] }))); }
+check("a power that draws and Strikes is one attack", strikesTold("<p>The hunter draws a bola and Strikes a target within 20 feet.</p>") === 1 && strikesTold("<p>The hunter Strides and then howls.</p>") === 0);
 caught("G-2", "damage applied twice", hit({ after: world({}, { hp: 12 }) })); caught("G-2", "damage never applied", hit({ after: world() })); caught("G-2", "a miss that hurts", hit({ msgs: [d20("attack-roll", 3, 12, 18, "failure")] })); caught("G-2", "a hit with no damage roll", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "success")] })); { const r = hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "success")] }); r.items = Object.fromEntries(Object.entries(r.items).map(([k, i]) => [k, { ...i, harmless: true }])); clean("a tongue that hits and by nature deals no damage", r); }
 { const v = n => ({ type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `Venom, stage 1: 1d4 poison ${world().tokens.T.name} takes ${n} damage.` }), m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), v(4)]; clean("a venom's first stage in the middle of the Strike", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 4 }) })); caught("G-2", "a venom's first stage that took too much", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 6 }) })); }
 caught("G-1", "a bystander hurt", hit({ after: world({}, { hp: 21 }, { hp: 25 }) })); caught("G-1", "a bystander's conditions", hit({ after: world({}, { hp: 21 }, { conds: [cond("prone")] }) }));
