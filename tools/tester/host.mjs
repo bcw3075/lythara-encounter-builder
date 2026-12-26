@@ -276,7 +276,7 @@ export function attach(B) {
   /** One run at a time: they share the board, the accounts' settings and the pages. */
   B.busy = () => !!(W.on || B.clearing || B.fights?.on || B.bouts?.on || B.grid?.on);
   B.stop = () => { W.stop = true; return "stopping"; };
-  B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
+  B.status = () => ({ on: W.on, run: W.runId, now: W.now, creature: `${W.at?.creature}/${W.list?.length}`, case: W.at?.case, counts: W.counts, faults: Object.values(W.groups).filter(g => g.sev === "fault").length, unsure: Object.values(W.groups).filter(g => g.sev === "unsure").length, notJudged: Object.keys(W.groups).filter(k => k.startsWith("RIG|")).length, handed: Object.keys(W.handed).length, stalls: W.stalls?.length, beat: W.beat ? Math.round((Date.now() - W.beat) / 1000) : null, minutes: W.started ? Math.round((Date.now() - W.started) / 60000) : null, error: W.error ?? null });
   attachFights(B, { actorOf, party, scene, mend, arm });
   /* what a script of several turns needs (rounds.mjs) */
   const seenBy = async cb => { for (let k = 0; k < 40; k++) { if (await B.ask(BRIDGE, "fighters") === cb.combatants.size) return; await sleep(500); } throw new Error("the Runner's page doesn't see who fights"); };   /* TF-7: a page that reloads as the fight is made never sees them */
