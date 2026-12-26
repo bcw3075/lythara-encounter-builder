@@ -1,0 +1,1256 @@
+{
+ "schema": 1,
+ "mindSchema": 2,
+ "what": "Natures for ten creatures: how each should behave in a fight. A proposal, not yet read by the module or the simulator.",
+ "written": "2026-12-26",
+ "source": "PF2e system data 8.7.2, Pathfinder Monster Core",
+ "notes": [
+  "Lines are in the module's shape: pick (Mind and Discipline only) and text. 'suggestions' names the tool's ready-made words the text uses.",
+  "'knows' is never kept in the Minds Library: it belongs to one encounter.",
+  "'pronoun' is the tool's own guess.",
+  "In 'seen' and 'playsBadly', words like 'most' and 'badly hurt' still need a number before anyone counts."
+ ],
+ "creatures": [
+  {
+   "name": "Zombie Shambler",
+   "level": -1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/zombie-shambler.json",
+   "chosenFor": "The plainest mindless creature: one hunger and nothing else.",
+   "lore": "Short, but clear about what a zombie wants and that it never stops.",
+   "pronoun": "it",
+   "toolGuess": {
+    "mind": "mindless",
+    "discipline": "none"
+   },
+   "lines": {
+    "mind": {
+     "pick": "mindless",
+     "text": "One hunger and nothing else.",
+     "suggestions": [],
+     "evidence": "The Mindless trait; the description gives it a single desire, to eat the living.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the nearest living creature, up or down; the dead and things that were never alive are no food",
+     "suggestions": [
+      "the nearest"
+     ],
+     "evidence": "It desires only the living. \"Nearest\" is the meaning of the Mindless pick.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "charging straight in at a shamble: grab hold, then bite what is held",
+     "suggestions": [
+      "charging straight in"
+     ],
+     "evidence": "Its fist can Grab, and its jaws only work on a creature it has grabbed or restrained. It is permanently slowed.",
+     "confidence": "sure"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "never",
+     "suggestions": [
+      "never"
+     ],
+     "evidence": "The description says zombies stop only when they are destroyed.",
+     "confidence": "sure"
+    },
+    "discipline": {
+     "pick": "none",
+     "text": "Others of its kind are not friends, only more bodies going the same way.",
+     "suggestions": [],
+     "evidence": "Mindless, no language, no ability that mentions an ally.",
+     "confidence": "sure"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "The Mindless trait and the lowest Intelligence there is.",
+     "confidence": "sure"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Once it holds someone it stays on that one, whoever else is hitting it. It goes on feeding on a victim who falls, until the victim is dead. It walks through fire, traps and swords to get there.",
+     "suggestions": [],
+     "evidence": "Grab feeding into the jaws; the single desire; the Mindless pick's lack of tactics. Feeding on the fallen follows from the desire and is not stated as a combat rule.",
+     "confidence": "likely"
+    }
+   },
+   "seen": [
+    "Every move ends closer to the nearest living foe, by the shortest way open to it.",
+    "After its fist hits, its next action is a Grab if it has one left.",
+    "While it holds someone, all its Strikes are jaws Strikes at that one.",
+    "It never flees, yields, hides, or waits for the others.",
+    "It never changes its path or target because of what another zombie does."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It walks straight through dangerous ground and past armed foes.",
+     "cause": "Food is on the other side, and nothing else exists for it."
+    },
+    {
+     "fact": "It keeps biting the one it holds while someone else cuts it down from behind.",
+     "cause": "It has food in its hands."
+    }
+   ],
+   "company": {
+    "alone": "Nothing changes. It is slow, and anyone who walks away from it is safe.",
+    "withItsKind": "They crowd onto the same nearest victim because each made the same simple choice. They block each other in doorways and flank only by accident. The description says larger groups are where the danger is.",
+    "underALeader": "No order reaches it. A master can only point it at the living and open the gate."
+   },
+   "couldNotHold": [
+    {
+     "what": "Feeding on the fallen had to go into Notes, where it argues with the usual rule that the fallen are left alone.",
+     "lever": "downHeld"
+    }
+   ],
+   "ask": [
+    "Should a zombie really keep eating a downed hero while others stand? It is true to the creature, and it can kill a character."
+   ]
+  },
+  {
+   "name": "Skeleton Guard",
+   "level": -1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/skeleton-guard.json",
+   "chosenFor": "The undead guard. It shares the zombie's Mind and Discipline, yet it should play very differently.",
+   "lore": "Very thin: one line that calls the common ones mere guardians, and one saying they are common undead. The post and the way it guards are my reading of the name and that line.",
+   "pronoun": "it",
+   "toolGuess": {
+    "mind": "mindless",
+    "discipline": "none"
+   },
+   "lines": {
+    "mind": {
+     "pick": "mindless",
+     "text": "It does the last thing it was made to do, to the letter.",
+     "suggestions": [],
+     "evidence": "The Mindless trait; the description calls these minions guardians.",
+     "confidence": "likely"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the nearest one inside the place it guards; nobody else matters",
+     "suggestions": [
+      "the nearest"
+     ],
+     "evidence": "A guardian by name and description. \"Nearest\" is the meaning of the Mindless pick.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "holding a spot: the bow at anyone it sees coming, the scimitar once they are close",
+     "suggestions": [
+      "holding a spot"
+     ],
+     "evidence": "It is called a guardian, and it carries a shortbow and a scimitar.",
+     "confidence": "likely"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "never",
+     "suggestions": [
+      "never"
+     ],
+     "evidence": "Mindless, with nothing in its data about fear or self-preservation.",
+     "confidence": "likely"
+    },
+    "discipline": {
+     "pick": "none",
+     "text": "Each one guards its own spot. It helps nobody and calls nobody.",
+     "suggestions": [],
+     "evidence": "Mindless, no language, no ability that mentions an ally.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "The Mindless trait and the lowest Intelligence there is.",
+     "confidence": "sure"
+    },
+    "notes": {
+     "pick": null,
+     "text": "It stands still until someone comes into what it guards. It follows an intruder only to the edge of that place, then goes back. It does not feed, gloat or search, and it leaves the fallen where they lie.",
+     "suggestions": [],
+     "evidence": "The one line about guardians, and the absence of any hunger or cruelty in its data. How far it follows is my guess.",
+     "confidence": "guess"
+    }
+   },
+   "seen": [
+    "It takes no hostile action before a foe enters the guarded place or attacks it (this needs a guarded place in the setup).",
+    "It never ends a turn outside the guarded place (this needs the same).",
+    "With nobody in scimitar reach and a foe in sight, it shoots.",
+    "It never Strikes a fallen foe while another foe stands inside the place.",
+    "It never flees, yields or goes to help another skeleton."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It lets a beaten foe walk away once they are out of the place.",
+     "cause": "Its task ends at the threshold."
+    },
+    {
+     "fact": "It stands in the open trading arrows, never using cover, even when it is losing.",
+     "cause": "It was set to stand there."
+    }
+   ],
+   "company": {
+    "alone": "It is a trap with legs: harmless until you cross the line, and it can be led to the edge and left there.",
+    "withItsKind": "Several guard side by side without noticing each other. One can be destroyed in sight of the next, and that one does nothing until its own place is entered.",
+    "underALeader": "Its maker's command should hold it completely, to the letter. For such a fight the nearest pick is Drilled, because None means no plan reaches it at all."
+   },
+   "couldNotHold": [
+    {
+     "what": "Where the post is, how far it reaches and what sets the skeleton off had to go into Notes, which the module can't act on.",
+     "lever": "post"
+    },
+    {
+     "what": "Why it fights (to keep people out) has no line. For this creature the post would say it.",
+     "lever": "wants"
+    }
+   ],
+   "ask": [
+    "Does a skeleton guard chase past its post, or stop at the edge?",
+    "When its maker is present, should it be Drilled for that fight?"
+   ]
+  },
+  {
+   "name": "Dire Wolf",
+   "level": 3,
+   "data": "data/pf2e/packs/pathfinder-monster-core/dire-wolf.json",
+   "chosenFor": "The pack hunter, and one of the highest-level creatures in the records.",
+   "lore": "Good: the wolf family's hunting, its choice of prey and this wolf's temper are all described.",
+   "pronoun": "it",
+   "toolGuess": {
+    "mind": "animal",
+    "discipline": "pack"
+   },
+   "lines": {
+    "mind": {
+     "pick": "animal",
+     "text": "A hunter that takes people for small, easy game.",
+     "suggestions": [],
+     "evidence": "An animal with animal Intelligence; the description says it sees humanoids as one more kind of smaller prey.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the wounded, the smallest, or whoever stands apart; then whoever the pack is already on",
+     "suggestions": [
+      "the wounded"
+     ],
+     "evidence": "The description says wolves pick the weakest or most vulnerable prey, and surround it as a pack.",
+     "confidence": "sure"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "swarming one target from several sides: bite, drag down or hold on, then shake what is held",
+     "suggestions": [
+      "swarming one target"
+     ],
+     "evidence": "The description of the hunt; Pack Attack, Grab, Knockdown and Worry.",
+     "confidence": "sure"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one",
+     "suggestions": [
+      "when badly hurt",
+      "when half the side is down"
+     ],
+     "evidence": "That most animals flee when outmatched is the official advice, not this data. Holding on longer rests on its foul temper in the description.",
+     "confidence": "likely"
+    },
+    "discipline": {
+     "pick": "pack",
+     "text": "They close in together and leave together.",
+     "suggestions": [],
+     "evidence": "The description of pack hunting; Pack Attack needs two allies near the prey. Leaving together is my reading.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them, but it can smell and see who is hurt or alone",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "Scent, good Perception, and the choice of the most vulnerable prey.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "It would rather circle for a side or a back than face the armoured one in front. It is here for a meal: one downed victim is enough. Its temper is its weakness: once its jaws are shut on someone it hates to let go.",
+     "suggestions": [],
+     "evidence": "Wolves surround before going for the kill; large appetite; foul temper. Being satisfied with one victim is my guess.",
+     "confidence": "guess"
+    }
+   },
+   "seen": [
+    "Its first bite goes to a foe who is hurt, smallest or away from the others, when one can be reached that turn.",
+    "In most rounds the pack's bites land on one or two foes, not one each.",
+    "Wolves on the same foe stand on different sides of that foe.",
+    "After a bite hits, it uses Grab or Knockdown more often than it turns to a new foe.",
+    "With someone held in its jaws, it uses Worry on its next turn.",
+    "Badly hurt, or with half the pack gone, it runs for the open side."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It keeps shaking the one it holds while others strike it, a moment longer than is wise.",
+     "cause": "Its jaws are full and its blood is up."
+    },
+    {
+     "fact": "The pack bunches tightly round one victim, open to anything that hits an area.",
+     "cause": "They all want the same prey."
+    }
+   ],
+   "company": {
+    "alone": "It loses its best trick. A lone wolf should stalk, try for a straggler, and leave after one real wound.",
+    "withItsKind": "One pulls the prey down and the rest come in on it. This is the wolf at its best.",
+    "underALeader": "There are no orders in a pack. The description mentions orcs riding dire wolves: with a rider, the rider chooses the target and the wolf's temper is a tool."
+   },
+   "couldNotHold": [
+    {
+     "what": "That it came for a meal, and might leave with one, went into Notes.",
+     "lever": "wants"
+    },
+    {
+     "what": "Not letting go of a held victim went into Notes and Fights by.",
+     "lever": "downHeld"
+    }
+   ],
+   "ask": [
+    "Would a pack that has dropped one hero drag that one off and leave, or fight on?"
+   ]
+  },
+  {
+   "name": "Python",
+   "level": 1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/python.json",
+   "chosenFor": "The animal that grabs. It lives by one victim at a time.",
+   "lore": "Fair: how it hunts and what it usually eats. Nothing about its temper or when it flees.",
+   "pronoun": "it",
+   "toolGuess": {
+    "mind": "animal",
+    "discipline": "pack"
+   },
+   "lines": {
+    "mind": {
+     "pick": "animal",
+     "text": "Slow to start, then one thing only: hold on.",
+     "suggestions": [],
+     "evidence": "An animal with animal Intelligence; its whole hunt is coiling and crushing.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the smallest one within easy reach, best of all alone; never one too big to coil round",
+     "suggestions": [],
+     "evidence": "The description says it mostly threatens small prey; Wrap in Coils needs a Medium or smaller creature.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "ambush from hiding: one bite to get a hold, coils round the victim, then squeezing until it stops moving",
+     "suggestions": [
+      "ambush from hiding"
+     ],
+     "evidence": "Stealth, climbing and swimming; Grab, Wrap in Coils, Constrict and Tighten Coils. The ambush itself is likely, not stated.",
+     "confidence": "likely"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when badly hurt, or when the prize is lost: the victim slips free and others are close",
+     "suggestions": [
+      "when badly hurt",
+      "when the prize is lost"
+     ],
+     "evidence": "That animals flee when outmatched is the official advice. The description says it is rarely a threat to anything but small animals.",
+     "confidence": "likely"
+    },
+    "discipline": {
+     "pick": "none",
+     "text": "Another snake is nothing to it.",
+     "suggestions": [],
+     "evidence": "No ability mentions an ally, and the description speaks of no group. The tool guesses Pack for every animal.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them, only what is small and warm",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "Animal Intelligence and scent. \"Warm\" is a turn of phrase; it has no heat sense in its data.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "It fights a group of grown people only when hungry, stepped on or cornered. With someone in its coils it does not look for a second victim. To get away it lets go and takes to a tree or the water.",
+     "suggestions": [],
+     "evidence": "Rarely a threat to larger creatures; its coils hold one creature; Climb and Swim Speeds. Letting go in order to flee is my guess.",
+     "confidence": "guess"
+    }
+   },
+   "seen": [
+    "Its first bite goes to the smallest foe it can reach, or the one standing alone.",
+    "After a bite hits, it Grabs, then uses Wrap in Coils.",
+    "While its coils hold someone, most of its actions go to that one.",
+    "When the held one tries to Escape, it answers with Tighten Coils.",
+    "With nobody held and under half health, it leaves by water, tree or the nearest edge.",
+    "It never moves to help another python or to share its victim."
+   ],
+   "playsBadly": [
+    {
+     "fact": "With its jaws free again it still doesn't bite the foe beside it who is hurting it.",
+     "cause": "It already has its meal in its coils."
+    },
+    {
+     "fact": "It stays wrapped round one victim, not moving, while everyone gathers round it.",
+     "cause": "It can't both squeeze and slip away."
+    }
+   ],
+   "company": {
+    "alone": "This is its natural state, and the profile above describes it.",
+    "withItsKind": "Several pythons are several separate hunts. They may take one victim each and never work on the same one on purpose.",
+    "underALeader": "It takes no orders. A handler can only choose where to let it loose."
+   },
+   "couldNotHold": [
+    {
+     "what": "Whether it is hungry, cornered or guarding eggs decides if it fights at all, and only Notes can say so.",
+     "lever": "wants"
+    },
+    {
+     "what": "What it does with a held victim is the heart of the creature. Fights by holds the words, but nothing the module can act on.",
+     "lever": "downHeld"
+    }
+   ],
+   "ask": [
+    "Does a badly hurt python let go of its victim to flee, or hold on to the end?"
+   ]
+  },
+  {
+   "name": "Giant Centipede",
+   "level": -1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/giant-centipede.json",
+   "chosenFor": "The vermin, with venom. No swarm appears in the records, so this is the nearest there is.",
+   "lore": "Good for its size: it nests in groups, hunts alone, and feeds at leisure once the venom has worked.",
+   "pronoun": "it",
+   "toolGuess": {
+    "mind": "animal",
+    "discipline": "pack"
+   },
+   "lines": {
+    "mind": {
+     "pick": "animal",
+     "text": "Little more than feelers and hunger.",
+     "suggestions": [],
+     "evidence": "An animal with the lowest Intelligence; described as a hunter and scavenger in filth.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the nearest; once it has bitten someone, that same one again",
+     "suggestions": [
+      "the nearest"
+     ],
+     "evidence": "The description has it torment one prey with venom and then feed. \"Nearest\" is my reading of so small a mind.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "a sudden rush, by wall or ceiling when there is one, then bite after bite until the venom has done its work",
+     "suggestions": [],
+     "evidence": "Its Speed and equal Climb Speed; its venom gets worse in stages; the description's surprising speed.",
+     "confidence": "likely"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when badly hurt: it bolts for the nearest crack or wall",
+     "suggestions": [
+      "when badly hurt"
+     ],
+     "evidence": "A scavenger with very little toughness and a good Climb Speed. Nothing in its data says when it flees.",
+     "confidence": "guess"
+    },
+    "discipline": {
+     "pick": "none",
+     "text": "They share a nest, not a hunt.",
+     "suggestions": [],
+     "evidence": "The description says they nest in small groups but hunt alone. The tool guesses Pack for every animal.",
+     "confidence": "sure"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "The lowest Intelligence there is.",
+     "confidence": "sure"
+    },
+    "notes": {
+     "pick": null,
+     "text": "When a victim goes down it settles to feed on that one and stops minding the rest until something hurts it. Several in one room are several hungry mouths, not a pack.",
+     "suggestions": [],
+     "evidence": "The description has prey slowed by venom, then eaten at leisure; hunting alone. Feeding in the middle of a fight is my reading.",
+     "confidence": "likely"
+    }
+   },
+   "seen": [
+    "Its first bite goes to the nearest foe.",
+    "Its later bites go to the foe it has already bitten, while that one is in reach.",
+    "It crosses walls or ceilings when that is the shorter way (this needs walls in the setup).",
+    "It never steps aside to make a flank for another centipede.",
+    "Hurt and still alive, it makes for a wall or an edge."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It starts on a fallen victim while other foes still stand beside it.",
+     "cause": "Food has stopped moving."
+    },
+    {
+     "fact": "It bites the first armoured leg it meets, though someone easier is a few steps further.",
+     "cause": "That one was nearest."
+    }
+   ],
+   "company": {
+    "alone": "This is how it hunts. It is small and quick, and it dies easily.",
+    "withItsKind": "In a nest several come at once, each for its own nearest victim. It looks like a swarm, but no two of them help each other.",
+    "underALeader": "The description says goblins, kobolds and mitflits keep them as guardians. A keeper places them and does not command them."
+   },
+   "couldNotHold": [
+    {
+     "what": "Settling down to feed had to go into Notes, against the usual rule about the fallen.",
+     "lever": "downHeld"
+    },
+    {
+     "what": "Hunting for food and defending its nest are different fights, and no line says which one this is.",
+     "lever": "wants"
+    }
+   ],
+   "ask": [
+    "Should a centipede stop fighting to feed on someone who falls, or bite whoever still moves?"
+   ]
+  },
+  {
+   "name": "Goblin Warrior",
+   "level": -1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/goblin-warrior.json",
+   "chosenFor": "A humanoid that fights in bands. It is brave in numbers, quick-witted, and has poor self-control.",
+   "lore": "Rich, mostly about goblins as a people. Two remarks come from the pages of the goblin commando and the goblin pyro, and are marked.",
+   "pronoun": "they",
+   "toolGuess": {
+    "mind": "cunning",
+    "discipline": "loose"
+   },
+   "lines": {
+    "mind": {
+     "pick": "cunning",
+     "text": "Quick and full of mean tricks, but rash: a new idea beats the old one.",
+     "suggestions": [],
+     "evidence": "Ordinary Intelligence and poor Wisdom; the description calls many goblins impetuous and fond of malicious tricks.",
+     "confidence": "likely"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "whoever the others are already on, the taller the better; a dog or a wolf first, out of spite",
+     "suggestions": [],
+     "evidence": "Love of outnumbering; tricks played on taller folk; hatred of canines. That hatred becomes a first target only by my reading.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "swarming one target: darting in with the others to stab from behind, and the bow while too few are close",
+     "suggestions": [
+      "swarming one target"
+     ],
+     "evidence": "Its wish to outnumber a foe three to one; Goblin Scuttle; the backstabber blade; the shortbow.",
+     "confidence": "sure"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when half the side is down: brave while they are many, gone when they are few",
+     "suggestions": [
+      "when half the side is down"
+     ],
+     "evidence": "The description ties its liking for a fight to numbers. The breaking point itself is my guess.",
+     "confidence": "likely"
+    },
+    "discipline": {
+     "pick": "loose",
+     "text": "Follows the raid while it is fun; glory, fire or a good trick comes first.",
+     "suggestions": [],
+     "evidence": "The commando's page says raid leaders rarely go on leading; the pyro's page says squads are easily distracted.",
+     "confidence": "sure"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them, but anyone who works magic is to be stared at, and horses are a horror",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "The description's awe of magic and terror of horses.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Loud, gleeful and cruel. A big fire is worth stopping to watch. Horses frighten them out of all sense; everything else that is large does not. They break and burn things for the joy of it, even when it wins them nothing.",
+     "suggestions": [],
+     "evidence": "The description: delight in havoc, fascination with fire, fearlessness toward larger creatures, terror of horses.",
+     "confidence": "sure"
+    }
+   },
+   "seen": [
+    "Its Strikes go mostly to a foe that another goblin has already attacked that round.",
+    "It uses Goblin Scuttle when an ally ends a move beside it, more often than not.",
+    "It shoots when fewer than two goblins are near a foe, and closes in when more are.",
+    "With a dog or wolf on the other side in reach, it Strikes that one first.",
+    "When half the goblins are down, those who are left run, each their own way.",
+    "It keeps away from a horse or a mounted foe."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It spends an action on a taunt, a trick or something breakable while a foe is open to it.",
+     "cause": "It is funnier."
+    },
+    {
+     "fact": "They crowd round one foe and are caught together by anything that hits an area.",
+     "cause": "Everybody wants to be in on it."
+    }
+   ],
+   "company": {
+    "alone": "A lone goblin is a coward with a bow. It shoots, hides and runs, and comes back with friends.",
+    "withItsKind": "Three or more to one foe and they are fearless. The same goblin a minute later, with the others down, is gone.",
+    "underALeader": "A commando's plan holds for about a round, because the leader too runs off after glory. Someone they are in awe of, a master of magic or fire, should hold them better."
+   },
+   "couldNotHold": [
+    {
+     "what": "Clever but rash fits no Mind. Cunning also means knowing when a fight is lost, which a goblin learns late.",
+     "lever": "temper"
+    },
+    {
+     "what": "Fire, dogs and horses had to be spread over three lines.",
+     "lever": "pulls"
+    }
+   ],
+   "ask": [
+    "Is a goblin Cunning or Simple to you? The tool guesses Cunning, and so did I, with doubts.",
+    "Would goblins at your table ever yield, or only run?"
+   ]
+  },
+  {
+   "name": "Xulgath Warrior",
+   "level": 1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/xulgath-warrior.json",
+   "chosenFor": "The stench aura, and a second humanoid that fights in bands, driven by trophies instead of glee.",
+   "lore": "Good on trophies, family life and cruel leaders. Nothing about tactics.",
+   "pronoun": "they",
+   "toolGuess": {
+    "mind": "cunning",
+    "discipline": "loose"
+   },
+   "lines": {
+    "mind": {
+     "pick": "simple",
+     "text": "Fierce and direct: get close and hit.",
+     "suggestions": [],
+     "evidence": "Slightly low Intelligence; the description says it strikes with fury and eager cruelty. The tool guesses Cunning; nothing in the text shows cunning.",
+     "confidence": "likely"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the nearest on the way in, then whoever wears or carries the finest prize",
+     "suggestions": [
+      "the nearest"
+     ],
+     "evidence": "The description says weapons, items and grisly trophies are taken from the beaten and win respect. That this steers its aim is my reading.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "charging straight in, a javelin on the way, and staying close so the stink does its work",
+     "suggestions": [
+      "charging straight in"
+     ],
+     "evidence": "Fury in the description; the javelin; the Stench aura; three melee attacks.",
+     "confidence": "likely"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when badly hurt and most of the others are down; not before",
+     "suggestions": [
+      "when badly hurt"
+     ],
+     "evidence": "Always ready for the next fight, but nothing calls it a fanatic. The point where it breaks is my guess.",
+     "confidence": "guess"
+    },
+    "discipline": {
+     "pick": "loose",
+     "text": "Stands by its own family. A cruel leader is followed because it is worse not to.",
+     "suggestions": [],
+     "evidence": "The description's family clutches, and raids made at the bidding of cruel leaders.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "nothing about them; surface folk are intruders and carriers of good things",
+     "suggestions": [
+      "nothing about them"
+     ],
+     "evidence": "It attacks intruders on sight and only occasionally raids the surface.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Attacks intruders on sight, without talk. Showing off counts: a kill others saw is worth more than a safe one. Stops to tear a trophy from someone who falls. Does not know or care that the stink also spoils a talk.",
+     "suggestions": [],
+     "evidence": "Attacks on sight; the most adorned are the most respected; trophies cut from victims. Stopping for one in mid-fight, and the last sentence, are my reading.",
+     "confidence": "likely"
+    }
+   },
+   "seen": [
+    "It is next to a foe by the end of its second turn.",
+    "It throws a javelin only on the way in, or when it can't reach anyone.",
+    "Once foes are inside its stench, it never moves out of that distance by choice.",
+    "It attacks in the first round, with no waiting and no talk.",
+    "It fights on when the first of its band falls."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It spends an action beside a fallen foe to take a trophy while others still fight. Today's records can't show this; the tool has no such step.",
+     "cause": "Trophies are how it earns respect."
+    },
+    {
+     "fact": "It leaves a hurt foe for a better-armed one.",
+     "cause": "It wants that weapon."
+    }
+   ],
+   "company": {
+    "alone": "It still attacks an intruder on sight, but should break sooner, since nobody is there to admire it.",
+    "withItsKind": "They come in together, but each looks for its own trophy, so they spread over several foes. Their stench overlaps, which helps them without any plan.",
+    "underALeader": "A cruel leader makes them hold to one target. They obey out of fear, so when the leader falls each goes back to its own hunt."
+   },
+   "couldNotHold": [
+    {
+     "what": "Trophy-taking had to go into Notes.",
+     "lever": "downHeld"
+    },
+    {
+     "what": "A fine weapon pulls it off a sensible target.",
+     "lever": "pulls"
+    },
+    {
+     "what": "Defending the home cave and raiding for prizes are different fights, and no line says which one this is.",
+     "lever": "wants"
+    }
+   ],
+   "ask": [
+    "Do xulgaths fight harder at home than on a raid?"
+   ]
+  },
+  {
+   "name": "Ogre Warrior",
+   "level": 3,
+   "data": "data/pf2e/packs/pathfinder-monster-core/ogre-warrior.json",
+   "chosenFor": "The big simple brute, one of the highest-level creatures in the records. Its cruelty makes it play badly.",
+   "lore": "Rich and dark: cruelty, families, a feared boss, and wits that can be tricked.",
+   "pronoun": "they",
+   "toolGuess": {
+    "mind": "simple",
+    "discipline": "loose"
+   },
+   "lines": {
+    "mind": {
+     "pick": "simple",
+     "text": "Slow, mean, and easy to fool.",
+     "suggestions": [],
+     "evidence": "Low Intelligence; the description says captives can trick ogres with promises.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the smallest one in reach, for the fun of it; whoever hurt this one last, once it really stings",
+     "suggestions": [
+      "whoever hurt this one last"
+     ],
+     "evidence": "The description says the smaller the victim, the better. Turning on whoever hurt it is my reading of its hateful nature.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "charging straight in, hooking them off their feet and hitting them again; javelins only when nobody can be reached",
+     "suggestions": [
+      "charging straight in"
+     ],
+     "evidence": "The ogre hook has reach and trip; the javelin is far less accurate; the description's eagerness for mayhem.",
+     "confidence": "likely"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when badly hurt, or when the leader falls and nobody is left to be afraid of",
+     "suggestions": [
+      "when badly hurt",
+      "when the leader falls"
+     ],
+     "evidence": "It obeys its boss out of fear. That fear of the boss is what keeps it fighting is my reading.",
+     "confidence": "guess"
+    },
+    "discipline": {
+     "pick": "loose",
+     "text": "Obeys the boss from fear. Without a boss there is no order at all, only a quarrel over who gets whom.",
+     "suggestions": [],
+     "evidence": "The description's boss, the boss's loyal kin, and ogres turning on their own when victims are short.",
+     "confidence": "sure"
+    },
+    "knows": {
+     "pick": null,
+     "text": "the small ones break easily and scream",
+     "suggestions": [],
+     "evidence": "The description's many captives, who often die sooner than the ogres meant.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Fights for cruelty, not to win. Will stop to hurt someone who is already down, and wants captives for the larder. A promise of treasure, food or better sport can buy a moment, or a way out. Shoves and curses its own kin when there are too few victims.",
+     "suggestions": [],
+     "evidence": "The description: torture, captives as food, tricked by promises, quick to turn on kin.",
+     "confidence": "likely"
+    }
+   },
+   "seen": [
+    "With several foes in reach, it Strikes the smallest more often than chance would.",
+    "It is in melee by its second turn, whatever its health.",
+    "It uses the hook to Trip, then Strikes the one it tripped.",
+    "It throws a javelin only when it can't reach anyone that turn.",
+    "After a heavy blow, its next Strike goes to whoever dealt it."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It Strikes someone who has fallen while another foe stands within its reach.",
+     "cause": "It enjoys it."
+    },
+    {
+     "fact": "It ignores the most dangerous foe in favour of the smallest.",
+     "cause": "Small ones are more fun."
+    },
+    {
+     "fact": "Two ogres go after the same small victim and leave the others free to act.",
+     "cause": "Neither will let the other have that one."
+    }
+   ],
+   "company": {
+    "alone": "Bolder than is wise, and easier to talk round, since no boss is watching.",
+    "withItsKind": "A crowd and not a team. They don't set up flanks, and they get in each other's way over the best victim.",
+    "underALeader": "With a strong boss in sight it does as it is told. The description says leaders must keep ogres busy, so the obedience lasts only while there is something to smash."
+   },
+   "couldNotHold": [
+    {
+     "what": "What it does to the fallen is the most ogre-like thing about it, and only Notes holds it.",
+     "lever": "downHeld"
+    },
+    {
+     "what": "That it can be bought off or lured is in Notes; Gives up is about losing, not about being tempted.",
+     "lever": "pulls"
+    },
+    {
+     "what": "Turning on its own kin has no line for a kind of creature, only for a band.",
+     "lever": "care"
+    },
+    {
+     "what": "It fights for sport and for captives, so taking the sport away may end the fight.",
+     "lever": "wants"
+    }
+   ],
+   "ask": [
+    "How cruel do you want ogres at the table? Hitting the fallen is true to them, and deadly.",
+    "Should ogres try to carry off a captive?"
+   ]
+  },
+  {
+   "name": "Hobgoblin Soldier",
+   "level": 1,
+   "data": "data/pf2e/packs/pathfinder-monster-core/hobgoblin-soldier.json",
+   "chosenFor": "The trained soldier. It is the only one here whose nature is discipline itself.",
+   "lore": "Rich on their society of war and rank. Formation says the rest.",
+   "pronoun": "they",
+   "toolGuess": {
+    "mind": "cunning",
+    "discipline": "loose"
+   },
+   "lines": {
+    "mind": {
+     "pick": "cunning",
+     "text": "Knows the trade of soldiering thoroughly. The larger plan is for officers.",
+     "suggestions": [],
+     "evidence": "Ordinary Intelligence and good Wisdom; a people organised as an army. That the common soldier doesn't plan is my reading of the ranks.",
+     "confidence": "likely"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "whoever stands in front of the line, all of them on the same one; no chasing",
+     "suggestions": [],
+     "evidence": "The description says they work efficiently in groups; Formation rewards staying together; Reactive Strike punishes those who pass.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "holding a spot shoulder to shoulder with two others, shield up; bows first, while the enemy is far",
+     "suggestions": [
+      "holding a spot"
+     ],
+     "evidence": "Formation needs two allies beside it; Shield Block; longsword and shortbow.",
+     "confidence": "sure"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "on an order, and then in good order; alone, when badly hurt, back to the nearest other soldiers",
+     "suggestions": [
+      "when badly hurt"
+     ],
+     "evidence": "A culture of fearlessness that punishes failure cruelly. Falling back to others is my reading.",
+     "confidence": "likely"
+    },
+    "discipline": {
+     "pick": "drilled",
+     "text": "The order is the order.",
+     "suggestions": [],
+     "evidence": "The description: an army people, highly organised, harsh to those who fail. The tool never guesses Drilled and says Loose.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "the basics: armour means tough, robes mean spells",
+     "suggestions": [
+      "the basics: armour means tough, robes mean spells"
+     ],
+     "evidence": "A people devoted to war, with ordinary Intelligence. That each soldier is taught this is my reading.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Quiet and professional. Closes the gap when a neighbour falls. Leaves the fallen for later. Ambitious: in sight of an officer a soldier may take a risk to be noticed, but never one that breaks the line.",
+     "suggestions": [],
+     "evidence": "Formation; the description's rank, merit and hunger for advancement. The balance between ambition and the line is my guess.",
+     "confidence": "guess"
+    }
+   },
+   "seen": [
+    "With at least two others alive and near, it ends most of its turns beside two of them.",
+    "It raises its shield in most rounds spent in melee.",
+    "The line's Strikes in a round go mostly to one foe.",
+    "It shoots before the enemy arrives and doesn't run forward alone.",
+    "When a neighbour falls, the ones beside the gap move to close it.",
+    "It never Strikes a fallen foe while another stands."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It lets a badly hurt foe limp away.",
+     "cause": "Following would open the line."
+    },
+    {
+     "fact": "The line stays packed together when a fire spell is plainly coming.",
+     "cause": "They were told to hold, and Formation even teaches them to trust in standing close."
+    }
+   ],
+   "company": {
+    "alone": "A soldier without a line is much weaker. It should fight carefully, shield up, and make its way back to others.",
+    "withItsKind": "Three is the number that matters, since Formation needs two allies beside each one. With fewer they should stand back to back or withdraw.",
+    "underALeader": "An officer's order wins over everything, even their own lives. If the officer falls, the next in rank should take over at once."
+   },
+   "couldNotHold": [
+    {
+     "what": "Steady under pressure but no planner fits no Mind: Cunning lacks the steadiness and Trained tactician plans too much.",
+     "lever": "temper"
+    }
+   ],
+   "ask": [
+    "Is a common hobgoblin soldier Drilled, or Trained with only the veterans Drilled?"
+   ]
+  },
+  {
+   "name": "Boggard Swampseer",
+   "level": 3,
+   "data": "data/pf2e/packs/pathfinder-monster-core/boggard-swampseer.json",
+   "chosenFor": "The cunning one: a leader and caster whose croak spreads fear, and one of the highest-level creatures in the records.",
+   "lore": "Good on power, faith and the harsh society. The way it fights has to be read from its abilities.",
+   "pronoun": "they",
+   "toolGuess": {
+    "mind": "cunning",
+    "discipline": "loose"
+   },
+   "lines": {
+    "mind": {
+     "pick": "cunning",
+     "text": "Shrewd, proud, and used to being obeyed.",
+     "suggestions": [],
+     "evidence": "Ordinary Intelligence, very high Wisdom; the description has the swampseer rule a village and plan raids.",
+     "confidence": "sure"
+    },
+    "goesFor": {
+     "pick": null,
+     "text": "the ones standing close together, for the croak; then whoever dares to stand up to them",
+     "suggestions": [],
+     "evidence": "Two croaks that strike everyone near. Answering a challenge is my reading of a might-makes-right society.",
+     "confidence": "likely"
+    },
+    "fightsBy": {
+     "pick": null,
+     "text": "frightening them first, then the great croak into the frightened; spells from behind the warriors, tongue and staff if reached",
+     "suggestions": [],
+     "evidence": "Terrifying Croak and Fear; Destructive Croak hurts the frightened more; spells that work at a distance; the tongue's reach.",
+     "confidence": "sure"
+    },
+    "givesUp": {
+     "pick": null,
+     "text": "when half the side is down: into the water and away, leaving the rest to cover it",
+     "suggestions": [
+      "when half the side is down"
+     ],
+     "evidence": "It swims well and crosses swamp freely. That it abandons the warriors is my reading of a ruler by might.",
+     "confidence": "guess"
+    },
+    "discipline": {
+     "pick": "loose",
+     "text": "Gives the orders and takes none, except from the demon lord.",
+     "suggestions": [],
+     "evidence": "It rules the village and serves Gogunta.",
+     "confidence": "likely"
+    },
+    "knows": {
+     "pick": null,
+     "text": "the basics: armour means tough, robes mean spells",
+     "suggestions": [
+      "the basics: armour means tough, robes mean spells"
+     ],
+     "evidence": "It plans raids on nearby communities and speaks the common tongue.",
+     "confidence": "likely"
+    },
+    "notes": {
+     "pick": null,
+     "text": "Must not look weak in front of the warriors. The croaks spare only boggards: anyone else on the same side is hurt too, and the swampseer doesn't care. Keeps to water or mud when there is any.",
+     "suggestions": [],
+     "evidence": "Both croaks exempt only boggards; Swamp Passage and a Swim Speed; might makes right. Not caring is my reading.",
+     "confidence": "likely"
+    }
+   },
+   "seen": [
+    "Its first or second turn has Terrifying Croak or Fear in it.",
+    "It uses Destructive Croak after foes are frightened, not before, when it has the choice.",
+    "It uses the great croak again within a turn or two of getting it back.",
+    "While warriors stand, it ends most turns with one of them nearer the enemy than itself.",
+    "It uses the tongue or staff only on someone who has come close."
+   ],
+   "playsBadly": [
+    {
+     "fact": "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it.",
+     "cause": "The warriors are watching, and the croak needs it close."
+    },
+    {
+     "fact": "It croaks although an ally who is no boggard stands in the way.",
+     "cause": "Only boggards count."
+    },
+    {
+     "fact": "It tries to frighten the one who has already shrugged it off.",
+     "cause": "Pride: that one must be made to cower."
+    }
+   ],
+   "company": {
+    "alone": "It is without its wall of warriors. It should use mist and water to keep away, and leave early.",
+    "withItsKind": "Boggard warriors like to fight alone, quarrel over kills and chase those who run, so the wall in front falls apart as soon as someone flees.",
+    "underALeader": "It is the leader. Under someone stronger, a demon or a bigger boggard, it obeys while it must and looks for its chance."
+   },
+   "couldNotHold": [
+    {
+     "what": "Croaking over allies who aren't boggards had to go into Notes; Discipline is about orders, not about sparing friends.",
+     "lever": "care"
+    },
+    {
+     "what": "Pride that makes a shrewd mind do a foolish thing has no place beside the pick Cunning.",
+     "lever": "temper"
+    }
+   ],
+   "ask": [
+    "Would a swampseer abandon the warriors to save itself, or is losing face worse than dying?"
+   ]
+  }
+ ],
+ "missingLevers": [
+  {
+   "id": "wants",
+   "name": "What it wants here",
+   "because": "We need a \"What it wants here\" line on a single creature because a hungry, guarding or bribable creature stops when its reason is met or gone. Only a band has \"What they want\" today, and a creature with Discipline None is sent nothing of its band.",
+   "neededBy": [
+    "Skeleton Guard",
+    "Dire Wolf",
+    "Python",
+    "Giant Centipede",
+    "Xulgath Warrior",
+    "Ogre Warrior"
+   ]
+  },
+  {
+   "id": "downHeld",
+   "name": "With the fallen and the held",
+   "because": "We need a \"With the fallen and the held\" pick (leaves them, feeds, hurts them, robs them, holds on) because the usual rule is to leave the fallen alone, and four of these ten would not.",
+   "neededBy": [
+    "Zombie Shambler",
+    "Dire Wolf",
+    "Python",
+    "Giant Centipede",
+    "Xulgath Warrior",
+    "Ogre Warrior"
+   ]
+  },
+  {
+   "id": "temper",
+   "name": "Temper",
+   "because": "We need a \"Temper\" pick (steady, rash, timid) because the five Minds tie cleverness to self-control: quick but rash, and steady but not brilliant, have no step.",
+   "neededBy": [
+    "Goblin Warrior",
+    "Hobgoblin Soldier",
+    "Boggard Swampseer"
+   ]
+  },
+  {
+   "id": "pulls",
+   "name": "Can't resist, can't bear",
+   "because": "We need a \"Can't resist, can't bear\" line because fire, horses, trophies or a bribe can break a creature off in the middle of a good plan.",
+   "neededBy": [
+    "Goblin Warrior",
+    "Xulgath Warrior",
+    "Ogre Warrior"
+   ]
+  },
+  {
+   "id": "care",
+   "name": "Care for its own side",
+   "because": "We need a \"Care for its own side\" pick (spares them, doesn't care, turns on them) because Discipline says who obeys, not who minds hurting a friend.",
+   "neededBy": [
+    "Ogre Warrior",
+    "Boggard Swampseer"
+   ]
+  },
+  {
+   "id": "post",
+   "name": "Its post",
+   "because": "We need an \"Its post\" setting (a place, how far from it, what sets it off) because a guard is about a spot on this map, and a rally spot belongs only to a band's plan.",
+   "neededBy": [
+    "Skeleton Guard"
+   ]
+  }
+ ],
+ "picksNeverUsed": {
+  "mind": [
+   "Trained tactician"
+  ],
+  "goesFor": [
+   "casters and healers",
+   "the biggest threat",
+   "the goal of the fight"
+  ],
+  "fightsBy": [
+   "hit and run",
+   "staying at range"
+  ],
+  "givesUp": [],
+  "discipline": [
+   "Trained"
+  ],
+  "knows": [
+   "has watched them fight before"
+  ],
+  "notes": []
+ },
+ "picksWanted": [
+  {
+   "line": "Mind",
+   "pick": "quick but rash",
+   "for": "Goblin Warrior"
+  },
+  {
+   "line": "Mind",
+   "pick": "steady and trained, but no planner",
+   "for": "Hobgoblin Soldier"
+  },
+  {
+   "line": "Discipline",
+   "pick": "obeys its maker to the letter, with no thought of its own",
+   "for": "Skeleton Guard"
+  },
+  {
+   "line": "Goes for",
+   "pick": "the smallest, or whoever is alone",
+   "for": "Dire Wolf, Python, Ogre Warrior"
+  },
+  {
+   "line": "Goes for",
+   "pick": "whoever the others are already on",
+   "for": "Dire Wolf, Goblin Warrior, Hobgoblin Soldier"
+  },
+  {
+   "line": "Goes for",
+   "pick": "the same one until they drop",
+   "for": "Zombie Shambler, Python, Giant Centipede"
+  },
+  {
+   "line": "Fights by",
+   "pick": "getting a hold and keeping it",
+   "for": "Zombie Shambler, Dire Wolf, Python"
+  },
+  {
+   "line": "Fights by",
+   "pick": "shoulder to shoulder with the others",
+   "for": "Hobgoblin Soldier"
+  },
+  {
+   "line": "Fights by",
+   "pick": "frightening them first",
+   "for": "Boggard Swampseer"
+  },
+  {
+   "line": "Gives up",
+   "pick": "on an order",
+   "for": "Hobgoblin Soldier"
+  },
+  {
+   "line": "Gives up",
+   "pick": "when they no longer outnumber the enemy",
+   "for": "Goblin Warrior"
+  }
+ ],
+ "pairs": [
+  {
+   "a": "Skeleton Guard",
+   "b": "Zombie Shambler",
+   "picks": "Mindless, None",
+   "difference": "Walk out of the room: the zombie follows as long as it exists, and the skeleton stops at the threshold. When someone falls, the zombie stays and feeds, and the skeleton turns to the next intruder. The skeleton shoots; the zombie has to touch you."
+  },
+  {
+   "a": "Python",
+   "b": "Giant Centipede",
+   "picks": "Animal, None",
+   "difference": "The python picks a small victim, commits to that one and stops moving; if the victim slips free, it leaves. The centipede takes whoever is nearest, keeps moving and biting, and settles down only when somebody drops."
+  },
+  {
+   "a": "Xulgath Warrior",
+   "b": "Ogre Warrior",
+   "picks": "Simple, Loose",
+   "difference": "The xulgath turns to the foe with the best weapon and wants something to show for it. The ogre turns to the smallest and wants to hear screaming. With a foe down, the xulgath takes a trophy and moves on, and the ogre keeps hitting. The ogre can be bought off with a promise; nothing suggests that of the xulgath."
+  }
+ ],
+ "againstTheMould": [
+  "**Every animal is guessed as Pack.** The Python and the Giant Centipede are not pack animals; the centipede's own description says it hunts alone. The meaning of None already mentions loners, so the pick exists and only the guess is wrong for them.",
+  "**The Mind is guessed from Intelligence alone.** That calls the Xulgath Warrior Cunning, though its text shows only fury. It also gives a goblin and a hobgoblin the same Mind and Discipline.",
+  "**Drilled is never guessed.** That is sensible, but the Hobgoblin Soldier needs it, so somebody has to set it by hand.",
+  "**A mindless creature is None, and no plan reaches None.** A skeleton that serves its maker should do exactly what it is told. For such a fight it would have to be set to Drilled, although it is Mindless.",
+  "**The Mindless pick says it never waits.** A guard that stands still until someone enters is waiting, though without any thought behind it.",
+  "**\"Knows about its enemies\" is never kept in the library.** Yet some knowledge belongs to the kind: every goblin is terrified of horses, and every ogre has learned that small folk break easily. Such things have to go into Notes to be kept.",
+  "**The fallen are usually left alone.** The official advice allows exceptions for the most vicious. The Zombie Shambler, Giant Centipede and Ogre Warrior are exceptions here, and the Xulgath Warrior stops to rob the fallen. The simulator goes the other way and lets every animal attack the fallen, which is wrong for the Dire Wolf and the Python while others still stand."
+ ]
+}
