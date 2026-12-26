@@ -7,7 +7,7 @@ import { judgeCase } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
 import { acts, table } from "./table.mjs";
 import { scoreOf } from "../../scripts/score.mjs";
-import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, mapOf, readText, splitParts, uniformFor } from "./rules.mjs";
+import { actionsAtStart, afterIWR, attackPenalty, degreeOf, faceFor, frightenedAfter, fromEffects, mapOf, readText, splitParts, uniformFor } from "./rules.mjs";
 let good = 0, bad = 0; const check = (name, ok, extra) => { if (ok) good++; else { bad++; console.log("FAIL", name, JSON.stringify(extra)); } }, copy = o => JSON.parse(JSON.stringify(o));
 
 const NAMES = { G: "Grabbed", S: "Stunned", F: "Frightened" };
@@ -40,6 +40,8 @@ clean("a hit", hit());
 caught("G-2", "damage applied twice", hit({ after: world({}, { hp: 12 }) })); caught("G-2", "damage never applied", hit({ after: world() })); caught("G-2", "a miss that hurts", hit({ msgs: [d20("attack-roll", 3, 12, 18, "failure")] })); caught("G-2", "a hit with no damage roll", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "success")] })); { const r = hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "success")] }); r.items = Object.fromEntries(Object.entries(r.items).map(([k, i]) => [k, { ...i, harmless: true }])); clean("a tongue that hits and by nature deals no damage", r); }
 { const v = n => ({ type: "damage-taken", damageTaken: true, token: "T", rolls: [], mods: [], options: [], text: `Venom, stage 1: 1d4 poison ${world().tokens.T.name} takes ${n} damage.` }), m = [d20("attack-roll", 10, 12, 18, "success"), dmg(9), v(4)]; clean("a venom's first stage in the middle of the Strike", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 4 }) })); caught("G-2", "a venom's first stage that took too much", hit({ msgs: m, after: world({}, { hp: 30 - 9 - 6 }) })); }
 caught("G-1", "a bystander hurt", hit({ after: world({}, { hp: 21 }, { hp: 25 }) })); caught("G-1", "a bystander's conditions", hit({ after: world({}, { hp: 21 }, { conds: [cond("prone")] }) }));
+clean("a bystander's fascinated ended by a Strike at a friend", hit({ before: world({}, {}, { conds: [cond("fascinated")] }), after: world({}, { hp: 21 }, {}) })); caught("G-1", "a bystander fascinated by a Strike", hit({ after: world({}, { hp: 21 }, { conds: [cond("fascinated")] }) }));
+{ const l = [["base", 9, "untyped"], ["take-them-down", 1, "status"]], on = [{ slug: "effect-take-them-down" }]; check("an effect's bonus on an attack counts, and only while it is on", fromEffects(l, on) === 1 && fromEffects(l, []) === 0 && fromEffects([["take-them-down", -1, "status"]], on) === 0); }
 caught("G-11", "a hit called a miss", hit({ after: world(), msgs: [d20("attack-roll", 10, 12, 18, "failure")] })); caught("G-9", "the wrong creature rolled at", hit({ msgs: [d20("attack-roll", 10, 12, 18, "success", { target: "B" }), dmg(9)] }));
 /* a power done as steps of its own (0.75.0): one press runs a Stride and a Strike, told apart by the moment the first was over */
 { const P = (k, more = {}) => ({ of: "charge", k, n: 2, ...(k ? {} : { first: true }), ...more }), bonus = { n: 2, ifMoved: 20 };

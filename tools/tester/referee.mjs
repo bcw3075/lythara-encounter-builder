@@ -3,7 +3,7 @@
    didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
    docs/encounter-runner-checks.md in the private repo.
    A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
-import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, feetApart, feetMoved, frightenedAfter, keptUp, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
+import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, feetApart, feetMoved, frightenedAfter, fromEffects, keptUp, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
 
 /** How often a check had something to judge, and how often it had to pass and why: without this "no faults" can't be told from "didn't look". Counted since the last
     `lookedAt()`, which answers { "G-13": { judged, skipped: { why: n } } } and begins anew. */
@@ -69,7 +69,8 @@ export function judgeCase(rec) {
       const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); 
       /* whoever holds a creature and moves away lets go of it (Player Core, Grapple) */
       const HOLDS = ["grabbed", "restrained", "immobilized", "off-guard"], letGo = M0 && M1 && M0.sq.join() !== M1.sq.join() && a.effects?.some(e => String(e.name).endsWith(` by ${M0.name}`)) && z.conds.every(k => a.conds.some(x => x.slug === k.slug)) && a.conds.every(k => HOLDS.includes(k.slug) || z.conds.some(x => x.slug === k.slug));
-      if (ka !== kz && !letGo) f("G-1", s.area ? "unsure" : "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
+      /* a hostile act against somebody or their ally ends their fascinated (Player Core, Fascinated) */ const woke = !["stride", "step", "stand", "none"].includes(s.do) && a.conds.some(k => k.slug === "fascinated") && kz === a.conds.filter(k => k.slug !== "fascinated").map(k => k.slug).sort().join();
+      if (ka !== kz && !letGo && !woke) f("G-1", s.area ? "unsure" : "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
 
     const reacted = new Set((S.asked ?? []).filter(a => a.kind === "reaction").flatMap(a => a.list ?? []).map(x => x.token));
     /* G-7: every roll is the acting creature's, or the one saving */
@@ -107,7 +108,7 @@ export function judgeCase(rec) {
           if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
         }
         /* the attack bonus: the stat block's, less the multiple attack penalty and its own conditions' */
-        const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? feetApart(M0, T0) : 0, volley = +(/^volley-(\d+)/.exec(it.traits.find(x => /^volley-\d/.test(x)) ?? "")?.[1] ?? 0), far = (inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0) + (volley && dist <= volley ? 2 : 0), want = it.bonus + mapOf(attacks, agile) - p.penalty - far + given, got = attack.rolls[0].total - dieOf(attack)[0];
+        const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? feetApart(M0, T0) : 0, volley = +(/^volley-(\d+)/.exec(it.traits.find(x => /^volley-\d/.test(x)) ?? "")?.[1] ?? 0), far = (inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0) + (volley && dist <= volley ? 2 : 0), want = it.bonus + mapOf(attacks, agile) - p.penalty - far + given + fromEffects(attack.mods, M0.effects), got = attack.rolls[0].total - dieOf(attack)[0];
           look("G-13", p.sure ? null : "two penalties that depend on its ability"); if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); } else look("G-13", "its Strike isn't among its items");
         const hit = ["success", "criticalSuccess"].includes(fell), doubled = s.do === "spell" && fell === "criticalSuccess" && dmg[0] && !/Critical/i.test(dmg[0].text);   /* a spell's damage is rolled as a hit's and doubled as it is applied, as with PF2e's own x2 button */
         look("G-2", T0 && T1 ? null : "its target isn't known");
@@ -242,7 +243,7 @@ export function fallen(a, z, crit, traits = []) {
 function uses(rec, S, add) {
   const it = Object.entries(rec.items ?? {}).find(([, i]) => i === textOf(rec, S.step)), a = S.before.tokens[rec.me]?.uses ?? {}, z = S.after.tokens[rec.me]?.uses ?? {}, less = Object.keys(a).filter(k => a[k] != null && z[k] != null && z[k] < a[k]), more = less.filter(k => a[k] - z[k] > 1);
   if (more.length) add("G-10", "fault", "more than one use was spent", { want: 1, got: more.map(k => `${k}: ${a[k]} to ${z[k]}`).join() });
-  if (S.step.do === "spell" && !less.length && !(it?.[1].traits ?? []).includes("cantrip") && !S.stall && S.state !== "stopped") { const y = rec.packet?.you?.spells?.find(x => x.id === S.step.item); if (y && !Object.values(y.ranks ?? {}).includes("at will")) add("G-10", "fault", "the spell was cast and nothing was spent", { got: JSON.stringify(y.ranks) }); }
+  if (S.step.do === "spell" && !less.length && !(it?.[1].traits ?? []).includes("cantrip") && !S.stall && S.state !== "stopped" && !S.after.tokens[rec.me]?.dead) { /* one that a reaction drops as it casts pays nothing that matters */ const y = rec.packet?.you?.spells?.find(x => x.id === S.step.item); if (y && !Object.values(y.ranks ?? {}).includes("at will")) add("G-10", "fault", "the spell was cast and nothing was spent", { got: JSON.stringify(y.ranks) }); }
 }
 function hiding(rec, S, s, msgs, f) {
   const Z = S.after.tokens, roll = msgs.find(m => m.rolls.length && (/hide|sneak|stealth/i.test(m.text) || m.type === "skill-check"));

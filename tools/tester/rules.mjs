@@ -71,6 +71,8 @@ export function feetMoved(step, from, to, straight = false) {
 }
 /** Ferocity and its kin: a blow that would have ended it left it at 1 hit point, one more wounded (0.75.0 does it by itself). want: what the blow should have taken. */
 export const keptUp = (a, z, want) => { const w = t => t.conds.find(c => c.slug === "wounded")?.value ?? 0; return z.hp === 1 && want >= a.hp + a.temp && w(z) === w(a) + 1; };
+/** What an effect on the attacker gives its attack, by PF2e's own list of the modifiers: a named bonus whose effect is really on it ("Take Them Down!", +1 status). */
+export const fromEffects = (mods, effects) => (mods ?? []).filter(([slug, n, type]) => n > 0 && ["status", "circumstance"].includes(type) && (effects ?? []).some(e => String(e.slug ?? "").replace(/^(?:spell-)?effect-/, "") === slug)).reduce((k, m) => k + m[1], 0);
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
