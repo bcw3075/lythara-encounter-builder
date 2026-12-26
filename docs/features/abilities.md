@@ -90,6 +90,7 @@ Record every id below in the release's change record when this feature, or a fea
 - **`game.pf2e.rollItemMacro(item.uuid)`** is PF2e's own Use for an action item, unlinked tokens included (`createUseActionMessage`: card, frequency use, self-effect button). Players see those cards as "Is using an ability." through Toolbelt's Anonymous.
 
 ## Open items
+- **No Quarter! ends a turn's length too early (0.77.0, seen live).** Its text says until the end of the captain's next turn; PF2e's own effect is set to end at that turn's start. Low: it matters only for a friend's reaction during the captain's turn.
 - A limit said in the effect is read since 0.76.0 where it names a time (Suck Blood while quickened by it, Regurgitation, Dazzling Burst, Shed Armor). One that names none ("until they reload the artillery") is not; the thinker is shown the words.
 - **A stale Raise a Shield left on a creature (0.51.1 review 2):** the module takes one off only when its plan raises the shield; otherwise PF2e keeps its AC bonus through that turn. A shield held up by something else beside a stale raise effect reads down, so a plan may raise it again (a wasted action).
 - Not yet live: a critical failure (Test Hero's Reflex DC 11 can't be failed by 10), Push or Pull with the GM moving, automatic damage off for the 1d6.
