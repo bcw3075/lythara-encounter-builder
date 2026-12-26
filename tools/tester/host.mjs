@@ -4,7 +4,7 @@ import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
 import { faceFor, runsOn, splitParts, grip } from "./rules.mjs";
 import { follower } from "./follow.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
-import { judgeCase, noiseOf } from "./referee.mjs";
+import { judgeCase, noiseOf, oddWords } from "./referee.mjs";
 import { attachFights } from "./fights.mjs";
 import { attachRounds } from "./rounds.mjs";
 import { attachBouts } from "./bouts.mjs";
@@ -252,7 +252,7 @@ export function attach(B) {
 
   /* ---------- the loop ---------- */
   const sig = f => [f.check, f.creature, f.item ?? "", f.sig ?? ""].join("|");
-  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version, rec.msgs).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
+  B.run = async (name, c) => { const rec = await play(name, c); rec.findings = [...judgeCase(rec), ...oddWords(rec.msgs, rec.owed).map(f => ({ ...f, creature: rec.creature })), ...notOwed(rec.steps, rec.owed, game.modules.get(RUNNER).version, rec.msgs).map(f => ({ ...f, sev: "unsure", creature: rec.creature })), ...handedOver(rec.steps, rec.owed, rec.msgs, game.modules.get(RUNNER).version).map(f => ({ ...f, creature: rec.creature }))]; return rec; };
   const handsOf = (name, s) => game.actors.find(a => a.getFlag(NS, "benchOf") === name)?.itemTypes.weapon.find(w => w.name === s.name)?.system.usage?.value === "held-in-two-hands" ? 2 : 1;   /* the packet names only "one plus" weapons (TF-3) */
   B.offerOf = async name => { const rec = await play(name, { id: "offer", board: "open", steps: [{ do: "none" }], offer: true }), y = rec.packet?.you ?? {}; return { rec, offer: { strikes: (y.strikes ?? []).map(s => ({ ...s, hands: handsOf(name, s) })), holding: y.holding ?? [], abilities: y.abilities ?? [], spells: y.spells ?? [], stealth: y.stealth ?? null } }; };
   const upload = async (file, data) => { const FP = foundry.applications.apps.FilePicker.implementation, dir = `${FOLDER}/${W.runId}`; if (!W.dir) { await FP.createDirectory("data", dir).catch(() => {}); W.dir = dir; } const r = await FP.upload("data", dir, new File([JSON.stringify(data)], file, { type: "application/json" }), {}, { notify: false }); if (!r?.path) throw new Error("the server took no file (too large, or an error it logged)");   /* v14 answers false, nothing or {} when it failed */ };

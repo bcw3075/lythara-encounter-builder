@@ -219,6 +219,14 @@ const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
 const leftToGM = (S, msgs, token, slug, outcome) => S.events.filter(e => e.k === "msg").flatMap(e => msgs[e.id]?.cmLeft ?? []).some(x => x.token === token && (x.degree == null || DEGREES[x.degree] === outcome) && x.text.split(/[.;]/).some(t => new RegExp(`\\b${slug}\\b`, "i").test(t) && !/no longer|already|recovers?|ends?\b/i.test(t)));
 export function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) return null; const want = slugOf(s.itemName ?? s.item); return Object.values(rec.items ?? {}).find(i => i.type !== "melee" && (i.slug === s.item || slugOf(i.name) === want || i.slug === want)) ?? null; }
 /* a note's kind: its words without names and numbers, so the same hand-over groups together */
+/** Words no table should ever read on a card or a line for the GM: a value that wasn't there, a key nobody translated, a marker left standing, a name said twice
+    ("refuses to fall (undefined)", "Scarecrow's Scarecrow's Leer"). One finding for each kind of sentence. */
+const ODD = [["a value that wasn't there", /\b(?:undefined|NaN)\b|\[object \w+\]/], ["an untranslated key", /\bPF2E\.[A-Z]\w+/], ["a marker left standing", /\{\w+(?:\|\w+)?\}/], ["a name said twice", /\b(\w[\w -]*['’]s) \1(?!\w)/]];
+export function oddWords(msgs, owed = {}) {
+  const seen = new Set(), out = []; look("G-16"); for (const [text, by] of [...Object.values(msgs ?? {}).map(m => [m?.text, m?.token ?? null]), ...Object.values(owed ?? {}).map(o => [o?.w, o?.by ?? null])]) for (const [what, r] of ODD) {
+    const m = r.exec(String(text ?? "")), k = m && `${what}|${m[0]}`; if (m && !seen.has(k) && seen.add(k)) out.push({ check: "G-16", sev: "fault", sig: `${what} in what the table reads`, step: null, item: null, token: by, want: "plain words", got: String(text).slice(Math.max(0, m.index - 60), m.index + m[0].length + 40).trim() }); }
+  return out;
+}
 export const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);
 /** A hero just brought to 0 hit points: dying 1, or 2 when the blow was a critical hit or its own critical failure, plus its wounded value, and unconscious; by a
     nonlethal blow unconscious only (Player Core, Getting Knocked Out). crit: null when what brought it down isn't one roll. */

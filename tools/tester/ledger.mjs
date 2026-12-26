@@ -2,7 +2,7 @@
    give. It keeps no model of every condition on purpose: a second rules engine would be wrong first. Six clocks with a source each, and one general rule:
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
-import { judgeCase, kind, look, lookedAt, takenBy, textOf } from "./referee.mjs";
+import { judgeCase, kind, look, lookedAt, oddWords, takenBy, textOf } from "./referee.mjs";
 import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, frightenedAfter, keptUp, mapOf } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
@@ -214,6 +214,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     /* one that is down or gone holds nobody: said once, when a whole change of turn has passed since */
     for (const g of grips.filter(g => !g.over && !g.said)) { const b = E.before.tokens[g.by]; if (b && !b.dead && b.hp > 0) continue; if (g.gone == null) { g.gone = n; continue; } if (cond(E.after.tokens[g.token], g.slug) && !grips.some(x => !x.over && x.gone == null && x.token === g.token && x.by !== g.by)) { g.said = true; push(n, [{ check: "C-3b", sev: "unsure", sig: `${g.slug} goes on with nobody left to hold it`, token: g.token, want: "gone", got: "still on" }]); } }
     push(n, judgeEdge(E, rec.msgs, ages, order, expect, T?.start?.tokens?.[E.from] ?? null, fear)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
+  push(rec.turns.length - 1, oddWords(rec.msgs, Object.assign({}, ...rec.turns.map(T => T.owed ?? {}))));
   /* a hero's own "a success on this save is a critical success" was told on the card and not done (TF-24: a save asked without the power's traits) */
   const told = new Set(); for (const m of Object.values(rec.msgs ?? {})) if (m.type === "saving-throw") { const note = /if you roll a success on a[^.]*sav[^.]*critical success instead/i.test(m.text ?? ""); look("P-13", note ? null : "no such ability spoke"); const k = `${m.token}|${m.itemName}`; if (note && m.outcome === "success" && !told.has(k) && told.add(k)) push(rec.turns.length - 1, [{ check: "P-13", sev: "unsure", sig: "a hero's ability makes this save a critical success, and it stayed a success", token: m.token, item: m.itemName, want: "criticalSuccess", got: "success" }]); }
   const at = rec.turns.length - 1; for (const m of rec.meter ?? []) { if (m.flagBytes > limits.flagBytes) { push(at, [{ check: "G-6", sev: "fault", sig: "the fight's record is too large", want: limits.flagBytes, got: m.flagBytes }]); break; } }

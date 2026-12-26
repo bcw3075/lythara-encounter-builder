@@ -3,7 +3,7 @@
    start, end, over and each item's `span`: { before, after, events, offers, open }, two snapshots and what came between.
    A finding is as in referee.mjs. A fact that needs something done and fails in a step the module left to the GM is "handed", not a fault: the case can't
    tell what the GM would have done. A case marked `ruling` rests on a reading of the rules that is Rhea's to make: it is "unsure", never a fault. */
-import { judgeCase } from "./referee.mjs";
+import { judgeCase, oddWords } from "./referee.mjs";
 import { cardsOf } from "./rules.mjs";
 
 const one = s => (Array.isArray(s) ? s : [s, null]), pool = t => t.hp + t.temp, low = s => String(s ?? "").toLowerCase();
@@ -99,6 +99,7 @@ export function judgeScript(rec) {
     for (const [k, d] of (def.do ?? []).entries()) facts(d.after, t.items[k]?.span, `${where}, ${k + 1}`);
     facts(def.end, t.end, `${where}, over the turn`, steps.some(gm)); facts(def.over, t.over, `${where}, once it is over`, steps.some(gm));
   }
+  for (const f of oddWords(rec.msgs, rec.owed)) out.push({ ...f, creature: rec.creature });
   return out;
 }
 
