@@ -23,6 +23,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - **A save's card says what follows.** Do it posts the creature's own card aimed at the attacker; the result is that card's and the Conditions Manager's: the card is handed to it (`handOver: "powerSaves"`), because it leaves every other card of the runner's page alone (found live, 2026-12-25: nobody fell Prone).
 - **Buck is always "Not certain":** the text leaves a trusted rider alone, and only the GM knows who is unwelcome. Only for an enemy of the mount.
 - **A move away (Slink, Skitter Away, Slip, Flinch Back) is offered in its own words** and the GM moves the token: where to is a choice. Only when an enemy comes beside it.
+- **The name of what kept it up is read from the monster (0.77.0, TF-27; the self-playing tester).** The second time, the card for everybody said "refuses to fall (undefined)": the name was stored already, so Foundry sent only the new time.
 
 ## How it works
 - **Whose damage was that (0.76.1, `othersDamage`)?** When only somebody else has rolled damage since a hit, what lands isn't that hit's: it stays waiting for its own. With no damage rolled in chat at all (typed in by hand) it still counts as the hit's.
@@ -51,6 +52,8 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - (own-11) {live,player} A player attacks a wolf's friend beside a ticked warg: the offer names Avenging Bite, Do it bites with its jaws, one reaction a round; the same with Auto.
 - (own-12) {live,player} A player hits a gutter ooze with a melee Strike and applies the damage: Slip Up's card with a Save row for the attacker.
 - (own-13) {live} A goblin ends its Stride beside another that has an enemy two squares off, Auto ticked: it Steps up to the enemy by itself.
+- (own-14) {unit} The second time a monster's Ferocity keeps it up, its card and its record still say "Ferocity" (TF-27; lp-128b).
+- (own-15) {live} The same monster is kept up twice in one fight: both cards say "refuses to fall (Ferocity)".
 
 ## Traps
 - In Foundry's `moveToken` hook a token's x and y are still the old ones: `offerSteps` reads places through `landed()`. Without it Goblin Scuttle was offered by where the ally stood before its move (found by reading, 2026-12-24, after ER-C1 saw the same live).
