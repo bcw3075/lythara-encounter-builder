@@ -179,6 +179,10 @@ export const SCRIPTS = [
       also: [["Hryngar Taskmaster", [4, 6]], ["Hryngar Bombardier", [6, 10]], ["Elite Duergar Taskmaster", [6, 3]], ["Dromaar Mountaineer", [8, 8]], ["Hryngar Sharpshooter", [6, 12]]], turns: [
         { who: "me", steps: [power(down, {})], end: [{ on: "also1", effect: down, times: 1 }, { on: "also2", effect: down, times: 1 }, ...none, { on: "me", noEffect: down }] },
         { who: "me", start: [{ on: "also1", effect: down }, { on: "also2", effect: down }], steps: [{ do: "none" }], over: [{ on: "also1", noEffect: down }, { on: "also2", noEffect: down }] }] }; }),
+  { id: "rally:no-quarter", creature: "Ship Captain", check: "K-9", from: "0.77.0", text: "No Quarter!: all allied creatures of equal or lower level within 20 feet of the captain gain a +1 status bonus until the end of the captain's next turn; not the captain", at: { me: [6, 6], guard: [16, 6] },
+    also: [["Hryngar Bombardier", [4, 6]], ["Dromaar Mountaineer", [6, 10]], ["Dullahan", [6, 3]], ["Hobgoblin Soldier", [6, 12]]], turns: [
+      { who: "me", steps: [power("No Quarter!", {})], end: [...["also1", "also2"].map(on => ({ on, effect: "No Quarter!", times: 1 })), ...["me", "also3", "also4"].map(on => ({ on, noEffect: "No Quarter!" }))] },
+      { who: "me", start: ["also1", "also2"].map(on => ({ on, effect: "No Quarter!" })), steps: [{ do: "none" }], over: ["also1", "also2"].map(on => ({ on, noEffect: "No Quarter!" })) }] },
   { id: "rally:battle-cry", creature: "Orc Commander", check: "K-9", from: "0.77.0", text: "Battle Cry: the commander and all orc allies within 60 feet, whatever their level, gain a +1 status bonus until the start of its next turn; a dromaar has the orc trait", at: { me: [6, 6], guard: [16, 6] },
     also: [["Orc Scrapper", [4, 6]], ["Dromaar Mountaineer", [6, 10]], ["Hobgoblin Soldier", [6, 3]]], turns: [
       { who: "me", steps: [power("Battle Cry", {})], end: [...["me", "also1", "also2"].map(on => ({ on, effect: "Battle Cry", times: 1 })), { on: "also3", noEffect: "Battle Cry" }] },
