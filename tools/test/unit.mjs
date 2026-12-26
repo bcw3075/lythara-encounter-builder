@@ -3819,4 +3819,15 @@ await group("0.61.0", async () => {
   const off = H.handStrip(run(), { away: true }), hit = H.handStrip({ state: "done", reaction: { hand: "attack", miss: "Nimble Dodge", said: "Don't roll its damage." } }); check("hd-7 the runner's account gone: the card is free and says why; a card that isn't damage is never locked", !off.lock && !off.buttons.length && /offline/.test(off.lines[0]) && !hit.lock && hit.lines[0] === "Don't roll its damage." && !H.handStrip(run({ hand: "attack" }), ask).lock);
   check("hd-8 nothing asked, nothing said: no strip", H.handStrip(null) === null && H.handStrip({ state: "done", reaction: { hand: "damage" } }) === null && H.handStrip({ state: "ready", reaction: { by: "x" } }) === null); }
 check("ab-w3 a power named after its creature is said once", [["Scarecrow", "Scarecrow's Leer"], ["Sandpoint Devil", "Devil’s Howl"], ["Skunk", "Stench"], ["Old Tom", "Scarecrow's Leer"], ["Imp", "Simp's Gaze"]].map(x => Wd.powerOf(...x)).join("|") === "Scarecrow's Leer|Sandpoint Devil's Howl|Skunk's Stench|Old Tom's Scarecrow's Leer|Imp's Simp's Gaze");
+{ /* TF-29: PF2e's own texts */
+  const tr = { duergar: 1, orc: 1, humanoid: 1 }, R = x => Wd.rallyOf(x, tr);
+  const down = R("<p>The hryngar taskmaster smashes their maul into the ground and invokes Droskar's name to rally their allies to action. All allied hryngars of equal or lower level that are within @Template[emanation|distance:20]{20 feet} of the hryngar taskmaster gain a +1 status bonus.</p>");
+  const cry = R("<p>Bellowing mightily, the orc commander gives themself and all orc allies within @Template[emanation|distance:60]{60 feet} a +1 status bonus.</p>");
+  check("ab-w4 a rally's own words say whom it helps", JSON.stringify([down.to, cry.to]) === JSON.stringify([{ self: false, kin: ["duergar"], level: true, range: 20, word: "hryngar" }, { self: true, kin: ["orc"], level: false, range: 60, word: "orc" }]), JSON.stringify([down, cry]));
+  const who = (traits, level) => ({ traits, level });
+  check("ab-w4 only its kin, and not above its level", Wd.rallies(down.to, who(["duergar", "dwarf"], 2), 2) && !Wd.rallies(down.to, who(["duergar"], 3), 2) && !Wd.rallies(down.to, who(["dromaar", "orc"], 1), 2) && Wd.rallies(cry.to, who(["orc"], 9), 2));
+  const guild = R("<p>The guildmaster gives a speech to inspire themself and all guild-member allies within 60 feet, granting them a +1.</p>"), each = R("<p>Each ally affected by inspiring aura gains 10 temporary Hit Points.</p>"), one = R("<p>The bodyguard grants an adjacent ally a +2 circumstance bonus to AC.</p>");
+  check("ab-w4 allies nobody can tell from a trait are the GM's card, one ally still a gift", guild.several && !guild.to && each.several && !each.to && !one.several && !one.to);
+  check("ab-w4 its words", Wd.rallyWords(down.to) === "every hryngar friend of {their} level or lower within 20 feet" && Wd.rallyWords(cry.to) === "{themself} and every orc friend within 60 feet");
+}
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

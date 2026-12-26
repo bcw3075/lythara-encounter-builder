@@ -12,7 +12,7 @@ import { cleanSay } from "./speech.mjs";
 import { DEAF_FLAT, cleanCommand, commandWords } from "./command.mjs";
 import { pointResult } from "./pointout.mjs";
 import { IT, pro } from "./pronoun.mjs";
-import { LONG_WAIT } from "./wording.mjs";
+import { LONG_WAIT, rallyWords } from "./wording.mjs";
 /** What each step kind costs. An ability's cost is its own (0 for a free action); 1 here is only the fallback. */
 export const COSTS = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, release: 0, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, ability: 1, spell: 1, hide: 1, sneak: 1, seek: 1, flee: 1, interact: 1, delay: 0, order: 0, say: 0, "command-animal": 1, "point-out": 1, sustain: 1, none: 0 };
 /* Interact and Delay (0.12.0). Interact (https://2e.aonprd.com/Actions.aspx?ID=2296): 1 action, manipulate; the module can't know what a monster does
@@ -1112,7 +1112,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     }
     /* 0.47.0 (P-1): an action whose effect goes on itself and its friends nearby (Channeled Protection: "You and all adjacent allies") */
     if (ab.groupEffect && !isAttack && (ab.groupOn || channeled?.has?.(ab.groupEffect))) return no(`${ab.name}'s effect (${ab.groupEffectName ?? ab.name}) is already on {them}, so using it again would waste the action.`);   /* review 10 */
-    if (ab.groupEffect && !isAttack) return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "group", effect: ab.groupEffect, effectName: ab.groupEffectName ?? ab.name, range: ab.groupRange ?? 5 } };
+    if (ab.groupEffect && !isAttack) return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "group", effect: ab.groupEffect, effectName: ab.groupEffectName ?? ab.name, range: ab.groupRange ?? 5, ...(ab.groupOnly ? { only: ab.groupOnly } : {}) } };
     if (ab.allyEffect && t?.ally && !isAttack) {
       if (ab.allyEffectOthers && t.self) return no(`${ab.name} is for another creature, not the one using it.`);
       if (ab.allyEffectRange != null) { const d = distanceTo(t, null); if (d > ab.allyEffectRange) return no(`${t.name ?? step.target} is ${d} ft away, beyond ${ab.name}'s ${ab.allyEffectRange} feet.`); }
@@ -1625,7 +1625,7 @@ function describeStepIt(s) {
     if (s.mode === "blast") return `${s.itemName} (${s.element}, ${s.blastActions ?? 1} action${(s.blastActions ?? 1) === 1 ? "" : "s"}, ${s.melee ? "melee" : "ranged"}) at ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}${flat}.`;
     if (s.mode === "self") return `${s.itemName}: ${s.selfCheck ? `a ${s.selfCheck[0].toUpperCase()}${s.selfCheck.slice(1)} check, and on a success ` : ""}puts ${s.effectName ?? "its effect"} on {themself}.`;
     if (s.mode === "effect") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.targetName}.`;
-    if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on {themself} and every friend within ${s.range ?? 5} feet.`;
+    if (s.mode === "group") return `${s.itemName}: puts ${s.effectName ?? "its effect"} on ${s.only ? rallyWords(s.only) : `{themself} and every friend within ${s.range ?? 5} feet`}.`;
     if (s.mode === "retch") return "Retches: a Fortitude save to lower {their} sickened.";
     if (s.mode === "escape") return `Tries to Escape ${s.targetName}${s.variant ? `, attack ${s.variant + 1}` : ""}.`;
     if (s.mode === "medicine") return `${s.itemName} on ${s.targetName}: a Medicine check against DC ${s.dc}${s.bonus ? ` (+${s.bonus} HP on a success)` : ""}; the module rolls it and the HP it gives back, and makes them immune to {their} Battle Medicine for a day.`;   /* 0.65.0 */

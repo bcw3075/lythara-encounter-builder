@@ -240,3 +240,20 @@ export function limitStrikes(strikes = [], only = []) {
 /** "Scarecrow's Leer", not "Scarecrow's Scarecrow's Leer" (0.77.0): a creature's power, said as its own once when the power's name begins with the
     creature's or a word of it (a Sandpoint Devil's Devil's Howl). */
 export const powerOf = (by, power) => { const m = /^(.+?)['’]s\s+(.+)$/.exec(String(power ?? "")); return `${by}'s ${m && ` ${String(by).toLowerCase()} `.includes(` ${m[1].toLowerCase()} `) ? m[2] : power}`; };
+
+/* 0.77.0 (TF-29): whom a rallying power helps. "All allied hryngars of equal or lower level that are within 20 feet", "themself and all orc allies
+   within 60 feet" -> { self, kin, level, range }: every one of them gets the effect. several: the text speaks of allies in the plural, so it is
+   never a gift to one friend, also when whom it means can't be read ("all guild-member allies"): that one is the GM's card. */
+export const plainWords = html => String(html ?? "").replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, "$1").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+const KIN = { hryngar: ["duergar", "hryngar"] };   /* PF2e's trait keeps the older name */
+export function rallyOf(html, traits = {}) {
+  const t = plainWords(html), several = /\ballies\b|\b(?:all|each|every) (?:allied|ally)\b/i.test(t);
+  const m = /\b(themsel(?:f|ves) and )?(?:all|each|every) (?:allied ([a-z-]+?)s?|(?:([a-z-]+) )?all(?:y|ies))( of equal or lower level)?(?: that (?:are|is))? within (\d+) feet\b/i.exec(t);
+  if (!m) return { several, to: null };
+  const word = String(m[2] ?? m[3] ?? "").toLowerCase(), plain = !word || word === "creature", kin = plain ? null : (KIN[word] ?? [word]).filter(k => k in traits);
+  if (kin && !kin.length) return { several, to: null };
+  return { several, to: { self: !!m[1], kin, level: !!m[4], range: Number(m[5]), word: plain ? null : word } };
+}
+/** Is a friend one of those a rallying power helps? who: { traits, level }, by: the level of the creature using it. */
+export const rallies = (to, who, by) => (!to?.kin || to.kin.some(k => (who?.traits ?? []).includes(k))) && (!to?.level || Number(who?.level ?? 0) <= Number(by ?? 0));
+export const rallyWords = to => `${to.self ? "{themself} and " : ""}every ${to.word ? `${to.word} ` : ""}friend${to.level ? " of {their} level or lower" : ""} within ${to.range} feet`;
