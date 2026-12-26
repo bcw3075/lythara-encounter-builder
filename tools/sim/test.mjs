@@ -23,6 +23,7 @@ import { budgetFor, lineup, poolOf } from "./lineup.mjs";
 import { covers, makeChecker, wallSegments } from "./plancheck.mjs";
 import { playRange } from "./sum.mjs";
 import { think } from "./brains.mjs";
+import { dataTests, ruleTests } from "./packet.test.mjs";
 import { distanceBetween, findRoute } from "../../scripts/move.mjs";
 import { aimArea, caughtBy, effectBetween } from "../../scripts/area.mjs";
 
@@ -1409,6 +1410,9 @@ const maps_ = await import("./maps.mjs"), refs_ = await import("./referee.mjs"),
   group("the second score stands apart", () => { const from = f => [...fs.readFileSync(new URL(f, import.meta.url), "utf8").matchAll(/(?:from|import\()\s*"([^"]+)"/g)].map(x => x[1]); is("no mind reads it", ["brains.mjs", "brain.table.mjs", "party.mjs"].flatMap(from).filter(f => /score|events/.test(f)), []); is("it reads events, rules and the map's kinds of square only", from("score2.mjs").sort(), ["./events.mjs", "./maps.mjs", "./rules.mjs"]); });
 }
 
+/* what a monster knows (packet.mjs), in a file of its own */
+const kit = { tableFrom: table_.tableFrom, is, group, hero, npc, melee, plain1, deed, field, bare, cardOf }; ruleTests(kit);
+
 if (!fs.existsSync(DATA)) { console.log("No creature data (node tools/sim/fetch.mjs), so the last group was not run."); bad++; }
 else {
   const heroCards2 = l => heroCards("ordinary", l), cards = loadCards(), pool = poolOf(cards), heroes = heroCards(), wolf = cards.find(c => c.name === "Wolf"), j = wolf.strikes[0];
@@ -1468,6 +1472,7 @@ else {
   group("2 and 4 processes, everything on", () => { const go = procs => execFileSync(process.execPath, [fileURLToPath(new URL("run.mjs", import.meta.url)), "--fights", "400", "--procs", String(procs), "--settings", "all", "--score2", "--sums"], { encoding: "utf8" }), x = go(2); is("the same sums", [x === go(4), Object.keys(JSON.parse(x).secondScore.outcomes.byThreat)], [true, ["trivial", "low", "moderate", "severe", "extreme"]]); });
   /* the replay says where things are (seed 8: no way out, a doorway to hold, a gap two wide) */
   group("the replay shows the setting", () => { const t = execFileSync(process.execPath, [fileURLToPath(new URL("replay.mjs", import.meta.url)), "--seed", "8", "--settings", "all"], { encoding: "utf8" }), S = at_(8, lineups.ALL_ON).setting; is("in words and on the map", [t.includes("Setting. Ways out: none."), t.includes(`Guarded: a doorway at [${S.guard.at % W}, ${Math.floor(S.guard.at / W)}]`), t.includes(`from [${S.gap[0]}, ${S.gap[1]}]`), /^#*[.,=G]*/m.test(t) && t.includes("G the guarded square")], [true, true, true, true]); });
+  dataTests(kit, cards, heroCards2);
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }
 console.log(`${good} passed, ${bad} failed.`); process.exitCode = bad ? 1 : 0;

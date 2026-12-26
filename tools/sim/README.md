@@ -16,6 +16,9 @@ Node 22, no packages. From the repo's top folder:
 
 - `--settings all`, or some of `gap,exit,guard,starts,ends` with commas between, gives fights a setting ("The settings", below), and `--score2` keeps the second score; `replay.mjs` takes `--settings` too and draws the way out (E), the guarded square (G) and the gap (=). Without the two, every sum is what it was before they existed.
 
+- `--packet` (`run.mjs`, `replay.mjs`): each monster knows only its packet, in the module's own shape, and its fight memory ("What a monster knows with --packet", below). Without it every sum is what it was before the switch existed.
+- `node tools/sim/leaks.mjs --fights 20000 --settings all` counts at how many of a monster's turns the brain without `--packet` would have done something else, had it not read one thing it couldn't know.
+
 The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's version and commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
 
 **Budgets and levels.** Without `--settings`, each seed draws a Low (60), Moderate (80) or Severe (120 XP) budget for four heroes, with 20, 20 or 30 XP more or less for each hero more or fewer (GM Core, "Encounter Budget"); results are given for each. The party is level 1, 3 or 5: with `--level` as asked, else by a die of each seed's own, thrown for nothing else (`levelOf` in `lineup.mjs`), so seed 7 and seed 7 `--level` with that same level are one fight. Asked for another level, a seed is another fight. Levels 2 and 4 have no heroes written out.
@@ -167,11 +170,35 @@ The monsters', and the plain stand-in heroes' that `test.mjs` and `compare.mjs` 
 Above Animal, nobody Strikes or squeezes the fallen while someone it can get nearer to stands.
 
 ### The table (`brain.table.mjs`)
-Every number a monster's mind weighs with is in this one file, by Mind (76 rows, five Minds) and by Discipline (3 rows, five Disciplines): its range, its default, and what it means in play. Each is **owned** (it is what makes the Mind that Mind: nothing may change it), **tunable**, or unused by that Mind. `readTable` refuses a file that names an unknown number, leaves a range or touches an owned one. A table file holds only what differs from the defaults; `tables/reckless.json` is one made bad on purpose.
+Every number a monster's mind weighs with is in this one file, by Mind (79 rows, five Minds) and by Discipline (3 rows, five Disciplines): its range, its default, and what it means in play. Each is **owned** (it is what makes the Mind that Mind: nothing may change it), **tunable**, or unused by that Mind. `readTable` refuses a file that names an unknown number, leaves a range or touches an owned one. A table file holds only what differs from the defaults; `tables/reckless.json` is one made bad on purpose.
 
 The brain makes the kinds of turn its card allows, scores them by the table and takes the best. With the defaults the kinds are ranked in the order given above, so the first that is open wins and nothing else is worked out. Two margins, `tossFoe` and `tossTurn`, let near-ties fall to a die of the seed's own; both are 0 by default, so nothing is tossed.
 
-**What a monster knows:** its card, the map, how hurt a foe it can see looks (unhurt, hurt, under half, under a quarter), and who has shown Reactive Strike. A test changes HP numbers, AC, saves and how hurt the unseen are, at every turn of 300 fights: no choice changes. **Two leaks remain:** it reads a hero's level (to value conditions) and whether the hero has Deny Advantage (when it looks for a flank). It also knows where everyone stands, seen or not: heard, say.
+**What a monster knows:** its card, the map, how hurt a foe it can see looks (unhurt, hurt, under half, under a quarter), and who has shown Reactive Strike. A test changes HP numbers, AC, saves and how hurt the unseen are, at every turn of 300 fights: no choice changes. That is without `--packet`, and it reads more than it should: `leaks.mjs` names each thing and counts it.
+
+### What a monster knows with `--packet` (`packet.mjs`)
+At every turn the simulator builds the packet the module's thinker would get, with the module's own functions (`packetOf`, `groundAround`, `perceiveOne`, `healthWord`, `visibleConditions`, `remember`; the notebook with `witnessLines`, `render`, `forPacket` and `evict`). From the packet, the notebook and the creature's own card and state it then fills a second set of the engine's lists: the fight as this one creature knows it. While it thinks there is nothing else for its mind to read. The guard in the tests stops a mind that asks for more.
+
+- **Perceives:** by a line from the middle of its space to the middle of the other's. A wall stops sight and hearing both; a precise or imprecise sense in range (scent, tremorsense) goes round it. One it only hears or smells: the square, and no word of how hurt it is.
+- **Perceives nobody:** it goes to where it last knew of one (the packet's `memory`), else to a friend it saw fighting; from there to where it can see ground it couldn't see; one that has met nobody waits. This is new behaviour: the brain never needed it while it saw through walls.
+- **How hurt:** the five steps of PF2e HUD (unhurt, 75%, 50%, 25%, under that), of friends too. Conditions: only those the module's list lets show (prone, unconscious, grabbed, immobilized, paralyzed, fleeing); not frightened, sickened or slowed, unless it is its own doing.
+- **A foe's level** it takes to be its own. **Deny Advantage:** unknown. **Languages:** unknown. **Reach:** what shows of the weapon.
+- **Ground:** ten squares each way; beyond that it takes it for open.
+- **A step that can't be made** because of something it didn't know (someone in the way, ground unseen, one it only heard who has fallen): it learns that and thinks again. When it knew all there was, it is still a fault, and the referee stops the fight.
+
+| Mind | What it keeps, each line with its round (`docs/features/memory.md`) | What the brain does with it |
+|---|---|---|
+| Mindless | nothing | |
+| Animal | who hurt it and how badly; what its friends did since its last turn | goes for the one it saw its pack hit last |
+| Simple | also whom it missed, who shrugged off its powers | from the second time on takes that one's AC or saves to be 1 higher each time, 3 at most |
+| Cunning | also who heals, who casts | (only a Trained tactician prefers those) |
+| Trained tactician | also who used Reactive Strike, who blocks with a shield | keeps out of that reach; goes for the healer or caster it has seen at work; shares the foe it saw its friends attack |
+
+Discipline None hears nothing of its friends' deeds. **A Cunning creature no longer avoids a Reactive Strike it has seen:** `memory.md` gives that line to the Trained tactician only, so its `wary` has nothing to work on.
+
+**What it knows besides**, because it did it itself: whom it holds, has Demoralized, frightened or named its prey, and whom its own kind's power spares for now. The module's packet has no field for that.
+
+**Left out of the packet here:** a flank block, best aims, a power's whole text (the brain works from the same facts); height, water, climbing, burrowing, Take Cover, stealth, gear but for a raised shield, bands, orders, speech, commands, barriers, `note` and `done` (the simulator has none of them).
 
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
@@ -273,4 +300,4 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
-`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.
+`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `packet.mjs` makes what a monster knows (`--packet`), `leaks.mjs` counts what it knew without it, `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.

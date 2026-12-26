@@ -10,11 +10,15 @@ export const MINDS = ["mindless", "animal", "simple", "cunning", "tactician"], D
 const same = v => [v, v, v, v, v], above = v => [null, v, v, v, v], high = v => [null, null, null, v, v], T = "ttttt", UP = "-tttt", HI = "---tt", O = "ooooo";
 
 export const MIND_ROWS = [
-  /* what it guesses, because it can't know: the same guess for every foe */
-  ["acBase", 10, 20, same(15), T, "guesses a foe's AC: this, and acLevel for each of its own levels"],
-  ["acLevel", 1, 2, same(1.5), T, "guesses a foe's AC: so much for each of its own levels"],
-  ["saveBase", 2, 8, same(5), T, "guesses a foe's save: this, and saveLevel for each of its own levels"],
-  ["saveLevel", .5, 1.5, same(1), T, "guesses a foe's save: so much for each of its own levels"],
+  /* what it guesses, because it can't know: the same guess for every foe. Owned: a tuner that could move them would be handing the monsters the heroes' real numbers */
+  ["acBase", 10, 20, same(15), O, "guesses a foe's AC: this, and acLevel for each of its own levels"],
+  ["acLevel", 1, 2, same(1.5), O, "guesses a foe's AC: so much for each of its own levels"],
+  ["saveBase", 2, 8, same(5), O, "guesses a foe's save: this, and saveLevel for each of its own levels"],
+  ["saveLevel", .5, 1.5, same(1), O, "guesses a foe's save: so much for each of its own levels"],
+  /* and what it makes of its notebook, under --packet only (docs/features/memory.md: Simple and above keep "it keeps missing E1" and "E1 keeps shrugging off its ...") */
+  ["missMore", 0, 3, [0, 0, 1, 1, 1], O, "takes a foe's AC to be so much higher for each miss it remembers after the first. An owned 0 below Simple"],
+  ["savedMore", 0, 3, [0, 0, 1, 1, 1], O, "takes a foe's saves to be so much higher for each time after the first that the foe shrugged off what it did. An owned 0 below Simple"],
+  ["moreMost", 0, 6, [0, 0, 3, 3, 3], O, "... and never by more than this"],
   ["blowBase", 2, 10, same(5), T, "guesses what a usual blow does: this, and blowLevel for each level"],
   ["blowLevel", 1, 3, same(1.5), T, "guesses what a usual blow does: so much for each level"],
   /* whom it goes for */
