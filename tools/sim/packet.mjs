@@ -25,7 +25,7 @@ const WORDS = healthEntries(null, "Dead, At Death's Door, Not Feeling Good, Seen
 const SIZE = { tiny: [1, 0], sm: [1, 1], med: [1, 2], lg: [2, 3], huge: [3, 4], grg: [4, 5] }, RADIUS = 10, NOBODY = new Set(), NONE = [], bright = { light: "bright" };
 const GUESS = tableFrom().minds;   /* missMore, savedMore, moreMost: owned, so the defaults always hold */
 
-const AT_A = new Set([DO.DEMORALIZE, DO.PREY]), AT_B = new Set([DO.TRIP, DO.GRAPPLE, DO.SHOVE, DO.DISARM, DO.STRIKE]);   /* where a step names whom it is aimed at */
+const AT_A = new Set([DO.DEMORALIZE, DO.PREY]), AT_B = new Set([DO.TRIP, DO.GRAPPLE, DO.SHOVE, DO.DISARM, DO.STRIKE, DO.PUSH, DO.GRAB, DO.KNOCKDOWN, DO.HOLD]);   /* where a step names whom it is aimed at */
 
 /* ---- the lists a mind thinks with ---- */
 /* every list of st that says something about a creature, and how a place in it names one. KNOWN: may be read of others too, since the packet or the notebook fills it (or because "nothing known" is the answer); the rest are a creature's own */
