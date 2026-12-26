@@ -9,8 +9,9 @@ Node 22, no packages. From the repo's top folder:
 
 - `node tools/sim/fetch.mjs` downloads PF2e's public data (creatures, classes, feats, spells, equipment) into `data/` (git-ignored; do this once, and again when the release it is pinned to changes: now 8.7.2, commit `42040d8b`, named at the top of the file). `--from DIR` copies it from a folder instead. Never commit that data.
 - `node tools/sim/test.mjs` runs its tests. The expected numbers were worked out by hand from the rules; a failing test means the engine is wrong, not the number.
-- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level: 1, 3 or 5; without it each seed picks its own (below). `--no-check` leaves the plan check out and is about half as fast again. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays the "sharp" heroes, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two, and `--level`.
-- `node tools/sim/replay.mjs --seed 7` plays one fight again in plain English. `--check` adds what the plan check says; `--round 2` stops after round 2.
+- `node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4` plays that many fights and prints one summary: who won, what each kind of mind did, what the module's plan check refused and why (with seeds), and which unplayed powers were met most. `--level` is the party's level: 1, 3 or 5; without it each seed picks its own (below). `--no-check` leaves the plan check out and is about half as fast again. `--sums` leaves the times out, so two runs can be compared. `--sharp` plays the "sharp" heroes, `--no-creature-cover` leaves out the cover that creatures in the way give (both below); `replay.mjs` takes the same two, and `--level`. `--no-score` leaves the play score out (about a sixth faster). `--table FILE` gives the monsters another table of numbers, `--shuffled` gives all monsters of a fight one Mind drawn from the seed, whatever they are by nature (for testing the guesser below); `replay.mjs` takes both.
+- `node tools/sim/replay.mjs --seed 7` plays one fight again in plain English. `--check` adds what the plan check says; `--round 2` stops after round 2; `--score` marks each fault of play and each waste where it happens.
+- `node tools/sim/duel.mjs --a FILE --b FILE --fights 20000` plays the same seeds with two tables (either left out: the default) and prints every score and the win rate side by side, with the noise floor. `--all` prints those that don't differ too.
 - `node tools/sim/cover.mjs` counts what is played and not played over all creatures, and by level how many have all their **key** powers played: Strikes, spells, and whatever deals damage, asks for a save, gives a condition or moves a creature. `--name "Wolf"` shows one; `--heroes` lists the four heroes' feats and spells with a verdict each.
 
 The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's version and commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
@@ -88,6 +89,20 @@ Each number of each hero has its working beside it in `heroes.data.mjs`; `test.m
 ## The plan check
 Every monster's plan goes to the module's `checkPlan`. A plan with Demoralize, Trip, a parry, a charge, Trample, or an Escape from an effect nobody holds is counted as "context not built": the module has no such step, or none this file builds. Four kinds of refusal are known, two of them from routes: the module picks another route to the same square and counts its diagonals differently (a Stride "more than its Speed", a Step that "counts as 10 ft"); and it treats fallen bodies as in the way ("another creature is at", "no way to"). From tier 3: a swarm bigger than Tiny may not enter a foe's square there ("no way to"). From tier 4, once in 60,000 fights: a monster's three-action Heal that would heal heroes too.
 
+## The play score (`score.mjs`)
+**It asks how true a creature plays to what it is, not who wins.** The engine tells the scorer what each creature did; the scorer looks at the table itself. The brain never reads the scorer's rules, nor the scorer the brain's (a test looks). Each rule's words are in `score.mjs`.
+
+- **Never-events**, for 1,000 turns, each with a limit that was written before the first count. The summary gives three seeds and rounds of each: `replay.mjs --seed N --round R --score` shows them.
+- **Its own moves:** of the turns in which such a move was open and sensible by the scorer's own reading, the share in which it was made.
+- **Waste** for 100 turns, for heroes by class too. This part is the nearest to "play to win": don't tune by it alone.
+- **Told apart:** `told.mjs` guesses each creature's Mind from 24 plain counts of what it did, and prints a table of guesses. Chance is 20%. Without `--shuffled` it is helped by the creatures themselves: a Mindless one has other attacks than a tactician.
+
+**True by construction**, so no evidence of good play: `avoids`, `flanksOnPurpose`, `flees`, `powerOnFallen`, `beyond` for the Mindless, and the own moves `nearest` and `onAndOn`. The brain has no way to do otherwise. Nearly so: `beyond` for Animals (9 in 43,362 turns, the three read had all walked to a better place for an area power) and `powerOnDoomed` (1 in 216,602). `staysHurt` is never asked: no creature in PF2e's data says when it flees. **Not played yet:** `runsWhenHurt` and `knowsItIsLost`; no mind flees by its own choice.
+
+**One rule is in dispute with this file:** `fallenFirst` calls it a fault when a Mindless creature or an Animal hits someone fallen with a standing foe in reach. The table of minds above says "the nearest, fallen or not".
+
+**The noise floor of a duel** is the biggest spread of that score among several ranges of seeds, all played with table A, and never less than three events. What differs by less is "not shown". It is a rough yardstick and leans to caution: both tables play the same seeds, so small true differences can hide under it.
+
 ## Cover: the test used
 An approximation; Foundry's own cover comes from its walls and from modules and may differ. If no line of effect is open, there is no attack at all. Otherwise one line is drawn from the middle of the attacker's space to the middle of the target's:
 
@@ -124,6 +139,13 @@ The monsters', and the plain stand-in heroes' that `test.mjs` and `compare.mjs` 
 | Trained tactician | as Cunning, but its side shares one target, and a healer or caster it can reach comes first | as Cunning | Steps out first, and its whole way keeps clear when it can |
 
 Above Animal, nobody Strikes or squeezes the fallen while someone it can get nearer to stands.
+
+### The table (`brain.table.mjs`)
+Every number a monster's mind weighs with is in this one file, by Mind (76 rows, five Minds) and by Discipline (3 rows, five Disciplines): its range, its default, and what it means in play. Each is **owned** (it is what makes the Mind that Mind: nothing may change it), **tunable**, or unused by that Mind. `readTable` refuses a file that names an unknown number, leaves a range or touches an owned one. A table file holds only what differs from the defaults; `tables/reckless.json` is one made bad on purpose.
+
+The brain makes the kinds of turn its card allows, scores them by the table and takes the best. With the defaults the kinds are ranked in the order given above, so the first that is open wins and nothing else is worked out. Two margins, `tossFoe` and `tossTurn`, let near-ties fall to a die of the seed's own; both are 0 by default, so nothing is tossed.
+
+**What a monster knows:** its card, the map, how hurt a foe it can see looks (unhurt, hurt, under half, under a quarter), and who has shown Reactive Strike. A test changes HP numbers, AC, saves and how hurt the unseen are, at every turn of 300 fights: no choice changes. **Two leaks remain:** it reads a hero's level (to value conditions) and whether the hero has Deny Advantage (when it looks for a flank). It also knows where everyone stands, seen or not: heard, say.
 
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
@@ -225,4 +247,4 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
-`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses for the monsters and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `sum.mjs` adds results up, `compare.mjs` holds the rules against a fight recorded in Foundry.
+`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.

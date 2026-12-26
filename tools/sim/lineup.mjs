@@ -1,6 +1,6 @@
 /* One seed's fight before it starts: who fights whom and where. The budget is the published one ("Encounter Budget", "Creature XP and Role"). */
 import { Dice } from "./rules.mjs";
-import { CELLS, HARD, KINDS, W, makeMap } from "./maps.mjs";
+import { CELLS, H, HARD, KINDS, W, makeMap } from "./maps.mjs";
 
 /** The party levels there are heroes for (heroes.data.mjs). */
 export const LEVELS = [1, 3, 5];
@@ -12,6 +12,9 @@ export const levelOf = seed => LEVELS[new Dice(Math.imul(seed, 0x2C1B3C6D) ^ 0x5
 export const tables = (cards, heroesOf) => Object.fromEntries(LEVELS.map(l => [l, { pool: poolOf(cards, l), heroes: heroesOf(l) }]));
 /** The line-up of a seed out of those tables, at the level asked for or its own. */
 export const setUp = (seed, cards, by, level = null) => { const t = by[level ?? levelOf(seed)]; return lineup(seed, cards, t.pool, t.heroes); };
+/** The same fight with its monsters under one Mind drawn from the seed (and the Discipline the module guesses for that Mind), not their own: so that what tells Minds apart is how they play and not which creatures have them. */
+const DISCIPLINE = { mindless: "none", animal: "pack", simple: "loose", cunning: "loose", tactician: "trained" }, other = new Map();
+export function shuffled(set) { const minds = Object.keys(DISCIPLINE), mind = minds[new Dice(Math.imul(set.seed, 0x3AD8025F) ^ 0x1F123BB5).int(minds.length)]; return { ...set, cards: set.cards.map(c => { if (c.role || c.mind === mind) return c; let by = other.get(c); if (!by) other.set(c, by = {}); return by[mind] ??= { ...c, mind, discipline: DISCIPLINE[mind] }; }) }; }
 export const XP = { "-4": 10, "-3": 15, "-2": 20, "-1": 30, 0: 40, 1: 60, 2: 80, 3: 120, 4: 160 };
 /** "Encounter Budget" (GM Core): the XP for four heroes, and the character adjustment for each hero more or fewer. */
 export const BUDGETS = { low: [60, 20], moderate: [80, 20], severe: [120, 30] }, THREATS = Object.keys(BUDGETS);
@@ -38,7 +41,9 @@ export function lineup(seed, cards, pool, heroes) {
   who.forEach((c, k) => {
     const [x0, y0, x1, y1] = index[k] < 0 ? map.heroes : map.monsters, fits = (x, y) => { for (let j = y; j < y + c.side; j++) for (let i = x; i < x + c.side; i++) if (i > x1 || j > y1 || map.cells[j * W + i] > HARD || taken[j * W + i]) return false; return true; };
     let x, y, tries = 0; do { x = x0 + dice.int(x1 - x0 + 1); y = y0 + dice.int(y1 - y0 + 1); } while (!fits(x, y) && ++tries < 200);
-    if (tries >= 200) { let ok = false; for (y = y0; y <= y1 && !ok; y++) for (x = x0; x <= x1 && !ok; x++) if (fits(x, y)) ok = true; if (!ok) throw new Error(`seed ${seed}: no room for ${c.name}`); x--; y--; }   /* the loops step once past the square found */
+    if (tries >= 200) { let ok = false; for (y = y0; y <= y1 && !ok; y++) for (x = x0; x <= x1 && !ok; x++) if (fits(x, y)) ok = true; x--; y--;   /* the loops step once past the square found */
+      /* not even one free place on its own side (seed 98155: five Hadrosaurids, three squares wide, in the woods): the nearest beside it, and never on the other side's ground */
+      if (!ok) { const o = index[k] < 0 ? map.monsters : map.heroes; let best = Infinity; for (let v = 0; v + c.side <= H; v++) for (let u = 0; u + c.side <= W; u++) { const far = Math.max(0, x0 - u, u + c.side - 1 - x1) + Math.max(0, y0 - v, v + c.side - 1 - y1); if (far >= best || u <= o[2] && u + c.side > o[0] && v <= o[3] && v + c.side > o[1]) continue; let free = true; for (let q = v; q < v + c.side && free; q++) for (let p = u; p < u + c.side; p++) if (map.cells[q * W + p] > HARD || taken[q * W + p]) { free = false; break; } if (free) { best = far; x = u; y = v; } } if (best === Infinity) throw new Error(`seed ${seed}: no room for ${c.name}`); } }
     for (let j = y; j < y + c.side; j++) for (let i = x; i < x + c.side; i++) taken[j * W + i] = 1;
     at.push([x, y]);
   });

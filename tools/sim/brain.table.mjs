@@ -1,0 +1,104 @@
+/* THE TABLE of the monsters' brain: every number a monster's mind weighs with, by Mind and by Discipline. brains.mjs reads its numbers here and nowhere else; what is not a weighing (the rules' own numbers, how many places a search looks
+   at) stays in the code. The heroes' minds have a table of their own (party.mjs), and the plain stand-in heroes always play by the defaults here, whatever table the monsters are given.
+   A row: [name, lowest, highest, the five defaults, the five flags, what it means in play]. The five are Mindless, Animal, Simple, Cunning, Trained tactician (for a Discipline: None, Pack, Loose, Trained, Drilled).
+   A flag: o  OWNED: set by the owner's decisions (docs/features/minds.md) or by what the Mind is; a tuner may never change it
+           t  tunable, between lowest and highest
+           -  this Mind never comes to weigh it (its value is null)
+   A table file (--table) holds only what differs from the defaults: { "name": "...", "minds": { "cunning": { "wary": 0 } }, "disciplines": { "loose": { "plan": 0 } } }. `tableFrom` refuses one that names an unknown number, leaves a range or touches an owned one. */
+import fs from "node:fs";
+export const MINDS = ["mindless", "animal", "simple", "cunning", "tactician"], DISCIPLINES = ["none", "pack", "loose", "trained", "drilled"];
+const same = v => [v, v, v, v, v], above = v => [null, v, v, v, v], high = v => [null, null, null, v, v], T = "ttttt", UP = "-tttt", HI = "---tt", O = "ooooo";
+
+export const MIND_ROWS = [
+  /* what it guesses, because it can't know: the same guess for every foe */
+  ["acBase", 10, 20, same(15), T, "guesses a foe's AC: this, and acLevel for each of its own levels"],
+  ["acLevel", 1, 2, same(1.5), T, "guesses a foe's AC: so much for each of its own levels"],
+  ["saveBase", 2, 8, same(5), T, "guesses a foe's save: this, and saveLevel for each of its own levels"],
+  ["saveLevel", .5, 1.5, same(1), T, "guesses a foe's save: so much for each of its own levels"],
+  ["blowBase", 2, 10, same(5), T, "guesses what a usual blow does: this, and blowLevel for each level"],
+  ["blowLevel", 1, 3, same(1.5), T, "guesses what a usual blow does: so much for each level"],
+  /* whom it goes for */
+  ["picks", 0, 1, [0, 0, 0, 1, 1], O, "1: picks its foe by the weights below. 0: takes the nearest, or whom its pack is on"],
+  ["follows", 0, 1, [0, 1, 0, 0, 0], O, "1: joins its pack on the foe the pack hurt last (when its Discipline is Pack)"],
+  ["half", .25, .75, high(.5), HI, "a foe under this share of its HP looks nearly beaten"],
+  ["halfPull", 0, 4, high(2), HI, "how much such a foe draws it"],
+  ["hurtPull", 0, 2, high(.5), HI, "how much a foe that is hurt but not that badly draws it"],
+  ["walkPull", 0, 3, high(.9), HI, "how much each move on the way to a foe puts it off"],
+  ["sharePull", 0, 4, [0, 0, 0, 0, 1.5], "oooot", "how much the foe its side has agreed on draws it (times the Discipline's plan)"],
+  ["softPull", 0, 4, [0, 0, 0, 0, 2], "oooot", "how much a healer or caster it can get at unanswered draws it. An owned 0 below Trained tactician: a Mindless or Animal creature doesn't single out the healer"],
+  ["tossFoe", 0, 1, high(0), HI, "THE MARGIN between foes: two whose pulls lie this close are a toss-up, thrown with the seed's dice (0: the first in the line-up)"],
+  ["fallen", 0, 2, [2, 1, 0, 0, 0], O, "2: a fallen foe is a foe like any other. 1: the same, but it squeezes one only while nobody who stands is in reach. 0: leaves the fallen while it can get nearer to someone who stands"],
+  /* how it gets there */
+  ["flanks", 0, 1, [0, 1, 0, 1, 1], O, "1: looks for a flank on its way, and Steps into one"],
+  ["wary", 0, 100, [0, 0, 0, 100, 100], "ooott", "how much it minds a Reactive Strike it has seen: it Steps out of reach, or finds something else to do, when this many blows would bring it down. 100: always; 4: once a blow is a quarter of its HP; 0: never. An owned 0 below Cunning"],
+  ["keepsClear", 0, 1, [0, 0, 0, 0, 1], O, "1: its whole way keeps out of a known Reactive Strike's reach when there is such a way"],
+  ["waits", 0, 1, [0, 1, 1, 1, 1], O, "1: doesn't arrive alone or spent, but with its friends and with actions left. The Mindless never wait"],
+  ["keepOff", 0, 60, above(30), UP, "feet from the nearest foe at which it waits for its friends"],
+  ["keepMoves", 1, 2, above(2), UP, "... but never farther off than so many of its own moves"],
+  ["arriveWith", 1, 3, above(2), UP, "alone, it goes only so far as leaves it so many moves for the turn in which it Strikes"],
+  /* its Strikes */
+  ["biggest", 0, 1000, [0, 0, 1000, 0, 0], O, "over 0: takes its biggest melee attack: its odds count for little beside the size (a much likelier one that is nearly as big can still win)"],
+  ["shoots", 0, 1, [0, 1, 1, 1, 1], O, "1: weighs shooting from here against walking in. 0: never shoots while it has a melee Strike"],
+  ["shotPull", .5, 2, above(1), UP, "what its shots are worth against walking in, damage for damage"],
+  ["shotsLeft", 1, 3, same(2), T, "moves nearer for a better shot when that leaves so many attacks"],
+  ["worstShot", -20, -6, same(-11), T, "takes no shot at this penalty or worse while something better is open"],
+  ["followUps", 0, 2, [1, 2, 2, 2, 2], O, "after a hit: 1 uses Grab, Knockdown and the like only when they are free, 2 pays for them too"],
+  ["trips", 0, 1, [0, 0, 0, 1, 1], O, "1: Trips with a weapon made for it when a friend is at the same foe"],
+  ["tripEdge", 0, 15, high(6), HI, "... if its Athletics is its level and this, or better"],
+  /* in place of a third attack: the highest of these that is open and above `third`; over 0, also for actions left over */
+  ["third", 0, 9, same(1), "ooott", "how much it likes a third attack"],
+  ["thirdPush", 0, 9, [0, 5, 5, 5, 5], "otttt", "... against a Push it has just earned"],
+  ["thirdShield", 0, 9, [0, 0, 4, 4, 4], "oottt", "... against raising its shield"],
+  ["thirdScare", 0, 9, [0, 0, 0, 3, 3], "ooott", "... against Demoralize. An owned 0 below Cunning: they don't"],
+  ["thirdRetch", 0, 9, [0, 0, 2, 2, 2], "oottt", "... against Retching when sickened"],
+  ["shieldFeet", 5, 120, [null, null, 60, 60, 60], "--ttt", "raises a shield only with a foe this near"],
+  ["muteFeet", 0, 200, high(100), HI, "to Demoralize, one who doesn't share its language counts as so many feet farther off"],
+  /* powers and spells */
+  ["areaFoes", 1, 4, [1, 2, 2, 2, 2], "otttt", "an area is used without more ado over so many foes"],
+  ["areaFriends", 0, 1, [1, 0, 0, 0, 0], O, "1: friends in an area don't matter"],
+  ["trampleFoes", 1, 4, [1, 2, 2, 2, 2], "otttt", "tramples without more ado over so many foes"],
+  ["powerEdge", .5, 2, [0, 1, 1, 1, 1], "otttt", "a power on fewer is used when it is worth more than so many times the Strikes for the same actions. The Mindless: an owned 0, always"],
+  ["spareUnder", 0, .5, [0, 0, 0, .25, .25], "ooott", "keeps what it has only so many of from a foe under this share of its HP. An owned 0 below Cunning: spent on anyone"],
+  ["readies", 0, 1, [0, 1, 1, 1, 1], O, "1: names its prey or casts Sure Strike before two Strikes, in place of a third"],
+  ["burns", 1, 3, same(2), T, "persistent damage counts so many times"],
+  ["rounds", 1, 5, same(3), T, "a condition or bonus counts for at most so many rounds"],
+  /* what a condition is worth, for each point of it, in blows of the one who has it */
+  ...[["frightened", .25], ["sickened", .35], ["clumsy", .15], ["enfeebled", .15], ["stupefied", .1], ["drained", .3], ["slowed", .5], ["stunned", .5], ["offguard", .25], ["immobilized", .3], ["fleeing", .8], ["dazzled", .15], ["paralyzed", 1.5], ["fatigued", .15]].map(([k, v]) => [k, 0, 2, same(v), T, `a foe ${k}: worth so many of its blows, for each point`]),
+  ["speed", 0, .05, same(.01), T, "a foe slowed in its Speed: worth so many of its blows, for each foot"],
+  ["prone", 0, 1, same(.35), T, "a foe prone: worth so many of its blows"],
+  ["pushed", 0, 1, same(.1), T, "a foe pushed away: worth so many of its blows"],
+  /* its friends */
+  ["healUnder", .1, .9, same(.5), T, "heals a friend under this share of its HP"],
+  ["healPull", .5, 2, same(1.2), T, "a point healed, against a point of damage dealt"],
+  ["helpFeet", 5, 60, same(30), T, "helps a friend only while a foe is this near to it"],
+  ["heartened", 0, .5, same(.1), T, "+1 to attacks: worth so many of the friend's blows, for each of two attacks a round"],
+  ["stronger", 0, 3, same(1.2), T, "+1 damage: worth so much damage a round"],
+  ["guarded", 0, .5, same(.15), T, "+1 AC: worth so many of the friend's blows a round"],
+  ["steadier", 0, .5, same(.05), T, "+1 to saves: worth so many of the friend's blows a round"],
+  /* which kind of turn: each kind it finds a turn of scores 100 for each point here, and up to 99 for the damage it expects, so a full point apart is never made up */
+  ["turnSwarm", 1, 9, same(5), O, "a swarm's bites at all in its space"],
+  ["turnPower", 1, 9, same(4), T, "a turn that opens with an area, a power or a spell"],
+  ["turnTrample", 1, 9, same(3), T, "a turn that opens with a Trample"],
+  ["turnCharge", 1, 9, same(2), T, "a turn that opens with a charge"],
+  ["turnFight", 1, 9, same(1), T, "a turn of moves and Strikes"],
+  ["tossTurn", 0, 5, same(0), T, "THE MARGIN between turns: two whose scores lie this close (in damage) are a toss-up, thrown with the seed's dice (0: the first kind above)"]
+];
+export const DISCIPLINE_ROWS = [
+  ["focus", 0, 1, [0, 1, 0, 0, 0], O, "1: works off what it sees its own do: the foe they hurt last (for a Mind that follows)"],
+  ["plan", 0, 4, [0, 0, 1, 1, 2], "oottt", "how much the foe its side has agreed on counts, times the Mind's sharePull. None and Pack have no plan. (Drilled is never guessed, so its 2 is untried)"],
+  ["together", 0, 1, [0, 1, 1, 1, 1], O, "1: waits for its friends so that they arrive together. None works with nobody"]
+];
+const FLAG = { o: "owned", t: "tunable", "-": "unused" };
+/** Every number once for each Mind or Discipline it stands in: { name, of, kind, min, max, value, flag, means }. */
+export const numbers = () => [[MIND_ROWS, MINDS, "minds"], [DISCIPLINE_ROWS, DISCIPLINES, "disciplines"]].flatMap(([rows, who, kind]) => rows.flatMap(([name, min, max, values, flags, means]) => who.map((of, k) => ({ name, of, kind, min, max, value: values[k], flag: FLAG[flags[k]], means }))));
+const BLANK = () => ({ name: "default", minds: Object.fromEntries(MINDS.map(m => [m, {}])), disciplines: Object.fromEntries(DISCIPLINES.map(d => [d, {}])) });
+/** The changes in a table file, as an object; no path: none. */
+export const readTable = file => { if (!file) return null; let t; try { t = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { throw new Error(`The table ${file} can't be read: ${e.message}`); } tableFrom(t); return t; };
+/** A whole table out of what a table file changes (nothing: the defaults). Throws in plain words at what it can't take. */
+export function tableFrom(changes = {}) {
+  const out = BLANK(), by = new Map(); for (const n of numbers()) { out[n.kind][n.of][n.name] = n.value; by.set(`${n.kind}.${n.of}.${n.name}`, n); } if (changes.name) out.name = String(changes.name);
+  for (const k of Object.keys(changes)) if (!["name", "note", "minds", "disciplines"].includes(k)) throw new Error(`A table holds name, note, minds and disciplines, not "${k}".`);
+  for (const kind of ["minds", "disciplines"]) for (const [of, row] of Object.entries(changes[kind] ?? {})) for (const [name, v] of Object.entries(row)) { const n = by.get(`${kind}.${of}.${name}`); if (!n) throw new Error(`There is no number ${kind}.${of}.${name}.`);
+    if (n.flag !== "tunable") throw new Error(`${of}'s ${name} is ${n.flag}: a table may not change it.`); if (typeof v !== "number" || !(v >= n.min && v <= n.max)) throw new Error(`${of}'s ${name} goes from ${n.min} to ${n.max}, not ${v}.`); out[kind][of][name] = v; }
+  return out;
+}

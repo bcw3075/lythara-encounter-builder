@@ -45,7 +45,7 @@ export const st = {
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
-let rec = null, tally = null;
+let rec = null, tally = null, eye = null;   /* eye: whoever keeps the event record (playFight's `watch`): told of things, never asked, and it changes nothing */
 const A = { square: [0, 0], size: 1 }, B = { square: [0, 0], size: 1 }, M = { square: [0, 0], size: 1 };   /* handed to the module's oppositeSides */
 
 export const nameOf = i => st.label[i];
@@ -454,7 +454,7 @@ function provoke(i, on) {
   let lost = false; if (!st.reactors[1 - st.side[i]]) return false;
   for (let j = 0; j < st.n && up(i); j++) { if (st.side[j] === st.side[i] || !st.react[j] || !st.card[j].reactive || !up(j) || has(j, C.STUNNED) || has(j, C.PARALYZED) || st.held[j] === 2 || has(j, C.FLEEING)) continue;
     let s = null; for (const k of st.card[j].reactive) { const q = st.card[j].strikes[k]; if (inHand(j, q) && !(st.load[j * STRIKES + k] > 0) && canHit(j, q, i, st.x[j], st.y[j]) && (!s || q.avg > s.avg)) s = q; } if (!s) continue;
-    record.reacted(j); st.react[j] = 0; st.seen[j] = 1; count(j, N.react); const deg = swing(j, s, i, 0, true); if (deg >= 2) count(j, N.reactHit); if (deg === 3 && on === ON.MANIPULATE) { lost = true; say(`    The blow disrupts what ${nameOf(i)} was doing.`); } }
+    record.reacted(j); st.react[j] = 0; st.seen[j] = 1; eye?.answer(j, i); count(j, N.react); const deg = swing(j, s, i, 0, true); if (deg >= 2) count(j, N.reactHit); if (deg === 3 && on === ON.MANIPULATE) { lost = true; say(`    The blow disrupts what ${nameOf(i)} was doing.`); } }
   return lost;
 }
 /** Does i's action come to nothing? Reactions to it first, then "Grabbed" (a manipulate action needs a DC 5 flat check) and "Stupefied" (a spell needs one against 5 + its value). */
@@ -646,7 +646,7 @@ function turn(i, think, check) {
     for (let k = 0; k < st.pn; k++) {
       const bad0 = refereeAct(st, i); if (bad0) return bad0;
       if ((st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB || st.pk[k] === DO.HOLD || st.pk[k] === DO.FEINT) && st.out[st.pb[k]] && !outThen[st.pb[k]] || st.pk[k] === DO.CONSTRICT && heldFell(i)) { again = true; break; }   /* its target fell since: whether to go on with the fallen is for the mind to say */
-      if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } const ok = act(i, k); if (!ok) { if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
+      if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } eye?.before(i, k); const ok = act(i, k); if (ok) eye?.after(i, k); if (!ok) { if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
       did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks += s.counts ?? 1; }
       else if (st.pk[k] === DO.TRIP || st.pk[k] === DO.GRAPPLE || st.pk[k] === DO.SHOVE || st.pk[k] === DO.DISARM || st.pk[k] === DO.ESCAPE || st.pk[k] === DO.AREA && c.areas[st.pa[k]].traits.includes("attack")) { const want = [0, -5, -10][Math.min(2, seenAttacks)]; if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks++; }
       const bad = refereeState(st, i); if (bad) return bad;
@@ -671,11 +671,12 @@ function rest(i) { record.rest(i);
 }
 
 /** Plays one fight. set: a line-up (lineup.mjs). opts: { think(i) (brains.mjs), check(i) (plancheck.mjs) or null, counts (newCounts()) or null, rec (an array the
-    plain-words record goes into) or null, faces and damageFaces (dice to use instead of the seed's), rounds, creatureCover (a creature in the way gives lesser cover; on unless false) }.
+    plain-words record goes into) or null, faces and damageFaces (dice to use instead of the seed's), rounds, creatureCover (a creature in the way gives lesser cover; on unless false),
+    watch: the event record (score.mjs), told: begin(set) before the first turn; turn(i) and end(i) round each turn of one who is up; before(i, k) and after(i, k) round step k of the plan (no after: it couldn't be made); answer(j, i): j's Reactive Strike at i; over(out) }.
     Out: { won: "heroes" | "monsters" | "neither", rounds, turns, broke: null or why the referee stopped it, ranDry, fell and died (how often a hero dropped, how many died) }. */
-export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = true }) {
-  rec = r; tally = counts; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
-  let broke = null; const n = st.n;
+export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = true, watch = null }) {
+  rec = r; tally = counts; eye = watch; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
+  let broke = null; const n = st.n; eye?.begin(set);
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
   const init = set.cards.map((c, i) => { const f = dice.d20(), mod = c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
   const seq = init.map((_, i) => i).sort((a, b) => init[b] - init[a] || st.side[b] - st.side[a] || a - b); for (let k = 0; k < n; k++) st.order[k] = seq[k];
@@ -684,10 +685,10 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
       if (st.dying[i]) { const f = dice.d20(), was = st.dying[i]; st.dying[i] = Math.min(DEAD_AT, recovery(was, f)); say(`  ${nameOf(i)} makes a recovery check: ${f} against DC ${10 + was}: dying ${was} -> ${st.dying[i]}.`); if (st.dying[i] >= DEAD_AT) { die(i); continue; } if (!st.dying[i]) st.wounded[i]++; }   /* "Wounded": gained when dying ends */
       wake(i); if (up(i)) st.acted[i] = 1;
       if (up(i)) { if (rec) say(`${nameOf(i)}'s turn (${st.hp[i]} of ${st.mx[i]} HP, at ${spot(i)}${st.prone[i] ? ", prone" : ""}${ails(i)}${st.budget === st.card[i].actions ? "" : `; ${st.budget} action${st.budget === 1 ? "" : "s"}`}).`);
-        broke = turn(i, think, check); if (broke) { say(`REFEREE: ${broke}.`); break; } }
+        eye?.turn(i); broke = turn(i, think, check); eye?.end(i); if (broke) { say(`REFEREE: ${broke}.`); break; } }
       if (st.up[0] && st.up[1] && !st.dead[i]) { rest(i); record.end(i, st.dead[i]); broke = refereeState(st, i); if (broke) say(`REFEREE: ${broke}.`); } } }
   const won = broke ? "neither" : !st.up[1] ? "heroes" : !st.up[0] ? "monsters" : "neither";
-  say(broke ? "The fight was stopped." : won === "neither" ? `No one had won after ${rounds} rounds.` : `The ${won} win in round ${st.round - 1}.`); const out = { won, rounds: Math.min(st.round - 1, rounds), turns: st.turns, broke, ranDry: dice.ranDry, fell: st.fell, died: st.died }; rec = null; tally = null; return out;
+  say(broke ? "The fight was stopped." : won === "neither" ? `No one had won after ${rounds} rounds.` : `The ${won} win in round ${st.round - 1}.`); const out = { won, rounds: Math.min(st.round - 1, rounds), turns: st.turns, broke, ranDry: dice.ranDry, fell: st.fell, died: st.died }; eye?.over(out); rec = null; tally = null; eye = null; return out;
 }
 /** Lays a line-up out in the state arrays. Exported for the tests, which look at one rule at a time. */
 export function begin(set, { creatureCover = true } = {}) { st.creatureCover = creatureCover;
