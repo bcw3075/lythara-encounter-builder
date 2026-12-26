@@ -28,7 +28,7 @@ import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, plainWords, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
-import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -4870,8 +4870,10 @@ async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock 
    held at 1 HP still got Dying 1 and Unconscious). `dealing` only arms it for one application. */
 const holds = new Set();
 Hooks.on("preUpdateActor", (d, change, opts) => { for (const h of holds) { try { h(d, change, opts); } catch (e) { console.warn(`${ID} | hold`, e); } } });
+const takenCards = new Map();   /* 0.77.1: PF2e's own damage card of a creature's last application, by token id, for the reason under it (`sayOnCard`) */
 async function dealing(target, work, guard = null) {
-  let dealt = null;
+  let dealt = null; takenCards.delete(target.id);
+  const posted = m => { if (m.author?.id === game.user.id && m.flags?.pf2e?.context?.type === "damage-taken" && m.speaker?.token === target.id && !takenCards.has(target.id)) takenCards.set(target.id, m.id); };
   const mine = d => !!d && d.id === target.actor?.id && (!target.actor?.isToken || d.token?.id === target.id);
   const take = (d, change, opts) => { if (mine(d) && Number.isFinite(Number(opts?.damageTaken))) dealt = Number(opts.damageTaken); };
   /* Moment D (0.38.0): the update that would take it to 0 HP is changed before it is written, so PF2e, Workbench and the combat tracker never see it
@@ -4884,8 +4886,8 @@ async function dealing(target, work, guard = null) {
     const to = guard.slug === "breath-of-life" ? Math.min(guard.max || 1, Math.max(1, guard.heal ?? 1)) : 1;
     if (change && path in change) change[path] = to; else foundry.utils.setProperty(change, path, to);
     guard.fired = { full, to, pre: true }; };
-  const a = Hooks.on("preUpdateActor", take), b = Hooks.on("updateActor", take); if (guard) holds.add(hold);
-  try { await work(); } finally { Hooks.off("preUpdateActor", a); Hooks.off("updateActor", b); holds.delete(hold); }
+  const a = Hooks.on("preUpdateActor", take), b = Hooks.on("updateActor", take), c = Hooks.on("createChatMessage", posted); if (guard) holds.add(hold);
+  try { await work(); } finally { Hooks.off("createChatMessage", c); Hooks.off("preUpdateActor", a); Hooks.off("updateActor", b); holds.delete(hold); }
   return dealt;
 }
 /** Glimpse of Redemption, refused: resistance to all damage for one application, as an effect on the copy the damage is worked out on. */
@@ -6591,6 +6593,14 @@ async function sayToAll(target, words, { shows = false, to = null } = {}) {   /*
   try { await ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: target }), content: `<p>${esc(words)}</p>`, flags: { [ID]: shows ? { act: true, ...(to ? { to } : {}) } : { reason: true } } }); }
   catch (e) { console.warn(`${ID} | reason`, e); }
 }
+/** Why a hit did what it did, as a line under PF2e's own damage card (0.77.1: one hit gave two cards). card: that card's id, or null; short: the line for
+    it; words: the whole line, on a card of its own, when there is no such card, only some may read it, or it can't be changed. */
+async function sayOnCard(target, card, short, words) {
+  if (!short && !words) return;
+  const m = card && short ? game.messages.get(card) : null;
+  if (m && !m.whisper?.length && !m.blind) { try { await m.update({ content: `${m.content ?? ""}<p class="leb-why">${esc(short[0].toUpperCase() + short.slice(1))}</p>` }); return; } catch (e) { console.warn(`${ID} | reason`, e); } }
+  await sayToAll(target, words);
+}
 /** Before a monster's damage is applied. hits: [{ target, hit }] (the damage each would take as rolled, after doubling or halving): one question for
     all of them, so a champion picks which ally. Returns null to go on, or "manual", "held", "gone". */
 async function harmGate(combat, id, i, tok, hits) {
@@ -6742,10 +6752,11 @@ async function drainAfter(combat, id, i, tok, target, { dealt = null, byHand = f
     for everyone, and the same on the GM's card with who decided. Once per creature per step. */
 async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, dealt = null, block = false, byHand = false } = {}) {
   await drainAfter(combat, id, i, tok, target, { dealt, byHand });   /* a drain spell's temporary HP for the caster (0.51.2, dl-1) */
+  const taking = byHand ? null : takenCards.get(target.id) ?? null; takenCards.delete(target.id);
   const h = request(combat, id).log?.[i]?.harm?.[target.id] ?? {}, g = h.glimpse ?? null, hm = harmFor(combat, id, i, target, hit), mine = request(combat, id).log?.[i]?.rxHit?.[target.id] ?? null;
   if (h.said || (!g && !hm.less && !h.rx?.length && !mine)) return;
   await save(combat, id, { log: { [i]: { harm: { [target.id]: { said: true } } } } });   /* first: a reload can't say or apply it twice */
-  await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine });   /* Moments B and C (0.37.0) */
+  await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine, card: taking });   /* Moments B and C (0.37.0) */
   if (!g && !hm.earth) return;
   const refused = g?.choice === "refuse";
   if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { faultIn("glimpse")(e); await leave(combat, id, i, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of {their} next turn.`, tok); } }
@@ -6759,9 +6770,10 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
       hm.earth ? `Interposing Earth: ${target.name} takes ${hm.earth} less of this damage, and the barrier is destroyed.` : null].filter(Boolean).join(" "));
     return addNote(combat, id, `${g ? `Glimpse of Redemption (${g.by}). ` : ""}${parts.join(". ")}.`);
   }
-  const words = harmWords({ name: target.name, enemy: enemyName(tok), hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: hit > (hm.resist ?? 0) ? hm.earth : 0, block });
+  const about = { name: target.name, enemy: enemyName(tok), hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: hit > (hm.resist ?? 0) ? hm.earth : 0, block }, words = harmWords(about), short = about.repent ? "" : harmWords({ ...about, card: true });
+  const after = refused ? ` ${enemyName(tok).replace(/^t/, "T")} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : "";
   await addNote(combat, id, `${g ? `Glimpse of Redemption (${g.by}${decided}): ` : ""}${harmWords({ name: target.name, enemy: tok.name, hit, taken: taken ?? 0, repent: g?.choice === "repent", resist: hm.resist, less: hit > (hm.resist ?? 0) ? hm.earth : 0, block })}${refused ? ` ${tok.name} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : ""}`);   /* 0.46.0: plain on her card too, not only in chat */
-  await sayToAll(target, refused ? `${words} ${enemyName(tok).replace(/^t/, "T")} is ${cond} until the end of ${pro("{their}", P(tok, combat))} next turn.` : words);
+  await sayOnCard(target, taking, short && `${short}${after}`, `${words}${after}`);
   /* 0.56.0 (EB-22): the GM's line above is the only one; a second copy of it was added here */
   /* a Shield Block that the monster's repentance made needless isn't spent (review 13): nothing was applied, so nothing was blocked */
   if (g?.choice === "repent" && block) await refund(combat, id, target, "Shield Block", `${target.name}'s Shield Block wasn't needed (the blow did no harm): ${pro("{their}", P(target, combat))} reaction is back.`);
@@ -6769,7 +6781,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
 /** After the damage (0.37.0, Moments B and C): the line for everyone with each reaction's part, then what each does next: armor broken, the
     champion's shield damaged, damage or a save back at the attacker, an effect left on the reactor. With automatic damage off, the GM is told
     what to apply instead (nothing is applied by the module then but the after-effects). */
-async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt = null, byHand = false, hm = {}, h = {}, mine = null } = {}) {
+async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt = null, byHand = false, hm = {}, h = {}, mine = null, card = null } = {}) {
   const scene = sceneOf(combat), rx = h.rx ?? [], parts = [], todo = [];
   for (const r of rx) { const row = KNOWN[r.slug] ?? {};
     if (r.resist) parts.push(`${r.reaction} (${r.by}): resistance ${r.resist.value} to ${r.resist.type === "all-damage" ? "all of it" : r.resist.type}`);
@@ -6784,7 +6796,7 @@ async function rxAfter(combat, id, i, tok, target, { hit = 0, was = null, dealt 
   if (hm.repent) parts.length = 0;   /* nothing was applied: no "takes 0" line (review 11) */
   const taken = fullDamage({ dealt, was, now: hpNow(target) });   /* the full damage, as PF2e's card gives it (0.38.0), not only the HP lost */
   if (parts.length) { const line = byHand ? `${target.name}: ${parts.join("; ")}.` : `${target.name} takes ${taken ?? "?"} (the hit was ${hit}; ${parts.join("; ")}).`;
-    await sayToAll(target, line); if (byHand) await sayHow(combat, id, i, target, `For ${target.name}: ${parts.join("; ")}.`); else await addNote(combat, id, line); }
+    await sayOnCard(target, card, cardWhy(hit, parts), line); if (byHand) await sayHow(combat, id, i, target, `For ${target.name}: ${parts.join("; ")}.`); else await addNote(combat, id, line); }
   /* armor broken (destroyed if it was already damaged), by Sacrifice Armor */
   if (hm.sacrifice) { const armor = target.actor?.wornArmor; try { if (armor) { const hp = armor.system?.hp ?? {}, damaged = (hp.value ?? 0) < (hp.max ?? 0); await armor.update({ "system.hp.value": damaged ? 0 : Math.min(hp.value ?? 0, armor.system?.hp?.brokenThreshold ?? Math.floor((hp.max ?? 0) / 2)) }); if (damaged) await addNote(combat, id, `${target.name}'s ${armor.name} was already damaged, so Sacrifice Armor destroyed it.`); } }
     catch (e) { todo.push(`break ${target.name}'s armor yourself (${e.message})`); } }

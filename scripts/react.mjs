@@ -775,8 +775,10 @@ export function harmWords(o = {}) {
   if (o.repent) return `${name} is unharmed: ${enemy} repented (Glimpse of Redemption).`;
   const why = [o.resist ? `Glimpse of Redemption, refused: resistance ${o.resist} to all of it` : null, o.less ? `Interposing Earth: ${o.less} less, and the barrier is destroyed` : null, o.block ? "Shield Block" : null].filter(Boolean);
   if (!why.length) return "";
-  return `${name} takes ${o.taken ?? 0} (the hit was ${o.hit ?? 0}; ${why.join("; ")}).`;
+  return o.card ? cardWhy(o.hit, why) : `${name} takes ${o.taken ?? 0} (the hit was ${o.hit ?? 0}; ${why.join("; ")}).`;
 }
+/** The reason a reaction gives, as the line under PF2e's own damage card (0.77.1), which already says who takes how much. */
+export const cardWhy = (hit, parts = []) => parts.length ? `As rolled, the hit was ${hit ?? 0}; ${parts.join("; ")}.` : "";
 /** A hit turned into a miss by a reaction, for everyone. */
 export const missWords = (name, reaction, strike = "The hit") => `${strike} at ${name} becomes a miss: ${reaction === "Interposing Earth" ? "cover from Interposing Earth" : reaction}.`;
 /** What the thinker is told when its monster must answer Glimpse of Redemption: words, never numbers (Rhea, 2026-11-11, reading a). */
