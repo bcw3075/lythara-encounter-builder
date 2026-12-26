@@ -64,12 +64,13 @@ export function judgeCase(rec) {
 
     /* G-1: nobody but the acting creature, its target, those who rolled a save and those who reacted is touched */
     const rolled = new Set(msgs.filter(m => m.type === "saving-throw").map(m => m.token)), touched = new Set([rec.me, t, ...rolled, ...(S.saves ?? [])].filter(Boolean));
+    const T0side = A[t]?.side ?? null;
     for (const id of Object.keys(A)) { if (touched.has(id) || !Z[id]) continue; const a = A[id], z = Z[id];
       if (pool(a) !== pool(z)) f("G-1", "fault", "a bystander's hit points changed", { want: `${by(id)} ${pool(a)}`, got: pool(z) });
       const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); 
       /* whoever holds a creature and moves away lets go of it (Player Core, Grapple) */
       const HOLDS = ["grabbed", "restrained", "immobilized", "off-guard"], letGo = M0 && M1 && M0.sq.join() !== M1.sq.join() && a.effects?.some(e => String(e.name).endsWith(` by ${M0.name}`)) && z.conds.every(k => a.conds.some(x => x.slug === k.slug)) && a.conds.every(k => HOLDS.includes(k.slug) || z.conds.some(x => x.slug === k.slug));
-      /* a hostile act against somebody or their ally ends their fascinated (Player Core, Fascinated) */ const woke = !["stride", "step", "stand", "none"].includes(s.do) && a.conds.some(k => k.slug === "fascinated") && kz === a.conds.filter(k => k.slug !== "fascinated").map(k => k.slug).sort().join();
+      /* a hostile act against somebody or their ally ends their fascinated (Player Core, Fascinated) */ const woke = a.side === T0side && msgs.some(m => (["attack-roll", "damage-roll"].includes(m.type) && m.token === rec.me) || m.type === "saving-throw") && a.conds.some(k => k.slug === "fascinated") && kz === a.conds.filter(k => k.slug !== "fascinated").map(k => k.slug).sort().join();
       if (ka !== kz && !letGo && !woke) f("G-1", s.area ? "unsure" : "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
 
     const reacted = new Set((S.asked ?? []).filter(a => a.kind === "reaction").flatMap(a => a.list ?? []).map(x => x.token));
@@ -222,10 +223,10 @@ export function textOf(rec, s) { if (!["ability", "spell"].includes(s.do)) retur
 /* a note's kind: its words without names and numbers, so the same hand-over groups together */
 /** Words no table should ever read on a card or a line for the GM: a value that wasn't there, a key nobody translated, a marker left standing, a name said twice
     ("refuses to fall (undefined)", "Scarecrow's Scarecrow's Leer"). One finding for each kind of sentence. */
-const ODD = [["a value that wasn't there", /\b(?:undefined|NaN)\b|\[object \w+\]/], ["an untranslated key", /\bPF2E\.[A-Z]\w+/], ["a marker left standing", /\{\w+(?:\|\w+)?\}/], ["a name said twice", /\b(\w[\w -]*['’]s) \1(?!\w)/]];
+const ODD = [["a value that wasn't there", /\b(?:undefined|NaN)\b|\[object \w+\]/], ["an untranslated key", /\bPF2E\.[A-Z]\w+/], ["a marker left standing", /(?<!\])\{\w+(?:\|\w+)?\}/], ["a name said twice", /\b(\w[\w -]*['’]s) \1(?!\w)/]];
 export function oddWords(msgs, owed = {}) {
-  const seen = new Set(), out = []; look("G-16"); for (const [text, by] of [...Object.values(msgs ?? {}).map(m => [m?.text, m?.token ?? null]), ...Object.values(owed ?? {}).map(o => [o?.w, o?.by ?? null])]) for (const [what, r] of ODD) {
-    const m = r.exec(String(text ?? "")), k = m && `${what}|${m[0]}`; if (m && !seen.has(k) && seen.add(k)) out.push({ check: "G-16", sev: "fault", sig: `${what} in what the table reads`, step: null, item: null, token: by, want: "plain words", got: String(text).slice(Math.max(0, m.index - 60), m.index + m[0].length + 40).trim() }); }
+  const seen = new Set(), out = []; look("G-16"); for (const [text, by, card] of [...Object.entries(msgs ?? {}).map(([id, m]) => [m?.text, m?.token ?? null, id]), ...Object.values(owed ?? {}).map(o => [o?.w, o?.by ?? null])]) for (const [what, r] of ODD) {
+    const m = r.exec(String(text ?? "")), k = m && `${what}|${String(text).slice(Math.max(0, m.index - 30), m.index + m[0].length).replace(/\d+/g, "#").replace(/(?<!\w)[A-Z]\w*(?:['’]s)?/g, "").trim()}`; if (m && !seen.has(k) && seen.add(k)) out.push({ check: "G-16", sev: "fault", sig: `${what} in what the table reads`, step: null, item: null, token: by, card: card ?? null, want: "plain words", got: String(text).slice(Math.max(0, m.index - 60), m.index + m[0].length + 40).trim() }); }
   return out;
 }
 export const kind = n => String(n ?? "no note").replace(/a test\.?/g, "").replace(/\d+/g, "#").replace(/\s+/g, " ").trim().slice(0, 90);

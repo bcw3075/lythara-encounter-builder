@@ -33,6 +33,8 @@ export function notOwed(steps, owed, version, msgs = {}) {
 }
 /** A Strike that hit before it was handed back or stopped: its damage is somebody's to do. */
 const hitWith = (S, msgs) => S.step.do === "strike" && (S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.type === "attack-roll" && /success/i.test(msgs[e.id].outcome ?? "")) && !(S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.damageTaken);
+/** The names in a line for the GM: "Clawing Fear", "Grab and Clawing Fear", "Tongue Grab (“its words”)". */
+const namesIn = w => String(w).replace(/\s*\([“"].*?[”"]\)/g, "").split(/, and | and |, /).map(x => x.trim()).filter(x => x.length > 2);
 /** What these steps left to the GM, by the list itself (0.72.0 on: the turn's note no longer says it): one finding a line, grouped by its words. And what the
     Conditions Manager wrote on the card as hers while the list says nothing for that step: a hand-over that can be missed. */
 export function handedOver(steps, owed, msgs = {}, version = null) {
@@ -40,7 +42,7 @@ export function handedOver(steps, owed, msgs = {}, version = null) {
   for (const S of steps) { const mine = l.filter(o => S.req && o.r === S.req && o.i === S.i);
     for (const o of mine) out.push({ check: "G-3", sev: "handed", sig: `on the list (${o.k}, ${o.s}): ${kind(o.w ?? [o.on].flat().join(" "))}`, step: S.i, item: o.it, want: null, got: o.w ?? null });
     /* PF2e's damage card names each extra die ("Clawing Fear +1d6 Mental"): a line that asks for it again would have it added twice */
-    for (const o of mine.filter(o => o.s === "rider" && o.w)) if ((S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.type === "damage-roll" && String(msgs[e.id].text).includes(`${o.w} +`))) out.push({ check: "G-3", sev: "fault", sig: "the GM is asked for damage that is already in the roll", step: S.i, item: o.it, want: "no line", got: o.w });
+    for (const o of mine.filter(o => o.s === "rider" && o.w)) if ((S.events ?? []).some(e => e.k === "msg" && msgs[e.id]?.type === "damage-roll" && namesIn(o.w).some(w => String(msgs[e.id].text).includes(`${w} +`)))) out.push({ check: "G-3", sev: "fault", sig: "the GM is asked for damage that is already in the roll", step: S.i, item: o.it, want: "no line", got: o.w });
     if (!keepsOwed(version)) continue;
     /* a line of the same step about something else doesn't cover it: it must name this creature, and be the one for what the Conditions Manager left or carry its words */
     const covers = (o, x) => o.t?.includes(x.token) && (o.s === "rule" || [x.text.slice(0, 40), x.text.slice(-40)].some(w => w.trim() && String(o.w ?? "").includes(w)));
@@ -88,7 +90,8 @@ export function fearHeld(rec) {
 const apartOf = (a, b) => { const [x, y] = a.sq, [u, v] = b.sq, dx = Math.max(u - (x + (a.w ?? 1) - 1), x - (u + (b.w ?? 1) - 1), 0), dy = Math.max(v - (y + (a.w ?? 1) - 1), y - (v + (b.w ?? 1) - 1), 0); return 5 * (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2)); };
 /* what stops a power from putting a condition on: Demoralize has the auditory, emotion, fear and mental traits */
 const STOPS = { frightened: ["fear-effects", "emotion", "mental"] };
-export const cantBe = (t, slug) => !!t?.iwr?.immunities?.some(i => i.type === slug || STOPS[slug]?.includes(i.type));
+export const cantBe = (t, slug, traits = []) => !!t?.iwr?.immunities?.some(i => i.type === slug || STOPS[slug]?.includes(i.type) || traits.includes(i.type));
+const TRAITS = { demoralize: ["auditory"], daze: ["mental", "nonlethal"], fear: ["mental"] };
 
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
 export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began = null, fear = []) {
@@ -139,12 +142,12 @@ export function judgePower(P, power, msgs) {
     for (const id of P.targets) { const r = P.saves?.[id], b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a) continue; if (!r) { add("P-5", "unsure", "a monster's save on a player's spell can't be read", { token: id }); continue; }
       const k = { criticalSuccess: 0, success: .5, failure: 1, criticalFailure: 2 }[r], parts = (d.rolls[0].instances ?? []).filter(i => !i.persistent).map(i => ({ type: i.type, total: Math.floor(i.total * k) })), w = parts.length ? afterIWR(parts, b.iwr, []) : null; if (w == null) continue; const want = Math.min(pool(b), Math.max(0, w - (b.hardness ?? 0))), lost = pool(b) - pool(a);
       if (!P.byHand && want > 0 && lost === 0) add("P-5", "handed", "a player's spell: the damage is left to be applied by hand", { token: id, want, got: 0 }); else if (lost !== want && !keptUp(b, a, want)) add("P-5", "fault", "a player's spell didn't do what its save says", { token: id, want: `${want} (${r})`, got: lost });
-      for (const x of power.on?.[r] ?? []) if (!has(a, x)) add("P-8", "handed", `a player's ${power.id}: ${[x].flat()[0]} is left to be put on by hand`, { token: id }); }
+      for (const x of power.on?.[r] ?? []) if (!has(a, x) && !cantBe(b, [x].flat()[0], TRAITS[power.id])) add("P-8", "handed", `a player's ${power.id}: ${[x].flat()[0]} is left to be put on by hand`, { token: id }); }
     return out; }
   if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand"); return out; }
   if (power.roll === "check") { const m = cards.find(m => ["skill-check", "check"].includes(m.type) && (m.token === P.who || m.token == null)); if (!m?.outcome) { add("P-8", "unsure", "a player's action shows no result"); return out; } P.outcome = m.outcome;
     const b = P.before.tokens[P.targets[0]], a = P.after.tokens[P.targets[0]], want = power.on?.[m.outcome] ?? [], other = Object.values(power.on ?? {}).flat().map(w => [w].flat()[0]);
-    for (const w of want) { const slug = [w].flat()[0]; if (cantBe(b, slug)) { if (!has(b, w) && has(a, w)) add("P-8", "fault", `a player's ${power.id}: ${slug} is on a target immune to it`, { want: "nothing", got: slug }); continue; } if (!has(a, w)) add("P-8", "handed", `a player's ${power.id}: ${slug} is left to be put on by hand`, { want: [w].flat().join(" "), got: a?.conds.map(c => c.slug).join() }); }
+    for (const w of want) { const slug = [w].flat()[0]; if (cantBe(b, slug, TRAITS[power.id])) { if (!has(b, w) && has(a, w)) add("P-8", "fault", `a player's ${power.id}: ${slug} is on a target immune to it`, { want: "nothing", got: slug }); continue; } if (!has(a, w)) add("P-8", "handed", `a player's ${power.id}: ${slug} is left to be put on by hand`, { want: [w].flat().join(" "), got: a?.conds.map(c => c.slug).join() }); }
     if (!want.length) for (const s of new Set(other)) if (cond(a, s) && !cond(b, s)) add("P-8", "fault", `a player's ${power.id} failed and ${s} is on the target`, { want: "nothing", got: s }); }
   return out;
 }
@@ -163,7 +166,7 @@ export function judgeAuto(T, msgs) {
   /* each creature: what went, against what its cards say was taken (Ferocity: at 1, one more wounded) */
   const hurtBefore = t => cond(t, "wounded")?.value ?? 0, up = id => { const a = T.start?.tokens?.[id], z = (T.autoLast ?? T.end)?.tokens?.[id]; return !!a && z?.hp === 1 && hurtBefore(z) > hurtBefore(a); };
   for (const id of new Set([...T.autoEvents.filter(e => e.k === "hp" && e.now < e.was).map(e => e.token), ...Object.values(T.start?.tokens ?? {}).filter(t => cards.some(m => (m.damageTaken || m.type === "damage-taken") && tookIt(t.name, m.text))).map(t => t.id)])) { const t = T.start?.tokens?.[id], l = T.autoEvents.filter(e => e.k === "hp" && e.token === id), told = cards.filter(m => (m.damageTaken || m.type === "damage-taken") && t && tookIt(t.name, m.text)).map(m => takenBy(m.text)), twins = Object.values(T.start?.tokens ?? {}).filter(x => x.name === t?.name).length > 1;
-    const lost = l.filter(e => e.now < e.was).reduce((k, e) => k + e.was - e.now, 0), why = !t ? "it came in the middle" : twins ? "two of one name" : told.includes(null) ? "a card that can't be read" : l.length && l.at(-1).now <= 0 ? "it went down" : up(id) ? "an ability kept it at 1" : null; look("G-2 on Auto", why); const sum = told.reduce((k, x) => k + x, 0); if (!why && sum !== lost) add("G-2", "hit points lost aren't what the damage cards say", sum, lost, { token: id }); }
+    const lost = l.filter(e => e.now < e.was).reduce((k, e) => k + e.was - e.now, 0), why = !t ? "it came in the middle" : twins ? "two of one name" : told.includes(null) ? "a card that can't be read" : l.length && l.at(-1).now <= 0 ? "it went down" : up(id) && told.reduce((k, x) => k + x, 0) >= pool(t) ? "an ability kept it at 1" : null; look("G-2 on Auto", why); const sum = told.reduce((k, x) => k + x, 0); if (!why && sum !== lost) add("G-2", "hit points lost aren't what the damage cards say", sum, lost, { token: id }); }
   return out;
 }
 
@@ -215,9 +218,11 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     /* one that is down or gone holds nobody: said once, when a whole change of turn has passed since */
     for (const g of grips.filter(g => !g.over && !g.said)) { const b = E.before.tokens[g.by]; if (b && !b.dead && b.hp > 0) continue; if (g.gone == null) { g.gone = n; continue; } if (cond(E.after.tokens[g.token], g.slug) && !grips.some(x => !x.over && x.gone == null && x.token === g.token && x.by !== g.by)) { g.said = true; push(n, [{ check: "C-3b", sev: "unsure", sig: `${g.slug} goes on with nobody left to hold it`, token: g.token, want: "gone", got: "still on" }]); } }
     push(n, judgeEdge(E, rec.msgs, ages, order, expect, T?.start?.tokens?.[E.from] ?? null, fear)); for (const r of E.stuck ?? []) push(n, [{ check: "G-5", sev: "fault", sig: `a turn that is over is still ${r}`, got: r }]); }
-  push(rec.turns.length - 1, oddWords(rec.msgs, Object.assign({}, ...rec.turns.map(T => T.owed ?? {}))));
+  /* the turn each card came in, so that a finding stands where its cause is */
+  const cameIn = {}; rec.turns.forEach((T, n) => { for (const e of [...(T.subs ?? []).flatMap(s => s.steps.flatMap(S => S.events ?? [])), ...(T.powers ?? []).flatMap(P => P.events ?? []), ...(T.autoEvents ?? [])]) if (e.k === "msg") cameIn[e.id] ??= n; }); for (const E of rec.edges ?? []) for (const e of E.events ?? []) if (e.k === "msg") cameIn[e.id] ??= edgeOf(E);
+  const turnOf = id => cameIn[id] ?? rec.turns.length - 1; for (const f of oddWords(rec.msgs, Object.assign({}, ...rec.turns.map(T => T.owed ?? {})))) push(turnOf(f.card), [f]);
   /* a hero's own "a success on this save is a critical success" was told on the card and not done (TF-24: a save asked without the power's traits) */
-  const told = new Set(); for (const m of Object.values(rec.msgs ?? {})) if (m.type === "saving-throw") { const note = /if you roll a success on a[^.]*sav[^.]*critical success instead/i.test(m.text ?? ""); look("P-13", note ? null : "no such ability spoke"); const k = `${m.token}|${m.itemName}`; if (note && m.outcome === "success" && !told.has(k) && told.add(k)) push(rec.turns.length - 1, [{ check: "P-13", sev: "unsure", sig: "a hero's ability makes this save a critical success, and it stayed a success", token: m.token, item: m.itemName, want: "criticalSuccess", got: "success" }]); }
+  const told = new Set(); for (const [id, m] of Object.entries(rec.msgs ?? {})) if (m.type === "saving-throw") { const note = /(?:roll|get) a success on an?\b[^.]*\bsav[^.]*critical success|succeed (?:at|on) an?\b[^.]*\bsav[^.]*critical success/i.test(m.text ?? ""); look("P-13", note ? null : "no such ability spoke"); const k = `${m.token}|${m.itemName}`; if (note && m.outcome === "success" && !told.has(k) && told.add(k)) push(turnOf(id), [{ check: "P-13", sev: "unsure", sig: "a hero's ability makes this save a critical success, and it stayed a success", token: m.token, item: m.itemName, want: "criticalSuccess", got: "success" }]); }
   const at = rec.turns.length - 1; for (const m of rec.meter ?? []) { if (m.flagBytes > limits.flagBytes) { push(at, [{ check: "G-6", sev: "fault", sig: "the fight's record is too large", want: limits.flagBytes, got: m.flagBytes }]); break; } }
   const big = Math.max(0, ...(rec.meter ?? []).map(m => m.maxUpdate)); if (big > limits.maxUpdate) push(at, [{ check: "G-6", sev: "fault", sig: "one write to the fight's record is too large", want: limits.maxUpdate, got: big }]);
   /* does it slow down? the middle step of the last three rounds against the first three's */

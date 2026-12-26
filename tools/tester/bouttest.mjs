@@ -1,10 +1,10 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
 import { grip, mix, seeded } from "./rules.mjs";
-import { costOf, fearHeld, handedOver, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
+import { cantBe, costOf, fearHeld, handedOver, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
-import { attacksUnrolled, attackWithNoRoll, fallen, strikesTold, swallowed, textOf } from "./referee.mjs";
+import { attacksUnrolled, attackWithNoRoll, fallen, oddWords, strikesTold, swallowed, textOf } from "./referee.mjs";
 import { inVersion } from "./rounds.mjs";
 import { planter } from "./plants.mjs";
 import { toldOf } from "./told.mjs";
@@ -78,6 +78,7 @@ export function boutTests(check) {
 
   const trip = POWERS.find(p => p.id === "trip"), P = (outcome, conds) => ({ who: "A", targets: ["B"], before: { tokens: { A: T("A"), B: T("B") } }, after: { tokens: { A: T("A"), B: T("B", { conds }) } }, events: [msg] , o: outcome }), card = o => ({ F: { type: "skill-check", token: "A", outcome: o, text: "", rolls: [] } });
   { const asks = (text, w = "Clawing Fear") => handedOver([{ i: 1, req: "R", step: { do: "strike", item: "claw" }, events: [{ k: "msg", id: "d" }] }], { a: { r: "R", i: 1, k: "judge", s: "rider", it: "Claw", w } }, { d: { type: "damage-roll", text } }, "0.77.0").filter(f => f.sev === "fault").length;
+    check("the same line with its quote, or beside another name", asks("Claw ( Hit ) Clawing Fear +1d6 Mental 18", "Clawing Fear (“The scarecrow's strikes deal more”)") === 1 && asks("Claw ( Hit ) Clawing Fear +1d6 Mental 18", "Grab and Clawing Fear") === 1);
     check("a line for damage that PF2e already rolled is caught", asks("Damage Roll: Claw ( Hit ) 2d6 + 7 Bludgeoning Clawing Fear +1d6 Mental 18") === 1 && asks("Damage Roll: Claw ( Hit ) 2d6 + 7 Bludgeoning 15") === 0 && asks("Clawing Fear +1d6 Mental", "Knockback") === 0); }
   { const scare = { id: "demoralize", roll: "check", on: { success: [["frightened", 1]] } }, Q = (types, z) => { const x = P("", z ? [c("frightened", 1)] : []); x.before.tokens.B.iwr = { immunities: types.map(type => ({ type })) }; return judgePower(x, scare, card("success")).map(f => f.sev).join(); };
     check("power: a Demoralize does nothing to what is immune to fear or to mental effects", Q(["fear-effects"]) === "" && Q(["mental"]) === "" && Q(["poison"]) === "handed"); check("power: frightened on what is immune to it is caught", Q(["fear-effects"], true) === "fault");
@@ -103,6 +104,8 @@ export function boutTests(check) {
   check("review 2: a turn planned again counts its attacks on", found({ again: true }) === "", found({ again: true })); check("review 8: hit points that go after the step was over", judgeBout(at({ late: 3 })).some(f => f.check === "L-0"));
   { const odd = text => judgeBout({ ...rec(turn({})), msgs: { s: { type: null, token: null, text } } }).filter(f => f.check === "G-16").map(f => f.sig).join();
     check("broken words on a card are a fault", /wasn't there/.test(odd("The creature refuses to fall (undefined).")) && /said twice/.test(odd("Kyra enters Scarecrow's Scarecrow's Leer: a Will save.")) && /untranslated/.test(odd("PF2E.Actor.Dead")) && /marker/.test(odd("The wolf ends {their} turn")));
+    check("two broken cards are two findings", oddWords({ a: { text: "The creature refuses to fall (undefined)." }, b: { text: "Kyra is undefined 2." }, c: { text: "The creature refuses to fall (undefined)." } }).length === 2);
+    check("a hero immune to a condition's trait takes none", cantBe({ iwr: { immunities: [{ type: "auditory" }] } }, "frightened", ["auditory"]) && !cantBe({ iwr: { immunities: [{ type: "auditory" }] } }, "frightened"));
     check("plain words on a card are none", !odd("The creature refuses to fall (Ferocity).") && !odd("Kyra enters Scarecrow's Leer: Kyra's Will save against the Scarecrow's stare.")); }
   { const saves = (outcome, text) => judgeBout({ ...rec(turn({})), msgs: { s: { type: "saving-throw", token: "B", outcome, itemName: "Leer", text } } }).filter(f => f.check === "P-13").length, note = "Forlorn If you roll a success on a saving throw against an emotion effect, you get a critical success instead.";
     check("a save made better by the hero's own ability", saves("success", note) === 1 && saves("criticalSuccess", note) === 0 && saves("success", "Will save") === 0); }
