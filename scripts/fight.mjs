@@ -26,9 +26,9 @@ import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, str
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, bestAims, placeable, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, critRecharges, extraReactions, isSpared, oneEach, plainWords, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, plainWords, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
-import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -610,7 +610,7 @@ function effectsOfAbility(actor, item, slug) {
     card), "missing" (its source can't be found) or "choice" (it asks a choice nobody here can answer). self: the creature uses it on itself, so a
     ChoiceSet with one answer it can take is taken. spell: { tok, item, rank } for an effect from a spell: its level is the cast rank (Heroism's bonus,
     Bless's aura size read it) and its origin the caster, as PF2e's own drop sets them (an aura such as Bless's is spread only from its caster's copy). */
-async function putEffect(on, step, { self = false, spell = null, user = null, from = null } = {}) {
+async function putEffect(on, step, { self = false, spell = null, user = null, from = null, ownTurn = false } = {}) {
   if (hasEffect(on, step.effect)) return "on";
   if (spell && immuneTo(on, spell.item)) return "immune";   /* 0.47.0 live test: Courageous Anthem (mental) went on mindless skeletons */
   const src = await fromUuid(step.effect); if (!src) return "missing";
@@ -620,6 +620,10 @@ async function putEffect(on, step, { self = false, spell = null, user = null, fr
   /* 0.75.0 live test (Inspiring Display's temporary Hit Points were still there on the mage's next turn): PF2e ends an effect "until the start of your
      next turn" at the turn of whoever it came from, so a friend's says who that was; with nobody named PF2e waits for the friend's own turn */
   else if (from && !self) data.system.context = { origin: { actor: from.tok.actor.uuid, token: from.tok.uuid, item: from.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null };
+  /* 0.77.1 (No Quarter!, seen live): PF2e's own effect ends at the start of the user's next turn where the text says its end. Only on the user's own
+     turn: PF2e counts the rounds from whoever's turn it is */
+  { const d = data.system?.duration, text = (spell?.item ?? from?.item)?.system?.description?.value;
+    if (ownTurn && d?.unit === "rounds" && Number(d.value) === 1 && d.expiry === "turn-start" && lastsPastTurn(text, { self })) d.expiry = "turn-end"; }
   /* live test: an effect that asks a choice (Thermal Nimbus: cold or fire) opens its dialog on the runner's page, where nobody can answer it */
   /* 0.46.1 (self-run playtest: Kinetic Aura asks its radius, and without Aura Shaping only 10 feet passes): a choice with only one answer this creature
      can take is taken; anything that leaves more than one is still the GM's */
@@ -3451,11 +3455,11 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
           await record({ effectStarted: true }); const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, on = [];
           const only = step.only ?? null, near = [...(only && !only.self ? [] : [tok]), ...alliesOf(scene, tok).filter(a => a.actor && (!only || rallies(only, { traits: a.actor.system?.traits?.value, level: a.actor.level }, actor.level)) && !a.hidden && !isDeadNow(a.actor) && feetBetween(tok, a, scene) <= (step.range ?? 5))];
-          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
+          for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, ownTurn: combat.combatant?.tokenId === tok.id, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
           await record({ effected: true, effectOn: on }); continue; }
         const on = step.mode === "effect" ? target?.actor : actor; if (!on) return "ask";
         await record({ effectStarted: true });
-        const put = await putEffect(on, step, { self: step.mode === "self", from: { tok, item: ab.item } });
+        const put = await putEffect(on, step, { self: step.mode === "self", ownTurn: combat.combatant?.tokenId === tok.id, from: { tok, item: ab.item } });
         if (put === "missing" || put === "choice") { await save(combat, id, { log: { [i]: { effected: true } } }, owe(combat, id, i, { ...effectOwed(step, tok, step.mode === "effect" ? target : tok, get().posted?.message, put), h: true })); return "gm"; }
         await record({ effected: true });
       } else if (now === "selfcheck") {
@@ -4414,7 +4418,7 @@ async function runSpell(combat, id, i, step, tok, target) {
            foe that failed its save. Once: PF2e's own card may already have put it on. */
         const who = target ?? tok, on = who.actor; if (!on) return "ask";
         await record({ effectStarted: true });
-        const put = await putEffect(on, step, { self: who === tok, spell: { tok, item: spell, rank: step.rank } });
+        const put = await putEffect(on, step, { self: who === tok, ownTurn: combat.combatant?.tokenId === tok.id, spell: { tok, item: spell, rank: step.rank } });
         if (put === "immune") { await addNote(combat, id, `${who.name} is immune to ${step.itemName} (${immuneTo(on, spell)}), so it did nothing.`); await record({ effected: true, effectOn: [] }); continue; }
         if (put !== "on") { await save(combat, id, { log: { [i]: { effected: true, effectOn: [] } } }, owe(combat, id, i, { ...effectOwed(step, tok, who, get().cast?.message, put), h: step.mode === "buff" })); if (step.mode === "buff") return "gm"; continue; }
         await record({ effected: true, effectOn: [who === tok ? "itself" : step.target ?? who.name] });
@@ -4742,7 +4746,7 @@ async function runArea(combat, id, i, step, tok) {
         await record({ effectStarted: true });
         const aura = await spreadsItself(step.effect), caught = (get().caught ?? []).filter(t => t !== tok.id && !scene.tokens.get(t)?.hidden && scene.tokens.get(t)?.actor?.isAllyOf?.(tok.actor) && !isDeadNow(scene.tokens.get(t).actor));   /* review 9: not a GM-hidden one */
         const who = [tok, ...(aura ? [] : caught.map(t => scene.tokens.get(t)))].filter(x => x?.actor), labels = turns(combat).labels ?? {}, on = [], immune = [];
-        for (const x of who) { const put = await putEffect(x.actor, step, { self: x === tok, spell: { tok, item: spell, rank: step.rank } });
+        for (const x of who) { const put = await putEffect(x.actor, step, { self: x === tok, ownTurn: combat.combatant?.tokenId === tok.id, spell: { tok, item: spell, rank: step.rank } });
           if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else if (put === "immune") immune.push(x.name); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().cast?.message, put)); }
         await record({ effected: true, effectOn: on });
         if (immune.length) await addNote(combat, id, `${listWords(immune)} ${immune.length === 1 ? "is" : "are"} immune to ${step.itemName}, so ${step.effectName} isn't on ${immune.length === 1 ? "that one" : "them"}.`);
@@ -6746,7 +6750,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   const refused = g?.choice === "refuse";
   if (refused) { try { await guiltEffect(combat, tok, g.guilt); } catch (e) { faultIn("glimpse")(e); await leave(combat, id, i, `I couldn't make ${tok.name} ${GUILT[g.guilt]?.name ?? "Enfeebled 2"} (${e.message}): add it yourself, until the end of {their} next turn.`, tok); } }
   const taken = fullDamage({ dealt, was, now: hpNow(target) }), cond = refused ? GUILT[g.guilt]?.name ?? "Enfeebled 2" : null;
-  const decided = !g ? "" : g.who === "rule" ? pro(" (mindless: {they} {refuses|refuse} by the rule)", P(tok, combat)) : g.who === "angel" ? ` (Angel chose${g.reason ? `: ${g.reason}` : ""})` : " (your choice)";
+  const decided = !g ? "" : g.who === "rule" ? pro(" (mindless: {they} {refuses|refuse} by the rule)", P(tok, combat)) : g.who === "time" ? pro(" (no answer in time: {they} {refuses|refuse})", P(tok, combat)) : g.who === "angel" ? ` (Angel chose${g.reason ? `: ${g.reason}` : ""})` : " (your choice)";
   if (byHand) {   /* automatic damage is off: the GM applies it, so she is told what to apply */
     const parts = [g?.choice === "repent" ? `${tok.name} repented${decided}: don't apply this damage to ${target.name}` : null, refused ? `${tok.name} refused${decided}: apply it to ${target.name} with resistance ${hm.resist} to all damage; ${tok.name} is ${cond} until the end of {their} next turn` : null,
       hm.earth ? `Interposing Earth: take ${hm.earth} off what ${target.name} takes; the barrier is destroyed` : null].filter(Boolean);
@@ -6834,7 +6838,9 @@ async function harmByHand(combat, id, i, tok, hits) {
   catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); await addNote(combat, id, `I couldn't ask the reactions to this damage (${e.message}).`); }
   return null;
 }
-/** The monster's answer to Glimpse of Redemption: { choice: "repent" | "refuse", by: "rule" | "angel" | "gm", reason }, or "manual", "held",
+/** Is a thinker there to answer a monster's choice in this fight: the API or the chat, whichever its route gives it to? */
+const choiceHeard = combat => { const route = fightRoute(combat); return route !== "off" && ((route === "api" && brainListening("api")) || brainListening("chat")); };
+/** The monster's answer to Glimpse of Redemption: { choice: "repent" | "refuse", by: "rule" | "angel" | "gm" | "time", reason }, or "manual", "held",
     "gone". The question sits on the request (`choice`) while it is open: the GM's card shows Repent and Refuse, and when Angel runs the monster a
     "choice" event goes to the thinker with the packet its turn began with. */
 /** The turn was taken over, or moved on, with a Glimpse of Redemption used and its damage not done: `afterHarm` never says it, so the card does (0.69.0, Fable's second
@@ -6856,15 +6862,17 @@ async function glimpseChoice(combat, id, i, tok, ally, used) {
   if (open && CHOICES.includes(open.answer)) return done(open.answer, open.answeredBy === "angel" ? "angel" : "gm", open.reason ?? null);
   const ev = packet && !open ? eventChange("choice", id, 0) : {}, seq = open ? open.seq : packet ? Number(Object.keys(ev)[0].split(".")[1]) : Date.now(); if (packet && !open) Object.values(ev)[0].choiceSeq = seq;
   if (!open) await saveTurns(combat, { [`requests.${id}.choice`]: whole({ seq, kind: "glimpse-of-redemption", ally: label, allyId: ally.id, allyName: ally.name, by: used.name, words: choiceWords(label), angel: !!packet, step: i }), [`requests.${id}.since`]: clock(), ...ev });
-  const start = request(combat, id), t0 = performance.now();
+  const start = request(combat, id), t0 = performance.now(); let waited = 0, last = t0;
   try { for (;;) {
     await sleep(REACT_POLL);
-    const n = request(combat, id), c = n?.choice;
+    const n = request(combat, id), c = n?.choice, now = performance.now(); if (!game.paused) waited += now - last; last = now;
     if (!n || n.state === "manual") { if (n) await save(combat, id, { choice: null }); return "manual"; }
     if (!game.combats.has(combat.id) || combat.round !== start.round || combat.combatant?.id !== (start.reaction ? start.turnOf : start.combatantId)) { await save(combat, id, { choice: null }); return "gone"; }
     if (CHOICES.includes(c?.answer)) return done(c.answer, c.answeredBy === "angel" ? "angel" : "gm", c.reason ?? null);
     if (!c || c.seq !== seq) return done("refuse", "gm");   /* the question was cleared from under it: the rule's default */
     if (n.hold) { await save(combat, id, { choice: null }); return "held"; }
+    /* on Auto nobody may be there to press: with no answer in time it refuses and the turn goes on (0.77.1) */
+    if (!game.paused && choiceLate({ auto: !r.reaction?.hand && !!tok.getFlag(ID, "run") && !!tok.getFlag(ID, "auto"), listening: !!packet && choiceHeard(combat), gaveUp: !!c.gaveUp, waited })) return done("refuse", "time");
   } } finally { carry(id, "c", t0); }
 }
 /** The GM's Repent or Refuse on her card: hers to press for any monster, and for Angel's when the thinker doesn't answer. */

@@ -781,6 +781,11 @@ export function harmWords(o = {}) {
 export const missWords = (name, reaction, strike = "The hit") => `${strike} at ${name} becomes a miss: ${reaction === "Interposing Earth" ? "cover from Interposing Earth" : reaction}.`;
 /** What the thinker is told when its monster must answer Glimpse of Redemption: words, never numbers (Rhea, 2026-11-11, reading a). */
 export const CHOICES = ["repent", "refuse"];
+/** Has a monster on Auto gone unanswered long enough that it refuses, the rule's default (0.77.1)? waited: unpaused ms since the question. A thinker
+    that listens gets 45 s, less than the minute after which a turn counts as stalled; with nobody listening, or once Angel gave the choice up, the
+    GM's two buttons get 20 s. Never for a monster that isn't on Auto: that one waits for her. */
+export const CHOICE_WAIT = { thinker: 45000, nobody: 20000 };
+export const choiceLate = ({ auto = false, listening = false, gaveUp = false, waited = 0 } = {}) => !!auto && waited >= (listening && !gaveUp ? CHOICE_WAIT.thinker : CHOICE_WAIT.nobody);
 export const choiceWords = ally => `As your blow lands on ${ally || "your enemy"}, a vision floods your mind: the harm you are doing, and another way. You must choose now. "repent": you hold back, and this blow does ${ally || "them"} no harm at all. "refuse": the blow lands, but weaker, and you are left weakened until the end of your next turn.`;
 
 /* ---------- Moment E: a monster casts a spell (0.36.0) ----------

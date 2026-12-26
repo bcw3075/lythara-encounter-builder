@@ -245,6 +245,14 @@ export const powerOf = (by, power) => { const m = /^(.+?)['’]s\s+(.+)$/.exec(S
    within 60 feet" -> { self, kin, level, range }: every one of them gets the effect. several: the text speaks of allies in the plural, so it is
    never a gift to one friend, also when whom it means can't be read ("all guild-member allies"): that one is the GM's card. */
 export const plainWords = html => String(html ?? "").replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, "$1").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+/** Does an ability's text give its effect "until the end of" the user's own next turn (0.77.1: No Quarter!, whose PF2e effect ends at that turn's start)?
+    self: the effect is on the user, whose own turn any wording means. On a friend, only words that can't mean the friend: "your", or the user by
+    kind ("the ship captain's next turn"); "its", "their" and "the target's" may be the friend's own turn. Text that also names a turn's start is left alone. */
+export function lastsPastTurn(html, { self = false } = {}) {
+  const t = plainWords(html).replace(/’/g, "'"), ends = [...t.matchAll(/\buntil the end of ([^.;,]{1,40}?)\s+next turn\b/gi)].map(m => m[1].toLowerCase());
+  if (!ends.length || /\buntil the (?:start|beginning) of\b[^.;,]{0,60}\bturn\b/i.test(t)) return false;
+  return ends.every(who => self ? !/\b(?:target|foe|enemy|ally|triggering|creature)'s$/.test(who) : who === "your" || (/^the .+'s$/.test(who) && !/\b(?:target|foe|enemy|ally|triggering|affected|creature|recipient|victim)\b/.test(who)));
+}
 const KIN = { hryngar: ["duergar", "hryngar"] };   /* PF2e's trait keeps the older name */
 export function rallyOf(html, traits = {}) {
   const t = plainWords(html), several = /\ballies\b|\b(?:all|each|every) (?:allied|ally)\b/i.test(t);
