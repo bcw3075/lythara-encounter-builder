@@ -4,7 +4,7 @@ import { factFails, judgeScript } from "./judge.mjs";
 import { attachRounds, idIn } from "./rounds.mjs";
 import { degreeOf } from "./rules.mjs";
 import { SCRIPTS } from "./scripts.mjs";
-const copy = o => JSON.parse(JSON.stringify(o)), ROLES = ["me", "guard", "healer", "caster", "sneak", "champion", "also1", "also2"];
+const copy = o => JSON.parse(JSON.stringify(o)), ROLES = ["me", "guard", "healer", "caster", "sneak", "champion", "also1", "also2", "also3", "also4", "also5"];
 
 export async function scriptTests(check) {
   /* ---------- the scripts themselves ---------- */

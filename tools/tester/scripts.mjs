@@ -172,6 +172,17 @@ export const SCRIPTS = [
     { who: "me", steps: [{ do: "spell", item: "tangle-vine", target: G }, power("inspiring-display", { target: "$also1" })], after: [[], [{ on: "also1", temp: 4 }]] },
     { who: "guard", do: [] },
     { who: "me", start: [{ on: "also1", temp: 0 }], steps: [{ do: "none" }] }] },
+  /* ---------- a leader's rally helps whom its text names and nobody else (TF-29: one friend of the thinker's choice up to 0.77.0's fourth test build). also1 and on, in order ---------- */
+  ...[["", {}], ["-auto", { auto: true }]].map(([auto, pre]) => { const down = "Take Them Down!", none = [3, 4, 5].map(n => ({ on: `also${n}`, noEffect: down }));
+    return { id: `rally:take-them-down${auto}`, creature: "Hryngar Taskmaster", check: "K-9", from: "0.77.0", pre, at: { me: [6, 6], guard: [16, 6] },
+      text: "Take Them Down!: all allied hryngars of equal or lower level within 20 feet gain a +1 status bonus to attack and damage rolls until the end of the taskmaster's next turn; an ally isn't the taskmaster itself",
+      also: [["Hryngar Taskmaster", [4, 6]], ["Hryngar Bombardier", [6, 10]], ["Elite Duergar Taskmaster", [6, 3]], ["Dromaar Mountaineer", [8, 8]], ["Hryngar Sharpshooter", [6, 12]]], turns: [
+        { who: "me", steps: [power(down, {})], end: [{ on: "also1", effect: down, times: 1 }, { on: "also2", effect: down, times: 1 }, ...none, { on: "me", noEffect: down }] },
+        { who: "me", start: [{ on: "also1", effect: down }, { on: "also2", effect: down }], steps: [{ do: "none" }], over: [{ on: "also1", noEffect: down }, { on: "also2", noEffect: down }] }] }; }),
+  { id: "rally:battle-cry", creature: "Orc Commander", check: "K-9", from: "0.77.0", text: "Battle Cry: the commander and all orc allies within 60 feet, whatever their level, gain a +1 status bonus until the start of its next turn; a dromaar has the orc trait", at: { me: [6, 6], guard: [16, 6] },
+    also: [["Orc Scrapper", [4, 6]], ["Dromaar Mountaineer", [6, 10]], ["Hobgoblin Soldier", [6, 3]]], turns: [
+      { who: "me", steps: [power("Battle Cry", {})], end: [...["me", "also1", "also2"].map(on => ({ on, effect: "Battle Cry", times: 1 })), { on: "also3", noEffect: "Battle Cry" }] },
+      { who: "me", start: ["me", "also1", "also2"].map(on => ({ on, noEffect: "Battle Cry" })), steps: [{ do: "none" }] }] },
   /* ---------- a body in a one-square doorway (TF-18: refused up to 0.76.1, mended for 0.76.2). Player Core, Moving Through a Creature's Space: a space is shared with one that is
      unconscious or dead and of its size or smaller; for a bigger body only the way over it is Angel's reading ---------- */
   ...[["a-dead-foe", "Hobgoblin Soldier", [["dying", 4]], false], ["one-who-is-out", "Hobgoblin Soldier", ["unconscious"], false], ["one-who-is-bigger", "Goblin Warrior", ["unconscious"], true]].flatMap(([id, creature, sneak, ruling]) => [
