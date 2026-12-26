@@ -5,11 +5,12 @@
    Never its HP, AC, saves, level or resistances: those are guessed from the hero's own level (AC 15 + 1.5 a level, saves 5 + level), the same for every foe. That the undead, constructs and the mindless shrug some things off is
    plain to see; any other immunity is learnt by wasting something on it (st.learnt). A "sharp" hero also remembers how a foe's saves have come out in this fight (st.saw).
    "ordinary" and "sharp": the README says exactly what differs; here it is every place that reads `sharp`. */
-import { AIM, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, atk, attackNumbers, canHit, canRaise, caught, caughtIds, cornerOk, dist, flanks, flood, foeGap, gap, has, holderOf, inHand, leg, loe, movesTo, oneOk, pace, plainToSee, put, putWay, st, standable, stuck, up } from "./engine.mjs";
+import { AIM, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, atk, attackNumbers, canHit, canLift, canRaise, caught, caughtIds, clearPlan, cornerOk, dist, flanks, flood, foeGap, gap, has, holderOf, inHand, leg, loe, movesTo, oneOk, pace, plainToSee, put, putWay, st, standable, stepCost, stuck, up } from "./engine.mjs";
 import { ILLS, advance, escape, frontGap, me, meanOf, start, watched } from "./brains.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { attackPenalty, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
+import { P, acOf, coming, everHurt, fair, falls, grudge, landed, leftOf, look, lowSince, note, planNow, running, shotLeft, turnOf, wayOut, weights } from "./plan.mjs";
 
 /** The numbers. "blows" are in a foe's usual blow, 5 + 1.5 x the hero's level; the rest are shares of the damage a move deals. */
 export const TABLE = {
@@ -35,17 +36,34 @@ export const TABLE = {
   half: .5,                 /* the worth of a point healed on a friend under half its HP who isn't in such danger */
   bless: .37,               /* blows for each friend who fights with an attack roll, in the first two rounds */
   answered: 1,              /* blows a known Reactive Strike costs */
-  walk: .3                  /* damage a move must be worth */
+  walk: .3,                 /* damage a move must be worth */
+  mad: 1                    /* --party-plan, the mistake "splits": a blow at the one who just hurt it is worth so much more to it */
 };
 const usual = i => 5 + 1.5 * st.card[i].level, sharp = i => st.card[i].skill === "sharp";
 /** How hurt a foe looks: 0 not at all, 1 hurt, 2 under half its HP, 3 under a quarter ("nearly down"). All a hero knows of its HP. */
 export const looks = t => { const p = st.hp[t] / st.mx[t]; return p >= 1 ? 0 : p >= .5 ? 1 : p >= .25 ? 2 : 3; };
+/* under a party plan (--party-plan): N holds this hero's numbers (hero.table.mjs), else null and every line below that reads it falls away */
+let N = null, thrift = 1, stake = 0, weak = 0, nerve = 1, chasing = false, eager = false; const runners = [];
 let price = 1; const more = new Float64Array(MAX), foes = [];   /* what a blow at each foe is worth, and who is up */
 function size(i) {
-  foes.length = 0; for (let t = 0; t < st.n; t++) { if (st.side[t] === 0 || !up(t)) continue; foes.push(t); let m = 1 + TABLE.hurt[looks(t)] + (st.mark[0] === t ? TABLE.same : 0);
+  foes.length = runners.length = 0; for (let t = 0; t < st.n; t++) { if (st.side[t] === 0 || !up(t) || N && !fair(t)) continue; if (N && running(t)) { runners.push(t); more[t] = 1; continue; } foes.push(t); let m = 1 + TABLE.hurt[looks(t)] + (st.mark[0] === t ? TABLE.same : 0);
     for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && (st.card[j].role === "caster" || st.card[j].role === "healer") && gap(j, t) <= 5) { m += TABLE.peel; break; } more[t] = m; }
+  thrift = 1; if (N) planned(i);
   price = 1; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && !st.dead[j] && 2 * st.hp[j] < st.mx[j]) price = TABLE.hard; if (foes.length === 1 && looks(foes[0]) > 1) price = TABLE.won;
 }
+/* what the plan and this hero's own failings make of it: which foe a blow is worth most at, how dear spells are, how much it minds being dropped */
+function planned(i) {
+  const c = st.card[i], first = st.left === st.budget && !st.attacks, mad = N.splits ? grudge(i) : -1; look(i);
+  for (const t of foes) { let m = 1 + TABLE.hurt[looks(t)] + (t === P.focus ? N.focusPull : 0); for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && (st.card[j].role === "caster" || st.card[j].role === "healer" || 3 * st.hp[j] < st.mx[j]) && gap(j, t) <= 5) { m += N.peel; break; } if (t === mad && t !== P.focus) { m += TABLE.mad; if (first) note("splits"); } more[t] = m; }
+  thrift = P.race < .5 && P.posture !== "fall back" ? N.sparesSpells : 1; nerve = c.role === "caster" && N.tooClose < 1 && !everHurt(i) ? N.tooClose : 1; if (nerve < 1 && first) note("tooClose");
+  chasing = N.chases === 1 && foes.some(t => looks(t) === 3 && gap(i, t) <= c.speed + 5); if (chasing && first) note("chases"); stake = chasing ? 0 : N.stake * usual(i) * nerve; weak = !chasing && 3 * st.hp[i] < st.mx[i] ? N.care : 0;
+  eager = N.forgetsShield === 1 && canRaise(i) && (landed(i) || foes.some(t => looks(t) === 3 && gap(i, t) <= 5)); if (eager && st.attacks) note("forgetsShield");
+  if (c.role === "healer") for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && !st.dead[j] && lowSince(j) === st.round && N.healsLate && up(j) && j !== i && first) note("healsLate");
+}
+/* what it costs to stand there: the danger as ever, and the chance to be dropped before its next turn */
+const stand = (i, x, y) => { const d = coming(i, x, y); return danger(i, x, y) * nerve + stake * falls(st.hp[i], d) + weak * d; };
+/* a blow's damage under the plan: none past what they think is left of it, and more for bringing it down */
+const part = (t, d) => { const l = leftOf(t), w = Math.min(d, l); return w * more[t] + N.finish * turnOf(t) * w / l; };
 const friendAt = (i, t) => { for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && gap(j, t) <= 5) return true; return false; };
 /** The danger of a place, in damage. */
 function danger(i, x, y) {
@@ -55,39 +73,50 @@ function danger(i, x, y) {
 /** The likely damage of a Strike: a guessed AC, and what can be seen (off-guard, cover, a shield up, the range). `chance`: to hit at all. */
 let chance = 0;
 function blow(i, s, o, attacks, off = o.off) {
-  const far = s.ranged ? rangePenalty(o.feet, s.inc, s.max) : 0; if (far === null) return 0; const need = 15 + 1.5 * st.card[i].level + o.cover - (off ? 2 : 0) - s.bonus - far - attackPenalty(attacks, s.agile) - has(i, C.HEARTENED) + (st.prone[i] ? 2 : 0), of = d => Math.min(.95, Math.max(.05, (d - need) / 20)), c = st.card[i];
-  chance = of(21); const v = (s.avg + (off && c.sneak && !s.spell ? c.sneak[0] * (c.sneak[1] + 1) / 2 : 0)) * (chance + of(11)); return (looks(o.t) === 3 ? Math.min(v, TABLE.overkill * usual(i)) : v) * more[o.t];
+  const far = s.ranged ? rangePenalty(o.feet, s.inc, s.max) : 0; if (far === null) return 0; const need = (N ? acOf(o.t, 15 + 1.5 * st.card[i].level, N.readsAc) : 15 + 1.5 * st.card[i].level) + o.cover - (off ? 2 : 0) - s.bonus - far - attackPenalty(attacks, s.agile) - has(i, C.HEARTENED) + (st.prone[i] ? 2 : 0), of = d => Math.min(.95, Math.max(.05, (d - need) / 20)), c = st.card[i];
+  chance = of(21); if (N) { const d = s.avg + (off && c.sneak && !s.spell ? c.sneak[0] * (c.sneak[1] + 1) / 2 : 0), top = of(11); return (chance - top) * part(o.t, d) + top * part(o.t, 2 * d); }
+  const v = (s.avg + (off && c.sneak && !s.spell ? c.sneak[0] * (c.sneak[1] + 1) / 2 : 0)) * (chance + of(11)); return (looks(o.t) === 3 ? Math.min(v, TABLE.overkill * usual(i)) : v) * more[o.t];
 }
 const fright = (i, t, v) => { let w = 0; for (let k = has(t, C.FRIGHTENED) + 1; k <= v; k++) w += k; return w * TABLE.fright * usual(i) * (friendAt(i, t) ? 1 : .6); };
 /** What a power is likely to do to one foe, in damage. */
 function does(i, a, t) {
   const one = usual(i), hurt = meanOf(a.parts.filter(p => !p.pers)), burns = meanOf(a.parts.filter(p => p.pers)), mod = 5 + st.card[i].level + (sharp(i) && a.save ? Math.max(-4, Math.min(4, 1.5 * st.saw[t * 3 + ["fortitude", "reflex", "will"].indexOf(a.save)])) : 0);
-  const of = r => { let d = r.mult * (hurt + 1.5 * burns) + 1.5 * meanOf(r.pers), v = r.prone && !st.prone[t] ? .35 * one : 0; if (looks(t) === 3) d = Math.min(d, TABLE.overkill * one); for (const q of r.conds) if (has(t, q.k) < q.v) v += q.k === C.FRIGHTENED ? fright(i, t, q.v) : (ILLS[q.k] ?? 0) * (q.v - has(t, q.k)) * one * (q.rounds ? Math.min(3, q.rounds.flat) : 1); return d * more[t] + v; };
+  const of = r => { let d = r.mult * (hurt + 1.5 * burns) + 1.5 * meanOf(r.pers), v = r.prone && !st.prone[t] ? .35 * one : 0; if (!N && looks(t) === 3) d = Math.min(d, TABLE.overkill * one); for (const q of r.conds) if (has(t, q.k) < q.v) v += q.k === C.FRIGHTENED ? fright(i, t, q.v) : (ILLS[q.k] ?? 0) * (q.v - has(t, q.k)) * one * (q.rounds ? Math.min(3, q.rounds.flat) : 1); return (N ? part(t, d) : d * more[t]) + v; };
   if (!a.save) return of(a.res[1]); let all = 0; for (let f = 1; f <= 20; f++) all += of(a.res[degreeOf(f + mod, a.dc, f)]); return all / 20;
 }
 /** What healing `n` is worth to friend t. */
 function heals(i, t, n) {
-  const one = usual(i), h = Math.min(n, st.mx[t] - st.hp[t]); if (h <= 0) return 0; if (st.out[t]) return (TABLE.rescue + (st.dying[t] > 1 ? .7 : 0)) * one + h * TABLE.half;
+  const one = usual(i), h = Math.min(n, st.mx[t] - st.hp[t]); if (h <= 0) return 0; if (N) return mends(i, t, h); if (st.out[t]) return (TABLE.rescue + (st.dying[t] > 1 ? .7 : 0)) * one + h * TABLE.half;
   let hit = 0; for (const f of foes) { const g = gap(f, t); hit += g <= 5 ? 1 : g <= 30 ? .35 : 0; } hit = Math.min(2.5, hit) * TABLE.turn * one; return st.hp[t] <= hit && 3 * st.hp[t] < 2 * st.mx[t] ? h * TABLE.half + Math.min(1, h / (.7 * one)) * TABLE.save * one : 2 * st.hp[t] < st.mx[t] ? h * TABLE.half : 0;
 }
+/* ... under a plan: what it changes. For one who is down: the chance that he still stands when his turn comes, by the foes who act before it (he lies prone: they hit him more). For one who is up: by how much less likely he is to be dropped before the healer's next turn */
+function mends(i, t, h) {
+  const one = usual(i); if (st.out[t]) { const w = 1 - falls(h, lying(t)); return one * (N.mend * w - (1 - w) + (st.dying[t] >= 3 ? N.last : 0)) + TABLE.half * h * w; }   /* down again before he acts, he is only wounded deeper */
+  if (N.healsLate && 2 * st.hp[t] < st.mx[t] && t !== i && lowSince(t) === st.round) { return 0; }
+  if (3 * st.hp[t] >= 2 * st.mx[t]) return 0; const d = coming(t, st.x[t], st.y[t]); return one * N.mend * (falls(st.hp[t], d) - falls(st.hp[t] + h, d)) + (d > 0 && 2 * st.hp[t] < st.mx[t] ? TABLE.half * h : 0);
+}
+/* what one who is down is likely to take before he is on his feet: he lies prone, and to stand up in reach of a Reactive Strike they have seen sets it off */
+function lying(t) { let d = 1.2 * coming(t, st.x[t], st.y[t], before(t)); for (const f of foes) if (st.seen[f] && gap(f, t, st.card[f].reach) <= st.card[f].reach) d += turnOf(f) / 2; return d; }
+/* does f act before t's next turn? */
+const before = t => { const n = st.n; let a = 0; const at = k => (st.order.indexOf(k) - st.cur + n) % n || n; a = at(t); return f => at(f) < a; };
 /** The best aim for one spell from a place: { v, aim } or null. */
-const spots = [];
+const spots = [], spoils = () => N !== null && caughtIds.some(t => st.gave[t] === 1);   /* no spell over one who has yielded */
 function cast(i, k, p) {
   const c = st.card[i], a = c.areas[k]; const kind = a.pool == null ? null : c.stores[a.pool].kind; if (!areaReady(i, k) || kind === "slot" && a.cost < 2 && a.type !== "mend") return null; const rank = a.spell?.rank ?? 1; let b = null; const offer = (aim, v) => { if (!b || v > b.v + 1e-9) b = { v, aim }; };
-  if (a.type === "one") { for (const t of foes) { if (!oneOk(i, k, t, p.x, p.y) || kind === "slot" && looks(t) === 3 && a.many < 2) continue; caught(i, k, t, p.x, p.y); if (caughtIds[0] !== t) continue; let v = 0, fresh = 0; for (const u of caughtIds) { v += does(i, a, u); if (looks(u) < 3) fresh++; } if (kind !== "slot" || fresh) offer(t, v); } }
-  else if (a.type === "mend") { if (st.held[i] === 2) return null; const n = meanOf(a.parts); if (a.size) { caught(i, k, i, p.x, p.y); let v = 0, m = 0; for (const t of caughtIds) if (st.side[t] === 0) { const w = heals(i, t, n); v += w; if (w > 0) m++; } else v -= looks(t) ? Math.min(n, usual(i)) * .7 : 0; if (m > 1) offer(i, v); } else for (let t = 0; t < st.n; t++) if (st.side[t] === 0 && !st.dead[t] && st.hp[t] < st.mx[t]) { const v = heals(i, t, n); if (v <= 0) continue; caught(i, k, t, p.x, p.y); if (caughtIds.length) offer(t, v); } }
+  if (a.type === "one") { for (const t of foes) { if (!oneOk(i, k, t, p.x, p.y) || kind === "slot" && looks(t) === 3 && a.many < 2) continue; caught(i, k, t, p.x, p.y); if (caughtIds[0] !== t || spoils()) continue; let v = 0, fresh = 0; for (const u of caughtIds) { v += does(i, a, u); if (looks(u) < 3) fresh++; } if ((N ? !kind : kind !== "slot") || fresh) offer(t, v); } }
+  else if (a.type === "mend") { if (st.held[i] === 2) return null; const n = meanOf(a.parts); if (a.size) { caught(i, k, i, p.x, p.y); let v = 0, m = 0; for (const t of caughtIds) if (st.side[t] === 0) { const w = heals(i, t, n); v += w; if (w > 0) m++; } else v -= looks(t) ? Math.min(n, usual(i)) * .7 : 0; if (m > 1 && !spoils()) offer(i, v); } else for (let t = 0; t < st.n; t++) if (st.side[t] === 0 && !st.dead[t] && st.hp[t] < st.mx[t]) { const v = heals(i, t, n); if (v <= 0) continue; caught(i, k, t, p.x, p.y); if (caughtIds.length) offer(t, v); } }
   else if (a.type === "boon") { if (a.next) { for (let t = 0; t < st.n; t++) if (st.side[t] === 0 && t !== i && up(t) && !has(t, C.HEARTENED) && foeGap(t, st.x[t], st.y[t]) <= 30) { caught(i, k, t, p.x, p.y); if (caughtIds.length) offer(t, .1 * usual(i)); } }
     else if (a.conds[0].k === C.HEARTENED && st.round <= 2 && foeGap(i, p.x, p.y) <= 90) { caught(i, k, i, p.x, p.y); let n = 0; for (const t of caughtIds) if (!has(t, C.HEARTENED)) n += st.card[t].role === "caster" ? .2 : st.card[t].role === "healer" ? .5 : 1; if (n >= 2) offer(i, n * TABLE.bless * usual(i)); } }
   else {   /* an area: no friend in it; a slot for it only when it catches two who aren't both nearly down, or when one foe is all that is left */
-    if (foeGap(i, p.x, p.y) > a.size + (a.range ?? 0)) return null; if (a.type === "emanation") { const g = caught(i, k, p.y * AIM + p.x, p.x, p.y); if (g.foes && !g.friends) { let v = 0; for (const t of caughtIds) v += does(i, a, t); if (g.foes > 1 || foes.length < 2) offer(p.y * AIM + p.x, v); } }
+    if (foeGap(i, p.x, p.y) > a.size + (a.range ?? 0)) return null; if (a.type === "emanation") { const g = caught(i, k, p.y * AIM + p.x, p.x, p.y); if (g.foes && !g.friends && !spoils() && !(N && kind && !caughtIds.some(t => looks(t) < 3))) { let v = 0; for (const t of caughtIds) v += does(i, a, t); if (g.foes > 1 || foes.length < 2) offer(p.y * AIM + p.x, v); } }
     else { spots.length = 0; for (const t of foes) spots.push({ square: [st.x[t], st.y[t]], size: st.sz[t] }); const seen = new Set();
       for (const s of aimCandidates(a, { square: [p.x, p.y], size: 1 }, spots, { range: a.range, cap: 24 })) { const q = s.at ?? s.toward ?? [0, 0]; if (q[0] < 0 || q[1] < 0 || q[0] >= AIM) continue; const aim = q[1] * AIM + q[0]; if (seen.has(aim) || a.type === "burst" && !cornerOk(i, k, aim, p.x, p.y)) continue; seen.add(aim);
-        const g = caught(i, k, aim, p.x, p.y); if (!g.foes || g.friends) continue; let v = 0, fresh = 0; for (const t of caughtIds) if (up(t)) { v += does(i, a, t); if (looks(t) < 3) fresh++; } if (kind && (!fresh || g.foes < 2 && foes.length > 1)) continue; offer(aim, v); } } }
-  if (!b) return null; if (a.traits.includes("manipulate")) { if (st.held[i]) b.v *= .8; if (p.watched) b.v = .85 * b.v - TABLE.answered * usual(i); } b.v -= kind === "slot" ? TABLE.slot * rank * (a.type === "mend" ? .5 : price * (st.uses[i * POOLS + a.pool] ? 1 : TABLE.drain)) : kind === "font" ? TABLE.font : 0; return b.v > 0 ? b : null;
+        const g = caught(i, k, aim, p.x, p.y); if (!g.foes || g.friends || spoils()) continue; let v = 0, fresh = 0; for (const t of caughtIds) if (up(t)) { v += does(i, a, t); if (looks(t) < 3) fresh++; } if (kind && (!fresh || g.foes < 2 && foes.length > 1)) continue; offer(aim, v); } } }
+  if (!b) return null; if (a.traits.includes("manipulate")) { if (st.held[i]) b.v *= .8; if (p.watched) b.v = .85 * b.v - TABLE.answered * usual(i); } b.v -= kind === "slot" ? TABLE.slot * rank * (a.type === "mend" ? .5 : thrift * price * (st.uses[i * POOLS + a.pool] ? 1 : TABLE.drain)) : kind === "font" ? TABLE.font * thrift : 0; return b.v > 0 ? b : null;
 }
 
 /* ---- the moves open at a place ---- */
-const BIT = { FLOURISH: 1, RAISE: 2, SCARE: 4, THROW: 8, CAST: 16, RETCH: 32, CAST1: 64, MEND: 256 };
+const BIT = { FLOURISH: 1, RAISE: 2, SCARE: 4, THROW: 8, CAST: 16, RETCH: 32, CAST1: 64, MEND: 256, PART: 512 };
 /** Every move open to i at place p, each { cost, v(attacks made before it), counts, bit (once a turn), real (does something to someone, not only for itself), write() }. */
 function moves(i, p) {
   const c = st.card[i], out = [], one = usual(i), here = p.x === st.x[i] && p.y === st.y[i];
@@ -95,15 +124,18 @@ function moves(i, p) {
     if (s.ranged || s.spell || !inHand(i, s)) return; const base = { cost: s.cost, counts: s.counts ?? 1, bit: s.flourish ? BIT.FLOURISH : 0, real: true, write: () => put(DO.STRIKE, k, o.t) };
     if (!s.act || s.act === "vicious") out.push({ ...base, v: n => blow(i, s, o, n) }); else if (s.act === "scare") { if (!has(o.t, C.FRIGHTENED)) out.push({ ...base, v: n => blow(i, s, o, n) + chance * fright(i, o.t, 1) }); }
     else if (s.act === "swipe") for (const q of p.foes) if (q.t > o.t && gap(o.t, q.t) <= 5) out.push({ ...base, v: n => blow(i, s, o, n) + blow(i, s, q, n), write: () => { put(DO.STRIKE, k, o.t); st.ps[st.pn - 1] = q.t + 1; } }); });
+  /* one who runs from them: one blow in passing, from where he stands */
+  if (N && here) for (const t of runners) if (shotLeft(i, t)) c.strikes.forEach((s, k) => { const feet = gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]); if (s.act || s.spell || !inHand(i, s) || s.ranged && (s.kept && st.stock[i * STRIKES + s.pool] < 2 || st.held[i] === 2 || st.load[i * STRIKES + k] > 0 || feet > Math.min(s.max, N.throwTo)) || !canHit(i, s, t, p.x, p.y)) return; attackNumbers(i, s, t, p.x, p.y, 0); const o = { t, off: atk.off, cover: Math.max(atk.cover, atk.shield), feet }; out.push({ cost: s.cost, counts: 1, bit: BIT.PART, real: true, v: n => blow(i, s, o, n), write: () => put(DO.STRIKE, k, t) }); });
   if (c.feint && inHand(i, c.strikes[c.feint[1]])) for (const o of p.foes) { const [a, b] = c.feint; out.push({ cost: 2, counts: 2, bit: 0, real: true, v: n => blow(i, c.strikes[a], o, n) + blow(i, c.strikes[b], o, n + 1, true), write: () => { put(DO.FEINT, 0, o.t); put(DO.STRIKE, a, o.t); put(DO.STRIKE, b, o.t); } }); }
   /* what flies: a thrown dagger (never the last), a spell attack. At the best target only */
-  c.strikes.forEach((s, k) => { if (!s.ranged) return; if (!s.spell && p.foes.length || s.kept && st.stock[i * STRIKES + s.pool] < 2 || st.held[i] === 2) return; const draw = st.load[i * STRIKES + k]; let b = null, w = 0; for (const t of foes) { const feet = gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]); if (feet > Math.min(s.max, s.spell ? 60 : TABLE.throw) || !canHit(i, s, t, p.x, p.y)) continue; attackNumbers(i, s, t, p.x, p.y, 0); const o = { t, off: atk.off, cover: Math.max(atk.cover, atk.shield), feet }, v = blow(i, s, o, 0); if (v > w) { w = v; b = o; } }
+  c.strikes.forEach((s, k) => { if (!s.ranged) return; if (!s.spell && p.foes.length || s.kept && st.stock[i * STRIKES + s.pool] < 2 || st.held[i] === 2) return; const draw = st.load[i * STRIKES + k]; let b = null, w = 0; for (const t of foes) { const feet = gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]); if (feet > Math.min(s.max, s.spell ? 60 : N ? N.throwTo : TABLE.throw) || !canHit(i, s, t, p.x, p.y)) continue; attackNumbers(i, s, t, p.x, p.y, 0); const o = { t, off: atk.off, cover: Math.max(atk.cover, atk.shield), feet }, v = blow(i, s, o, 0); if (v > w) { w = v; b = o; } }
     if (b) out.push({ cost: s.cost + draw, counts: 1, bit: BIT.THROW, real: true, v: n => blow(i, s, b, n) * (s.spell && st.held[i] ? .8 : 1) - (p.watched ? TABLE.answered * one : 0), write: () => { for (let q = 0; q < draw; q++) put(DO.RELOAD, k); put(DO.STRIKE, k, b.t); } }); });
   /* spells: of those that cost as much, only the best (two of one action) */
   if (c.areas.length && st.held[i] !== 2) { const by = [null, [], [], []]; for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (a.cost > p.left) continue; const b = cast(i, k, p); if (b) by[a.cost].push({ cost: a.cost, counts: 0, mend: a.type === "mend" ? BIT.MEND : 0, bit: BIT.CAST, real: !a.next, slug: a.spell.slug, w: b.v, v: () => b.v, write: () => put(DO.AREA, k, b.aim) }); }
     for (const l of by) if (l?.length) { l.sort((a, b) => b.w - a.w); out.push(l[0]); const q = l[0].cost === 1 && l.find(x => x.slug !== l[0].slug); if (l[0].cost === 1) l[0].bit = BIT.RETCH << 2; l[0].bit |= l[0].mend; if (q) out.push({ ...q, bit: BIT.CAST1 | q.mend }); } }   /* one Heal in a plan: whether there is need of another is seen when it has worked */
   /* a shield up: the blows it is likely to turn, and what it blocks */
-  if (canRaise(i)) { let n = 0; for (const t of foes) { const g = gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]); n += g <= 5 ? 1.6 : g <= 30 ? .6 : g <= 60 ? .2 : 0; } if (n) { const q = c.shield ?? c.ward, v = TABLE.guard * (.1 * q.ac * one * Math.min(3, n) + (st.react[i] ? .5 * Math.min(1, n) * Math.min(q.hardness, one) : 0)); out.push({ cost: 1, counts: 0, bit: BIT.RAISE, v: () => v, write: () => put(DO.RAISE) }); } }
+  if (N) { if (canRaise(i) && !eager) { const q = c.shield ?? c.ward, less = p.d * (1 - Math.min(.5, .13 * q.ac)) - (st.react[i] ? .6 * Math.min(q.hardness, p.d / 2) : 0), v = TABLE.guard * (p.d - less) + stake * (falls(st.hp[i], p.d) - falls(st.hp[i], less)); if (v > 0) out.push({ cost: 1, counts: 0, bit: BIT.RAISE, v: () => v, write: () => put(DO.RAISE) }); } }
+  else if (canRaise(i)) { let n = 0; for (const t of foes) { const g = gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]); n += g <= 5 ? 1.6 : g <= 30 ? .6 : g <= 60 ? .2 : 0; } if (n) { const q = c.shield ?? c.ward, v = TABLE.guard * (.1 * q.ac * one * Math.min(3, n) + (st.react[i] ? .5 * Math.min(1, n) * Math.min(q.hardness, one) : 0)); out.push({ cost: 1, counts: 0, bit: BIT.RAISE, v: () => v, write: () => put(DO.RAISE) }); } }
   if (c.intimidation !== null && st.held[i] !== 2) { let b = -1, w = 0; for (const t of foes) { if (st.demo[t * MAX + i] || has(t, C.FRIGHTENED) || plainToSee(t) && ["mental", "fear", "emotion", "auditory", "frightened"].some(k => st.card[t].immune?.has(k)) || gapFt(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t]) > 30 || !loe(p.x, p.y, 1, st.x[t], st.y[t], st.sz[t])) continue;
       const need = 15 + c.level - c.intimidation + (c.langs.some(l => st.card[t].langs.includes(l)) ? 0 : 4), of = d => Math.min(.95, Math.max(0, (d - need) / 20)), v = of(21) * fright(i, t, 1) + of(11) * (fright(i, t, 2) - fright(i, t, 1)); if (v > w) { w = v; b = t; } }
     if (b >= 0) out.push({ cost: 1, counts: 0, bit: BIT.SCARE, v: n => w + (n ? 0 : .3), write: () => put(DO.DEMORALIZE, b) }); }
@@ -119,46 +151,73 @@ function best(list, left, attacks, used) {
 const write = b => { for (; b.move && st.pn < 9; b = b.next) b.move.write(); };
 /** A place to act from: whom it reaches there, and the rest that is seen from it. */
 function place(i, x, y, left, state, n) {
-  const c = st.card[i], p = { x, y, left, state, n, foes: [], watched: watched(i, x, y), pos: -danger(i, x, y) }, s = c.strikes.find(q => !q.ranged && !q.spell && !q.act && inHand(i, q)) ?? c.strikes[0];
+  const c = st.card[i], p = { x, y, left, state, n, foes: [], watched: watched(i, x, y), pos: N ? 0 : -danger(i, x, y), d: 0 }, s = c.strikes.find(q => !q.ranged && !q.spell && !q.act && inHand(i, q)) ?? c.strikes[0];
+  if (N) { p.d = coming(i, x, y); p.risk = falls(st.hp[i], p.d); p.pos = -danger(i, x, y) * nerve - stake * p.risk - weak * p.d - (p.watched && state >= 0 && 3 * st.hp[i] < st.mx[i] ? N.reaction * usual(i) : 0); }
   for (const t of foes) if (gapFt(x, y, 1, st.x[t], st.y[t], st.sz[t], s.reach) <= s.reach && canHit(i, s, t, x, y)) { attackNumbers(i, s, t, x, y, 0); p.foes.push({ t, off: atk.off, cover: Math.max(atk.cover, atk.shield), feet: 5 }); if (c.role === "front-liner" && atk.off && atk.why === "flanked" && rogueAt(i, t)) p.pos += TABLE.ally; }
-  if (c.role === "front-liner" && state >= 0) for (const t of foes) if (gap(i, t) <= 5 && looks(t) < 3 && !p.foes.some(o => o.t === t) && !holds(i, t)) p.pos -= TABLE.leave * usual(i);
+  if (c.role === "front-liner" && state >= 0) for (const t of foes) if (gap(i, t) <= 5 && looks(t) < 3 && !p.foes.some(o => o.t === t) && !holds(i, t)) p.pos -= TABLE.leave * usual(i) * (N ? stays(i) : 1);
   return p;
 }
+/* how much it is the fighter's business to stay beside a foe: the less, the likelier he is to be dropped there; under a third of his HP not at all */
+const stays = i => 3 * st.hp[i] < st.mx[i] ? 0 : 1 - falls(st.hp[i], coming(i, st.x[i], st.y[i]));
 const holds = (i, t) => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j) && st.card[j].role === "front-liner" && gap(j, t) <= 5) return true; return false; };
 const rogueAt = (i, t) => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j) && st.card[j].sneak && gap(j, t) <= 5) return true; return false; };
 
 /* ---- a turn ---- */
 /** The turn of hero i, or what is left of it: writes the plan. */
 export function hero(i) {
-  const c = st.card[i], left0 = st.left, back_ = c.role === "caster" || c.role === "healer"; size(i); if (!foes.length) return;
+  const c = st.card[i], left0 = st.left, back_ = c.role === "caster" || c.role === "healer"; N = weights(i); if (N) planNow(); size(i); if (!foes.length && !(N && (runners.length || c.role === "healer"))) return;
+  if (N && P.posture === "fall back" && leaves(i)) return;
   if (st.held[i] === 2) return void escape(i); const fast = stuck(i); if (fast && back_ && left0 === 3 && escape(i)) return;
   if (fast) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = left0; } else if (!start(i, left0)) return;
   const { x, y, par, left } = me, used0 = st.flour ? BIT.FLOURISH : 0, seen = new Map();
   /* the same foes in reach, seen the same way, with as many actions left: the same moves (only for those without spells, whose worth hangs on the very square) */
-  const value = (p, n, attacks = st.attacks, used = used0) => { if (c.areas.length) return best(p.moves ??= moves(i, p), n, attacks, used); const key = `${n}|${attacks}|${used}|${p.x === st.x[i] && p.y === st.y[i] ? 1 : 0}|${p.foes.map(o => `${o.t},${o.off ? 1 : 0},${o.cover}`)}${p.foes.length ? "" : `|${p.x},${p.y}`}`; let b = seen.get(key); if (!b) seen.set(key, b = best(moves(i, p), n, attacks, used)); return b; };
+  const value = (p, n, attacks = st.attacks, used = used0) => { if (c.areas.length) return best(p.moves ??= moves(i, p), n, attacks, used); const key = `${n}|${attacks}|${used}|${p.x === st.x[i] && p.y === st.y[i] ? 1 : 0}|${p.foes.map(o => `${o.t},${o.off ? 1 : 0},${o.cover}`)}${p.foes.length && !N ? "" : `|${p.x},${p.y}`}`; let b = seen.get(key); if (!b) seen.set(key, b = best(moves(i, p), n, attacks, used)); return b; };
   let top = null; const offer = (p, b, v, how = 0, end = null) => { if (b.real && (!top || v > top.v + 1e-9)) top = { p, b, v, how, end }; };   /* how: 1 with a Sudden Charge. end: a place to go to afterwards */
   const here = place(i, x, y, left, -1, 0), now = value(here, left); offer(here, now, now.v + here.pos);
-  if (!fast && left > 1) {
-    const sq = pace(i), front = frontGap(i), wary = here.watched && (sharp(i) || c.areas.length > 0)   /* a caster always minds a Reactive Strike it has seen; the other two only when sharp */, rushes = c.charges.length && !st.flour && (!st.walked || foes.some(t => friendAt(i, t))),   /* no arriving alone with its last actions: it waits, shield up */
-       mayGo = c.role !== "healer" || front <= 5 || foeGap(i, x, y) <= front && foeGap(i, x, y) <= c.speed, least = c.role === "skirmisher" && !here.foes.length ? Math.max(0, front - c.speed) : 0, done = new Set(); flood(i, x, y, par, sq * 2);
-    const at = q => { const s = dist[q * 2] <= dist[q * 2 + 1] ? q * 2 : q * 2 + 1; return dist[s] === 32767 || !dist[s] ? -1 : s; }, toll = s => TABLE.walk + (wary && dist[s] > 1 ? TABLE.answered * usual(i) : 0);
+  if (N) { if (!fast && foes.length) options(); } else if (!fast && left > 1) options();
+  function options() {
+    const sq = pace(i), front = frontGap(i), held_ = N !== null && P.posture !== "press", holding = N !== null && P.posture === "hold", wary = here.watched && (N !== null || sharp(i) || c.areas.length > 0)   /* a caster always minds a Reactive Strike it has seen; the other two only when sharp */, rushes = !held_ && c.charges.length && !st.flour && (!st.walked || foes.some(t => friendAt(i, t))),   /* no arriving alone with its last actions: it waits, shield up */
+       mayGo = c.role !== "healer" || front <= 5 || foeGap(i, x, y) <= front && foeGap(i, x, y) <= c.speed, least = c.role === "skirmisher" && !here.foes.length ? Math.max(0, front - c.speed) : 0, done = new Set(), risky = N !== null && here.risk > .25; if (N && left < 2 && !risky && !c.areas.length) return;
+    if (N) st.shun = shunned(i); flood(i, x, y, par, sq * 2); st.shun = null;
+    const at = q => { const s = dist[q * 2] <= dist[q * 2 + 1] ? q * 2 : q * 2 + 1; return dist[s] === 32767 || !dist[s] ? -1 : s; }, toll = s => TABLE.walk + (wary && dist[s] > 1 ? (N ? N.reaction + N.stake * falls(st.hp[i], usual(i)) : TABLE.answered) * usual(i) : 0);
     /* next to a foe */
-    if (c.role !== "caster" && mayGo) for (const t of foes) for (let v = st.y[t] - 1; v <= st.y[t] + st.sz[t]; v++) for (let u = st.x[t] - 1; u <= st.x[t] + st.sz[t]; u++) { if (u < 0 || v < 0 || u >= W || v * W + u >= CELLS || done.has(v * W + u)) continue; done.add(v * W + u); const s = at(v * W + u); if (s < 0 || !standable(i, u, v) || least && foeGap(i, u, v) < least) continue; const n = movesTo(i, s); if (n > 2 || n >= left) { if (n > 2 || !rushes || left < 2) continue; }
+    if (c.role !== "caster" && mayGo && left > 1 && !holding) for (const t of foes) for (let v = st.y[t] - 1; v <= st.y[t] + st.sz[t]; v++) for (let u = st.x[t] - 1; u <= st.x[t] + st.sz[t]; u++) { if (u < 0 || v < 0 || u >= W || v * W + u >= CELLS || done.has(v * W + u)) continue; done.add(v * W + u); const s = at(v * W + u); if (s < 0 || !standable(i, u, v) || least && foeGap(i, u, v) < least) continue; const n = movesTo(i, s); if (n > 2 || n >= left || held_ && n > 1) { if (n > 2 || !rushes || left < 2) continue; }
       const p = place(i, u, v, left - n, s, n); if (!p.foes.length) continue; if (n < left) { const b = value(p, left - n); offer(p, b, b.v + p.pos - toll(s) * n); }
       if (rushes && n === 2) { let w = 0, f = null; for (const o of p.foes) { const d = blow(i, c.strikes[0], o, st.attacks); if (d > w) { w = d; f = o; } } const b = value(p, left - 2, Math.min(2, st.attacks + 1), used0 | BIT.FLOURISH); if (f) offer({ ...p, rush: f.t }, { ...b, real: true }, w + b.v + p.pos - toll(s), 1); } }
     /* those with spells: a few places one Stride away: the safest with a foe in 30 feet, in 60, one from which the hurt friend can be healed, one with foes in a cone's reach, a Step out of a known Reactive Strike's reach */
-    if (c.areas.length) { const all = []; for (let q = 0; q < CELLS; q++) { const s = at(q); if (s < 0 || dist[s] > sq) continue; const u = q % W, v = (q - u) / W; if (standable(i, u, v)) all.push({ s, u, v, d: danger(i, u, v) + TABLE.walk * dist[s] / sq }); } all.sort((a, b) => a.d - b.d || dist[a.s] - dist[b.s]);
+    if (c.areas.length || risky || N && !here.foes.length && left > 1) { const all = [], cost = N ? stand : danger; for (let q = 0; q < CELLS; q++) { const s = at(q); if (s < 0 || dist[s] > sq) continue; const u = q % W, v = (q - u) / W; if (standable(i, u, v)) all.push({ s, u, v, d: cost(i, u, v) + TABLE.walk * dist[s] / sq }); } all.sort((a, b) => a.d - b.d || dist[a.s] - dist[b.s]);
       const sees = (z, feet) => foes.some(t => gapFt(z.u, z.v, 1, st.x[t], st.y[t], st.sz[t]) <= feet && loe(z.u, z.v, 1, st.x[t], st.y[t], st.sz[t])), pick = new Set(), add = z => { if (z) pick.add(z); };
-      add(all.find(z => sees(z, 30))); add(all.find(z => sees(z, 60))); if (here.watched) add(all.find(z => dist[z.s] === 1 && !watched(i, z.u, z.v)));
-      if (c.areas.some((a, k) => a.type === "cone" && areaReady(i, k)) && foes.length > 1) { let b = null, w = 1; for (const z of all) { let n = 0; for (const t of foes) if (gapFt(z.u, z.v, 1, st.x[t], st.y[t], st.sz[t]) <= 15) n++; if (n > w) { w = n; b = z; } } add(b); }
-      if (c.role === "healer") { let t = -1, w = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && !st.dead[j]) { const v = heals(i, j, 2 * usual(i)); if (v > w) { w = v; t = j; } } if (t >= 0) { add(all.find(z => gapFt(z.u, z.v, 1, st.x[t], st.y[t], 1) <= 30 && loe(z.u, z.v, 1, st.x[t], st.y[t], 1))); add(all.find(z => gapFt(z.u, z.v, 1, st.x[t], st.y[t], 1) <= 5)); } }
+      if (holding); else if (left > 1 && c.areas.length) { add(all.find(z => sees(z, 30))); add(all.find(z => sees(z, 60))); } else if (left > 1 && !here.foes.length) add(all.find(z => sees(z, N.throwTo))); if (here.watched && left > 1) add(all.find(z => dist[z.s] === 1 && !watched(i, z.u, z.v)));
+      if (left > 1 && c.areas.some((a, k) => a.type === "cone" && areaReady(i, k)) && foes.length > 1) { let b = null, w = 1; for (const z of all) { let n = 0; for (const t of foes) if (gapFt(z.u, z.v, 1, st.x[t], st.y[t], st.sz[t]) <= 15) n++; if (n > w) { w = n; b = z; } } add(b); }
+      if (c.role === "healer" && left > 1) { let t = -1, w = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && !st.dead[j]) { const v = heals(i, j, 2 * usual(i)); if (v > w) { w = v; t = j; } } if (t >= 0) { add(all.find(z => gapFt(z.u, z.v, 1, st.x[t], st.y[t], 1) <= 30 && loe(z.u, z.v, 1, st.x[t], st.y[t], 1))); add(all.find(z => gapFt(z.u, z.v, 1, st.x[t], st.y[t], 1) <= 5)); } }
       for (const z of pick) { const p = place(i, z.u, z.v, left - 1, z.s, 1), b = value(p, left - 1); offer(p, b, b.v + p.pos - toll(z.s)); }
       /* act first, then away from the foes */
-      const away = all[0]; if (away && left > 1) { const b = best(here.moves, left - 1, st.attacks, used0); offer(here, b, b.v - away.d - toll(away.s), 0, away.s); } }
+      const away = all[0]; if (away && N && !(c.areas.length || risky)); else if (away && N) { const b = left > 1 ? best(here.moves ??= moves(i, here), left - 1, st.attacks, used0 | BIT.RAISE) : NONE, v = b.v - away.d - toll(away.s) - (c.role === "front-liner" ? TABLE.leave * usual(i) * (here.foes.length ? stays(i) : 0) : 0); if ((b.real || risky) && v > now.v + here.pos + 1e-9) offer(here, { ...b, real: true }, v, 0, away.s); } else if (away && left > 1) { const b = best(here.moves, left - 1, st.attacks, used0); offer(here, b, b.v - away.d - toll(away.s), 0, away.s); } }
   }
+  if (top && N) st.walked = top.p.state >= 0 || top.end !== null ? 1 : st.walked;
   if (top) { if (top.p.state >= 0) st.walked = 1; if (top.how) put(DO.CHARGE, 0); if (top.p.state >= 0) { putWay(i, top.p.state, top.p.n); if (!leg.there) return; } if (top.how) put(DO.STRIKE, 0, top.p.rush); write(top.b); if (top.end !== null) putWay(i, top.end, 1); return; }
   /* nobody to do anything to: held, it tries to get free; else one Stride on, the front-liner first and the others behind it; then whatever is of use with the rest */
   if (fast && escape(i)) return;
-  if (!fast && !st.walked) { st.walked = 1; const front = frontGap(i), pn = st.pn; if (c.role === "caster") advance(i, front ? front + 5 : 0, GOAL.RANGE, 30); else advance(i, c.role === "healer" && front ? front + 5 : c.role === "skirmisher" ? Math.max(0, front - 15) : 0, GOAL.REACH, 5); if (st.pn > pn) return; }
+  if (!fast && !st.walked && !(N && (!foes.length || P.posture !== "press" || 3 * st.hp[i] < st.mx[i]))) { st.walked = 1; const front = frontGap(i), pn = st.pn; if (c.role === "caster") advance(i, front ? front + 5 : 0, GOAL.RANGE, 30); else advance(i, c.role === "healer" && front ? front + 5 : c.role === "skirmisher" ? Math.max(0, front - 15) : 0, GOAL.REACH, 5); if (st.pn > pn) return; }
   write(now);
+}
+/* squares a hero doesn't walk on from: in reach of a Reactive Strike it has seen (null: there is none) */
+const shy = new Uint8Array(CELLS);
+function shunned(i) { let any = false; for (const t of foes) if (st.seen[t] && st.react[t]) any = true; if (!any) return null; for (let q = 0; q < CELLS; q++) shy[q] = watched(i, q % W, Math.floor(q / W)) ? 1 : 0; return shy; }
+
+/* ---- falling back ---- */
+const strong = (j, f) => 6 <= 5 + (st.card[j].str ?? 0) && st.rk[f] <= st.rk[j];   /* a Medium body is 6 Bulk: canLift in engine.mjs says the rest */
+/** A turn of one who is getting out: true when it is written. In order: free itself; the healer gets a fallen friend on his feet, if he would live to use them, or heals one who would hardly get out; the fighter stays between while others are still leaving, unless he is under a third of his HP
+    (or it has gone on for four rounds); whoever is nearest and strong enough picks a fallen one up; the rest make for the nearest way out, and leave. false: it fights this turn like any other (there is no way it can reach, or it covers). */
+function leaves(i) {
+  const c = st.card[i]; if (stuck(i)) return escape(i); const n0 = st.pn; if (!start(i, st.left)) return true; const { x, y, par, left } = me, rises = st.pn > n0, no = () => { if (rises) return true; clearPlan(); return false; };
+  const down = []; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && st.out[j] && !st.dead[j] && st.borne[j] < 0) down.push(j); const load = st.bears[i] >= 0;
+  if (c.role === "healer" && !load && st.held[i] !== 2 && !rises) { let b = null; for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (a.type !== "mend" || a.size || a.cost > left || !areaReady(i, k)) continue; for (let f = 0; f < st.n; f++) { const low = st.side[f] === 0 && up(f) && 3 * st.hp[f] < st.mx[f]; if (!low && !down.includes(f)) continue; caught(i, k, f, x, y); if (!caughtIds.length) continue; const d = low ? coming(f, st.x[f], st.y[f]) : lying(f), w = (low ? falls(st.hp[f], d) : 1) - falls(st.hp[f] + meanOf(a.parts), d) - a.cost * .01; if (w > (low ? .3 : .5) && (!b || w > b.w)) b = { w, k, f }; } } if (b) { put(DO.AREA, b.k, b.f); return true; } }
+  if (c.role === "front-liner" && !load && 3 * st.hp[i] >= st.mx[i] && st.round < P.since + 4) for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j)) return no();
+  if (!load && down.length && 3 * st.hp[i] >= st.mx[i]) { const walk = (j, f) => { const g = gap(j, f); return 3 * st.hp[j] >= st.mx[j] && st.bears[j] < 0 && strong(j, f) && !st.held[j] ? g + (st.card[j].role === "front-liner" ? 10 : 0) : 1e9; };
+    for (const f of down.sort((a, b) => gap(i, a) - gap(i, b) || a - b)) { let b = i; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j) && walk(j, f) < walk(b, f)) b = j; if (b !== i || walk(i, f) >= 1e9) continue; if (!rises && canLift(i, f)) { put(DO.LIFT, 0, f); return true; }
+      flood(i, x, y, par, 3 * pace(i)); let s = -1; for (let v = st.y[f] - 1; v <= st.y[f] + 1; v++) for (let u = st.x[f] - 1; u <= st.x[f] + 1; u++) { if (u < 0 || v < 0 || u >= W || v * W + u >= CELLS || !standable(i, u, v)) continue; const q = v * W + u, z = dist[q * 2] <= dist[q * 2 + 1] ? q * 2 : q * 2 + 1; if (dist[z] < 32767 && (s < 0 || dist[z] < dist[s]) && falls(st.hp[i], coming(i, u, v)) < .5) s = z; } if (s < 0) continue; if (dist[s] > 0) putWay(i, s, left); if (st.pn > n0) return true; } }
+  /* beside one whose Reactive Strike they know: a Step out of its reach first, if there is one, by the square nearest to the way out */
+  if (left > 1 && !rises && watched(i, x, y)) { let b = -1, w = 1e9; for (let d = 0; d < 9; d++) { const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (d === 4 || pace(i) < 2 || stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || watched(i, u, v)) continue; const e = wayOut(i, u, v, par); if (e >= 0 && dist[e] < w) { w = dist[e]; b = v * W + u; } } if (b >= 0) { flood(i, x, y, par, 1); putWay(i, dist[b * 2] <= dist[b * 2 + 1] ? b * 2 : b * 2 + 1, 1); return true; } }
+  let s = wayOut(i, x, y, par, shunned(i)); if (s < 0 && watched(i, x, y)) s = wayOut(i, x, y, par); if (s < 0) return no();   /* the only way leads past such a one: he fights on, unless he stands in its reach already */ if (dist[s] > 0) putWay(i, s, left); else leg.there = true; if (leg.there && (dist[s] > 0 || left > 0)) put(DO.LEAVE); return st.pn > n0 || no();
 }

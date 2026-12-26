@@ -1,5 +1,5 @@
-/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--level 1|3|5] [--check] [--round 3] [--sharp] [--no-creature-cover] [--table FILE] [--shuffled] [--settings all|...] [--packet] [--score] (all but the last as in run.mjs)
-   --check also puts every monster's plan through the module's plan check and prints what it says. --round stops the record after that round. --score writes each never-event and waste of the play score where the creature's turn ends. */
+/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--level 1|3|5] [--check] [--round 3] [--sharp] [--no-creature-cover] [--table FILE] [--shuffled] [--settings all|...] [--packet] [--party-plan] [--hero-table FILE] [--score] (all but the last as in run.mjs)
+   --check also puts every monster's plan through the module's plan check and prints what it says. --round stops the record after that round. --score writes each never-event, waste and named fault of the play score where the creature's turn ends. With --party-plan the plan is written out whenever it changes, and each named mistake where its cause is. */
 import { W, drawMap } from "./maps.mjs";
 import { playFight, st } from "./engine.mjs";
 import { think, useTable } from "./brains.mjs";
@@ -10,6 +10,8 @@ import { makeChecker } from "./plancheck.mjs";
 import { dataWords, heroCards, loadCards } from "./cards.mjs";
 import { levelFrom, settingsFrom, setUp, shuffled, tables } from "./lineup.mjs";
 import { SPOIL } from "./plancheck.mjs";
+import { P, listen, talk, useParty } from "./plan.mjs";
+import { heroTable, readHeroTable } from "./hero.table.mjs";
 
 const arg = (name, or = null) => { const k = process.argv.indexOf(`--${name}`); return k < 0 ? or : Number(process.argv[k + 1]); }, seed = arg("seed");
 if (!Number.isSafeInteger(seed) || seed < 0) { console.error("Say which fight: --seed and a whole number."); process.exit(1); }
@@ -26,7 +28,8 @@ if (S) { const side = { west: "west (behind the heroes)", east: "east (behind th
 console.log(`\n${drawMap(set.map.cells, place)}\n(${S ? "E a way out, G the guarded square, = the gap, " : ""}. open, "," difficult ground, T a trunk, # wall; [column, row] from the top left, counted from 0)\n`);
 const check = checker && (i => { const n = Object.values(checker.out.refused).reduce((s, r) => s + r.n, 0), had = new Map(Object.entries(checker.out.refused).map(([k, r]) => [k, r.n])); checker.check(i); if (Object.values(checker.out.refused).reduce((s, r) => s + r.n, 0) > n) for (const [k, r] of Object.entries(checker.out.refused)) if (r.n > (had.get(k) ?? 0)) rec.push(`  [the module's plan check refuses ${st.label[i]}'s plan: ${k}]`); });
 try { const k = process.argv.indexOf("--table"); if (k > 0) useTable(tableFrom(readTable(process.argv[k + 1]))); } catch (e) { console.error(e.message); process.exit(1); }
-const knows = process.argv.includes("--packet") ? knowing(think) : null, r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, check, rec, watch: process.argv.includes("--score") ? makeScorer({ say: t => rec.push(t) }).watch : null, creatureCover: !process.argv.includes("--no-creature-cover") }), stop = arg("round"), end = stop ? rec.indexOf(`Round ${stop + 1}`) : -1;
+const party = process.argv.includes("--party-plan"); if (party) try { const k = process.argv.indexOf("--hero-table"); useParty(heroTable(k > 0 ? readHeroTable(process.argv[k + 1]) : null)); listen(t => rec.push(t)); } catch (e) { console.error(e.message); process.exit(1); }
+const knows = process.argv.includes("--packet") ? knowing(think) : null, r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, check, rec, watch: process.argv.includes("--score") ? makeScorer({ say: t => rec.push(t), faults: true }).watch : null, party: party ? talk : null, creatureCover: !process.argv.includes("--no-creature-cover") }), stop = arg("round"), end = stop ? rec.indexOf(`Round ${stop + 1}`) : -1;
 console.log((end > 0 ? rec.slice(0, end) : rec).join("\n"));
 if (checker) console.log(`\nPlan check: ${checker.out.checked} plans, ${checker.out.accepted} accepted.${seed % SPOIL ? "" : ` ${checker.out.spoiled} plans that must be refused were sent, ${Object.keys(checker.out.spoiledTaken).length} kinds wrongly accepted.`}`);
 if (r.broke) process.exitCode = 1;

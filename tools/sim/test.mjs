@@ -24,6 +24,7 @@ import { covers, makeChecker, wallSegments } from "./plancheck.mjs";
 import { playRange } from "./sum.mjs";
 import { think } from "./brains.mjs";
 import { dataTests, ruleTests } from "./packet.test.mjs";
+import { planData, planTests } from "./plan.test.mjs";
 import { distanceBetween, findRoute } from "../../scripts/move.mjs";
 import { aimArea, caughtBy, effectBetween } from "../../scripts/area.mjs";
 
@@ -1473,6 +1474,7 @@ else {
   /* the replay says where things are (seed 8: no way out, a doorway to hold, a gap two wide) */
   group("the replay shows the setting", () => { const t = execFileSync(process.execPath, [fileURLToPath(new URL("replay.mjs", import.meta.url)), "--seed", "8", "--settings", "all"], { encoding: "utf8" }), S = at_(8, lineups.ALL_ON).setting; is("in words and on the map", [t.includes("Setting. Ways out: none."), t.includes(`Guarded: a doorway at [${S.guard.at % W}, ${Math.floor(S.guard.at / W)}]`), t.includes(`from [${S.gap[0]}, ${S.gap[1]}]`), /^#*[.,=G]*/m.test(t) && t.includes("G the guarded square")], [true, true, true, true]); });
   dataTests(kit, cards, heroCards2);
+  planTests({ ...kit, action, heroCards }); planData({ ...kit, heroCards }, cards);
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }
 console.log(`${good} passed, ${bad} failed.`); process.exitCode = bad ? 1 : 0;

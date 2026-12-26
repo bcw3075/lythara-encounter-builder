@@ -107,8 +107,15 @@ const limited = (i, a) => a.pool !== null && a.pool !== undefined && uses(i, a.p
 const OFFENCE = new Set([DO.STRIKE, DO.TRIP, DO.GRAPPLE, DO.SHOVE, DO.DISARM, DO.CONSTRICT, DO.TRAMPLE, DO.FEINT, DO.DEMORALIZE, DO.AREA]), MOVE = new Set([DO.STRIDE, DO.STEP, DO.CRAWL]), FOLLOWS = new Set([DO.GRAB, DO.KNOCKDOWN, DO.PUSH]);
 
 /* ---- the reader ---- */
-/** Keeps the score of fight after fight. watch: hand it to playFight. out: what add up (`addScore`). say(text): each never-event in words as it is found (replay.mjs --score). */
-export function makeScorer({ say = null } = {}) {
+/** The named faults of the heroes, counted only when asked for (--faults) and kept apart from the wastes, so what those add up to stays what it was. */
+export const FAULTS = {
+  poured: "a friend who was down was healed, and fell again before his own next turn",
+  reactionLow: "under a third of its HP, it ends a move in, or moves out through, the reach of a Reactive Strike it has seen, while that is ready (a Step out is none)",
+  swungLow: "under a third of its HP, an attack at -8 or worse beside a foe"
+};
+/** Keeps the score of fight after fight. watch: hand it to playFight. out: what add up (`addScore`). say(text): each never-event in words as it is found (replay.mjs --score). faults: count those too. */
+export function makeScorer({ say = null, faults = false } = {}) {
+  const fault = (k, i) => { if (!faults) return; const f = out.heroes[HEROES[st.card[i].role]].faults ??= {}; f[k] = (f[k] ?? 0) + 1; say?.(`  [score, fault: ${st.label[i]}: ${k}]`); };
   const out = emptyScore(); let seed = 0, T = null, now = null, pend = []; const hpEnd = new Int32Array(MAX), hurtBy = [[-1, -1], [-1, -1]] /* a side's pack: whom it hurt last, and who did */, tac = [-1, -1], lastHurt = [-1, -1] /* the same for any monster, whatever its Discipline: for the marks */, shown = new Uint8Array(MAX), marks = Array.from({ length: MAX }, () => new Int32Array(MARKS.length)), turns = new Int32Array(MAX);
   const allows = (c, what) => c.role ? true : what === "strike" ? true : what === "hold" ? c.mind !== "mindless" : what === "scare" ? HIGH.includes(c.mind) : c.mind !== "mindless" && c.mind !== "animal";
   const rows = c => c.role ? [out.heroes[HEROES[c.role]] ??= row()] : [out.minds[c.mind] ??= row(), out.disciplines[c.discipline] ??= row()], bump = (r, bag, k, n = 1) => { r[bag][k] = (r[bag][k] ?? 0) + n; };
@@ -116,7 +123,7 @@ export function makeScorer({ say = null } = {}) {
   const own = (k, made) => { const c = T.c; if (c.role || !OWN[k].minds.includes(c.mind)) return; for (const r of T.rows) { bump(r, "chance", k); if (made) bump(r, "made", k); } };
   const waste = (k, n = 1, c = T.c, i = T.i) => { if (n) { for (const r of rows(c)) bump(r, "waste", k, n); if (c.role || k !== "limitedOnDoomed") say?.(`  [score, waste: ${st.label[i]}: ${k}${n > 1 ? ` x${n}` : ""}]`); } };
   /* help given and not yet seen to have done anything */
-  const settle = () => { pend = pend.filter(p => { if (p.kind === "mend" && !up(p.t[0])) { waste("helpWasted", 1, st.card[p.by], p.by); return false; } return true; }); };
+  const settle = () => { pend = pend.filter(p => { if (p.kind === "mend" && !up(p.t[0])) { if (p.down) fault("poured", p.by); waste("helpWasted", 1, st.card[p.by], p.by); return false; } return true; }); };
   const watchers = i => { const o = []; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && shown[j] && st.react[j] && st.card[j].reactive) o.push(j); return o; };
 
   function turn(i) {
@@ -161,11 +168,11 @@ export function makeScorer({ say = null } = {}) {
   const friendAt = (i, t) => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && st.card[j].reach && gap(j, t, st.card[j].reach) <= st.card[j].reach) return true; return false; };
 
   function after(i) {
-    const q = now, c = T.c; now = null; if (!q) return; q.ex = st.x[i]; q.ey = st.y[i]; T.acts.push(q); settle();
+    const q = now, c = T.c; now = null; if (!q) return; q.ex = st.x[i]; q.ey = st.y[i]; if (faults && c.role && 3 * st.hp[i] < st.mx[i]) { if (MOVE.has(q.kind) && (q.risk || up(i) && inReachOf(i, q.ex, q.ey, watchers(i)) && !q.from)) fault("reactionLow", i); if (q.kind === DO.STRIKE && q.pen <= -8 && foeGap(i, q.x, q.y) <= 5) fault("swungLow", i); } T.acts.push(q); settle();
     if (q.kind === DO.STRIKE) { q.hit = st.lastHit; if (!c.role && q.hit) lastHurt.splice(0, 2, q.b, i); if (!c.role && c.discipline === "pack" && q.hit) hurtBy[st.side[i]] = [q.b, i]; if (c.mind === "tactician" && !c.role) tac.splice(0, 2, i, q.b);
       if (q.hit && up(q.b) && up(i)) { const s = q.s, one = c.mind === "mindless" ? 2 : 1, can = v => v && v >= one && st.left >= (v === 2 ? 0 : 1); q.follow = can(s.grab) && !st.hold[q.b * MAX + i] && canHold(i, q.b) || can(s.knock) && !st.prone[q.b] && !st.card[q.b].immune?.has("prone") && canTrip(c.rank, st.card[q.b].rank); } }
     if (OFFENCE.has(q.kind)) pend = pend.filter(p => !(p.kind === "boon" && (p.t.includes(i) || q.kind === DO.STRIKE && p.t.includes(q.b))));
-    if (q.kind === DO.HEAL || q.q && q.q.type === "mend") { const good = q.who.filter((t, k) => st.side[t] === st.side[i] && st.hp[t] > q.hp[k]); if (!good.length) waste("helpWasted"); else if (good.length === 1 && good[0] !== i) pend.push({ kind: "mend", by: i, t: good }); }
+    if (q.kind === DO.HEAL || q.q && q.q.type === "mend") { const good = q.who.filter((t, k) => st.side[t] === st.side[i] && st.hp[t] > q.hp[k]); if (!good.length) waste("helpWasted"); else if (good.length === 1 && good[0] !== i) pend.push({ kind: "mend", by: i, t: good, down: q.hp[q.who.indexOf(good[0])] === 0 }); }
     if (q.q?.type === "boon") pend.push({ kind: "boon", by: i, t: q.who.filter(t => st.side[t] === st.side[i]), age: 0, last: Math.max(1, ...q.q.conds.map(z => Math.min(3, z.rounds?.flat || 1))) });
   }
   /* the walks a move could have been spared: from where it began to where it came to rest, without a square in these ones' reach left but by a Step */
@@ -188,7 +195,7 @@ export function makeScorer({ say = null } = {}) {
     if (over > 0 && alive && standing.length && !T.afraid && st.held[i] !== 2) { const swing = standing.some(t => c.strikes.some(s => usable(i, s) && s.cost <= over && !s.act && canHit(i, s, t, st.x[i], st.y[i]) && (!s.ranged || c.mind !== "mindless" && attackPenalty(st.attacks, s.agile) + rangePenalty(gap(i, t), s.inc, s.max) >= -7))); if (swing || allows(c, "shield") && shields(i) || allows(c, "scare") && scares(i)) waste("unused", over); }
     waste("thirdStrike", blows.filter(q => q.better).length); if (c.role) { waste("hurtAndSwinging", 3 * T.hp < st.mx[i] ? blows.filter(q => q.shield).length : 0); const w = acts.filter(q => q.doomed); waste("limitedOnDoomed", w.length); for (const r of T.rows) r.bonded += w.filter(q => q.bonded).length; }
     if (moves.length && alive && !T.afraid && standing.length && gapNow >= T.gap && acts.at(-1) && MOVE.has(acts.at(-1).kind)) { let tail = 0; while (tail < acts.length && MOVE.has(acts[acts.length - 1 - tail].kind)) tail++; const f = acts[acts.length - tail]; const careful = c.role === "healer" || c.role === "caster" || !!T.known.length;
-      if (!(careful && gapNow > T.gap) && !f.from && !(T.hurt && gapNow > T.gap)) { const reach = Math.max(0, T.reach); if (nearestWalk(i, st.x[i], st.y[i], reach) >= nearestWalk(i, f.x, f.y, reach)) waste("aimless", tail); } }
+      if (!(careful && gapNow > T.gap) && !(c.role && st.bears[i] >= 0) && !f.from && !(T.hurt && gapNow > T.gap)) { const reach = Math.max(0, T.reach); if (nearestWalk(i, st.x[i], st.y[i], reach) >= nearestWalk(i, f.x, f.y, reach)) waste("aimless", tail); } }
     if (c.role) return;
 
     /* a. never-events */
@@ -236,7 +243,7 @@ export function scoreWords(s) {
       out[k] = `${rate.toFixed(2)} for 1,000 turns (${n}), limit ${limitOf(k, m)}${rate > limitOf(k, m) ? ": OVER" : ""}${d.built.includes(m) ? "; by construction" : ""}${ex.length ? `; ${ex.map(e => `seed ${e[0]} round ${e[1]}, ${e[2]}${e[3] && `: ${e[3]}`}`).join("; ")}` : ""}`; }
     return [MIND_NAME[m], { turns: r.turns, "never, by 1,000 turns": out, "its own moves, made of those open": ownWords(r, m), "waste, by 100 turns": wasteWords(r) }]; });
   return { byMind: Object.fromEntries(minds), byDiscipline: Object.fromEntries(["none", "pack", "loose", "trained", "drilled"].filter(d => s.disciplines[d]).map(d => { const r = s.disciplines[d]; return [d, { turns: r.turns, "never, by 1,000 turns": Object.fromEntries(Object.entries(r.never).sort().map(([k, n]) => [k, `${per(n, r.turns, 1000)} (${n})`])), "its own moves, made of those open": ownWords(r), "waste, by 100 turns": wasteWords(r) }]; })),
-    heroes: Object.fromEntries(Object.values(HEROES).filter(h => s.heroes[h]).map(h => [h, { turns: s.heroes[h].turns, "waste, by 100 turns": wasteWords(s.heroes[h]) }])) };
+    heroes: Object.fromEntries(Object.values(HEROES).filter(h => s.heroes[h]).map(h => [h, { turns: s.heroes[h].turns, "waste, by 100 turns": wasteWords(s.heroes[h]), ...(s.heroes[h].faults ? { "named faults, counted": s.heroes[h].faults } : {}) }])) };
 }
 /** The score as single numbers, for holding two against each other: { "cunning: never provokesForNothing": { v, of: what it is counted over, n, by } }. by: what v is for (1,000 turns, 100 turns, or a share in %). */
 export function scoreNumbers(s) {
