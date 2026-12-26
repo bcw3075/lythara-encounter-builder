@@ -47,7 +47,7 @@ export const st = {
   flour: 0, feint: 0, walked: 0 /* a hero has gone its one Stride toward the foes this turn (party.mjs) */, drained: i8(MAX), saw: i8(MAX * 3), learnt: i8(MAX),
   /* the fight's setting (lineup.mjs). exitAt: squares from which one can leave the fight (exits: there are any). away: it has left; to everyone else it is as good as gone, so it is `dead` too, but it didn't die. gave: it has yielded and stands down (quit: how many of a side);
      gaveOnce: one yield a fight. nap: asleep, so it is up to be seen and struck but can do nothing. sheath: its weapon is still put away. hid: hidden until it acts. noisy: a fight can be heard. bears: whom it carries, or -1; borne: who carries it */
-  exits: false, exitAt: new Uint8Array(CELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
+  exits: false, exitAt: new Uint8Array(CELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
@@ -320,7 +320,7 @@ export function attackNumbers(i, s, t, x, y, attacks, reacting = false) {
   /* "Unconscious": -4 AC besides, a status penalty like the conditions', so only the worst counts. "Cover" and a raised shield are both circumstance bonuses: the better one */
   /* "Sweep", "Backswing": +1, a circumstance bonus, so once; "Volley"; a grip that "Disarm" loosened: -2 */
   if (st.order[st.cur] === i && !reacting) atk.lift = s.sweep && st.tried[s.k] & ~(1 << t) || s.backswing && st.missed[s.k] ? 1 : 0; else atk.lift = 0; atk.bad = (s.volley && feet <= s.volley ? 2 : 0) + (s.armed && st.grip[i] === 1 ? 2 : 0); atk.bonus += atk.lift - atk.bad;
-  atk.shield = !st.raised[t] ? 0 : st.raised[t] === 2 ? st.card[t].ward.ac : !st.card[t].shield ? st.grip[t] === 2 ? 0 : 1 : broken(t) ? 0 : st.card[t].shield.ac; atk.cover = coverOf(i, x, y, t); atk.ac = (st.packet ? 0 : st.card[t].ac) /* no monster under --packet knows it: it asks only whether t is off-guard */ + has(t, C.GUARDED) - (atk.off ? 2 : 0) - Math.max(st.out[t] || st.nap[t] ? 4 : 0, pen(t, C.CLUMSY), st.cv[C.FATIGUED * MAX + t]) + Math.max(atk.cover, atk.shield);
+  atk.shield = !st.raised[t] ? 0 : st.raised[t] === 2 ? st.card[t].ward.ac : !st.card[t].shield ? st.grip[t] === 2 ? 0 : 1 : broken(t) ? 0 : st.card[t].shield.ac; atk.cover = coverOf(i, x, y, t); atk.ac = (st.packet ? 0 : st.card[t].ac) /* no monster under --packet knows it: it asks only whether t is off-guard */ + has(t, C.GUARDED) - (st.cracked[t] ? st.card[t].ac - st.card[t].crust.ac : 0) - (atk.off ? 2 : 0) - Math.max(st.out[t] || st.nap[t] ? 4 : 0, pen(t, C.CLUMSY), st.cv[C.FATIGUED * MAX + t]) + Math.max(atk.cover, atk.shield);
 }
 /** Is t one of those an ability of i speaks of ("Bleeding creatures", "creatures it has Grabbed" ...)? codes: any of them will do; a number is a condition. */
 export function against(i, t, codes) {
@@ -348,11 +348,14 @@ const die = i => { log?.note(E.DIE, i, last, 0); if (!st.side[i]) st.died++; if 
 export const inHand = (i, s) => !(s.hand >= 0 && st.load[i * STRIKES + s.hand] > 0) && !(s.spell && left(i, s.cast) <= 0) && !(s.armed && st.grip[i] === 2) && (s.pool < 0 || st.stock[i * STRIKES + s.pool] !== 0);
 
 /** Damage lands on t. by: whose turn it is. Exported for the tests. */
+/** "Construct Armor" (its own text; "Hardness"): its Hardness comes off any damage it takes, after its immunities, weaknesses and resistances, until the armor breaks: when it is under half its HP, or at once when a critical hit damages it. Broken, its AC is the lower one its text gives. */
+const soak = (t, d) => { const a = st.card[t].crust; return a && !st.cracked[t] ? Math.max(0, d - a.hardness) : d; };
+const crack = t => { if (!st.card[t].crust || st.cracked[t] || st.dead[t]) return; st.cracked[t] = 1; say(`    ${nameOf(t)}'s armor breaks (AC ${st.card[t].crust.ac}).`); };
 export function hurt(t, n, crit, by, gentle = false) {
   if (n <= 0 || st.dead[t]) return; last = doer >= 0 ? doer : by >= 0 && st.side[by] !== st.side[t] ? by : -1; st.noisy = true; mem?.hurt(t, last, n, burnt); ours?.hurt(t, last, n);
   if (log) { log.note(E.HURT, t, last, n); log.note(E.HP, t, Math.max(0, st.hp[t] - n), 0); }
   if (st.gave[t] && last >= 0 && st.side[last] !== st.side[t]) resume(t, last); if (st.nap[t] && st.hp[t] > n) rouse(t);   /* "Unconscious": damage wakes a sleeper, unless it brings it to 0 HP */
-  const was = up(t); if (was && st.hp[t] <= n && !st.side[t]) { st.fell++; log?.note(E.FALL, t, last, 0); parted(t); } st.hp[t] = Math.max(0, st.hp[t] - n);
+  const was = up(t); if (was && st.hp[t] <= n && !st.side[t]) { st.fell++; log?.note(E.FALL, t, last, 0); parted(t); } st.hp[t] = Math.max(0, st.hp[t] - n); if (st.hp[t] > 0 && 2 * st.hp[t] < st.mx[t]) crack(t);
   if (st.side[t] === 1) { if (st.hp[t] === 0) { die(t); st.up[1]--; } return; }   /* "Hit Points, Healing, and Dying": a monster at 0 HP dies */
   if (massive(n, st.mx[t])) { if (was) st.up[0]--; return die(t); }
   if (st.hp[t] > 0) return;
@@ -391,11 +394,11 @@ function blow(i, s, b, n, reacting) {
   const more = (s.forceful ? Math.min(2, nth) * s.parts[0].n : 0) + (s.stab && atk.off && !T.iwr.immPrecision ? s.stab : 0), less = (s.attr === "cast" || s.dexDamage || s.ranged && !s.thrown ? 0 : has(i, C.ENFEEBLED)) - more - (s.parts.length ? has(i, C.STRONGER) : 0);   /* "Enfeebled": Strength-based damage rolls too */
   const sneak = c.sneak && atk.off && !s.spell && !T.iwr.immPrecision, pack = c.pack && packed(i, b); let m = rollStrike(dice, s, hard, sneak ? c.sneak[0] : 0, sneak ? c.sneak[1] : 0, pack ? c.pack[0] : 0, pack ? c.pack[1] : 0, amt, mask, less); for (const v of c.versus ?? []) { if (v.once && st.first[i] === st.round || v.only && !v.only.includes(s.k) || v.prec && T.iwr.immPrecision || v.to && !against(i, b, v.to)) continue; if (v.once) st.first[i] = st.round; const x = once(v) * (hard ? 2 : 1); if (v.mask) { amt[m] = x; mask[m++] = v.mask; } else amt[0] += x; }
   let phys = false; for (const p of s.splash) { const k = s.parts.findIndex(q => q.mask === p.mask), v = once(p); if (k >= 0) amt[k] += v; else { amt[m] = v; mask[m++] = p.mask; } } for (let q = 0; q < m; q++) if (mask[q] & PHYSICAL) phys = true;
-  let full = through(s, m, T.iwr); if (s.alt.length) { const own = mask[0]; let b0 = own; for (const a of s.alt) { mask[0] = a; const v = through(s, m, T.iwr); if (v > full) { full = v; b0 = a; } } mask[0] = b0; }   /* "Versatile": the type that gets most through; its own when as good */
+  let full = soak(b, through(s, m, T.iwr)); if (s.alt.length) { const own = mask[0]; let b0 = own; for (const a of s.alt) { mask[0] = a; const v = soak(b, through(s, m, T.iwr)); if (v > full) { full = v; b0 = a; } } mask[0] = b0; }   /* "Versatile": the type that gets most through; its own when as good */
   const d = phys ? block(b, full) : full;   /* "Shield Block" comes before the damage is taken */
-  if (rec) { let rolled = 0; for (let q = 0; q < m; q++) rolled += amt[q]; say(`    ${d} damage${full !== rolled ? ` (${rolled} before its immunities, weaknesses and resistances)` : ""}${sneak ? ", with Sneak Attack" : ""}${pack ? ", with Pack Attack" : ""}${d < full ? `, ${full - d} stopped by the shield` : ""}: ${nameOf(b)} ${st.hp[b]} -> ${Math.max(0, st.hp[b] - d)} HP.`); }
+  if (rec) { let rolled = 0; for (let q = 0; q < m; q++) rolled += amt[q]; say(`    ${d} damage${full !== rolled ? ` (${rolled} before its immunities, weaknesses${T.crust ? ", Hardness" : ""} and resistances)` : ""}${sneak ? ", with Sneak Attack" : ""}${pack ? ", with Pack Attack" : ""}${d < full ? `, ${full - d} stopped by the shield` : ""}: ${nameOf(b)} ${st.hp[b]} -> ${Math.max(0, st.hp[b] - d)} HP.`); }
   if (sneak) { count(i, N.sneak); record.sneaks(st, i, b, why); } st.dealt = d; if (c.discipline === "pack" && d > 0) st.focus[st.side[i]] = b;   /* whom the pack hurt last */
-  hurt(b, d, crit, st.order[st.cur], s.gentle); for (const p of s.pers) burn(b, p, hard ? 2 : 1); if (s.splash.length) splash(i, s, b, false); if (s.riders && !st.dead[b]) for (const r of s.riders) if (!r.off || off) follow(i, b, r, deg, d); return deg;
+  hurt(b, d, crit, st.order[st.cur], s.gentle); if (crit && d > 0) crack(b); for (const p of s.pers) burn(b, p, hard ? 2 : 1); if (s.splash.length) splash(i, s, b, false); if (s.riders && !st.dead[b]) for (const r of s.riders) if (!r.off || off) follow(i, b, r, deg, d); return deg;
 }
 /** "Nimble Dodge": a reaction to being the target of an attack, before the roll: +2 circumstance to AC against it (cover and a raised shield are circumstance bonuses too: the best one counts). It is used on the first attack that comes; one who thinks ahead lets a third attack go by. */
 function dodge(i, b, n) {
@@ -425,7 +428,7 @@ function stageTo(t, q, n) {
   for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efTag[e] === 100 + q.id) drop(e); if (n < 1) { st.ills[t].splice(st.ills[t].indexOf(q), 1); say(`    ${nameOf(t)} is rid of ${q.ill.name}.`); return; }
   q.stage = Math.min(n, q.ill.stages.length); const s = q.ill.stages[q.stage - 1]; q.wait = s.rounds || FOREVER; say(`    ${nameOf(t)} is at stage ${q.stage} of ${q.ill.name}.`);
   for (const c of s.conds) { const own = c.k === C.FRIGHTENED || c.k === C.SICKENED || c.k === C.DRAINED || c.k === C.STUNNED; give(t, c.k, c.v, own && !(q.ill.fixed && c.k === C.SICKENED) ? { src: q.src, dc: q.ill.dc } : { src: q.src, dc: q.ill.dc, tag: 100 + q.id }); if (st.dead[t]) return; }
-  if (s.parts.length) { s.parts.forEach((p, k) => { amt[k] = once(p); mask[k] = p.mask; }); const d = throughIwr(amt, mask, s.parts.length, st.card[t].iwr); say(`    ${d} damage: ${nameOf(t)} ${st.hp[t]} -> ${Math.max(0, st.hp[t] - d)} HP.`); hurt(t, d, false, st.order[st.cur]); } if (!st.dead[t]) for (const p of s.pers) burn(t, p, 1);
+  if (s.parts.length) { s.parts.forEach((p, k) => { amt[k] = once(p); mask[k] = p.mask; }); const d = soak(t, throughIwr(amt, mask, s.parts.length, st.card[t].iwr)); say(`    ${d} damage: ${nameOf(t)} ${st.hp[t]} -> ${Math.max(0, st.hp[t] - d)} HP.`); hurt(t, d, false, st.order[st.cur]); } if (!st.dead[t]) for (const p of s.pers) burn(t, p, 1);
 }
 /* the end of t's turn: its afflictions' time, and the save for each whose stage has run its length: a critical success two stages less, a success one, a failure one more, a critical failure two. "Virulent": two successes in a row for one stage, a critical success one */
 function illsOn(t) {
@@ -452,7 +455,7 @@ function aurasOn(t) { for (let b = 0; b < st.n; b++) { const list = st.card[b].a
 const through = (s, m, iwr) => s.concussive ? Math.max(throughIwr(amt, mask, m, iwr, BIT.piercing), throughIwr(amt, mask, m, iwr, BIT.bludgeoning)) : throughIwr(amt, mask, m, iwr);
 /** "Splash": everyone within 5 feet of the target, friend or foe, and on a miss the target too. */
 function splash(i, s, b, itself) {
-  const x = st.x[b], y = st.y[b], n = st.sz[b], v = s.splash.map(once); for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === b && !itself || gapFt(x, y, n, st.x[t], st.y[t], st.sz[t]) > 5) continue; v.forEach((a, k) => { amt[k] = a; mask[k] = s.splash[k].mask; }); const d = throughIwr(amt, mask, v.length, st.card[t].iwr); if (!d) continue;
+  const x = st.x[b], y = st.y[b], n = st.sz[b], v = s.splash.map(once); for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === b && !itself || gapFt(x, y, n, st.x[t], st.y[t], st.sz[t]) > 5) continue; v.forEach((a, k) => { amt[k] = a; mask[k] = s.splash[k].mask; }); const d = soak(t, throughIwr(amt, mask, v.length, st.card[t].iwr)); if (!d) continue;
     say(`    ${d} splash damage: ${nameOf(t)} ${st.hp[t]} -> ${Math.max(0, st.hp[t] - d)} HP.`); hurt(t, d, false, st.order[st.cur], s.gentle); }
 }
 /** "Shield Block": the raised shield takes its Hardness off a physical blow; the shield and its bearer both take the rest. Its bearer blocks unless that would break the shield, and even then when it keeps it standing. */
@@ -506,7 +509,7 @@ function tryIt(i, k, kind, a, b, cost) {
   /* "Disarm": -2 to attacks with it until it takes an action to change its grip; critical: the weapon falls and must be picked up; critical failure: off-guard to its own next turn */
   if (hand) { if (deg === 0) give(i, C.OFFGUARD, 1, { src: i, left: 1, at: AT.OWN_START }); else if (deg >= 2) { const v = Math.max(st.grip[b], deg - 1); record.grip(b, v); st.grip[b] = v; } return true; }
   if (grips && deg < 2) record.freed(i, b); if (deg === 0) { if (grips) letGo(i, b); st.prone[i] = 1; st.pn = k + 1; }   /* on the floor: the rest of the plan is thought through again */
-  else if (down) { if (deg >= 2) st.prone[b] = 1; if (deg === 3) { amt[0] = dice.die(6); mask[0] = BLUDGEON; const d = throughIwr(amt, mask, 1, st.card[b].iwr); say(`    ${d} damage: ${nameOf(b)} ${st.hp[b]} -> ${Math.max(0, st.hp[b] - d)} HP.`); hurt(b, d, false, i); } }
+  else if (down) { if (deg >= 2) st.prone[b] = 1; if (deg === 3) { amt[0] = dice.die(6); mask[0] = BLUDGEON; const d = soak(b, throughIwr(amt, mask, 1, st.card[b].iwr)); say(`    ${d} damage${d !== amt[0] ? ` (${amt[0]} before its immunities, weaknesses${st.card[b].crust ? ", Hardness" : ""} and resistances)` : ""}: ${nameOf(b)} ${st.hp[b]} -> ${Math.max(0, st.hp[b] - d)} HP.`); hurt(b, d, false, i); } }
   else if (grips) { if (deg === 1) letGo(i, b); else { if (kind === DO.GRAB) for (let v = 0; v < st.n; v++) if (v !== b && st.hold[v * MAX + i] && st.holdBy[v * MAX + i] === a) { record.freed(i, v); letGo(i, v); } grab(i, a, b, deg - 1); } }   /* one limb, one hold: it lets go of the first */
   else if (deg >= 2) shove(i, b, deg === 3 ? Math.max(10, after ? c.pushFeet : 0) : after ? c.pushFeet : 5, st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, mod);
   return true;
@@ -520,7 +523,7 @@ function suffer(i, t, parts, res, save, dc, cover, traits, times, gentle = false
 }
 /* what one degree does to t (deg is handed back) */
 function land(i, t, parts, r, deg, saved, times, gentle, dc, said = "") {
-  const m = parts.length; let d = 0, all = 0, half = 0; if (r.mult) { for (let q = 0; q < m; q++) { const p = parts[q].pers ? 0 : rolled[q]; all += p; amt[q] = Math.floor(p * r.mult); half += amt[q]; mask[q] = parts[q].mask; } if (half < Math.floor(all * r.mult)) amt[0] += Math.floor(all * r.mult) - half; d = throughIwr(amt, mask, m, st.card[t].iwr); }
+  const m = parts.length; let d = 0, all = 0, half = 0; if (r.mult) { for (let q = 0; q < m; q++) { const p = parts[q].pers ? 0 : rolled[q]; all += p; amt[q] = Math.floor(p * r.mult); half += amt[q]; mask[q] = parts[q].mask; } if (half < Math.floor(all * r.mult)) amt[0] += Math.floor(all * r.mult) - half; d = soak(t, throughIwr(amt, mask, m, st.card[t].iwr)); }
   if (rec && (said || d)) say(`    ${nameOf(t)}: ${said}${said && d ? ", " : ""}${d ? `${d} damage: ${st.hp[t]} -> ${Math.max(0, st.hp[t] - d)} HP` : ""}.`);
   hurt(t, d, saved && deg === 0, i, gentle); if (st.dead[t]) return deg; if (r.mult) for (const p of parts) if (p.pers) burn(t, p, r.mult); for (const p of r.pers) burn(t, p, 1);
   if (r.stop && st.react[t]) { record.reacted(t); st.react[t] = 0; }   /* "Command": no reactions until it has obeyed */
@@ -725,10 +728,12 @@ const ails = i => { const o = []; for (let k = 0; k < C_NAME.length; k++) if (ha
 function wake(i) { tick(i, AT.OWN_START); if (st.auras) aurasOn(i); record.wake(i, st.card[i].actions);
   st.raised[i] = 0; st.noEsc[i] = 0; const stun = Math.min(3, has(i, C.STUNNED)), slow = Math.max(has(i, C.SLOWED), 3 - st.card[i].actions); st.budget = st.left = has(i, C.PARALYZED) ? 0 : Math.max(0, 3 - Math.max(stun, slow)); if (stun) lower(i, C.STUNNED, stun); st.react[i] = 1;
 }
+/** What frightened can't fall below on i: in the aura of a foe whose text says so ("can't reduce its frightened condition below 1 as long as it is in the aura's emanation"). */
+export function fearFloor(i) { let v = 0; for (let b = 0; b < st.n; b++) { const q = st.card[b].dread; if (q && q.v > v && st.side[b] !== st.side[i] && up(b) && within(b, q, i)) v = q.v; } return v; }
 /** "End Your Turn": persistent damage, then its DC 15 flat check; frightened falls by 1; lengths that run to the end of its turn; holds it has not kept up. */
-function rest(i) { record.rest(i);
-  const list = st.pers[i]; for (let k = 0; k < list.length && !st.dead[i]; k++) { const p = list[k]; amt[0] = Math.floor(once(p) * p.times); mask[0] = p.mask; const d = throughIwr(amt, mask, 1, st.card[i].iwr); say(`  ${nameOf(i)} takes ${d} persistent ${p.type} damage: ${st.hp[i]} -> ${Math.max(0, st.hp[i] - d)} HP.`); burnt = p.type; hurt(i, d, false, i); burnt = null; if (st.dead[i]) return; const f = d20(i); record.flat(i, p.type, f); say(`    Flat check ${f} against DC 15: ${f >= 15 ? "it ends" : "it goes on"}.`); if (f >= 15) list.splice(k--, 1); }
-  if (has(i, C.FRIGHTENED)) lower(i, C.FRIGHTENED, 1); tick(i, AT.OWN_END); if (st.ills[i].length) illsOn(i); if (st.dead[i]) return; if (st.holds[i]) for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && --st.holdLeft[v * MAX + i] <= 0) letGo(i, v);
+function rest(i) { record.rest(i, fearFloor(i));
+  const list = st.pers[i]; for (let k = 0; k < list.length && !st.dead[i]; k++) { const p = list[k]; amt[0] = Math.floor(once(p) * p.times); mask[0] = p.mask; const d = soak(i, throughIwr(amt, mask, 1, st.card[i].iwr)); say(`  ${nameOf(i)} takes ${d} persistent ${p.type} damage: ${st.hp[i]} -> ${Math.max(0, st.hp[i] - d)} HP.`); burnt = p.type; hurt(i, d, false, i); burnt = null; if (st.dead[i]) return; const f = d20(i); record.flat(i, p.type, f); say(`    Flat check ${f} against DC 15: ${f >= 15 ? "it ends" : "it goes on"}.`); if (f >= 15) list.splice(k--, 1); }
+  if (has(i, C.FRIGHTENED) > fearFloor(i)) lower(i, C.FRIGHTENED, 1); tick(i, AT.OWN_END); if (st.ills[i].length) illsOn(i); if (st.dead[i]) return; if (st.holds[i]) for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && --st.holdLeft[v * MAX + i] <= 0) letGo(i, v);
 }
 
 /** Plays one fight. set: a line-up (lineup.mjs). opts: { think(i) (brains.mjs), check(i) (plancheck.mjs) or null, counts (newCounts()) or null, rec (an array the
@@ -760,7 +765,7 @@ export function begin(set, { creatureCover = true } = {}) { st.creatureCover = c
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
   st.attacks = st.diag = 0; st.lastDo = st.lastStrike = st.lastTarget = -1; st.lastHit = false; let e = 0, m = 0;
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);
-    st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; if (c.slips) { st.sl[i] = 1; st.slips++; } setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });
+    st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; st.cracked[i] = 0; if (c.slips) { st.sl[i] = 1; st.slips++; } setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });
     st.label.push(side ? `${c.name} (M${++m})` : `${c.name} (E${++e})`); }
   lay(set.setting ?? null);
   auraMove(-1, true);   /* who is in an aura as the fight begins hasn't entered it: the start of its turn asks */

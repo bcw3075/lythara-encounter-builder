@@ -12,7 +12,7 @@ import { P, back, keep, mayFallBack, tally, talk, useParty } from "./plan.mjs";
 import { heroTable as heroNumbersFor } from "./hero.table.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "N2 (2026-12-26)";
+export const VERSION = "N2b (2026-12-26)";
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
 export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore(), score2: null, party: null, twins: null });

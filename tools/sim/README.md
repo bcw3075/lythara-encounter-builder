@@ -53,6 +53,8 @@ Read from the creature's own item data, never by its name. (memory) marks what r
 - **A stage's conditions** go with the stage; frightened, sickened, drained and stunned end by their own rules.
 - **One target:** in range, line of effect, and what it requires (one it holds; a Strike that has just hit). "Temporarily immune" is kept for its time.
 - **An aura:** a save on entering, on being brought into it, and at the start of a turn in it, as its text says; only foes are asked. **Stench:** failure sickened 1, critical failure slowed 1 as well while sickened; free of it, immune for a minute to every stench. **Frightful Presence:** frightened 1, 2 or 4, then immune for a minute.
+- **An aura that keeps the frightened so:** while a foe stands in it, its frightened doesn't fall below the number in the text. The save such an aura asks for as well is not played.
+- **Construct armor:** its Hardness comes off all damage until the creature is under half its HP or a critical hit has damaged it; then the Hardness is gone and its AC is the lower one in its text. Any other Hardness is still counted as not played.
 - **More against some:** extra damage or off-guard against those held, prone, frightened, bleeding, in difficult ground or not yet acted; "once a round"; a named prey. **Bravery:** a success against fear is critical, frightened is 1 less.
 - **Incapacitation:** by the creature's level for its abilities, by twice the spell's rank for a spell.
 
@@ -301,13 +303,20 @@ From tier 4, all from memory:
 36. **Heal's one-action form** reaches 5 feet. **Communal Healing** may go to the cleric itself.
 37. **Which items are usual at a level:** +1 weapon at 3, +1 striking and +1 armour at 5, a plain steel shield throughout.
 
+From the second round against recorded fights, from memory (the rules site couldn't be reached):
+
+38. **Hardness** comes off damage after immunities, weaknesses and resistances, once for each blow.
+39. **A critical hit breaks construct armor** only when some of its damage gets through the Hardness. The other reading: any critical hit that deals damage.
+
 ## Settled against Foundry
 Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared with `compare.mjs`:
 
 - **A limb that holds someone may Strike someone else**, and the hold goes on.
-- **A creature in the way gives lesser cover**, +1 AC. This file first said it gives none, from a single fight: that was wrong. In that world the cover comes from PF2e Visioner; its numbers agree with the book but for one case: it leaves out a big creature whose middle lies too far off the line. The simulator keeps to the book there, and `compare.mjs` gives that difference a reason of its own.
+- **A creature in the way gives lesser cover**, +1 AC. This file first said it gives none, from a single fight: that was wrong. In that world the cover comes from PF2e Visioner; seen from outside, it draws a line from middle to middle and asks whether it passes through the body in between. It leaves out the prone, a big creature whose middle lies too far off the line, and a Tiny one whose quarter of a square the line misses. A few shots past an upright creature squarely in the line got no cover either, and nothing in the records explains those. The simulator keeps to the book in all of them, and `compare.mjs` gives the difference a reason of its own.
 - **Grab on someone already held** keeps the hold with no roll.
 - **Mindless creatures and constructs** have the immunities their trait brings (mental; bleed, poison, spirit, vitality, void and several conditions), though the public data doesn't list them on the stat block. (A mindless one was met; for constructs this rests on PF2e's own code, as none was.)
+- **Demoralize:** PF2e takes the -4 for no shared language only when whoever rolls says so, and lets one roll against a creature immune to it, and even puts frightened on it. The simulator keeps to the book.
+- **Construct armor** breaks in PF2e only when someone ticks it on the sheet; the text breaks it at once, and so does the simulator.
 
 **Never seen in those fights, so not settled:** a range penalty, fatal, an unconscious target's AC, a sickened target's AC. Seen once or twice only: deadly, flanking, Shield Block, Sneak Attack, damage at a weakness or resistance.
 
@@ -317,6 +326,7 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - "agree", "differ" and "can't judge" are counted for each check. "onTrust" is what came from the record itself: a hero's own numbers, the choice to block with a shield, a condition an aura put on someone between two looks at the table.
 - A creature that isn't in the data is played from what the record has of it; its stat block and skills stay unjudged.
 - "rulesMet" and "rulesAgreed" say how often each rule came up and how often the card then agreed. A rule at 0 is untested, not right.
+- The look at the end of a monster's turn was taken after the turn had passed on: its frightened has already dropped by 1, and holds that ran out are gone. `compare.mjs` allows for that.
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
