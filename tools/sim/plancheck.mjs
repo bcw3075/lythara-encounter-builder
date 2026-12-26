@@ -108,7 +108,7 @@ export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
         case DO.AREA: { const q = c.areas[a], p = [b % AIM, Math.floor(b / AIM)]; let x = st.x[i], y = st.y[i]; for (let z = 0; z < k; z++) if (st.pk[z] === DO.STRIDE || st.pk[z] === DO.STEP || st.pk[z] === DO.CRAWL) { x = st.pa[z]; y = st.pb[z]; }
           if (q.spell || q.type === "one") { const n = q.spell && fixedOf(c).spells.find(s => s.id === q.spell.id), aim = q.type === "one" || (q.type === "mend" || q.type === "boon") && !q.size ? { target: labelOf(b) } : q.type === "burst" ? { at: p } : q.type === "cone" || q.type === "line" ? { toward: p } : {}; steps.push({ do: q.spell ? "spell" : "ability", item: q.spell ? q.spell.id : `area-${a}`, ...aim, ...(n && n.minActions !== n.maxActions ? { actions: q.cost } : {}), ...(!aim.target && q.type !== "boon" && (q.type === "mend" ? caught(i, a, b, x, y).foes > 0 : friendIn(caught(i, a, b, x, y))) ? { deliberate: true } : {}) }); break; }
           steps.push({ do: "ability", item: `area-${a}`, ...(q.type === "burst" ? { at: p } : q.type === "emanation" ? {} : { toward: p }), ...(friendIn(caught(i, a, b, x, y)) ? { deliberate: true } : {}) }); break; }
-        default: missing = `${DO_NAME[st.pk[k]]}: ${st.pk[k] === DO.HEAL ? "monsters have none" : "the module has no such step"}`; return null;
+        default: missing = `${DO_NAME[st.pk[k]]}: ${st.pk[k] === DO.HEAL ? "monsters have none" : st.pk[k] === DO.LEAVE || st.pk[k] === DO.YIELD ? "the module has it (flee, yield); this file doesn't build it yet" : "the module has no such step"}`; return null;
       } }
     return steps;
   };

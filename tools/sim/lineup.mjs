@@ -1,6 +1,6 @@
 /* One seed's fight before it starts: who fights whom and where. The budget is the published one ("Encounter Budget", "Creature XP and Role"). */
 import { Dice } from "./rules.mjs";
-import { CELLS, H, HARD, KINDS, W, makeMap } from "./maps.mjs";
+import { CELLS, GAPS, H, HARD, KINDS, W, makeGap, makeMap, openEdge } from "./maps.mjs";
 
 /** The party levels there are heroes for (heroes.data.mjs). */
 export const LEVELS = [1, 3, 5];
@@ -9,35 +9,41 @@ export function levelFrom(v) { if (v === null || v === undefined) return null; i
 /** Which level a seed plays when none is asked for: its own die, thrown for nothing else, so asking for that same level gives the same fight. */
 export const levelOf = seed => LEVELS[new Dice(Math.imul(seed, 0x2C1B3C6D) ^ 0x5F356495).int(LEVELS.length)];
 /** Everything a line-up is drawn from, by party level: { 1: { pool, heroes }, ... }. */
-export const tables = (cards, heroesOf) => Object.fromEntries(LEVELS.map(l => [l, { pool: poolOf(cards, l), heroes: heroesOf(l) }]));
+export const tables = (cards, heroesOf) => Object.fromEntries(LEVELS.map(l => [l, { pool: poolOf(cards, l), wide: poolOf(cards, l, -4, 4), heroes: heroesOf(l) }]));
 /** The line-up of a seed out of those tables, at the level asked for or its own. */
-export const setUp = (seed, cards, by, level = null) => { const t = by[level ?? levelOf(seed)]; return lineup(seed, cards, t.pool, t.heroes); };
+export const setUp = (seed, cards, by, level = null, on = null) => { const t = by[level ?? levelOf(seed)]; return on ? withSetting(lineup(seed, cards, t.pool, t.heroes, on.ends ? t.wide : null), on) : lineup(seed, cards, t.pool, t.heroes); };
 /** The same fight with its monsters under one Mind drawn from the seed (and the Discipline the module guesses for that Mind), not their own: so that what tells Minds apart is how they play and not which creatures have them. */
 const DISCIPLINE = { mindless: "none", animal: "pack", simple: "loose", cunning: "loose", tactician: "trained" }, other = new Map();
 export function shuffled(set) { const minds = Object.keys(DISCIPLINE), mind = minds[new Dice(Math.imul(set.seed, 0x3AD8025F) ^ 0x1F123BB5).int(minds.length)]; return { ...set, cards: set.cards.map(c => { if (c.role || c.mind === mind) return c; let by = other.get(c); if (!by) other.set(c, by = {}); return by[mind] ??= { ...c, mind, discipline: DISCIPLINE[mind] }; }) }; }
 export const XP = { "-4": 10, "-3": 15, "-2": 20, "-1": 30, 0: 40, 1: 60, 2: 80, 3: 120, 4: 160 };
 /** "Encounter Budget" (GM Core): the XP for four heroes, and the character adjustment for each hero more or fewer. */
-export const BUDGETS = { low: [60, 20], moderate: [80, 20], severe: [120, 30] }, THREATS = Object.keys(BUDGETS);
+export const BUDGETS = { low: [60, 20], moderate: [80, 20], severe: [120, 30], trivial: [40, 10], extreme: [160, 40] }, THREATS = ["low", "moderate", "severe"], ALL_THREATS = ["trivial", ...THREATS, "extreme"];
 export const budgetFor = (heroes, threat = "moderate") => BUDGETS[threat][0] + BUDGETS[threat][1] * (heroes - 4);
 
 /* a creature three levels over the party stands alone */
 const ALONE = 120;
-/** The creatures a party of this level can meet here, by XP: from two levels under it to two over, and three over as a single tough foe, the only one in its fight. */
-export function poolOf(cards, level = 1) {
-  const by = new Map(); cards.forEach((c, k) => { if (c.unfit || c.level < level - 2 || c.level > level + 3) return; const xp = XP[c.level - level]; if (!by.has(xp)) by.set(xp, []); by.get(xp).push(k); });
+/** The creatures a party of this level can meet here, by XP: from two levels under it to two over, and three over as a single tough foe, the only one in its fight. With least -4 and most 4: the whole published table. */
+export function poolOf(cards, level = 1, least = -2, most = 3) {
+  const by = new Map(); cards.forEach((c, k) => { if (c.unfit || c.level < level + least || c.level > level + most) return; const xp = XP[c.level - level]; if (!by.has(xp)) by.set(xp, []); by.get(xp).push(k); });
   return { level, by, prices: [...by.keys()].sort((a, b) => b - a), cheapest: Math.min(...by.keys()) };
 }
 /** { seed, level, map, cards: [card], at: [[x, y]], index: [index in cards, or -1 for a hero], xp, shape, threat }. Heroes come first. */
-export function lineup(seed, cards, pool, heroes) {
+export function lineup(seed, cards, pool, heroes, wide = null) {
   const dice = new Dice(Math.imul(seed, 0x9E3779B1) ^ 0x51ED270B), n = 3 + dice.int(3), pick = heroes.map((_, k) => k), who = [], index = [];
   if (n === 3) pick.splice(dice.int(4), 1); else if (n === 5) pick.push(dice.int(4)); for (const k of pick) { who.push(heroes[k]); index.push(-1); }
   /* packs of one kind, or a mixed band; each filled until nothing more fits the budget */
   const threat = THREATS[new Dice(Math.imul(seed, 0x6C8E9CF5) ^ 0x3C6EF372).int(THREATS.length)];   /* its own dice, so the budget changes nothing else a seed decides */
+  const end = wide ? endOf(seed) : null; if (end) return ending(seed, cards, wide, end, n, who, index, dice);
   let left = budgetFor(n, threat), xp = 0; const shape = dice.int(2) ? "one kind" : "mixed", add = k => { const p = XP[cards[k].level - pool.level]; left -= p; xp += p; who.push(cards[k]); index.push(k); };
   const draw = () => { const can = pool.prices.filter(p => p <= left && (p < ALONE || !index.some(k => k >= 0))), at = can[dice.int(can.length)], list = pool.by.get(at); return list[dice.int(list.length)]; };
   if (shape === "one kind") { const k = draw(), p = XP[cards[k].level - pool.level]; while (p <= left && (p < ALONE || xp === 0)) add(k); }
   while (left >= pool.cheapest && !index.some(k => k >= 0 && XP[cards[k].level - pool.level] >= ALONE)) add(draw());
-  const most = Math.max(...who.map(c => c.side)), map = makeMap(KINDS[dice.int(3)], dice, most), taken = new Uint8Array(CELLS), at = [];
+  const most = Math.max(...who.map(c => c.side)), map = makeMap(KINDS[dice.int(3)], dice, most), at = place(seed, who, index, map, dice);
+  return { seed, level: pool.level, map, cards: who, at, index, xp, shape, threat };
+}
+/* everyone gets a place on their own side's ground: [[x, y]] */
+function place(seed, who, index, map, dice) {
+  const taken = new Uint8Array(CELLS), at = [];
   who.forEach((c, k) => {
     const [x0, y0, x1, y1] = index[k] < 0 ? map.heroes : map.monsters, fits = (x, y) => { for (let j = y; j < y + c.side; j++) for (let i = x; i < x + c.side; i++) if (i > x1 || j > y1 || map.cells[j * W + i] > HARD || taken[j * W + i]) return false; return true; };
     let x, y, tries = 0; do { x = x0 + dice.int(x1 - x0 + 1); y = y0 + dice.int(y1 - y0 + 1); } while (!fits(x, y) && ++tries < 200);
@@ -47,5 +53,38 @@ export function lineup(seed, cards, pool, heroes) {
     for (let j = y; j < y + c.side; j++) for (let i = x; i < x + c.side; i++) taken[j * W + i] = 1;
     at.push([x, y]);
   });
-  return { seed, level: pool.level, map, cards: who, at, index, xp, shape, threat };
+  return at;
+}
+
+/* ---- the settings: five switches, { gap, exit, guard, starts, ends }, all off without them. Each is drawn with dice of its own, thrown for nothing else, so with one on nothing else a seed decides moves
+   (but a seed that gets a gap gets another map and its places on it, and one that gets another budget other foes: that is what it asks for) ---- */
+export const SETTINGS = ["gap", "exit", "guard", "starts", "ends"], ALL_ON = Object.fromEntries(SETTINGS.map(k => [k, true])), STARTS = ["alert", "hidden", "unaware", "asleep"];
+/** "all", or some of SETTINGS with commas between, as switches; an Error in plain words for anything else. */
+export function settingsFrom(text) { if (text === null || text === undefined) return null; const l = text === "all" ? SETTINGS : String(text).split(","); for (const k of l) if (!SETTINGS.includes(k)) throw new Error(`--settings takes all, or some of ${SETTINGS.join(", ")} with commas between.`); return Object.fromEntries(l.map(k => [k, true])); }
+const own = (seed, a, b) => new Dice(Math.imul(seed, a) ^ b);
+/** Which end of the budget table a seed plays, or null: one in five Trivial, one in five Extreme, and the rest as without the switch, so each of the five budgets has about a fifth. */
+export const endOf = seed => ["trivial", "extreme", null, null, null][own(seed, 0x4F1BBCDD, 0x2A5F1C93).int(5)];
+/* most foes in one fight: a Trivial or Extreme budget would else buy up to twenty of the smallest, and the table has no room for them */
+const MOST = 12;
+/* Trivial and Extreme fights: foes from four levels under the party to four over. One three or four over need not stand alone, but what it leaves of the budget is spent too */
+function ending(seed, cards, pool, threat, n, who, index, dice) {
+  let left = budgetFor(n, threat), xp = 0, m = 0; const shape = dice.int(2) ? "one kind" : "mixed", price = k => XP[cards[k].level - pool.level], add = k => { left -= price(k); xp += price(k); m++; who.push(cards[k]); index.push(k); };
+  const draw = () => { const can = pool.prices.filter(p => p <= left), some = can.filter(p => p * (MOST - m) >= left), from = some.length ? some : can.slice(0, 1), list = pool.by.get(from[dice.int(from.length)]); return list[dice.int(list.length)]; };   /* no price so low that the budget couldn't be spent on what is still allowed */
+  if (shape === "one kind") { const k = draw(); while (price(k) <= left && m < MOST) add(k); } while (left >= pool.cheapest && m < MOST) add(draw());
+  const map = makeMap(KINDS[dice.int(3)], dice, Math.max(...who.map(c => c.side))); return { seed, level: pool.level, map, cards: who, at: place(seed, who, index, map, dice), index, xp, shape, threat };
+}
+/** The band's leader as the module guesses it (docs/features/bands.md): of those who follow one (Loose, Trained, Drilled) and still count, the highest level, one with a language before one without; the first of equals. -1: none. counts(i): may it be this one? */
+export function leaderOf(cards, counts = () => true) { let b = -1; const rank = c => 2 * c.level + (c.langs?.length ? 1 : 0); cards.forEach((c, i) => { if (!c.role && ["loose", "trained", "drilled"].includes(c.discipline) && counts(i) && (b < 0 || rank(c) > rank(cards[b]))) b = i; }); return b; }
+/** The same fight in its setting. set.setting: { exit: { sides, at: squares } or null, guard: { what: "den" | "hoard" | "doorway", at: square, leader: a creature or -1 } or null, gap: [x0, y0, x1, y1] or null, start: one of STARTS }. */
+export function withSetting(set, on) {
+  const { seed, cards } = set, most = Math.max(...cards.map(c => c.side)); let { map, at } = set, exit = null, guard = null, start = "alert"; map = { ...map, cells: map.cells.slice() };
+  if (on.gap) { const d = own(seed, 0x1B873593, 0x6A09E667); if (!d.int(4) && most <= 2) { map = makeGap(GAPS[d.int(GAPS.length)], d, most); at = place(seed, cards, set.index, map, d); } }   /* one fight in four, but none with a creature that couldn't get through */
+  /* three in four have a way out: behind the monsters, behind the heroes (so that the monsters are cut off from it), or on every side */
+  if (on.exit) { const d = own(seed, 0x3C6EF35F, 0x5BE0CD19), k = d.int(4); if (k < 3) { const sides = [["east"], ["west"], map.kind === "rooms" ? ["west", "east"] : ["west", "east", "north", "south"]][k]; exit = { sides, at: openEdge(map, sides, d, most) }; } }
+  /* two in five have something to guard */
+  if (on.guard) { const d = own(seed, 0x27220A95, 0x1F83D9AB); if (d.int(5) < 2) { const what = map.gap && d.int(2) ? "doorway" : ["den", "hoard"][d.int(2)], [x0, y0, x1, y1] = map.monsters; let q; if (what === "doorway") q = map.gap[1] * W + map.gap[2]; else do q = (y0 + d.int(y1 - y0 + 1)) * W + x0 + d.int(x1 - x0 + 1); while (map.cells[q] > HARD);
+    guard = { what, at: q, leader: d.int(2) && cards.filter(c => !c.role).length > 1 ? leaderOf(cards) : -1 }; } }
+  /* half alert, the rest shared by the other three */
+  if (on.starts) { const d = own(seed, 0x165667B1, 0x3C6EF372); start = STARTS[Math.max(0, d.int(6) - 2)]; }
+  return { ...set, map, at, setting: { exit, guard, gap: map.gap ?? null, start } };
 }

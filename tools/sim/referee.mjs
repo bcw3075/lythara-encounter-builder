@@ -10,10 +10,13 @@ const POOLS = 40, MAX = 24;   /* the engine's most stores of spells and most cre
 const KINDS = C_NAME.length, i8 = n => new Int8Array(n), i32 = n => new Int32Array(n);
 /* begun, ended: how many of its turns have started and ended (the dead one's go on being counted: a length counted by them does too). used: its reaction is spent. up: its shield is raised. own: conditions that end by their own rule, by
    kind; timed: those with a length: until `by` has begun or ended so many turns. held: { v, g, level, until, and where both stood }. burns: persistent damage by type. due: the actions its turn should have (-1: not known) */
-const book = { grip: i8(MAX), back: new Map() /* the round in which a power that must come back is ready again */, cast: new Map() /* how often each store of spells was drawn on */, ills: [] /* { who, name, ill, stage, wait, most, good, due } */, immune: new Map() /* until which round, by the engine's name for whom and what */, begun: i32(MAX), ended: i32(MAX), drain: i8(MAX) /* its bonded item is drained */, charge: -1, free: 0 /* the Strikes an activity still holds */, feint: -1, flour: 0, used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null };
+const book = { grip: i8(MAX), back: new Map() /* the round in which a power that must come back is ready again */, cast: new Map() /* how often each store of spells was drawn on */, ills: [] /* { who, name, ill, stage, wait, most, good, due } */, immune: new Map() /* until which round, by the engine's name for whom and what */, begun: i32(MAX), ended: i32(MAX), drain: i8(MAX) /* its bonded item is drained */, charge: -1, free: 0 /* the Strikes an activity still holds */, feint: -1, flour: 0, used: i8(MAX), up: i8(MAX), own: i8(KINDS * MAX), timed: [], held: [], burns: Array.from({ length: MAX }, () => new Map()), checked: Array.from({ length: MAX }, () => new Set()), due: -1, bad: null,
+  /* the settings: who has left (and with how many HP), who has yielded, who sleeps, who is hidden */
+  gone: i8(MAX), goneHp: i32(MAX), gave: i8(MAX), nap: i8(MAX), hid: i8(MAX), ways: new Set() /* the squares one can leave from, as the setting has them */ };
 const meanOf = (p, times) => (p.n * (p.d + 1) / 2 + p.flat) * times, spot = (st, k) => st.y[k] * W + st.x[k];
 export const record = {
-  clear() { book.charge = -1; book.free = 0; book.feint = -1; book.flour = 0; for (const a of [book.drain, book.grip, book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = book.ills.length = 0; book.immune.clear(); book.cast.clear(); book.back.clear(); for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; },
+  clear() { book.charge = -1; book.free = 0; book.feint = -1; book.flour = 0; for (const a of [book.gone, book.gave, book.nap, book.hid, book.drain, book.grip, book.begun, book.ended, book.used, book.up, book.own]) a.fill(0); book.used.fill(1); /* no reactions before one's first turn */ book.timed.length = book.held.length = book.ills.length = 0; book.immune.clear(); book.cast.clear(); book.back.clear(); for (const m of book.burns) m.clear(); for (const s of book.checked) s.clear(); book.due = -1; book.bad = null; book.ways.clear(); },
+  ways(at) { for (const q of at) book.ways.add(q); },
   /** A state laid out by hand (compare.mjs) is taken as it is: the record starts from it. */
   adopt(st) { this.clear(); for (let k = 0; k < st.n; k++) { book.used[k] = st.react[k] ? 0 : 1; book.up[k] = st.raised[k]; for (let c = 0; c < KINDS; c++) book.own[c * MAX + k] = st.cv[c * MAX + k]; } this.loose = true; },
   loose: false,
@@ -23,7 +26,10 @@ export const record = {
   /** Its turn is ending: frightened falls by 1. */
   rest(i) { const f = C.FRIGHTENED * MAX + i; if (book.own[f] > 0) book.own[f]--; for (const q of book.ills) if (q.who === i) { q.due = 0; if (--q.most <= 0) q.due = 2; else if (--q.wait <= 0) q.due = 1; } },
   end(i, dead) { book.ended[i]++; if (dead) return; for (const q of book.ills) if (q.who === i && q.due === 1) book.bad ??= "an affliction's stage ran out and no save was made"; book.ills = book.ills.filter(q => q.who !== i || q.due !== 2); for (const type of book.burns[i].keys()) if (!book.checked[i].has(type)) book.bad ??= "persistent damage had no flat check at the end of the turn"; },
-  reacted(i) { if (book.used[i]) book.bad ??= "a second reaction before its owner's next turn"; book.used[i] = 1; },
+  /** It leaves the fight: only from a way out, or carried by one who stands on one (it is told of before it is off the map). */
+  gone(st, i, by) { const k = by >= 0 ? by : i; let out = false; for (let v = 0; v < st.sz[k]; v++) for (let u = 0; u < st.sz[k]; u++) if (book.ways.has((st.y[k] + v) * W + st.x[k] + u)) out = true; if (!out) book.bad ??= "one left the fight where there is no way out"; book.gone[i] = 1; book.goneHp[i] = st.hp[i]; book.gave[i] = book.nap[i] = 0; },
+  yielded(i) { book.gave[i] = 1; }, resumed(i) { book.gave[i] = 0; }, sleeps(i) { book.nap[i] = 1; }, roused(i) { book.nap[i] = 0; }, hides(i) { book.hid[i] = 1; }, shown(i) { book.hid[i] = 0; },
+  reacted(i) { if (book.gave[i]) book.bad ??= "one who has yielded took a reaction"; if (book.nap[i]) book.bad ??= "a sleeper took a reaction"; if (book.used[i]) book.bad ??= "a second reaction before its owner's next turn"; book.used[i] = 1; },
   raised(i, how = 1) { book.up[i] = how; },
   /** The shield of force has stopped a blow and is gone. */
   lowered(i) { book.up[i] = 0; },
@@ -39,7 +45,7 @@ export const record = {
   drained(i) { if (book.drain[i]) book.bad ??= "a bonded item was drained twice"; book.drain[i] = 1; },
   /** Sneak Attack was dealt: is there a reason of its own for the target to be off-guard? Worked out again from the table and this record; `why` is only what the engine says it was. */
   sneaks(st, i, t, why) {
-    const own = k => st.cv[k * MAX + t] > 0, c = st.card[i], ok = why === "feinted" ? book.feint === t && book.charge === -1 : st.out[t] || st.prone[t] || own(C.OFFGUARD) || own(C.PARALYZED) || book.held.some(h => h.v === t) || (c.offTo ?? []).some(k => typeof k === "number" ? own(k) : k === "unacted" ? st.round <= 1 && !book.begun[t] : true) || flankedBy(st, i, t);
+    const own = k => st.cv[k * MAX + t] > 0, c = st.card[i], ok = book.nap[t] || book.hid[i] ? true : why === "feinted" ? book.feint === t && book.charge === -1 : st.out[t] || st.prone[t] || own(C.OFFGUARD) || own(C.PARALYZED) || book.held.some(h => h.v === t) || (c.offTo ?? []).some(k => typeof k === "number" ? own(k) : k === "unacted" ? st.round <= 1 && !book.begun[t] : true) || flankedBy(st, i, t);
     if (!ok) book.bad ??= "a Sneak Attack on someone who isn't off-guard";
   },
   /** A bonus for one attack only has been used. */
@@ -68,7 +74,7 @@ const live = () => { if (book.timed.length) book.timed = book.timed.filter(e => 
 /* "Flanking", worked out here a second time: some friend who is up and has it in melee reach stands so that a line from the middle of one's space to the middle of the other's goes in and out of the target's space by opposite sides or corners */
 function flankedBy(st, i, t) {
   if (!st.card[t].flankable) return false; const x0 = st.x[t], y0 = st.y[t], x1 = x0 + st.sz[t], y1 = y0 + st.sz[t], ax = st.x[i] + st.sz[i] / 2, ay = st.y[i] + st.sz[i] / 2, e = 1e-6;
-  for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || st.dead[j] || st.out[j] || !st.card[j].reach) continue; const dx = st.x[j] + st.sz[j] / 2 - ax, dy = st.y[j] + st.sz[j] / 2 - ay; let a = 0, b = 1, no = false;
+  for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || st.dead[j] || st.out[j] || book.nap[j] || book.gave[j] || !st.card[j].reach) continue; const dx = st.x[j] + st.sz[j] / 2 - ax, dy = st.y[j] + st.sz[j] / 2 - ay; let a = 0, b = 1, no = false;
     for (const [p, d, lo, hi] of [[ax, dx, x0, x1], [ay, dy, y0, y1]]) { if (!d) { if (p < lo - e || p > hi + e) no = true; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
     if (no || a > b + e) continue; const near = (p, q) => Math.abs(p - q) < e, px = ax + a * dx, py = ay + a * dy, qx = ax + b * dx, qy = ay + b * dy;
     if (near(px, x0) && near(qx, x1) || near(px, x1) && near(qx, x0) || near(py, y0) && near(qy, y1) || near(py, y1) && near(qy, y0)) return true; }
@@ -103,8 +109,13 @@ function compare(st, i) {
 
 /** Before an action: may this one act at all? */
 export function refereeAct(st, i) {
+  if (book.gone[i]) return "one who got away acted"; if (book.gave[i]) return "one who has yielded acted"; if (book.nap[i]) return "a sleeper acted";
   if (st.dead[i]) return "a dead creature acted"; if (st.out[i] || st.hp[i] <= 0) return "an unconscious creature acted"; return null;
 }
+/* the actions aimed at someone, whom they are aimed at being st.pb (Demoralize and naming a prey: st.pa) */
+const AT_B = new Set([0, 4, 8, 9, 10, 12, 13, 14, 20, 26]), AT_A = new Set([16, 22]);   /* the engine's DO: Strike, Knockdown, Grab, hold, Push, Trip, Grapple, Shove, Disarm, Twin Feint; Demoralize, prey */
+/** Before an action, once someone has yielded: is it aimed at one who has? Only one whose card says it gives no quarter (card.noQuarter) may. inArea: the foes an area would catch: a fault when all of them have yielded. */
+export function refereeAim(st, i, k, inArea) { if (st.card[i].noQuarter) return null; const t = AT_B.has(st.pk[k]) ? st.pb[k] : AT_A.has(st.pk[k]) ? st.pa[k] : -1; return t >= 0 && book.gave[t] && st.side[t] !== st.side[i] || inArea?.length && inArea.every(v => book.gave[v]) ? "a mind attacked one who has yielded" : null; }
 /* "Prone and Incapacitated Creatures": two may be in one square only when one of them lies where it fell (unconscious, or awake again and not yet up or away) and is the
    other's size or smaller */
 const lies = (st, k) => st.out[k] === 1 || (st.woke[k] === 1 && st.prone[k] === 1), mayShare = (st, a, b) => lies(st, a) && st.rk[a] <= st.rk[b] || lies(st, b) && st.rk[b] <= st.rk[a];
@@ -115,6 +126,8 @@ export function refereeState(st, i) {
   /* every condition with a length ends in time; those that end by themselves stay in bounds */
   for (let e = 0; e < st.efN; e++) { if (st.dead[st.efWho[e]]) return "a dead creature has a condition"; if (st.round > st.efEnd[e]) return `${C_NAME[st.efKind[e]]} outlasted its time`; if (st.efVal[e] <= 0) return `${C_NAME[st.efKind[e]]} ${st.efVal[e]}`; }
   if (st.held) for (let g = 0; g < st.n; g++) if (st.holds[g]) for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + g]) { if (st.dead[g] || st.out[g]) return "one who is down holds someone"; if (st.dead[v]) return "a dead creature is held"; if (st.side[v] === st.side[g]) return "a creature holds its friend"; if (!(st.holdLeft[v * MAX + g] > 0)) return "a hold outlasted its time"; }
+  if (st.away) { let q0 = 0, q1 = 0; for (let k = 0; k < st.n; k++) { if (book.gone[k] && (!st.dead[k] || !st.away[k])) return "one who got away is back in the fight"; if (book.gone[k] && st.hp[k] !== book.goneHp[k]) return "one who got away was hurt or healed"; if (st.away[k] && !book.gone[k]) return "one is away who never left"; if (st.gave[k] !== book.gave[k]) return "who has yielded isn't what was said"; if (st.nap[k] !== book.nap[k]) return "who sleeps isn't what was said";
+    if (st.hid[k] !== book.hid[k]) return "who is hidden isn't what was said"; if (st.gave[k]) st.side[k] ? q1++ : q0++; const v = st.bears[k]; if (v >= 0 && (!st.out[v] || st.dead[v] || st.out[k] || st.borne[v] !== k || st.x[v] !== st.x[k] || st.y[v] !== st.y[k])) return "one carries someone who isn't unconscious and with it"; } if (q0 !== st.quit[0] || q1 !== st.quit[1]) return "the count of who has yielded is wrong"; }
   let own = 0, up0 = 0, up1 = 0;
   for (let k = 0; k < st.n; k++) {
     if (st.hp[k] < 0 || st.hp[k] > (st.mx?.[k] ?? st.card[k].hp)) return `HP out of bounds (${st.hp[k]} of ${st.mx[k]})`;

@@ -1,0 +1,27 @@
+/* What the engine tells of a fight as it happens (playFight's `log`): one call a thing, three whole numbers with it. The second score (score2.mjs) reads these and nothing else, so it can't lean on the engine's state or on a mind.
+   A creature is its number in the line-up; a square is y * W + x; -1 is nobody. */
+export const E = {
+  ROUND: 0,    /* round */
+  TURN: 1,     /* creature: one who is awake begins a turn it may use */
+  END: 2,      /* creature: that turn is over */
+  PASS: 3,     /* creature, square: it goes through, or stops */
+  MOVE: 4,     /* creature, square: where a move of any kind (its own, a push, being carried) leaves it */
+  D20: 5,      /* creature, face: a d20 it rolled, whatever for */
+  AIM: 6,      /* creature, target, 0 a Strike, 1 a power at one creature, 2 a Trip, Grapple, Shove or Disarm: on its own turn, whether it hits or not */
+  HURT: 7,     /* creature, whose blow (-1: nobody's: lasting damage, an affliction), damage */
+  HP: 8,       /* creature, its hit points now */
+  FALL: 9,     /* a hero who was up is at 0 HP, whose blow */
+  DIE: 10,     /* creature, whose blow (-1: a failed recovery check, lasting damage) */
+  RISE: 11,    /* creature: awake again after a fall */
+  AWAY: 12,    /* creature, who carried it (-1: on its own feet) */
+  YIELD: 13,   /* creature */
+  RESUME: 14,  /* creature, whose blow ended its yielding */
+  HOLD: 15,    /* holder, held */
+  LOOSE: 16,   /* holder, held */
+  LIFT: 17,    /* carrier, the unconscious one it picks up */
+  LAY: 18,     /* carrier, the one it no longer carries */
+  SPEND: 19,   /* creature, a place in SPENT */
+  SHIELD: 20,  /* creature, HP its shield lost */
+  ROUSE: 21    /* creature: a sleeper wakes */
+};
+export const SPENT = ["slot", "font", "focus", "bonded"];

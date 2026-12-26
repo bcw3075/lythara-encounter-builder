@@ -6,31 +6,35 @@ import { tableFrom } from "./brain.table.mjs";
 import { makeChecker } from "./plancheck.mjs";
 import { setUp, shuffled as shuffle } from "./lineup.mjs";
 import { addScore, emptyScore, makeScorer } from "./score.mjs";
+import { addScore2, makeScorer2 } from "./score2.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "S4.1 (2026-12-25)";
+export const VERSION = "N0 (2026-12-26)";
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
-export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore() });
+export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore(), score2: null });
 const addBag = (a, b) => { for (const [k, v] of Object.entries(b)) { const r = a[k] ??= { n: 0, seeds: [], sample: v.sample }; if (r.seeds.length && v.seeds[0] < r.seeds[0]) r.sample = v.sample; r.n += v.n; r.seeds = [...new Set([...r.seeds, ...v.seeds])].sort((p, q) => p - q).slice(0, KEEP); } };
 const addNums = (a, b) => { for (const [k, v] of Object.entries(b)) a[k] = (a[k] ?? 0) + v; };
 export function add(a, b) {
   for (const k of ["fights", "turns", "rounds", "fell", "died", "xp"]) a[k] += b[k]; addNums(a.won, b.won); addNums(a.fielded, b.fielded); addBag(a.breaks, b.breaks); addBag(a.stalls, b.stalls); b.counts.forEach((v, k) => { a.counts[k] += v; });
   for (const [l, v] of Object.entries(b.fieldedAt)) addNums(a.fieldedAt[l] ??= {}, v); for (const by of ["maps", "threats", "levels", "both"]) for (const [k, v] of Object.entries(b[by])) addNums(a[by][k] ??= row(), v);
   for (const k of ["plans", "checked", "accepted", "spoiled"]) a.plan[k] += b.plan[k]; addNums(a.plan.steps, b.plan.steps); for (const k of ["notBuilt", "refused", "spoiledTaken"]) addBag(a.plan[k], b.plan[k]);
-  addScore(a.score, b.score); return a;
+  addScore(a.score, b.score); if (b.score2) a.score2 = a.score2 ? addScore2(a.score2, b.score2) : b.score2; return a;
 }
+/* the heroes' wastes so far, of every kind score.mjs counts, and their turns */
+function wasteOf(heroes) { let n = 0, turns = 0; for (const h in heroes) { turns += heroes[h].turns; const w = heroes[h].waste; for (const k in w) n += w[k]; } return { n, turns }; }
 /** Seeds from to from + n - 1. by: what `tables` in lineup.mjs makes; level: the party's, or null for each seed's own. check: put every monster's plan through the module's check. (pool and heroes: one level's, in place of `by`.)
-    score: keep the play score (score.mjs). table: what the monsters' table changes (brain.table.mjs), or null. shuffled: each fight's monsters play under a Mind drawn from its seed, not their own. */
-export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false }) {
+    score: keep the play score (score.mjs). table: what the monsters' table changes (brain.table.mjs), or null. shuffled: each fight's monsters play under a Mind drawn from its seed, not their own.
+    score2: keep the second score too (score2.mjs). settings: the switches of lineup.mjs's SETTINGS, or null. */
+export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false, score2 = false, settings = null }) {
   if (!by) { by = { [pool.level]: { pool, heroes } }; level = pool.level; }
-  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer() : null; useTable(table ? tableFrom(table) : null);
+  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer() : null, second = score2 ? makeScorer2({ waste: scorer ? () => wasteOf(scorer.out.heroes) : null }) : null; useTable(table ? tableFrom(table) : null);
   for (let seed = from; seed < from + n; seed++) {
-    const set0 = setUp(seed, cards, by, level), set = shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null });
+    const set0 = setUp(seed, cards, by, level, settings), set = shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null, log: second?.log ?? null });
     s.fights++; s.turns += r.turns; s.rounds += r.rounds; s.won[r.won]++; s.xp += set.xp; s.fell += r.fell; s.died += r.died; tell(s.maps[set.map.kind] ??= row(), r); tell(s.threats[set.threat] ??= row(), r); tell(s.levels[set.level] ??= row(), r); tell(s.both[`${set.level} ${set.threat}`] ??= row(), r);
     if (r.won === "neither" && !r.broke) { const b = s.stalls[set.map.kind] ??= { n: 0, seeds: [], sample: "" }; b.n++; if (b.seeds.length < KEEP) b.seeds.push(seed); }
     if (r.broke) { const b = s.breaks[r.broke] ??= { n: 0, seeds: [], sample: "" }; b.n++; if (b.seeds.length < KEEP) b.seeds.push(seed); }
     for (const k of set.index) if (k >= 0) { met[k]++; const l = metAt[set.level] ??= {}; l[k] = (l[k] ?? 0) + 1; }
   }
-  s.counts = Array.from(counts); if (checker) s.plan = checker.out; met.forEach((v, k) => { if (v) s.fielded[k] = v; }); s.fieldedAt = metAt; if (scorer) s.score = scorer.out; useTable(null); return s;
+  s.counts = Array.from(counts); if (checker) s.plan = checker.out; met.forEach((v, k) => { if (v) s.fielded[k] = v; }); s.fieldedAt = metAt; if (scorer) s.score = scorer.out; if (second) s.score2 = second.out; useTable(null); return s;
 }
