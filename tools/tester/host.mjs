@@ -289,6 +289,7 @@ export function attach(B) {
   const offers = () => Object.entries(reqs()).filter(([, q]) => q.reaction && !q.reaction.took && ["ready", "requested"].includes(q.state)).map(([id, q]) => ({ id, token: q.tokenId, state: q.state }));
   /* the largest single write to the fight's record, and how large the record is */
   let maxUpdate = 0; hook("updateCombat", (c, ch) => { const f = ch.flags?.[RUNNER]; if (f && c === fight()) maxUpdate = Math.max(maxUpdate, JSON.stringify(f).length); });
+  const chosen = new Set();
   const H = { PLAYER, BRIDGE, give, quiet, snap, latest, saveCards, sleep,
     setScene: async c => arrange(await actorOf(c.creature), { board: "open", ...c }), token: id => scene().tokens.get(id), 
     setHp: (a, n) => { const max = a.system.attributes.hp.max; return a.update({ "system.attributes.hp.value": Math.min(n, max), "system.attributes.hp.temp": Math.max(0, n - max) }); },   /* more than its maximum: the rest is temporary */
@@ -300,6 +301,9 @@ export function attach(B) {
     now: () => fight()?.combatant?.tokenId ?? null, nextUp: () => { const f = fight(); return f.turns[(f.turn + 1) % f.turns.length]?.tokenId ?? null; }, next: async from => { await sleep(900); if (from && fight()?.combatant?.tokenId !== from) return; await limit(fight().nextTurn(), 45000, "the next turn"); await sleep(800); },   /* faster than 1.5 s apart skips turns */
     planned: id => !!scene().tokens.get(id)?.getFlag(RUNNER, "run"), asked: (id, old, tend) => until(() => { tend?.(); const q = latest(id); return q && q.id !== old && (q.packet || q.state !== "requested" || q.note) ? q : null; }, 25000, "the turn to be asked for"),
     submit: (r, steps) => limit(api.fight.submitPlan(fight(), r.id, { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }), 45000, "handing in a plan"),   /* a call of the module that never answers ends this fight, not the night */
+    /* Glimpse of Redemption asks the monster to repent or refuse in the middle of its blow: the thinker answers, on any request of the fight, each question once */
+    choose: pick => { for (const [id, r] of Object.entries(reqs())) { const c = r?.choice; if (!c || c.answer || !c.angel || chosen.has(`${id}.${c.seq}`)) continue; chosen.add(`${id}.${c.seq}`);
+      api.fight.submitPlan(fight(), id, { choice: pick(), reason: "A test.", seq: c.seq }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }).then(a => { if (a?.state !== "chosen") say("choice", id, JSON.stringify(a)); }, e => say("choice", id, e.message)); } },
     runSteps: async (sub, me, t) => { await runSteps(sub, sub.case, scene().tokens.get(me), scene().tokens.get(t)); sub.end = latest(me)?.state ?? "gone"; },
     /* Auto plays and ends the turn by itself, and may first wait for a venom's save (up to 22 s): pressing on before that cuts it off */
     /* the saves a power on Auto waits for (a breath, a Trample): rolled as at the table, by their owner. seen: { pressed, S }, kept by the caller for one turn */

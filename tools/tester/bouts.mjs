@@ -108,8 +108,9 @@ export function attachBouts(B, H) {
 
     /* saves asked on cards of their own (a venom's, an aura's): pressed on the player's page, with the seed's die */
     /* one at a time: whoever asks while a card is being pressed waits for that press, so a save that is only slow isn't called missing */
+    var mind;
     function tend() { return tending ??= press().finally(() => { tending = null; }); }
-    async function press() { let n = 0; for (const c of H.saveCards()) if (!pressed.has(c.card)) { pressed.add(c.card); n++; if (await B.ask(PLAYER, "pressCard", { card: c.card, label: "Save", q: {} }).catch(() => false)) continue;
+    async function press() { H.choose?.(() => { mind ??= seeded(mix(seed, 0, "repent")); return mind() < .5 ? "repent" : "refuse"; }); let n = 0; for (const c of H.saveCards()) if (!pressed.has(c.card)) { pressed.add(c.card); n++; if (await B.ask(PLAYER, "pressCard", { card: c.card, label: "Save", q: {} }).catch(() => false)) continue;
       const m = (missed.get(c.card) ?? 0) + 1; missed.set(c.card, m); if (m < 3) { pressed.delete(c.card); continue; } (rec.rig ??= []).push("the stand-in found no Save button on a save's card on the player's page"); if (edge) edge.rig = true; else unanswered = true; } return n; }
     async function settle(ms) { stopped(); await H.quiet(ms); stopped(); for (let n = 0; n < 6 && await tend(); n++) await H.quiet(1200); }
 

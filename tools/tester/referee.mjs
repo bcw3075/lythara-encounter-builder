@@ -198,6 +198,11 @@ export function judgeCase(rec) {
     const hits = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]).filter(x => x?.type === "attack-roll" && x.target === a.id && ["success", "criticalSuccess"].includes(x.outcome)).length;
     if (venoms.length > Math.max(1, hits)) f("G-2", "fault", "a venom's first stage landed twice in one step", { want: 1, got: `${venoms.length} on ${a.name}` });
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
+    /* Glimpse of Redemption (Player Core 2, champion): the foe repents, and its ally takes nothing; or it refuses, the damage is lowered and the foe is Enfeebled 2 (or, by
+       Weight of Guilt, Stupefied 2) */
+    const choice = S.claim?.choices?.[a.id]?.choice; if (choice) { look("P-2, repent or refuse"); const me = S.after?.tokens?.[rec.me];
+      if (choice === "repent") { if (lost > 0) f("P-2", "fault", "it repented and the blow still hurt", { want: 0, got: `${lost} lost by ${a.name}` }); return; }
+      if (me && !["enfeebled", "stupefied"].some(k => (val(me, k) ?? 0) >= 2)) f("P-2", "unsure", "it refused and isn't weakened", { want: "enfeebled 2 or stupefied 2", got: me.conds.map(c => `${c.slug} ${c.value ?? ""}`).join() || "nothing" }); }
     const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+/.test(x)), forOther = spared.length > 0 && !spared.some(x => x.includes(`${a.name} takes`));   /* one ally at a time is protected, and the card names that one */
     const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`)) && !forOther;
     /* a reaction that lowers damage was used: what PF2e's own card says was taken is then exactly what must be gone (a planted 3 once hid inside a champion's resistance) */
