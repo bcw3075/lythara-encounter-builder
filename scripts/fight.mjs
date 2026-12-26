@@ -7189,11 +7189,12 @@ export function reactionReady(actor) {
 export async function onStayedUp(actor, change) {
   const f = foundry.utils.getProperty(change ?? {}, `flags.${ID}.stay1`); if (f?.at) stayed.set(actor.uuid, clock());   /* every page, so none of them says "ready" before the record arrives */
   if (!isRunner() || !f?.at) return;
+  const name = f.name ?? actor.flags?.[ID]?.stay1?.name ?? "an ability of its own";   /* TF-27: the second time the name is the one stored already, so Foundry sends only the time */
   const combat = startedFight(c => c.combatants.some(ofActor(actor))), c = combat?.combatants.find(ofActor(actor)), t = c?.token; if (!t) return;
   const id = foundry.utils.randomID(8), before = Number(actor.getCondition?.("wounded")?.value) || 0;
-  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, null, f.name, `The damage would have taken ${pro("{them}", P(t, combat))} to 0 HP: ${pro("{they} {stays|stay}", P(t, combat))} at 1 HP and ${pro("{is|are}", P(t, combat))} Wounded ${before + 1}. If it was a death effect, ${pro("{they} {is|are}", P(t, combat))} dead all the same.`) }).catch(e => console.warn(`${ID} | stays up`, e));   /* kept on this page if Foundry refused it: it is up at 1 HP all the same, so Wounded and the words still follow */
+  await saveTurns(combat, { ...lapse(combat, t.id), [`reacted.${t.id}`]: spentReaction(combat, t, "other", { request: id }), [`requests.${id}`]: tookRequest(combat, c, null, name, `The damage would have taken ${pro("{them}", P(t, combat))} to 0 HP: ${pro("{they} {stays|stay}", P(t, combat))} at 1 HP and ${pro("{is|are}", P(t, combat))} Wounded ${before + 1}. If it was a death effect, ${pro("{they} {is|are}", P(t, combat))} dead all the same.`) }).catch(e => console.warn(`${ID} | stays up`, e));   /* kept on this page if Foundry refused it: it is up at 1 HP all the same, so Wounded and the words still follow */
   await actor.increaseCondition("wounded").catch(async e => { console.warn(`${ID} | stays up`, e); await addNote(combat, id, `I couldn't raise ${pro("{their}", P(t, combat))} Wounded value: make it ${before + 1}.`); });
-  await sayToAll(t, `${enemyName(t)} refuses to fall (${f.name}).`, { shows: true });
+  await sayToAll(t, `${enemyName(t)} refuses to fall (${name}).`, { shows: true });
 }
 /** The Conditions Manager kept a monster Angel runs up by its Ferocity (the GM typed 0, or the runner was away as the blow fell): its reaction is spent here
     too, and back when that card is undone. Known by the card it posts. */
