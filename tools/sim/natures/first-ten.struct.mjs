@@ -8,7 +8,7 @@
      fallen             leaves | feeds | keeps hitting | robs
      held               holds on: with someone in its grip it stays with that one
      temper             steady | rash | timid: played by the size of its weights in the table (and pStung, cruel), not by code of its own
-     givesUp            the things it weighs, each a row of the table (g...); [] never. cornered: what it does when it would give up and has no way out
+     givesUp            the things it weighs, each a row of the table (g...); [] never. before: what must have come about first, whatever they add up to (BEFORE in intent.mjs). cornered: what it does when it would give up and has no way out
      post               null, or what it guards
      lost               what it does when it has lost sight of every foe: follows (to where it last knew one) | waits | goes back (to its post) */
 import fs from "node:fs";
@@ -42,7 +42,7 @@ export const STRUCT = {
     fights: { is: { holding: "Worry" }, from: "With someone held in its jaws, it uses Worry on its next turn." },
     wants: { is: "a meal", from: "It is here for a meal: one downed victim is enough." },
     fallen: { is: "leaves", from: "It is here for a meal: one downed victim is enough.", read: "first-ten.md, last section: the simulator \"lets every animal attack the fallen, which is wrong for the Dire Wolf and the Python while others still stand\"" }, held: { is: true, from: "once its jaws are shut on someone it hates to let go" },
-    temper: { is: "rash", from: "Its temper is its weakness" }, givesUp: { is: ["hurt", "thinned", "alone", "fed", "holding"], cornered: "fights on", from: "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one" },
+    temper: { is: "rash", from: "Its temper is its weakness" }, givesUp: { is: ["hurt", "thinned", "alone", "fed", "holding"], before: "badly hurt, or half its side gone", cornered: "fights on", from: "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one" },
     post: { is: null, from: "It is here for a meal" }, lost: { is: "follows", from: "it can smell and see who is hurt or alone" }
   },
   "Python": {
@@ -72,7 +72,7 @@ export const STRUCT = {
     fights: { is: { shootsUntil: true }, from: "It shoots when fewer than two goblins are near a foe, and closes in when more are." },
     wants: { is: "none", from: "glory, fire or a good trick comes first" },
     fallen: { is: "leaves", from: "Loud, gleeful and cruel.", read: "Nothing says what a goblin does with the fallen; the usual rule holds" }, held: { is: false, from: "darting in with the others to stab from behind" },
-    temper: { is: "rash", from: "Quick and full of mean tricks, but rash: a new idea beats the old one." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], cornered: "yields", from: "when half the side is down: brave while they are many, gone when they are few" },
+    temper: { is: "rash", from: "Quick and full of mean tricks, but rash: a new idea beats the old one." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], before: "half its side gone", cornered: "yields", from: "when half the side is down: brave while they are many, gone when they are few" },
     post: { is: null, from: "Follows the raid while it is fun" }, lost: { is: "follows", from: "Follows the raid while it is fun" }
   },
   "Xulgath Warrior": {
@@ -82,7 +82,7 @@ export const STRUCT = {
     fights: { is: { rush: true }, from: "It throws a javelin only on the way in, or when it can't reach anyone." },
     wants: { is: "none", from: "a kill others saw is worth more than a safe one" },
     fallen: { is: "robs", from: "Stops to tear a trophy from someone who falls.", read: "The engine has no action for it: it leaves the fallen and goes on" }, held: { is: false, from: "Fierce and direct: get close and hit." },
-    temper: { is: "rash", from: "Showing off counts: a kill others saw is worth more than a safe one." }, givesUp: { is: ["hurt", "thinned", "alone"], cornered: "fights on", from: "when badly hurt and most of the others are down; not before" },
+    temper: { is: "rash", from: "Showing off counts: a kill others saw is worth more than a safe one." }, givesUp: { is: ["hurt", "thinned", "alone"], before: "badly hurt, and most of the others gone", cornered: "fights on", from: "when badly hurt and most of the others are down; not before" },
     post: { is: null, from: "Attacks intruders on sight, without talk." }, lost: { is: "follows", from: "Attacks intruders on sight, without talk." }
   },
   "Ogre Warrior": {
@@ -112,7 +112,7 @@ export const STRUCT = {
     fights: { is: { powers: [["Terrifying Croak", "not frightened"], ["Destructive Croak", "frightened"], ["Fear", "not frightened"]] }, from: "frightening them first, then the great croak into the frightened; spells from behind the warriors, tongue and staff if reached" },
     wants: { is: "none", from: "Must not look weak in front of the warriors." },
     fallen: { is: "leaves", from: "Must not look weak in front of the warriors.", read: "Nothing says what it does with the fallen; the usual rule holds" }, held: { is: false, from: "tongue and staff if reached", read: "Tongue Grab isn't played" },
-    temper: { is: "rash", from: "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], cornered: "fights on", from: "when half the side is down: into the water and away, leaving the rest to cover it" },
+    temper: { is: "rash", from: "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], before: "half its side gone", cornered: "fights on", from: "when half the side is down: into the water and away, leaving the rest to cover it" },
     post: { is: null, from: "Keeps to water or mud when there is any." }, lost: { is: "waits", from: "spells from behind the warriors" }
   }
 };

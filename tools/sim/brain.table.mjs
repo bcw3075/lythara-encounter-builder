@@ -108,7 +108,9 @@ export const NATURE_ROWS = [
   ["pPrize", 0, 4, [null, null, null, null, null, null, 1.5, null, null, null], "the foe with the most arms and gear to be seen draws it so much, the others by their share of that"],
   /* when it gives up: at a sum of 1. Never one cut-off: each share is counted by its weight */
   ["gHurt", 0, 4, [0, 0, 1.35, 1.35, 1.5, .5, .8, 1.35, .85, .9], "the share of its HP that is gone, times this"],
-  ["gThinned", 0, 4, [0, 0, 1.8, null, null, 1.9, .7, null, .35, 1.9], "the share of its side that is down, gone or has yielded, times this"],
+  ["gThinned", 0, 4, [0, 0, 1.8, null, null, 2, .7, null, .35, 2], "the share of its side that is down, gone or has yielded, times this. Goblin and swampseer 2: \"when half the side is down\" is then enough by itself; at 1.9 an unhurt goblin shot on with just half of them left (seen.mjs, kin, seed 42)"],
+  ["gBadly", 0, 1, [null, null, .5, null, null, null, .5, null, null, null], "\"badly hurt\", where its nature gives up only then: so much of its HP is gone. The same line as `half` above, under which anyone looks nearly beaten (seen.mjs, kin: wolf seed 60 fled with 26 of 50 HP, xulgath seed 76 with 15 of 21)"],
+  ["gHalf", 0, 1, [null, null, .5, null, null, .5, .5, null, null, .5], "\"half the side\", where its nature gives up only then: so much of its side is gone; for the xulgath's \"most of the others\", more than so much of the others (seen.mjs, kin: goblin seed 65 fled with 3 of 8 gone, boggard seed 44 with 1 of 3)"],
   ["gLeader", 0, 2, [0, 0, null, null, null, null, null, .5, null, null], "its leader (of another kind than itself) has fallen"],
   ["gVain", 0, 2, [0, 0, null, null, null, .3, null, null, null, .3], "nothing it did lately has worked: the share of vainAfter tries in a row that failed, times this"],
   ["vainAfter", 2, 10, [null, null, null, null, null, 5, null, null, null, 5], "... so many tries"],
@@ -139,7 +141,7 @@ export const NATURE_ROWS = [
   ["areaFriends", 0, 1, [null, null, null, null, null, null, null, null, null, 1], "as above: \"the swampseer doesn't care\""]
 ];
 /* what the words fix, and no tuner may move */
-const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings"]);
+const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings", "gHalf"]);
 const FLAG = { o: "owned", t: "tunable", "-": "unused" };
 /** Every number once for each Mind or Discipline it stands in: { name, of, kind, min, max, value, flag, means }. */
 export const numbers = () => [[MIND_ROWS, MINDS, "minds"], [DISCIPLINE_ROWS, DISCIPLINES, "disciplines"], [NATURE_ROWS.map(([name, min, max, values, means]) => [name, min, max, values, values.map((v, k) => v === null ? "-" : FIXED.has(name) || k < 2 && name[0] === "g" ? "o" : "t"), means]), NATURED, "natures"]].flatMap(([rows, who, kind]) => rows.flatMap(([name, min, max, values, flags, means]) => who.map((of, k) => ({ name, of, kind, min, max, value: values[k], flag: FLAG[flags[k]], means }))));

@@ -99,7 +99,7 @@ export function knowing(mind, { guard = false, natures = false } = {}) {
   /* --natures. The post: the guarded square of the setting when it stands within its reach, else its own spot; the packet says it in the notes, as a GM would write it there. The leader: the module's guess, told to the banded (bands.mjs: band.leader) */
   function prepare(set) {
     const g = set.setting?.guard ?? null; ways = set.setting?.exit?.at ?? NONE; boss = leaderOf(set.cards); if (boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && ["loose", "trained", "drilled"].includes(c.discipline))) boss = -1;
-    set.cards.forEach((c, i) => { if (!c.nature) return; let post = null; if (c.nature.post.is) { const feet = natureFeet(c.name), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post); });
+    set.cards.forEach((c, i) => { if (!c.nature) return; let post = null; if (c.nature.post.is) { const feet = natureFeet(c.name), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post, set.cards.filter(o => !o.role).length - 1); });
   }
   /* what its packet and its notebook hold that only a nature asks for. The ways out: those on the ground its packet shows, and those it has seen before (the live map's edge is one everywhere; here only where the setting says so) */
   function told(i, p) {

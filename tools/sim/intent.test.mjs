@@ -96,6 +96,34 @@ export function natureTests(t, cards) {
     const s = go(N, o); s.turn(); is("a nearer foe changes nothing", s.turn(() => s.to(0, 16, 4)).intent, "shoot");
     const m = go(N, o); m.turn(); is("one who dares; then its warriors fall", [m.turn(() => m.hurt(4, 1)), m.turn(() => { m.gone(3); m.gone(4); })].map(x => [x.intent, x.why]), [["hinder", "someone new hurt it"], ["flee", "its side was thinned"]]); });
 
+  /* MENDS, each read from the nature's words; the seed is seen.mjs's (--show NAME --company kin --seed N --natures) */
+  /* "It is here for a meal: one downed victim is enough"; "once its jaws are shut on someone it hates to let go" (alone, seed 28: it bit the fighter in its jaws down and ran on to the cleric in the same turn) */
+  group("the wolf stays with what it brought down, in the same turn too", () => { const o = { heroes: H3(), at: [[7, 5], [12, 5], [5, 5]] };
+    const s = go("Dire Wolf", o); s.turn(); s.turn(() => s.hold(0)); is("the one in its jaws falls: it goes to nobody else", s.again(() => s.falls(0)).steps.filter(q => /^to|Jaws 1/.test(q)), []);
+    const m = go("Dire Wolf", o); m.turn(); is("nor when its jaws were open", m.again(() => m.falls(0)).steps.filter(q => /^to 1|Jaws 1/.test(q)), []); });
+  /* "It keeps shaking the one it holds while others strike it, a moment longer than is wise"; "when badly hurt, or when half the side is down" (seed 40: at 28 of 50 HP it dropped the fighter the moment the second wolf fell) */
+  group("the wolf holds on a moment longer than is wise", () => { const N = "Dire Wolf", o = { heroes: H3(), at: [[17, 5], [3, 3], [19, 5]], friends: [N, N], beside: [[19, 9], [19, 1]], setting: east }, fall = s => () => { s.gone(3); s.gone(4); s.hurt(10, 1); };
+    const f = go(N, o); f.turn(); is("two of three down, nobody in its jaws: it goes at once", f.turn(fall(f)).intent, "flee");
+    const h = go(N, o); h.turn(); h.turn(() => h.hold(0)); const a = h.turn(fall(h)), b = h.again(), c = h.turn(() => { st.holdLeft[0 * MAX + h.i] = 2; }); is("with someone in them: this turn it holds on, asked again too, and the next it goes", [a.intent, any(a, /^to|LEAVE/), b.intent, c.intent], ["seize", false, "seize", "flee"]);
+    const d = go(N, o); d.turn(); d.turn(() => d.hold(0)); is("badly hurt as well, it doesn't wait", d.turn(() => { fall(d)(); d.hurt(32, 1); }).intent, "flee"); });
+  /* "With someone held in its jaws, it uses Worry on its next turn" (seed 24) */
+  group("the wolf worries what it holds", () => { const o = { heroes: H3(), at: [[7, 5], [16, 5], [5, 5]] }, s = go("Dire Wolf", o); s.turn(); is("first thing", first(s.turn(() => s.hold(0))), "Worry"); is("and then bites or holds on: once a turn is enough", s.again().steps.includes("Worry"), false);
+    const q = go("Dire Wolf", o); q.turn(); q.turn(() => q.hold(0)); is("its last action keeps the jaws shut, however well another shake would do", q.again(() => { st.holdLeft[0 * MAX + q.i] = 1; st.attacks = 2; st.lastDo = DO.AREA; }, 2).steps, ["HOLD"]);
+    const m = go("Dire Wolf", { ...o, at: [[7, 5], [5, 7], [5, 5]] }); m.turn(); m.turn(() => m.falls(0)); is("standing over its meal, too, it holds on to one it has caught", first(m.turn(() => m.hold(1))), "Worry"); });
+  /* a wound and a loss don't add up to a reason its nature doesn't give. Wolf "when badly hurt, or when half the side is down" (seed 60: 26 of 50 HP, one of four down); goblin "when half the side is down" (seed 65: 3 of 8); boggard the same (seed 44: 5 of 40 HP, one of three down); xulgath "when badly hurt and most of the others are down; not before" (seed 76: 15 of 21 HP) */
+  group("nobody gives up before its nature says", () => { const at = n => ({ heroes: [A()], at: [[15, 5], [20, 5]], beside: [[20, 8], [20, 2], [20, 11], [20, 13]].slice(0, n), setting: east }), left = (who, friends, down, wound) => { const s = go(who, { ...at(friends.length), friends }); s.turn(); return s.turn(() => { for (let j = 0; j < down; j++) s.gone(2 + j); if (wound) s.hurt(wound, 0); }).intent; }, W3 = Array(3).fill("Dire Wolf"), G4 = Array(4).fill("Goblin Warrior"), X3 = Array(3).fill("Xulgath Warrior"), B3 = Array(3).fill("Boggard Warrior");
+    is("a wolf half hurt with one of four down; badly hurt; with half down", [left("Dire Wolf", W3, 1, 24), left("Dire Wolf", W3, 1, 40), left("Dire Wolf", W3, 2, 6)], ["seize", "flee", "flee"]);
+    is("a goblin nearly dead with two of five down; with three", [left("Goblin Warrior", G4, 2, 5), left("Goblin Warrior", G4, 3, 1)], ["bring down", "flee"]);
+    is("the swampseer nearly dead with one of four down; with two", [left("Boggard Swampseer", B3, 1, 35) === "flee", left("Boggard Swampseer", B3, 2, 10)], [false, "flee"]);
+    /* those who fell before its own first turn were of its side too (kin seed 1) */
+    const f = go("Goblin Warrior", { ...at(4), friends: G4 }); is("three of five fell before its first turn: it is gone", f.turn(() => { for (const j of [2, 3, 4]) f.gone(j); }).intent, "flee");
+    const u = go("Goblin Warrior", { ...at(3), friends: G4.slice(1) }); u.turn(); is("just half of them, and not a scratch on it", u.turn(() => { u.gone(2); u.gone(3); }).intent, "flee");
+    is("a xulgath scratched with all the others down; badly hurt with one down; both", [left("Xulgath Warrior", X3, 3, 6), left("Xulgath Warrior", X3, 1, 19), left("Xulgath Warrior", X3, 3, 15)], ["bring down", "bring down", "flee"]); });
+  /* "javelins only when nobody can be reached" (seed 1: it ran past the fighter after the one who had stung it, and threw at the fighter from beside him) */
+  group("the ogre throws only when nobody can be reached", () => { const N = "Ogre Warrior", o = { heroes: H3(), at: [[9, 5], [23, 5], [5, 5]] }, s = go(N, o); s.turn(); const x = s.turn(() => { s.to(0, 10, 5); s.hurt(20, 1); }); is("the one who stung it is far, another is a stride away: the hook, at that one", [any(x, /Javelin/), any(x, /^Ogre Hook 0|^TRIP/)], [false, true]);
+    is("and it hooks that one off his feet first, though it had to walk up", x.steps.filter(q => !/^to/.test(q)), ["TRIP", "Ogre Hook 0"]);
+    const m = go(N, { ...o, at: [[20, 5], [23, 5], [5, 5]] }); is("nobody within a rush: it runs, and throws one", (y => [y.steps.filter(q => /^to/.test(q)).length > 0, any(y, /Javelin/)])(m.turn()), [true, true]); });
+
   /* HELD ACROSS TURNS. What happens in its own turn waits for its next: the foe falls to the first bite; asked again it is still at the same intent */
   group("a new intent waits for its next turn", () => { const s = go("Dire Wolf", { heroes: H3(), at: [[7, 5], [16, 5], [5, 5]] }); s.turn(); is("asked again in the same turn, and at the next", [s.again(() => s.falls(0)).intent, s.turn().intent], ["seize", "guard"]); });
   group("each change is told, with its cause", () => { is("the events have names", [typeof V.E.INTENT, typeof V.E.POST, V.INTENT_WORDS?.length >= 9, V.CAUSE_WORDS?.length > 8], ["number", "number", true, true]); });
