@@ -36,6 +36,7 @@ import { CELLS, W } from "./maps.mjs";
 import { tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
+import { bent, err, errs } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
 import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
 
 const STAND = INTENT.STAND, casts = new Int8Array(POOLS) /* what the plan leaves of each store of spells */, load = new Int8Array(STRIKES), stock = new Int8Array(STRIKES), FAR = 400;
@@ -52,7 +53,8 @@ const lastStand = w => ({ ...w, picks: 0, follows: 0, waits: 0, wary: 0, keepsCl
 let MIXED = mix(DEFAULT), NATURAL = null, MIXED_LAST = null, NATURAL_LAST = null; for (const w of Object.values(PLAIN)) w.thirds = MIXED.cunning.loose.thirds;
 /** The table the monsters play by from now on: what `tableFrom` makes; none: the defaults. */
 export function useTable(table = null) { MIXED = table ? mix(table) : mix(DEFAULT); NATURAL = mixNatures(table ?? DEFAULT); MIXED_LAST = NATURAL_LAST = null; }
-const weigh = i => { const c = st.card[i]; if (st.will !== null) { if (st.will.intent === STAND) { if (!NATURAL_LAST) atBay(); return NATURAL_LAST[c.name]; } return (NATURAL ??= mixNatures(DEFAULT))[c.name]; } if (st.mood !== null && st.mood.intent === STAND) { if (!MIXED_LAST) atBay(); return MIXED_LAST[c.mind][c.discipline] ?? MIXED_LAST[c.mind].none; } return c.role ? PLAIN[c.skill] ?? PLAIN.ordinary : MIXED[c.mind][c.discipline] ?? MIXED[c.mind].none; };
+const weigh = i => err.row === null ? weighs(i) : bent(weighs(i), err.row, thirdsOf);
+const weighs = i => { const c = st.card[i]; if (st.will !== null) { if (st.will.intent === STAND) { if (!NATURAL_LAST) atBay(); return NATURAL_LAST[c.name]; } return (NATURAL ??= mixNatures(DEFAULT))[c.name]; } if (st.mood !== null && st.mood.intent === STAND) { if (!MIXED_LAST) atBay(); return MIXED_LAST[c.mind][c.discipline] ?? MIXED_LAST[c.mind].none; } return c.role ? PLAIN[c.skill] ?? PLAIN.ordinary : MIXED[c.mind][c.discipline] ?? MIXED[c.mind].none; };
 /* a toss between what lies within a margin: dice of its own, made of the fight's seed, the turn and what is tossed for, so the fight's own dice are not moved and the same fight tosses the same */
 const toss = (i, n, what) => new Dice(Math.imul(st.seed, 0x1B873593) ^ Math.imul(st.turns * 64 + st.left * 8 + what, 0x2D51ED27) ^ i).int(n);
 
@@ -153,10 +155,11 @@ function shoot(i, t, x, y, left) {
 }
 /** The foe it can hit from (x, y) with a melee (1) or ranged (2) Strike and that is nearest (as near: one that stands before one that lies), or -1. */
 function nearestHit(i, x, y, which) {
-  let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) { if (!aims(i, j)) continue; const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) + (up(j) ? 0 : 1); if (g >= d) continue;
+  if (err.t >= 0 && canStrike(i, err.t, x, y, which)) return err.t; let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) { if (!aims(i, j)) continue; const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) + (up(j) ? 0 : 1); if (g >= d) continue;
     for (const s of st.card[i].strikes) if (which & (s.ranged ? 2 : 1) && ready(i, s) && inHand(i, s) && (s.ranged || !s.spell) && canHit(i, s, j, x, y)) { b = j; d = g; break; } }
   return b;
 }
+const canStrike = (i, t, x, y, which) => up(t) && st.card[i].strikes.some(s => which & (s.ranged ? 2 : 1) && ready(i, s) && inHand(i, s) && (s.ranged || !s.spell) && canHit(i, s, t, x, y));
 /** Can't get to anyone: the place it can get to that is nearest to a foe, or -1 when it stands as near as it gets. Call right after a flood that found nothing. */
 function closest(i, x0, y0) {
   let b = -1, d = foeGap(i, x0, y0), c = 0;
@@ -255,7 +258,7 @@ const foeList = [];
 function areaFrom(i, x, y, left, many, anyone, cap) {
   let b = null; const c = st.card[i];
   for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (AIMED.has(a.type) || !areaReady(i, k) || a.cost > left || a.cost > 1 && a.pool != null && avoids(i) && a.traits.includes("manipulate") && watched(i, x, y)) continue; if (foeGap(i, x, y) > a.size + (a.range ?? 0)) continue;
-    for (const s of aimCandidates(a, { square: [x, y], size: st.sz[i] }, foeList, { range: a.range, cap })) { const p = s.at ?? s.toward ?? [0, 0]; if (p[0] < 0 || p[1] < 0 || p[0] >= AIM) continue; const aim = p[1] * AIM + p[0]; if (a.type === "burst" && !cornerOk(i, k, aim, x, y)) continue; const g = caught(i, k, aim, x, y); if (g.friends && !anyone) continue;
+    for (const s of aimCandidates(a, { square: [x, y], size: st.sz[i] }, foeList, { range: a.range, cap })) { const p = s.at ?? s.toward ?? [0, 0]; if (p[0] < 0 || p[1] < 0 || p[0] >= AIM) continue; const aim = p[1] * AIM + p[0]; if (a.type === "burst" && !cornerOk(i, k, aim, x, y)) continue; const g = caught(i, k, aim, x, y); if (g.friends && !anyone || err.t >= 0 && !caughtIds.includes(err.t)) continue;
       let n = g.foes; if (!a.parts.length && n) for (const t of caughtIds) if (st.side[t] !== st.side[i] && up(t) && a.res[1].conds.length && a.res[1].conds.every(q => has(t, q.k) >= q.v)) n--;   /* nothing new for that one */
       if (n >= many && (!b || n > b.foes || n === b.foes && a.parts.length && !b.hurts)) b = { k, aim, foes: n, hurts: a.parts.length > 0 }; } }
   return b;
@@ -295,11 +298,13 @@ function gain(i, a, t) {
   const hurt = meanOf(a.parts.filter(p => !p.pers)), W_ = weigh(i), burns = W_.burns * meanOf(a.parts.filter(p => p.pers)), one = strikeOf(W_, st.card[t].level), mod = W_.saveBase + W_.saveLevel * Math.max(0, st.card[i].level) + (st.saveMore === null ? 0 : st.saveMore[t]), of = r => { let v = r.mult * (hurt + burns) + W_.burns * meanOf(r.pers) + (r.prone && !st.prone[t] ? W_.prone * one : 0) + (r.push ? W_.pushed * one : 0); for (const c of r.conds) if (has(t, c.k) < c.v) v += (W_[ILL_NAME[c.k]] ?? 0) * (c.v - has(t, c.k)) * one * (c.rounds ? Math.min(W_.rounds, c.rounds.n * (c.rounds.d + 1) / 2 + c.rounds.flat) : 1); return v; };
   if (!a.save) return of(a.res[1]); let all = 0; for (let f = 1; f <= 20; f++) all += of(a.res[degreeOf(f + mod, a.dc, f)]); return all / 20;
 }
+/* the nearest standing foe this power can be thrown at: whom a blind one takes (mistakes.mjs) */
+function inFront(i, k, x, y) { let b = -1, d = 1e9; for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && !st.gave[t] && oneOk(i, k, t, x, y)) { const g = gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]); if (g < d) { d = g; b = t; } } return b; }
 /** The best use, from (x, y), of what is aimed at someone: { k, aim, worth } or null. A foe for a power at one creature, a friend (or itself) for healing or help. */
 function pick(i, x, y, left) {
   const c = st.card[i], W_ = weigh(i); let b = null; const offer = (k, aim, w) => { if (w <= 0) return; const more = b ? w / c.areas[k].cost - b.worth / c.areas[b.k].cost : 1; if (more > 1e-9 || more > -1e-9 && rare(i, c.areas[k]) && w > b.worth) b = { k, aim, worth: w }; };   /* worth an action; of a day's spell that is worth as much each way, the biggest */
   for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (!AIMED.has(a.type) || a.cost > left || !areaReady(i, k)) continue;
-    if (a.type === "one") { for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && oneOk(i, k, t, x, y) && !(rare(i, a) && sparing(i, t))) { caught(i, k, t, x, y); let w = 0; for (const v of caughtIds) w += gain(i, a, v); if (caughtIds[0] === t) offer(k, t, w); } }
+    if (a.type === "one") { for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && (err.t < 0 || err.t === t) && (!err.blind || t === inFront(i, k, x, y)) && oneOk(i, k, t, x, y) && !(rare(i, a) && sparing(i, t))) { caught(i, k, t, x, y); let w = 0; for (const v of caughtIds) w += gain(i, a, v); if (caughtIds[0] === t) offer(k, t, w); } }
     else if (a.type === "mend") { const one = meanOf(a.parts); if (a.size) { caught(i, k, i, x, y); let w = 0; for (const t of caughtIds) w += st.side[t] === st.side[i] ? Math.min(one, st.mx[t] - st.hp[t]) : looks(i, t) < 1 ? -one : 0; if (caughtIds.some(t => st.side[t] === st.side[i] && st.hp[t] < W_.healUnder * st.mx[t])) /* not a day's spell for a scratch */ offer(k, i, w); } else for (let t = 0; t < st.n; t++) if (st.side[t] === st.side[i] && !st.dead[t] && st.hp[t] < W_.healUnder * st.mx[t]) { caught(i, k, t, x, y); if (caughtIds.length) offer(k, t, W_.healPull * Math.min(one, st.mx[t] - st.hp[t])); } }
     else { const good = t => { if (foeGap(t, st.x[t], st.y[t]) > W_.helpFeet) return 0; let w = 0; for (const q of a.conds) { if (has(t, q.k) >= q.v) return 0; const s = strikeOf(W_, st.card[t].level); w += q.v * (q.k === C.HEARTENED ? W_.heartened * s * (a.next ? 1 : 2) : q.k === C.STRONGER ? W_.stronger : q.k === C.GUARDED ? W_.guarded * s : W_.steadier * s) * Math.min(W_.rounds, q.rounds.flat); } return w; };
       if (a.size) { caught(i, k, i, x, y); let w = 0; for (const t of caughtIds) w += good(t); offer(k, i, w); } else for (let t = 0; t < st.n; t++) if (st.side[t] === st.side[i] && up(t)) { caught(i, k, t, x, y); if (caughtIds.length) offer(k, t, good(t)); } } }
@@ -385,8 +390,8 @@ function caster(i, left) {
 
 /** A charge: a Stride and a Strike in one, first thing in a turn with three actions, at the foe it would go for, when nobody is in reach and the charge's moves bring it there. */
 function charges(i) {
-  const c = st.card[i], picks = weigh(i).picks; if (me.left < 3 || st.attacks || stuck(i) || nearestHit(i, me.x, me.y, 1) >= 0) return false;
-  for (let k = 0; k < c.charges.length; k++) { const q = c.charges[k]; if (!chargeReady(i, k) || q.cost > me.left) continue; const s = q.only.find(n => inHand(i, c.strikes[n])); if (s === undefined) continue; const want = picks ? choose(i) : -1; let t = want, to = flood(i, me.x, me.y, me.par, q.moves * pace(i), GOAL.REACH, want, c.strikes[s].reach); if (to < 0 || !dist[to] || movesTo(i, to) > q.moves) continue;
+  const c = st.card[i], picks = weigh(i).picks; if (me.left < 3 || st.attacks || stuck(i) || (err.t >= 0 ? reaches(i, err.t, me.x, me.y) : nearestHit(i, me.x, me.y, 1) >= 0)) return false;
+  for (let k = 0; k < c.charges.length; k++) { const q = c.charges[k]; if (!chargeReady(i, k) || q.cost > me.left) continue; const s = q.only.find(n => inHand(i, c.strikes[n])); if (s === undefined) continue; const want = err.t >= 0 ? err.t : picks ? choose(i) : -1; let t = want, to = flood(i, me.x, me.y, me.par, q.moves * pace(i), GOAL.REACH, want, c.strikes[s].reach); if (to < 0 || !dist[to] || movesTo(i, to) > q.moves) continue;
     const u = (to >> 1) % W, v = Math.floor((to >> 1) / W); if (t < 0) for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && canHit(i, c.strikes[s], j, u, v)) { t = j; break; } if (t < 0) continue; const pn = st.pn, pathN = st.pathN; put(DO.CHARGE, k); putWay(i, to, q.moves); if (!leg.there) { back(pn, pathN); continue; } put(DO.STRIKE, s, t); return true; }
   return false;
 }
@@ -398,7 +403,7 @@ function readies(i) {
 }
 /* "Trample": the straight run that goes over most; over two foes or more, or over one when what it is likely to do beats the Strikes the same actions make. The mindless always do */
 function tramples(i) {
-  const c = st.card[i], W_ = weigh(i), q = c.trample; if (me.left < q.cost || stuck(i) || st.prone[i] || st.holds[i] || avoids(i) && watched(i, me.x, me.y)) return false; let b = 0, w = 0, d = 0; for (let a = 0; a < 8; a++) for (let n = 1; n <= 2 * pace(i); n++) if (runs(i, a, n)) { let v = 0; for (const t of trod) if (up(t)) v++; if (v > w) { w = v; b = n; d = a; } }
+  const c = st.card[i], W_ = weigh(i), q = c.trample; if (err.t >= 0 || me.left < q.cost || stuck(i) || st.prone[i] || st.holds[i] || avoids(i) && watched(i, me.x, me.y)) return false; let b = 0, w = 0, d = 0; for (let a = 0; a < 8; a++) for (let n = 1; n <= 2 * pace(i); n++) if (runs(i, a, n)) { let v = 0; for (const t of trod) if (up(t)) v++; if (v > w) { w = v; b = n; d = a; } }
   if (!w) return false; if (w < W_.trampleFoes) { let all = 0; for (let f = 1; f <= 20; f++) all += [2, 1, .5, 0][degreeOf(f + W_.saveBase + W_.saveLevel * Math.max(0, c.level), q.dc, f)]; if (all / 20 * meanOf(q.parts) <= W_.powerEdge * strikesFor(i, me.x, me.y, me.par, q.cost)) return false; } put(DO.TRAMPLE, d, b); return true;
 }
 const rareSure = c => c.sure.pool != null;
@@ -415,7 +420,7 @@ const KINDS_OF_TURN = [
   ["turnPower", c => c.areas.length > 0, area],
   ["turnTrample", c => !!c.trample, tramples],
   ["turnCharge", c => c.charges.length > 0, charges],
-  ["turnFight", () => true, i => { const W_ = weigh(i); if (st.will !== null) { fighter(i, st.will.how); return true; } if (W_.readies) readies(i); fighter(i, { want: W_.picks ? choose(i) : W_.follows && W_.focus ? st.focus[st.side[i]] : -1, shots: W_.shoots > 0, flank: W_.flanks > 0, knock: W_.followUps, wait: W_.waits > 0 && W_.together > 0 }); return true; }]
+  ["turnFight", () => true, i => { const W_ = weigh(i); if (st.will !== null) { fighter(i, st.will.how); return true; } if (W_.readies) readies(i); fighter(i, { want: err.t >= 0 ? err.t : W_.picks ? choose(i) : W_.follows && W_.focus ? st.focus[st.side[i]] : -1, shots: W_.shoots > 0, flank: W_.flanks > 0, knock: W_.followUps, wait: W_.waits > 0 && W_.together > 0 }); return true; }]
 ];
 /** The damage the plan as written is likely to do: its Strikes from where each is made, its powers at whom they catch. What scores one kind of turn against another. */
 function worthOf(i) {
@@ -452,7 +457,7 @@ function mindOf(i) {
   if (has(i, C.FLEEING)) return flee(i); if (st.will !== null) return act(i); if (st.mood !== null && breaks(i)) return; if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
   if (c.role === "healer") return healer(i, left); if (c.role === "caster") return caster(i, left); if (!start(i, left)) return;
   if (c.role) { const front = c.role === "skirmisher" && nearestHit(i, me.x, me.y, 1) < 0 ? frontGap(i) : 0; return fighter(i, { team: true, dash: c.role === "skirmisher", back: Math.max(0, front - c.speed) }); }
-  if (st.seek !== null && !anyFoe(i)) return search(i); pickTurn(i);
+  if (st.seek !== null && !anyFoe(i)) return search(i); if (st.mood !== null && st.mood.mk !== null) return errs(i, st.mood, () => pickTurn(i)); pickTurn(i);
 }
 /* what intent.mjs builds its turns from */
-export { alone, area, best, escape as tryEscape, fighter, grip, heldFast, looks, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, strikes, toss, weigh, used, arm };
+export { alone, area, best, escape as tryEscape, fighter, grip, heldFast, looks, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, strikes, toss, weigh, used, arm, worthOf, keep, lay, strikeOf };

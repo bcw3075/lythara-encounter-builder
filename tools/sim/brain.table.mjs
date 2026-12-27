@@ -164,6 +164,51 @@ export const MORALE = [
 ];
 /* the design: "A side may surrender once most have fallen". most: more than this share of the side is gone. farMoves: then one who can ask for mercy asks for it, when the way out is more than so many of its moves off, in place of running under fire */
 export const SURRENDER = { most: .5, farMoves: 4 };
+/* NAMED MISTAKES (--mistakes, step N6; mistakes.mjs plays them). The design: "Named mistakes fire from a cause the player can see, never from a bare roll ... Dice may only tip a close call ... never, and always, are both faults. Mind is the moves it owns and the mistakes it makes."
+   WHO GETS WHICH. A creature errs by three things: its Mind (what it can't work out), its Discipline (what nobody holds it back from) and its temper (what runs away with it): a row names all three, and a creature needs to fit each. The mindless have none (theirs is a fixed way), nor have constructs (they do what they were made to do).
+   A tactician has three of the seven and gives little for them; one who is Drilled as well has none.
+   HOW MUCH. `pull`, by Mind: how many of its own usual blows (blowBase, blowLevel) of the damage it expects from its plain turn it gives up for the mistake. Dearer than that: it keeps its head. Within `close` of that line it is a close call, and only then a die decides, evenly.
+     name    what the replay calls it          cause  its key in CAUSES (mistakes.mjs), something in its packet or its own fight memory          why    that cause, in words
+     looks   what a watcher sees               lasts  for how long          most   so many of its turns running at the most, then it comes to itself
+     bends   which of its weights are others while it lasts          natures  of the ten: only these (none named: all that fit)          crowd  bunching: so many friends at one foe already (one for the ogre)          tenOnly  nobody without a written nature has it
+     band    [lowest, highest]: the share of the chances at which it should show, WRITTEN BEFORE THE FIRST COUNT, with `band_` why. A chance: a turn that begins with the cause seen, by one who has the mistake. Shown: the turn it then took is another than its plain one.
+   Every number and every band is a first guess. No table file reaches them. */
+const CALM = { waits: 0, wary: 0, keepsClear: 0, thirdShield: 0, thirdScare: 0, thirdRetch: 0, spareUnder: 0, shoots: 0, shotPull: 0, shootsUntil: 0 };
+export const MISTAKES = [
+  { key: "tunnel", name: "tunnel vision", cause: "stung", why: "that one has just hurt it", looks: "It leaves an easier or nearer foe and goes for whoever has just hurt it, and nobody else counts. Used by: the one with the shield hits it hard and draws it off.", lasts: "that turn", most: 2,
+    minds: ["animal", "simple", "cunning", "tactician"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud"], natures: ["Dire Wolf", "Goblin Warrior", "Xulgath Warrior"], pull: { animal: 1, simple: 1, cunning: .6, tactician: .25 }, bends: { sharePull: 0, waits: 0 },
+    band: [.1, .6], band_: "whoever hurt it is often the one it is at anyway, and then nothing shows; a proud mind that never turns on its tormentor isn't proud" },
+  { key: "pride", name: "pride", cause: "shrugged", why: "that one has shrugged off its power", looks: "It tries the same power once more on the very one who has just shrugged it off. Used by: the one with the strong save provokes it to waste another.", lasts: "that one power", most: 1,
+    minds: ["simple", "cunning", "tactician"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["proud"], pull: { simple: 1, cunning: .8, tactician: .4 }, bends: {},
+    band: [.2, .8], band_: "a temper's mistake, so often; but not when someone else is much the better mark" },
+  { key: "gloat", name: "cruelty", cause: "lying", why: "that one lies at its feet and nobody who has stung it is in reach", looks: "Its first blow goes to one who is down, with others still standing. Used by: they have that blow free, and hurting it calls it off.", lasts: "one blow", most: 2,
+    minds: ["simple"], disciplines: ["none", "loose"], tempers: ["wild"], natures: ["Ogre Warrior"], tenOnly: true, pull: { simple: 1.1 } /* .8 at first: too little for the nature's own sentence, "while another foe stands within its reach": a blow of its hook at that one is worth 1.1, so it never did (mistakes.test.mjs, "cruelty") */, bends: {},
+    band: [.3, .9], band_: "\"It enjoys it\": more often than not, but a good target beside it wins sometimes" },
+  { key: "overreach", name: "overreach", cause: "nearlyDown", why: "that one is nearly down, though others stand by", looks: "It runs or strikes past safety to finish that one: past a foe who strikes at whoever passes, ahead of its friends, without its shield. Used by: the hurt one draws it in among the others.", lasts: "that turn", most: 2,
+    minds: ["animal", "simple", "cunning", "tactician"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady"], natures: ["Dire Wolf", "Goblin Warrior", "Xulgath Warrior", "Ogre Warrior"], pull: { animal: .8, simple: 1, cunning: .6, tactician: .25 }, bends: CALM,
+    band: [.1, .6], band_: "the nearly beaten one is often its plain choice too, with nothing to be careful of on the way" },
+  { key: "chase", name: "chasing", cause: "ran", why: "that one stood beside it and has run", looks: "It runs after one who has got away from it, past others and out of its place. Used by: a quick hero leads it off.", lasts: "that turn", most: 2,
+    minds: ["animal", "simple", "cunning"], disciplines: ["none", "pack", "loose"], tempers: ["wild", "proud", "steady"], natures: ["Dire Wolf", "Goblin Warrior", "Xulgath Warrior", "Ogre Warrior"], pull: { animal: 1.2, simple: 1, cunning: .5 }, bends: { waits: 0, shoots: 0, shotPull: 0, shootsUntil: 0, flanks: 0 },
+    band: [.15, .7], band_: "\"Loose discipline and below\": it should be seen in most fights with a runner, but not when there is a good blow to be had where it stands" },
+  { key: "bunch", name: "bunching up", cause: "crowding", why: "its side is crowding round that one and nobody leads them", looks: "It squeezes in at the foe its friends are already round, though another stands free. Used by: they stand close together for anything that hits an area, and the others are left alone.", lasts: "that turn", most: 3,
+    minds: ["animal", "simple", "cunning"], disciplines: ["pack", "loose"], tempers: ["wild", "proud", "steady", "timid"], natures: ["Ogre Warrior"], crowd: 2, pull: { animal: .8, simple: .8, cunning: .4 }, bends: { waits: 0, flanks: 0 },
+    band: [.1, .6], band_: "the crowd's foe is often the nearest and the most hurt, so the plain choice too" },
+  { key: "blind", name: "the wrong save", cause: "unseen", why: "it hasn't yet seen that one resist", looks: "It throws its power at whoever is nearest, and he is the very one who is best at withstanding it. Used by: whoever is strong in body stands in front of the breath and the poison.", lasts: "until it has seen that one resist", most: 99,
+    minds: ["animal", "simple", "cunning"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady", "timid"], pull: { animal: .6, simple: .6, cunning: .3 }, bends: {},
+    band: [.2, .65], band_: "of three saves one is the best: a third by chance alone, more because the sturdy stand in front (shown here: the save it asks for is that hero's best one)" }
+];
+export const CLOSE = .15;   /* a close call: so many of its own usual blows either side of its `pull` */
+/** THE TEMPER of a creature. The ten: their nature's word (temper in first-ten.struct.mjs), "rash" split by its sentence into wild and proud. Every other: the first row that fits its card; no card says it, so this is a guess, coarse on purpose. */
+export const TEMPER_OF = { "Dire Wolf": "wild" /* "Its jaws are full and its blood is up" */, "Goblin Warrior": "wild" /* "rash: a new idea beats the old one" */, "Xulgath Warrior": "proud" /* "Showing off counts" */, "Ogre Warrior": "wild" /* "whoever hurt this one last, once it really stings" */, "Boggard Swampseer": "proud" /* "Shrewd, proud" */ };
+const trait = (...l) => c => l.some(t => c.traits.includes(t));
+export const TEMPERS = [
+  { temper: "steady", is: c => c.discipline === "drilled" || c.undead },   /* held by orders, or past caring */
+  { temper: "proud", is: trait("dragon", "devil", "genie", "hag", "nymph", "rakshasa") },
+  { temper: "wild", is: trait("orc", "goblin", "gremlin", "demon", "giant", "troll", "kholo", "xulgath", "werecreature", "boggard") },
+  { temper: "timid", is: c => c.mind === "animal" && ["tiny", "sm"].includes(c.size) },
+  { temper: "wild", is: c => c.mind === "animal" || c.mind === "simple" },
+  { temper: "steady", is: () => true }
+];
 /* what the words fix, and no tuner may move */
 const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings", "gHalf"]);
 const FLAG = { o: "owned", t: "tunable", "-": "unused" };

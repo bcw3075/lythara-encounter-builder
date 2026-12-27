@@ -115,7 +115,7 @@ export function makeScorer2({ waste = null } = {}) {
   on[E.RESUME] = (i, by) => { F[i].gave = false; if (by >= 0) bump(row(i), "foughtOn"); newLead(); };
   on[E.HOLD] = (g, v) => F[v].heldBy.add(g); on[E.LOOSE] = (g, v) => F[v].heldBy.delete(g);
   on[E.LIFT] = (i, v) => { F[i].bears = v; F[i].denned = false; if (!F[i].hero) den(i); }; on[E.LAY] = i => { F[i].bears = -1; };
-  on[E.SPEND] = (i, k) => { if (F[i].hero) c[SPENT[k]]++; }; on[E.SHIELD] = (i, v) => { if (F[i].hero) c.shield += v; }; on[E.ROUSE] = on[E.INTENT] = on[E.POST] = on[E.MORALE] = () => {};
+  on[E.SPEND] = (i, k) => { if (F[i].hero) c[SPENT[k]]++; }; on[E.SHIELD] = (i, v) => { if (F[i].hero) c.shield += v; }; on[E.ROUSE] = on[E.INTENT] = on[E.POST] = on[E.MORALE] = on[E.MISTAKE] = () => {};
 
   return { out, log: {
     begin(s) { set = s; S = s.setting ?? { exit: null, guard: null, gap: null, start: "alert" }; n = s.cards.length; round = 0; F.length = 0; c = Object.fromEntries(LEDGER.map(k => [k, 0])); c.entered = c.passed = c.leaderFell = false; before = waste?.() ?? null;

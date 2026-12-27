@@ -71,6 +71,8 @@ export const up = i => !st.dead[i] && !st.out[i];
 export function intends(i, intent, cause, post = null) { if (post) { log?.note(E.POST, i, post.y * W + post.x, post.feet); say(`  ${nameOf(i)} guards the ${post.feet} feet round [${post.x}, ${post.y}].`); } if (intent >= 0) { log?.note(E.INTENT, i, intent, cause); say(`  ${nameOf(i)} means to ${INTENT_WORDS[intent]}: ${CAUSE_WORDS[cause]}.`); } }
 /** ... and that its morale has turned: what it does about it, the first cause, all causes as bits (E.MORALE). told: `intends` has said the first already. */
 export function breaksNow(i, intent, cause, mask, told) { log?.note(E.MORALE, i, intent, mask); if (!rec) return; if (!told) say(`  ${nameOf(i)} means to ${INTENT_WORDS[intent]}: ${CAUSE_WORDS[cause]}.`); const more = CAUSE_WORDS.map((w, k) => k === CAUSE.HURT ? "its own wounds" : w).filter((_, k) => k !== cause && mask >> k & 1); if (more.length) say(`    What weighs on it too: ${more.join("; ")}.`); }
+/** ... and that it had the cause for a mistake, and what came of it (E.MISTAKE). text: the mistake in words, when it shows. */
+export function errsNow(i, which, how, text) { log?.note(E.MISTAKE, i, which, how); if (how === 1 || how === 2) eye?.erred?.(i); if (text) say(`  ${nameOf(i)}'s mistake, ${text}`); }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;
 export const gap = (i, j, reach = 0) => gapFt(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
 

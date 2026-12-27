@@ -9,9 +9,10 @@
      packet: band and bandNow (no band plan is written for a line-up), orders, speech, command, barriers, note, done, flank*
    HOW THE WORDS ARE READ BACK. How hurt someone looks: the middle of what the word covers. Out of what it remembers only what its Mind may use is read (memory.mjs: `render`), and no more lines than the module sends.
    WHAT IT KNOWS BESIDES: what it did itself (whom it holds, whom it has Demoralized, whose fear is its doing, what it has named its prey, whom its power has spared for now): the module's packet has no field for that yet. */
-import { C, DO, MAX, POOLS, STRIKES, AREAS, breaksNow, coverOf, gap, intends, open, st, up } from "./engine.mjs";
+import { C, DO, MAX, POOLS, STRIKES, AREAS, breaksNow, coverOf, errsNow, gap, intends, open, st, up } from "./engine.mjs";
 import { leaderOf } from "./lineup.mjs";
 import { moraleOf, newWill } from "./intent.mjs";
+import { judged, newErrs, stood } from "./mistakes.mjs";
 import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
 import { wallSegments } from "./plancheck.mjs";
 import { gapFt } from "./rules.mjs";
@@ -74,7 +75,8 @@ function groundOf(x, y) { let g = grounds.get(y * W + x); if (!g) { const block 
   block.rows.forEach((row, v) => { for (let u = 0; u < row.length; u++) { const k = row[u] === "T" ? TRUNK : row[u] === "#" ? SOLID : row[u] === "d" ? HARD : 0; cells[(y0 + v) * W + x0 + u] = k; if (k === SOLID) solid = true; } }); grounds.set(y * W + x, g = { block, cells, solid }); } return g; }
 
 /** A fight's worth of minds: { think, memory, packet(i), known(i), book(i), senses(i, j), keep(i), back(i, kept) }. think and memory go to playFight. think: the mind that chooses (brains.mjs), for whoever it is. guard: test mode, in which a monster's mind that reads what it doesn't know is stopped. */
-export function knowing(mind, { guard = false, natures = false } = {}) {
+export function knowing(mind, { guard = false, natures = false, mistakes = false } = {}) {
+  if (mistakes && !natures) throw new Error("mistakes needs natures: a mistake is made in a creature's own fight memory.");
   let books = [], seenAt = [], clock = 0, labels = [], nE = 0, nM = 0, turnAt = new Float64Array(MAX), turnWas = new Float64Array(MAX), playing = -1, start = "alert"; const met = new Int8Array(MAX * MAX) /* i * MAX + j: i has seen j act */, bumped = new Int32Array(MAX * MAX), learnt = [], silent = new Uint8Array(MAX * MAX) /* one it only hears, found to be down */, ownMark = new Int8Array(MAX), ownHit = Array.from({ length: MAX }, () => ({ t: -1, at: 0 })), stale = new Uint8Array(MAX), words = []; let wills = [], moods = [] /* the same for those without a written nature: only their morale is kept */, ways = NONE, boss = -1, chief = false /* that leader stands above the rest: the first of several equals is nobody whose fall would shake them (seed 94: two dwarf smiths, one fell) */;   /* --natures: each creature's own memory of what it is about (intent.mjs) */
   const labelOf = j => labels[j] ??= st.side[j] ? `M${++nM}` : `E${++nE}`, idOf = l => labels.indexOf(l);
   /** How i perceives j: { state, looks }. By the module's `perceiveOne`; in bright light with a clear line and eyes that aren't dazzled the answer is always the same, so it isn't asked. A wall between their middles stops sight and hearing both. */
@@ -100,20 +102,21 @@ export function knowing(mind, { guard = false, natures = false } = {}) {
   function prepare(set) {
     const g = set.setting?.guard ?? null; ways = set.setting?.exit?.at ?? NONE; boss = leaderOf(set.cards); if (boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && ["loose", "trained", "drilled"].includes(c.discipline))) boss = -1;
     chief = boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && c.level >= set.cards[boss].level); set.cards.forEach((c, i) => { if (!c.nature) { if (!c.role && moraleOf(c).weights) moods[i] = newWill(null, set.cards.filter(o => !o.role).length - 1); return; } let post = null; if (c.nature.post.is) { const feet = natureFeet(c.name), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post, set.cards.filter(o => !o.role).length - 1); });
+    if (mistakes) set.cards.forEach((c, i) => { if (own_(i)) own_(i).mk = newErrs(); });
   }
   /* what its packet and its notebook hold that only a nature asks for. The ways out: those on the ground its packet shows, and those it has seen before (the live map's edge is one everywhere; here only where the setting says so) */
   function told(i, p) {
     const w = own_(i), [x0, y0] = p.ground.from, h = p.ground.rows.length, l = p.ground.rows[0].length; for (const q of ways) { const x = q % W, y = (q - x) / W; if (x >= x0 && y >= y0 && x < x0 + l && y < y0 + h) w.exits.add(q); }
-    w.gear.fill(0); for (const o of p.perceived) if (o.gear) w.gear[idOf(o.label)] = o.gear.length; w.boss = chief && p.band?.leader && p.band.leader !== "you" ? idOf(p.band.leader) : -1; w.hurts = noted(i).lines.filter(n => n.k === "hurt").map(n => ({ by: n.a ? idOf(n.a) : -1, s: n.s, at: n.at })).sort((a, b) => a.at - b.at); return w;
+    w.gear.fill(0); for (const o of p.perceived) if (o.gear) w.gear[idOf(o.label)] = o.gear.length; w.boss = chief && p.band?.leader && p.band.leader !== "you" ? idOf(p.band.leader) : -1; if (w.mk) w.mk.leads = chief && p.band?.leader === "you"; w.hurts = noted(i).lines.filter(n => n.k === "hurt").map(n => ({ by: n.a ? idOf(n.a) : -1, s: n.s, at: n.at })).sort((a, b) => a.at - b.at); return w;
   }
   const own_ = i => wills[i] ?? moods[i] ?? null;
   const memory = {
     begin(set) { books = Array.from({ length: st.n }, () => ({})); seenAt = Array.from({ length: st.n }, () => ({})); labels = []; clock = nE = nM = 0; playing = -1; turnAt.fill(0); turnWas.fill(0); met.fill(0); bumped.fill(0); silent.fill(0); for (let i = 0; i < st.n; i++) { learnt[i] = null; ownMark[i] = -1; ownHit[i].t = -1; ownHit[i].at = 0; words[i] = null; } stale.fill(1); wills = []; moods = []; ways = NONE; boss = -1; if (natures) prepare(set); start = set.setting?.start ?? "alert"; groundFor = set.map; segs = null; grounds.clear(); for (let q = 0; q < CELLS; q++) { model.blocked[q] = st.cells[q] >= TRUNK ? 1 : 0; model.costs[q] = st.cells[q] === HARD ? 1 : 0; } },
-    turn(i) { playing = i; clock++; if (st.solid || clock === 1) for (let j = 0; j < st.n; j++) look(j); if (st.round <= 1) for (let j = 0; j < st.n; j++) if (st.side[j] && awake(j) && senses(j, i)) met[j * MAX + i] = 1; turnWas[i] = turnAt[i]; turnAt[i] = clock; stale[i] = 1; },
+    turn(i) { if (playing >= 0 && own_(playing)?.mk && !st.dead[playing]) stood(playing, own_(playing).mk, senses); playing = i; clock++; if (st.solid || clock === 1) for (let j = 0; j < st.n; j++) look(j); if (st.round <= 1) for (let j = 0; j < st.n; j++) if (st.side[j] && awake(j) && senses(j, i)) met[j * MAX + i] = 1; turnWas[i] = turnAt[i]; turnAt[i] = clock; stale[i] = 1; },
     hurt(t, by_, n, kind) { if (by_ >= 0 && !kind && st.side[t] !== st.side[by_] && own_(by_)) own_(by_).worked = 1; if (!st.side[t]) return; tell({ kind: "damage", target: t, actor: by_ < 0 || kind ? null : labelOf(by_), amount: n, max: st.mx[t], types: [], iwr: [], ...(kind ? { persistent: kind } : by_ < 0 ? { sure: false } : {}) }, [t], by_, t); },
     attack(a, t, degree) { if (own_(a)) own_(a).tried = 1; if (wills[t]?.post) wills[t].attacked = 1; if (!st.side[a]) return; if (degree >= 2) { ownHit[a].t = t; ownHit[a].at = clock + 1; } tell({ kind: "attack", actor: a, target: t, degree }, side(1), a, t); },
     did(kind, a) { if (!st.side[a]) tell({ kind, actor: a }, side(1), a, -1); },
-    saved(a, t, item) { if (own_(a)) own_(a).tried = 1; if (st.side[a] && !st.side[t]) tell({ kind: "saved", actor: a, target: t, item }, [a], a, t); },
+    saved(a, t, item) { if (own_(a)) own_(a).tried = 1; if (own_(a)?.mk && !st.side[t] && senses(a, t)) own_(a).mk.shrugs.push([t, item, st.round]); if (st.side[a] && !st.side[t]) tell({ kind: "saved", actor: a, target: t, item }, [a], a, t); },
     cast(a, t, s) { if (st.side[a]) return memory.deed(a, `cast ${s.name}`, t); tell({ kind: "cast", actor: a, slug: s.spell?.slug ?? null, words: spellWords({ traits: s.traits, area: s.size ? { type: s.type, value: s.size } : null, attack: s.res === undefined && s.type === undefined && !!s.parts, save: s.save ?? null }) }, side(1), a, t); },
     healed(t, a) { if (!st.side[a]) tell({ kind: "heal", actor: a, target: t }, side(1), a, t); },
     deed(a, pre, t = -1) { if (st.side[a]) tell({ kind: "deed", actor: a, target: t < 0 ? undefined : t, pre, hasTarget: t >= 0 }, side(1).filter(w => w !== a), a, t); },
@@ -189,6 +192,7 @@ export function knowing(mind, { guard = false, natures = false } = {}) {
     try { mind(i); } finally { ownMark[i] = K.mark[s]; for (const k of NAMES) st[k] = REAL[k]; st.packet = false; st.acMore = st.saveMore = st.seek = st.will = st.mood = null; if (w) { w.only = w.how = null; } }
     if (w && wills[i] && (w.news || w.post && !w.posted)) { intends(i, w.news ? w.intent : -1, w.cause, w.posted ? null : w.post); w.posted = true; }
     if (w?.broke) { breaksNow(i, w.intent, w.cause, w.broke, w.news && !!wills[i]); w.broke = 0; } if (w) w.news = false;
+    if (w?.mk) for (const [k, how, text] of judged(i, w.mk)) errsNow(i, k, how, text);
   }
   return { think, memory, packet, known, senses, book: i => Object.values(books[i]), keep: i => ownMark[i], back: (i, k) => { ownMark[i] = k; }, will: own_, keepWill: i => own_(i) ? structuredClone({ ...own_(i), only: null, how: null }) : null, backWill: (i, w) => { if (w) (wills[i] ? wills : moods)[i] = structuredClone(w); } };
 }

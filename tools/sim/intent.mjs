@@ -11,6 +11,7 @@ import { MORALE, SURRENDER } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
+import { err, errs } from "./mistakes.mjs";
 import { LINES, STRUCT } from "./natures/first-ten.struct.mjs";
 
 export const NATURES_OF = STRUCT, FAR = 400;
@@ -23,6 +24,7 @@ export function natured(set) { return { ...set, cards: set.cards.map(c => { cons
 export const newWill = (post = null, others = -1 /* how many of its side came with it: those who fall before its own first turn were of it too (seen.mjs, goblins, kin, seed 1) */) => ({ intent: INTENT.NONE, cause: 0, word: null, why: null, news: false, posted: false,
   aim: -1 /* whom it was at last */, prize: -1 /* whom it holds */, meal: -1, mealX: -1, mealY: -1 /* the one it brought down, and where */, post, turn: -1, turns: 0 /* its own so far */, waited: 0, stood: -1 /* the turn it found no way out */, clung: -1 /* the turn it would have broken off but for the one in its grip */, shook: -1 /* the turn it last shook that one */, seen: true,
   hp: -1, began: others, pals: others, bossUp: true, down: new Int8Array(MAX) /* 1: that foe lay there when last looked at */, known: new Int8Array(MAX) /* 1: it perceived that foe */, met: new Int8Array(MAX) /* 1: it has ever perceived that foe */, beaten: new Int8Array(MAX) /* 1: it saw that foe lie there, and never up again: also once it is dead */, blows: 0 /* how much of the notebook it has gone through */, foes: [] /* who has hurt it */, stung: -1, defier: -1, slipped: 0, tried: 0, worked: 0, vain: 0 /* its turns in a row in which it tried something, did nobody any harm and was hurt: told by packet.mjs */, turnHp: -1, pleas: 0 /* how many of its side have yielded */, attacked: 0 /* struck at, hit or not (one with a post) */, broke: 0 /* its morale has turned: the causes, as bits */, causes: [], heldHurt: 0 /* hurt since it last weighed its intent */, harmed: 0 /* ... before this turn */, happened: [],
+  mk: null /* its mistakes (mistakes.mjs), only with --mistakes */,
   /* put here by packet.mjs each time it thinks, out of its packet and notebook */ exits: new Set(), gear: new Int8Array(MAX), boss: -1, hurts: [],
   /* for the turn being planned */ only: null, how: null });
 
@@ -133,6 +135,7 @@ function decide(i, w) {
 
 /* ---- whom it goes for: a leaning, weighed each turn ---- */
 function goesFor(i, w, most = null) {
+  if (err.t >= 0 && !st.holds[i]) return !most || most(err.t) ? err.t : -1;   /* a mistake: that one and nobody else */
   if (w.prize >= 0 && st.card[i].nature.held.is) return w.prize; const W_ = weigh(i), reach = reachOf(i), wants = st.card[i].nature.goesFor.is; let b = -1, m = -1e9, big = 0, rich = 0;
   for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j)) { big = Math.max(big, st.rk[j]); rich = Math.max(rich, w.gear[j]); }
   for (let j = 0; j < st.n; j++) { if (!foe(i, j) || !up(j) || st.gave[j] || most && !most(j)) continue; let n = 0; if (!reaches(i, j, me.x, me.y)) { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reach); n = s < 0 ? 20 : movesTo(i, s); if (n > 20) n = 20; else if (s >= 0) n = (n + dist[s] / pace(i)) / 2; }   /* of two as many moves off, the nearer */
@@ -190,7 +193,7 @@ function bolt(i, w) {
 const inRush = (i, j) => { if (reaches(i, j, me.x, me.y)) return true; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reachOf(i)); return s >= 0 && movesTo(i, s) < me.left; };
 /** "Charging straight in, a javelin on the way": out of a rush's reach it runs, and with its last action throws one when somebody is in range. */
 function chargeIn(i, w, t) {
-  if (t >= 0 && !inRush(i, t)) { const n = goesFor(i, w, j => inRush(i, j)); if (n >= 0) t = n; }   /* "javelins only when nobody can be reached": whom it would rather have is too far for this turn, but another isn't (seen.mjs, kin, seed 1: it threw at the fighter from beside him) */
+  if (t >= 0 && err.t < 0 && !inRush(i, t)) { const n = goesFor(i, w, j => inRush(i, j)); if (n >= 0) t = n; }   /* "javelins only when nobody can be reached": whom it would rather have is too far for this turn, but another isn't (seen.mjs, kin, seed 1: it threw at the fighter from beside him) */
   const { x, y, par, left } = me, s = t < 0 ? -1 : flood(i, x, y, par, FAR, GOAL.REACH, t, reachOf(i)); if (s < 0 || left < 2 || movesTo(i, s) < left) return fight(i, w, t); w.aim = t; putWay(i, s, left - 1); if (!leg.used) return fight(i, w, t); arm(i); const u = leg.x, v = leg.y, n = left - leg.used, by = nearestHit(i, u, v, 1), f = by >= 0 ? by : nearestHit(i, u, v, 2), k = f < 0 ? -1 : best(i, f, u, v, st.attacks, n, by >= 0 ? 1 : 2);   /* someone within its reach where the run ends: no javelin at that one (seen.mjs, kin, seed 200) */
   if (k >= 0) { put(DO.STRIKE, k, f); return; } clearTo(i, w, t, s);
 }
@@ -247,7 +250,7 @@ const DOES = {
     if (n.wants.is === "a meal" && w.prize < 0 && w.meal >= 0 && lies(i, w.meal)) return overMeal(i, w);   /* it brought that one down this very turn: the new intent waits for its next, but it doesn't run on to another (seen.mjs, alone, seed 28) */
     if (n.wants.is === "feeding" && w.prize < 0) { const t = fallen(i, w); if (t >= 0 && feed(i, w, t)) return; } w.only = holding && w.prize >= 0 ? s => s.name === holding || !st.card[i].strikes.some(q => q.name === holding) : n.fights.is.opens === "grabbing" && st.card[i].strikes.some(q => q.grab) ? s => s.grab > 0 : null; fight(i, w, goesFor(i, w)); },
   [INTENT.DOWN]: (i, w) => { const n = st.card[i].nature, how = n.fights.is, W_ = weigh(i); w.only = how.opens === "grabbing" && w.prize < 0 && st.card[i].strikes.some(q => q.grab) ? s => s.grab > 0 : null;
-    if (n.fallen.is === "keeps hitting" && W_.cruel && !st.attacks && me.left > 1) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) { if (toss(i, 100, 3) >= 100 * W_.cruel) break; st.maul = 1; arm(i); const k = best(i, j, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) break; put(DO.STRIKE, k, j); me.left--; const t = goesFor(i, w); w.aim = t; st.attacks++; try { fighter(i, { want: t, shots: false, knock: W_.followUps }); } finally { st.attacks--; } return; }
+    if (n.fallen.is === "keeps hitting" && W_.cruel && w.mk === null /* with --mistakes it is a mistake with a cause ("cruelty"), and no roll */ && !st.attacks && me.left > 1) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) { if (toss(i, 100, 3) >= 100 * W_.cruel) break; st.maul = 1; arm(i); const k = best(i, j, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) break; put(DO.STRIKE, k, j); me.left--; const t = goesFor(i, w); w.aim = t; st.attacks++; try { fighter(i, { want: t, shots: false, knock: W_.followUps }); } finally { st.attacks--; } return; }
     const t = goesFor(i, w); if (how.rush) { chargeIn(i, w, t); if (how.trips) hook(i); return; }
     if (how.shootsUntil && closeBy(i, W_.nearFeet) < W_.shootsUntil && foeGap(i, me.x, me.y) > 5) { let f = t >= 0 && nearestHit(i, me.x, me.y, 2) >= 0 ? t : -1; if (f >= 0) { arm(i); if (best(i, f, me.x, me.y, st.attacks, me.left, 2) < 0) f = nearestHit(i, me.x, me.y, 2); w.aim = f; return void shoot(i, f, me.x, me.y, me.left); } }
     fight(i, w, t); }
@@ -262,5 +265,5 @@ export function act(i) {
   /* it perceives nobody who stands: what its nature does then */
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { if (st.card[i].nature.lost.is === "follows" || w.harmed) search(i);   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); return; }
-  DOES[w.intent]?.(i, w);
+  if (w.mk !== null) return errs(i, w, () => DOES[w.intent]?.(i, w)); DOES[w.intent]?.(i, w);
 }

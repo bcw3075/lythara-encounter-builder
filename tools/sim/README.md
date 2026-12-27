@@ -21,6 +21,8 @@ Node 22, no packages. From the repo's top folder:
 
 - `--packet` (`run.mjs`, `replay.mjs`): each monster knows only its packet, in the module's own shape, and its fight memory ("What a monster knows with --packet", below). Without it every sum is what it was before the switch existed.
 - `--natures` (with `--packet`; `run.mjs`, `replay.mjs`, `duel.mjs`; `duel.mjs --natures-b` puts it in B only): each creature that has a written nature plays by it and holds one intent across its turns ("The natures", below). Every other creature plays as before but for one thing: it gives up by the table for its kind ("Morale", below). Every fight without the switch is as before.
+- `--mistakes` (with `--natures`; `run.mjs`, `replay.mjs`, `leaks.mjs`; `duel.mjs --mistakes-b` puts it in B only): creatures make named mistakes, each from a cause they could see ("Named mistakes", below). Every fight without the switch is as before.
+- `node tools/sim/errcost.mjs --fights 20000` plays the same seeds with mistakes off and on: how often each shows beside its band, and what they cost by Mind and by budget, with the luck.
 - `node tools/sim/natures/measure.mjs --fights 40000` plays the same seeds with natures off and on and counts, for each of the ten, how they behave, with the luck beside each number. `node tools/sim/leaks.mjs --fights 20000 --settings all --natures` checks that they lean on nothing they can't know (every row must be 0).
 - `node tools/sim/seen.mjs --fights 2000` (about five minutes) asks whether each of the ten did what its nature says a watcher should see: every "What you should see" and "plays badly" line as a counter over the fight record, natures off and on, with the luck. It is written without a look at the minds, and no mind may read it. `--only "Dire Wolf"` for one; `--show "Dire Wolf" --company kin --seed 17 --natures` prints one of its fights (`replay.mjs` draws other line-ups). `node tools/sim/seen.test.mjs` tests it.
 - `node tools/sim/leaks.mjs --fights 20000 --settings all` counts at how many of a monster's turns the brain without `--packet` would have done something else, had it not read one thing it couldn't know.
@@ -229,6 +231,26 @@ When a monster gives up, and how. It is a sum, never one cut-off: its own hurt, 
 - **As a side:** once more than half of a side is gone, whoever of the rest can ask may yield rather than run far under fire, and one that yields weighs on the others.
 - The mood lives in the creature's fight memory (`st.mood`; `st.will` for one with a nature). In the module a table's GM would decide; nothing of this is in the module.
 
+### Named mistakes (`--mistakes`: `mistakes.mjs`, `MISTAKES` and `TEMPERS` in `brain.table.mjs`)
+A mistake fires from a cause the creature could see, never from a bare roll. As it is about to fight it lays its plain turn; for each mistake it is given to whose cause is there it lays the turn that mistake would make of it. If one would see the difference, and it costs no more of the damage it expects than its Mind gives up for it (`pull`), that is its turn. Within `CLOSE` of that line a die decides, and only there.
+
+| Mistake | Its cause | Who |
+|---|---|---|
+| tunnel vision | that foe has just hurt it (a tenth of its HP or more) | temper wild or proud, not Drilled |
+| pride | that foe has just shrugged off its power | temper proud, Simple and above, not Drilled |
+| cruelty | someone lies at its feet, nobody who stung it is in reach | the ogre |
+| overreach | that foe is nearly down, though others stand by | all but the timid and the Drilled |
+| chasing | that foe stood beside it and has run | Loose and below, not a tactician or the timid |
+| bunching up | two friends are at one foe already and nobody leads them | Pack and Loose; of the ten only the ogre |
+| the wrong save | it hasn't yet seen that hero resist | all below tactician |
+
+- **Nobody errs** who is mindless, a construct, or both tactician and Drilled; nor while running, yielding, on guard, in a line, at bay, held, or with someone in its grip.
+- **Temper** is the nature's word for the ten; for all others a coarse guess by traits (`TEMPERS`).
+- **"The wrong save" is ignorance and no choice:** the creature throws at whoever is nearest. That it was the hero's best save is looked up on the hero's card afterwards, for the record only.
+- **Told** as the event MISTAKE (also when the cause was there and it kept its head), in words by `replay.mjs`, counted by `errscore.mjs`. The bands were written before the first count; all numbers are first guesses. Overreach stands just under its band: such a foe is mostly the plain choice too, so nothing shows.
+- **The play score** excuses the turn in which one shows: nothing wasted, no own move missed, no fault of choice.
+- **What the ten's "plays badly" lines still lack:** the goblin's taunt (its card has no Intimidation), the xulgath's trophy (no such action), the ogre's leaning to the smallest (the heroes are all one size). The others were in the natures' own weights already and are not doubled here. With `--mistakes` the ogre's blow at the fallen comes from a cause in place of a roll.
+
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
 
@@ -354,4 +376,4 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
-`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `packet.mjs` makes what a monster knows (`--packet`), `leaks.mjs` counts what it knew without it, `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, with `plan.mjs` and `hero.table.mjs` for their party plan (`plan.test.mjs` holds its tests), `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.
+`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `packet.mjs` makes what a monster knows (`--packet`), `leaks.mjs` counts what it knew without it, `mistakes.mjs` plays the named mistakes (`--mistakes`), `errscore.mjs` counts them and `errcost.mjs` says what they cost (`mistakes.test.mjs` holds the tests), `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, with `plan.mjs` and `hero.table.mjs` for their party plan (`plan.test.mjs` holds its tests), `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.
