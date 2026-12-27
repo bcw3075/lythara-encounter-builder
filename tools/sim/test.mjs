@@ -25,6 +25,7 @@ import { playRange } from "./sum.mjs";
 import { think } from "./brains.mjs";
 import { dataTests, ruleTests } from "./packet.test.mjs";
 import { natureData, natureTests } from "./intent.test.mjs";
+import { moraleTests } from "./morale.test.mjs";
 import { planData, planTests } from "./plan.test.mjs";
 import { distanceBetween, findRoute } from "../../scripts/move.mjs";
 import { aimArea, caughtBy, effectBetween } from "../../scripts/area.mjs";
@@ -1415,6 +1416,11 @@ const maps_ = await import("./maps.mjs"), refs_ = await import("./referee.mjs"),
     const asked = [], s = play(placed([a, m, m], [[0, 0], [5, 5], [9, 9]], {}), { "1.1": () => put(DO.YIELD), "2.1": i => asked.push(i) }, [1, 20, 10]); is("its turns pass", [s.won, count(s.rec, "its turn passes"), asked.length], ["neither", 2, 0]);
     is("a hero can't", play(placed([a, m], [[0, 0], [5, 5]], {}), { "1.0": () => put(DO.YIELD) }, [20, 1]).broke, "the mind chose a yield the rules don't allow"); });
   /* The beast (M1) yields beside the hero. A blow of the hero's, whose card gives no quarter: 10 + 9 = 19 hits AC 15 for 3 + 4 = 7. It fights on with 13 HP, and can't yield a second time. A mind without that rule may not aim at it at all. */
+  /* "You can move through the space of a willing creature": one who yielded in a doorway stood in the way of both sides for good (found in seed 3425: forty rounds of nothing). Nobody ends a move there */
+  group("one who has yielded lets a foe past", () => { const wall = bare(); for (let y = 0; y < H; y++) if (y !== 5) wall[y * W + 5] = SOLID; const run = gives => { let past = null; const r = play(placed([a, m, m], [[3, 5], [5, 5], [15, 5]], {}, wall), { ...(gives ? { "1.1": () => put(DO.YIELD) } : {}), "2.0": i => { past = [stepCost(i, 4, 5, 5, 5, 0) > 0, standable(i, 5, 5), flood(i, 3, 5, 0, 5, GOAL.NONE) === -1 && dist[(5 * W + 7) * 2] === 4]; if (gives) go(i, 7, 5); } }, [1, 20, 0]); return [past, r.broke]; };
+    is("through the door it stands in", [run(true), run(false)], [[[true, false, true], null], [[false, false, false], null]]); });
+  /* the same fight: a hero beside one who has yielded thought it had come as near to a foe as it could, and stayed */
+  group("a hero goes on past one who has yielded", () => { const run = gives => { const r = begin(placed([a, m, m], [[5, 5], [6, 5], [20, 5]], {})); if (gives) { st.gave[1] = 1; st.quit[1] = 1; } const seen = [engine.foeGap(0, 5, 5), engine.aims(0, 1)]; const to = flood(0, 5, 5, 0, 60, GOAL.REACH, -1, 5); return [...seen, to < 0 ? -1 : (to >> 1) % W]; }; is("whom it goes for", [run(false), run(true)], [[5, true, 5], [75, false, 19]]); });
   group("struck after yielding", () => { const cruel = { ...hero("A", "front-liner"), noQuarter: true }, plan = { "1.1": () => put(DO.YIELD), "1.0": () => put(DO.STRIKE, 0, 1), "2.1": () => put(DO.YIELD) }, set = h => placed([h, m, m], [[4, 5], [5, 5], [15, 9]], {}), r = play(set(cruel), plan, [1, 20, 0, 10], { damageFaces: [3] }); is("it fights on, and yields once a fight", [st.gave[1], st.hp[1], r.broke], [0, 13, "the mind chose a yield the rules don't allow"]);
     is("a mind with no such rule", play(set(a), plan, [1, 20, 0, 10], { damageFaces: [3] }).broke, "a mind attacked one who has yielded");
     /* what isn't an enemy's blow leaves it standing down: 5 damage in its own name (lasting damage) */ play(set(a), { "1.1": () => put(DO.YIELD), "1.0": () => hurt(1, 5, false, 1) }, [1, 20, 0]); is("lasting damage doesn't end it", [st.gave[1], st.hp[1]], [1, 15]); });
@@ -1551,7 +1557,7 @@ else {
   /* the replay says where things are (seed 8: no way out, a doorway to hold, a gap two wide) */
   group("the replay shows the setting", () => { const t = execFileSync(process.execPath, [fileURLToPath(new URL("replay.mjs", import.meta.url)), "--seed", "8", "--settings", "all"], { encoding: "utf8" }), S = at_(8, lineups.ALL_ON).setting; is("in words and on the map", [t.includes("Setting. Ways out: none."), t.includes(`Guarded: a doorway at [${S.guard.at % W}, ${Math.floor(S.guard.at / W)}]`), t.includes(`from [${S.gap[0]}, ${S.gap[1]}]`), /^#*[.,=G]*/m.test(t) && t.includes("G the guarded square")], [true, true, true, true]); });
   dataTests(kit, cards, heroCards2);
-  natureTests(kit, cards); { const cli = f => (...a) => execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url)), ...a], { encoding: "utf8" }); natureData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); }
+  natureTests(kit, cards); moraleTests(kit, cards); { const cli = f => (...a) => execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url)), ...a], { encoding: "utf8" }); natureData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); }
   planTests({ ...kit, action, heroCards }); planData({ ...kit, heroCards }, cards);
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }

@@ -9,7 +9,7 @@ import { aimArea } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
 import { AT, C, C_NAME, VALUED_C } from "./powers.mjs";
 import { E, SPENT } from "./events.mjs";
-import { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
+import { CAUSE, CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export { AT, C, C_NAME };
 
 export const MAX = 24, STRIKES = 24, ROUNDS = 40, EFFECTS = 512, AREAS = 40, POOLS = 40;
@@ -34,7 +34,7 @@ export const st = {
   left: 0, budget: 0, attacks: 0, diag: 0, tried: i32(STRIKES) /* whom each Strike has been tried at this turn, a bit each */, swung: i8(STRIKES), missed: i8(STRIKES) /* its last try this turn missed */, fell: 0, died: 0, maul: 0, back: 0, shun: null /* squares a way may end in but not go on from (brains.mjs) */, lastDo: -1, lastStrike: -1, lastTarget: -1, lastHit: false, pen: 0,
   /* the plan being played: kind, a, b, and for a move where its squares are in `path` */
   /* what a monster thinks with under --packet (packet.mjs puts it there while it thinks): packet: it is on; acMore, saveMore: how much higher than its table's guess it takes a foe's AC and saves to be; seek: squares to look for a foe in when it perceives none (-1: wherever it can't see from here) */
-  packet: false, acMore: null, saveMore: null, seek: null, will: null /* --natures: what it is about, its own fight memory (intent.mjs) */,
+  packet: false, acMore: null, saveMore: null, seek: null, will: null /* --natures: what it is about, its own fight memory (intent.mjs) */, mood: null /* --natures: the same for one without a written nature, whose morale is all that is kept (intent.mjs: breaks) */,
   pn: 0, pk: i32(12), pa: i32(12), pb: i32(12), ps: i32(12), pl: i32(12), path: i16(4 * CELLS), pathN: 0,
   /* tier 2. cv: the value of each condition on each creature (condition * MAX + creature), the highest of the effects behind it; mx: its most HP now ("Drained" lowers it) */
   cv: i8(C_NAME.length * MAX), mx: i16(MAX), efN: 0, efWho: i8(EFFECTS), efKind: i8(EFFECTS), efVal: i8(EFFECTS), efSrc: i8(EFFECTS), efLeft: i16(EFFECTS), efAt: i8(EFFECTS), efDc: i8(EFFECTS), efEnd: i32(EFFECTS), efTag: i32(EFFECTS) /* what it hangs on: 0 nothing, 1 + a condition's number (it goes when that one goes), 100 + an affliction's number */,
@@ -69,13 +69,15 @@ export const up = i => !st.dead[i] && !st.out[i];
 /** Up, but no part of the fight just now: asleep, or it has yielded. */
 /** A creature with a nature has taken up another intent, or a post: into the record and the events. The mind says it, the engine only passes it on. */
 export function intends(i, intent, cause, post = null) { if (post) { log?.note(E.POST, i, post.y * W + post.x, post.feet); say(`  ${nameOf(i)} guards the ${post.feet} feet round [${post.x}, ${post.y}].`); } if (intent >= 0) { log?.note(E.INTENT, i, intent, cause); say(`  ${nameOf(i)} means to ${INTENT_WORDS[intent]}: ${CAUSE_WORDS[cause]}.`); } }
+/** ... and that its morale has turned: what it does about it, the first cause, all causes as bits (E.MORALE). told: `intends` has said the first already. */
+export function breaksNow(i, intent, cause, mask, told) { log?.note(E.MORALE, i, intent, mask); if (!rec) return; if (!told) say(`  ${nameOf(i)} means to ${INTENT_WORDS[intent]}: ${CAUSE_WORDS[cause]}.`); const more = CAUSE_WORDS.map((w, k) => k === CAUSE.HURT ? "its own wounds" : w).filter((_, k) => k !== cause && mask >> k & 1); if (more.length) say(`    What weighs on it too: ${more.join("; ")}.`); }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;
 export const gap = (i, j, reach = 0) => gapFt(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
 
-/** Would i go for j? A foe that is up; a fallen one too while st.maul is set (the mind sets it at the start of each turn it thinks). */
-export const aims = (i, j) => st.side[j] !== st.side[i] && !st.dead[j] && (st.maul === 1 || up(j));
-/** Feet from i, standing at (x, y), to the nearest foe that is up. */
-export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j)) { const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]); if (g < d) d = g; } return d; }
+/** Would i go for j? A foe that is up and hasn't yielded; a fallen one too while st.maul is set (the mind sets it at the start of each turn it thinks). */
+export const aims = (i, j) => st.side[j] !== st.side[i] && !st.dead[j] && !st.gave[j] && (st.maul === 1 || up(j));
+/** Feet from i, standing at (x, y), to the nearest foe that is up and hasn't yielded. */
+export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j]) { const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]); if (g < d) d = g; } return d; }
 
 /* ---- the map ---- */
 /** "Line of Effect": is there a straight line from inside one creature's space to inside the other's that meets no wall? The module asks the same
@@ -134,12 +136,12 @@ export function standable(i, x, y) {
 }
 /** One square of a move: its cost in squares, or 0 when it can't be made. par: an odd number of diagonals taken so far this turn.
     "Grid Movement": 5 feet a square, every second diagonal 10, counted over the whole turn. "Difficult Terrain": 5 feet more for a square of it entered (a
-    big creature pays for the worst square it enters). "Moving Through a Creature's Space": a friend's yes, a foe's no,
+    big creature pays for the worst square it enters). "Moving Through a Creature's Space": a friend's yes, and a foe's who has yielded ("a willing creature"); any other foe's no,
     but for a fallen one of its own size or smaller ("Prone and Incapacitated Creatures"; the module itself still counts every fallen one as in the way). A diagonal can't cut the corner of a solid wall (how this map's walls are defined: Foundry stops a token at a wall's corner). */
 export function stepCost(i, x, y, nx, ny, par) {
   const n = st.sz[i], diag = nx !== x && ny !== y; let hard = 0;
   if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0;
-  for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) return 0; const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
+  for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) return 0; const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] && !st.gave[o] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
     if (c === HARD && (u < x || u >= x + n || v < y || v >= y + n)) hard = 1; }
   if (diag && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID) return 0;
   return (diag ? 1 + par : 1) + hard;
@@ -153,7 +155,7 @@ export const GOAL = { NONE: 0, REACH: 1, RANGE: 2, FLANK: 3 };
     REACH: target t (or any foe that is up, t = -1) within `feet` of reach; RANGE: the same at a distance; FLANK: in reach and flanking it. While st.back is set, only places at least so many feet from every foe
     that is up will do. */
 export function flood(i, sx, sy, par, most, goal = GOAL.NONE, t = -1, feet = 5) {
-  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips, walls = st.solid;
+  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips, walls = st.solid;
   const s0 = (sy * W + sx) * 2 + par; dist[s0] = 0; prev[s0] = -1; bucket[0][fillN[0]++] = s0; let open = 1;
   for (let c = 0; open > 0 && c <= most; c++) { const b = bucket[c & 3], m = fillN[c & 3];
     for (let k = 0; k < m; k++) { const s = b[k]; open--; if (dist[s] !== c || dist[s ^ 1] < c) continue;   /* the same square cheaper with the other parity is never worse later: parity is worth one square at most */
@@ -161,7 +163,7 @@ export function flood(i, sx, sy, par, most, goal = GOAL.NONE, t = -1, feet = 5) 
       if (goal && meets(i, x, y, goal, t, feet) && standable(i, x, y) && (!st.back || foeGap(i, x, y) >= st.back)) return s; if (shun !== null && c > 0 && shun[q]) continue;
       for (let d = 0; d < 8; d++) { const nx = x + DX[d], ny = y + DY[d]; let e;
         if (small) { if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const nq = ny * W + nx, cell = cells[nq]; if (cell >= TRUNK) continue;   /* stepCost for one square, written out for speed */
-          const o = occ[nq], f = low[nq]; if (o >= 0 && side[o] !== mine || f >= 0 && side[f] !== mine && rk[f] > rk[i]) continue; if (d > 3 && walls && (cells[y * W + nx] === SOLID || cells[ny * W + x] === SOLID)) continue; e = (d > 3 ? 1 + p : 1) + (cell === HARD ? 1 : 0);
+          const o = occ[nq], f = low[nq]; if (o >= 0 && side[o] !== mine && !gave[o] || f >= 0 && side[f] !== mine && rk[f] > rk[i]) continue; if (d > 3 && walls && (cells[y * W + nx] === SOLID || cells[ny * W + x] === SOLID)) continue; e = (d > 3 ? 1 + p : 1) + (cell === HARD ? 1 : 0);
         } else { e = stepCost(i, x, y, nx, ny, p); if (!e) continue; }
         const nc = c + e, ns = (ny * W + nx) * 2 + (d > 3 ? 1 - p : p); if (nc < dist[ns] && nc <= dist[ns ^ 1]) { dist[ns] = nc; prev[ns] = s; bucket[nc & 3][fillN[nc & 3]++] = ns; open++; } }
     }

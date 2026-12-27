@@ -3,12 +3,14 @@
      mind, discipline   the picks the nature makes, in place of the stat block's guess
      intents            which it may hold, the first rank first: [[intent, when it can be held], ...]; those in one inner list share a rank, and the likeliest of them (WHEN in intent.mjs) wins
      goesFor            the leanings of its aim, the strongest first, each a row of the table: near, small, alone, hurt, shared (whom its side is on), same (whom it was already on), hurter, prize. `held`: while it holds someone it aims at nobody else
-     fights             its way of fighting: opens (the Strike it opens with: "grabbing"), holding (what it uses on the one it holds), powers (in which order, and on whom), rush (no shot while it can get there this turn), shootsUntil (shoots while so few of its side are at a foe), shield (keeps an action for it), trips
+     fights             its way of fighting: opens (the Strike it opens with: "grabbing"), holding (what it uses on the one it holds), powers (in which order, and on whom), rush (no shot while it can get there this turn), beside (the only weapon it uses on one next to it, while it has it in hand), shootsUntil (shoots while so few of its side are at a foe), shield (keeps an action for it), trips
      wants              what it wants here, and what ends that want: "a meal" (someone down), "feeding" (goes on until they are dead or it is hurt), "nobody in its place", "none"
      fallen             leaves | feeds | keeps hitting | robs
      held               holds on: with someone in its grip it stays with that one
      temper             steady | rash | timid: played by the size of its weights in the table (and pStung, cruel), not by code of its own
-     givesUp            the things it weighs, each a row of the table (g...); [] never. before: what must have come about first, whatever they add up to (BEFORE in intent.mjs). cornered: what it does when it would give up and has no way out
+     givesUp            the things it weighs, each a row of the table (g...); [] never. before: what must have come about first, whatever they add up to (BEFORE in intent.mjs)
+     leader, vain       whether its leader's fall, and that nothing it does works, weigh on it. silent: the nature says nothing of it, so it weighs nothing, and the sentence beside it is only the nearest there is
+     cornered           what it does when it would give up and has no way out: fights on | yields | a last stand (the nearest, with all it has). unless: whose eyes keep it from yielding: "its leader" | "its own". asks: false: it doesn't ask for mercy with the rest of its side either (SURRENDER) 
      post               null, or what it guards
      lost               what it does when it has lost sight of every foe: follows (to where it last knew one) | waits | goes back (to its post) */
 import fs from "node:fs";
@@ -22,17 +24,21 @@ export const STRUCT = {
     fights: { is: { opens: "grabbing", holding: "Jaws" }, from: "After its fist hits, its next action is a Grab if it has one left." },
     wants: { is: "feeding", from: "It goes on feeding on a victim who falls, until the victim is dead." },
     fallen: { is: "feeds", from: "It goes on feeding on a victim who falls, until the victim is dead." }, held: { is: true, from: "Once it holds someone it stays on that one, whoever else is hitting it." },
-    temper: { is: "steady", from: "It never flees, yields, hides, or waits for the others." }, givesUp: { is: [], cornered: "fights on", from: "never" },
+    temper: { is: "steady", from: "It never flees, yields, hides, or waits for the others." }, givesUp: { is: [], from: "never" },
+    leader: { is: false, from: "No order reaches it." }, vain: { is: false, from: "It never flees, yields, hides, or waits for the others." },
+    cornered: { is: "fights on", asks: false, from: "It never flees, yields, hides, or waits for the others." },
     post: { is: null, from: "One hunger and nothing else." }, lost: { is: "follows", from: "charging straight in at a shamble", read: "Its pair (first-ten.json, pairs): the zombie follows as long as it exists" }
   },
   "Skeleton Guard": {
     mind: { is: "mindless", from: "It does the last thing it was made to do, to the letter." }, discipline: { is: "none", from: "Each one guards its own spot. It helps nobody and calls nobody." },
     intents: { is: [[["guard", "its place is entered or it is attacked"]], [["lurk", "always"]]], from: "It is a trap with legs: harmless until you cross the line, and it can be led to the edge and left there." },
     goesFor: { is: ["near"], from: "the nearest one inside the place it guards; nobody else matters" },
-    fights: { is: {}, from: "With nobody in scimitar reach and a foe in sight, it shoots.", read: "\"The bow at anyone it sees coming\" is held to \"no hostile action before a foe enters the guarded place or attacks it\": it shoots once it is set off, not before" },
+    fights: { is: { beside: "Scimitar" }, from: "the bow at anyone it sees coming, the scimitar once they are close", read: "The owner's reading: it does nothing hostile until its place is entered or it is attacked; once set off, it shoots anyone not next to it and uses the scimitar on anyone next to it" },
     wants: { is: "nobody in its place", from: "It follows an intruder only to the edge of that place, then goes back." },
     fallen: { is: "leaves", from: "it leaves the fallen where they lie" }, held: { is: false, from: "It does not feed, gloat or search" },
-    temper: { is: "steady", from: "It was set to stand there." }, givesUp: { is: [], cornered: "fights on", from: "never" },
+    temper: { is: "steady", from: "It was set to stand there." }, givesUp: { is: [], from: "never" },
+    leader: { is: false, from: "Its maker's command should hold it completely, to the letter." }, vain: { is: false, from: "It was set to stand there." },
+    cornered: { is: "fights on", asks: false, from: "It never flees, yields or goes to help another skeleton." },
     post: { is: "the guarded square of the setting when that is near, else the spot it starts on", from: "Each one guards its own spot.", read: "How far the place reaches is not said: `postFeet` in the table" }, lost: { is: "goes back", from: "then goes back" }
   },
   "Dire Wolf": {
@@ -42,7 +48,9 @@ export const STRUCT = {
     fights: { is: { holding: "Worry" }, from: "With someone held in its jaws, it uses Worry on its next turn." },
     wants: { is: "a meal", from: "It is here for a meal: one downed victim is enough." },
     fallen: { is: "leaves", from: "It is here for a meal: one downed victim is enough.", read: "first-ten.md, last section: the simulator \"lets every animal attack the fallen, which is wrong for the Dire Wolf and the Python while others still stand\"" }, held: { is: true, from: "once its jaws are shut on someone it hates to let go" },
-    temper: { is: "rash", from: "Its temper is its weakness" }, givesUp: { is: ["hurt", "thinned", "alone", "fed", "holding"], before: "badly hurt, or half its side gone", cornered: "fights on", from: "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one" },
+    temper: { is: "rash", from: "Its temper is its weakness" }, givesUp: { is: ["hurt", "thinned", "alone", "fed", "holding"], before: "badly hurt, or half its side gone", from: "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one" },
+    leader: { is: false, from: "There are no orders in a pack." }, vain: { is: false, silent: true, from: "a dire wolf holds on longer than a common one" },
+    cornered: { is: "fights on", silent: true, from: "a dire wolf holds on longer than a common one" },
     post: { is: null, from: "It is here for a meal" }, lost: { is: "follows", from: "it can smell and see who is hurt or alone" }
   },
   "Python": {
@@ -52,7 +60,9 @@ export const STRUCT = {
     fights: { is: { opens: "grabbing", holding: "Constrict" }, from: "After a bite hits, it Grabs, then uses Wrap in Coils.", read: "Wrap in Coils and Tighten Coils aren't played: Grab and Constrict stand in for them" },
     wants: { is: "a meal", from: "It already has its meal in its coils." },
     fallen: { is: "leaves", from: "then squeezing until it stops moving" }, held: { is: true, from: "With someone in its coils it does not look for a second victim." },
-    temper: { is: "steady", from: "Slow to start, then one thing only: hold on." }, givesUp: { is: ["hurt", "lost", "fed", "holding"], cornered: "fights on", from: "when badly hurt, or when the prize is lost: the victim slips free and others are close" },
+    temper: { is: "steady", from: "Slow to start, then one thing only: hold on." }, givesUp: { is: ["hurt", "lost", "fed", "holding"], from: "when badly hurt, or when the prize is lost: the victim slips free and others are close" },
+    leader: { is: false, from: "It takes no orders." }, vain: { is: false, silent: true, from: "when badly hurt, or when the prize is lost: the victim slips free and others are close", read: "Only the lost prize is named" },
+    cornered: { is: "a last stand", from: "It fights a group of grown people only when hungry, stepped on or cornered." },
     post: { is: null, from: "It fights a group of grown people only when hungry, stepped on or cornered." }, lost: { is: "waits", from: "ambush from hiding" }
   },
   "Giant Centipede": {
@@ -62,7 +72,9 @@ export const STRUCT = {
     fights: { is: {}, from: "then bite after bite until the venom has done its work" },
     wants: { is: "feeding", from: "When a victim goes down it settles to feed on that one and stops minding the rest until something hurts it." },
     fallen: { is: "feeds", from: "It starts on a fallen victim while other foes still stand beside it." }, held: { is: false, from: "then bite after bite until the venom has done its work" },
-    temper: { is: "timid", from: "it bolts for the nearest crack or wall", read: "No sentence names its temper; a scavenger that bolts was read as timid" }, givesUp: { is: ["hurt"], cornered: "fights on", from: "when badly hurt: it bolts for the nearest crack or wall" },
+    temper: { is: "timid", from: "it bolts for the nearest crack or wall", read: "No sentence names its temper; a scavenger that bolts was read as timid" }, givesUp: { is: ["hurt"], from: "when badly hurt: it bolts for the nearest crack or wall" },
+    leader: { is: false, from: "A keeper places them and does not command them." }, vain: { is: false, silent: true, from: "then bite after bite until the venom has done its work" },
+    cornered: { is: "fights on", silent: true, from: "it bolts for the nearest crack or wall" },
     post: { is: null, from: "Several in one room are several hungry mouths, not a pack." }, lost: { is: "follows", from: "Little more than feelers and hunger." }
   },
   "Goblin Warrior": {
@@ -72,7 +84,9 @@ export const STRUCT = {
     fights: { is: { shootsUntil: true }, from: "It shoots when fewer than two goblins are near a foe, and closes in when more are." },
     wants: { is: "none", from: "glory, fire or a good trick comes first" },
     fallen: { is: "leaves", from: "Loud, gleeful and cruel.", read: "Nothing says what a goblin does with the fallen; the usual rule holds" }, held: { is: false, from: "darting in with the others to stab from behind" },
-    temper: { is: "rash", from: "Quick and full of mean tricks, but rash: a new idea beats the old one." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], before: "half its side gone", cornered: "yields", from: "when half the side is down: brave while they are many, gone when they are few" },
+    temper: { is: "rash", from: "Quick and full of mean tricks, but rash: a new idea beats the old one." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], before: "half its side gone", from: "when half the side is down: brave while they are many, gone when they are few" },
+    leader: { is: false, silent: true, from: "A commando's plan holds for about a round, because the leader too runs off after glory.", read: "What a leader's fall does is not said" }, vain: { is: true, from: "Follows the raid while it is fun" },
+    cornered: { is: "yields", from: "Three or more to one foe and they are fearless. The same goblin a minute later, with the others down, is gone.", read: "Whether goblins ever yield is an open question to the owner: only one that wants to run and can't" },
     post: { is: null, from: "Follows the raid while it is fun" }, lost: { is: "follows", from: "Follows the raid while it is fun" }
   },
   "Xulgath Warrior": {
@@ -82,7 +96,9 @@ export const STRUCT = {
     fights: { is: { rush: true }, from: "It throws a javelin only on the way in, or when it can't reach anyone." },
     wants: { is: "none", from: "a kill others saw is worth more than a safe one" },
     fallen: { is: "robs", from: "Stops to tear a trophy from someone who falls.", read: "The engine has no action for it: it leaves the fallen and goes on" }, held: { is: false, from: "Fierce and direct: get close and hit." },
-    temper: { is: "rash", from: "Showing off counts: a kill others saw is worth more than a safe one." }, givesUp: { is: ["hurt", "thinned", "alone"], before: "badly hurt, and most of the others gone", cornered: "fights on", from: "when badly hurt and most of the others are down; not before" },
+    temper: { is: "rash", from: "Showing off counts: a kill others saw is worth more than a safe one." }, givesUp: { is: ["hurt", "thinned", "alone"], before: "badly hurt, and most of the others gone", from: "when badly hurt and most of the others are down; not before" },
+    leader: { is: false, from: "They obey out of fear, so when the leader falls each goes back to its own hunt.", read: "Its own hunt, not its hole: the leader's fall sends nobody home" }, vain: { is: false, silent: true, from: "when badly hurt and most of the others are down; not before" },
+    cornered: { is: "fights on", silent: true, from: "when badly hurt and most of the others are down; not before" },
     post: { is: null, from: "Attacks intruders on sight, without talk." }, lost: { is: "follows", from: "Attacks intruders on sight, without talk." }
   },
   "Ogre Warrior": {
@@ -92,7 +108,9 @@ export const STRUCT = {
     fights: { is: { rush: true, trips: true }, from: "It uses the hook to Trip, then Strikes the one it tripped." },
     wants: { is: "none", from: "Fights for cruelty, not to win." },
     fallen: { is: "keeps hitting", from: "Will stop to hurt someone who is already down", read: "How often is not said: `cruel` in the table, one blow in a turn at most, and only at one within its reach" }, held: { is: false, from: "wants captives for the larder", read: "The engine has no way to carry off someone awake, and picking up a body needs a hand it has on its hook" },
-    temper: { is: "rash", from: "Bolder than is wise, and easier to talk round, since no boss is watching." }, givesUp: { is: ["hurt", "leader"], cornered: "fights on", from: "when badly hurt, or when the leader falls and nobody is left to be afraid of" },
+    temper: { is: "rash", from: "Bolder than is wise, and easier to talk round, since no boss is watching." }, givesUp: { is: ["hurt", "leader", "vain"], from: "when badly hurt, or when the leader falls and nobody is left to be afraid of" },
+    leader: { is: true, from: "or when the leader falls and nobody is left to be afraid of" }, vain: { is: true, from: "It fights for sport and for captives, so taking the sport away may end the fight." },
+    cornered: { is: "yields", unless: "its leader", from: "Bolder than is wise, and easier to talk round, since no boss is watching." },
     post: { is: null, from: "Fights for cruelty, not to win." }, lost: { is: "follows", from: "Fights for cruelty, not to win." }
   },
   "Hobgoblin Soldier": {
@@ -102,7 +120,9 @@ export const STRUCT = {
     fights: { is: { shield: true }, from: "It raises its shield in most rounds spent in melee." },
     wants: { is: "none", from: "The order is the order." },
     fallen: { is: "leaves", from: "Leaves the fallen for later." }, held: { is: false, from: "no chasing" },
-    temper: { is: "steady", from: "Quiet and professional." }, givesUp: { is: ["hurt", "thinned", "alone"], cornered: "fights on", from: "on an order, and then in good order; alone, when badly hurt, back to the nearest other soldiers", read: "Nobody gives orders in the simulator, so only the second half is played" },
+    temper: { is: "steady", from: "Quiet and professional." }, givesUp: { is: ["hurt", "thinned", "alone"], from: "on an order, and then in good order; alone, when badly hurt, back to the nearest other soldiers", read: "Nobody gives orders in the simulator, so only the second half is played" },
+    leader: { is: false, from: "If the officer falls, the next in rank should take over at once." }, vain: { is: false, silent: true, from: "The order is the order." },
+    cornered: { is: "fights on", asks: false, from: "An officer's order wins over everything, even their own lives.", read: "Nobody has ordered it to lay down its arms" },
     post: { is: null, from: "Closes the gap when a neighbour falls." }, lost: { is: "waits", from: "It shoots before the enemy arrives and doesn't run forward alone." }
   },
   "Boggard Swampseer": {
@@ -112,7 +132,9 @@ export const STRUCT = {
     fights: { is: { powers: [["Terrifying Croak", "not frightened"], ["Destructive Croak", "frightened"], ["Fear", "not frightened"]] }, from: "frightening them first, then the great croak into the frightened; spells from behind the warriors, tongue and staff if reached" },
     wants: { is: "none", from: "Must not look weak in front of the warriors." },
     fallen: { is: "leaves", from: "Must not look weak in front of the warriors.", read: "Nothing says what it does with the fallen; the usual rule holds" }, held: { is: false, from: "tongue and staff if reached", read: "Tongue Grab isn't played" },
-    temper: { is: "rash", from: "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it." }, givesUp: { is: ["thinned", "hurt", "vain", "alone"], before: "half its side gone", cornered: "fights on", from: "when half the side is down: into the water and away, leaving the rest to cover it" },
+    temper: { is: "rash", from: "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it." }, givesUp: { is: ["thinned", "hurt", "alone"], before: "half its side gone", from: "when half the side is down: into the water and away, leaving the rest to cover it" },
+    leader: { is: false, from: "It is the leader." }, vain: { is: false, from: "It tries to frighten the one who has already shrugged it off.", read: "Failing doesn't put it off: pride" },
+    cornered: { is: "yields", unless: "its own", from: "it obeys while it must and looks for its chance", read: "Must not look weak in front of the warriors: not while one of them stands. Whether losing face is worse than dying is an open question to the owner" },
     post: { is: null, from: "Keeps to water or mud when there is any." }, lost: { is: "waits", from: "spells from behind the warriors" }
   }
 };

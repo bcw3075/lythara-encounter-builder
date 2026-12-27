@@ -112,8 +112,8 @@ export const NATURE_ROWS = [
   ["gBadly", 0, 1, [null, null, .5, null, null, null, .5, null, null, null], "\"badly hurt\", where its nature gives up only then: so much of its HP is gone. The same line as `half` above, under which anyone looks nearly beaten (seen.mjs, kin: wolf seed 60 fled with 26 of 50 HP, xulgath seed 76 with 15 of 21)"],
   ["gHalf", 0, 1, [null, null, .5, null, null, .5, .5, null, null, .5], "\"half the side\", where its nature gives up only then: so much of its side is gone; for the xulgath's \"most of the others\", more than so much of the others (seen.mjs, kin: goblin seed 65 fled with 3 of 8 gone, boggard seed 44 with 1 of 3)"],
   ["gLeader", 0, 2, [0, 0, null, null, null, null, null, .5, null, null], "its leader (of another kind than itself) has fallen"],
-  ["gVain", 0, 2, [0, 0, null, null, null, .3, null, null, null, .3], "nothing it did lately has worked: the share of vainAfter tries in a row that failed, times this"],
-  ["vainAfter", 2, 10, [null, null, null, null, null, 5, null, null, null, 5], "... so many tries"],
+  ["gVain", 0, 2, [0, 0, null, null, null, .6, null, .3, null, null], "nothing it did lately has worked: turns in a row in which it tried something, did no damage and was hurt, as a share of vainAfter, times this. Goblin: \"follows the raid while it is fun\"; ogre: \"taking the sport away may end the fight\""],
+  ["vainAfter", 1, 10, [null, null, null, null, null, 3, null, 3, null, null], "... so many turns"],
   ["gAlone", 0, 2, [0, 0, .1, null, null, .2, .3, null, .35, .2], "it began with others and none of them is up"],
   ["gFed", 0, 2, [0, 0, .15, .15, null, null, null, null, null, null], "one victim is down: it has what it came for"],
   ["gLost", 0, 2, [0, 0, null, .5, null, null, null, null, null, null], "the one it held slipped free and others are close"],
@@ -140,6 +140,30 @@ export const NATURE_ROWS = [
   ["tripEdge", 0, 15, [null, null, null, null, null, null, null, 6, null, null], "as above: how good it must be at it"],
   ["areaFriends", 0, 1, [null, null, null, null, null, null, null, null, null, 1], "as above: \"the swampseer doesn't care\""]
 ];
+/* MORALE OF EVERY OTHER CREATURE (--natures, for the hundreds with no written nature; intent.mjs: moraleOf). The first row that fits a card holds. Its weights add up as those of the natures do: at 1 it gives up. weights null: it never does.
+   COARSE ON PURPOSE, and every number a first guess: a creature's own nature takes its place later. No card says when its creature gives up (the module guesses only Mind and Discipline from the stat block), so the rows go by Mind and traits. No table file reaches them.
+     gHurt      the share of its HP that is gone        gThinned  the share of its side that is down, gone or has yielded        gAlone  it began with others and none is up
+     gLeader    its leader, of another kind, has fallen        gVain  nothing it did for `vainAfter` turns has worked while it was hurt        gHeart  taken off: the share of its foes who lie there or are dead, as far as it has seen: what its side does works (the dead count since seed 277, where three hardly hurt laid down their arms before the last wizard)
+     gPlea      another of its side has yielded, most of them being gone        gBadly, gHalf  what must have come about first: so much of its HP gone, or so much of its side, or its leader down (small wounds and small losses don't add up to a reason) */
+const usual = { gBadly: .5, gHalf: .5, vainAfter: 3, gHeart: .6, gPlea: .5, gAlone: .1 };
+export const MORALE = [
+  /* minds.md, Mindless: "never hides, waits or retreats on its own"; the design: "only the mindless, the bound and the truly fanatical fight on" */
+  { kind: "mindless", is: c => c.mind === "mindless", weights: null },
+  /* the same sentence: "the bound". A construct does what it was made to do, whatever wits it has (my reading: no trait says who is bound) */
+  { kind: "bound", is: c => c.construct, weights: null },
+  /* minds.md, Animal: "runs when hurt"; the design: "animals too, give up when clearly outmatched, usually by fleeing": when badly hurt, or most of the pack gone. It knows no leader and doesn't reckon what works */
+  { kind: "animal", is: c => c.mind === "animal", weights: { ...usual, gHurt: 1.5, gThinned: 1.35, gLeader: 0, gVain: 0, gPlea: 0 } },
+  /* no rule's sentence: a guess. The thinking undead and fiends bear more than the living, but they are neither mindless nor bound, so they do give up */
+  { kind: "undead or fiend", is: c => c.undead || c.traits.includes("fiend"), weights: { ...usual, gHurt: 1.1, gThinned: .7, gLeader: .2, gVain: .25 } },
+  /* minds.md, Simple: "one idea at a time": it sees late that a fight is lost. Loose: it holds to a leader "while that suits it" */
+  { kind: "simple", is: c => c.mind === "simple", weights: { ...usual, gHurt: 1.15, gThinned: .8, gLeader: .35, gVain: .25 } },
+  /* minds.md, Cunning: "knows when a fight is lost" */
+  { kind: "cunning", is: c => c.mind === "cunning", weights: { ...usual, gHurt: 1.3, gThinned: 1, gLeader: .3, gVain: .35 } },
+  /* minds.md, Trained tactician: "keeps to a plan under pressure"; Trained: the plan wins "until its own givesUp line is reached". A leader's fall shakes it less, a plan that doesn't work more */
+  { kind: "tactician", is: () => true, weights: { ...usual, gHurt: 1.4, gThinned: 1, gLeader: .15, gVain: .4 } }
+];
+/* the design: "A side may surrender once most have fallen". most: more than this share of the side is gone. farMoves: then one who can ask for mercy asks for it, when the way out is more than so many of its moves off, in place of running under fire */
+export const SURRENDER = { most: .5, farMoves: 4 };
 /* what the words fix, and no tuner may move */
 const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings", "gHalf"]);
 const FLAG = { o: "owned", t: "tunable", "-": "unused" };

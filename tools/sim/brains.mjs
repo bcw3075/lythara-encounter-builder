@@ -34,10 +34,11 @@ import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
 import { tableFrom } from "./brain.table.mjs";
-import { act, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
+import { INTENT } from "./intents.mjs";
+import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
 
-const casts = new Int8Array(POOLS) /* what the plan leaves of each store of spells */, load = new Int8Array(STRIKES), stock = new Int8Array(STRIKES), FAR = 400;
+const STAND = INTENT.STAND, casts = new Int8Array(POOLS) /* what the plan leaves of each store of spells */, load = new Int8Array(STRIKES), stock = new Int8Array(STRIKES), FAR = 400;
 
 /* ---- the table (brain.table.mjs) ---- */
 /* A creature's weights: its Mind's and its Discipline's numbers in one object, made once for each pair. The stand-in heroes always play by the defaults: a Cunning monster's guesses, and of its caution only what a "sharp" one has */
@@ -46,10 +47,12 @@ const thirdsOf = w => [["thirdPush", 0], ["thirdShield", 1], ["thirdScare", 2], 
 /* a creature with a nature: its Mind's and its Discipline's numbers, and over them its nature's own */
 const mixNatures = table => Object.fromEntries(Object.entries(NATURES_OF).map(([name, n]) => { const w = { ...table.minds[n.mind.is], ...table.disciplines[n.discipline.is] }; for (const [k, v] of Object.entries(table.natures[name])) if (v !== null || !(k in w)) w[k] = v ?? 0; w.thirds = thirdsOf(w); return [name, w]; }));
 const mix = table => Object.fromEntries(Object.entries(table.minds).map(([m, a]) => [m, Object.fromEntries(Object.entries(table.disciplines).map(([d, b]) => { const w = { ...a, ...b }; w.thirds = [["thirdPush", 0], ["thirdShield", 1], ["thirdScare", 2], ["thirdRetch", 3]].map(([k, o]) => [w[k], o]).filter(t => t[0] > 0).sort((p, q) => q[0] - p[0] || p[1] - q[1]); return [d, w]; }))]));
-let MIXED = mix(DEFAULT), NATURAL = null; for (const w of Object.values(PLAIN)) w.thirds = MIXED.cunning.loose.thirds;
+/* A LAST STAND (N5): cornered, it goes for the nearest with all it has: it waits for nobody, saves nothing up and minds no reaction */
+const lastStand = w => ({ ...w, picks: 0, follows: 0, waits: 0, wary: 0, keepsClear: 0, spareUnder: 0, pNear: 1, pSmall: 0, pAlone: 0, pHurt: 0, pShared: 0, pSame: 0, pStung: 0, pPrize: 0 }), each = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)])), atBay = () => { MIXED_LAST = each(MIXED, d => each(d, lastStand)); NATURAL_LAST = each(NATURAL ??= mixNatures(DEFAULT), lastStand); };
+let MIXED = mix(DEFAULT), NATURAL = null, MIXED_LAST = null, NATURAL_LAST = null; for (const w of Object.values(PLAIN)) w.thirds = MIXED.cunning.loose.thirds;
 /** The table the monsters play by from now on: what `tableFrom` makes; none: the defaults. */
-export function useTable(table = null) { MIXED = table ? mix(table) : mix(DEFAULT); NATURAL = mixNatures(table ?? DEFAULT); }
-const weigh = i => { const c = st.card[i]; if (st.will !== null) return (NATURAL ??= mixNatures(DEFAULT))[c.name]; return c.role ? PLAIN[c.skill] ?? PLAIN.ordinary : MIXED[c.mind][c.discipline] ?? MIXED[c.mind].none; };
+export function useTable(table = null) { MIXED = table ? mix(table) : mix(DEFAULT); NATURAL = mixNatures(table ?? DEFAULT); MIXED_LAST = NATURAL_LAST = null; }
+const weigh = i => { const c = st.card[i]; if (st.will !== null) { if (st.will.intent === STAND) { if (!NATURAL_LAST) atBay(); return NATURAL_LAST[c.name]; } return (NATURAL ??= mixNatures(DEFAULT))[c.name]; } if (st.mood !== null && st.mood.intent === STAND) { if (!MIXED_LAST) atBay(); return MIXED_LAST[c.mind][c.discipline] ?? MIXED_LAST[c.mind].none; } return c.role ? PLAIN[c.skill] ?? PLAIN.ordinary : MIXED[c.mind][c.discipline] ?? MIXED[c.mind].none; };
 /* a toss between what lies within a margin: dice of its own, made of the fight's seed, the turn and what is tossed for, so the fight's own dice are not moved and the same fight tosses the same */
 const toss = (i, n, what) => new Dice(Math.imul(st.seed, 0x1B873593) ^ Math.imul(st.turns * 64 + st.left * 8 + what, 0x2D51ED27) ^ i).int(n);
 
@@ -446,7 +449,7 @@ function search(i) {
 }
 function mindOf(i) {
   const c = st.card[i], left = st.left; if (left <= 0) return; st.back = 0; st.maul = weigh(i).fallen > 0 ? 1 : 0; used.shield = used.scare = used.retch = false;
-  if (has(i, C.FLEEING)) return flee(i); if (st.will !== null) return act(i); if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
+  if (has(i, C.FLEEING)) return flee(i); if (st.will !== null) return act(i); if (st.mood !== null && breaks(i)) return; if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
   if (c.role === "healer") return healer(i, left); if (c.role === "caster") return caster(i, left); if (!start(i, left)) return;
   if (c.role) { const front = c.role === "skirmisher" && nearestHit(i, me.x, me.y, 1) < 0 ? frontGap(i) : 0; return fighter(i, { team: true, dash: c.role === "skirmisher", back: Math.max(0, front - c.speed) }); }
   if (st.seek !== null && !anyFoe(i)) return search(i); pickTurn(i);
