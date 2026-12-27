@@ -26,7 +26,7 @@ export const AIM_WORDS = {
 };
 /** Does this text (made readable, with its marks) hurt everyone in the creature's own space, with its damage in the same sentence? A change of shape that
     only says what the new shape can do (a nosferatu's) isn't that action. */
-const inItsSpace = text => !/\btransforms? into\b|\bcan take an action\b/i.test(text) && text.split(/(?<=[.!?])\s+|\n+/).some(s => /⟨damage⟩/.test(s) && /\b(?:each|every|all|any) (?:of its |other )?(?:enem(?:y|ies)|foes?|creatures?)\b[^.⟨]{0,20}?\b(?:in|within|inside|sharing) (?:the |its |their |her |his )?(?:[\w'’-]+ ){0,3}?(?:space|area)\b/i.test(s));
+const inItsSpace = text => !/\btransforms? into\b|\bcan take an action\b|\b\d+[- ](?:foot|feet|ft)\.?[- ](?:[\w-]+ )?(?:cone|line|radius|burst|emanation|cube)\b|\b(?:room|cloud|storm|trap)['’]s (?:area|space)\b/i.test(text) && text.split(/(?<=[.!?])\s+|\n+/).some(s => /⟨damage⟩/.test(s) && /\b(?:each|every|all|any) (?:of its |other )?(?:enem(?:y|ies)|foes?|creatures?)\b[^.⟨]{0,20}?\b(?:in|within|inside|sharing) (?:(?:its|their|her|his)(?: own)? (?:space|area)|(?:the |a )?(?:[\w-]+ ){0,3}?[\w-]+['’]s? (?:space|area)|the (?:same space|swarm))\b/i.test(s) && !/\badjacent\b/i.test(s));
 /** An ability's own area, read from its text (0.48.0: breath weapons and kineticist impulses were single-target cards). PF2e writes it as links:
     `@Template[burst|distance:20]` (or `type:burst`), the save as `@Check[reflex|dc:22|basic]` (an impulse: `against:kineticist`), the damage as
     `@Damage[...]`, and a burst's range in words ("to a range of 180 feet"). One placeable template and one save, or null: two templates (Tidal Hands'

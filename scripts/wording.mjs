@@ -147,7 +147,7 @@ export function forResults(text, got = []) {
     and persistent damage"), and a move "in a direction of your choice" says whose hands move the token (0.78.0). */
 export function filledIn(words, text) {
   const all = new Set([...String(text ?? "").replace(/^\s*Heightened\b.*$/gim, "").matchAll(/(\d+(?:d\d+)?(?: ?[+-] ?\d+)?) (?:persistent (\w+)|(\w+) persistent) damage/gi)].map(m => `${m[1]} ${m[2] ?? m[3]}`)), one = all.size === 1 ? [...all][0] : null;
-  let s = String(words ?? ""); if (one) s = s.replace(/(\b(?:no|half|\d\S*) |\w+ing )?(?<![\w-])persistent damage\b(?! \()/gi, (m, no) => no ? m : `persistent damage (${one})`);
+  let s = String(words ?? ""); if (one) s = s.replace(/(\b(?:no|half|\d\S*) |\w+ing )?(\b(?:double|twice the) )?(?<![\w-])persistent damage\b(?! \(| equal)/gi, (m, no, twice) => no ? m : `${twice ?? ""}persistent damage (${one}${twice ? ", doubled" : ""})`);
   return s.replace(/\bin (?:a|any) direction of your choice\b/gi, "in a direction you choose (move the token yourself)");
 }
 /** A Strike whose hit alone grabs (0.78.0: a giant frog's Tongue Grab, an elephant's Grabbing Trunk), read from the attack effect's text; null when a save or
@@ -155,10 +155,10 @@ export function filledIn(words, text) {
     long it holds, how far and how it is cut (a choker strangles), so the GM still has something to put on. */
 export function hitGrabs(html) {
   const s = readable(html, { marks: true }).replace(/\n/g, " "); if (/⟨check⟩/.test(s)) return null;
-  const m = /(?:^|[.] )(?:(?:Any |An? )?(?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature hit by [^.]*? (?:is|becomes) (?:automatically )?Grabbed\b|If [^.]*? hits a creature with [^.]*?, that creature becomes Grabbed\b)([^.]*)\.?/i.exec(s); if (!m) return null;
+  const m = /(?:^|[.] )(?:(?:Any |An? )?(?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature hit by [^.]*? (?:is|becomes) (?:automatically )?Grabbed\b|If [^.]*? hits a creature with [^.]*?, that creature becomes Grabbed\b)([^.]*)\.?/i.exec(s); if (!m || /\b(?:already|that is|that's|critical(?:ly)?)\b/i.test(m[0].slice(0, m[0].search(/ (?:is|becomes) (?:automatically )?Grabbed/i))) || /^,? ?(?:unless|if|until|for)\b/i.test(m[2].trim())) return null;   /* a condition or an end of its own: the GM's */
   const tail = m[2].replace(/^ by (?:the |its )?[\w' -]+$/i, "").replace(/^[\s,]+(?:and )?/, "").trim(), rest = [tail ? `${tail[0].toUpperCase()}${tail.slice(1)}.` : "", s.slice(m.index + m[0].length).trim()].filter(Boolean).join(" ");
   const calm = /\bisn't Immobilized\b|\bsever(?:s|ed)?\b|\b(?:deals no|doesn't deal any) damage\b|\bmoves?\b|\breleases?\b|\bone \w+ at a time\b/i;
-  return { most: { tiny: "tiny", small: "sm", medium: "med", large: "lg", huge: "huge" }[m[1]?.toLowerCase()] ?? null, rest, ask: sentences(rest).some(x => !calm.test(x)) };
+  return { most: { tiny: "tiny", small: "sm", medium: "med", large: "lg", huge: "huge" }[m[1]?.toLowerCase()] ?? null, rest, ask: /⟨/.test(rest) || sentences(rest).some(x => !calm.test(x)) };
 }
 /** What an ability gives its target whatever the save, from the same reading: the sentences that name no result ("The target becomes Sickened 1",
     "The area is difficult terrain"). "" when there are none. */

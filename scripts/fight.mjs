@@ -957,6 +957,7 @@ const isHeld = actor => ["grabbed", "restrained"].some(c => actor?.hasCondition?
 /** Does this monster still hold it: a grip of its own is remembered, the creature is still held, and not only by somebody else (an Escape, then
     another's Grab). A grip the Conditions Manager made (`cm`) is over once the manager no longer has it, whatever else grabs the creature since. */
 const holdsNow = (combat, tok, target) => { const grip = turns(combat).grips?.[tok.id]?.[target?.id]; if (!grip || !isHeld(target.actor)) return false;
+  if (grip.fast) { const holder = sceneOf(combat)?.tokens.get(tok.id); return !holder || feetBetween(holder, target, sceneOf(combat)) <= (grip.reach ?? 5); }   /* a hit's own grip (0.78.0) isn't in the manager's list; it holds as far as it reaches */
   const by = cmApi()?.holdersOf?.(target.actor); return !by || (!by.length && !grip.cm) || by.includes(tok.id); };
 /** Swallowed by this monster (0.76.0): it was, by the fight's record, and PF2e's effect is still on it (gone when it Escapes, cuts itself free or the GM takes it off), and the monster
     is still on the map: with its token deleted there is nothing to be inside of. */
@@ -2598,7 +2599,7 @@ async function strikeSettled(combat, id, i, step, tok, target) {
     /* 0.78.0: a hit that grabs by itself (Tongue Grab) is put on here, and is no line for the GM */
     const all = raw ? (raw.left ?? []).map(x => x.name) : (() => { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike; return strike ? strikeRiders(tok.actor, strike, { all: true }) : []; })();
     const held = await gripByHit(combat, id, tok, target, step, all).catch(e => { console.warn(`${ID} | grab by hit`, e); return []; }), got = raw && held.length ? { took: [...(raw.took ?? []), ...held], left: raw.left.filter(x => !held.includes(x.name)) } : raw;
-    if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = (strike ? strikeRiders(tok.actor, strike, { all: true }) : []).filter(n => !held.includes(n)); return save(combat, id, { log: { [i]: { riders: { took: held, left: more } } } }, more.length || l.harmless ? owe(combat, id, i, { ...ow, w: own(more) }) : {}); }
+    if (!got) { const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, more = (strike ? strikeRiders(tok.actor, strike, { all: true }) : []).filter(n => !held.includes(n)); return save(combat, id, { log: { [i]: { riders: { took: held, left: more } } } }, more.length || (l.harmless && !held.length) ? owe(combat, id, i, { ...ow, w: own(more) }) : {}); }
     const left = (got.left ?? []).filter(x => !x.nothing), bare = l.harmless && !(got.took ?? []).length && !(got.left ?? []).length, said = left.map(x => /^[A-Z]/.test(x.why ?? "") ? `${x.name} (“${x.why.replace(/[.]$/, "")}”)` : x.name);
     await save(combat, id, { log: { [i]: { riders: { took: got.took ?? [], left: left.map(x => x.name) } } } }, said.length || bare ? owe(combat, id, i, { ...ow, w: own([...new Set(said)]) }) : {});
   };
@@ -2627,17 +2628,18 @@ async function gripByHit(combat, id, tok, target, step, names) {
   }
   return done;
 }
-/** Grips by a hit alone that are over (0.78.0): the holder is dead or gone, or they are further apart than it reaches. Grabbed comes off unless something else
-    holds the creature too. fell: only this holder's. */
-async function looseGrips(combat, fell = null) {
-  const scene = sceneOf(combat), book = turns(combat).grips ?? {}, change = {};
-  for (const [m, list] of Object.entries(book)) for (const [t, g] of Object.entries(list ?? {})) { if (!g?.fast || (fell && fell !== m)) continue;
-    const holder = scene?.tokens.get(m), target = scene?.tokens.get(t), over = !holder?.actor || isDeadNow(holder.actor) || (holder.actor.hitPoints?.value ?? 1) <= 0;
-    if (target?.actor && isHeld(target.actor) && !over && feetBetween(holder, target, scene) <= (g.reach ?? 5)) continue;
-    change[`grips.${m}.${t}`] = null;
-    const others = Object.entries(book).some(([k, l]) => k !== m && l?.[t] && !change.hasOwnProperty(`grips.${k}.${t}`) && scene?.tokens.get(k));
-    const plain = target?.actor?.itemTypes?.condition?.find(c => c.slug === "grabbed" && !c.flags?.pf2e?.grantedBy); if (plain && !others) await watched(() => target.actor.decreaseCondition("grabbed", { forceRemove: true })); }
-  if (Object.keys(change).length) await saveTurns(combat, change);
+/** Grips by a hit alone that are over (0.78.0): the holder is dead or gone, they are further apart than it reaches, or the fight is over (`ended`: the book goes with it).
+    Grabbed comes off unless something else that lives holds the creature too. A Grab's old entry goes once nobody is held by it. fell: only this holder's. */
+async function looseGrips(combat, fell = null, ended = false) {
+  const scene = sceneOf(combat), book = turns(combat).grips ?? {}, change = {}, alive = k => { const h = scene?.tokens.get(k); return !!h?.actor && !isDeadNow(h.actor) && (h.actor.hitPoints?.value ?? 1) > 0; }, loosed = new Map();
+  for (const [m, list] of Object.entries(book)) for (const [t, g] of Object.entries(list ?? {})) { if (!g || (fell && fell !== m)) continue;
+    const target = scene?.tokens.get(t), held = !!target?.actor && isHeld(target.actor);
+    if (!g.fast) { if (!held) change[`grips.${m}.${t}`] = null; continue; }
+    if (held && !ended && alive(m) && feetBetween(scene.tokens.get(m), target, scene) <= (g.reach ?? 5)) continue;
+    change[`grips.${m}.${t}`] = null; if (held) loosed.set(t, [...(loosed.get(t) ?? []), m]); }
+  for (const [t, by] of loosed) { const target = scene.tokens.get(t); if (holdersNow(combat, target).some(k => !by.includes(k) && (alive(k) || !scene.tokens.get(k)))) continue;
+    if (target.actor.itemTypes?.condition?.some(c => c.slug === "grabbed" && !c.flags?.pf2e?.grantedBy)) await watched(() => target.actor.decreaseCondition("grabbed", { forceRemove: true })); }
+  if (Object.keys(change).length && !ended) await saveTurns(combat, change);
 }
 const RIDER_MS = 15000;
 /** A power made of parts begins (0.75.0): PF2e's own use of it, for its card and its frequency, and the wait before it can be used again. Once: one begun before
@@ -5808,6 +5810,7 @@ export async function dropFightFx(combat, gone = null) {
   if (!isRunner() && !(game.user === game.users.activeGM && !runner()?.active)) return;   /* as clearBarriers */
   if (!combat?.started) return;   /* an encounter that never ran made none */
   await endAuras(combat, { all: gone?.id ?? true }).catch(e => console.warn(`${ID} | auras`, e));
+  await looseGrips(combat, gone?.id ?? null, true).catch(e => console.warn(`${ID} | grips`, e));   /* a tongue's hold (0.78.0) */
   const seen = new Set(), elsewhere = a => game.combats.some(c => c.id !== combat.id && c.started && c.combatants.some(x => x.token?.actor?.uuid === a.uuid));   /* in another fight: its turns there end them */
   for (const t of [...(combat?.combatants ?? []).map(c => c.token), gone]) { const a = t?.actor; if (!a || seen.has(a.uuid) || elsewhere(a)) continue; seen.add(a.uuid);
     const ids = (a.itemTypes?.effect ?? []).filter(e => { const w = e.getFlag?.(ID, "rxEnd"); return w && w !== "fight" && (!gone || t.id === gone.id || (w === "byTurn" && e.getFlag(ID, "rxBy") === gone.id)); }).map(e => e.id);
