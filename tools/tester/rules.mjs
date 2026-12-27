@@ -1,6 +1,7 @@
 /* The rules the referee judges by, written apart from the module on purpose: it never imports from scripts/. Pure: no Foundry globals.
    Sources: Player Core on https://2e.aonprd.com/ (the page is named beside each rule). */
 
+import { roundsIn } from "./rolled.mjs";
 export const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
 
 /** Degree of success (Player Core pg. 401): 10 over or under the DC is a critical; a natural 20 is one better, a natural 1 one worse. */
@@ -71,8 +72,10 @@ export function feetMoved(step, from, to, straight = false) {
 }
 /** Ferocity and its kin: a blow that would have ended it left it at 1 hit point, one more wounded (0.75.0 does it by itself). want: what the blow should have taken. */
 export const keptUp = (a, z, want) => { const w = t => t.conds.find(c => c.slug === "wounded")?.value ?? 0; return z.hp === 1 && want >= a.hp + a.temp && w(z) === w(a) + 1; };
+/* "spell-effect-runic-weapon" on the sheet and on the roll: a rune put on by a spell is an item bonus (Runic Weapon, 0.78.0) */
+const bare = s => String(s ?? "").replace(/^(?:spell-)?effect-/, "");
 /** What an effect on the attacker gives its attack, by PF2e's own list of the modifiers: a named bonus whose effect is really on it ("Take Them Down!", +1 status). */
-export const fromEffects = (mods, effects) => ["status", "circumstance"].reduce((sum, type) => sum + Math.max(0, ...(mods ?? []).filter(([slug, n, t]) => t === type && n > 0 && n <= 3 && (effects ?? []).some(e => String(e.slug ?? "").replace(/^(?:spell-)?effect-/, "") === slug)).map(m => m[1])), 0);   /* bonuses of one type don't add up, and more than 3 is no effect's */
+export const fromEffects = (mods, effects) => ["status", "circumstance", "item"].reduce((sum, type) => sum + Math.max(0, ...(mods ?? []).filter(([slug, n, t]) => t === type && n > 0 && n <= 3 && (effects ?? []).some(e => bare(e.slug) === bare(slug))).map(m => m[1])), 0);   /* bonuses of one type don't add up, and more than 3 is no effect's */
 export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (agile ? -8 : -10);
 
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
@@ -101,7 +104,7 @@ export function readText(html, names = {}) {
   const links = s => [...s.matchAll(/@UUID\[Compendium\.pf2e\.conditionitems\.(?:Item\.)?([^\]]+)\](?:\{([^}]*)\})?/g)].map(m => {
     const words = m[2] ?? names[m[1]] ?? m[1], n = /(\d+)\s*$/.exec(words), name = words.replace(/\s*\d+\s*$/, "");
     const from = Math.max(s.lastIndexOf(". ", m.index), s.lastIndexOf("<p>", m.index), 0), to = s.indexOf(". ", m.index) < 0 ? s.length : s.indexOf(". ", m.index), sentence = s.slice(from, to);
-    return { slug: slugOf(name), value: n ? Number(n[1]) : null, sure: !/\b(if|unless|already|no longer|immune|instead|until it|can't|while|or)\b/i.test(sentence.replace(/<[^>]+>/g, "")) };
+    return { slug: slugOf(name), value: n ? Number(n[1]) : null, rounds: roundsIn(sentence), sure: !/\b(if|unless|already|no longer|immune|instead|until it|can't|while|or)\b/i.test(sentence.replace(/<[^>]+>/g, "")) };
   });
   for (const [i, m] of marks.entries()) { const key = camel(m[1]), part = t.slice(m.index + m[0].length, marks[i + 1]?.index ?? t.length).split(/<hr|<h[1-6]/)[0]; out.degrees[key] = { conditions: links(part), text: part.replace(/<[^>]+>/g, "").trim(), asBefore: /as (?:success|failure|critical)/i.test(part) }; }
   out.links = links(marks.length ? t.slice(0, marks[0].index) : t);

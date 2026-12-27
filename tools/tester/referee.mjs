@@ -3,6 +3,7 @@
    didn't"). Pure, so it is tested in node and old records can be judged again by a new check. The ids (G-1, C-1 ...) are those of the list the checks come from,
    docs/encounter-runner-checks.md in the private repo.
    A finding: { check, sev: "fault" | "handed" | "unsure", sig, item, want, got, step }. "handed" is work the module left to the GM: counted, not a fault. */
+import { damagesIn, wrongPersistent, wrongPower, wrongRoll, wrongSpell } from "./rolled.mjs";
 import { acStatus, actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, cardsOf, degreeOf, feetApart, feetMoved, frightenedAfter, fromEffects, keptUp, mapOf, readText, slugOf, OFF_GUARD, shieldedDegree } from "./rules.mjs";
 
 /** How often a check had something to judge, and how often it had to pass and why: without this "no faults" can't be told from "didn't look". Counted since the last
@@ -128,6 +129,11 @@ export function judgeCase(rec) {
       }
     }
     attacks += attacksRolled(S, rec);
+    /* G-2b: what was rolled is what the stat block says */
+    for (const m of dmg) if (m.token === rec.me && m.rolls[0]) { const x = asRolled(m, S, rec); if (x) f("G-2b", "fault", "the damage rolled isn't the stat block's", { want: x.want, got: x.got }); }
+    /* L-1b: a persistent damage it put on is of the size its text or its Strike gives */
+    for (const e of S.events) if (e.k === "item+" && e.slug === "persistent-damage") { const on = Z[e.token]?.conds.find(k => k.id === e.id); if (!on?.persistent || e.token === rec.me) continue; const it = textOf(rec, s) ?? rec.items?.[attack?.item] ?? null, from = [...damagesIn(it?.html).filter(d => d.persistent).map(d => d.formula), ...(it?.lasting ?? [])], w = wrongPersistent(on.persistent, from);
+      look("L-1b", w == null ? "its source's words give no plain amount" : null); if (w) f("L-1b", "fault", "persistent damage of the wrong size", { want: from.join(" or "), got: `${by(e.token)}: ${on.persistent}` }); }
     /* saves: each roller's degree gives its damage and its conditions */
     const saves = msgs.filter(m => m.type === "saving-throw" && m.token !== rec.me), text = textOf(rec, s), read = text ? readText(text.html, rec.names) : null;
     for (const m of saves) { const a = A[m.token], z = Z[m.token]; if (!a || !z) continue;
@@ -209,7 +215,7 @@ export function judgeCase(rec) {
     const choice = S.claim?.choices?.[a.id]?.choice; if (choice) { look("P-2, repent or refuse"); const me = S.after?.tokens?.[rec.me];
       if (choice === "repent") { if (lost > 0) f("P-2", "fault", "it repented and the blow still hurt", { want: 0, got: `${lost} lost by ${a.name}` }); return; }
       if (me && !["enfeebled", "stupefied"].some(k => (val(me, k) ?? 0) >= 2)) f("P-2", "unsure", "it refused and isn't weakened", { want: "enfeebled 2 or stupefied 2", got: me.conds.map(c => `${c.slug} ${c.value ?? ""}`).join() || "nothing" }); }
-    const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+| is unharmed: the creature repented/.test(x)), forOther = spared.length > 0 && !spared.some(x => x.includes(`${a.name} takes`) || x.includes(`${a.name} is unharmed`));   /* one ally at a time is protected, and the card names that one */
+    const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+| is unharmed: the creature repented/.test(x)), forOther = spared.length > 0 && !spared.some(x => [" takes", " is unharmed", " is unscathed", "'s shield", " 's shield", "’s shield"].some(w => x.includes(a.name + w)));   /* one ally at a time is protected, and the card names that one */
     const want = Math.min(pool(a), want0 + venom), slack = inst.length > 1 && factor === .5 ? 1 : 0, lowered = S.asked?.some(x => x.pressed && x.buttons?.some(b => /pass/i.test(b)) && !/pass/i.test(x.pressed) && LOWERS.test(`${x.text ?? ""} ${x.pressed}`)) && !forOther;
     /* a reaction that lowers damage was used: what PF2e's own card says was taken is then exactly what must be gone (a planted 3 once hid inside a champion's resistance) */
     if (lowered && lost <= want) { const said = told.map(x => takenBy(x.text)), sum = Math.min(pool(a), said.reduce((n, x) => n + x, 0));
@@ -226,6 +232,15 @@ export function judgeCase(rec) {
       if (!on && leftToGM(S, rec.msgs, z.id, k.slug, outcome)) continue; if (!on) f("C-1", k.sure ? "fault" : "unsure", `${outcome}: ${k.slug} isn't put on`, { want: `${k.slug}${k.value ? ` ${k.value}` : ""}`, got: `${z.name}: ${z.conds.map(x => `${x.slug} ${x.value ?? ""}`).join(", ") || "nothing"}` }); else { const was = a.conds.find(x => x.slug === k.slug)?.value ?? 0, w = Math.max(was, k.value ?? 0);   /* two of one condition: the higher counts (Player Core pg. 426) */ if (k.value && (on.value ?? 0) !== w) f("C-1", was ? "unsure" : "fault", `${outcome}: ${k.slug} at the wrong value`, { want: was ? `${w} (it had ${was})` : w, got: on.value }); } }
     const mine = new Set(block.conditions.map(k => k.slug)); for (const [d, b] of Object.entries(read.degrees)) if (d !== outcome) for (const k of b.conditions) if (!mine.has(k.slug) && z.conds.some(x => x.slug === k.slug) && !a.conds.some(x => x.slug === k.slug) && !S.events.some(e => e.k === "item+" && e.slug === k.slug && e.token !== z.id)) f("C-1", "fault", `${outcome}, and ${k.slug} is on it`, { want: "only what that degree gives", got: k.slug });
   }
+}
+/** A damage roll against the stat block's own number: { want, got }, or null when it is right or can't be told (counted, with the reason). */
+function asRolled(m, S, rec) {
+  const s = S.step, it = rec.items?.[m.item] ?? null, seen = why => (look("G-2b", why), null), formula = m.rolls[0].formula;
+  if (s.do === "strike" || it?.type === "melee") { const base = it?.damage ?? rec.packet?.you?.strikes?.find(x => it ? x.name === it.name : x.id === s.item)?.damage; if (!base) return seen("its Strike's damage isn't known here");
+    const w = wrongRoll(formula, base, m.text, (it?.traits ?? []).map(t => /^fatal-d(\d+)$/.exec(t)?.[1]).find(Boolean) ?? null); if (w == null) return seen("a formula this can't read"); look("G-2b"); return w ? { want: base, got: `${formula}: ${w}` } : null; }
+  const own = textOf(rec, s); if (!own) return seen("no text to hold it against");
+  if (s.do === "spell") { if (!own.spellDamage) return seen("a spell whose damage by rank isn't known here"); const w = wrongSpell(formula, own.spellDamage, s.rank ?? own.spellDamage.rank); if (w == null) return seen("a formula this can't read"); look("G-2b"); return w ? { want: own.spellDamage.base.join(" + "), got: w } : null; }
+  const w = wrongPower(formula, own.html); if (w == null) return seen("its text gives no plain amount"); look("G-2b"); return w ? { want: "what its text says", got: w } : null;
 }
 /** The Conditions Manager's own row for this creature and this degree says the GM puts the condition on: counted as handed over (ledger.mjs), not as missing. */
 const DEGREES = ["criticalFailure", "failure", "success", "criticalSuccess"];
