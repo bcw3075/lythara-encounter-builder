@@ -28,15 +28,15 @@ export const mayFallBack = v => { may = v; };
 export const weights = i => tables ? tables[st.card[i].skill] ?? tables.ordinary : null;
 
 /* ---- what they have seen ---- */
-const dealt = f64(), did = f64(), turns = i32(), shoots = i32(), casts = i32(), acLow = i32(), acHigh = i32(), harm = f64() /* the worst single blow it took since its last turn */, by = i32() /* and whose */, aimed = i32() /* whom each foe went for last */, wounded = i32() /* a hero ever hurt in this fight */, low = i32() /* the round in which the healer first saw him under half */, runs = i32(), shotAt = new Int8Array(MAX * MAX), gap0 = i32(), acted = i32(), crit = i32();
-const ALL = [dealt, did, turns, shoots, casts, acLow, acHigh, harm, by, aimed, wounded, low, runs, shotAt, gap0, acted, crit];
+const dealt = f64(), did = f64(), turns = i32(), shoots = i32(), casts = i32(), acLow = i32(), acHigh = i32(), harm = f64() /* the worst single blow it took since its last turn */, by = i32() /* and whose */, aimed = i32() /* whom each foe went for last */, wounded = i32() /* a hero ever hurt in this fight */, low = i32() /* the round in which the healer first saw him under half */, runs = i32(), shotAt = new Int8Array(MAX * MAX), gap0 = i32(), acted = i32(), crit = i32(), goes = i32() /* who called out that it runs for help */; let heeds = 0;
+const ALL = [dealt, did, turns, shoots, casts, acLow, acHigh, harm, by, aimed, wounded, low, runs, shotAt, gap0, acted, crit, goes];
 let done = 0, last = -1, struck = 0;   /* done: all the party has dealt */
 /** How often each posture was taken and each mistake made, for the record: sum.mjs reads it. */
 export const tally = {}; let tellIt = null; export const note = k => { tally[k] = (tally[k] ?? 0) + 1; tellIt?.(`  [mistake: ${st.label[st.order[st.cur]]}: ${k}]`); };
 /** For replay.mjs: the plan and the mistakes in words. */
 export const listen = f => { tellIt = f; };
 export const talk = {
-  begin() { for (const a of ALL) a.fill(0); by.fill(-1); aimed.fill(-1); done = 0; struck = 0; last = -1; Object.assign(P, { round: -1, focus: -1, posture: "", since: 0, race: 1, fell: 0, met: 0, went: 0, win: 1, quiet: 0 }); },
+  begin() { for (const a of ALL) a.fill(0); let h = 0; while (h < st.n - 1 && st.side[h]) h++; heeds = tables ? weights(h).stopsHelp : 0; by.fill(-1); aimed.fill(-1); done = 0; struck = 0; last = -1; Object.assign(P, { round: -1, focus: -1, posture: "", since: 0, race: 1, fell: 0, met: 0, went: 0, win: 1, quiet: 0 }); },
   /* i's place in the order has come, or has gone by */
   turn(i) { this.end(); last = i; acted[i] = 0; crit[i] = 0; if (st.side[i] === 1 && up(i)) { gap0[i] = foeGap(i, st.x[i], st.y[i]); } },
   end() { const i = last; last = -1; if (i < 0) return; if (st.side[i] === 0) { harm[i] = 0; by[i] = -1; return; } if (!up(i) || idle(i)) return; const g = foeGap(i, st.x[i], st.y[i]); if (acted[i] || g <= 10) turns[i]++; runs[i] = !acted[i] && g >= gap0[i] + 10 ? 1 : 0; if (!runs[i]) for (let h = 0; h < MAX; h++) shotAt[i * MAX + h] = 0; },
@@ -44,7 +44,7 @@ export const talk = {
   healed(t, n) { if (st.side[t] === 1) dealt[t] = Math.max(0, dealt[t] - n); },
   /* an attack roll: the heroes hear their own totals; what cover, a shield and conditions did to the AC they know, so they reckon back to the plain one */
   attack(i, t, deg, total, face) { if (st.side[i] === 1) { aimed[i] = t; acted[i] = 1; return; } struck = st.round; if (deg === 3) crit[i] = 1; if (face === 1 || face === 20) return; const plain = total - (atk.ac - st.card[t].ac); if (deg === 3) seenHigh(t, plain - 10); else if (deg === 2) { seenHigh(t, plain); seenLow(t, plain - 9); } else if (deg === 1) { seenLow(t, plain + 1); seenHigh(t, plain + 9); } else seenLow(t, plain + 10); },
-  cast(i) { acted[i] = 1; if (st.side[i] === 1) casts[i]++; }, shot(i) { if (st.side[i] === 1) shoots[i]++; }, does(i) { acted[i] = 1; }, parting(i, t) { shotAt[t * MAX + i] = 1; }
+  cast(i) { acted[i] = 1; if (st.side[i] === 1) casts[i]++; }, shot(i) { if (st.side[i] === 1) shoots[i]++; }, does(i) { acted[i] = 1; }, /* it calls to the others as it turns and runs: everybody hears that, whatever the tongue */ goes(i) { goes[i] = 1; }, parting(i, t) { shotAt[t * MAX + i] = 1; }
 };
 const seenHigh = (t, v) => { if (!acHigh[t] || v < acHigh[t]) acHigh[t] = v; }, seenLow = (t, v) => { if (v > acLow[t]) acLow[t] = v; };
 /** The AC they take it to have: the guess, moved as far as the hits and misses seen so far say. */
@@ -53,7 +53,9 @@ export const grudge = i => harm[i] * 4 >= st.mx[i] ? by[i] : -1, everHurt = i =>
 /** The healer looks round: since which of her turns has this one been under half? */
 export const lowSince = t => { if (up(t) && 2 * st.hp[t] >= st.mx[t]) low[t] = 0; else if (!low[t]) low[t] = st.round; return low[t]; };
 /** May hero i still take a shot at one who is running: one each, from where he stands. */
-export const running = t => (runs[t] === 1 && st.exits || has(t, C.FLEEING) > 0 && runs[t] === 1), shotLeft = (i, t) => !shotAt[t * MAX + i];
+/** Does it plainly run for help, and do they mind (stopsHelp)? Then it is no runner to let go: it stays a foe like the others, and stopping it is weighed against bringing down another. */
+export const fetching = t => heeds > 0 && goes[t] === 1 ? heeds : 0;
+export const running = t => !fetching(t) && (runs[t] === 1 && st.exits || has(t, C.FLEEING) > 0 && runs[t] === 1), shotLeft = (i, t) => !shotAt[t * MAX + i];
 /** Is j strong enough to carry a friend? A Medium body is 6 Bulk: canLift in engine.mjs says the rest. */
 export const strong = j => 6 <= 5 + (st.card[j].str ?? 0);
 /** Whom the heroes may still aim at: up, and not yielded. */
@@ -90,7 +92,7 @@ function make() {
   let who = -1, fell = 0; for (let j = 0; j < st.n; j++) if (st.side[j] === 0) { level = st.card[j].level; if (!up(j) && !st.away[j]) fell++; else if (who < 0) who = j; } if (who < 0) return; N = weights(who);
   const old = P.focus, was = P.posture; let b = -1, w = 0, met = 1e9, awake = false, shot = false;
   for (let t = 0; t < st.n; t++) { if (st.side[t] === 1 && up(t)) for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && up(j)) met = Math.min(met, gap(j, t)); if (!fair(t) || running(t)) continue; let walk = 0, n = 0; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && up(j)) { const g = gap(j, t); if (st.card[j].role === "front-liner" || st.card[j].role === "skirmisher") { walk += Math.min(3, Math.max(0, Math.ceil((g - 5) / Math.max(5, st.card[j].speed)))); n++; } }
-    if (!st.nap[t]) awake = true; if (far(t)) shot = true; const v = Math.max(1, turnOf(t)) * (casts[t] ? 1.4 : 1) * (t === old ? 1 + N.staysOn : 1) / (leftOf(t) + (n ? walk / n : 0) * usual(level)); if (v > w + 1e-12) { w = v; b = t; } }
+    if (!st.nap[t]) awake = true; if (far(t)) shot = true; const v = (Math.max(1, turnOf(t)) + fetching(t) * usual(level)) * (casts[t] ? 1.4 : 1) * (t === old ? 1 + N.staysOn : 1) / (leftOf(t) + (n ? walk / n : 0) * usual(level)); if (v > w + 1e-12) { w = v; b = t; } }
   reckon(); P.focus = b; const came = P.met; P.met = met; P.round = st.round; P.fell = fell; P.quiet = st.round - 1 - struck; let left = false; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && st.away[j]) left = true;
   P.posture = st.exits && may && (was === "fall back" ? left || P.win <= N.turnsBack : (st.round > 1 || fell > 0) && P.win < N.giveUp && better()) ? "fall back" : N.holdRounds >= st.round && awake && !shot && met > 10 && (st.round < 2 || met < came) ? "hold" : "press"; if (P.posture !== was) tally[P.posture] = (tally[P.posture] ?? 0) + 1; if (tellIt && (b !== old || P.posture !== was)) tellIt(`  [party plan: ${P.posture}${b < 0 ? "" : `, on ${st.label[b]}`}; the chance to win ${P.win.toFixed(2)}, the race ${P.race.toFixed(2)}]`); if (P.posture === "fall back" && was !== "fall back") { P.since = st.round; P.went = 1; }
 }

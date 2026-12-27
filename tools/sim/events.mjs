@@ -32,7 +32,13 @@ export const E = {
   HEARD: 27,   /* a member, the leader, 0 it heard the order just given, else why not (a place in HEAR_WHY) */
   HEED: 28,    /* a member with an order that stands, once each of its turns: what it did about it (HEED: 0 ignores, 1 follows though its own mind went elsewhere, 2 agrees: its own choice too, 3 can't), why (a place in HEED_WHY, or -1) */
   LEADER: 29,  /* the leader who fell (or is back), who leads now or -1, 0 the next in line took over, 1 the band fell apart, 2 the first leader is back */
-  KEPT: 30     /* a member who would have given up and is held to it by its orders */
+  KEPT: 30,    /* a member who would have given up and is held to it by its orders */
+  /* fleeing (N8b; FETCH, AFTER in brain.table.mjs) */
+  ABSENT: 31,  /* creature: it is of this encounter but not on the map yet (the setting `help`): told once, as the fight begins */
+  FETCH: 32,   /* creature, why (CAUSE_WORDS), 0 it sets out for help, 1 it would, but there is nobody to fetch, 2 it runs for its life and for help both */
+  AFTER: 33,   /* creature that has just got away: what it will do (AFTER_WORDS), 1 when the help it ran for is on its way now */
+  BACK: 34     /* creature, square, 0 it arrives as the help somebody fetched, 1 it comes back, 2 it comes back with the help it fetched */
 };
 export { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export const SPENT = ["slot", "font", "focus", "bonded"];
+export const AFTER_WORDS = ["gone for good", "comes back when it can", "fetches others", "lurks and follows"];

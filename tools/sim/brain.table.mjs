@@ -176,6 +176,36 @@ export const ASKS = c => ["humanoid", "fey", "leshy", "genie", "centaur"].some(t
      lands           "whether its own blows have been landing": taken off, by the share of its last `of` turns with an attack that did somebody harm, and by the share of its HP it has left to go on with (seed 54: a gargoyle with 1 of 40 HP, alone, stayed before an unhurt fighter for one bite that had landed)
    For one with a written nature all this weighs against its WOUNDS only, and not at all once half its side is gone: "when half the side is down" stays enough by itself */
 export const ODDS = { nearly: .8, badly: .5, heart: .6, more: .25, lands: .15, of: 3 };
+/* WHEN A CREATURE RUNS TO SAVE ITSELF, OR LAYS DOWN ITS ARMS (step N8b; intent.mjs: doubts). late and never are THE OWNER'S NUMBERS, not guesses: "If they are down to 15% or less health and the party is obviously going to win then that's a win, and there is no reason to continue. If they are at more than 30%
+   and just don't like the way the fight is going then ehhh.. But if they are running for help that's totally different."
+     late     at this share of its health or less, once its side is clearly losing: it goes
+     never    above this share it doesn't go because the fight goes badly. Between the two only with a strong further cause besides (it is alone, its leader is down, nothing it tries works, most of its side is gone), and only when all that weighs on it adds up to 1 as before (gHurt and the rest)
+     What a written nature says earlier in its own words wins (`early`, by OWN_WORDS), and so do the ends of the ladder: "never", and "at the first hard blow". A leader's call to fall back is an order, not this (RETREAT).
+     losing   "obviously going to win", as far as the creature perceives both sides, by the same looks as ODDS: (foes - own) / (foes + own) is this or more, one who looks nearly down or badly hurt counting for less on either side. A FIRST GUESS: half as many foes again as there are of its own */
+export const FLIGHT = { late: .15, never: .30, losing: .2 };
+/** What a nature may name as reason enough at any health: [the word in `givesUp.early`, the pick of schema.mjs (alsoGivesUp) that says it in a file]. */
+export const OWN_WORDS = { "half its side is gone": "half its side", "its leader falls": "its leader", "nothing it tries works": "nothing works", "its prize slips free": "its prize" };
+/* RUNNING FOR HELP (intent.mjs: fetches): "if they are running for help that's totally different". It is no morale: the creature may be whole. Every number is a FIRST GUESS.
+     hurt      the fight is turning when one of its side is down, or when so much of its own health is gone,
+     even      ... and the foes weigh at least so much against its own (as FLIGHT.losing is reckoned)
+     rounds    there and back: so many rounds after the runner has left the map the others arrive */
+export const FETCH = { hurt: .5, even: 0, rounds: 3 };
+/** COMING BACK: so many rounds after it left it is in the fight again, with the health it left with, if the fight still goes on: somebody of its side still stands. Once a fight. A FIRST GUESS. */
+export const BACK = { rounds: 3 };
+/* WHAT BECOMES OF ONE THAT RAN, where its nature doesn't say ("It's really a case by case basis"): the first row that fits. fed: it has brought someone down here; den: it stood within `near` feet of a guarded square. THESE ARE DEFAULTS, for the owner to look over. */
+const watcher = /\b(scouts?|sentry|lookout|guard|watcher|watch|vanguard)\b/i;
+export const NEAR_DEN = 25, AFTER = [
+  { what: "fetches others", is: c => alarm(c), why: "A scout, a sentry or a guard is there to give the alarm: it runs to tell the others." },
+  { what: "comes back when it can", is: (c, w) => c.mind === "animal" && (w.fed || w.den), why: "An animal driven off its kill or its lair comes back to it when it can." },
+  { what: "comes back when it can", is: (c, w) => w.den, why: "Whoever guards a lair or a hoard comes back to it when it can." },
+  { what: "gone for good", is: c => c.mind === "animal", why: "A hurt animal with nothing of its own there looks for an easier meal somewhere else." },
+  { what: "lurks and follows", is: c => c.undead || c.mind === "cunning" && ["none", "pack"].includes(c.discipline) || ["dragon", "hag", "fey"].some(t => c.traits.includes(t)) && c.mind !== "simple", why: "A hunter with wits of its own, or one who lives for its hunger, keeps near and waits for a better hour." },
+  { what: "gone for good", is: () => true, why: "Whoever ran to save its life has had enough." }
+];
+/** One whose work is to give the alarm ("at once for a sentry kind"): its own name says so, it has a language to give it in and a mind of its own. */
+export const alarm = c => c.langs.length > 0 && c.mind !== "mindless" && c.mind !== "animal" && !c.construct && watcher.test(c.name);
+/** What this one does once it has fled: its nature's own pick, else its kind's. */
+export const afterOf = (c, w = {}) => c.nature?.afterFleeing?.is ?? AFTER.find(r => r.is(c, w)).what;
 /* the design: "A side may surrender once most have fallen". most: more than this share of the side is gone. farMoves: then one who can ask for mercy asks for it, when the way out is more than so many of its moves off, in place of running under fire */
 export const SURRENDER = { most: .5, farMoves: 4 };
 /* NAMED MISTAKES (--mistakes, step N6; mistakes.mjs plays them). The design: "Named mistakes fire from a cause the player can see, never from a bare roll ... Dice may only tip a close call ... never, and always, are both faults. Mind is the moves it owns and the mistakes it makes."
@@ -291,11 +321,11 @@ export const LADDERS = {
     "only when alone and badly hurt": { gHurt: .85, gThinned: .35, gAlone: .35, gBadly: .5, before: "badly hurt, and none of the others left" },
     "when badly hurt and most of its side is gone": { gHurt: .8, gThinned: .7, gAlone: .3, gBadly: .5, gHalf: .5, before: "badly hurt, and most of the others gone" },
     "when badly hurt": { gHurt: 1.4 },
-    "when half its side is gone": { gHurt: .7, gThinned: 2, gAlone: .2, gHalf: .5, before: "half its side gone" },
-    "when the fight turns": { gHurt: 1.35, gThinned: 1.8, gAlone: .1, gBadly: .5, gHalf: .5, before: "badly hurt, or half its side gone" },
+    "when half its side is gone": { gHurt: .7, gThinned: 2, gAlone: .2, gHalf: .5 },
+    "when the fight turns": { gHurt: 1.35, gThinned: 1.8, gAlone: .1, gBadly: .5, gHalf: .5 },
     "at the first hard blow": { gHurt: 3, gThinned: 1.5, gAlone: .3 }
   },
-  also: { "its leader falls": { gLeader: .5 }, "nothing it tries works": { gVain: .45, vainAfter: 3 }, "its prize slips free": { gLost: .5 }, "it has its meal": { gFed: .15 }, "it is the last one up": { gAlone: .3 } },
+  also: { "its leader falls": { gLeader: .5 }, "nothing it tries works": { gVain: .45, vainAfter: 3 }, "its prize slips free": { gLost: .5 }, "it has its meal": { gFed: .15 }, "half its side is gone": { gThinned: 1.8, gHalf: .5 }, "it is the last one up": { gAlone: .3 } },
   holdsOn: -.5, post: { "the spot itself": 10, "the ground around it": 25, "the whole place": 40 }, mealFeet: 10, pounceFeet: 20, patience: 5,
   friendsNear: 2, always: 12 /* "until a foe is beside it": more friends than there ever are */, nearFeet: 10, cruel: .3, backFeet: 5, croakFeet: 15, tripEdge: 6,
   orders: { "obeys while it suits": {}, "obeys for a while": { lasts: 2 }, "obeys out of fear": { fears: 3 }, "obeys a stronger one grudgingly": { fears: 1.2 }, obeys: {}, "knows no leader": {} }, falls: { "the next takes over": "next", "each for itself": "apart" }

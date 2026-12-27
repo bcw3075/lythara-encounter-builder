@@ -12,9 +12,9 @@
 import { C, has, gap, open, st, stuck, up } from "./engine.mjs";
 import { grip, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
 import { BANDS, bandKind, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
-import { INTENT } from "./intents.mjs";
+import { CAUSE, INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
-import { firm, goTo, knowsWay } from "./intent.mjs";
+import { firm, goTo, knowsWay, turning } from "./intent.mjs";
 import { gapFt } from "./rules.mjs";
 import { W } from "./maps.mjs";
 import { PLANNED, guessLeader, leaderFell } from "../../scripts/bands.mjs";
@@ -32,12 +32,17 @@ const partOf = o => o.part === "fallBack" ? PART.BACK : o.at ? PART.HOLD : PART.
 /* ---- who is a band, on the engine's state ---- */
 const stands = j => up(j) && !st.gave[j];
 const member = (B, j) => ({ id: j, level: st.card[j].level, speaks: st.card[j].langs.length > 0, discipline: B.mem[j].discipline, standing: stands(j) });
+const fresh = c => ({ standing: { jobs: {} }, discipline: c.discipline, follows: -1 /* whom it takes for the leader, or -1 */, own: null /* the turn its own mind would have laid, where it follows an order instead: { plan, worth } */, turn: -1, how: -1, why: -1, told: -1, kept: false, called: false, sent: false /* its leader sends it for help */ });
 /** A side's band, or null. mem: by creature, only for those who follow a leader: { standing (orders.mjs: applyHeard), discipline (Loose once the band has fallen apart), and what came of the order this turn }. */
 export function newBand(set) {
-  const ids = set.cards.flatMap((c, j) => !c.role && PLANNED.includes(c.discipline) ? [j] : []); if (ids.length < 2) return null; const mem = []; for (const j of ids) mem[j] = { standing: { jobs: {} }, discipline: set.cards[j].discipline, follows: -1 /* whom it takes for the leader, or -1 */, own: null /* the turn its own mind would have laid, where it follows an order instead: { plan, worth } */, turn: -1, how: -1, why: -1, told: -1, kept: false, called: false };
+  const off = set.setting?.help?.who ?? [], ids = set.cards.flatMap((c, j) => !c.role && PLANNED.includes(c.discipline) && !off.includes(j) ? [j] : []); if (ids.length < 2) return null; const mem = []; for (const j of ids) mem[j] = fresh(set.cards[j]);
   const base = guessLeader(ids.map(j => ({ id: j, level: set.cards[j].level, speaks: set.cards[j].langs.length > 0, discipline: set.cards[j].discipline }))), g = set.setting?.guard;
-  for (const j of ids) mem[j].follows = base; return { ids, mem, base, falls: [] /* by who fell: what came of it */, leader: base, fell: null, last: null, given: null, heard: [], size: set.cards.filter(c => !c.role).length, guard: g ? [g.at % W, Math.floor(g.at / W)] : null, broken: false /* somebody has come to the place it was to hold */ };
+  for (const j of ids) mem[j].follows = base; return { ids, mem, base, falls: [] /* by who fell: what came of it */, leader: base, fell: null, last: null, given: null, heard: [], size: set.cards.filter((c, j) => !c.role && !off.includes(j)).length, guard: g ? [g.at % W, Math.floor(g.at / W)] : null, broken: false /* somebody has come to the place it was to hold */ };
 }
+/** One who was off the map and comes in as help: one more of the side, and of the band when it follows a leader. It looks to whoever leads now. */
+export function joins(B, j) { B.size++; if (B.mem[j] || !PLANNED.includes(st.card[j].discipline)) return; B.ids.push(j); B.mem[j] = fresh(st.card[j]); B.mem[j].follows = B.leader; }
+/** The leader sends one of its own for help. Does that one hear it (the module's rule for an order)? It is the leader's one order of the round. */
+export function send(B, i, j) { B.last = st.round; const mid = k => [st.x[k] + st.sz[k] / 2, st.y[k] + st.sz[k] / 2], h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: !st.solid || open(...mid(i), ...mid(j)) }, lang: orderLanguage(st.card[i].langs, [st.card[j].langs]) }); if (h.hears) B.mem[j].sent = true; return h.hears; }
 /* "Next in line takes over" or "Falls apart": by the nature, else by the Discipline, of most of those who still stand */
 function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; if ((bandKind(st.card[j])?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
 const stateOf = j => st.away[j] ? "fled" : st.dead[j] ? "dead" : st.gave[j] ? "yielded" : "down";
@@ -53,7 +58,7 @@ const followersOf = (B, i) => B.ids.filter(j => j !== i && stands(j));
 const may = (B, i) => canOrder({ leads: B.leader === i, followers: followersOf(B, i).length, langs: st.card[i].langs, round: st.round, last: B.last });
 /** What creature i has in its head of its band while it thinks. idOf: a label's creature. above: its leader stands above it in level. done: the one its order names is dead or gone (for the record only). */
 export function viewOf(B, i, idOf, lost) {
-  const m = B.mem[i]; if (!m) return null; const o = m.standing.goal?.o, t = o?.target ? idOf(o.target) : -1; const L = m.follows; let gone = 0; for (let j = 0; j < st.n; j++) if (lost[j]) gone++; return { m, t, leads: L === i, may: L === i && may(B, i).ok, led: L >= 0, others: B.ids.filter(j => j !== i && !lost[j]), above: L >= 0 && L !== i && st.card[L].level > st.card[i].level, side: B.size - gone /* of its side, less those it knows to be lost */, size: B.size, guard: B.guard, broken: B.broken, given: null, done: t >= 0 && !up(t) };
+  const m = B.mem[i]; if (!m) return null; const o = m.standing.goal?.o, t = o?.target ? idOf(o.target) : -1; const L = m.follows; let gone = 0; for (let j = 0; j < st.n; j++) if (lost[j]) gone++; return { m, t, leads: L === i, may: L === i && may(B, i).ok, led: L >= 0, others: B.ids.filter(j => j !== i && !lost[j]), above: L >= 0 && L !== i && st.card[L].level > st.card[i].level, side: B.size - gone /* of its side, less those it knows to be lost */, size: B.size, guard: B.guard, broken: B.broken, given: null, send: -1, done: t >= 0 && !up(t) };
 }
 /** The three parts of its packet: the module's own words. sees(label): does it perceive or remember that one? */
 export function packetParts(B, i, labelOf, idOf, sees) {
@@ -71,8 +76,17 @@ export { partOf, orderWords };
 const foe = (i, j) => st.side[j] !== st.side[i], fair = (i, j) => foe(i, j) && up(j) && !st.gave[j];
 /** Its order of this round, into b.given, and into its own ears ("The leader keeps its own orders like any hearer"). Only one that changes something: "repeating the plan is not an order". labelOf: what it calls a foe it perceives. */
 export function commands(i) {
-  const b = st.band; if (!b.may || b.asked === st.turns) return; b.asked = st.turns; b.may = false; const w = st.will ?? st.mood; if (w && (w.intent === INTENT.FLEE || w.intent === INTENT.YIELD) || has(i, C.FLEEING)) return; const o = wants(i, b, w), s = b.m.standing.goal?.o; if (!o || s && s.part === o.part && s.target === o.target && !s.at === !o.at) return;
+  const b = st.band; if (!b.may || b.asked === st.turns) return; b.asked = st.turns; b.may = false; const w = st.will ?? st.mood; if (w && (w.intent === INTENT.FLEE || w.intent === INTENT.YIELD || w.intent === INTENT.FETCH) || has(i, C.FLEEING)) return; if ((b.send = sends(i, b, w)) >= 0) return; const o = wants(i, b, w), s = b.m.standing.goal?.o; if (!o || s && s.part === o.part && s.target === o.target && !s.at === !o.at) return;
   b.t = o.target ? o.id : -1; delete o.id; /* an order is a label */ b.given = o; b.m.standing = applyHeard(b.m.standing, o, st.round); b.done = false;
+}
+/* WHOM IT SENDS FOR HELP, when the fight is turning (FETCH) and it is one that knows when to call them back (LEADS: retreats): of its own whom it sees standing, the one nearest the way there; one with a foe beside it only when no other can go. -1: nobody */
+function sends(i, b, w) {
+  if (!LEADS[st.card[i].mind]?.retreats || !w || w.runner >= 0 || !b.others.length || !turning(i, w)) return -1; if (!w.helpAt) { if (!w.nobody) { w.nobody = 1; w.told ??= [CAUSE.TURNS, 1]; } return -1; }
+  let t = -1, v = 1e9; for (const j of b.others) { if (st.dead[j] || !up(j) || st.gave[j] || st.nap[j] || st.held[j] || st.card[j].undead || st.card[j].construct) continue; let d = 1e9, close = 0; for (const q of w.helpAt) d = Math.min(d, gapFt(q % W, Math.floor(q / W), 1, st.x[j], st.y[j], st.sz[j])); for (let k = 0; k < st.n; k++) if (fair(i, k) && gap(j, k) <= 5) close = 500; if (d + close < v) { v = d + close; t = j; } } if (t >= 0) w.runner = t; return t;
+}
+/** It was sent for help: does it go? As with the call to fall back: a Loose one with someone in its grip, or whose blood is up and who is hardly hurt, won't hear of it. */
+export function sentOff(i, w) {
+  const b = st.band; if (!b.m.sent) return false; const part = 1 - st.hp[i] / st.mx[i]; if (over(sayOf(i), "call", "temper") || !(st.holds[i] && grip(i) >= 0) && !(part < RETREAT.fresh && ["wild", "proud"].includes(temperOf(st.card[i])))) return true; b.m.sent = false; return false;
 }
 function wants(i, b, w) {
   const L = LEADS[st.card[i].mind]; if (!L) return null; const own = b.others.filter(j => !st.dead[j]), s = b.m.standing.goal?.o; let foes = 0; const side = b.side; for (let j = 0; j < st.n; j++) if (fair(i, j)) foes++;

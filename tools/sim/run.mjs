@@ -1,9 +1,9 @@
-/* Many fights, fast: node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4 [--level 1|3|5] [--no-check] [--sums] [--sharp] [--no-creature-cover] [--no-score] [--table FILE] [--shuffled] [--settings all|gap,exit,guard,starts,ends] [--score2] [--packet [--natures [--natures-all] [--mistakes] [--bands]]] [--party-plan] [--hero-table FILE] [--faults]
+/* Many fights, fast: node tools/sim/run.mjs --fights 100000 --seed 1 --procs 4 [--level 1|3|5] [--no-check] [--sums] [--sharp] [--no-creature-cover] [--no-score] [--table FILE] [--shuffled] [--settings all|all+help|gap,exit,guard,starts,ends,help] [--score2] [--packet [--natures [--natures-all] [--mistakes] [--bands]]] [--party-plan] [--hero-table FILE] [--faults]
    --level: the party's level; without it each seed picks its own (levelOf in lineup.mjs).
    Seeds seed to seed + fights - 1, shared out over that many processes; prints one JSON summary. --no-check leaves the module's plan check out.
    --sharp: the heroes think ahead (README, "The minds"). --no-creature-cover: a creature in the way gives none.
    --no-score leaves out the play score (score.mjs). --table: what the monsters' table changes (brain.table.mjs). --shuffled: each fight's monsters play under a Mind drawn from its seed, whatever their own.
-   --settings: what a fight may have besides two sides and a map (SETTINGS in lineup.mjs): all of it, or some, with commas between. --score2: the second score too (score2.mjs). Without the two, everything is as before them.
+   --settings: what a fight may have besides two sides and a map (SETTINGS in lineup.mjs): all of it, or some, with commas between; all+help: with `help` too, some of the encounter off the map until one of its own fetches it. --score2: the second score too (score2.mjs). Without the two, everything is as before them.
    --packet: each monster knows only its packet, in the module's shape, and its fight memory (packet.mjs). Without it the monsters read the engine's state, as before.
    --natures: with --packet, each creature with a written nature (natures/first-ten.struct.mjs) plays by it and holds one intent across its turns (intent.mjs). The others, and every fight without it, are as before.
    --natures-all: with --natures, each creature with a file under natures/all/ plays that (natures/schema.mjs, LADDERS in brain.table.mjs).
@@ -23,6 +23,7 @@ import { score2Words } from "./score2.mjs";
 import { tellApart } from "./told.mjs";
 import { errWords } from "./errscore.mjs";
 import { bandWords } from "./bandscore.mjs";
+import { flightWords } from "./fleescore.mjs";
 import { VERSION } from "./sum.mjs";
 import { loadAll } from "./natures/all.mjs";
 
@@ -50,6 +51,6 @@ function summary(s, cards, { seed, check, level, table, settings }) {
     byBudget: Object.fromEntries(ALL_THREATS.filter(k => s.threats[k]).map(k => [`${k} (${budgetFor(4, k)} XP for four)`, part(s.threats[k])])), byLevel: Object.fromEntries(LEVELS.filter(l => s.levels[l]).map(l => [l, part(s.levels[l])])), byLevelAndBudget: Object.fromEntries(LEVELS.flatMap(l => ALL_THREATS.filter(k => s.both[`${l} ${k}`]).map(k => [`level ${l}, ${k}`, part(s.both[`${l} ${k}`])]))), byMap: Object.fromEntries(Object.entries(s.maps).sort().map(([k, m]) => [k, part(m)])), noWinner: sorted(s.stalls),
     refereeBreaks: sorted(s.breaks), planCheck: check ? { plans: s.plan.plans, checked: s.plan.checked, accepted: s.plan.accepted, refused: s.plan.checked - s.plan.accepted, stepsChecked: steps, contextNotBuilt: s.plan.notBuilt, refusals: sorted(s.plan.refused), plansThatMustBeRefused: { sent: s.plan.spoiled, wronglyAccepted: sorted(s.plan.spoiledTaken) } } : "left out",
     playScore: has("no-score") ? "left out" : { ...scoreWords(s.score), toldApart: toldWords(tellApart(s.score.samples)) }, ...(s.score2 ? { secondScore: score2Words(s.score2, { plan: !!s.party }) } : {}),
-    ...(s.errs ? { mistakes: errWords(s.errs) } : {}), ...(s.bands ? { bands: bandWords(s.bands) } : {}), movesShown: Object.fromEntries(WHO.map((w, k) => [w, row(k)])), creaturesMet: creatures, kindsMet: Object.keys(s.fielded).length, kindsMetByLevel: Object.fromEntries(LEVELS.filter(l => s.fieldedAt[l]).map(l => { const list = Object.keys(s.fieldedAt[l]).map(k => cards[k]); return [l, `${list.length}, ${list.filter(wholly).length} with every key power played`]; })),
+    ...(s.errs ? { mistakes: errWords(s.errs) } : {}), ...(s.bands ? { bands: bandWords(s.bands) } : {}), ...(s.flights ? { fleeing: flightWords(s.flights) } : {}), movesShown: Object.fromEntries(WHO.map((w, k) => [w, row(k)])), creaturesMet: creatures, kindsMet: Object.keys(s.fielded).length, kindsMetByLevel: Object.fromEntries(LEVELS.filter(l => s.fieldedAt[l]).map(l => { const list = Object.keys(s.fieldedAt[l]).map(k => cards[k]); return [l, `${list.length}, ${list.filter(wholly).length} with every key power played`]; })),
     notPlayedMetMost: Object.fromEntries(Object.entries(met).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 25)) };
 }

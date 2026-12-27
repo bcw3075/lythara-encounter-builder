@@ -9,7 +9,7 @@ import * as V from "./events.mjs";
 import { CELLS, SOLID, W } from "./maps.mjs";
 import { INTENT } from "./intents.mjs";
 const { DO, begin, clearPlan, st } = engine, I = await import("./intent.mjs"), B = await import("./bands.mjs").catch(e => ({ why: e.message })), S = await import("./bandscore.mjs").catch(() => ({}));
-const BEFORE = ["e4ca56a9c3c943cb", "cae09f9cd1d19818"];   /* the sums of 200 seeds with --natures, then with --mistakes too, without --bands. Made anew at N7b, which changed morale and the mistakes on purpose; until then they were N6's (af2b17ee8e8c1926, 87705ff4c00e282d) */
+const BEFORE = ["53dbd02fe69a353e", "30c06542965d33b6"];   /* the sums of 200 seeds with --natures, then with --mistakes too, without --bands. Made anew at N8b, which moved when they run on purpose (the owner: "If they are at more than 30% and just don't like the way the fight is going then ehhh") and counts it; until then they were N7b's (e4ca56a9c3c943cb, cae09f9cd1d19818), which changed morale and the mistakes on purpose; until then they were N6's (af2b17ee8e8c1926, 87705ff4c00e282d) */
 
 /* a whole side on the table: who: [name or card, x, y] of the heroes, then of the monsters. turn(j): creature j's turn is thought out (not played), as the engine would ask for it */
 export function field(t, cards, heroes, foes, { setting = null, cells = t.bare(), mistakes = false, bands = true, round = 1 } = {}) {

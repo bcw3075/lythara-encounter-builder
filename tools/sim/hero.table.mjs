@@ -14,6 +14,7 @@ export const HERO_ROWS = [
   /* the plan */
   ["focusPull", 0, 1.5, .2, .2, "tt", "a blow at the party's focus is worth so much more"],
   ["staysOn", 0, 1, .15, .15, "tt", "the old focus is kept unless another is so much better"],
+  ["stopsHelp", 0, 5, 0, 2, "oo", "a foe that calls out and runs for help counts as doing so many blows more in a turn than it does (about what one more foe would do), and a blow at it is worth more by so many times focusPull: so stopping it is weighed against bringing down another. A FIRST GUESS. An owned 0 for the ordinary: it lets a runner run"],
   ["peel", 0, 1, .3, .3, "tt", "a blow at a foe next to someone who needs protecting is worth so much more"],
   ["finish", 0, 2, .5, .5, "tt", "bringing a foe down is worth so much of what it would do in its next turn"],
   ["holdRounds", 0, 4, 0, 2, "ot", "lets the foes come for up to so many rounds at the start, if they do come and none of them shoots or casts. An owned 0 for the ordinary: it charges"],

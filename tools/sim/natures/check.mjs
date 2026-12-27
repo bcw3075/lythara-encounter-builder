@@ -80,7 +80,7 @@ export function faultsOf(d) {
 const mineOf = e => [...e.strikes.map(s => s.name), ...e.abilities.map(a => a.name), ...e.spells].map(plainName);
 /** What a draft says that the brain has no way to play yet: no fault, but the reader should know. */
 export function unplayed(d) {
-  const p = picks(d), out = []; if (p.afterFleeing) out.push("afterFleeing: stored, not played (the owner hasn't decided)"); if (p.fallen === "robs") out.push("fallen \"robs\": the simulator has no such action; it leaves them"); if (!["a meal", "feeding", "its place kept", SILENT, "to win"].includes(p.wants)) out.push(`wants "${p.wants}": kept for the reader, changes nothing yet`);
+  const p = picks(d), out = []; if (p.fallen === "robs") out.push("fallen \"robs\": the simulator has no such action; it leaves them"); if (!["a meal", "feeding", "its place kept", SILENT, "to win"].includes(p.wants)) out.push(`wants "${p.wants}": kept for the reader, changes nothing yet`);
   if (p.about.at(-1) !== "shoot or cast" && (p.ways ?? []).some(w => w.is === "uses a power")) out.push("the order of its powers: only one that is about to \"shoot or cast\" keeps to it; others weigh each power as their Mind does"); if (p.goesFor.includes("small")) out.push("goesFor \"small\": all the heroes there are are one size"); return [...out, ...(d.lacks ?? []).map(l => `its own words, no pick: ${l}`)];
 }
 

@@ -59,8 +59,10 @@ function place(seed, who, index, map, dice) {
 /* ---- the settings: five switches, { gap, exit, guard, starts, ends }, all off without them. Each is drawn with dice of its own, thrown for nothing else, so with one on nothing else a seed decides moves
    (but a seed that gets a gap gets another map and its places on it, and one that gets another budget other foes: that is what it asks for) ---- */
 export const SETTINGS = ["gap", "exit", "guard", "starts", "ends"], ALL_ON = Object.fromEntries(SETTINGS.map(k => [k, true])), STARTS = ["alert", "hidden", "unaware", "asleep"];
-/** "all", or some of SETTINGS with commas between, as switches; an Error in plain words for anything else. */
-export function settingsFrom(text) { if (text === null || text === undefined) return null; const l = text === "all" ? SETTINGS : String(text).split(","); for (const k of l) if (!SETTINGS.includes(k)) throw new Error(`--settings takes all, or some of ${SETTINGS.join(", ")} with commas between.`); return Object.fromEntries(l.map(k => [k, true])); }
+/** One more, not in "all" (which stays the mix every earlier count was made with): `help`, others of the same encounter who are off the map. "all+help" is all of them. It needs a way out, so it brings `exit`. */
+export const HELP = "help", ALL_HELP = { ...ALL_ON, [HELP]: true };
+/** "all", "all+help", or some of SETTINGS and help with commas between, as switches; an Error in plain words for anything else. */
+export function settingsFrom(text) { if (text === null || text === undefined) return null; const l = text === "all" ? SETTINGS : text === "all+help" ? [...SETTINGS, HELP] : String(text).split(","); for (const k of l) if (!SETTINGS.includes(k) && k !== HELP) throw new Error(`--settings takes all, all+help, or some of ${[...SETTINGS, HELP].join(", ")} with commas between.`); return Object.fromEntries((l.includes(HELP) && !l.includes("exit") ? ["exit", ...l] : l).map(k => [k, true])); }
 const own = (seed, a, b) => new Dice(Math.imul(seed, a) ^ b);
 /** Which end of the budget table a seed plays, or null: one in five Trivial, one in five Extreme, and the rest as without the switch, so each of the five budgets has about a fifth. */
 export const endOf = seed => ["trivial", "extreme", null, null, null][own(seed, 0x4F1BBCDD, 0x2A5F1C93).int(5)];
@@ -75,7 +77,15 @@ function ending(seed, cards, pool, threat, n, who, index, dice) {
 }
 /** The band's leader as the module guesses it (docs/features/bands.md): of those who follow one (Loose, Trained, Drilled) and still count, the highest level, one with a language before one without; the first of equals. -1: none. counts(i): may it be this one? */
 export function leaderOf(cards, counts = () => true) { let b = -1; const rank = c => 2 * c.level + (c.langs?.length ? 1 : 0); cards.forEach((c, i) => { if (!c.role && ["loose", "trained", "drilled"].includes(c.discipline) && counts(i) && (b < 0 || rank(c) > rank(cards[b]))) b = i; }); return b; }
-/** The same fight in its setting. set.setting: { exit: { sides, at: squares } or null, guard: { what: "den" | "hoard" | "doorway", at: square, leader: a creature or -1 } or null, gap: [x0, y0, x1, y1] or null, start: one of STARTS }. */
+/** What a creature is worth in a fight of this party level. */
+export const xpOf = (c, level) => XP[c.level - level];
+/* THE SETTING `help`: SOME OF THE ENCOUNTER IS NOT THERE YET. In one fight in two of those that have a way out and two monsters or more (a FIRST GUESS), some of them wait off the map near one of the ways out (dice of its own choose which): taken in the order the dice give, until they are worth a third of the encounter's XP or more; never all, and never the leader who
+   stands guard. Nobody is added: the budget, and so the danger level, is that of the whole encounter. They come only when one of their own gets off the map alive by that way out to fetch them (FETCH in brain.table.mjs says how much later), and else never. */
+function reserve({ seed, cards, level, xp }, exit, guard, map) {
+  const foes = cards.flatMap((c, i) => c.role ? [] : [i]), d = own(seed, 0x5F356495, 0x1B56C4E9), yes = !d.int(2); if (!yes || !exit || foes.length < 2) return null; const side = exit.sides[d.int(exit.sides.length)], at = exit.at.filter(q => side === "west" ? q % W === 0 : side === "east" ? q % W === W - 1 : side === "north" ? q < W : q >= CELLS - W), list = foes.filter(i => i !== guard?.leader), who = []; let v = 0;
+  while (3 * v < xp && list.length && who.length < foes.length - 1) { const [i] = list.splice(d.int(list.length), 1); who.push(i); v += xpOf(cards[i], level); } return at.length && who.length ? { side, at, who: who.sort((a, b) => a - b) } : null;
+}
+/** The same fight in its setting. set.setting: { exit: { sides, at: squares } or null, guard: { what: "den" | "hoard" | "doorway", at: square, leader: a creature or -1 } or null, gap: [x0, y0, x1, y1] or null, start: one of STARTS, and with `help` asked for: help: { side, at: squares, who: creatures } or null }. */
 export function withSetting(set, on) {
   const { seed, cards } = set, most = Math.max(...cards.map(c => c.side)); let { map, at } = set, exit = null, guard = null, start = "alert"; map = { ...map, cells: map.cells.slice() };
   if (on.gap) { const d = own(seed, 0x1B873593, 0x6A09E667); if (!d.int(4) && most <= 2) { map = makeGap(GAPS[d.int(GAPS.length)], d, most); at = place(seed, cards, set.index, map, d); } }   /* one fight in four, but none with a creature that couldn't get through */
@@ -86,5 +96,5 @@ export function withSetting(set, on) {
     guard = { what, at: q, leader: d.int(2) && cards.filter(c => !c.role).length > 1 ? leaderOf(cards) : -1 }; } }
   /* half alert, the rest shared by the other three */
   if (on.starts) { const d = own(seed, 0x165667B1, 0x3C6EF372); start = STARTS[Math.max(0, d.int(6) - 2)]; }
-  return { ...set, map, at, setting: { exit, guard, gap: map.gap ?? null, start } };
+  return { ...set, map, at, setting: { exit, guard, gap: map.gap ?? null, start, ...(on.help ? { help: reserve(set, exit, guard, map) } : {}) } };
 }

@@ -10,7 +10,7 @@ import { ILLS, advance, escape, frontGap, me, meanOf, start, watched } from "./b
 import { aimCandidates } from "../../scripts/area.mjs";
 import { attackPenalty, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { P, acOf, coming, everHurt, fair, falls, getsOut, grudge, landed, leftOf, look, lowSince, note, planNow, running, shotLeft, strong, turnOf, wayOut, weights } from "./plan.mjs";
+import { P, acOf, coming, everHurt, fair, falls, getsOut, grudge, landed, leftOf, look, lowSince, note, planNow, fetching, running, shotLeft, strong, turnOf, wayOut, weights } from "./plan.mjs";
 
 /** The numbers. "blows" are in a foe's usual blow, 5 + 1.5 x the hero's level; the rest are shares of the damage a move deals. */
 export const TABLE = {
@@ -54,7 +54,7 @@ function size(i) {
 /* what the plan and this hero's own failings make of it: which foe a blow is worth most at, how dear spells are, how much it minds being dropped */
 function planned(i) {
   const c = st.card[i], first = st.left === st.budget && !st.attacks; pose = P.posture; lull = P.quiet >= N.patience - 1 && P.quiet > 0; goIn = P.quiet >= N.patience; const mad = N.splits ? grudge(i) : -1; look(i);
-  for (const t of foes) { let m = 1 + TABLE.hurt[looks(t)] + (t === P.focus ? N.focusPull : 0); for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && (st.card[j].role === "caster" || st.card[j].role === "healer" || 3 * st.hp[j] < st.mx[j]) && gap(j, t) <= 5) { m += N.peel; break; } if (t === mad && t !== P.focus) { m += TABLE.mad; if (first) note("splits"); } more[t] = m; }
+  for (const t of foes) { let m = 1 + TABLE.hurt[looks(t)] + (t === P.focus ? N.focusPull : 0) + N.focusPull * fetching(t); for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && (st.card[j].role === "caster" || st.card[j].role === "healer" || 3 * st.hp[j] < st.mx[j]) && gap(j, t) <= 5) { m += N.peel; break; } if (t === mad && t !== P.focus) { m += TABLE.mad; if (first) note("splits"); } more[t] = m; }
   thrift = P.race < .5 && P.posture !== "fall back" ? N.sparesSpells : 1; nerve = c.role === "caster" && N.tooClose < 1 && !everHurt(i) ? N.tooClose : 1; if (nerve < 1 && first) note("tooClose");
   chasing = N.chases === 1 && foes.some(t => looks(t) === 3 && gap(i, t) <= c.speed + 5); if (chasing && first) note("chases"); stake = chasing || goIn ? 0 : N.stake * usual(i) * nerve; weak = !chasing && !goIn && 3 * st.hp[i] < st.mx[i] ? N.care : 0;
   eager = N.forgetsShield === 1 && canRaise(i) && (landed(i) || foes.some(t => looks(t) === 3 && gap(i, t) <= 5)); if (eager && st.attacks) note("forgetsShield");

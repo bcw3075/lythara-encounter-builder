@@ -9,7 +9,7 @@ import * as V from "./events.mjs";
 import { INTENT } from "./intents.mjs";
 import { stage } from "./intent.test.mjs";
 const { st } = engine, I = await import("./intent.mjs"), M = await import("./mistakes.mjs").catch(() => ({})), Z = await import("./errscore.mjs").catch(() => ({}));
-const NATURES_BEFORE = ["e4ca56a9c3c943cb", "14f26d366984e206"];   /* the sums of 200 seeds with --natures and no mistakes. Made anew at N7b, which changed morale on purpose; until then they were N5's (af2b17ee8e8c1926, 33fb7c1d64281450) */
+const NATURES_BEFORE = ["53dbd02fe69a353e", "c89af16d88ed586e"];   /* the sums of 200 seeds with --natures and no mistakes. Made anew at N8b, which moved when they run on purpose (the owner: "If they are at more than 30% and just don't like the way the fight is going then ehhh") and counts it; until then they were N7b's (e4ca56a9c3c943cb, 14f26d366984e206), which changed morale on purpose; until then they were N5's (af2b17ee8e8c1926, 33fb7c1d64281450) */
 
 export function mistakeTests(t, cards) {
   const { is, group, hero } = t, A = () => hero("A", "front-liner"), B = () => hero("B", "skirmisher"), at_ = k => T.MISTAKES.findIndex(m => m.key === k), card = n => cards.find(c => c.name === n);

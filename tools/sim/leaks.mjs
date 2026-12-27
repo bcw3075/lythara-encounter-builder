@@ -47,12 +47,15 @@ export function countLeaks({ from, n, cards, by, settings }) {
   return out;
 }
 /* what a creature couldn't know, made another. K: what it knows as things are, so that what shows (how hurt someone looks) stays the same */
-const HIDDEN = {
+const HIDDEN = {   /* every one a row of its own */
   "a hero's HP, looking as hurt as before": (i, k) => others(i, j => { if (!foe(i, j) || !up(j)) return; const was = k.known(i).hp[j], hp = own("hp"), v = hp[j]; for (const w of [v - 3, v + 3, v - 1, v + 1]) if (w > 0 && w < st.mx[j] && v < st.mx[j]) { hp[j] = w; if (k.known(i).hp[j] === was) return; } hp[j] = v; }),
   "a friend's HP, looking as hurt as before": (i, k) => others(i, j => { if (foe(i, j) || !up(j)) return; const was = k.known(i).hp[j], hp = own("hp"), v = hp[j]; for (const w of [v - 3, v + 3, v - 1, v + 1]) if (w > 0 && w < st.mx[j] && v < st.mx[j]) { hp[j] = w; if (k.known(i).hp[j] === was) return; } hp[j] = v; }),
   "a hero's AC, saves, level and role": i => cardWith(i, () => ({ ac: 40, saves: { fortitude: 30, reflex: 30, will: 30 }, level: 20, role: "nobody", denies: 25 })),
   "a hero's spells left, healing and shield's HP": i => others(i, j => { if (foe(i, j)) { own("heals")[j] = 0; own("shHp")[j] = 1; own("wounded")[j] = 3; } }),
-  "what doesn't show on a hero": i => { const cv = own("cv"); others(i, j => { if (foe(i, j)) for (const k of [C.CLUMSY, C.STUPEFIED, C.DRAINED, C.STRONGER, C.STEADIER]) cv[k * MAX + j] = 2; }); }
+  "what doesn't show on a hero": i => { const cv = own("cv"); others(i, j => { if (foe(i, j)) for (const k of [C.CLUMSY, C.STUPEFIED, C.DRAINED, C.STRONGER, C.STEADIER]) cv[k * MAX + j] = 2; }); },
+  /* fleeing (N8b): who is off the map, where and how whole; and, for one that came as help or is back, a foe it neither sees nor hears */
+  "who is off the map, and how whole": i => others(i, j => { if (pal(i, j) && st.away[j]) { own("hp")[j] = 1; own("x")[j] = 3; own("y")[j] = 3; } }),
+  "help that has come: a hero it neither sees nor hears": (i, k) => { if (k.cameFor(i) < 0) return; const K = k.known(i), y = own("hp"), c = own("card"); others(i, j => { if (foe(i, j) && !st.dead[j] && K.dead[j]) { y[j] = 1; c[j] = { ...c[j], level: 20, role: "healer" }; } }); }
 };
 /* --bands: what is asked of the orders. Each answers in the engine's state or the band's books what this creature could not know */
 const BACK_ = () => ({ goal: { r: st.round, o: { part: "fallBack" } }, jobs: {} }), missed = (b, i) => { const m = b?.mem[i], o = b && b.leader >= 0 && b.leader !== i ? b.mem[b.leader].standing.goal : null; return !!m && !!o && JSON.stringify(o.o) !== JSON.stringify(m.standing.goal?.o); };

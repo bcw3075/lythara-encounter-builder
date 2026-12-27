@@ -22,7 +22,7 @@ export function reviewTests(t, cards) {
     is("four fifths gone, its one foe unhurt: it runs", at(alone(K), .2), "flee");
     is("the same wound, its foe nearly down: it stays", at(alone(K), .2, () => low(0, .1)), null);
     is("the same wound, three foes, one of them nearly down: it runs", at(alone(K, 3), .2, () => low(0, .1)), "flee");
-    is("the same wound, three foes, all badly hurt: it stays", at(alone(K, 3), .2, () => [0, 1, 2].forEach(j => low(j, .3))), null);
+    /* N8b: with 1 of 7 HP it is past the owner's 15% ("down to 15% or less health and the party is obviously going to win"), and three such are more than it can take: it used to stay. With 2 of 7, below, it does */ is("the same wound, three foes, all badly hurt: it runs; less hurt, it stays", [.2, .3].map(p => at(alone(K, 3), p, () => [0, 1, 2].forEach(j => low(j, .3)))), ["flee", null]);
     const ogre = f => at(alone("Ogre Warrior"), .2, f); is("one with a written nature too: the ogre", [ogre(), ogre(() => low(0, .1))], ["flee", "bring down"]);
     is("what it can't perceive gives it no heart: the one nearly down is behind a wall", (() => { const s = stage(t, cards, K, { heroes: [A(), A()], at: [[18, 5], [10, 5], [20, 5]], setting: EAST, cells: wall(t.bare(), 13) }); return at(s, .1, () => low(1, .1)); })(), "flee"); });
   /* read in seed 54 */
@@ -40,7 +40,7 @@ export function reviewTests(t, cards) {
     is("a written nature's own word still holds: the goblin (as before)", (() => { const s = stage(t, cards, "Goblin Warrior", { heroes: [A()], at: [[15, 5], [20, 5]], friends: ["Goblin Warrior", "Goblin Warrior"], beside: [[20, 7], [20, 3]] }); s.turn(); return s.turn(() => { s.gone(2); s.gone(3); s.hurt(5, 0); }).intent; })(), "yield"); });
 
   /* 8. "A friend counts as fallen only when the creature saw it fall, saw its body, or was told; a friend merely out of sight is unknown and weighs nothing" */
-  group("review 8: a friend out of sight", () => { const three = (x, cells, who = "Wolf") => { const s = stage(t, cards, who, { heroes: [A()], at: [[15, 5], [20, 5]], friends: [who, who], beside: [[x, 5], [x, 8]], setting: EAST, cells }); s.turn(); return s; }, gone = s => s.turn(() => { s.gone(2); s.gone(3); }).intent;
+  group("review 8: a friend out of sight", () => { const three = (x, cells, who = "Wolf") => { const s = stage(t, cards, who, { heroes: [A()], at: [[15, 5], [20, 5]], friends: [who, who], beside: [[x, 5], [x, 8]], setting: EAST, cells }); s.turn(); return s; }, gone = s => s.turn(() => { s.gone(2); s.gone(3); st.hp[s.i] = 6; /* N8b: a quarter of its HP; unhurt it no longer runs for its losses: the owner, "If they are at more than 30% and just don't like the way the fight is going then ehhh" */ }).intent;
     is("two of three die behind a wall: it knows nothing of it", gone(three(10, wall(t.bare(), 13))), null); is("and before its eyes (as before)", gone(three(18, t.bare())), "flee");
     const s = three(10, wall(t.bare(), 13)); is("they stand there all the while: nothing either (as before)", s.turn().intent, null); gone(s); is("it comes to where they lie", s.turn(() => { for (const j of [2, 3]) s.to(j, 19, 2 + 3 * j); }).intent, "flee"); });
 

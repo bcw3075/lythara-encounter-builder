@@ -65,7 +65,8 @@
   "held": { "is": "holds on", "from": "once its jaws are shut on someone it hates to let go" },
   "givesUp": { "is": "when the fight turns", "from": "when badly hurt, or when half the side is down" },
   "alsoGivesUp": [
-   { "is": "it has its meal", "from": "one downed victim is enough" }
+   { "is": "it has its meal", "from": "one downed victim is enough" },
+   { "is": "half its side is gone", "from": "when half the side is down" }
   ],
   "cornered": { "is": "fights on", "from": "a dire wolf holds on longer than a common one" },
   "lost": { "is": "follows", "from": "it can smell and see who is hurt or alone" },

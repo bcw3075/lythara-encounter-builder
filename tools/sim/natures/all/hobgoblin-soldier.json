@@ -66,7 +66,8 @@
   "cornered": { "is": "never yields", "from": "An officer's order wins over everything, even their own lives." },
   "leader": { "is": "obeys", "from": "An officer's order wins over everything" },
   "leaderFalls": { "is": "the next takes over", "from": "the next in rank should take over at once" },
-  "lost": { "is": "waits", "from": "doesn't run forward alone" }
+  "lost": { "is": "waits", "from": "doesn't run forward alone" },
+  "afterFleeing": { "is": "fetches others", "from": "back to the nearest other soldiers" }
  },
  "lacks": [
   "It gives up on an order, and then in good order: only a leader played with --bands can call it back.",

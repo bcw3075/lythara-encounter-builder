@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SILENT, picks, shapeOf, slugOf } from "./schema.mjs";
-import { LADDERS, TEMPERS, bandOf, moraleRow, numbersOf } from "../brain.table.mjs";
+import { LADDERS, OWN_WORDS, TEMPERS, bandOf, moraleRow, numbersOf } from "../brain.table.mjs";
 
 export const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), "all");
 /* what each word of `about` is for the brain: ranks of [intent, when it can be held] (WHEN in intent.mjs) */
@@ -19,10 +19,12 @@ export function structOf(d, card) {
   const silent = p.givesUp === SILENT, never = p.givesUp === "never" || silent && moraleRow({ ...card, mind: p.mind }).weights === null, also = p.alsoGivesUp ?? [], corner = CORNERED[p.cornered ?? "never yields"];
   return { written: true, numbers: n, band: bandOf(p), mistakes: Object.fromEntries((p.mistakes ?? []).map(m => [m.is, m.ever])),
     mind: one("mind", p.mind), discipline: one("discipline", p.discipline), intents: one("about", [...(never ? [] : [[["flee", "it gives up and has a way out"]]]), ...p.about.flatMap(a => RANKS[a].map(r => [r]))]), goesFor: one("goesFor", p.goesFor), fights: one("ways", fights), wants: one("wants", WANTS[p.wants] ?? "none", { said: p.wants }), fallen: one("fallen", p.fallen === SILENT ? "leaves" : p.fallen), held: one("held", p.held === "holds on"),
-    temper: one("temper", p.temper === SILENT ? TEMPERS.find(r => r.is({ ...card, mind: p.mind, discipline: p.discipline })).temper : p.temper), givesUp: one("givesUp", never ? [] : [p.givesUp, ...also], { ...(silent ? { asKind: true } : {}), ...(n.gHurt !== null ? { before: beforeOf(p) } : {}) }), leader: one("alsoGivesUp", also.includes("its leader falls")), vain: one("alsoGivesUp", also.includes("nothing it tries works")),
-    ...(corner ? { cornered: one("cornered", corner.is, corner) } : {}) /* silent: as its kind */, post: one("post", p.post ?? null), lost: one("lost", p.lost), ...(P.afterFleeing ? { afterFleeing: one("afterFleeing", p.afterFleeing) } : {}) /* played by nobody yet */ };
+    temper: one("temper", p.temper === SILENT ? TEMPERS.find(r => r.is({ ...card, mind: p.mind, discipline: p.discipline })).temper : p.temper), givesUp: one("givesUp", never ? [] : [p.givesUp, ...also], { ...(silent ? { asKind: true } : {}), ...(n.gHurt !== null ? { before: beforeOf(p) } : {}), ...(earlyOf(p).length ? { early: earlyOf(p) } : {}) }), leader: one("alsoGivesUp", also.includes("its leader falls")), vain: one("alsoGivesUp", also.includes("nothing it tries works")),
+    ...(corner ? { cornered: one("cornered", corner.is, corner) } : {}) /* silent: as its kind */, post: one("post", p.post ?? null), lost: one("lost", p.lost), ...(P.afterFleeing ? { afterFleeing: one("afterFleeing", p.afterFleeing) } : {}) };
 }
 const beforeOf = p => LADDERS.givesUp[p.givesUp]?.before;
+/* what the entry itself says is reason enough at any health: it wins over the owner's 15 and 30% (FLIGHT) */
+const earlyOf = p => [...(p.givesUp === "when half its side is gone" ? ["half its side"] : p.givesUp === "at the first hard blow" ? ["its first hard blow"] : []), ...(p.alsoGivesUp ?? []).flatMap(k => OWN_WORDS[k] ?? [])];
 /** The words in the module's own seven lines, for its packet. (What the module has no line for yet stays in the file.) */
 export const linesOf = d => Object.fromEntries(["mind", "goesFor", "fightsBy", "givesUp", "discipline", "knows", "notes"].filter(k => d.words[k]).map(k => [k, { ...(k === "mind" || k === "discipline" ? { pick: d.plays[k].is } : {}), text: d.words[k], by: "gm" }]));
 
