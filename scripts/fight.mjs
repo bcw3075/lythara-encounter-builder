@@ -26,7 +26,7 @@ import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, str
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, areaName, bestAims, isSpace, placeable, sharing, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, plainWords, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
@@ -568,6 +568,16 @@ const inStance = (actor, name) => /^stance:/i.test(name ?? "") && (actor.itemTyp
 /** A stance whose check critically failed can't be used again for 1 minute (10 rounds of the fight it failed in), kept on the actor by its slug (0.50.0, review 8). */
 const stanceBlocked = (actor, slug) => { const b = actor?.getFlag?.(ID, "stanceBlocked")?.[slug]; const c = b && game.combats.get(b.combat); return !!c?.started && c.round < b.until; };
 const hasEffect = (actor, uuid) => !!uuid && (actor.itemTypes?.effect ?? []).some(e => (e._stats?.compendiumSource ?? e.flags?.core?.sourceId ?? e.sourceId) === uuid);
+/** Is an effect on, and would putting it on again gain nothing (0.78.1)? One that runs out this turn ("until the end of your next turn") gains a round. */
+const runsOut = e => e.system?.duration?.unit === "rounds" && Number(e.system.duration.value) <= 1 && Number(e.system.start?.value) < game.time.worldTime;
+const cameFrom = e => e._stats?.compendiumSource ?? e.flags?.core?.sourceId ?? e.sourceId;
+const stillOn = (actor, uuid) => !!uuid && (actor.itemTypes?.effect ?? []).some(e => cameFrom(e) === uuid && !runsOut(e));
+/** Why a rally that doesn't help its own user would help nobody (0.78.1): no friend of its kind in the fight, or each has it on. Distance isn't read: it may move first. */
+function rallyIdle(actor, to, uuid) {
+  const tok = actor.token ?? actor.getActiveTokens?.(false, true)?.[0]; if (!tok?.parent) return null;
+  const kin = alliesOf(tok.parent, tok).filter(a => !a.hidden && !isDeadNow(a.actor) && rallies(to, { traits: a.actor.system?.traits?.value, level: a.actor.level }, actor.level));
+  return !kin.length ? "none" : kin.every(a => stillOn(a.actor, uuid)) ? "on" : null;
+}
 function effectsOfAbility(actor, item, slug) {
   const out = {};
   if (slug === "elemental-blast" && actor.isOfType?.("character") && game.pf2e?.ElementalBlast) {
@@ -595,10 +605,10 @@ function effectsOfAbility(actor, item, slug) {
   const text = String(item.system.description?.value ?? ""), links = [...text.matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.\w+)\]\{(Effect:[^}]*)\}/g)];
   /* 0.47.0 (P-1, Channeled Protection: "You and all adjacent allies gain..."): one effect for itself and its friends nearby; adjacent is within 5 feet */
   const group = String(text).replace(/<[^>]+>/g, " ").match(/\byou and (?:all |your )?(adjacent )?allies(?: within (\d+) feet)?\b/i);
-  if (links.length === 1 && group && (group[1] || group[2]) && !/\bbasic\b|\b(?:attempt|attempts|must make|must succeed at) an? [^.]*sav/i.test(String(text).replace(/<[^>]+>/g, " "))) { out.groupEffect = links[0][1]; out.groupEffectName = links[0][2]; out.groupRange = group[2] ? Number(group[2]) : 5; out.groupOn = hasEffect(actor, links[0][1]); return out; }   /* review 13: not one that asks a save (live test: a bonus "to your Reflex saving throws" is no save asked); review 10: whether it is on already */
+  if (links.length === 1 && group && (group[1] || group[2]) && !/\bbasic\b|\b(?:attempt|attempts|must make|must succeed at) an? [^.]*sav/i.test(String(text).replace(/<[^>]+>/g, " "))) { out.groupEffect = links[0][1]; out.groupEffectName = links[0][2]; out.groupRange = group[2] ? Number(group[2]) : 5; out.groupOn = stillOn(actor, links[0][1]); return out; }   /* review 13: not one that asks a save (live test: a bonus "to your Reflex saving throws" is no save asked); review 10: whether it is on already */
   /* 0.77.0 (TF-29): "all allied hryngars within 20 feet": each of them, nobody else; a text about allies that can't be read is the GM's card, never a gift to one */
-  const rally = links.length === 1 ? rallyOf(text, CONFIG.PF2E?.creatureTraits) : null;
-  if (rally?.to && !/\bsav(?:e|ing throw)\b/i.test(plainWords(text))) { out.groupEffect = links[0][1]; out.groupEffectName = links[0][2]; out.groupRange = rally.to.range; out.groupOnly = rally.to; out.groupOn = rally.to.self && hasEffect(actor, links[0][1]); return out; }
+  const rally = links.length === 1 ? rallyOf(text, CONFIG.PF2E?.creatureTraits, actor.name) : null;
+  if (rally?.to) { out.groupEffect = links[0][1]; out.groupEffectName = links[0][2]; out.groupRange = rally.to.range; out.groupOnly = rally.to; out.groupOn = rally.to.self && stillOn(actor, links[0][1]); if (!rally.to.self) out.groupIdle = rallyIdle(actor, rally.to, links[0][1]); return out; }   /* 0.78.1: the texts rallyOf takes ask no save: a bonus "to saving throws" isn't one */
   if (links.length === 1 && !rally.several && /\b(?:another|an? ally|ally)\b/i.test(text) && !/saving throw|\bbasic\b|\bReflex\b|\bFortitude\b|\bWill\b/.test(text)) {
     const r = text.match(/within (\d+) feet/i); out.allyEffect = links[0][1]; out.allyEffectName = links[0][2]; out.allyEffectRange = r ? Number(r[1]) : null; if (/\banother\b/i.test(text)) out.allyEffectOthers = true;   /* review 7: "another kobold" isn't itself */
   }
@@ -611,9 +621,11 @@ function effectsOfAbility(actor, item, slug) {
     ChoiceSet with one answer it can take is taken. spell: { tok, item, rank } for an effect from a spell: its level is the cast rank (Heroism's bonus,
     Bless's aura size read it) and its origin the caster, as PF2e's own drop sets them (an aura such as Bless's is spread only from its caster's copy). */
 async function putEffect(on, step, { self = false, spell = null, user = null, from = null, ownTurn = false } = {}) {
-  if (hasEffect(on, step.effect)) return "on";
+  const old = step.mode === "group" && !stillOn(on, step.effect) ? (on.itemTypes?.effect ?? []).filter(e => cameFrom(e) === step.effect) : [];   /* 0.78.1: a war cry shouted again before it ran out lasts a round longer */
+  if (!old.length && hasEffect(on, step.effect)) return "on";
   if (spell && immuneTo(on, spell.item)) return "immune";   /* 0.47.0 live test: Courageous Anthem (mental) went on mindless skeletons */
   const src = await fromUuid(step.effect); if (!src) return "missing";
+  if (old.length) await watched(() => on.deleteEmbeddedDocuments("Item", old.map(e => e.id)));
   const data = src.toObject(); delete data._id; data._stats = { ...(data._stats ?? {}), compendiumSource: step.effect };
   if (spell) { if (data.system?.level) data.system.level.value = spell.rank ?? data.system.level.value;
     data.system.context = { origin: { actor: spell.tok.actor.uuid, token: spell.tok.uuid, item: spell.item?.uuid ?? null, spellcasting: null, rollOptions: [] }, target: { actor: on.uuid, token: on.getActiveTokens?.(false, true)?.[0]?.uuid ?? null }, roll: null }; }
@@ -5872,7 +5884,7 @@ function inAuraOf(holder, slug, others) {
   const scene = holder.parent, p = placeOf(holder, scene);
   return others.every(x => { if (!x || !floorsMeet(holder, x)) return false;
     if (typeof aura?.containsToken === "function" && holder.object && x.object) { try { return !!aura.containsToken(x); } catch (e) { console.warn(`${ID} | aura`, e); } }
-    const q = placeOf(x, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(holder) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: elevUp(x) }, { reach: radius }) <= radius; });
+    const q = placeOf(x, scene); return distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(holder) }, { x: q.pos[0], y: q.pos[1], size: q.span, elev: elevUp(x) }) <= radius; });   /* feet, not a reach (0.78.1) */
 }
 /** Was this gate of this step asked already (before a reload, a hold or a stop)? Then its stored answers stand and nobody is listed as "not asked". */
 const askedBefore = (combat, id, i, key) => !!request(combat, id)?.gates?.[i]?.[key];
@@ -7616,7 +7628,7 @@ export async function onActionCard(message) {
   if (c.type === "attack-roll") await dodgeAttack(combat, tok, message, { ranged, spell: spellAttack }).catch(e => { if (!e?.gone) console.warn(`${ID} | dodge`, e); });
   if (c.type === "attack-roll") await attackSeen(combat, tok, message, { ranged, spell: spellAttack }).catch(e => { if (!e?.gone) console.warn(`${ID} | own reaction`, e); });
   if (["mount", "command-an-animal"].includes(slug)) await offerBuck(combat, tok).catch(e => { if (!e?.gone) console.warn(`${ID} | buck`, e); });
-  const trig = cardTrigger({ type: c.type ?? null, ranged, spell: !!f.casting, consumable, traits: [...traits], slug, name: name ?? srcName });
+  const trig = cardTrigger({ type: c.type ?? null, degree: DEGREE[c.outcome] ?? null, ranged, spell: !!f.casting, consumable, traits: [...traits], slug, name: name ?? srcName });
   if (!trig) return;
   /* one Cast a Spell is one trigger: its cast card (manipulate) and then its attack roll (ranged) would offer twice (seen live, 0.21.0) */
   if (f.casting && ["manipulate", "concentrate"].includes(trig.gate)) castCards.set(tok.actor.id, { at: clock(), gate: trig.gate });

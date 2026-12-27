@@ -202,7 +202,7 @@ export function trackWords(list = []) {
     included: "enters"), Everdistant Defense before it leaves the first square from which it is in or about to step into the aura ("moves
     through"). zones: [{ id, pos, span, elev, ft, enter }]. Returns [{ k, ids }] by route index, as routeGates does. */
 export function zoneGates(route = [], mover = {}, zones = []) {
-  const out = new Map(), d = (k, z) => distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elev ?? 0 }, { x: z.pos[0], y: z.pos[1], size: z.span ?? 1, elev: z.elev ?? 0 }, { reach: z.ft });
+  const out = new Map(), d = (k, z) => distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elev ?? 0 }, { x: z.pos[0], y: z.pos[1], size: z.span ?? 1, elev: z.elev ?? 0 });   /* 0.78.1: feet of an aura, not of reach: only reach counts a second diagonal square as 10 */
   for (const z of zones) { if (!(z.ft > 0) || route.length < 2) continue; let hit = null;
     if (z.enter) { for (let k = 1; k < route.length && hit == null; k++) if (d(k, z) <= z.ft) hit = k; }
     else for (let k = 0; k < route.length - 1 && hit == null; k++) if (d(k, z) <= z.ft || d(k + 1, z) <= z.ft) hit = k;
@@ -515,6 +515,10 @@ export function moveTrigger({ action = "walk", squares = 0, ownTurn = true, step
 export const STEPS_WORDS = { 2: "two", 3: "three" };
 /* Action cards whose movement shows as a token move (the move tells; the card would only ask twice), and the two move actions that leave no square. */
 const MOVERS = ["stride", "crawl", "leap", "fly", "swim", "climb", "burrow", "sneak", "tumble-through", "long-jump", "high-jump", "balance", "mount", "travel"];
+/* A failed check for one of these moves nobody, but it was a move action, and one that leaves no square triggers as it ends (0.78.1). A failed Tumble
+   Through triggers "as if you had moved out of the square you started in" (Player Core); a critically failed High Jump falls where it stands. A failed
+   Long Jump and a plain failed High Jump still Leap: their move tells. */
+const STUCK = { balance: 1, climb: 1, swim: 1, "tumble-through": 1, "high-jump": 0 };
 const STAYS = { stand: "stood up", "drop-prone": "dropped prone" };
 /* Consumables whose activation is an Interact (manipulate) by their own rules: drinking, applying, injecting. Others vary (a talisman is usually free). */
 const HAND_CONSUMABLES = ["potion", "elixir", "oil", "mutagen", "drug"];
@@ -532,7 +536,7 @@ export function readCard(html = "", options = [], traits = []) {
   return { traits: [...out], title, slug, itemCard: /class="[^"]*\bitem-card\b/.test(h) };
 }
 /** A chat card as a trigger. card: { type (PF2e's context type or null), ranged, spell (it is a cast card), consumable (its category, or true when
-    unknown), traits ([] of slugs from the card's tags, its origin and its context), slug (the action's, sluggified), name }. Returns null,
+    unknown), degree (0 to 3, a check's), traits ([] of slugs from the card's tags, its origin and its context), slug (the action's, sluggified), name }. Returns null,
     { step: true } (a Step: the next one-square move is no trigger), or { gate, sure, kind, why }. */
 export function cardTrigger(card = {}) {
   const traits = card.traits ?? [], name = card.name || "an action";
@@ -548,6 +552,7 @@ export function cardTrigger(card = {}) {
   if (card.slug === "release") return null;   /* Release has the manipulate trait and triggers nothing (Player Core pg. 417) */
   if (traits.includes("manipulate")) return { gate: "manipulate", sure: true, kind: `used ${name} (manipulate)` };
   if (traits.includes("move")) { if (Object.hasOwn(STAYS, card.slug ?? "")) return { gate: "stay", sure: true, kind: STAYS[card.slug] };
+    if (Object.hasOwn(STUCK, card.slug ?? "") && card.type === "skill-check" && card.degree != null && card.degree <= STUCK[card.slug]) return { gate: "stay", sure: true, kind: `failed to ${card.slug.replace(/-/g, " ")} (a move action)` };
     return MOVERS.includes(card.slug) ? null : { gate: "stay", sure: true, kind: `used ${name} (a move action)` }; }
   return focused;
 }

@@ -1,4 +1,5 @@
 /* Hooks, settings, the left-bar group and the API. The work is in builder.mjs (Foundry) and the pure files. */
+import { calmSaves } from "./calm.mjs";
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
@@ -198,6 +199,7 @@ Hooks.on(`${ID}.reactionPrompt`, data => { onReactionPrompt(data); });
 Hooks.on("preDeleteCombat", (combat, options, userId) => { if (onPreDeleteCombat(combat, options, userId) === false) return false; });
 Hooks.once("ready", () => {
   /* a monster's own Shield Block on a player's blow (0.48.0): PF2e's applyDamage, wrapped where it runs (the page that applies the damage) */
+  calmSaves();   /* 0.78.1 */
   if (globalThis.libWrapper) { try { globalThis.libWrapper.register(ID, "CONFIG.Actor.documentClass.prototype.applyDamage", applyDamageWrap, "WRAPPER"); } catch (e) { console.warn(`${ID} | shield block`, e); } }
   onRunnerReady().catch(e => console.error(`${ID} | runner`, e));
   dropMyRoomAsks().catch(e => console.warn(`${ID} | room asks`, e));   /* a Preview this user left behind (0.42.0, review 6) */

@@ -278,14 +278,33 @@ export function lastsPastTurn(html, { self = false } = {}) {
   if (!ends.length || /\buntil the (?:start|beginning) of\b[^.;,]{0,60}\bturn\b/i.test(t)) return false;
   return ends.every(who => self ? !/\b(?:target|foe|enemy|ally|triggering|creature)'s$/.test(who) : who === "your" || (/^the .+'s$/.test(who) && !/\b(?:target|foe|enemy|ally|triggering|affected|creature|recipient|victim)\b/.test(who)));
 }
-const KIN = { hryngar: ["duergar", "hryngar"] };   /* PF2e's trait keeps the older name */
-export function rallyOf(html, traits = {}) {
-  const t = plainWords(html), several = /\ballies\b|\b(?:all|each|every) (?:allied|ally)\b/i.test(t);
-  const m = /\b(themsel(?:f|ves) and )?(?:all|each|every) (?:allied ([a-z-]+?)s?|(?:([a-z-]+) )?all(?:y|ies))( of equal or lower level)?(?: that (?:are|is))? within (\d+) feet\b/i.exec(t);
-  if (!m) return { several, to: null };
-  const word = String(m[2] ?? m[3] ?? "").toLowerCase(), plain = !word || word === "creature", kin = plain ? null : (KIN[word] ?? [word]).filter(k => k in traits);
-  if (kin && !kin.length) return { several, to: null };
-  return { several, to: { self: !!m[1], kin, level: !!m[4], range: Number(m[5]), word: plain ? null : word } };
+const KIN = { hryngar: ["duergar", "hryngar"], good: ["good", "holy"], evil: ["evil", "unholy"] };   /* PF2e's trait keeps the older name; an alignment no longer in its list is still on old creatures */
+/* the user itself, named just before "and ... allies": "themself", "you", "the mystic", "Vare" (0.78.1: a chief whose text used its name was left out of its
+   own war cry). Somebody else named there ("the hero and their allies") isn't: that text is the GM's. */
+const NOT_SELF = /\b(?:heroe?s?|foes?|enem(?:y|ies)|targets?|creatures?|victims?|all(?:y|ies)|opponents?|land|area|others?|groups?|characters?)\b/i;
+const SELF = /(?:\b(?:themsel(?:f|ves)|himself|herself|itself|you)|(?:^|[.;:] )The [\p{L}'-]+(?: [\p{L}'-]+)?|(?:^|[.,;:] |\b(?:to|gives|granting|grants) )\p{Lu}[\p{L}'-]*(?: (?:the |of )?\p{Lu}[\p{L}'-]*){0,3})$/u;
+/** Whom a rallying power helps. name: the user's own name, for a text that calls it by it. */
+export function rallyOf(html, traits = {}, name = null) {
+  /* an area link with no words of its own ("allies in a @Template[emanation|distance:50]") reads as PF2e shows it */
+  const raw = String(html ?? "").replace(/@Template\[([^\]]*)\](?!\{)/g, (all, x) => { const d = /distance:(\d+)/.exec(x)?.[1], k = /\b(emanation|burst|cone|line)\b/.exec(x)?.[1]; return d && k ? `${d}-foot ${k}` : all; });
+  const t = plainWords(raw).replace(/’/g, "'"), several = /\ballies\b|\b(?:all|each|every) (?:allied|ally)\b/i.test(t), none = { several, to: null };
+  /* more than a gift: a save or a check, a Strike it hangs on, damage, healing or a penalty, someone who can no longer get it, one weapon only, or an effect of
+     several strengths: the GM's card. A bonus "to saving throws" is no save asked. */
+  if (/@Check\[|@Damage\[|\{Effect:[^}]*\d\}/.test(raw) || /\bmust succeed\b|(?<!\bto )\battempts? (?:an?|the|their|its)\b|\bDC \d|\bsaves? (?:or|negates?)\b|\b(?:makes?|rolls?|needs?) (?:an? |the )?(?:[a-z]+ ){0,3}sav(?:e|ing throw)\b(?!s)|\b(?:makes?|then) (?:an? |two |up to [a-z]+ )?(?:[a-z-]+ ){0,2}Strikes?\b|\bif (?:it|the (?:attack|check)|this|that) (?:hits?|is|succeeds?)\b|\bon a (?:hit|success|critical)\b|\bpenalty\b|\bregains?\b|\btemporarily immune\b|\bwielded by\b|\bone of (?:two|three|four|the following)\b/i.test(t) || /(?<!\b(?:with|to|on|and|or|of|melee|ranged|unarmed|weapon|their|successful) )\bStrikes(?:[.,]| (?:an?|the|with)\b)/.test(t)) return none;
+  const where = "(?: that (?:are|is))? (?:within (\\d+) feet|in an? (\\d+)-foot (?:emanation|radius))\\b(?! (?:can|who|that|with)\\b(?! can hear))", low = "( of equal or lower level)?";
+  const m = new RegExp(`\\b(?:(?:all|each|every) )?(?:(?:their|its|his|her|your) )?(?:allied ([a-z-]+?)s?|(?:(?!all\\b|each\\b|every\\b|and\\b|their\\b|its\\b|his\\b|her\\b|your\\b|of\\b|to\\b|the\\b)([a-z-]+) )?all(?:y|ies)(?: with the ([a-z-]+) trait)?)${low}${where}`, "i").exec(t);
+  if (!m) return none;
+  const all = /^(?:all|each|every)\b/i.test(m[0]), before = t.slice(0, m.index).trimEnd(), who = /^(.*) and$/is.exec(before)?.[1] ?? null;
+  if (/\bally\b/i.test(m[0]) && !all) return none;   /* "an ally within 30 feet" is one friend */
+  if (/\b(?:of|for|if|or|than|one|two|three|four|five|six|several|\d+)$/i.test(before) && !/\b(?:all|each) of$/i.test(before)) return none;   /* "one of its allies", "+1 for each ally" */
+  /* the last few words before "and": the user's own name, the start of a sentence, or "the chief" when its name says chief */
+  const words = String(name ?? "").toLowerCase().split(/[^\p{L}'-]+/u).filter(Boolean), tail = /\bthe ((?:[\p{L}'-]+ ){0,3}[\p{L}'-]+)$/iu.exec(who ?? "")?.[1] ?? "", named = words.length > 0 && (who ?? "").toLowerCase().endsWith(words.join(" "));
+  const phrase = /(?:^|[.;:,] )([^.;:,]*)$/.exec(who ?? "")?.[1] ?? "";
+  const self = who != null && (named || (!NOT_SELF.test(phrase) && (SELF.test(who) || words.includes(tail.toLowerCase().split(" ").at(-1)))));
+  if (who != null && !self) return none;   /* "the hero and their allies", "all orc and goblin allies" */
+  const word = String(m[1] ?? m[3] ?? m[2] ?? "").toLowerCase(), plain = !word || word === "creature", kin = plain ? null : (KIN[word] ?? [word]).filter(k => k in traits || word in KIN && k === word && ["good", "evil"].includes(word));
+  if (kin && !kin.length) return none;
+  return { several, to: { self, kin, level: !!m[4], range: Number(m[5] ?? m[6]), word: plain ? null : word } };
 }
 /** Is a friend one of those a rallying power helps? who: { traits, level }, by: the level of the creature using it. */
 export const rallies = (to, who, by) => (!to?.kin || to.kin.some(k => (who?.traits ?? []).includes(k))) && (!to?.level || Number(who?.level ?? 0) <= Number(by ?? 0));

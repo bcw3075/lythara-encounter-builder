@@ -1114,6 +1114,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     }
     /* 0.47.0 (P-1): an action whose effect goes on itself and its friends nearby (Channeled Protection: "You and all adjacent allies") */
     if (ab.groupEffect && !isAttack && (ab.groupOn || channeled?.has?.(ab.groupEffect))) return no(`${ab.name}'s effect (${ab.groupEffectName ?? ab.name}) is already on {them}, so using it again would waste the action.`);   /* review 10 */
+    if (ab.groupEffect && !isAttack && ab.groupIdle) return no(ab.groupIdle === "on" ? `Every friend ${ab.name} helps has its effect on already, so using it again would waste the action.` : `No friend here is one ${ab.name} helps, so it would do nothing.`);   /* 0.78.1 */
     if (ab.groupEffect && !isAttack) return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "group", effect: ab.groupEffect, effectName: ab.groupEffectName ?? ab.name, range: ab.groupRange ?? 5, ...(ab.groupOnly ? { only: ab.groupOnly } : {}) } };
     if (ab.allyEffect && t?.ally && !isAttack) {
       if (ab.allyEffectOthers && t.self) return no(`${ab.name} is for another creature, not the one using it.`);
