@@ -641,6 +641,8 @@ async function putEffect(on, step, { self = false, spell = null, user = null, fr
     const fit = held.filter(w => { try { return !r.choices.predicate || new game.pf2e.Predicate(r.choices.predicate).test([...opts, ...(w.getRollOptions?.("item") ?? [])]); } catch { return false; } });
     if (fit.length === 1) r.selection = fit[0].id; }
   if ((data.system?.rules ?? []).some(r => r.key === "ChoiceSet" && r.selection == null)) return "choice";
+  /* 0.78.0 live test: PF2e writes Runic Weapon's runes on the weapon, and a monster's attacks don't read them: the runes go on its attack with that weapon too */
+  if (on.type === "npc") data.system?.rules?.push(...npcRunes(data.system.rules, on));
   /* review 8: entering a stance ends the one it was in (PF2e: one stance at a time) */
   { const isStance = it => (it?.system?.traits?.value ?? []).includes("stance"), mine = on.items.find(i => (i.slug ?? game.pf2e.system.sluggify(i.name)) === String(step.item ?? "").replace(/-\d+$/, ""));
     if (self && !spell && isStance(mine)) { const others = new Set(on.items.filter(i => isStance(i) && i.system.selfEffect?.uuid && i.system.selfEffect.uuid !== step.effect).map(i => i.system.selfEffect.uuid));
@@ -651,6 +653,19 @@ async function putEffect(on, step, { self = false, spell = null, user = null, fr
   for (const r of eff?.system?.rules ?? []) if (r.key === "RollOption" && r.toggleable && r.option && !(r.suboptions?.length) && !(r.predicate?.length) && !r.disabledIf && !String(r.option).includes("{"))   /* review 3: a toggle that depends on the situation stays the GM's */
     await watched(() => on.toggleRollOption(r.domain ?? "all", r.option, eff.id, true)).catch(e => console.warn(`${ID} | toggle`, e));
   return "on";
+}
+/** The rules that give a monster's own attack what an effect's runes give the weapon it chose (0.78.0): a monster's attacks have fixed numbers and never read
+    their weapon's runes. Only what is more than the weapon had already: +1 to hit and one more die for Runic Weapon at rank 1. */
+function npcRunes(rules, on) {
+  const picked = new Map((rules ?? []).filter(r => r.key === "ChoiceSet" && r.flag && r.selection != null).map(r => [`{item|flags.system.rulesSelections.${r.flag}}`, r.selection])), out = [];
+  for (const r of rules ?? []) {
+    const rune = r.key === "ItemAlteration" && r.mode === "upgrade" && r.value != null ? { "runes-potency": "potency", "runes-striking": "striking" }[r.property] : null, id = rune ? picked.get(r.itemId) : null;
+    const weapon = id ? on.items.get(id) : null; if (!weapon) continue;
+    const had = Number(weapon.system?.runes?.[rune]) || 0, more = had ? `max(0, (${r.value}) - ${had})` : r.value;
+    for (const m of (on.itemTypes?.melee ?? []).filter(m => m.flags?.pf2e?.linkedWeapon === id)) out.push(rune === "potency"
+      ? { key: "FlatModifier", selector: `${m.id}-attack`, type: "item", value: more } : { key: "DamageDice", selector: `${m.id}-damage`, diceNumber: more });
+  }
+  return out;
 }
 /** Does an effect spread itself as an aura from its bearer to its allies (Bless: PF2e's Aura rule that hands out the same effect)? Then only its caster
     gets it (0.47.0): its allies get it from the aura, inside its radius, as long as they stay there. */
