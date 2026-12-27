@@ -9,7 +9,7 @@ Strikes from a plan, targeting on the runner's account, automatic damage with th
 
 ## Decisions
 - **A hit that grabs by itself (0.78.0; a giant frog's Tongue Grab was a line for the GM at every hit).** `hitGrabs` (`wording.mjs`) reads "A creature hit by ... becomes Grabbed" with no save or check in the text (13 kinds of creature in PF2e 8.7.2), and `gripByHit` puts PF2e's plain Grabbed on when the hit is settled and writes the grip in the fight's book with the Strike's reach. Too big, or immune, is a note. One somebody else holds is left as it was and the line stays the GM's; so does a text that does more than hold (a choker strangles).
-- **It isn't one of the Conditions Manager's grips (0.78.0).** Those end with the holder's next turn, as Grab does; a tongue holds until the target Escapes, the holder falls or they are out of its reach. `looseGrips` looks after each turn and when a creature falls or leaves the map. The manager's Escape takes the plain condition off, and a Grabbed that something else holds too stays.
+- **It isn't one of the Conditions Manager's grips (0.78.0).** Those end with the holder's next turn, as Grab does; a tongue holds until the target Escapes, the holder falls or they are out of its reach. `looseGrips` looks after each turn, when a creature falls, leaves the map or the fight, when the fight ends, and at once when the held one is moved outside its own turn (a Shove). The manager's Escape takes the plain condition off, and a Grabbed that something else holds too stays.
 - **A blocked Strike (0.67.2, EB-94):** a Strike whose damage is magical can be blocked by a Shield spell as any; see reactions.md.
 - **Since 0.73.0 the Conditions Manager asks what it can of that, once the blow is settled** (`strikeSettled`, [saves-by-degree](saves-by-degree.md)); only what it leaves is said as below.
 - **What a Strike does beyond damage is said (0.67.0, `strikeRiders`):** a hit whose attack effects have rules the module doesn't play (Paralysis, Drain Life: 863 kinds in PF2e's bestiaries) puts the effect's name and text in the GM's note. Grab and its like stay follow-ups, and poisons and diseases stay the Conditions Manager's.
@@ -90,7 +90,7 @@ Record every id below in the release's change record when this feature, or a fea
 - **A failed flat check's note (0.39.10, code review):** it joins the request's note (it replaced it, and the turn goes on after it, so an earlier step's "Apply ... from its card" was lost).
 
 ## Open items
-- A hit's grab (0.78.0) shows PF2e's Grabbed with its Immobilized, although a tongue's target may move within its reach: the note says so. A push out of reach lets go at the next end of a turn, not at once. Severing the tongue is the GM's.
+- A hit's grab (0.78.0) shows PF2e's Grabbed with its Immobilized, although a tongue's target may move within its reach: the note says so. A holder that walks off lets go at the end of the turn, not at once: an elephant may bring its captive along, and the GM moves it. Severing the tongue is the GM's.
 - D1's full matrix wasn't re-run for 0.9.0 (18 of 18 hits applied once in the measured fight instead).
 - The same missing-degree pattern the review found in spell attacks is still in `runStrike` (`?? 0`).
 - D1's final pass with Rhea's own browser as active GM.

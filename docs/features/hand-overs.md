@@ -60,4 +60,5 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - A line whose damage card was deleted can only be pressed done.
 
 ## Open items
+- `forResults` (0.78.0) drops a result by its line: a result told over several lines leaves its later lines in, so the GM reads a little more than needed (found by Grok on made-up text).
 - Which tokens Toolbelt's and PF2e's save buttons act on was read in their code, not tried live.

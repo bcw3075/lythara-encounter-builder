@@ -2622,17 +2622,17 @@ async function gripByHit(combat, id, tok, target, step, names) {
     if ((g.most && SIZE_ORDER.indexOf(a.size) > SIZE_ORDER.indexOf(g.most)) || a.isImmuneTo?.("grabbed")) { done.push(name); await addNote(combat, id, `${name} doesn't hold ${target.name}: ${g.most && SIZE_ORDER.indexOf(a.size) > SIZE_ORDER.indexOf(g.most) ? "too big" : "immune to being grabbed"}.`); continue; }
     const had = holdsNow(combat, tok, target); if (isHeld(a) && !had) continue;
     const strike = strikesWithIds(tok.actor).find(x => x.id === step.item)?.strike, reach = strike?.item?.isRanged ? Number(strike.item.range?.max ?? strike.item.range?.increment) || 60 : tok.actor.getReach?.({ action: "attack", weapon: strike?.item }) ?? 5;
-    if (!had) { await watched(() => a.increaseCondition("grabbed")); await saveTurns(combat, { [`grips.${tok.id}.${target.id}`]: { round: combat.round, fast: true, reach } }); }
+    if (!had) { await saveTurns(combat, { [`grips.${tok.id}.${target.id}`]: { round: combat.round, fast: true, reach } }); await watched(() => a.increaseCondition("grabbed")); }   /* the book first: a Grabbed nobody has written down would never come off */
     if (!had && g.rest && !g.ask) await addNote(combat, id, `${target.name} is Grabbed by ${tok.name} (${name}). ${g.rest}`);
     if (!g.ask) done.push(name);
   }
   return done;
 }
 /** Grips by a hit alone that are over (0.78.0): the holder is dead or gone, they are further apart than it reaches, or the fight is over (`ended`: the book goes with it).
-    Grabbed comes off unless something else that lives holds the creature too. A Grab's old entry goes once nobody is held by it. fell: only this holder's. */
-async function looseGrips(combat, fell = null, ended = false) {
+    Grabbed comes off unless something else that lives holds the creature too. A Grab's old entry goes once nobody is held by it. fell: only this holder's. moved: only this held one's. */
+async function looseGrips(combat, fell = null, ended = false, moved = null) {
   const scene = sceneOf(combat), book = turns(combat).grips ?? {}, change = {}, alive = k => { const h = scene?.tokens.get(k); return !!h?.actor && !isDeadNow(h.actor) && (h.actor.hitPoints?.value ?? 1) > 0; }, loosed = new Map();
-  for (const [m, list] of Object.entries(book)) for (const [t, g] of Object.entries(list ?? {})) { if (!g || (fell && fell !== m)) continue;
+  for (const [m, list] of Object.entries(book)) for (const [t, g] of Object.entries(list ?? {})) { if (!g || (fell && fell !== m) || (moved && moved !== t)) continue;
     const target = scene?.tokens.get(t), held = !!target?.actor && isHeld(target.actor);
     if (!g.fast) { if (!held) change[`grips.${m}.${t}`] = null; continue; }
     if (held && !ended && alive(m) && feetBetween(scene.tokens.get(m), target, scene) <= (g.reach ?? 5)) continue;
@@ -7503,6 +7503,7 @@ export function onTokenMoved(doc, movement) {
   /* 0.76.0: whoever it has swallowed comes along, an undo and a floor change included; one that is carried makes no move of its own */
   if (!movement.pending?.waypoints?.length) bringInside(combat, doc);
   if (["undo", "config", "paste"].includes(movement.method) || insideAny(doc, combat)) return;
+  if (!movement.pending?.waypoints?.length && tidOf(combat.combatant) !== doc.id) looseGrips(combat, null, false, doc.id).catch(faultIn("grips"));   /* 0.78.0: pushed or dragged out of a tongue's reach; its own turn's moves are looked at when that turn ends */
   if (changedFloor(doc, movement)) { walks.delete(movement.chain?.[0]); stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
   const way = movement.passed?.waypoints ?? [], route = squaresAlong([sq(movement.origin), ...way.map(sq)]);
