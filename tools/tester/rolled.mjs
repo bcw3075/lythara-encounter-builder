@@ -16,10 +16,10 @@ export const extrasOn = text => [...String(text ?? "").matchAll(/(?<=\s)([-+\u22
 /** What is wrong with a Strike's damage roll, in words; "" when nothing is, null when it can't be told. base: the stat block's damage; fatal: that die's faces. */
 export function wrongRoll(formula, base, text, fatal = null) {
   const got = sums(formula), own = sums(base); if (!got || !own) return null; const crit = /\bCritical Hit\b/.test(text), k = crit ? 2 : 1, more = extrasOn(text), dice = {};
-  /* fatal: on a critical hit every die of the weapon becomes the bigger one, and one more is added (Player Core, Fatal) */
+  /* fatal: on a critical hit every die of the weapon becomes the bigger one, and one more is added (Player Core, Fatal), whether or not the card names it */
   for (const [f, n] of Object.entries(own.dice)) { const g = crit && fatal ? fatal : f; dice[g] = (dice[g] ?? 0) + n * k; } if (crit && fatal) more.push({ n: 0, faces: fatal, spare: 1 });
   for (const f of new Set([...Object.keys(got.dice), ...Object.keys(dice), ...more.filter(x => x.faces).map(x => String(x.faces))])) { const left = (got.dice[f] ?? 0) - (dice[f] ?? 0), t = more.filter(x => String(x.faces) === f).reduce((n, x) => n + x.n, 0), spare = more.filter(x => String(x.faces) === f).reduce((n, x) => n + (x.spare ?? 0), 0);
-    if (left < t || left > t * k + spare) return `${got.dice[f] ?? 0}d${f} where ${dice[f] ?? 0}d${f}${t ? ` and ${t}d${f} more by name` : ""} is due`; }
+    if (left < Math.max(t, spare) || left > t * k + spare) return `${got.dice[f] ?? 0}d${f} where ${dice[f] ?? 0}d${f}${t ? ` and ${t}d${f} more by name` : ""} is due`; }
   const flats = more.filter(x => !x.faces).map(x => x.n), low = flats.reduce((n, x) => n + Math.min(x, x * k), 0), high = flats.reduce((n, x) => n + Math.max(x, x * k), 0), left = got.flat - own.flat * k;
   return left < low || left > high ? `${got.flat} added where ${own.flat * k}${flats.length ? ` and ${flats.join(", ")} by name` : ""} is due` : "";
 }
