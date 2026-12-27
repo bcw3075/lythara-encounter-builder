@@ -1,0 +1,79 @@
+{
+ "schema": 1,
+ "name": "Xulgath Warrior",
+ "words": {
+  "mind": "Fierce and direct: get close and hit.",
+  "goesFor": "the nearest on the way in, then whoever wears or carries the finest prize",
+  "fightsBy": "charging straight in, a javelin on the way, and staying close so the stink does its work",
+  "givesUp": "when badly hurt and most of the others are down; not before",
+  "discipline": "Stands by its own family. A cruel leader is followed because it is worse not to.",
+  "knows": "nothing about them; surface folk are intruders and carriers of good things",
+  "notes": "Attacks intruders on sight, without talk. Showing off counts: a kill others saw is worth more than a safe one. Stops to tear a trophy from someone who falls. Does not know or care that the stink also spoils a talk.",
+  "wants": "It wants arms, gear and trophies to show the others.",
+  "fallenAndHeld": "It stops to tear a trophy from someone who falls. It holds nobody.",
+  "temper": "Proud and fierce: it fights to be seen.",
+  "alone": "It still attacks an intruder on sight, but should break sooner, since nobody is there to admire it.",
+  "withItsKind": "They come in together, but each looks for its own trophy, so they spread over several foes. Their stench overlaps, which helps them without any plan.",
+  "underALeader": "A cruel leader makes them hold to one target. They obey out of fear, so when the leader falls each goes back to its own hunt.",
+  "seen": [
+   "It is next to a foe by the end of its second turn.",
+   "It throws a javelin only on the way in, or when it can't reach anyone.",
+   "Once foes are inside its stench, it never moves out of that distance by choice.",
+   "It attacks in the first round, with no waiting and no talk.",
+   "It fights on when the first of its band falls."
+  ],
+  "playsBadly": [
+   { "fact": "It spends an action beside a fallen foe to take a trophy while others still fight.", "cause": "Trophies are how it earns respect." },
+   { "fact": "It leaves a hurt foe for a better-armed one.", "cause": "It wants that weapon." }
+  ]
+ },
+ "sure": {
+  "mind": "likely",
+  "goesFor": "likely",
+  "fightsBy": "likely",
+  "givesUp": "guess",
+  "discipline": "likely",
+  "knows": "likely",
+  "notes": "likely",
+  "wants": "likely",
+  "fallenAndHeld": "likely",
+  "temper": "likely",
+  "alone": "guess",
+  "withItsKind": "guess",
+  "underALeader": "sure"
+ },
+ "plays": {
+  "mind": { "is": "simple", "from": "Fierce and direct: get close and hit." },
+  "discipline": { "is": "loose", "from": "A cruel leader is followed because it is worse not to." },
+  "temper": { "is": "proud", "from": "Proud and fierce: it fights to be seen." },
+  "about": [
+   { "is": "bring down", "from": "charging straight in" }
+  ],
+  "goesFor": [
+   { "is": "prize", "from": "then whoever wears or carries the finest prize" },
+   { "is": "near", "from": "the nearest on the way in" }
+  ],
+  "shoots": { "is": "only when it can reach nobody", "from": "It throws a javelin only on the way in, or when it can't reach anyone." },
+  "ways": [
+   { "is": "charges in", "from": "charging straight in, a javelin on the way" }
+  ],
+  "wants": { "is": "loot or trophies", "from": "It wants arms, gear and trophies to show the others." },
+  "fallen": { "is": "robs", "from": "It stops to tear a trophy from someone who falls." },
+  "held": { "is": "lets go", "from": "It holds nobody." },
+  "givesUp": { "is": "when badly hurt and most of its side is gone", "from": "when badly hurt and most of the others are down; not before" },
+  "cornered": { "is": "fights on", "from": "when badly hurt and most of the others are down; not before" },
+  "leader": { "is": "obeys out of fear", "from": "They obey out of fear" },
+  "leaderFalls": { "is": "each for itself", "from": "when the leader falls each goes back to its own hunt" },
+  "lost": { "is": "follows", "from": "Attacks intruders on sight, without talk." },
+  "mistakes": [
+   { "is": "tunnel vision", "ever": "prone", "from": "Proud and fierce: it fights to be seen." },
+   { "is": "overreach", "ever": "prone", "from": "a kill others saw is worth more than a safe one" },
+   { "is": "chasing", "ever": "prone", "from": "Fierce and direct: get close and hit." },
+   { "is": "bunching up", "ever": "never", "from": "each looks for its own trophy" }
+  ]
+ },
+ "lacks": [
+  "Once foes are inside its stench it never moves out of that distance by choice.",
+  "Tearing off a trophy: the simulator has no such action."
+ ]
+}

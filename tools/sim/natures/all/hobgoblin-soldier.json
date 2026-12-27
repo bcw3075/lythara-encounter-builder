@@ -1,0 +1,75 @@
+{
+ "schema": 1,
+ "name": "Hobgoblin Soldier",
+ "words": {
+  "mind": "Knows the trade of soldiering thoroughly. The larger plan is for officers.",
+  "goesFor": "whoever stands in front of the line, all of them on the same one; no chasing",
+  "fightsBy": "holding a spot shoulder to shoulder with two others, shield up; bows first, while the enemy is far",
+  "givesUp": "on an order, and then in good order; alone, when badly hurt, back to the nearest other soldiers",
+  "discipline": "The order is the order.",
+  "knows": "the basics: armour means tough, robes mean spells",
+  "notes": "Quiet and professional. Closes the gap when a neighbour falls. Leaves the fallen for later. Ambitious: in sight of an officer a soldier may take a risk to be noticed, but never one that breaks the line.",
+  "wants": "It is here because it was sent; the order is the reason.",
+  "fallenAndHeld": "It leaves the fallen for later, and holds nobody.",
+  "temper": "Quiet and professional; nothing runs away with it.",
+  "alone": "A soldier without a line is much weaker. It should fight carefully, shield up, and make its way back to others.",
+  "withItsKind": "Three is the number that matters, since Formation needs two allies beside each one. With fewer they should stand back to back or withdraw.",
+  "underALeader": "An officer's order wins over everything, even their own lives. If the officer falls, the next in rank should take over at once.",
+  "seen": [
+   "With at least two others alive and near, it ends most of its turns beside two of them.",
+   "It raises its shield in most rounds spent in melee.",
+   "The line's Strikes in a round go mostly to one foe.",
+   "It shoots before the enemy arrives and doesn't run forward alone.",
+   "When a neighbour falls, the ones beside the gap move to close it.",
+   "It never Strikes a fallen foe while another stands."
+  ],
+  "playsBadly": [
+   { "fact": "It lets a badly hurt foe limp away.", "cause": "Following would open the line." },
+   { "fact": "The line stays packed together when a fire spell is plainly coming.", "cause": "They were told to hold, and Formation even teaches them to trust in standing close." }
+  ]
+ },
+ "sure": {
+  "mind": "likely",
+  "goesFor": "likely",
+  "fightsBy": "sure",
+  "givesUp": "likely",
+  "discipline": "likely",
+  "knows": "likely",
+  "notes": "guess",
+  "wants": "likely",
+  "fallenAndHeld": "guess",
+  "temper": "likely",
+  "alone": "guess",
+  "withItsKind": "likely",
+  "underALeader": "likely"
+ },
+ "plays": {
+  "mind": { "is": "cunning", "from": "Knows the trade of soldiering thoroughly." },
+  "discipline": { "is": "drilled", "from": "The order is the order." },
+  "temper": { "is": "steady", "from": "Quiet and professional; nothing runs away with it." },
+  "about": [
+   { "is": "hold the line", "from": "shoulder to shoulder with two others, shield up" },
+   { "is": "bring down", "from": "all of them on the same one" }
+  ],
+  "goesFor": [
+   { "is": "shared", "from": "all of them on the same one" },
+   { "is": "near", "from": "whoever stands in front of the line" }
+  ],
+  "shoots": { "is": "whenever that hurts more", "from": "bows first, while the enemy is far" },
+  "ways": [
+   { "is": "raises its shield", "from": "It raises its shield in most rounds spent in melee." }
+  ],
+  "wants": { "is": "its orders", "from": "It is here because it was sent" },
+  "fallen": { "is": "leaves", "from": "It leaves the fallen for later" },
+  "held": { "is": "lets go", "from": "and holds nobody" },
+  "givesUp": { "is": "only when alone and badly hurt", "from": "alone, when badly hurt, back to the nearest other soldiers" },
+  "cornered": { "is": "never yields", "from": "An officer's order wins over everything, even their own lives." },
+  "leader": { "is": "obeys", "from": "An officer's order wins over everything" },
+  "leaderFalls": { "is": "the next takes over", "from": "the next in rank should take over at once" },
+  "lost": { "is": "waits", "from": "doesn't run forward alone" }
+ },
+ "lacks": [
+  "It gives up on an order, and then in good order: only a leader played with --bands can call it back.",
+  "Ambitious: in sight of an officer a soldier may take a risk to be noticed."
+ ]
+}

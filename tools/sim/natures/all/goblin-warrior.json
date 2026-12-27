@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "name": "Goblin Warrior",
+ "words": {
+  "mind": "Quick and full of mean tricks, but rash: a new idea beats the old one.",
+  "goesFor": "whoever the others are already on, the taller the better; a dog or a wolf first, out of spite",
+  "fightsBy": "swarming one target: darting in with the others to stab from behind, and the bow while too few are close",
+  "givesUp": "when half the side is down: brave while they are many, gone when they are few",
+  "discipline": "Follows the raid while it is fun; glory, fire or a good trick comes first.",
+  "knows": "nothing about them, but anyone who works magic is to be stared at, and horses are a horror",
+  "notes": "Loud, gleeful and cruel. A big fire is worth stopping to watch. Horses frighten them out of all sense; everything else that is large does not. They break and burn things for the joy of it, even when it wins them nothing.",
+  "wants": "It is here for the fun of it: noise, fire and breaking things.",
+  "fallenAndHeld": "The entry does not say what it does with someone who lies there. It holds nobody.",
+  "temper": "Rash: a new idea beats the old one, and joy or spite runs away with it.",
+  "alone": "A lone goblin is a coward with a bow. It shoots, hides and runs, and comes back with friends.",
+  "withItsKind": "Three or more to one foe and they are fearless. The same goblin a minute later, with the others down, is gone.",
+  "underALeader": "A commando's plan holds for about a round, because the leader too runs off after glory. Someone they are in awe of, a master of magic or fire, should hold them better.",
+  "seen": [
+   "Its Strikes go mostly to a foe that another goblin has already attacked that round.",
+   "It uses Goblin Scuttle when an ally ends a move beside it, more often than not.",
+   "It shoots when fewer than two goblins are near a foe, and closes in when more are.",
+   "With a dog or wolf on the other side in reach, it Strikes that one first.",
+   "When half the goblins are down, those who are left run, each their own way.",
+   "It keeps away from a horse or a mounted foe."
+  ],
+  "playsBadly": [
+   { "fact": "It spends an action on a taunt, a trick or something breakable while a foe is open to it.", "cause": "It is funnier." },
+   { "fact": "They crowd round one foe and are caught together by anything that hits an area.", "cause": "Everybody wants to be in on it." }
+  ]
+ },
+ "sure": {
+  "mind": "likely",
+  "goesFor": "likely",
+  "fightsBy": "sure",
+  "givesUp": "likely",
+  "discipline": "sure",
+  "knows": "likely",
+  "notes": "sure",
+  "wants": "sure",
+  "fallenAndHeld": "entry silent",
+  "temper": "sure",
+  "alone": "guess",
+  "withItsKind": "sure",
+  "underALeader": "likely"
+ },
+ "plays": {
+  "mind": { "is": "cunning", "from": "Quick and full of mean tricks" },
+  "discipline": { "is": "loose", "from": "Follows the raid while it is fun" },
+  "temper": { "is": "wild", "from": "joy or spite runs away with it" },
+  "about": [
+   { "is": "bring down", "from": "swarming one target: darting in with the others to stab from behind" }
+  ],
+  "goesFor": [
+   { "is": "shared", "from": "whoever the others are already on" },
+   { "is": "near", "from": "darting in with the others" }
+  ],
+  "shoots": { "is": "until its friends are close", "from": "and the bow while too few are close" },
+  "wants": { "is": "sport", "from": "It is here for the fun of it" },
+  "fallen": { "is": "entry silent", "from": "The entry does not say what it does with someone who lies there." },
+  "held": { "is": "lets go", "from": "It holds nobody." },
+  "givesUp": { "is": "when half its side is gone", "from": "when half the side is down: brave while they are many, gone when they are few" },
+  "alsoGivesUp": [
+   { "is": "nothing it tries works", "from": "Follows the raid while it is fun" }
+  ],
+  "cornered": { "is": "yields", "from": "brave while they are many, gone when they are few" },
+  "leader": { "is": "obeys for a while", "from": "A commando's plan holds for about a round" },
+  "leaderFalls": { "is": "each for itself", "from": "the leader too runs off after glory" },
+  "lost": { "is": "follows", "from": "Follows the raid while it is fun" },
+  "mistakes": [
+   { "is": "tunnel vision", "ever": "prone", "from": "joy or spite runs away with it" },
+   { "is": "overreach", "ever": "prone", "from": "a new idea beats the old one, and joy or spite runs away with it" },
+   { "is": "chasing", "ever": "prone", "from": "joy or spite runs away with it" },
+   { "is": "bunching up", "ever": "never", "from": "Everybody wants to be in on it." }
+  ],
+  "afterFleeing": { "is": "fetches others", "from": "comes back with friends" }
+ },
+ "lacks": [
+  "The taller the better; a dog or a wolf first, out of spite.",
+  "Horses frighten them out of all sense.",
+  "A big fire is worth stopping to watch.",
+  "It spends an action on a taunt, a trick or something breakable."
+ ]
+}

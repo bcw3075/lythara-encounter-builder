@@ -1,0 +1,66 @@
+{
+ "schema": 1,
+ "name": "Skeleton Guard",
+ "words": {
+  "mind": "It does the last thing it was made to do, to the letter.",
+  "goesFor": "the nearest one inside the place it guards; nobody else matters",
+  "fightsBy": "holding a spot: the bow at anyone it sees coming, the scimitar once they are close",
+  "givesUp": "never",
+  "discipline": "Each one guards its own spot. It helps nobody and calls nobody.",
+  "knows": "nothing about them",
+  "notes": "It stands still until someone comes into what it guards. It follows an intruder only to the edge of that place, then goes back. It does not feed, gloat or search, and it leaves the fallen where they lie.",
+  "wants": "Nobody may be in the place it guards. That is all it is there for.",
+  "fallenAndHeld": "It leaves the fallen where they lie, and holds nobody.",
+  "temper": "It was set to stand there, and nothing stirs it.",
+  "alone": "It is a trap with legs: harmless until you cross the line, and it can be led to the edge and left there.",
+  "withItsKind": "Several guard side by side without noticing each other. One can be destroyed in sight of the next, and that one does nothing until its own place is entered.",
+  "underALeader": "Its maker's command should hold it completely, to the letter. For such a fight the nearest pick is Drilled, because None means no plan reaches it at all.",
+  "seen": [
+   "It takes no hostile action before a foe enters the guarded place or attacks it (this needs a guarded place in the setup).",
+   "It never ends a turn outside the guarded place (this needs the same).",
+   "With nobody in scimitar reach and a foe in sight, it shoots.",
+   "It never Strikes a fallen foe while another foe stands inside the place.",
+   "It never flees, yields or goes to help another skeleton."
+  ],
+  "playsBadly": [
+   { "fact": "It lets a beaten foe walk away once they are out of the place.", "cause": "Its task ends at the threshold." },
+   { "fact": "It stands in the open trading arrows, never using cover, even when it is losing.", "cause": "It was set to stand there." }
+  ]
+ },
+ "sure": {
+  "mind": "likely",
+  "goesFor": "likely",
+  "fightsBy": "likely",
+  "givesUp": "likely",
+  "discipline": "likely",
+  "knows": "sure",
+  "notes": "guess",
+  "wants": "likely",
+  "fallenAndHeld": "guess",
+  "temper": "likely",
+  "alone": "likely",
+  "withItsKind": "likely",
+  "underALeader": "guess"
+ },
+ "plays": {
+  "mind": { "is": "mindless", "from": "It does the last thing it was made to do, to the letter." },
+  "discipline": { "is": "none", "from": "It helps nobody and calls nobody." },
+  "temper": { "is": "steady", "from": "nothing stirs it" },
+  "about": [
+   { "is": "guard its place", "from": "It stands still until someone comes into what it guards." }
+  ],
+  "goesFor": [
+   { "is": "near", "from": "the nearest one inside the place it guards" }
+  ],
+  "shoots": { "is": "until a foe is beside it", "from": "the bow at anyone it sees coming, the scimitar once they are close" },
+  "ways": [
+   { "is": "close weapon", "with": "Scimitar", "from": "the scimitar once they are close" }
+  ],
+  "wants": { "is": "its place kept", "from": "Nobody may be in the place it guards." },
+  "fallen": { "is": "leaves", "from": "It leaves the fallen where they lie" },
+  "held": { "is": "lets go", "from": "and holds nobody" },
+  "givesUp": { "is": "never", "from": "never" },
+  "lost": { "is": "goes back", "from": "then goes back" },
+  "post": { "is": "the ground around it", "from": "It follows an intruder only to the edge of that place, then goes back." }
+ }
+}

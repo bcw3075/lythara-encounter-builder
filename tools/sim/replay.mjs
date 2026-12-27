@@ -1,4 +1,4 @@
-/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--level 1|3|5] [--check] [--round 3] [--sharp] [--no-creature-cover] [--table FILE] [--shuffled] [--settings all|...] [--packet [--natures [--mistakes] [--bands]]] [--party-plan] [--hero-table FILE] [--score] (all but the last as in run.mjs)
+/* One fight again, in plain English: node tools/sim/replay.mjs --seed 17 [--level 1|3|5] [--check] [--round 3] [--sharp] [--no-creature-cover] [--table FILE] [--shuffled] [--settings all|...] [--packet [--natures [--natures-all] [--mistakes] [--bands]]] [--party-plan] [--hero-table FILE] [--score] (all but the last as in run.mjs)
    --check also puts every monster's plan through the module's plan check and prints what it says. --round stops the record after that round. --score writes each never-event, waste and named fault of the play score where the creature's turn ends. With --party-plan the plan is written out whenever it changes, and each named mistake where its cause is. */
 import { W, drawMap } from "./maps.mjs";
 import { playFight, st } from "./engine.mjs";
@@ -6,6 +6,7 @@ import { think, useTable } from "./brains.mjs";
 import { readTable, tableFrom } from "./brain.table.mjs";
 import { makeScorer } from "./score.mjs";
 import { natured } from "./intent.mjs";
+import { loadAll } from "./natures/all.mjs";
 import { knowing } from "./packet.mjs";
 import { makeChecker } from "./plancheck.mjs";
 import { dataWords, heroCards, loadCards } from "./cards.mjs";
@@ -17,8 +18,8 @@ import { heroTable, readHeroTable } from "./hero.table.mjs";
 const arg = (name, or = null) => { const k = process.argv.indexOf(`--${name}`); return k < 0 ? or : Number(process.argv[k + 1]); }, seed = arg("seed");
 if (!Number.isSafeInteger(seed) || seed < 0) { console.error("Say which fight: --seed and a whole number."); process.exit(1); }
 let level = null, settings = null; try { level = levelFrom(arg("level")); if (process.argv.includes("--settings")) settings = settingsFrom(process.argv[process.argv.indexOf("--settings") + 1] ?? ""); } catch (e) { console.error(e.message); process.exit(1); }
-const cards = loadCards(), set0 = setUp(seed, cards, tables(cards, l => heroCards(process.argv.includes("--sharp") ? "sharp" : "ordinary", l)), level, settings), natures = process.argv.includes("--natures"), set = natures ? natured(set0) : process.argv.includes("--shuffled") ? shuffled(set0) : set0, rec = [], checker = process.argv.includes("--check") ? makeChecker() : null;
-const mistakes = process.argv.includes("--mistakes"); if (mistakes && !natures) { console.error("--mistakes is for --natures."); process.exit(1); } const bands = process.argv.includes("--bands"); if (bands && !natures) { console.error("--bands is for --natures."); process.exit(1); } if (natures && !process.argv.includes("--packet")) { console.error("--natures is for --packet."); process.exit(1); }
+const cards = loadCards(), set0 = setUp(seed, cards, tables(cards, l => heroCards(process.argv.includes("--sharp") ? "sharp" : "ordinary", l)), level, settings), natures = process.argv.includes("--natures"), set = natures ? natured(set0, process.argv.includes("--natures-all") ? loadAll() : null) : process.argv.includes("--shuffled") ? shuffled(set0) : set0, rec = [], checker = process.argv.includes("--check") ? makeChecker() : null;
+if (process.argv.includes("--natures-all") && !natures) { console.error("--natures-all is for --natures."); process.exit(1); } const mistakes = process.argv.includes("--mistakes"); if (mistakes && !natures) { console.error("--mistakes is for --natures."); process.exit(1); } const bands = process.argv.includes("--bands"); if (bands && !natures) { console.error("--bands is for --natures."); process.exit(1); } if (natures && !process.argv.includes("--packet")) { console.error("--natures is for --packet."); process.exit(1); }
 const mark = (x, y) => { for (let i = 0; i < set.cards.length; i++) { const [a, b] = set.at[i], n = set.cards[i].side; if (x >= a && x < a + n && y >= b && y < b + n) return set.cards[i].role ? set.cards[i].name[0] : String(i - set.cards.filter(c => c.role).length + 1); } return null; };
 console.log(`Seed ${seed}: ${set.map.kind === "rooms" ? "two rooms, a corridor and a doorway" : set.map.kind === "woods" ? "woods" : set.map.kind === "pass" ? "a wall of rock with a gap in it" : set.map.kind === "hedge" ? "a belt of trees with a gap in it" : "open ground"}, party level ${set.level}, ${set.threat} budget, ${set.xp} XP, ${set.shape}. Creatures: ${dataWords()}.`);
 set.cards.forEach((c, i) => { const w = c.role ? c.role : `level ${c.level}, ${c.mind}, discipline ${c.discipline}${c.nature ? ", plays by its nature" : ""}`, left = [...new Set([...c.powers, ...c.spells].filter(p => p.verdict !== "played" && p.verdict !== "aside").map(p => `${p.name} (${p.verdict === "part" ? "part played" : "not played"})`))];

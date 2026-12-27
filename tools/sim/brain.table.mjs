@@ -165,6 +165,8 @@ export const MORALE = [
   /* minds.md, Trained tactician: "keeps to a plan under pressure"; Trained: the plan wins "until its own givesUp line is reached". A leader's fall shakes it less, a plan that doesn't work more */
   { kind: "tactician", is: () => true, weights: { ...usual, gHurt: 1.4, gThinned: 1, gLeader: .15, gVain: .4 } }
 ];
+/** The row of MORALE that fits a card. */
+export const moraleRow = c => MORALE.find(r => r.is(c));
 /* WHO ASKS FOR MERCY of those without a written nature: only kinds for whom it makes sense, peoples who know what it is to spare and be spared: the traits humanoid, fey, leshy, genie, centaur; with a language, and neither mindless nor an animal. Everybody else who gives up runs, or turns at bay */
 export const ASKS = c => ["humanoid", "fey", "leshy", "genie", "centaur"].some(t => c.traits.includes(t));
 /* HOW THE TWO SIDES STAND, as far as it perceives them; weighed by everyone who can give up, with a written nature or without (intent.mjs: doubts). "A creature about to win does not run; a creature alone, hurt, against unhurt foes does." Every number is a first guess.
@@ -276,6 +278,45 @@ export const TEMPERS = [
   { temper: "wild", is: c => c.mind === "animal" || c.mind === "simple" },
   { temper: "steady", is: () => true }
 ];
+/* THE LADDERS OF A WRITTEN NATURE (--natures-all, step N8). A file under natures/all/ holds words only (natures/schema.mjs); here, and nowhere else, each word becomes the numbers of NATURE_ROWS and BAND_KINDS. EVERY NUMBER IS A FIRST GUESS, set beside what the ten hand-made rows
+   above have for the same word; nothing was tuned on them, and no table file (--table) reaches them.
+     pulls     by leaning, for the first place in `goesFor`, the second, and so on (the last for all after). `near` counts off for each move on the way; alone in the list it is all there is
+     givesUp   each rung: the weights of its reasons, and what must have come about first (`before`: BEFORE in intent.mjs). "entry silent" has none: MORALE's row for its kind is played
+     also      what each further reason adds          orders  what an order is worth (BAND_KINDS' fields)          falls  "If the leader falls"
+     The rest: how far a post reaches, and the constants of a way of fighting, where a writer could only guess a number and so isn't asked */
+export const LADDERS = {
+  pulls: { near: [1.5, 1, .8, .6], small: [2, 1.5, 1], alone: [1.5, 1.2, 1], hurt: [2, 1.5, 1], shared: [1.3, 1, .8, .7], same: [3, .8, .7], hurter: [4, 3, 2], prize: [1.5, 1.2, 1] }, nearOnly: 3, nearLeast: .6, nearAfar: .5, sameLeast: .4, stings: 2, stingsProud: 1,
+  givesUp: {
+    never: null,
+    "only when alone and badly hurt": { gHurt: .85, gThinned: .35, gAlone: .35, gBadly: .5, before: "badly hurt, and none of the others left" },
+    "when badly hurt and most of its side is gone": { gHurt: .8, gThinned: .7, gAlone: .3, gBadly: .5, gHalf: .5, before: "badly hurt, and most of the others gone" },
+    "when badly hurt": { gHurt: 1.4 },
+    "when half its side is gone": { gHurt: .7, gThinned: 2, gAlone: .2, gHalf: .5, before: "half its side gone" },
+    "when the fight turns": { gHurt: 1.35, gThinned: 1.8, gAlone: .1, gBadly: .5, gHalf: .5, before: "badly hurt, or half its side gone" },
+    "at the first hard blow": { gHurt: 3, gThinned: 1.5, gAlone: .3 }
+  },
+  also: { "its leader falls": { gLeader: .5 }, "nothing it tries works": { gVain: .45, vainAfter: 3 }, "its prize slips free": { gLost: .5 }, "it has its meal": { gFed: .15 }, "it is the last one up": { gAlone: .3 } },
+  holdsOn: -.5, post: { "the spot itself": 10, "the ground around it": 25, "the whole place": 40 }, mealFeet: 10, pounceFeet: 20, patience: 5,
+  friendsNear: 2, always: 12 /* "until a foe is beside it": more friends than there ever are */, nearFeet: 10, cruel: .3, backFeet: 5, croakFeet: 15, tripEdge: 6,
+  orders: { "obeys while it suits": {}, "obeys for a while": { lasts: 2 }, "obeys out of fear": { fears: 3 }, "obeys a stronger one grudgingly": { fears: 1.2 }, obeys: {}, "knows no leader": {} }, falls: { "the next takes over": "next", "each for itself": "apart" }
+};
+/** The numbers of a written nature, out of its picks (natures/schema.mjs: picks): a column of NATURE_ROWS, null where its Mind's own number stands. */
+export function numbersOf(p) {
+  const L = LADDERS, out = Object.fromEntries(NATURE_ROWS.map(r => [r[0], null])), ways = new Set((p.ways ?? []).map(w => w.is)), about = p.about, last = about.at(-1), at = k => { const n = p.goesFor.indexOf(k); return n < 0 ? null : L.pulls[k][Math.min(n, L.pulls[k].length - 1)]; }, afar = last === "shoot or cast", line = about.includes("hold the line"), rush = ways.has("charges in"), eats = p.fallen === "feeds";
+  Object.assign(out, { pNear: p.goesFor.length === 1 && p.goesFor[0] === "near" ? afar ? L.nearAfar : L.nearOnly : afar ? L.nearAfar : at("near") ?? L.nearLeast, pSmall: at("small"), pAlone: at("alone"), pHurt: at("hurt"), pShared: at("shared"), pSame: at("same") ?? L.sameLeast, pStung: at("hurter"), pPrize: at("prize") });
+  if (out.pStung !== null) out.stings = L.stings; if (about.includes("answer a challenge")) { out.pStung ??= L.pulls.hurter[0]; out.stings = L.stingsProud; out.croakFeet = L.croakFeet; }
+  if (L.givesUp[p.givesUp]) { const { before, ...w } = L.givesUp[p.givesUp]; Object.assign(out, w); for (const k of p.alsoGivesUp ?? []) for (const [n, v] of Object.entries(L.also[k])) out[n] = n === "vainAfter" ? v : Math.max(out[n] ?? 0, v); } if (p.held === "holds on" && p.givesUp !== "never") out.gHolding = L.holdsOn;
+  if (p.post) out.postFeet = L.post[p.post]; else if (p.wants === "a meal") out.postFeet = L.mealFeet; if (about.includes("lie in wait")) Object.assign(out, { pounceFeet: L.pounceFeet, patience: L.patience });
+  if (p.shoots === "never") Object.assign(out, { shoots: 0, shotPull: 0 }); else if (p.shoots === "only when it can reach nobody") out.shotPull = 0; else if (p.shoots === "until its friends are close") Object.assign(out, { shotPull: 0, shootsUntil: L.friendsNear }); else if (p.shoots === "until a foe is beside it") out.shootsUntil = L.always; if (out.shootsUntil !== null) out.nearFeet = L.nearFeet;
+  if (p.fallen === "keeps hitting") out.cruel = L.cruel; out.spares = eats || p.fallen === "keeps hitting" ? 0 : 1; if (!(eats && p.mind === "mindless")) out.fallen = 0;
+  if (afar) out.backFeet = L.backFeet; if (ways.has("opens with a grab")) out.followUps = 2; if (p.discipline === "none" || line) out.flanks = 0; if (rush || line || afar) out.waits = 0;
+  if (ways.has("trips them")) Object.assign(out, { trips: 1, tripsAlone: 1, tripEdge: L.tripEdge }); else if (ways.has("raises its shield")) out.trips = 0; if (p.ownSide) out.areaFriends = p.ownSide === "doesn't care" ? 1 : 0;
+  return out;
+}
+/** What an order is worth to it, in BAND_KINDS' fields. */
+export const bandOf = p => ({ ...LADDERS.orders[p.leader] ?? {}, ...(LADDERS.falls[p.leaderFalls] ? { falls: LADDERS.falls[p.leaderFalls] } : {}) });
+/** The same for a card: out of its nature's own file, else its row above. */
+export const bandKind = c => c.nature?.band ?? BAND_KINDS[c.name];
 /* what the words fix, and no tuner may move */
 const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings", "gHalf"]);
 const FLAG = { o: "owned", t: "tunable", "-": "unused" };

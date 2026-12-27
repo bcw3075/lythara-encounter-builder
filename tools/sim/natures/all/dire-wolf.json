@@ -1,0 +1,82 @@
+{
+ "schema": 1,
+ "name": "Dire Wolf",
+ "words": {
+  "mind": "A hunter that takes people for small, easy game.",
+  "goesFor": "the wounded, the smallest, or whoever stands apart; then whoever the pack is already on",
+  "fightsBy": "swarming one target from several sides: bite, drag down or hold on, then shake what is held",
+  "givesUp": "when badly hurt, or when half the side is down; a dire wolf holds on longer than a common one",
+  "discipline": "They close in together and leave together.",
+  "knows": "nothing about them, but it can smell and see who is hurt or alone",
+  "notes": "It would rather circle for a side or a back than face the armoured one in front. It is here for a meal: one downed victim is enough. Its temper is its weakness: once its jaws are shut on someone it hates to let go.",
+  "wants": "It is here for a meal: one downed victim is enough.",
+  "fallenAndHeld": "Its meal it stands over, and bites whoever comes near; once its jaws are shut on someone it hates to let go.",
+  "temper": "Foul-tempered: once its blood is up it is slow to see sense.",
+  "alone": "It loses its best trick. A lone wolf should stalk, try for a straggler, and leave after one real wound.",
+  "withItsKind": "One pulls the prey down and the rest come in on it. This is the wolf at its best.",
+  "underALeader": "There are no orders in a pack. The description mentions orcs riding dire wolves: with a rider, the rider chooses the target and the wolf's temper is a tool.",
+  "seen": [
+   "Its first bite goes to a foe who is hurt, smallest or away from the others, when one can be reached that turn.",
+   "In most rounds the pack's bites land on one or two foes, not one each.",
+   "Wolves on the same foe stand on different sides of that foe.",
+   "After a bite hits, it uses Grab or Knockdown more often than it turns to a new foe.",
+   "With someone held in its jaws, it uses Worry on its next turn.",
+   "Badly hurt, or with half the pack gone, it runs for the open side."
+  ],
+  "playsBadly": [
+   { "fact": "It keeps shaking the one it holds while others strike it, a moment longer than is wise.", "cause": "Its jaws are full and its blood is up." },
+   { "fact": "The pack bunches tightly round one victim, open to anything that hits an area.", "cause": "They all want the same prey." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "sure",
+  "fightsBy": "sure",
+  "givesUp": "likely",
+  "discipline": "likely",
+  "knows": "likely",
+  "notes": "guess",
+  "wants": "likely",
+  "fallenAndHeld": "guess",
+  "temper": "sure",
+  "alone": "guess",
+  "withItsKind": "sure",
+  "underALeader": "sure"
+ },
+ "plays": {
+  "mind": { "is": "animal", "from": "A hunter that takes people for small, easy game." },
+  "discipline": { "is": "pack", "from": "They close in together and leave together." },
+  "temper": { "is": "wild", "from": "once its blood is up it is slow to see sense" },
+  "about": [
+   { "is": "guard its meal", "from": "Its meal it stands over, and bites whoever comes near" },
+   { "is": "seize", "from": "bite, drag down or hold on, then shake what is held" }
+  ],
+  "goesFor": [
+   { "is": "hurt", "from": "the wounded, the smallest, or whoever stands apart" },
+   { "is": "small", "from": "the wounded, the smallest, or whoever stands apart" },
+   { "is": "alone", "from": "or whoever stands apart" },
+   { "is": "shared", "from": "then whoever the pack is already on" }
+  ],
+  "ways": [
+   { "is": "uses on the held", "with": "Worry", "from": "With someone held in its jaws, it uses Worry on its next turn." }
+  ],
+  "wants": { "is": "a meal", "from": "It is here for a meal: one downed victim is enough." },
+  "fallen": { "is": "leaves", "from": "one downed victim is enough" },
+  "held": { "is": "holds on", "from": "once its jaws are shut on someone it hates to let go" },
+  "givesUp": { "is": "when the fight turns", "from": "when badly hurt, or when half the side is down" },
+  "alsoGivesUp": [
+   { "is": "it has its meal", "from": "one downed victim is enough" }
+  ],
+  "cornered": { "is": "fights on", "from": "a dire wolf holds on longer than a common one" },
+  "lost": { "is": "follows", "from": "it can smell and see who is hurt or alone" },
+  "mistakes": [
+   { "is": "tunnel vision", "ever": "prone", "from": "once its blood is up it is slow to see sense" },
+   { "is": "overreach", "ever": "prone", "from": "once its blood is up it is slow to see sense" },
+   { "is": "chasing", "ever": "prone", "from": "A hunter that takes people for small, easy game." }
+  ]
+ },
+ "lacks": [
+  "A dire wolf holds on longer than a common one: givesUp has no step between two of its words.",
+  "Swarming one target from several sides: flanking comes with the Mind, not with a pick."
+ ]
+}

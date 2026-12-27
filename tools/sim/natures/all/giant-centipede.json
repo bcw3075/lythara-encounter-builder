@@ -1,0 +1,64 @@
+{
+ "schema": 1,
+ "name": "Giant Centipede",
+ "words": {
+  "mind": "Little more than feelers and hunger.",
+  "goesFor": "the nearest; once it has bitten someone, that same one again",
+  "fightsBy": "a sudden rush, by wall or ceiling when there is one, then bite after bite until the venom has done its work",
+  "givesUp": "when badly hurt: it bolts for the nearest crack or wall",
+  "discipline": "They share a nest, not a hunt.",
+  "knows": "nothing about them",
+  "notes": "When a victim goes down it settles to feed on that one and stops minding the rest until something hurts it. Several in one room are several hungry mouths, not a pack.",
+  "wants": "It wants food that has stopped moving.",
+  "fallenAndHeld": "It settles on whoever falls and feeds, and minds nobody else until something hurts it. It holds nobody.",
+  "temper": "Easily frightened: it bolts for the nearest crack or wall.",
+  "alone": "This is how it hunts. It is small and quick, and it dies easily.",
+  "withItsKind": "In a nest several come at once, each for its own nearest victim. It looks like a swarm, but no two of them help each other.",
+  "underALeader": "The description says goblins, kobolds and mitflits keep them as guardians. A keeper places them and does not command them.",
+  "seen": [
+   "Its first bite goes to the nearest foe.",
+   "Its later bites go to the foe it has already bitten, while that one is in reach.",
+   "It crosses walls or ceilings when that is the shorter way (this needs walls in the setup).",
+   "It never steps aside to make a flank for another centipede.",
+   "Hurt and still alive, it makes for a wall or an edge."
+  ],
+  "playsBadly": [
+   { "fact": "It starts on a fallen victim while other foes still stand beside it.", "cause": "Food has stopped moving." },
+   { "fact": "It bites the first armoured leg it meets, though someone easier is a few steps further.", "cause": "That one was nearest." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "likely",
+  "fightsBy": "likely",
+  "givesUp": "guess",
+  "discipline": "sure",
+  "knows": "sure",
+  "notes": "likely",
+  "wants": "sure",
+  "fallenAndHeld": "likely",
+  "temper": "guess",
+  "alone": "sure",
+  "withItsKind": "sure",
+  "underALeader": "sure"
+ },
+ "plays": {
+  "mind": { "is": "animal", "from": "Little more than feelers and hunger." },
+  "discipline": { "is": "none", "from": "They share a nest, not a hunt." },
+  "temper": { "is": "timid", "from": "Easily frightened: it bolts for the nearest crack or wall." },
+  "about": [
+   { "is": "feed", "from": "It settles on whoever falls and feeds" },
+   { "is": "bring down", "from": "then bite after bite until the venom has done its work" }
+  ],
+  "goesFor": [
+   { "is": "same", "from": "once it has bitten someone, that same one again" },
+   { "is": "near", "from": "the nearest; once it has bitten someone" }
+  ],
+  "wants": { "is": "feeding", "from": "It wants food that has stopped moving." },
+  "fallen": { "is": "feeds", "from": "It settles on whoever falls and feeds" },
+  "held": { "is": "lets go", "from": "It holds nobody." },
+  "givesUp": { "is": "when badly hurt", "from": "when badly hurt: it bolts for the nearest crack or wall" },
+  "cornered": { "is": "fights on", "from": "Hurt and still alive, it makes for a wall or an edge." },
+  "lost": { "is": "follows", "from": "Little more than feelers and hunger." }
+ }
+}

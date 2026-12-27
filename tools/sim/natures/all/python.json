@@ -1,0 +1,83 @@
+{
+ "schema": 1,
+ "name": "Python",
+ "words": {
+  "mind": "Slow to start, then one thing only: hold on.",
+  "goesFor": "the smallest one within easy reach, best of all alone; never one too big to coil round",
+  "fightsBy": "ambush from hiding: one bite to get a hold, coils round the victim, then squeezing until it stops moving",
+  "givesUp": "when badly hurt, or when the prize is lost: the victim slips free and others are close",
+  "discipline": "Another snake is nothing to it.",
+  "knows": "nothing about them, only what is small and warm",
+  "notes": "It fights a group of grown people only when hungry, stepped on or cornered. With someone in its coils it does not look for a second victim. To get away it lets go and takes to a tree or the water.",
+  "wants": "It fights for one meal, and only when hungry, stepped on or cornered.",
+  "fallenAndHeld": "It squeezes the one it holds until that one stops moving, and stays round them; it looks for no second victim.",
+  "temper": "Slow and patient; nothing hurries it.",
+  "alone": "This is its natural state, and the profile above describes it.",
+  "withItsKind": "Several pythons are several separate hunts. They may take one victim each and never work on the same one on purpose.",
+  "underALeader": "It takes no orders. A handler can only choose where to let it loose.",
+  "seen": [
+   "Its first bite goes to the smallest foe it can reach, or the one standing alone.",
+   "After a bite hits, it Grabs, then uses Wrap in Coils.",
+   "While its coils hold someone, most of its actions go to that one.",
+   "When the held one tries to Escape, it answers with Tighten Coils.",
+   "With nobody held and under half health, it leaves by water, tree or the nearest edge.",
+   "It never moves to help another python or to share its victim."
+  ],
+  "playsBadly": [
+   { "fact": "With its jaws free again it still doesn't bite the foe beside it who is hurting it.", "cause": "It already has its meal in its coils." },
+   { "fact": "It stays wrapped round one victim, not moving, while everyone gathers round it.", "cause": "It can't both squeeze and slip away." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "likely",
+  "fightsBy": "likely",
+  "givesUp": "likely",
+  "discipline": "likely",
+  "knows": "likely",
+  "notes": "guess",
+  "wants": "likely",
+  "fallenAndHeld": "likely",
+  "temper": "guess",
+  "alone": "likely",
+  "withItsKind": "likely",
+  "underALeader": "likely"
+ },
+ "plays": {
+  "mind": { "is": "animal", "from": "Slow to start, then one thing only: hold on." },
+  "discipline": { "is": "none", "from": "Another snake is nothing to it." },
+  "temper": { "is": "steady", "from": "Slow and patient; nothing hurries it." },
+  "about": [
+   { "is": "lie in wait", "from": "ambush from hiding" },
+   { "is": "guard its meal", "from": "and stays round them" },
+   { "is": "seize", "from": "one bite to get a hold" }
+  ],
+  "goesFor": [
+   { "is": "small", "from": "the smallest one within easy reach" },
+   { "is": "alone", "from": "best of all alone" },
+   { "is": "near", "from": "the smallest one within easy reach" }
+  ],
+  "ways": [
+   { "is": "opens with a grab", "from": "one bite to get a hold" },
+   { "is": "uses on the held", "with": "Constrict", "from": "then squeezing until it stops moving" }
+  ],
+  "wants": { "is": "a meal", "from": "It fights for one meal" },
+  "fallen": { "is": "leaves", "from": "it looks for no second victim" },
+  "held": { "is": "holds on", "from": "With someone in its coils it does not look for a second victim." },
+  "givesUp": { "is": "when badly hurt", "from": "when badly hurt, or when the prize is lost" },
+  "alsoGivesUp": [
+   { "is": "its prize slips free", "from": "the victim slips free and others are close" },
+   { "is": "it has its meal", "from": "It fights for one meal" }
+  ],
+  "cornered": { "is": "makes a last stand", "from": "only when hungry, stepped on or cornered" },
+  "lost": { "is": "waits", "from": "ambush from hiding" },
+  "mistakes": [
+   { "is": "overreach", "ever": "never", "from": "Slow and patient; nothing hurries it." },
+   { "is": "chasing", "ever": "never", "from": "Slow and patient; nothing hurries it." }
+  ]
+ },
+ "lacks": [
+  "Never one too big to coil round: the brain knows it for one that opens with a grab and goes for the small; no pick says it.",
+  "To get away it lets go and takes to a tree or the water."
+ ]
+}

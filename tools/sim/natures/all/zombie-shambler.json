@@ -1,0 +1,66 @@
+{
+ "schema": 1,
+ "name": "Zombie Shambler",
+ "words": {
+  "mind": "One hunger and nothing else.",
+  "goesFor": "the nearest living creature, up or down; the dead and things that were never alive are no food",
+  "fightsBy": "charging straight in at a shamble: grab hold, then bite what is held",
+  "givesUp": "never",
+  "discipline": "Others of its kind are not friends, only more bodies going the same way.",
+  "knows": "nothing about them",
+  "notes": "Once it holds someone it stays on that one, whoever else is hitting it. It goes on feeding on a victim who falls, until the victim is dead. It walks through fire, traps and swords to get there.",
+  "wants": "It wants to eat the living, and nothing else.",
+  "fallenAndHeld": "It eats whoever falls, and whoever it holds it keeps.",
+  "temper": "Nothing moves it: no anger, no fear, only hunger.",
+  "alone": "Nothing changes. It is slow, and anyone who walks away from it is safe.",
+  "withItsKind": "They crowd onto the same nearest victim because each made the same simple choice. They block each other in doorways and flank only by accident. The description says larger groups are where the danger is.",
+  "underALeader": "No order reaches it. A master can only point it at the living and open the gate.",
+  "seen": [
+   "Every move ends closer to the nearest living foe, by the shortest way open to it.",
+   "After its fist hits, its next action is a Grab if it has one left.",
+   "While it holds someone, all its Strikes are jaws Strikes at that one.",
+   "It never flees, yields, hides, or waits for the others.",
+   "It never changes its path or target because of what another zombie does."
+  ],
+  "playsBadly": [
+   { "fact": "It walks straight through dangerous ground and past armed foes.", "cause": "Food is on the other side, and nothing else exists for it." },
+   { "fact": "It keeps biting the one it holds while someone else cuts it down from behind.", "cause": "It has food in its hands." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "likely",
+  "fightsBy": "sure",
+  "givesUp": "sure",
+  "discipline": "sure",
+  "knows": "sure",
+  "notes": "likely",
+  "wants": "sure",
+  "fallenAndHeld": "likely",
+  "temper": "sure",
+  "alone": "likely",
+  "withItsKind": "likely",
+  "underALeader": "likely"
+ },
+ "plays": {
+  "mind": { "is": "mindless", "from": "One hunger and nothing else." },
+  "discipline": { "is": "none", "from": "Others of its kind are not friends" },
+  "temper": { "is": "steady", "from": "no anger, no fear, only hunger" },
+  "about": [
+   { "is": "feed or hold", "from": "It eats whoever falls, and whoever it holds it keeps." },
+   { "is": "bring down", "from": "charging straight in at a shamble" }
+  ],
+  "goesFor": [
+   { "is": "near", "from": "the nearest living creature, up or down" }
+  ],
+  "ways": [
+   { "is": "opens with a grab", "from": "grab hold, then bite what is held" },
+   { "is": "uses on the held", "with": "Jaws", "from": "While it holds someone, all its Strikes are jaws Strikes at that one." }
+  ],
+  "wants": { "is": "feeding", "from": "It wants to eat the living, and nothing else." },
+  "fallen": { "is": "feeds", "from": "It goes on feeding on a victim who falls, until the victim is dead." },
+  "held": { "is": "holds on", "from": "Once it holds someone it stays on that one, whoever else is hitting it." },
+  "givesUp": { "is": "never", "from": "never" },
+  "lost": { "is": "follows", "from": "charging straight in at a shamble" }
+ }
+}

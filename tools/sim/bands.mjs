@@ -11,7 +11,7 @@
    HONEST: `commands` and `heed` run while `st` holds only what this creature knows (packet.mjs); `st.band` holds its own standing orders, whom it follows and, for the leader, who follows it. An order is data: a label, a square, or the call. */
 import { C, has, gap, open, st, stuck, up } from "./engine.mjs";
 import { grip, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
-import { BANDS, BAND_KINDS, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
+import { BANDS, bandKind, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
 import { firm, goTo, knowsWay } from "./intent.mjs";
@@ -39,7 +39,7 @@ export function newBand(set) {
   for (const j of ids) mem[j].follows = base; return { ids, mem, base, falls: [] /* by who fell: what came of it */, leader: base, fell: null, last: null, given: null, heard: [], size: set.cards.filter(c => !c.role).length, guard: g ? [g.at % W, Math.floor(g.at / W)] : null, broken: false /* somebody has come to the place it was to hold */ };
 }
 /* "Next in line takes over" or "Falls apart": by the nature, else by the Discipline, of most of those who still stand */
-function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; if ((BAND_KINDS[st.card[j].name]?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
+function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; if ((bandKind(st.card[j])?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
 const stateOf = j => st.away[j] ? "fled" : st.dead[j] ? "dead" : st.gave[j] ? "yielded" : "down";
 /* a member learns that whoever it took for the leader has fallen: it looks to the next, or is on its own */
 function catchUp(B, j, knows) { const m = B.mem[j]; for (let n = 0; n < B.ids.length && m.follows >= 0 && m.follows !== j && B.falls[m.follows] && !stands(m.follows) && knows(j, m.follows); n++) { const f = B.falls[m.follows]; if (f.loosen.includes(j)) m.discipline = "loose"; if (f.gone) m.standing = { jobs: {} }; m.follows = f.next; } }
@@ -84,10 +84,10 @@ function wants(i, b, w) {
 
 /* ---- the member ---- */
 /** Its row in the order of say (brain.table.mjs: SAY): its Discipline, or that of one who fears the boss above it. */
-export const sayOf = i => { const b = st.band; return b === null ? st.card[i].discipline : b.above && BAND_KINDS[st.card[i].name]?.fears !== undefined ? "feared" : b.m.discipline; };
+export const sayOf = i => { const b = st.band; return b === null ? st.card[i].discipline : b.above && bandKind(st.card[i])?.fears !== undefined ? "feared" : b.m.discipline; };
 /** For its mistakes: the order it is following this turn, or null. off(t): would going for t be against it? firm: the order wins over its temper (a leader's own, just given, always); own: the turn of its own mind; slips(): its temper took it off. */
 export function following(i) { const b = st.band; if (b === null) return null; const m = b.m, s = m.standing.goal; if (m.turn !== st.turns || m.how !== FOLLOWS && m.how !== AGREES || !s || s.o.part === "fallBack") return null; return { off: t => !!s.o.at || t !== b.t, firm: b.given !== null || over(sayOf(i), "order", "temper"), own: m.how === FOLLOWS ? m.own : null, slips: () => out(b, IGNORES, TEMPER) }; }
-const rowOf = (i, b) => ({ ...BANDS[b.m.discipline], ...BAND_KINDS[st.card[i].name] });
+const rowOf = (i, b) => ({ ...BANDS[b.m.discipline], ...bandKind(st.card[i]) });
 const out = (b, how, why = -1) => { b.m.how = how; b.m.why = why; };
 /* a turn with its eyes on one foe, or at the place it is to hold */
 const at = (t, go) => { const was = err.t; err.t = t; try { go(); } finally { err.t = was; } };

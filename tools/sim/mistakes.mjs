@@ -28,10 +28,10 @@ export const newErrs = () => ({ turn: -1 /* the turn it last asked itself in */,
 export function stood(i, m, senses) { m.was.length = 0; if (up(i)) for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && gap(i, j) <= Math.max(5, st.card[i].reach) && senses(i, j)) m.was.push([j, st.x[j], st.y[j]]); }
 
 /* ---- who is given to what ---- */
-export const temperOf = c => TEMPER_OF[c.name] && c.nature ? TEMPER_OF[c.name] : c.nature ? c.nature.temper.is : TEMPERS.find(r => r.is(c)).temper;
+export const temperOf = c => TEMPER_OF[c.name] && c.nature && !c.nature.written ? TEMPER_OF[c.name] : c.nature ? c.nature.temper.is : TEMPERS.find(r => r.is(c)).temper;
 const GIVEN = new WeakMap();
-/** The mistakes a creature is given to, as places in MISTAKES: by its Mind, its Discipline and its temper together. */
-export function givenTo(c) { let l = GIVEN.get(c); if (!l) GIVEN.set(c, l = c.construct ? [] : MISTAKES.map((r, k) => k).filter(k => { const r = MISTAKES[k]; return r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && r.tempers.includes(temperOf(c)) && (c.nature ? !r.natures || r.natures.includes(c.name) : !r.tenOnly); })); return l; }
+/** The mistakes a creature is given to, as places in MISTAKES: by its Mind, its Discipline and its temper together. A nature of its own file (natures/all) names some itself: one it is prone to it has whatever its temper, one it never makes it hasn't; the rest as for a creature without a nature. */
+export function givenTo(c) { let l = GIVEN.get(c); if (!l) GIVEN.set(c, l = c.construct ? [] : MISTAKES.map((r, k) => k).filter(k => { const r = MISTAKES[k], w = c.nature?.written ? c.nature.mistakes : null; if (w && r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && w[r.name]) return w[r.name] === "prone"; return r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && r.tempers.includes(temperOf(c)) && (c.nature && !w ? !r.natures || r.natures.includes(c.name) : !r.tenOnly); })); return l; }
 
 /* ---- the causes: whom each points at, or -1 ---- */
 const foe = (i, j) => st.side[j] !== st.side[i], fair = (i, j) => foe(i, j) && up(j) && !st.gave[j];
@@ -52,7 +52,7 @@ export const CAUSES = {
   /* "a foe that runs": it stood within reach as the last turn ended, has gone ten feet or more since, and is out of reach by three squares or more */
   ran: (i, w, m) => { if (grudge(i, w)) return -1; if (w && st.card[i].nature && st.card[i].nature.lost.is !== "follows") return -1; return nearest(i, j => gap(i, j) >= 15 && m.was.some(q => q[0] === j && gapFt(q[1], q[2], 1, st.x[j], st.y[j], 1) >= 10)); },
   /* "when the band has no leader": nobody it looks to stands, two others are up, and so many of them are at one foe already */
-  crowding: (i, w, m, r) => { if (grudge(i, w) || w.led /* --bands: somebody leads its band */ || m.leads || w.boss >= 0 && w.bossUp) return -1; let pals = 0, b = -1, most = (st.card[i].nature ? 1 /* "Two ogres go after the same small victim" */ : r.crowd) - 1; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k]) pals++; if (pals < 2) return -1;
+  crowding: (i, w, m, r) => { if (grudge(i, w) || w.led /* --bands: somebody leads its band */ || m.leads || w.boss >= 0 && w.bossUp) return -1; let pals = 0, b = -1, most = (st.card[i].nature && (!st.card[i].nature.written || st.card[i].nature.mistakes[r.name] === "prone") ? 1 /* "Two ogres go after the same small victim" */ : r.crowd) - 1; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k]) pals++; if (pals < 2) return -1;
     for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let n = 0; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k] && gap(k, j, st.card[k].reach) <= Math.max(5, st.card[k].reach)) n++; if (n > most) { most = n; b = j; } } return b; },
   /* "because it has not yet seen that hero resist": it has a power that asks one foe for a save */
   unseen: (i, w, m) => { const c = st.card[i]; return c.areas.some((a, k) => a.type === "one" && a.save && !a.needs && a.cost <= me.left && areaReady(i, k)) ? nearest(i, j => !m.shrugs.some(h => h[0] === j)) : -1; }
@@ -116,3 +116,6 @@ export function judged(i, m) {
   if (m.told !== st.turns && m.on === BLIND && m.turn === st.turns) { const q = throwsAt(i, m); if (q) { m.told = st.turns; const s = st.card[q.t].saves, bad = s[q.a.save] >= Math.max(s.fortitude, s.reflex, s.will); out.push([BLIND, bad ? 1 : 0, bad ? `${MISTAKES[BLIND].name}: ${q.a.name} at ${nameOf(q.t)}, who is best at just that, because ${MISTAKES[BLIND].why}.` : null]); } }
   return out;
 }
+/** Is a blow at the fallen a mistake with a cause for this one, and so no roll (intent.mjs)? */
+const GLOAT = MISTAKES.findIndex(r => r.key === "gloat");
+export const gloats = c => givenTo(c).includes(GLOAT);

@@ -322,9 +322,11 @@ export function dataSource(file = path.join(HERE, "data", "pf2e", "SOURCE.txt"))
 /** The same in words, for the head of a summary. */
 export const dataWords = () => { const d = dataSource(); return `PF2e ${d.version}, commit ${d.commit}`; };
 /** Every creature of the two packs, in a fixed order (so the same seed draws the same line-up on any machine with the same data). */
-export function loadCards(dir = DATA) {
+export const loadCards = (dir = DATA) => loadNpcs(dir).map(([a, p]) => cardOf(a, p));
+/** The same, as the data has them: [stat block, pack]. natures/entry.mjs reads their text. */
+export function loadNpcs(dir = DATA) {
   if (!fs.existsSync(dir)) throw new Error("There is no creature data yet. Run: node tools/sim/fetch.mjs");
-  return PACKS.flatMap(p => walk(path.join(dir, p)).map(f => JSON.parse(fs.readFileSync(f, "utf8"))).filter(a => a.type === "npc").map(a => cardOf(a, p)));
+  return PACKS.flatMap(p => walk(path.join(dir, p)).map(f => JSON.parse(fs.readFileSync(f, "utf8"))).filter(a => a.type === "npc").map(a => [a, p]));
 }
 /** The four heroes of a level (1, 3 or 5). skill: "ordinary" or "sharp" (README, "The heroes' minds"). */
 export const heroCards = (skill = "ordinary", level = 1) => BUILDS[level].map(h => heroCard({ skill, ...h }));

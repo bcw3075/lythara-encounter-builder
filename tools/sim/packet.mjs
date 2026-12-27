@@ -56,7 +56,7 @@ function fixedOf(c) {
     you: { ...selfFacts({ attributes: c.body ?? {}, system: { perception: { senses: c.senses ?? NONE } }, traits: c.traits }), ...being(c), strikes: c.strikes.filter(s => !s.spell).map(s => ({ id: s.id, name: s.name, mod: mods(s), reach: s.reach, ...(s.ranged ? { range: s.inc || null, maxRange: s.max } : {}), traits: s.traits, effects: s.effects })), abilities: c.areas.filter(a => !a.spell).map(a => ({ name: a.name, cost: a.cost, ...(a.size ? { area: `${a.size}-foot ${a.type}` } : {}), ...(a.save ? { save: a.save, dc: a.dc } : {}) })), ...(spells.length ? { spells } : {}) } };
   fixed.set(c, f); return f;
 }
-const natureFeet = name => tableFrom().natures[name].postFeet;
+const natureFeet = c => c.nature.written ? c.nature.numbers.postFeet : tableFrom().natures[c.name].postFeet;
 /* what shows of a foe's arms: the weapons it is known by and its shield (the module's gearOf reads the same off the token's actor) */
 const gears = new Map(), gearOf = j => { const c = st.card[j]; let g = gears.get(c); if (!g) gears.set(c, g = [...new Set(c.strikes.filter(s => !s.spell && !s.act && s.name !== "Fist").map(s => s.name.replace(/ \(.*/, "")))].concat(c.shield ? ["shield"] : [])); return st.raised[j] ? g.map(x => x === "shield" ? "shield (raised)" : x) : g; };
 const being = c => c.undead ? { being: "undead" } : c.construct ? { being: "construct" } : {};
@@ -104,7 +104,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   function prepare(set) {
     const g = set.setting?.guard ?? null; ways = set.setting?.exit?.at ?? NONE; boss = leaderOf(set.cards); if (boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && ["loose", "trained", "drilled"].includes(c.discipline))) boss = -1;
     if (bands) { band = newBand(set); boss = band?.base ?? -1; }
-    chief = boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && c.level >= set.cards[boss].level); set.cards.forEach((c, i) => { if (!c.nature) { if (!c.role && c.mind !== "mindless" && !c.construct) moods[i] = newWill(null, set.cards.filter(o => !o.role).length - 1); return; } let post = null; if (c.nature.post.is) { const feet = natureFeet(c.name), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post, set.cards.filter(o => !o.role).length - 1); });
+    chief = boss >= 0 && !set.cards.some((c, i) => i !== boss && !c.role && c.level >= set.cards[boss].level); set.cards.forEach((c, i) => { if (!c.nature) { if (!c.role && c.mind !== "mindless" && !c.construct) moods[i] = newWill(null, set.cards.filter(o => !o.role).length - 1); return; } let post = null; if (c.nature.post.is) { const feet = natureFeet(c), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post, set.cards.filter(o => !o.role).length - 1); });
     if (mistakes) set.cards.forEach((c, i) => { if (own_(i)) own_(i).mk = newErrs(); });
   }
   /* what its packet and its notebook hold that only a nature asks for. The ways out: those on the ground its packet shows, and those it has seen before (the live map's edge is one everywhere; here only where the setting says so) */

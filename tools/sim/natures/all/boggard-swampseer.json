@@ -1,0 +1,84 @@
+{
+ "schema": 1,
+ "name": "Boggard Swampseer",
+ "words": {
+  "mind": "Shrewd, proud, and used to being obeyed.",
+  "goesFor": "the ones standing close together, for the croak; then whoever dares to stand up to them",
+  "fightsBy": "frightening them first, then the great croak into the frightened; spells from behind the warriors, tongue and staff if reached",
+  "givesUp": "when half the side is down: into the water and away, leaving the rest to cover it",
+  "discipline": "Gives the orders and takes none, except from the demon lord.",
+  "knows": "the basics: armour means tough, robes mean spells",
+  "notes": "Must not look weak in front of the warriors. The croaks spare only boggards: anyone else on the same side is hurt too, and the swampseer doesn't care. Keeps to water or mud when there is any.",
+  "wants": "It is here to rule: it wants the others beaten and its warriors to see it.",
+  "fallenAndHeld": "The entry does not say what it does with someone who lies there or is held.",
+  "temper": "Proud: it answers whoever dares to stand up to it.",
+  "alone": "It is without its wall of warriors. It should use mist and water to keep away, and leave early.",
+  "withItsKind": "Boggard warriors like to fight alone, quarrel over kills and chase those who run, so the wall in front falls apart as soon as someone flees.",
+  "underALeader": "It is the leader. Under someone stronger, a demon or a bigger boggard, it obeys while it must and looks for its chance.",
+  "seen": [
+   "Its first or second turn has Terrifying Croak or Fear in it.",
+   "It uses Destructive Croak after foes are frightened, not before, when it has the choice.",
+   "It uses the great croak again within a turn or two of getting it back.",
+   "While warriors stand, it ends most turns with one of them nearer the enemy than itself.",
+   "It uses the tongue or staff only on someone who has come close."
+  ],
+  "playsBadly": [
+   { "fact": "It walks forward, into sword reach, to croak at or answer whoever hurt or defied it.", "cause": "The warriors are watching, and the croak needs it close." },
+   { "fact": "It croaks although an ally who is no boggard stands in the way.", "cause": "Only boggards count." },
+   { "fact": "It tries to frighten the one who has already shrugged it off.", "cause": "Pride: that one must be made to cower." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "likely",
+  "fightsBy": "sure",
+  "givesUp": "guess",
+  "discipline": "likely",
+  "knows": "likely",
+  "notes": "likely",
+  "wants": "guess",
+  "fallenAndHeld": "entry silent",
+  "temper": "likely",
+  "alone": "guess",
+  "withItsKind": "sure",
+  "underALeader": "likely"
+ },
+ "plays": {
+  "mind": { "is": "cunning", "from": "Shrewd, proud, and used to being obeyed." },
+  "discipline": { "is": "loose", "from": "Gives the orders and takes none" },
+  "temper": { "is": "proud", "from": "Proud: it answers whoever dares to stand up to it." },
+  "about": [
+   { "is": "answer a challenge", "from": "it answers whoever dares to stand up to it" },
+   { "is": "shoot or cast", "from": "spells from behind the warriors" }
+  ],
+  "goesFor": [
+   { "is": "near", "from": "the ones standing close together, for the croak" }
+  ],
+  "shoots": { "is": "whenever that hurts more", "from": "spells from behind the warriors, tongue and staff if reached" },
+  "ways": [
+   { "is": "uses a power", "with": "Terrifying Croak", "on": "not frightened", "from": "frightening them first" },
+   { "is": "uses a power", "with": "Destructive Croak", "on": "frightened", "from": "then the great croak into the frightened" },
+   { "is": "uses a power", "with": "Fear", "on": "not frightened", "from": "Its first or second turn has Terrifying Croak or Fear in it." }
+  ],
+  "wants": { "is": "to win", "from": "it wants the others beaten and its warriors to see it" },
+  "fallen": { "is": "entry silent", "from": "The entry does not say what it does with someone who lies there or is held." },
+  "held": { "is": "entry silent", "from": "The entry does not say what it does with someone who lies there or is held." },
+  "givesUp": { "is": "when half its side is gone", "from": "when half the side is down" },
+  "cornered": { "is": "yields, but not before its own", "from": "it obeys while it must and looks for its chance" },
+  "leader": { "is": "obeys a stronger one grudgingly", "from": "it obeys while it must and looks for its chance" },
+  "leaderFalls": { "is": "each for itself", "from": "Gives the orders and takes none" },
+  "lost": { "is": "waits", "from": "spells from behind the warriors" },
+  "ownSide": { "is": "doesn't care", "from": "the swampseer doesn't care" },
+  "mistakes": [
+   { "is": "pride", "ever": "prone", "from": "Pride: that one must be made to cower." },
+   { "is": "tunnel vision", "ever": "never", "from": "Shrewd, proud, and used to being obeyed." },
+   { "is": "overreach", "ever": "never", "from": "Shrewd, proud, and used to being obeyed." },
+   { "is": "chasing", "ever": "never", "from": "Shrewd, proud, and used to being obeyed." },
+   { "is": "bunching up", "ever": "never", "from": "spells from behind the warriors" }
+  ]
+ },
+ "lacks": [
+  "The ones standing close together, for the croak: goesFor has no word for a crowd.",
+  "Keeps to water or mud when there is any."
+ ]
+}

@@ -1,0 +1,88 @@
+{
+ "schema": 1,
+ "name": "Ogre Warrior",
+ "words": {
+  "mind": "Slow, mean, and easy to fool.",
+  "goesFor": "the smallest one in reach, for the fun of it; whoever hurt this one last, once it really stings",
+  "fightsBy": "charging straight in, hooking them off their feet and hitting them again; javelins only when nobody can be reached",
+  "givesUp": "when badly hurt, or when the leader falls and nobody is left to be afraid of",
+  "discipline": "Obeys the boss from fear. Without a boss there is no order at all, only a quarrel over who gets whom.",
+  "knows": "the small ones break easily and scream",
+  "notes": "Fights for cruelty, not to win. Will stop to hurt someone who is already down, and wants captives for the larder. A promise of treasure, food or better sport can buy a moment, or a way out. Shoves and curses its own kin when there are too few victims.",
+  "wants": "It fights for cruelty, not to win; captives are for the larder.",
+  "fallenAndHeld": "It stops now and then to hurt someone who is already down. A grip is nothing special to it.",
+  "temper": "Bad-tempered: a blow that stings turns it on whoever dealt it.",
+  "alone": "Bolder than is wise, and easier to talk round, since no boss is watching.",
+  "withItsKind": "A crowd and not a team. They don't set up flanks, and they get in each other's way over the best victim.",
+  "underALeader": "With a strong boss in sight it does as it is told. The description says leaders must keep ogres busy, so the obedience lasts only while there is something to smash.",
+  "seen": [
+   "With several foes in reach, it Strikes the smallest more often than chance would.",
+   "It is in melee by its second turn, whatever its health.",
+   "It uses the hook to Trip, then Strikes the one it tripped.",
+   "It throws a javelin only when it can't reach anyone that turn.",
+   "After a heavy blow, its next Strike goes to whoever dealt it."
+  ],
+  "playsBadly": [
+   { "fact": "It Strikes someone who has fallen while another foe stands within its reach.", "cause": "It enjoys it." },
+   { "fact": "It ignores the most dangerous foe in favour of the smallest.", "cause": "Small ones are more fun." },
+   { "fact": "Two ogres go after the same small victim and leave the others free to act.", "cause": "Neither will let the other have that one." }
+  ]
+ },
+ "sure": {
+  "mind": "sure",
+  "goesFor": "likely",
+  "fightsBy": "likely",
+  "givesUp": "guess",
+  "discipline": "sure",
+  "knows": "likely",
+  "notes": "likely",
+  "wants": "likely",
+  "fallenAndHeld": "likely",
+  "temper": "likely",
+  "alone": "guess",
+  "withItsKind": "likely",
+  "underALeader": "sure"
+ },
+ "plays": {
+  "mind": { "is": "simple", "from": "Slow, mean, and easy to fool." },
+  "discipline": { "is": "loose", "from": "Obeys the boss from fear." },
+  "temper": { "is": "wild", "from": "a blow that stings turns it on whoever dealt it" },
+  "about": [
+   { "is": "bring down", "from": "hooking them off their feet and hitting them again" }
+  ],
+  "goesFor": [
+   { "is": "hurter", "from": "whoever hurt this one last, once it really stings" },
+   { "is": "small", "from": "the smallest one in reach, for the fun of it" },
+   { "is": "near", "from": "the smallest one in reach" }
+  ],
+  "shoots": { "is": "only when it can reach nobody", "from": "javelins only when nobody can be reached" },
+  "ways": [
+   { "is": "charges in", "from": "charging straight in" },
+   { "is": "trips them", "from": "It uses the hook to Trip, then Strikes the one it tripped." }
+  ],
+  "wants": { "is": "sport", "from": "It fights for cruelty, not to win" },
+  "fallen": { "is": "keeps hitting", "from": "It stops now and then to hurt someone who is already down." },
+  "held": { "is": "lets go", "from": "A grip is nothing special to it." },
+  "givesUp": { "is": "when badly hurt", "from": "when badly hurt, or when the leader falls" },
+  "alsoGivesUp": [
+   { "is": "its leader falls", "from": "or when the leader falls and nobody is left to be afraid of" },
+   { "is": "nothing it tries works", "from": "It fights for cruelty, not to win" }
+  ],
+  "cornered": { "is": "yields, but not before its leader", "from": "easier to talk round, since no boss is watching" },
+  "leader": { "is": "obeys out of fear", "from": "With a strong boss in sight it does as it is told." },
+  "leaderFalls": { "is": "each for itself", "from": "Without a boss there is no order at all" },
+  "lost": { "is": "follows", "from": "charging straight in" },
+  "mistakes": [
+   { "is": "cruelty", "ever": "prone", "from": "It enjoys it." },
+   { "is": "overreach", "ever": "prone", "from": "Bolder than is wise" },
+   { "is": "chasing", "ever": "prone", "from": "Bolder than is wise" },
+   { "is": "bunching up", "ever": "prone", "from": "Neither will let the other have that one." },
+   { "is": "tunnel vision", "ever": "never", "from": "a blow that stings turns it on whoever dealt it" }
+  ]
+ },
+ "lacks": [
+  "A promise of treasure, food or better sport can buy a moment, or a way out.",
+  "It wants to carry off captives: the simulator has no such action.",
+  "It shoves and curses its own kin when there are too few victims."
+ ]
+}
