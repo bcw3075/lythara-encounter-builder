@@ -8,6 +8,7 @@ since: 0.72.0
 What a monster's step leaves to the GM: a line that stays under "Yours to do" until the module sees it done, or she presses Done or Skip.
 
 ## Decisions
+- **A line says only what was rolled (0.78.0; Acid Grip gave the GM all four results to pick from, and "persistent damage" with no number).** `forResults` keeps the results somebody got (with the one that "as failure" points to), and `filledIn` gives "persistent damage" its amount when the text has just one, and says of a move "in a direction of your choice" that the GM moves the token. What the Conditions Manager leaves is filled in the same way.
 - **Damage only some creatures take more of names them, with the number (0.77.0; from the simulator's look at Destructive Croak).** "Any creature with the frightened condition takes additional sonic damage equal to twice the value" was one line with the whole text for everyone in the area. Now it is a line for each creature that has the condition ("Valeros takes 2 more sonic damage (frightened 1)"), halved or doubled with its save because a basic save counts for all of the damage (Angel's reading), and none for the others. `conditionExtra` (wording.mjs) reads it; of 15,458 abilities and spells in PF2e 8.7.2 it is the only one of its kind. Sunburst's and Eclipse Burst's extra damage to undead or the living is said in their line.
 - **Why (Rhea, 2026-12-23):** conditions not applying and powers "not hitting right" were partly the GM's own share of a step getting lost: it was a sentence in the turn's note, and the next press wiped it. This release (ER-C1) changes how that share is written, shown and counted; nothing about what the module runs or what a monster chooses (that is ER-C2 and ER-C3).
 - **The next press doesn't close a line (the project's coordinator, 2026-12-23, hers to change).** It undoes B-9 of 0.33.2, which was Angel's own fix, because the press was also how a missed one vanished.
@@ -37,6 +38,8 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - (ho-3) {live} Select by real clicks on the GM's page while another page is the runner: the right tokens selected and targeted, a hidden one, one on another floor, a deleted one.
 - (ho-4) {live} The runner's page reloads with a line open; the turn is moved on by the tracker; the token is deleted; End Encounter.
 - (ho-5) {live} Seen done with PF2e's own Apply button, Toolbelt's row button, healing, a condition put on from the token, a pushed token dragged; undo opens it again; Auto goes on by itself after each.
+- (ho-fr1) {unit} fr-1, fr-2: Acid Grip by each result; two amounts, "no persistent damage" and a number are left alone.
+- (ho-fr2) {live} A monster's Acid Grip at Test Hero: the line names the result rolled, the amount and the direction; a critical success leaves no line.
 
 ## Traps
 - **In Foundry's `moveToken` hook a token's x, y and elevation are still the old ones** (it glides afterwards); `_source` has the new (seen live 2026-12-24: a pushed creature's first drag closed nothing). `landed()` reads where a token's last move ends; call no methods on what it returns.
@@ -57,4 +60,5 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - A line whose damage card was deleted can only be pressed done.
 
 ## Open items
+- `forResults` (0.78.0) drops a result by its line: a result told over several lines leaves its later lines in, so the GM reads a little more than needed (found by Grok on made-up text).
 - Which tokens Toolbelt's and PF2e's save buttons act on was read in their code, not tried live.

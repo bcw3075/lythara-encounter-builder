@@ -135,6 +135,31 @@ export function beyondDamage(text, max = 420) {
   const all = keep.join(" "); return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
 }
 
+const RESULTS = ["critical failure", "failure", "success", "critical success"], resultOf = l => /^\s*(Critical Success|Critical Failure|Success|Failure)\b/i.exec(l)?.[1].toLowerCase() ?? null;
+/** A text with only the results somebody got (0.78.0): `got` holds them in words ("failure"). A result written as another one's ("as failure, but ...") brings
+    that one along, a result that leaves the creature unaffected says nothing, and what a higher rank adds is in the numbers already. With nothing got, the text as it is. */
+export function forResults(text, got = []) {
+  const lines = String(text ?? "").split("\n").filter(l => !/^\s*Heightened\b/i.test(l)), by = new Map(lines.map(l => [resultOf(l), l]).filter(([r]) => r)), want = new Set((got ?? []).filter(Boolean)); if (!want.size || !by.size) return String(text ?? "");
+  for (const r of want) { const as = /\bas (?:with |for )?(?:an? )?(critical failure|critical success|failure|success)\b/i.exec(by.get(r)?.replace(/^\s*(?:Critical )?(?:Success|Failure)\b/i, "") ?? "")?.[1].toLowerCase(); if (as && RESULTS.includes(as)) want.add(as); }
+  return lines.filter(l => { const r = resultOf(l); return !r || (want.has(r) && !/^\s*(?:Critical )?(?:Success|Failure)\b[:.]?\s*(?:The \w+ |It |They )?(?:is|are) (?:unaffected|not affected)\.?\s*$/i.test(l)); }).join("\n");
+}
+/** A line for the GM that says "persistent damage" with no number gets it from the text's other half, when the text has just one (Acid Grip: "takes full damage
+    and persistent damage"), and a move "in a direction of your choice" says whose hands move the token (0.78.0). */
+export function filledIn(words, text) {
+  const all = new Set([...String(text ?? "").replace(/^\s*Heightened\b.*$/gim, "").matchAll(/(\d+(?:d\d+)?(?: ?[+-] ?\d+)?) (?:persistent (\w+)|(\w+) persistent) damage/gi)].map(m => `${m[1]} ${m[2] ?? m[3]}`)), one = all.size === 1 ? [...all][0] : null;
+  let s = String(words ?? ""); if (one) s = s.replace(/(\b(?:no|half|\d\S*) |\w+ing )?(\b(?:double|twice the) )?(?<![\w-])persistent damage\b(?! \(| equal)/gi, (m, no, twice) => no ? m : `${twice ?? ""}persistent damage (${one}${twice ? ", doubled" : ""})`);
+  return s.replace(/\bin (?:a|any) direction of your choice\b/gi, "in a direction you choose (move the token yourself)");
+}
+/** A Strike whose hit alone grabs (0.78.0: a giant frog's Tongue Grab, an elephant's Grabbing Trunk), read from the attack effect's text; null when a save or
+    a check comes between. most: the largest size it can hold ("med"), or null for any; rest: what its text says besides; ask: that says more than how
+    long it holds, how far and how it is cut (a choker strangles), so the GM still has something to put on. */
+export function hitGrabs(html) {
+  const s = readable(html, { marks: true }).replace(/\n/g, " "); if (/⟨check⟩/.test(s)) return null;
+  const m = /(?:^|[.] )(?:(?:Any |An? )?(?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature hit by [^.]*? (?:is|becomes) (?:automatically )?Grabbed\b|If [^.]*? hits a creature with [^.]*?, that creature becomes Grabbed\b)([^.]*)\.?/i.exec(s); if (!m || /\b(?:already|that is|that's|critical(?:ly)?)\b/i.test(m[0].slice(0, m[0].search(/ (?:is|becomes) (?:automatically )?Grabbed/i))) || /^,? ?(?:unless|if|until|for)\b/i.test(m[2].trim())) return null;   /* a condition or an end of its own: the GM's */
+  const tail = m[2].replace(/^ by (?:the |its )?[\w' -]+$/i, "").replace(/^[\s,]+(?:and )?/, "").trim(), rest = [tail ? `${tail[0].toUpperCase()}${tail.slice(1)}.` : "", s.slice(m.index + m[0].length).trim()].filter(Boolean).join(" ");
+  const calm = /\bisn't Immobilized\b|\bsever(?:s|ed)?\b|\b(?:deals no|doesn't deal any) damage\b|\bmoves?\b|\breleases?\b|\bone \w+ at a time\b/i;
+  return { most: { tiny: "tiny", small: "sm", medium: "med", large: "lg", huge: "huge" }[m[1]?.toLowerCase()] ?? null, rest, ask: /⟨/.test(rest) || sentences(rest).some(x => !calm.test(x)) };
+}
 /** What an ability gives its target whatever the save, from the same reading: the sentences that name no result ("The target becomes Sickened 1",
     "The area is difficult terrain"). "" when there are none. */
 export function unconditional(text, max = 420) {
@@ -240,3 +265,47 @@ export function limitStrikes(strikes = [], only = []) {
 /** "Scarecrow's Leer", not "Scarecrow's Scarecrow's Leer" (0.77.0): a creature's power, said as its own once when the power's name begins with the
     creature's or a word of it (a Sandpoint Devil's Devil's Howl). */
 export const powerOf = (by, power) => { const m = /^(.+?)['’]s\s+(.+)$/.exec(String(power ?? "")); return `${by}'s ${m && ` ${String(by).toLowerCase()} `.includes(` ${m[1].toLowerCase()} `) ? m[2] : power}`; };
+
+/* 0.77.0 (TF-29): whom a rallying power helps. "All allied hryngars of equal or lower level that are within 20 feet", "themself and all orc allies
+   within 60 feet" -> { self, kin, level, range }: every one of them gets the effect. several: the text speaks of allies in the plural, so it is
+   never a gift to one friend, also when whom it means can't be read ("all guild-member allies"): that one is the GM's card. */
+export const plainWords = html => String(html ?? "").replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, "$1").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+/** Does an ability's text give its effect "until the end of" the user's own next turn (0.77.1: No Quarter!, whose PF2e effect ends at that turn's start)?
+    self: the effect is on the user, whose own turn any wording means. On a friend, only words that can't mean the friend: "your", or the user by
+    kind ("the ship captain's next turn"); "its", "their" and "the target's" may be the friend's own turn. Text that also names a turn's start is left alone. */
+export function lastsPastTurn(html, { self = false } = {}) {
+  const t = plainWords(html).replace(/’/g, "'"), ends = [...t.matchAll(/\buntil the end of ([^.;,]{1,40}?)\s+next turn\b/gi)].map(m => m[1].toLowerCase());
+  if (!ends.length || /\buntil the (?:start|beginning) of\b[^.;,]{0,60}\bturn\b/i.test(t)) return false;
+  return ends.every(who => self ? !/\b(?:target|foe|enemy|ally|triggering|creature)'s$/.test(who) : who === "your" || (/^the .+'s$/.test(who) && !/\b(?:target|foe|enemy|ally|triggering|affected|creature|recipient|victim)\b/.test(who)));
+}
+const KIN = { hryngar: ["duergar", "hryngar"], good: ["good", "holy"], evil: ["evil", "unholy"] };   /* PF2e's trait keeps the older name; an alignment no longer in its list is still on old creatures */
+/* the user itself, named just before "and ... allies": "themself", "you", "the mystic", "Vare" (0.78.1: a chief whose text used its name was left out of its
+   own war cry). Somebody else named there ("the hero and their allies") isn't: that text is the GM's. */
+const NOT_SELF = /\b(?:heroe?s?|foes?|enem(?:y|ies)|targets?|creatures?|victims?|all(?:y|ies)|opponents?|land|area|others?|groups?|characters?)\b/i;
+const SELF = /(?:\b(?:themsel(?:f|ves)|himself|herself|itself|you)|(?:^|[.;:] )The [\p{L}'-]+(?: [\p{L}'-]+)?|(?:^|[.,;:] |\b(?:to|gives|granting|grants) )\p{Lu}[\p{L}'-]*(?: (?:the |of )?\p{Lu}[\p{L}'-]*){0,3})$/u;
+/** Whom a rallying power helps. name: the user's own name, for a text that calls it by it. */
+export function rallyOf(html, traits = {}, name = null) {
+  /* an area link with no words of its own ("allies in a @Template[emanation|distance:50]") reads as PF2e shows it */
+  const raw = String(html ?? "").replace(/@Template\[([^\]]*)\](?!\{)/g, (all, x) => { const d = /distance:(\d+)/.exec(x)?.[1], k = /\b(emanation|burst|cone|line)\b/.exec(x)?.[1]; return d && k ? `${d}-foot ${k}` : all; });
+  const t = plainWords(raw).replace(/’/g, "'"), several = /\ballies\b|\b(?:all|each|every) (?:allied|ally)\b/i.test(t), none = { several, to: null };
+  /* more than a gift: a save or a check, a Strike it hangs on, damage, healing or a penalty, someone who can no longer get it, one weapon only, or an effect of
+     several strengths: the GM's card. A bonus "to saving throws" is no save asked. */
+  if (/@Check\[|@Damage\[|\{Effect:[^}]*\d\}/.test(raw) || /\bmust succeed\b|(?<!\bto )\battempts? (?:an?|the|their|its)\b|\bDC \d|\bsaves? (?:or|negates?)\b|\b(?:makes?|rolls?|needs?) (?:an? |the )?(?:[a-z]+ ){0,3}sav(?:e|ing throw)\b(?!s)|\b(?:makes?|then) (?:an? |two |up to [a-z]+ )?(?:[a-z-]+ ){0,2}Strikes?\b|\bif (?:it|the (?:attack|check)|this|that) (?:hits?|is|succeeds?)\b|\bon a (?:hit|success|critical)\b|\bpenalty\b|\bregains?\b|\btemporarily immune\b|\bwielded by\b|\bone of (?:two|three|four|the following)\b/i.test(t) || /(?<!\b(?:with|to|on|and|or|of|melee|ranged|unarmed|weapon|their|successful) )\bStrikes(?:[.,]| (?:an?|the|with)\b)/.test(t)) return none;
+  const where = "(?: that (?:are|is))? (?:within (\\d+) feet|in an? (\\d+)-foot (?:emanation|radius))\\b(?! (?:can|who|that|with)\\b(?! can hear))", low = "( of equal or lower level)?";
+  const m = new RegExp(`\\b(?:(?:all|each|every) )?(?:(?:their|its|his|her|your) )?(?:allied ([a-z-]+?)s?|(?:(?!all\\b|each\\b|every\\b|and\\b|their\\b|its\\b|his\\b|her\\b|your\\b|of\\b|to\\b|the\\b)([a-z-]+) )?all(?:y|ies)(?: with the ([a-z-]+) trait)?)${low}${where}`, "i").exec(t);
+  if (!m) return none;
+  const all = /^(?:all|each|every)\b/i.test(m[0]), before = t.slice(0, m.index).trimEnd(), who = /^(.*) and$/is.exec(before)?.[1] ?? null;
+  if (/\bally\b/i.test(m[0]) && !all) return none;   /* "an ally within 30 feet" is one friend */
+  if (/\b(?:of|for|if|or|than|one|two|three|four|five|six|several|\d+)$/i.test(before) && !/\b(?:all|each) of$/i.test(before)) return none;   /* "one of its allies", "+1 for each ally" */
+  /* the last few words before "and": the user's own name, the start of a sentence, or "the chief" when its name says chief */
+  const words = String(name ?? "").toLowerCase().split(/[^\p{L}'-]+/u).filter(Boolean), tail = /\bthe ((?:[\p{L}'-]+ ){0,3}[\p{L}'-]+)$/iu.exec(who ?? "")?.[1] ?? "", named = words.length > 0 && (who ?? "").toLowerCase().endsWith(words.join(" "));
+  const phrase = /(?:^|[.;:,] )([^.;:,]*)$/.exec(who ?? "")?.[1] ?? "";
+  const self = who != null && (named || (!NOT_SELF.test(phrase) && (SELF.test(who) || words.includes(tail.toLowerCase().split(" ").at(-1)))));
+  if (who != null && !self) return none;   /* "the hero and their allies", "all orc and goblin allies" */
+  const word = String(m[1] ?? m[3] ?? m[2] ?? "").toLowerCase(), plain = !word || word === "creature", kin = plain ? null : (KIN[word] ?? [word]).filter(k => k in traits || word in KIN && k === word && ["good", "evil"].includes(word));
+  if (kin && !kin.length) return none;
+  return { several, to: { self, kin, level: !!m[4], range: Number(m[5] ?? m[6]), word: plain ? null : word } };
+}
+/** Is a friend one of those a rallying power helps? who: { traits, level }, by: the level of the creature using it. */
+export const rallies = (to, who, by) => (!to?.kin || to.kin.some(k => (who?.traits ?? []).includes(k))) && (!to?.level || Number(who?.level ?? 0) <= Number(by ?? 0));
+export const rallyWords = to => `${to.self ? "{themself} and " : ""}every ${to.word ? `${to.word} ` : ""}friend${to.level ? " of {their} level or lower" : ""} within ${to.range} feet`;

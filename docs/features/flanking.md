@@ -30,17 +30,19 @@ Settled by Angel at build time, told to Rhea, hers to change:
 - **Left out:** when PF2e's flanking automation is off; when the monster is in the air or under the ground; any creature off the ground (heights aren't worked out).
 - **The packet (schema 12):** `flank`, after `memory` (it is built from what the monster perceives): `{ habit, flankedBy?, flanking?, squares?, out? }`, labels, squares and fixed words only; absent when there is nothing to say. The request keeps `flank: { open, use, mind, discipline }` when a flank was open, for the card's line.
 - **The prompt (version 38)** explains the rule, each field, that a foe in neither list is unknown rather than safe, how each mind weighs it, and the plan's `noFlank`.
+- **A square the foe can't hit back at (0.77.1, packet schema 26, prompt 62):** a monster with a longer reach than the foe it flanks can stand out of that foe's reach. Such a square carries `outOfReach: true` and counts 1 less dangerous; `reach` never lists the flanked foe, and until then the prompt wrongly said that foe always reaches the square.
 - **The plan:** `noFlank` (160 characters, `cleanPlan`), never read by the check.
 - **Since 0.54.0 (EB-10):** the flank block offers a Step only when it costs 5 ft; a diagonal that would cost 10 ft (the second diagonal of the turn) is offered as a Stride.
 
 ## Checks
-- (fk-u) {unit} fk-1 to fk-12 in `unit.mjs`: by mind; opposite sides for Medium and Large and with reach; flanked now; its back; who may strike on the way (sure, guessed, unknown); the squares, their cost and danger; already flanking; out of reach; a mind that doesn't seek and a Mindless one; the ways out; the block's fields; the card's line; the packet's key order and the plan's `noFlank`; the hello.
+- (fk-u) {unit} fk-1 to fk-14 in `unit.mjs`: by mind; opposite sides for Medium and Large and with reach; flanked now; its back; who may strike on the way (sure, guessed, unknown); the squares, their cost and danger; already flanking; out of reach; a mind that doesn't seek and a Mindless one; the ways out; the block's fields; the card's line; the packet's key order and the plan's `noFlank`; the hello.
 - (fk-l1) {live} `oppositeSides` and `reaches` against PF2e itself on the runner's page: for Medium and Large flankers and foes at every offset within three squares, the copy and `TokenPF2e#onOppositeSides` agree, and `isFlanking` agrees with the block's `flanking` for real tokens.
 - (fk-l2) {live,shared:packet} A real fight: a pack creature with a packmate beside a party member gets `squares` in its `flank` block with the square opposite; standing there, `flanking`, and PF2e shows the target off-guard on its Strike; a Simple loose creature gets no `squares`; a Mindless one no `flank`; scan the block for names and numbers off a sheet.
 - (fk-l3) {live} Danger: a second party member beside the flank square shows in `reach` and `flanked`; a party member that has used Reactive Strike on this monster shows in `provokes` on a later turn and not before; `mayProvoke` only for a Trained tactician or a trained or drilled band.
 - (fk-l4) {live} Its own back: between two party members it gets `flankedBy` and `out`; with a wall behind it a square reads `back: "covered"`.
 - (fk-l5) {live} The card, by real clicks as the GM: a plan that takes a listed square has no line; one that doesn't shows "A flank was open and not taken:" with the thinker's `noFlank`; a mind that doesn't seek shows its own line. A turn planned through `fight_wait` and `fight_plan` from a packet with `flank` is accepted and runs.
 - (fk-l6) {live,player} As the test player: nothing of the flank block on screen; what their browser holds of it is labels and squares only.
+- (fk-l7) {live} A pack creature with 10-foot reach and a packmate beside a foe with an ordinary weapon: its packet's first flank square has `outOfReach`, and the foe has no Reactive Strike or reach to it there.
 
 ## Traps
 - **A flank square is only as good as its route:** the square is listed with the route the module found at the start of the turn; the thinker's own Stride there is checked again by `checkPlan` like any move.

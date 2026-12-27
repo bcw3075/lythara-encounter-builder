@@ -92,7 +92,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
     const there = at(me, to), reach = able.filter(f => f.label !== skip && reaches(f, there)).map(f => f.label), fl = flankedAt(me, to, able), p = m.by === "step" ? { sure: [], maybe: [] } : provokedBy(me, m.route, able, use), back = backAt(me, to, able, world.free);
     return { ...(reach.length ? { reach } : {}), ...(fl.length ? { flanked: true } : {}), ...(p.sure.length ? { provokes: p.sure } : {}), ...(p.maybe.length ? { mayProvoke: p.maybe } : {}), ...(back === "covered" ? { back: "covered" } : {}) };
   };
-  const weight = s => (s.flanked ? 3 : 0) + (s.reach?.length ?? 0) + 2 * (s.provokes?.length ?? 0) + (s.mayProvoke?.length ?? 0) + (s.by === "two strides" ? 1 : 0) - (s.back ? 0.5 : 0);
+  const weight = s => (s.flanked ? 3 : 0) + (s.reach?.length ?? 0) + 2 * (s.provokes?.length ?? 0) + (s.mayProvoke?.length ?? 0) + (s.by === "two strides" ? 1 : 0) - (s.back ? 0.5 : 0) - (s.outOfReach ? 1 : 0);   /* outOfReach: the flanked foe can't hit it there (0.77.1) */
   /* flanking: for each foe it sees and each ally that has that foe in reach, the squares from which its own melee reach covers the foe and the
      foe stands between the two */
   const flanking = [], spots = new Map();
@@ -106,7 +106,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
         if (!reaches(there, f) || !oppositeSides(there, a, f)) continue;
         const m = moveTo(to); if (!m) continue;
         const near = Math.min(...allies.map(al => distanceBetween(box(there), box(al))));
-        spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...danger(to, m, f.label), allyNear: near }); } } }
+        spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...danger(to, m, f.label), ...(f.able && !reaches(f, there) ? { outOfReach: true } : {}), allyNear: near }); } } }
   const already = new Set(flanking.map(x => x.foe)), all = [...spots.values()].filter(s => !already.has(s.foe)).sort((p, q) => weight(p) - weight(q) || p.feet - q.feet), squares = all.slice(0, FLANK_MAX);
   /* its own back: who flanks it now, and where it could go to be out of it (a Step first, then a short Stride), least threatened first */
   const flankedBy = flankedAt(me, here, able), out = [];

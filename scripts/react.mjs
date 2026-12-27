@@ -202,7 +202,7 @@ export function trackWords(list = []) {
     included: "enters"), Everdistant Defense before it leaves the first square from which it is in or about to step into the aura ("moves
     through"). zones: [{ id, pos, span, elev, ft, enter }]. Returns [{ k, ids }] by route index, as routeGates does. */
 export function zoneGates(route = [], mover = {}, zones = []) {
-  const out = new Map(), d = (k, z) => distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elev ?? 0 }, { x: z.pos[0], y: z.pos[1], size: z.span ?? 1, elev: z.elev ?? 0 }, { reach: z.ft });
+  const out = new Map(), d = (k, z) => distanceBetween({ x: route[k][0], y: route[k][1], size: mover.size ?? 1, elev: mover.elev ?? 0 }, { x: z.pos[0], y: z.pos[1], size: z.span ?? 1, elev: z.elev ?? 0 });   /* 0.78.1: feet of an aura, not of reach: only reach counts a second diagonal square as 10 */
   for (const z of zones) { if (!(z.ft > 0) || route.length < 2) continue; let hit = null;
     if (z.enter) { for (let k = 1; k < route.length && hit == null; k++) if (d(k, z) <= z.ft) hit = k; }
     else for (let k = 0; k < route.length - 1 && hit == null; k++) if (d(k, z) <= z.ft || d(k + 1, z) <= z.ft) hit = k;
@@ -458,6 +458,8 @@ export function spentRows(rows = [], answers = {}) {
 /** When a question's countdown ends (server-clock ms), or 0 for none: only rows a player answers in their own window count down; rows the GM answers
     on her card wait (Rhea, 2026-11-09, 0.20.1). secs 0 is no countdown. */
 export function untilFor(rows = [], secs = 0, now = 0) { return secs > 0 && rows.some(x => x.to === "player") ? now + secs * 1000 : 0; }
+/** Does "Skip the rest" do more than the one open row's own Pass (0.78.0)? Not when all that is left is a single question for the GM with its buttons beside it. */
+export function skipShown(rows = [], answers = {}) { const open = rows.filter(x => !["done", "pass", "timeout", "continue"].includes(answers[x.id])); return !(open.length === 1 && open[0].to === "gm" && !answers[open[0].id]); }
 /** Whether the card shows the countdown: time is left and a player row is still unanswered. */
 export function countingDown(rows = [], answers = {}, until = 0, now = 0) { return until > now && rows.some(x => x.to === "player" && !answers[x.id]); }
 /** The answers as plain words for the card and the history ("Valeros: Reactive Strike", "Test Hero passed"). names: token id → name. */
@@ -513,6 +515,10 @@ export function moveTrigger({ action = "walk", squares = 0, ownTurn = true, step
 export const STEPS_WORDS = { 2: "two", 3: "three" };
 /* Action cards whose movement shows as a token move (the move tells; the card would only ask twice), and the two move actions that leave no square. */
 const MOVERS = ["stride", "crawl", "leap", "fly", "swim", "climb", "burrow", "sneak", "tumble-through", "long-jump", "high-jump", "balance", "mount", "travel"];
+/* A failed check for one of these moves nobody, but it was a move action, and one that leaves no square triggers as it ends (0.78.1). A failed Tumble
+   Through triggers "as if you had moved out of the square you started in" (Player Core); a critically failed High Jump falls where it stands. A failed
+   Long Jump and a plain failed High Jump still Leap: their move tells. */
+const STUCK = { balance: 1, climb: 1, swim: 1, "tumble-through": 1, "high-jump": 0 };
 const STAYS = { stand: "stood up", "drop-prone": "dropped prone" };
 /* Consumables whose activation is an Interact (manipulate) by their own rules: drinking, applying, injecting. Others vary (a talisman is usually free). */
 const HAND_CONSUMABLES = ["potion", "elixir", "oil", "mutagen", "drug"];
@@ -530,7 +536,7 @@ export function readCard(html = "", options = [], traits = []) {
   return { traits: [...out], title, slug, itemCard: /class="[^"]*\bitem-card\b/.test(h) };
 }
 /** A chat card as a trigger. card: { type (PF2e's context type or null), ranged, spell (it is a cast card), consumable (its category, or true when
-    unknown), traits ([] of slugs from the card's tags, its origin and its context), slug (the action's, sluggified), name }. Returns null,
+    unknown), degree (0 to 3, a check's), traits ([] of slugs from the card's tags, its origin and its context), slug (the action's, sluggified), name }. Returns null,
     { step: true } (a Step: the next one-square move is no trigger), or { gate, sure, kind, why }. */
 export function cardTrigger(card = {}) {
   const traits = card.traits ?? [], name = card.name || "an action";
@@ -546,6 +552,7 @@ export function cardTrigger(card = {}) {
   if (card.slug === "release") return null;   /* Release has the manipulate trait and triggers nothing (Player Core pg. 417) */
   if (traits.includes("manipulate")) return { gate: "manipulate", sure: true, kind: `used ${name} (manipulate)` };
   if (traits.includes("move")) { if (Object.hasOwn(STAYS, card.slug ?? "")) return { gate: "stay", sure: true, kind: STAYS[card.slug] };
+    if (Object.hasOwn(STUCK, card.slug ?? "") && card.type === "skill-check" && card.degree != null && card.degree <= STUCK[card.slug]) return { gate: "stay", sure: true, kind: `failed to ${card.slug.replace(/-/g, " ")} (a move action)` };
     return MOVERS.includes(card.slug) ? null : { gate: "stay", sure: true, kind: `used ${name} (a move action)` }; }
   return focused;
 }
@@ -775,12 +782,19 @@ export function harmWords(o = {}) {
   if (o.repent) return `${name} is unharmed: ${enemy} repented (Glimpse of Redemption).`;
   const why = [o.resist ? `Glimpse of Redemption, refused: resistance ${o.resist} to all of it` : null, o.less ? `Interposing Earth: ${o.less} less, and the barrier is destroyed` : null, o.block ? "Shield Block" : null].filter(Boolean);
   if (!why.length) return "";
-  return `${name} takes ${o.taken ?? 0} (the hit was ${o.hit ?? 0}; ${why.join("; ")}).`;
+  return o.card ? cardWhy(o.hit, why) : `${name} takes ${o.taken ?? 0} (the hit was ${o.hit ?? 0}; ${why.join("; ")}).`;
 }
+/** The reason a reaction gives, as the line under PF2e's own damage card (0.77.1), which already says who takes how much. */
+export const cardWhy = (hit, parts = []) => parts.length ? `As rolled, the hit was ${hit ?? 0}; ${parts.join("; ")}.` : "";
 /** A hit turned into a miss by a reaction, for everyone. */
 export const missWords = (name, reaction, strike = "The hit") => `${strike} at ${name} becomes a miss: ${reaction === "Interposing Earth" ? "cover from Interposing Earth" : reaction}.`;
 /** What the thinker is told when its monster must answer Glimpse of Redemption: words, never numbers (Rhea, 2026-11-11, reading a). */
 export const CHOICES = ["repent", "refuse"];
+/** Has a monster on Auto gone unanswered long enough that it refuses, the rule's default (0.77.1)? waited: unpaused ms since the question. A thinker
+    that listens gets 45 s, less than the minute after which a turn counts as stalled; with nobody listening, or once Angel gave the choice up, the
+    GM's two buttons get 20 s. Never for a monster that isn't on Auto: that one waits for her. */
+export const CHOICE_WAIT = { thinker: 45000, nobody: 20000 };
+export const choiceLate = ({ auto = false, listening = false, gaveUp = false, waited = 0 } = {}) => !!auto && waited >= (listening && !gaveUp ? CHOICE_WAIT.thinker : CHOICE_WAIT.nobody);
 export const choiceWords = ally => `As your blow lands on ${ally || "your enemy"}, a vision floods your mind: the harm you are doing, and another way. You must choose now. "repent": you hold back, and this blow does ${ally || "them"} no harm at all. "refuse": the blow lands, but weaker, and you are left weakened until the end of your next turn.`;
 
 /* ---------- Moment E: a monster casts a spell (0.36.0) ----------
