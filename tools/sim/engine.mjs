@@ -9,6 +9,7 @@ import { aimArea } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
 import { AT, C, C_NAME, VALUED_C } from "./powers.mjs";
 import { E, SPENT } from "./events.mjs";
+import { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export { AT, C, C_NAME };
 
 export const MAX = 24, STRIKES = 24, ROUNDS = 40, EFFECTS = 512, AREAS = 40, POOLS = 40;
@@ -33,7 +34,7 @@ export const st = {
   left: 0, budget: 0, attacks: 0, diag: 0, tried: i32(STRIKES) /* whom each Strike has been tried at this turn, a bit each */, swung: i8(STRIKES), missed: i8(STRIKES) /* its last try this turn missed */, fell: 0, died: 0, maul: 0, back: 0, shun: null /* squares a way may end in but not go on from (brains.mjs) */, lastDo: -1, lastStrike: -1, lastTarget: -1, lastHit: false, pen: 0,
   /* the plan being played: kind, a, b, and for a move where its squares are in `path` */
   /* what a monster thinks with under --packet (packet.mjs puts it there while it thinks): packet: it is on; acMore, saveMore: how much higher than its table's guess it takes a foe's AC and saves to be; seek: squares to look for a foe in when it perceives none (-1: wherever it can't see from here) */
-  packet: false, acMore: null, saveMore: null, seek: null,
+  packet: false, acMore: null, saveMore: null, seek: null, will: null /* --natures: what it is about, its own fight memory (intent.mjs) */,
   pn: 0, pk: i32(12), pa: i32(12), pb: i32(12), ps: i32(12), pl: i32(12), path: i16(4 * CELLS), pathN: 0,
   /* tier 2. cv: the value of each condition on each creature (condition * MAX + creature), the highest of the effects behind it; mx: its most HP now ("Drained" lowers it) */
   cv: i8(C_NAME.length * MAX), mx: i16(MAX), efN: 0, efWho: i8(EFFECTS), efKind: i8(EFFECTS), efVal: i8(EFFECTS), efSrc: i8(EFFECTS), efLeft: i16(EFFECTS), efAt: i8(EFFECTS), efDc: i8(EFFECTS), efEnd: i32(EFFECTS), efTag: i32(EFFECTS) /* what it hangs on: 0 nothing, 1 + a condition's number (it goes when that one goes), 100 + an affliction's number */,
@@ -66,6 +67,8 @@ const count = (i, k, by = 1) => { if (tally) tally[st.who[i] * COUNT.length + k]
 /** Is this one up: alive and awake? */
 export const up = i => !st.dead[i] && !st.out[i];
 /** Up, but no part of the fight just now: asleep, or it has yielded. */
+/** A creature with a nature has taken up another intent, or a post: into the record and the events. The mind says it, the engine only passes it on. */
+export function intends(i, intent, cause, post = null) { if (post) { log?.note(E.POST, i, post.y * W + post.x, post.feet); say(`  ${nameOf(i)} guards the ${post.feet} feet round [${post.x}, ${post.y}].`); } if (intent >= 0) { log?.note(E.INTENT, i, intent, cause); say(`  ${nameOf(i)} means to ${INTENT_WORDS[intent]}: ${CAUSE_WORDS[cause]}.`); } }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;
 export const gap = (i, j, reach = 0) => gapFt(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
 

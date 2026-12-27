@@ -46,7 +46,7 @@ export const looks = t => { const p = st.hp[t] / st.mx[t]; return p >= 1 ? 0 : p
 let N = null, thrift = 1, stake = 0, weak = 0, nerve = 1, chasing = false, eager = false, pose = "press", goIn = false, lull = false; const runners = [];
 let price = 1; const more = new Float64Array(MAX), foes = [];   /* what a blow at each foe is worth, and who is up */
 function size(i) {
-  foes.length = runners.length = 0; for (let t = 0; t < st.n; t++) { if (st.side[t] === 0 || !up(t) || N && !fair(t)) continue; if (N && running(t)) { runners.push(t); more[t] = 1; continue; } foes.push(t); let m = 1 + TABLE.hurt[looks(t)] + (st.mark[0] === t ? TABLE.same : 0);
+  foes.length = runners.length = 0; for (let t = 0; t < st.n; t++) { if (st.side[t] === 0 || !up(t) || st.gave[t] || N && !fair(t)) continue; if (N && running(t)) { runners.push(t); more[t] = 1; continue; } foes.push(t); let m = 1 + TABLE.hurt[looks(t)] + (st.mark[0] === t ? TABLE.same : 0);
     for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && j !== i && up(j) && (st.card[j].role === "caster" || st.card[j].role === "healer") && gap(j, t) <= 5) { m += TABLE.peel; break; } more[t] = m; }
   thrift = 1; if (N) planned(i);
   price = 1; for (let j = 0; j < st.n; j++) if (st.side[j] === 0 && !st.dead[j] && 2 * st.hp[j] < st.mx[j]) price = TABLE.hard; if (foes.length === 1 && looks(foes[0]) > 1) price = TABLE.won;
@@ -100,7 +100,7 @@ function lying(t) { let d = N.prone * coming(t, st.x[t], st.y[t], before(t)); fo
 /* does f act before t's next turn? */
 const before = t => { const n = st.n; let a = 0; const at = k => (st.order.indexOf(k) - st.cur + n) % n || n; a = at(t); return f => at(f) < a; };
 /** The best aim for one spell from a place: { v, aim } or null. */
-const spots = [], spoils = () => N !== null && caughtIds.some(t => st.gave[t] === 1);   /* no spell over one who has yielded */
+const spots = [], spoils = () => caughtIds.some(t => st.gave[t] === 1);   /* no spell over one who has yielded */
 function cast(i, k, p) {
   const c = st.card[i], a = c.areas[k]; const kind = a.pool == null ? null : c.stores[a.pool].kind; if (!areaReady(i, k) || kind === "slot" && a.cost < 2 && a.type !== "mend") return null; const rank = a.spell?.rank ?? 1; let b = null; const offer = (aim, v) => { if (!b || v > b.v + 1e-9) b = { v, aim }; };
   if (a.type === "one") { for (const t of foes) { if (!oneOk(i, k, t, p.x, p.y) || kind === "slot" && looks(t) === 3 && a.many < 2) continue; caught(i, k, t, p.x, p.y); if (caughtIds[0] !== t || spoils()) continue; let v = 0, fresh = 0; for (const u of caughtIds) { v += does(i, a, u); if (looks(u) < 3) fresh++; } if ((N ? !kind : kind !== "slot") || fresh) offer(t, v); } }

@@ -92,17 +92,65 @@ export const DISCIPLINE_ROWS = [
   ["plan", 0, 4, [0, 0, 1, 1, 2], "oottt", "how much the foe its side has agreed on counts, times the Mind's sharePull. None and Pack have no plan. (Drilled is never guessed, so its 2 is untried)"],
   ["together", 0, 1, [0, 1, 1, 1, 1], O, "1: waits for its friends so that they arrive together. None works with nobody"]
 ];
+/* THE TEN NATURES (--natures only; natures/first-ten.struct.mjs holds what is not a number). One column a creature: Zombie Shambler, Skeleton Guard, Dire Wolf, Python, Giant Centipede, Goblin Warrior, Xulgath Warrior, Ogre Warrior, Hobgoblin Soldier, Boggard
+   Swampseer. null: this one never weighs it, or, for a name that stands among the Minds' numbers above, keeps its Mind's. Owned: what the nature's words fix; tunable: how much, which the words leave open. All are first guesses: nothing was tuned on them */
+export const NATURED = ["Zombie Shambler", "Skeleton Guard", "Dire Wolf", "Python", "Giant Centipede", "Goblin Warrior", "Xulgath Warrior", "Ogre Warrior", "Hobgoblin Soldier", "Boggard Swampseer"];
+export const NATURE_ROWS = [
+  /* whom it goes for: the foe with the highest sum. The unit is a move: with pNear 1, a pull of 1 is worth one move more on the way */
+  ["pNear", 0, 5, [3, 3, .6, 1, 1, .6, 1, 1, 1, .5], "each move on the way to a foe puts it off so much"],
+  ["pSmall", 0, 4, [null, null, 1, 2, null, null, null, 2, null, null], "a foe a size smaller than the biggest it sees draws it so much, for each size (the four heroes are all one size, so this is untried)"],
+  ["pAlone", 0, 4, [null, null, 1, 1.5, null, null, null, null, null, null], "a foe with none of its own within 10 feet draws it so much"],
+  ["pHurt", 0, 4, [null, null, 2, null, null, null, null, null, null, null], "a foe that looks badly hurt draws it so much, one a little hurt half as much"],
+  ["pShared", 0, 4, [null, null, .7, null, null, 1.2, null, null, 1.5, null], "each friend that is at a foe draws it to that foe so much (three at most)"],
+  ["pSame", 0, 4, [.2, .2, .7, .5, 3, .4, .4, .4, .8, .3], "the foe it was at last turn draws it so much: it leans to that one and isn't tied to it"],
+  ["pStung", 0, 6, [null, null, null, null, null, null, null, 4, null, 4], "whoever hurt it last (for one that hinders: whoever defied it) draws it so much"],
+  ["stings", 1, 3, [null, null, null, null, null, null, null, 2, null, 1], "... when that blow was at least this bad: 1 any, 2 a tenth of its HP or more, 3 three tenths"],
+  ["pPrize", 0, 4, [null, null, null, null, null, null, 1.5, null, null, null], "the foe with the most arms and gear to be seen draws it so much, the others by their share of that"],
+  /* when it gives up: at a sum of 1. Never one cut-off: each share is counted by its weight */
+  ["gHurt", 0, 4, [0, 0, 1.35, 1.35, 1.5, .5, .8, 1.35, .85, .9], "the share of its HP that is gone, times this"],
+  ["gThinned", 0, 4, [0, 0, 1.8, null, null, 1.9, .7, null, .35, 1.9], "the share of its side that is down, gone or has yielded, times this"],
+  ["gLeader", 0, 2, [0, 0, null, null, null, null, null, .5, null, null], "its leader (of another kind than itself) has fallen"],
+  ["gVain", 0, 2, [0, 0, null, null, null, .3, null, null, null, .3], "nothing it did lately has worked: the share of vainAfter tries in a row that failed, times this"],
+  ["vainAfter", 2, 10, [null, null, null, null, null, 5, null, null, null, 5], "... so many tries"],
+  ["gAlone", 0, 2, [0, 0, .1, null, null, .2, .3, null, .35, .2], "it began with others and none of them is up"],
+  ["gFed", 0, 2, [0, 0, .15, .15, null, null, null, null, null, null], "one victim is down: it has what it came for"],
+  ["gLost", 0, 2, [0, 0, null, .5, null, null, null, null, null, null], "the one it held slipped free and others are close"],
+  ["gHolding", -2, 0, [0, 0, -.4, -.6, null, null, null, null, null, null], "someone is in its grip: it hates to let go"],
+  /* its place */
+  ["postFeet", 5, 60, [null, 25, 10, 10, null, null, null, null, null, null], "how far from its post, or from its meal, it goes"],
+  ["pounceFeet", 5, 60, [null, null, null, 20, null, null, null, null, null, null], "lying in wait, it goes for one who comes this near"],
+  ["patience", 1, 20, [null, null, null, 5, null, null, null, null, null, null], "... and stops waiting after so many of its turns"],
+  /* its way of fighting */
+  ["shootsUntil", 0, 4, [null, null, null, null, null, 2, null, null, null, null], "shoots while fewer of its side than this are near a foe"],
+  ["nearFeet", 5, 30, [null, null, null, null, null, 10, null, null, 10, null], "near a foe, or beside a neighbour in the line, means within so many feet"],
+  ["cruel", 0, 1, [null, null, null, null, null, null, null, .3, null, null], "the chance, each turn, that its first blow goes to one who is already down and in its reach"],
+  ["backFeet", 0, 60, [null, null, null, null, null, null, null, null, null, 5], "stays this much farther from the foes than the nearest of its warriors"],
+  ["croakFeet", 5, 60, [null, null, null, null, null, null, null, null, null, 15], "how near it goes to one who defied it"],
+  ["spares", 0, 1, [0, 1, 1, 1, 0, 1, 1, 0, 1, 1], "1: never strikes the fallen, even when nobody else can be reached"],
+  ["tripsAlone", 0, 1, [null, null, null, null, null, null, null, 1, null, null], "1: Trips though no friend is there to use it"],
+  /* its Mind's own numbers, where its nature says otherwise */
+  ["followUps", 0, 2, [2, null, null, null, null, null, null, null, null, null], "as above: the zombie pays an action for its Grab"],
+  ["fallen", 0, 2, [null, 0, 0, 0, 0, null, null, null, null, null], "as above; a creature that feeds goes to its victim by its intent, not by this"],
+  ["flanks", 0, 1, [null, null, null, 0, 0, null, null, null, 0, null], "as above: neither the python nor the centipede hunts with others, and the soldier keeps its place"],
+  ["waits", 0, 1, [null, null, null, null, null, null, 0, 0, 0, 0], "as above: \"charging straight in\" waits for nobody"],
+  ["shotPull", 0, 2, [null, null, null, null, null, 0, 0, 0, 1, null], "as above; 0: never shoots at one it can get to this turn"],
+  ["trips", 0, 1, [null, null, null, null, null, null, null, 1, 0, null], "as above: the ogre's hook; a soldier who trips lets his shield down"],
+  ["tripEdge", 0, 15, [null, null, null, null, null, null, null, 6, null, null], "as above: how good it must be at it"],
+  ["areaFriends", 0, 1, [null, null, null, null, null, null, null, null, null, 1], "as above: \"the swampseer doesn't care\""]
+];
+/* what the words fix, and no tuner may move */
+const FIXED = new Set(["spares", "tripsAlone", "followUps", "fallen", "flanks", "waits", "trips", "areaFriends", "stings"]);
 const FLAG = { o: "owned", t: "tunable", "-": "unused" };
 /** Every number once for each Mind or Discipline it stands in: { name, of, kind, min, max, value, flag, means }. */
-export const numbers = () => [[MIND_ROWS, MINDS, "minds"], [DISCIPLINE_ROWS, DISCIPLINES, "disciplines"]].flatMap(([rows, who, kind]) => rows.flatMap(([name, min, max, values, flags, means]) => who.map((of, k) => ({ name, of, kind, min, max, value: values[k], flag: FLAG[flags[k]], means }))));
-const BLANK = () => ({ name: "default", minds: Object.fromEntries(MINDS.map(m => [m, {}])), disciplines: Object.fromEntries(DISCIPLINES.map(d => [d, {}])) });
+export const numbers = () => [[MIND_ROWS, MINDS, "minds"], [DISCIPLINE_ROWS, DISCIPLINES, "disciplines"], [NATURE_ROWS.map(([name, min, max, values, means]) => [name, min, max, values, values.map((v, k) => v === null ? "-" : FIXED.has(name) || k < 2 && name[0] === "g" ? "o" : "t"), means]), NATURED, "natures"]].flatMap(([rows, who, kind]) => rows.flatMap(([name, min, max, values, flags, means]) => who.map((of, k) => ({ name, of, kind, min, max, value: values[k], flag: FLAG[flags[k]], means }))));
+const BLANK = () => ({ name: "default", minds: Object.fromEntries(MINDS.map(m => [m, {}])), disciplines: Object.fromEntries(DISCIPLINES.map(d => [d, {}])), natures: Object.fromEntries(NATURED.map(c => [c, {}])) });
 /** The changes in a table file, as an object; no path: none. */
 export const readTable = file => { if (!file) return null; let t; try { t = JSON.parse(fs.readFileSync(file, "utf8")); } catch (e) { throw new Error(`The table ${file} can't be read: ${e.message}`); } tableFrom(t); return t; };
 /** A whole table out of what a table file changes (nothing: the defaults). Throws in plain words at what it can't take. */
 export function tableFrom(changes = {}) {
   const out = BLANK(), by = new Map(); for (const n of numbers()) { out[n.kind][n.of][n.name] = n.value; by.set(`${n.kind}.${n.of}.${n.name}`, n); } if (changes.name) out.name = String(changes.name);
-  for (const k of Object.keys(changes)) if (!["name", "note", "minds", "disciplines"].includes(k)) throw new Error(`A table holds name, note, minds and disciplines, not "${k}".`);
-  for (const kind of ["minds", "disciplines"]) for (const [of, row] of Object.entries(changes[kind] ?? {})) for (const [name, v] of Object.entries(row)) { const n = by.get(`${kind}.${of}.${name}`); if (!n) throw new Error(`There is no number ${kind}.${of}.${name}.`);
+  for (const k of Object.keys(changes)) if (!["name", "note", "minds", "disciplines", "natures"].includes(k)) throw new Error(`A table holds name, note, minds, disciplines and natures, not "${k}".`);
+  for (const kind of ["minds", "disciplines", "natures"]) for (const [of, row] of Object.entries(changes[kind] ?? {})) for (const [name, v] of Object.entries(row)) { const n = by.get(`${kind}.${of}.${name}`); if (!n) throw new Error(`There is no number ${kind}.${of}.${name}.`);
     if (n.flag !== "tunable") throw new Error(`${of}'s ${name} is ${n.flag}: a table may not change it.`); if (typeof v !== "number" || !(v >= n.min && v <= n.max)) throw new Error(`${of}'s ${name} goes from ${n.min} to ${n.max}, not ${v}.`); out[kind][of][name] = v; }
   return out;
 }

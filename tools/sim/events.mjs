@@ -22,6 +22,9 @@ export const E = {
   LAY: 18,     /* carrier, the one it no longer carries */
   SPEND: 19,   /* creature, a place in SPENT */
   SHIELD: 20,  /* creature, HP its shield lost */
-  ROUSE: 21    /* creature: a sleeper wakes */
+  ROUSE: 21,   /* creature: a sleeper wakes */
+  INTENT: 22,  /* creature, what it is about from now on (INTENT_WORDS), why (CAUSE_WORDS): only with --natures. "Fled past what it bears" and the like are causes; who held whom is HOLD and LOOSE, whom it aimed at each turn AIM */
+  POST: 23     /* creature, square, feet: the place it guards and how far that reaches; with every MOVE, how far it is from its post */
 };
+export { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export const SPENT = ["slot", "font", "focus", "bonded"];

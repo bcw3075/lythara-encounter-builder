@@ -20,6 +20,8 @@ Node 22, no packages. From the repo's top folder:
 - `--settings all`, or some of `gap,exit,guard,starts,ends` with commas between, gives fights a setting ("The settings", below), and `--score2` keeps the second score; `replay.mjs` takes `--settings` too and draws the way out (E), the guarded square (G) and the gap (=). Without the two, every sum is what it was before they existed.
 
 - `--packet` (`run.mjs`, `replay.mjs`): each monster knows only its packet, in the module's own shape, and its fight memory ("What a monster knows with --packet", below). Without it every sum is what it was before the switch existed.
+- `--natures` (with `--packet`; `run.mjs`, `replay.mjs`, `duel.mjs`; `duel.mjs --natures-b` puts it in B only): each creature that has a written nature plays by it and holds one intent across its turns ("The natures", below). Every other creature, and every fight without the switch, is as before.
+- `node tools/sim/natures/measure.mjs --fights 40000` plays the same seeds with natures off and on and counts, for each of the ten, how they behave, with the luck beside each number. `node tools/sim/leaks.mjs --fights 20000 --settings all --natures` checks that they lean on nothing they can't know (every row must be 0).
 - `node tools/sim/leaks.mjs --fights 20000 --settings all` counts at how many of a monster's turns the brain without `--packet` would have done something else, had it not read one thing it couldn't know.
 
 The same seed always gives the same fight, however many processes share the work, as long as the creature data and the simulator are the same. The two options change fights as well; the summary names them. Every summary names both of these: the data's version and commit (from `data/pf2e/SOURCE.txt`) and `VERSION` in `sum.mjs`, which is raised by hand with any change that can alter a fight.
@@ -204,6 +206,17 @@ Discipline None hears nothing of its friends' deeds. **A Cunning creature no lon
 **What it knows besides**, because it did it itself: whom it holds, has Demoralized, frightened or named its prey, and whom its own kind's power spares for now. The module's packet has no field for that.
 
 **Left out of the packet here:** a flank block, best aims, a power's whole text (the brain works from the same facts); height, water, climbing, burrowing, Take Cover, stealth, gear but for a raised shield, bands, orders, speech, commands, barriers, `note` and `done` (the simulator has none of them).
+
+### The natures (`--natures`: `intent.mjs`, `intents.mjs`, `natures/first-ten.struct.mjs`)
+Ten creatures have a nature in words (`natures/first-ten.md`). `first-ten.struct.mjs` is the same as the brain reads it, field by field, each beside the sentence it came from, and `read` where the words had to be interpreted. The numbers are in `brain.table.mjs` (`NATURE_ROWS`); all are first guesses and nothing was tuned on them.
+
+- **One intent at a time**, from: bring down, seize, guard (a place or a meal), shoot (or cast), hinder, hold the line, flee, yield, lie in wait. Chosen on the first turn: the first rank of the nature that is open, inside a rank the likeliest. It is kept in the creature's own fight memory. It changes only when something happened that it could perceive and that bears on it (`CAUSE` in `intents.mjs`), and only if the new one is still the best as its next turn begins. To flee and to yield don't wait.
+- **Whom it goes for** is weighed each turn (near, small, alone, hurt, whom its side is on, whom it was on, who stung it, the finest arms). One it holds it stays with.
+- **Giving up** is a sum: its own hurt, its side thinned, its leader down, nothing working, alone, fed, the prize lost, less for one it holds. At 1 it breaks off for a way out it knows; with none it fights on, but for the goblin, which yields.
+- **Kept honest** by `packet.mjs`: the nature's words, the post and the leader stand in the packet, and what a foe carries in its `gear`. One thing is the simulator's own: a way out is known once it lay on the ground the packet shows. The live module lets a monster flee over any edge of its map; here only some edges are ways out, so the mind is told which.
+- **Stand-ins**, where the engine has no such thing: feeding is biting on at the fallen; a meal isn't dragged off but stood over; no trophy is torn off, nobody is looted or carried to a larder; Grab and Constrict do for Wrap in Coils and Tighten Coils; a hold ends when the holder moves. Goblin Scuttle, Formation, the boggard's tongue, climbing and water aren't played.
+- **For the next measurer** `events.mjs` has INTENT (what and why) and POST (the place it guards), beside HOLD, LOOSE, AIM, MOVE, AWAY and YIELD.
+- Heroes without `--party-plan` leave one who has yielded alone too.
 
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:

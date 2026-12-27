@@ -6,13 +6,14 @@ import { tableFrom } from "./brain.table.mjs";
 import { makeChecker } from "./plancheck.mjs";
 import { setUp, shuffled as shuffle } from "./lineup.mjs";
 import { addScore, emptyScore, makeScorer } from "./score.mjs";
+import { natured } from "./intent.mjs";
 import { knowing } from "./packet.mjs";
 import { addScore2, makeScorer2 } from "./score2.mjs";
 import { P, back, keep, mayFallBack, tally, talk, useParty } from "./plan.mjs";
 import { heroTable as heroNumbersFor } from "./hero.table.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "N2b (2026-12-26)";
+export const VERSION = "N4 (2026-12-27)";   /* without --natures every fight is N2b's */
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
 export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore(), score2: null, party: null, twins: null });
@@ -34,14 +35,15 @@ function wasteOf(heroes) { let n = 0, turns = 0; for (const h in heroes) { turns
 /** Seeds from to from + n - 1. by: what `tables` in lineup.mjs makes; level: the party's, or null for each seed's own. check: put every monster's plan through the module's check. (pool and heroes: one level's, in place of `by`.)
     score: keep the play score (score.mjs). table: what the monsters' table changes (brain.table.mjs), or null. shuffled: each fight's monsters play under a Mind drawn from its seed, not their own.
     packet: the monsters know only their packet and their fight memory (packet.mjs).
+    natures: with packet, each creature that has a written nature plays by it (intent.mjs).
     score2: keep the second score too (score2.mjs). settings: the switches of lineup.mjs's SETTINGS, or null.
     partyPlan: the heroes play by a party plan (plan.mjs); heroTable: what their table changes (hero.table.mjs), or null. faults: count the heroes' named faults too (FAULTS in score.mjs).
     twins: with partyPlan, play each fight in which they fell back once more without that (twinRow above). */
-export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false, score2 = false, settings = null, packet = false, partyPlan = false, heroTable = null, faults = false, twins = false }) {
+export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false, score2 = false, settings = null, packet = false, natures = false, partyPlan = false, heroTable = null, faults = false, twins = false }) {
   if (!by) { by = { [pool.level]: { pool, heroes } }; level = pool.level; }
-  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer({ faults }) : null, second = score2 ? makeScorer2({ waste: scorer ? () => wasteOf(scorer.out.heroes) : null }) : null; const knows = packet ? knowing(think) : null; useTable(table ? tableFrom(table) : null); if (partyPlan) { for (const k in tally) delete tally[k]; useParty(heroNumbersFor(heroTable)); }
+  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer({ faults }) : null, second = score2 ? makeScorer2({ waste: scorer ? () => wasteOf(scorer.out.heroes) : null }) : null; if (natures && !packet) throw new Error("natures needs packet: a nature is read out of the creature's packet and its own fight memory."); const knows = packet ? knowing(think, { natures }) : null; useTable(table ? tableFrom(table) : null); if (partyPlan) { for (const k in tally) delete tally[k]; useParty(heroNumbersFor(heroTable)); }
   for (let seed = from; seed < from + n; seed++) {
-    const set0 = setUp(seed, cards, by, level, settings), set = shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: partyPlan ? talk : null, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null, log: second?.log ?? null });
+    const set0 = setUp(seed, cards, by, level, settings), set = natures ? natured(set0) : shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: partyPlan ? talk : null, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null, log: second?.log ?? null });
     if (twins && partyPlan && P.went) { const one = { ...livesOf(r.won), won: r.won }, kept = keep(); mayFallBack(false); const q = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: talk, creatureCover }); mayFallBack(true); twin((s.twins ??= {})[set.threat] ??= twinRow(), one, livesOf(q.won), q.won); back(kept); }
     s.fights++; s.turns += r.turns; s.rounds += r.rounds; s.won[r.won]++; s.xp += set.xp; s.fell += r.fell; s.died += r.died; tell(s.maps[set.map.kind] ??= row(), r); tell(s.threats[set.threat] ??= row(), r); tell(s.levels[set.level] ??= row(), r); tell(s.both[`${set.level} ${set.threat}`] ??= row(), r);
     if (r.won === "neither" && !r.broke) { const b = s.stalls[set.map.kind] ??= { n: 0, seeds: [], sample: "" }; b.n++; if (b.seeds.length < KEEP) b.seeds.push(seed); }

@@ -1,6 +1,8 @@
-/* What the monsters' brain read, without --packet, that it could not have known, and how much hung on it: node tools/sim/leaks.mjs --fights 20000 [--seed 1] [--procs 4] [--settings all]
+/* What the monsters' brain read, without --packet, that it could not have known, and how much hung on it: node tools/sim/leaks.mjs --fights 20000 [--seed 1] [--procs 4] [--settings all] [--natures]
    The fights are played by the brain as it was, on the engine's state. At each turn of a monster it is also asked what it would do with ONE thing it couldn't know taken away and everything else left as it is; a turn whose plan is another one is counted under that thing.
-   "everything": the turns that change when the whole of its knowledge is what packet.mjs makes of its packet and its notebook. (One turn can hang on several things, and two things can hide each other, so the rows don't add up to it.) Nothing here changes a fight. */
+   "everything": the turns that change when the whole of its knowledge is what packet.mjs makes of its packet and its notebook. (One turn can hang on several things, and two things can hide each other, so the rows don't add up to it.) Nothing here changes a fight.
+   With --natures the other question: does a creature that plays by its nature (--packet --natures, intent.mjs) lean on anything it can't know? The fights are played by that brain behind the watchman (packet.mjs: guard), which stops a mind that reads a number of somebody else's; and at each turn of such a creature something it couldn't know
+   is made another in the engine's state. Every row must be 0: a turn whose plan or intent changed leaned on it. */
 import { availableParallelism } from "node:os";
 import { fork } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -8,6 +10,7 @@ import { C, MAX, clearPlan, playFight, st, up } from "./engine.mjs";
 import { CELLS } from "./maps.mjs";
 import { think } from "./brains.mjs";
 import { knowing } from "./packet.mjs";
+import { natured } from "./intent.mjs";
 import { heroCards, loadCards } from "./cards.mjs";
 import { settingsFrom, setUp, tables } from "./lineup.mjs";
 
@@ -42,9 +45,25 @@ export function countLeaks({ from, n, cards, by, settings }) {
     st.packet = true; const p = plan(() => think(i)); st.packet = false; again(); note("the search for a place to use a power (a fault, not a leak)", p); note("everything", plan(() => k.think(i))); again(); clearPlan(); think(i); k.back(i, st.mark[1]); } }); }
   return out;
 }
+/* what a creature with a nature couldn't know, made another. K: what it knows as things are, so that what shows (how hurt someone looks) stays the same */
+const HIDDEN = {
+  "a hero's HP, looking as hurt as before": (i, k) => others(i, j => { if (!foe(i, j) || !up(j)) return; const was = k.known(i).hp[j], hp = own("hp"), v = hp[j]; for (const w of [v - 3, v + 3, v - 1, v + 1]) if (w > 0 && w < st.mx[j] && v < st.mx[j]) { hp[j] = w; if (k.known(i).hp[j] === was) return; } hp[j] = v; }),
+  "a friend's HP, looking as hurt as before": (i, k) => others(i, j => { if (foe(i, j) || !up(j)) return; const was = k.known(i).hp[j], hp = own("hp"), v = hp[j]; for (const w of [v - 3, v + 3, v - 1, v + 1]) if (w > 0 && w < st.mx[j] && v < st.mx[j]) { hp[j] = w; if (k.known(i).hp[j] === was) return; } hp[j] = v; }),
+  "a hero's AC, saves, level and role": i => cardWith(i, () => ({ ac: 40, saves: { fortitude: 30, reflex: 30, will: 30 }, level: 20, role: "nobody", denies: 25 })),
+  "a hero's spells left, healing and shield's HP": i => others(i, j => { if (foe(i, j)) { own("heals")[j] = 0; own("shHp")[j] = 1; own("wounded")[j] = 3; } }),
+  "what doesn't show on a hero": i => { const cv = own("cv"); others(i, j => { if (foe(i, j)) for (const k of [C.CLUMSY, C.STUPEFIED, C.DRAINED, C.STRONGER, C.STEADIER]) cv[k * MAX + j] = 2; }); }
+};
+export function countNatureLeaks({ from, n, cards, by, settings }) {
+  const out = { fights: n, turns: 0, "stopped by the watchman, or by the referee": 0, ...Object.fromEntries(Object.keys(HIDDEN).map(k => [k, 0])) }, k = knowing(think, { guard: true, natures: true });
+  const plan = i => { clearPlan(); k.think(i); const o = [st.pn, k.will(i).intent, k.will(i).aim]; for (let q = 0; q < st.pn; q++) o.push(st.pk[q], st.pa[q], st.pb[q]); return o.join(); };
+  for (let seed = from; seed < from + n; seed++) { let turn = -1, told = new Set(), r = null; try { r = playFight(natured(setUp(seed, cards, by, null, settings)), { memory: k.memory, think: i => { if (!st.card[i].nature) return k.think(i); if (st.turns !== turn) { turn = st.turns; told = new Set(); out.turns++; }
+    const w = k.keepWill(i), kept = k.keep(i), maul = st.maul, mark = st.mark.slice(), again = () => { k.backWill(i, w); k.back(i, kept); st.maul = maul; st.mark.set(mark); }, real = plan(i); again();
+    for (const [name, take] of Object.entries(HIDDEN)) { take(i, k); const p = plan(i); back(); again(); if (p !== real && !told.has(name)) { told.add(name); out[name]++; } } clearPlan(); k.think(i); } }); } catch (e) { back(); if (!/doesn't know/.test(e.message)) throw e; (out.why ??= []).push(`${seed}: ${e.message}`); out["stopped by the watchman, or by the referee"]++; } if (r?.broke) out["stopped by the watchman, or by the referee"]++; }
+  return out;
+}
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (name, or) => { const k = process.argv.indexOf(`--${name}`); return k < 0 ? or : process.argv[k + 1]; };
-  if (process.send) { const cards = loadCards(), by = tables(cards, l => heroCards("ordinary", l)); process.on("message", m => { process.send(countLeaks({ ...m, cards, by })); process.disconnect(); }); process.send("ready"); }
-  else { const n = Number(arg("fights", 2000)), seed = Number(arg("seed", 1)), procs = Math.min(n, Number(arg("procs", availableParallelism()))), settings = arg("settings", null) ? settingsFrom(arg("settings")) : null, size = Math.ceil(n / procs), got = await Promise.all(Array.from({ length: procs }, (_, k) => new Promise((ok, no) => { const w = fork(fileURLToPath(import.meta.url)); w.once("message", () => { w.once("message", ok); w.send({ from: seed + k * size, n: Math.max(0, Math.min(size, n - k * size)), settings }); }); w.once("exit", c => c && no(new Error(`a process ended early (${c})`))); })));
-    const all = {}; for (const g of got) for (const [k, v] of Object.entries(g)) all[k] = (all[k] ?? 0) + v; for (const [k, v] of Object.entries(all)) console.log(`${String(v).padStart(8)}  ${k}${k === "fights" || k === "turns" ? "" : ` (${(100 * v / all.turns).toFixed(2)}% of turns)`}`); }
+  if (process.send) { const cards = loadCards(), by = tables(cards, l => heroCards("ordinary", l)); process.on("message", m => { process.send((m.natures ? countNatureLeaks : countLeaks)({ ...m, cards, by })); process.disconnect(); }); process.send("ready"); }
+  else { const n = Number(arg("fights", 2000)), seed = Number(arg("seed", 1)), procs = Math.min(n, Number(arg("procs", availableParallelism()))), settings = arg("settings", null) ? settingsFrom(arg("settings")) : null, size = Math.ceil(n / procs), got = await Promise.all(Array.from({ length: procs }, (_, k) => new Promise((ok, no) => { const w = fork(fileURLToPath(import.meta.url)); w.once("message", () => { w.once("message", ok); w.send({ from: seed + k * size, n: Math.max(0, Math.min(size, n - k * size)), settings, natures: process.argv.includes("--natures") }); }); w.once("exit", c => c && no(new Error(`a process ended early (${c})`))); })));
+    const all = {}; for (const g of got) for (const [k, v] of Object.entries(g)) if (k === "why") console.log(v.join("\n")); else all[k] = (all[k] ?? 0) + v; for (const [k, v] of Object.entries(all)) console.log(`${String(v).padStart(8)}  ${k}${k === "fights" || k === "turns" ? "" : ` (${(100 * v / all.turns).toFixed(2)}% of turns)`}`); }
 }
