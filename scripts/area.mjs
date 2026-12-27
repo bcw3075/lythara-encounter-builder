@@ -11,14 +11,22 @@ import { areaSpares, burstRange, readable, savesLater } from "./wording.mjs";
 
 /** Area kinds the module can place. A cylinder is placed as a burst (PF2e does the same); cubes, squares, rings and walls stay with the GM. */
 export const PLACEABLE = ["burst", "cylinder", "cone", "line", "emanation"];
-export const placeable = area => !!area && PLACEABLE.includes(area.type) && Number(area.size) > 0;
+export const placeable = area => !!area && (isSpace(area) || PLACEABLE.includes(area.type) && Number(area.size) > 0);
+/** 0.78.0: a swarm's damaging action ("each enemy in the swarm's space"): its area is the space it stands in. Nothing is aimed and nothing goes on the map. */
+export const isSpace = area => area?.type === "space";
+/** An area in words: "a 15-foot cone", or a swarm's own space. */
+export const areaName = area => isSpace(area) ? "{their} own space" : `a ${area.size}-foot ${area.type}`;
 /** How a plan aims each kind, in words the thinker reads. */
 export const AIM_WORDS = {
   burst: `"at": [x, y], the grid corner it bursts from (the top-left corner of square [x, y]); it must be within the spell's range`,
   cone: `"toward": [x, y], a square it points at; it starts from the monster's own space and turns in 45° steps`,
   line: `"toward": [x, y], a square it points at; it starts from the monster's own space`,
-  emanation: "nothing: it spreads from every side of the monster's own space, and the monster itself isn't affected"
+  emanation: "nothing: it spreads from every side of the monster's own space, and the monster itself isn't affected",
+  space: "nothing: it hurts those whose space the monster is in, so its move must have ended in a foe's space"
 };
+/** Does this text (made readable, with its marks) hurt everyone in the creature's own space, with its damage in the same sentence? A change of shape that
+    only says what the new shape can do (a nosferatu's) isn't that action. */
+const inItsSpace = text => !/\btransforms? into\b|\bcan take an action\b/i.test(text) && text.split(/(?<=[.!?])\s+|\n+/).some(s => /⟨damage⟩/.test(s) && /\b(?:each|every|all|any) (?:of its |other )?(?:enem(?:y|ies)|foes?|creatures?)\b[^.⟨]{0,20}?\b(?:in|within|inside|sharing) (?:the |its |their |her |his )?(?:[\w'’-]+ ){0,3}?(?:space|area)\b/i.test(s));
 /** An ability's own area, read from its text (0.48.0: breath weapons and kineticist impulses were single-target cards). PF2e writes it as links:
     `@Template[burst|distance:20]` (or `type:burst`), the save as `@Check[reflex|dc:22|basic]` (an impulse: `against:kineticist`), the damage as
     `@Damage[...]`, and a burst's range in words ("to a range of 180 feet"). One placeable template and one save, or null: two templates (Tidal Hands'
@@ -35,9 +43,11 @@ export function abilityArea(html) {
   /* and its attack at "each enemy adjacent" or "within 10 feet" has no area link at all: it reaches out from every side of the troop */
   const close = !temps.length && /\bnumber of actions\b/i.test(text) ? /\beach enemy (?:adjacent|within (\d+) (?:feet|ft))/i.exec(text) : null;
   if (close) temps.push({ type: "emanation", size: Number(close[1] ?? 5) });
+  /* 0.78.0: a swarm's damaging action has no area link either: "each enemy in the swarm's space takes ..." */
+  if (!temps.length && !close && inItsSpace(text)) temps.push({ type: "space", size: 0 });
   if (!(temps.length === 1 || shrinks) || !placeable(temps[0])) return null;
   const checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim())).map(p => [p[0].replace(/^type:/, ""), ...p.slice(1)]).filter(p => ["reflex", "fortitude", "will"].includes(p[0]));
-  if (checks.length !== 1) return null;
+  if (checks.length !== 1 || (isSpace(temps[0]) && !basicOf(checks[0]))) return null;
   const c = checks[0], dc = c.find(x => /^dc:\d+$/.test(x));
   const LINK = String.raw`\[((?:[^\[\]]|\[[^\]]*\])*)\]`, dmg = [...s.matchAll(new RegExp(`@Damage${LINK}`, "g"))].map(m => m[1]);
   /* 0.67.0: several areas at once ("3 non-overlapping bursts", "four columns") are the GM's to place: one of them would be a fraction of the ability */
@@ -50,6 +60,7 @@ export function abilityArea(html) {
   /* a troop's attack: "The damage depends on the number of actions. 1 ⟨damage⟩ 2 ⟨damage⟩ 3 ⟨damage⟩" */
   const rows = []; if (/\b(?:number of actions|1 to 3|one-action version)\b/i.test(text)) for (const m of text.matchAll(/(?:^|[\s.])([1-3])\s+(?:Damage\s+)?⟨damage⟩/g)) if (Number(m[1]) === rows.length + 1) rows.push((text.slice(0, m.index + m[0].length).match(/⟨damage⟩/g) ?? []).length - 1);
   const byActions = rows.length > 1 ? rows : null;
+  if (isSpace(temps[0]) && (!harms.length || /persistent|bleed/.test(dmg[near] ?? ""))) return null;
   const range = burstRange(s), spares = areaSpares(s), later = savesLater(s);
   return { area: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[0].size }, save: { stat: c[0], basic: c.includes("basic") || c.includes("basic:true") }, ...(dc ? { dc: Number(dc.slice(3)) } : {}),
     ...(shrinks ? { shrunk: { type: temps[0].type === "cylinder" ? "burst" : temps[0].type, size: temps[1].size } } : {}), damaging: harms.length > 0, damages: dmg.length, damageAt: byActions ? byActions[0] : near, ...(byActions ? { byActions } : {}), ...(range ? { range } : {}), ...(spares ? { spares } : {}), ...(later ? { later } : {}), ...(harms.length && /persistent/.test(dmg[near] ?? "") ? { lasting: true } : {}) };
@@ -96,6 +107,10 @@ export function aimArea(area, step = {}, me, target = null) {
   const type = area.type === "cylinder" ? "burst" : area.type, size = Number(area.size), n = me?.size ?? 1;
   if (!isPoint(me?.square)) return { ok: false, reason: "I can't tell where it stands." };
   const centre = [me.square[0] + n / 2, me.square[1] + n / 2];
+  if (type === "space") {
+    if (step.at || step.toward) return { ok: false, reason: `it works on those in the monster's own space: leave out "at" and "toward".` };
+    return { ok: true, aim: { type, size: 0, origin: centre, rotation: 0, from: centre } };
+  }
   if (type === "emanation") {
     if (step.at || step.toward) return { ok: false, reason: `a ${size}-foot emanation spreads from the monster itself: leave out "at" and "toward".` };
     return { ok: true, aim: { type, size, origin: centre, rotation: 0, from: centre } };
@@ -140,6 +155,12 @@ export function shapeOf(aim, me) {
   if (aim.type === "cone") return { type: "cone", angle: 90, radius: r, x: aim.origin[0], y: aim.origin[1], rotation: aim.rotation };
   if (aim.type === "line") return { type: "line", length: r, width: 1, x: aim.origin[0], y: aim.origin[1], rotation: aim.rotation };
   return { type: "emanation", radius: r, x: aim.origin[0], y: aim.origin[1], base: { type: "token", x: me.square[0], y: me.square[1], width: me.size ?? 1, height: me.size ?? 1 } };
+}
+/** Those standing in the space of the creature at `me` ({ square, size, elev, top }), as ids: a shared square, at a height they share too. */
+export function sharing(me, creatures = [], selfId = null) {
+  const over = (a, n, b, m) => a < b + m && b < a + n, bottom = Number(me.elev) || 0, top = Number(me.top ?? bottom), n = me.size ?? 1;
+  const inside = c => c.points ? c.points.some(p => p[0] > me.square[0] && p[0] < me.square[0] + n && p[1] > me.square[1] && p[1] < me.square[1] + n) : over(me.square[0], n, c.square[0], c.size ?? 1) && over(me.square[1], n, c.square[1], c.size ?? 1);
+  return creatures.filter(c => { const low = Number(c.elev) || 0, high = Number(c.top ?? low); return c.id !== selfId && inside(c) && (low === bottom || (low < top && bottom < high)); }).map(c => c.id);
 }
 /** The squares worth testing for a shape: a box round its origin, big enough for any of these shapes. */
 export function squaresNear(aim, me) {
@@ -254,7 +275,7 @@ export function aimCandidates(area, me, foes = [], { range = null, cap = 160 } =
   if (!placeable(area) || !isPoint(me?.square)) return [];
   const type = area.type === "cylinder" ? "burst" : area.type, r = Math.ceil(Number(area.size) / 5), n = me.size ?? 1, out = [], seen = new Set();
   const add = (k, step) => { if (seen.has(k) || out.length >= cap) return; seen.add(k); out.push(step); };
-  if (type === "emanation") return [{}];
+  if (type === "emanation" || type === "space") return [{}];
   const near = (sq, size, d) => { const xs = []; for (let x = sq[0] - d; x < sq[0] + size + d; x++) for (let y = sq[1] - d; y < sq[1] + size + d; y++) if (x >= 0 && y >= 0) xs.push([x, y]); return xs; };
   const inMe = ([x, y]) => x >= me.square[0] && x < me.square[0] + n && y >= me.square[1] && y < me.square[1] + n;
   if (type === "cone" || type === "line") {

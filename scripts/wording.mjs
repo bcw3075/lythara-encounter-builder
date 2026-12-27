@@ -135,6 +135,31 @@ export function beyondDamage(text, max = 420) {
   const all = keep.join(" "); return all.length > max ? `${all.slice(0, max - 1).replace(/\s+\S*$/, "")}…` : all;
 }
 
+const RESULTS = ["critical failure", "failure", "success", "critical success"], resultOf = l => /^\s*(Critical Success|Critical Failure|Success|Failure)\b/i.exec(l)?.[1].toLowerCase() ?? null;
+/** A text with only the results somebody got (0.78.0): `got` holds them in words ("failure"). A result written as another one's ("as failure, but ...") brings
+    that one along, a result that leaves the creature unaffected says nothing, and what a higher rank adds is in the numbers already. With nothing got, the text as it is. */
+export function forResults(text, got = []) {
+  const lines = String(text ?? "").split("\n").filter(l => !/^\s*Heightened\b/i.test(l)), by = new Map(lines.map(l => [resultOf(l), l]).filter(([r]) => r)), want = new Set((got ?? []).filter(Boolean)); if (!want.size || !by.size) return String(text ?? "");
+  for (const r of want) { const as = /\bas (?:with |for )?(?:an? )?(critical failure|critical success|failure|success)\b/i.exec(by.get(r)?.replace(/^\s*(?:Critical )?(?:Success|Failure)\b/i, "") ?? "")?.[1].toLowerCase(); if (as && RESULTS.includes(as)) want.add(as); }
+  return lines.filter(l => { const r = resultOf(l); return !r || (want.has(r) && !/^\s*(?:Critical )?(?:Success|Failure)\b[:.]?\s*(?:The \w+ |It |They )?(?:is|are) (?:unaffected|not affected)\.?\s*$/i.test(l)); }).join("\n");
+}
+/** A line for the GM that says "persistent damage" with no number gets it from the text's other half, when the text has just one (Acid Grip: "takes full damage
+    and persistent damage"), and a move "in a direction of your choice" says whose hands move the token (0.78.0). */
+export function filledIn(words, text) {
+  const all = new Set([...String(text ?? "").replace(/^\s*Heightened\b.*$/gim, "").matchAll(/(\d+(?:d\d+)?(?: ?[+-] ?\d+)?) (?:persistent (\w+)|(\w+) persistent) damage/gi)].map(m => `${m[1]} ${m[2] ?? m[3]}`)), one = all.size === 1 ? [...all][0] : null;
+  let s = String(words ?? ""); if (one) s = s.replace(/(\b(?:no|half|\d\S*) |\w+ing )?(?<![\w-])persistent damage\b(?! \()/gi, (m, no) => no ? m : `persistent damage (${one})`);
+  return s.replace(/\bin (?:a|any) direction of your choice\b/gi, "in a direction you choose (move the token yourself)");
+}
+/** A Strike whose hit alone grabs (0.78.0: a giant frog's Tongue Grab, an elephant's Grabbing Trunk), read from the attack effect's text; null when a save or
+    a check comes between. most: the largest size it can hold ("med"), or null for any; rest: what its text says besides; ask: that says more than how
+    long it holds, how far and how it is cut (a choker strangles), so the GM still has something to put on. */
+export function hitGrabs(html) {
+  const s = readable(html, { marks: true }).replace(/\n/g, " "); if (/⟨check⟩/.test(s)) return null;
+  const m = /(?:^|[.] )(?:(?:Any |An? )?(?:(Tiny|Small|Medium|Large|Huge) or smaller )?creature hit by [^.]*? (?:is|becomes) (?:automatically )?Grabbed\b|If [^.]*? hits a creature with [^.]*?, that creature becomes Grabbed\b)([^.]*)\.?/i.exec(s); if (!m) return null;
+  const tail = m[2].replace(/^ by (?:the |its )?[\w' -]+$/i, "").replace(/^[\s,]+(?:and )?/, "").trim(), rest = [tail ? `${tail[0].toUpperCase()}${tail.slice(1)}.` : "", s.slice(m.index + m[0].length).trim()].filter(Boolean).join(" ");
+  const calm = /\bisn't Immobilized\b|\bsever(?:s|ed)?\b|\b(?:deals no|doesn't deal any) damage\b|\bmoves?\b|\breleases?\b|\bone \w+ at a time\b/i;
+  return { most: { tiny: "tiny", small: "sm", medium: "med", large: "lg", huge: "huge" }[m[1]?.toLowerCase()] ?? null, rest, ask: sentences(rest).some(x => !calm.test(x)) };
+}
 /** What an ability gives its target whatever the save, from the same reading: the sentences that name no result ("The target becomes Sickened 1",
     "The area is difficult terrain"). "" when there are none. */
 export function unconditional(text, max = 420) {

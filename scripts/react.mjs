@@ -458,6 +458,8 @@ export function spentRows(rows = [], answers = {}) {
 /** When a question's countdown ends (server-clock ms), or 0 for none: only rows a player answers in their own window count down; rows the GM answers
     on her card wait (Rhea, 2026-11-09, 0.20.1). secs 0 is no countdown. */
 export function untilFor(rows = [], secs = 0, now = 0) { return secs > 0 && rows.some(x => x.to === "player") ? now + secs * 1000 : 0; }
+/** Does "Skip the rest" do more than the one open row's own Pass (0.78.0)? Not when all that is left is a single question for the GM with its buttons beside it. */
+export function skipShown(rows = [], answers = {}) { const open = rows.filter(x => !["done", "pass", "timeout", "continue"].includes(answers[x.id])); return !(open.length === 1 && open[0].to === "gm" && !answers[open[0].id]); }
 /** Whether the card shows the countdown: time is left and a player row is still unanswered. */
 export function countingDown(rows = [], answers = {}, until = 0, now = 0) { return until > now && rows.some(x => x.to === "player" && !answers[x.id]); }
 /** The answers as plain words for the card and the history ("Valeros: Reactive Strike", "Test Hero passed"). names: token id → name. */

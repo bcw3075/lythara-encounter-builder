@@ -6,7 +6,7 @@ import { expandParts, partFeet } from "./parts.mjs";
 import { nameHolds, rendUnmet } from "./standard.mjs";
 import { confusedBar, fleeBar } from "./forced.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, entered, headingOf, heightCost, swimDistance } from "./move.mjs";
-import { placeable } from "./area.mjs";
+import { areaName, isSpace, placeable } from "./area.mjs";
 import { cleanOrder, orderWords } from "./orders.mjs";
 import { cleanSay } from "./speech.mjs";
 import { DEAF_FLAT, cleanCommand, commandWords } from "./command.mjs";
@@ -903,12 +903,13 @@ export function nextSpell(rec = {}, { mode = "card", flat = 0, apply = false, da
     there. Mode "area" (a damaging basic save): every caught creature with a row saves ("save": the glue rolls what it may and waits for players), the
     damage is rolled once and applied to each by its own degree, then an instant area is removed; a lasting one stays for the GM.
     rec.rows: the caught creatures with a row on the card; rec.saves: { tokenId: degree }; rec.applying / rec.applied: { tokenId: true }. */
-export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false, rolls = true, shares = null, settle = false } = {}) {
+export function nextArea(rec = {}, { mode = "area", apply = false, lasting = false, rolls = true, shares = null, settle = false, space = false } = {}) {
   if (!rec.castStarted) return "cast";
   if (!rec.cast) return "ask";
   /* an area buff (0.47.0, P-1: Bless, Courageous Anthem): its effect goes on the friends it caught, with no area left on the map */
   if (mode === "buff") return rec.effected ? "next" : rec.effectStarted ? "ask" : "effect";
-  if (!rec.placed && mode !== "trample") return "place";   /* a Trample's area is the way it ran (0.76.0) */
+  const onMap = mode !== "trample" && !space;   /* a Trample's area is the way it ran (0.76.0), a swarm's its own space (0.78.0) */
+  if (!rec.placed && onMap) return "place";
   if ((mode !== "area" && mode !== "trample") || rec.noRows) return "gm";
   const ids = rec.rows ?? [], mends = rec.mends ?? [];   /* mends (0.47.0, P-2): the friends Heal or Harm with 3 actions heals, with no save */
   if (ids.some(id => rec.saves?.[id] == null)) return "save";
@@ -920,7 +921,7 @@ export function nextArea(rec = {}, { mode = "area", apply = false, lasting = fal
     if (apply || rec.mending) for (const id of mends) if (!rec.mended?.[id]) return rec.mending?.[id] ? "ask" : "mend";
   }
   if (settle && rec.cast.handed && ids.length && !rec.settled) return "settle";   /* 0.73.0: the Conditions Manager's answers read back */
-  if (!lasting && mode !== "trample" && !rec.removed) return "remove";
+  if (!lasting && onMap && !rec.removed) return "remove";
   return "next";
 }
 /** Checked steps as the thinker may see them: an area's `hits` (token ids of everyone it catches, for the GM's card) never go back, because they would
@@ -994,6 +995,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
     if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
     else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
   }
+  if (isSpace(A.area) && !r.known.length && !r.allies.length) return no(`${ab.name} hurts only those in {their} own space, and nobody {they} {knows|know} of is there: move into a foe's space first.`);   /* 0.78.0 */
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
   /* 0.73.0: a save that isn't basic, or with no damage, runs too: rolled or asked for each, its results applied by the Conditions Manager or left as one line */
@@ -1632,8 +1634,8 @@ function describeStepIt(s) {
     if (s.mode === "selfheal") return `${s.itemName}: {they} {regains|regain} ${s.formula} HP; the module rolls it.`;   /* 0.65.0 */
     if (s.mode === "drink") return `${s.draws ? "Draws and uses" : "Uses"} ${s.itemName} on ${s.targetName}: the module rolls the healing.`;   /* 0.65.0 */
     if (s.mode === "shield") return "Raises {their} shield (its bonus to AC until {their} next turn, and Shield Block ready).";
-    if (s.area?.aim) { const what = `a ${s.area.size}-foot ${s.area.type}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
-      return s.mode === "area" ? `${s.itemName}: ${what}. ${eachSaves(s)}` : `${s.itemName}: ${what}. The area is placed; its card goes to chat for you to apply.`; }
+    if (s.area?.aim) { const what = `${areaName(s.area)}${aimTextIt(s.area)}${s.area.catches?.length ? `, catching ${listWords(s.area.catches)}` : ""}${s.area.deliberate ? " ({their} allies on purpose)" : ""}`;
+      return s.mode === "area" ? `${s.itemName}: ${what}. ${eachSaves(s)}` : `${s.itemName}: ${what}. ${isSpace(s.area) ? "Its" : "The area is placed; its"} card goes to chat for you to apply.`; }
     return `${s.itemName}${s.targetName ? ` at ${s.targetName}` : ""}${s.variant ? `, attack ${s.variant + 1}` : ""}: its card goes to chat for you to apply${s.flat ? ` (a DC ${s.flat} flat check if it targets)` : ""}.`;
   }
   if (s.do === "spell") {
