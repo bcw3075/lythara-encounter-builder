@@ -78,7 +78,7 @@ export function options(packet) {
     if (/object|dying|spell effect/i.test(s.targets ?? "") || /minute|hour|day|reaction/i.test(s.actions ?? "")) continue; const c = actionsIn(s.actions, left); if (!c) continue;
     const step = { do: "spell", item: s.id, ...(/ to /.test(s.actions ?? "") ? { actions: c } : {}) };
     if (s.area) { const b = s.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
-    else if (s.vital) { const being = you.being ?? ((you.traits ?? []).includes("undead") ? "undead" : "living"), foe = foes.find(f => f.d <= 30 && (f.being ?? "living") !== being); /* Harm mends the undead and hurts the living, Heal the other way round */ if (s.vital.includes(`one ${being} friend`)) step.target = you.label; else if (foe) step.target = foe.label; else continue; }
+    else if (s.vital) { const being = you.being ?? ((you.traits ?? []).includes("undead") ? "undead" : "living"), hurt = /one (living|undead) foe/.exec(s.vital)?.[1], foe = hurt && foes.find(f => f.d <= 30 && (f.being ?? "living") === hurt); /* Harm mends the undead and hurts the living, Heal the other way round */ if (new RegExp(`heals one (?:${being} )?friend`).test(s.vital)) step.target = you.label; else if (foe) step.target = foe.label; else continue; }
     else if (/willing/i.test(s.targets ?? "")) step.target = you.label; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = you.label; } else if (foes[0]) { if (/creature|enem/i.test(s.targets ?? "") || s.defense) { if (foes[0].d > (Number(/^(\d+) f/.exec(s.range ?? "")?.[1]) || Infinity)) continue; step.target = foes[0].label; } } else continue;
     add(`spell:${s.id}`, c, [step]);
   }
