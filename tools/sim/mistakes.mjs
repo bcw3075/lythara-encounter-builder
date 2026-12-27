@@ -3,24 +3,27 @@
      1. is the cause there? A fact out of its packet or its own fight memory (CAUSES). No cause, no mistake, and no chance is counted
      2. it lays the turn the mistake would make of it: the same mind with its eyes on one foe (`err.t`) and some of its weights bent (`err.row`), or one single step first (pride, cruelty). It is always a turn its own mind can lay, never a random one, so it breaks no rule and strikes nobody of its own side
      3. would anyone see a difference? If not, nothing shows
-     4. what does it cost, in the damage the mind itself expects, against what this Mind gives up for it (`pull`)? Clearly less: the mistake is its turn. Clearly more: it keeps its head. Within CLOSE of that: a die, one in two, out of the fight's seed (`toss`), so no other die moves
+     4. is it a mistake at all? A turn that is better than the plain one, by the mind's own reckoning, is none: the plain turn stands. (`price`: "safety" is another coin)
+     5. what does it cost, in the damage the mind itself expects, against what this Mind gives up for it (`pull`)? Clearly less: the mistake is its turn. Clearly more: it keeps its head. Within CLOSE of that: a die, one in two, out of the fight's seed (`toss`), so no other die moves
+   AGAINST AN ORDER (--bands) the order of say decides (SAY: temper, order). Where the order wins, no mistake draws it off. Where temper wins (Loose), it goes where its temper takes it, and the order is told as ignored for that; a mistake as well only when that turn is not better than the one its own mind would have laid.
    The first that shows is the one of that turn; whatever it plans again in that turn it plans in the same way.
    "The wrong save" is another matter: it is no choice but ignorance, so whether it WAS the wrong one the mind can't know. `judged` asks the hero's real card, after the mind is done, for the record only.
    HONEST: `err`, the causes and the plans are worked out while `st` holds only what this creature knows (packet.mjs). */
 import { AIM, C, DO, areaReady, caught, caughtIds, gap, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
 import { arm, best, keep, lay, looks, me, nearestHit, reachOf, strikeOf, toss, used, watched, weigh, worthOf } from "./brains.mjs";
-import { CLOSE, MISTAKES, TEMPERS, TEMPER_OF } from "./brain.table.mjs";
+import { CLOSE, MISTAKES, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
+import { following, sayOf } from "./bands.mjs";
 import { gapFt } from "./rules.mjs";
 
-/** What bends the mind while a mistake's turn is being laid. t: the only foe that counts, or -1; row: whose `bends` stand over its weights, or null; blind: its power goes at whoever is nearest. */
-export const err = { t: -1, row: null, blind: false };
+/** What bends the mind while a mistake's turn is being laid. t: the only foe that counts, or -1; row: whose `bends` stand over its weights, or null; blind: its power goes at whoever is nearest; skip: but for these, whom it has seen resist. */
+export const err = { t: -1, row: null, blind: false, skip: null };
 const BENT = new Map(MISTAKES.map(r => [r, new WeakMap()]));
 /** A creature's weights with a mistake's own over them. thirds: how brains.mjs sorts what it does in place of a third Strike. */
 export function bent(w, row, thirds) { const m = BENT.get(row); let b = m.get(w); if (!b) { b = { ...w, ...row.bends }; b.thirds = thirds(b); m.set(w, b); } return b; }
 
 /** A creature's memory of its mistakes, in its fight memory (w.mk). */
-export const newErrs = () => ({ turn: -1 /* the turn it last asked itself in */, on: -1, t: -1 /* the mistake this turn is, and at whom */, at: 0 /* how much of the notebook's hurts it has looked at */, run: MISTAKES.map(() => 0) /* turns running it has made each */, was: [] /* [foe, x, y]: who stood within its reach as its last turn ended */, shrugs: [] /* [foe, power, round]: who withstood what */, leads: false /* it is the one the others look to */, told: -1, tell: [] });
+export const newErrs = () => ({ turn: -1 /* the turn it last asked itself in */, on: -1, t: -1 /* the mistake this turn is, and at whom */, at: 0 /* how much of the notebook's hurts it has looked at */, run: MISTAKES.map(() => 0) /* turns running it has made each */, spell: MISTAKES.map(() => 0) /* turns running its temper had its way, whether it was a mistake or only an order left */, cost: 0 /* what this turn's gives up */, was: [] /* [foe, x, y]: who stood within its reach as its last turn ended */, shrugs: [] /* [foe, power, round]: who withstood what */, leads: false /* it is the one the others look to */, told: -1, tell: [] });
 /** Its turn is over (packet.mjs, on the engine's state): whom it perceives within its reach, for `ran`. */
 export function stood(i, m, senses) { m.was.length = 0; if (up(i)) for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && gap(i, j) <= Math.max(5, st.card[i].reach) && senses(i, j)) m.was.push([j, st.x[j], st.y[j]]); }
 
@@ -52,7 +55,7 @@ export const CAUSES = {
   crowding: (i, w, m, r) => { if (grudge(i, w) || w.led /* --bands: somebody leads its band */ || m.leads || w.boss >= 0 && w.bossUp) return -1; let pals = 0, b = -1, most = (st.card[i].nature ? 1 /* "Two ogres go after the same small victim" */ : r.crowd) - 1; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k]) pals++; if (pals < 2) return -1;
     for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let n = 0; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k] && gap(k, j, st.card[k].reach) <= Math.max(5, st.card[k].reach)) n++; if (n > most) { most = n; b = j; } } return b; },
   /* "because it has not yet seen that hero resist": it has a power that asks one foe for a save */
-  unseen: i => { const c = st.card[i]; return c.areas.some((a, k) => a.type === "one" && a.save && !a.needs && a.cost <= me.left && areaReady(i, k)) ? nearest(i, () => true) : -1; }
+  unseen: (i, w, m) => { const c = st.card[i]; return c.areas.some((a, k) => a.type === "one" && a.save && !a.needs && a.cost <= me.left && areaReady(i, k)) ? nearest(i, j => !m.shrugs.some(h => h[0] === j)) : -1; }
 };
 /* the power that was shrugged off, if it can be used at that one again from here */
 function again(i, m) {
@@ -78,27 +81,30 @@ function shows(i, r, t, plain, wrong) {
   return r.key === "overreach" ? (wrong.x !== st.x[i] || wrong.y !== st.y[i]) && risk(i, wrong) > risk(i, plain) || bares(wrong, plain) : plain.aim !== t && !(plain.aim < 0 && plain.steps === wrong.steps && plain.near === wrong.near);
 }
 /* the mind lays a turn under a mistake */
-function under(r, t, go) { err.row = r; if (r.key === "blind") err.blind = true; else err.t = t; try { go(); } finally { err.row = null; err.t = -1; err.blind = false; } }
+function under(r, t, go, m) { err.row = r; if (r.key === "blind") { err.blind = true; err.skip = m.shrugs.map(h => h[0]); } else err.t = t; try { go(); } finally { err.row = null; err.t = -1; err.blind = false; err.skip = null; } }
 /* what a mistake that is one step only puts first; the rest of the turn it thinks out afterwards. What that step takes from the plain turn, in damage; null: it can't */
 const FIRST = {
   pride: (i, t, m, plain) => { const k = again(i, m), c = st.card[i]; if (k < 0) return null; put(DO.AREA, k, c.areas[k].type === "one" ? t : me.y * AIM + me.x); return plain * Math.min(1, c.areas[k].cost / me.left) - worthOf(i); },
   gloat: (i, t, m, plain) => { arm(i); const f = nearestHit(i, me.x, me.y, 1), s = f >= 0 && up(f) ? best(i, f, me.x, me.y, 0, 1, 1) : -1; let cost = plain / me.left; if (s >= 0) { const pn = st.pn; put(DO.STRIKE, s, f); cost = worthOf(i); st.pn = pn; } st.maul = 1; const k = best(i, t, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) return null; put(DO.STRIKE, k, t); return cost; }
 };
 /* one with a nature errs only while it is about fighting somebody; one without, unless it is at bay */
-const free = (i, w) => !st.holds[i] && !has(i, C.FLEEING) && (!st.card[i].nature ? w.intent !== INTENT.STAND : w.intent === INTENT.DOWN || w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER || w.intent === INTENT.SEIZE && w.meal < 0 && st.card[i].nature.wants.is === "a meal");
+const free = (i, w) => !st.holds[i] && !has(i, C.FLEEING) && (!over(sayOf(i), "about", "temper") || !st.card[i].nature ? w.intent !== INTENT.STAND : w.intent === INTENT.DOWN || w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER || w.intent === INTENT.SEIZE && w.meal < 0 && st.card[i].nature.wants.is === "a meal");
 
 /** A creature's turn, with its mistakes. go: how its mind lays its turn from where it is (`me`). */
 export function errs(i, w, go) {
-  const m = w.mk; if (m.turn === st.turns) { const r = m.on < 0 ? null : MISTAKES[m.on]; if (r && (r.key === "blind" || fair(i, m.t))) return under(r, m.t, go); m.on = -1; return go(); }
-  m.turn = st.turns; m.on = m.t = -1; const mine = givenTo(st.card[i]), ran = m.run; m.run = MISTAKES.map(() => 0);
+  const m = w.mk; if (m.turn === st.turns) { const r = m.on < 0 ? null : MISTAKES[m.on]; if (r && (r.key === "blind" ? CAUSES.unseen(i, w, m) >= 0 && !m.shrugs.some(h => h[0] === m.t) : fair(i, m.t))) return under(r, m.t, go, m); m.on = -1; return go(); }
+  m.turn = st.turns; m.on = m.t = -1; m.cost = 0; const mine = givenTo(st.card[i]), ran = m.spell, told = m.run; m.run = MISTAKES.map(() => 0); m.spell = MISTAKES.map(() => 0);
   const causes = mine.length && free(i, w) ? mine.map(k => [k, ran[k] < MISTAKES[k].most ? CAUSES[MISTAKES[k].cause](i, w, m, MISTAKES[k]) : -1]).filter(c => c[1] >= 0) : []; for (const h of w.hurts) m.at = Math.max(m.at, h.at); if (!causes.length) return go();
   const blow = strikeOf(weigh(i), st.card[i].level), at = { ...me }, was = { ...w }, cells = st.cells.slice(), done = { ...used }, bare = keep(), again_ = () => { Object.assign(me, at); Object.assign(w, was); st.cells.set(cells); Object.assign(used, done); lay(bare); };
-  go(); const plain = keep(), after = { ...w }, worth = worthOf(i);
-  for (const [k, t] of causes) { const r = MISTAKES[k], looked = (lay(plain), seen(i, t)); again_(); let cost = 0, one = FIRST[r.key], n = st.pn;
+  go(); const plain = keep(), after = { ...w }, worth = worthOf(i), order = following(i);
+  for (const [k, t] of causes) { const r = MISTAKES[k], blind = r.key === "blind", off_ = !blind /* no choice, but ignorance */ && order !== null && order.off(t); if (off_ && order.firm) { m.tell.push([k, 0, t]); continue; }
+    const own = off_ && order.own, looked = (lay(plain), seen(i, t)), alone = own ? (lay(own.plan), seen(i, t)) : looked; again_(); let cost = 0, one = FIRST[r.key], n = st.pn;
     if (one) { cost = one(i, t, m, worth); if (cost === null || plain.n > n && plain.k[n] === st.pk[n] && plain.b[n] === st.pb[n]) { m.tell.push([k, 0, t]); continue; } }
-    else { under(r, t, go); cost = worth - worthOf(i); if (r.key === "blind") { if (!throwsBlind(i, m) || cost > r.pull[st.card[i].mind] * blow) continue; } else if (!shows(i, r, t, looked, seen(i, t))) { m.tell.push([k, 0, t]); continue; } }
-    const off = cost / blow - r.pull[st.card[i].mind], how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (r.key !== "blind") m.tell.push([k, how, t]); if (how === 0 || how === 3) continue;
-    m.on = one ? -1 : k; m.t = t; m.run[k] = ran[k] + 1; return; }
+    else { under(r, t, go, m); cost = worth - worthOf(i); if (r.key === "blind") { if (!throwsBlind(i, m) || cost > r.pull[st.card[i].mind] * blow) continue; } else if (!shows(i, r, t, looked, seen(i, t))) { m.tell.push([k, 0, t]); continue; } }
+    /* better than what it is measured by, by its own reckoning: no mistake. Off an order it goes all the same (temper before order), and only the order tells of it */
+    const than = own ? cost + own.worth - worth : cost, wrong = one ? than >= -1e-9 : (r.price === "safety" || than >= -1e-9) && (blind || !own || shows(i, r, t, alone, seen(i, t))); if (!wrong && !own) { if (!blind) m.tell.push([k, 0, t]); continue; }
+    const off = cost / blow - r.pull[st.card[i].mind], how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (!blind && (wrong || how === 0 || how === 3)) m.tell.push([k, how, t]); if (how === 0 || how === 3) { continue; }
+    if (off_) order.slips(); m.on = one ? -1 : k; m.t = blind ? throwsAt(i, m).t : t; m.cost = than; m.spell[k] = ran[k] + 1; if (wrong) m.run[k] = told[k] + 1; return; }
   again_(); lay(plain); Object.assign(w, after);
 }
 /* its plan throws a power that asks one foe for a save at one it hasn't seen resist: that foe, or null */
@@ -107,6 +113,6 @@ const throwsBlind = (i, m) => throwsAt(i, m) !== null, BLIND = MISTAKES.findInde
 /** What the engine is to tell of (packet.mjs asks, on the engine's own state, once the mind is done): [which, how, the words when it shows]. Here, and only here, the save of a hero's real card is looked at. */
 export function judged(i, m) {
   const out = m.tell.map(([k, how, t]) => [k, how, how === 1 || how === 2 ? `${MISTAKES[k].name}: ${nameOf(t)}, because ${MISTAKES[k].why}${how === 2 ? " (a close call)" : ""}.` : null]); m.tell.length = 0;
-  if (m.told !== st.turns && givenTo(st.card[i]).includes(BLIND)) { const q = throwsAt(i, m); if (q) { m.told = st.turns; const s = st.card[q.t].saves, bad = s[q.a.save] >= Math.max(s.fortitude, s.reflex, s.will); out.push([BLIND, bad ? 1 : 0, bad ? `${MISTAKES[BLIND].name}: ${q.a.name} at ${nameOf(q.t)}, who is best at just that, because ${MISTAKES[BLIND].why}.` : null]); } }
+  if (m.told !== st.turns && m.on === BLIND && m.turn === st.turns) { const q = throwsAt(i, m); if (q) { m.told = st.turns; const s = st.card[q.t].saves, bad = s[q.a.save] >= Math.max(s.fortitude, s.reflex, s.will); out.push([BLIND, bad ? 1 : 0, bad ? `${MISTAKES[BLIND].name}: ${q.a.name} at ${nameOf(q.t)}, who is best at just that, because ${MISTAKES[BLIND].why}.` : null]); } }
   return out;
 }

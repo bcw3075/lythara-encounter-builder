@@ -30,7 +30,7 @@ export function moraleTests(t, cards) {
     is("badly hurt with no way out", (x => [x.intent, x.why, any(x, /YIELD|LEAVE/)])(after(go("Wolf", [], shut), 0, .8)), ["make a last stand", "it has no way out", false]); });
   /* "the others weigh": hurt and losses together, neither of them a cut-off */
   group("morale: those who think weigh it", () => { const K = "Kobold Warrior";
-    is("half hurt, all of them up; unhurt, one of four down; both half", [after(go(K, [K, K, K]), 0, .5), after(go(K, [K, K, K]), 1, 0), after(go(K, [K, K, K]), 2, .5)].map(x => x.intent), [null, null, "flee"]);
+    is("half hurt, all of them up; unhurt, one of four down; both half", [after(go(K, [K, K, K]), 0, .5), after(go(K, [K, K, K]), 1, 0), after(go(K, [K, K, K], { heroes: [A(), A()], at: [[15, 5], [15, 7], [20, 5]] /* N7b: as many foes as are left of its side; two against one weigh a little less */ }), 2, .5)].map(x => x.intent), [null, null, "flee"]);
     is("alone, it bears a wound but not nearly all of them", [after(go(K), 0, .45), after(go(K), 0, .9)].map(x => x.intent), [null, "flee"]);
     /* "whether anything it did has worked": with a foe of its own lying there it is not outmatched yet */
     const two = { heroes: [A(), B()], at: [[15, 5], [15, 8], [20, 5]] }, gone = down => { const s = go(K, [K, K], two); s.turn(); return s.turn(() => { s.gone(3); s.gone(4); s.hurt(2, 0); if (down) s.falls(1); }).intent; }; is("the last of three, a little hurt; the same, but one of two heroes lies there", [gone(false), gone(true)], ["flee", null]);

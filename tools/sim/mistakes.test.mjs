@@ -9,7 +9,7 @@ import * as V from "./events.mjs";
 import { INTENT } from "./intents.mjs";
 import { stage } from "./intent.test.mjs";
 const { st } = engine, I = await import("./intent.mjs"), M = await import("./mistakes.mjs").catch(() => ({})), Z = await import("./errscore.mjs").catch(() => ({}));
-const NATURES_BEFORE = ["af2b17ee8e8c1926", "33fb7c1d64281450"];   /* the sums of 200 seeds with --natures, made by the code before this step (N5) */
+const NATURES_BEFORE = ["e4ca56a9c3c943cb", "14f26d366984e206"];   /* the sums of 200 seeds with --natures and no mistakes. Made anew at N7b, which changed morale on purpose; until then they were N5's (af2b17ee8e8c1926, 33fb7c1d64281450) */
 
 export function mistakeTests(t, cards) {
   const { is, group, hero } = t, A = () => hero("A", "front-liner"), B = () => hero("B", "skirmisher"), at_ = k => T.MISTAKES.findIndex(m => m.key === k), card = n => cards.find(c => c.name === n);
@@ -54,10 +54,10 @@ export function mistakeTests(t, cards) {
 
   /* the swampseer: "It tries to frighten the one who has already shrugged it off. Cause: Pride" */
   group("mistake: pride", () => { const at = [[9, 5], [5, 10], [5, 5]], run = (who, name) => { const s = go(who, at); s.turn(); const x = s.turn(() => { if (name) s.k.memory.saved(s.i, 0, name); }); return [x.steps[0], made(s)]; };
-    is("the same once more, at that one", run("Boggard Swampseer", "Fear"), ["Fear", ["pride"]]); is("nobody shrugged anything off", run("Boggard Swampseer", null)[1], []); is("one without that pride", run("Druid Initiate", "Thunderstrike")[1], []); });
+    is("the same once more, at that one", run("Raktavarna", "Command"), ["Command", ["pride"]]); is("N7b: the swampseer croaks in its nature's order, and going at him again would be the better turn by its own reckoning: no mistake, and none is told", run("Boggard Swampseer", "Fear"), ["Terrifying Croak", []]); is("nobody shrugged anything off", run("Boggard Swampseer", null)[1], []); is("one without that pride", run("Druid Initiate", "Thunderstrike")[1], []); });
 
   /* "the wrong save, because it has not yet seen that hero resist": all it throws at A, strong in body */
-  group("mistake: the wrong save", () => { const strong = k => () => { const h = A(); return { ...h, saves: { fortitude: 1, reflex: 1, will: 1, [k]: 9 } }; }, at = [[9, 5], [5, 5]], run = (who, save, before) => { const s = go(who, at, [], { heroes: [strong(save)()] }), had = V.E, list = []; s.k.will(s.i).mk.told = -1; const mk = s.k.will(s.i).mk; if (before) mk.shrugs.push([0, "Thunderstrike", 1]); s.turn(); const plan = s.k.will(s.i).mk.told === st.turns; mk.told = -1; for (const [k, how, words] of M.judged(s.i, mk)) if (k === at_("blind")) list.push(how, /best at just that/.test(words ?? "")); return [plan, list]; }, who = "Druid Initiate";
+  group("mistake: the wrong save", () => { const strong = k => () => { const h = A(); return { ...h, saves: { fortitude: 1, reflex: 1, will: 1, [k]: 9 } }; }, at = [[9, 5], [5, 5]], run = (who, save, before) => { const s = go(who, at, [], { heroes: [strong(save)()] }), had = V.E, list = []; s.k.will(s.i).mk.told = -1; const mk = s.k.will(s.i).mk; if (before) mk.shrugs.push([0, "Thunderstrike", 1]); s.turn(); const plan = s.k.will(s.i).mk.told === st.turns; mk.told = -1; for (const [k, how, words] of M.judged(s.i, mk)) if (k === at_("blind")) list.push(how, /best at just that/.test(words ?? "")); return [plan, list]; }, who = "Water Scamp" /* N7b: a simple mind; the cunning read their foes (review.test.mjs). Its Acid Grip asks for Reflex */;
     is("he is best at just that; at something else", [run(who, "reflex", false), run(who, "will", false)], [[true, [1, true]], [true, [0, false]]]);
     is("once it has seen him resist it is no longer ignorance", run(who, "reflex", true), [false, []]); is("a tactician doesn't make it", M.givenTo(card("Grave Robber")).includes(at_("blind")), false); });
 

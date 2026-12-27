@@ -8,22 +8,23 @@
      Human, versatile: Natural Ambition (a level 1 class feat more) and Fleet (+5 feet) at level 1, Incredible Initiative (+2) at level 3. The level 5 ancestry feat and the skill feats do nothing in a fight here.
      Items a character of that level has: plain ones at 1; a +1 weapon (level 2 item) at 3; a +1 striking weapon (level 4) and +1 armour (level 5) at 5. No talismans, potions, scrolls, wands or staves.
      No hero points. Every fight starts fresh: all HP, slots, font and focus points.
+   wears: what anyone can see on them: mail, leather or robes.
    feats: by their slugs in PF2e's data; cards.mjs knows what each does and gives it a verdict (`node tools/sim/cover.mjs --heroes`).
    spells: [name's slug, rank, how many prepared] or, for a cantrip or a focus spell, the slug alone; cards.mjs reads them from PF2e's data. The bonus of each Strike is written with its runes in. */
 const human = { traits: ["human", "humanoid"] };
 
 /* FIGHTER, sword and shield. Str +4 Dex +1 Con +2 Int 0 Wis +1 Cha +1; from level 5 Str +4 (half a boost) Dex +2 Con +3 Int 0 Wis +2 Cha +1.
    Expert in martial weapons, Perception, Fortitude and Reflex, trained in all armour; Bravery makes Will expert at 3; Weapon Mastery makes swords master at 5, with their critical specialization. */
-const FIGHTER = { ...human, role: "front-liner", name: "Fighter", className: "fighter", shield: { ac: 2, hardness: 5, hp: 20, bt: 10 } };   /* a steel shield at every level: no reinforcing rune */
+const FIGHTER = { ...human, role: "front-liner", wears: "mail", name: "Fighter", className: "fighter", shield: { ac: 2, hardness: 5, hp: 20, bt: 10 } };   /* a steel shield at every level: no reinforcing rune */
 /* CLERIC, a warpriest with a mace and shield. Str +2 Dex +1 Con +2 Int 0 Wis +4 Cha 0; from level 5 Str +3 Dex +2 Con +3 Int 0 Wis +4 (half a boost) Cha 0.
    Warpriest: trained in medium armour, expert in Fortitude, Shield Block. Expert in Will; Perception expert at 5; trained in simple weapons and in divine spells throughout. Healing font. */
-const CLERIC = { ...human, role: "healer", name: "Cleric", className: "cleric", shield: { ac: 2, hardness: 5, hp: 20, bt: 10 } };
+const CLERIC = { ...human, role: "healer", wears: "mail", name: "Cleric", className: "cleric", shield: { ac: 2, hardness: 5, hp: 20, bt: 10 } };
 /* WIZARD of the school of battle magic. Str 0 Dex +2 Con +2 Int +4 Wis +1 Cha 0; from level 5 Dex +3 Con +3 Int +4 (half a boost) Wis +2.
    Trained in everything but Will, which is expert; Reflex expert at 5; trained in arcane spells throughout. Explorer's clothing. */
-const WIZARD = { ...human, role: "caster", name: "Wizard", className: "wizard" };
+const WIZARD = { ...human, role: "caster", wears: "robes", name: "Wizard", className: "wizard" };
 /* ROGUE, thief racket (Dexterity to the damage of finesse melee weapons), shortsword and dagger, three more daggers to throw. Str +1 Dex +4 Con +2 Int 0 Wis +1 Cha +1; from level 5 Dex +4 (half a boost) Con +3 Wis +2 Cha +2.
    Expert in Perception, Reflex and Will; trained in light armour and martial weapons, expert in weapons at 5 with the critical specialization of agile and finesse ones against the off-guard. */
-const ROGUE = { ...human, role: "skirmisher", name: "Rogue", className: "rogue", surprise: true };   /* it moves up unseen (Avoid Notice), so it rolls Stealth for initiative: what Surprise Attack asks for */
+const ROGUE = { ...human, role: "skirmisher", wears: "leather", name: "Rogue", className: "rogue", surprise: true };   /* it moves up unseen (Avoid Notice), so it rolls Stealth for initiative: what Surprise Attack asks for */
 
 export const BUILDS = {
   1: [

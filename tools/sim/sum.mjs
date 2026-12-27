@@ -15,7 +15,7 @@ import { P, back, keep, mayFallBack, tally, talk, useParty } from "./plan.mjs";
 import { heroTable as heroNumbersFor } from "./hero.table.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "N7 (2026-12-27)";   /* without --bands every fight is N6's, without --mistakes every fight is N5's, without --natures N2b's */
+export const VERSION = "N7b (2026-12-27)";   /* the review's findings mended: morale sees both sides, one order of say (brain.table.mjs); without --bands every fight is N6's, without --mistakes every fight is N5's, without --natures N2b's */
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
 export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore(), score2: null, party: null, twins: null });

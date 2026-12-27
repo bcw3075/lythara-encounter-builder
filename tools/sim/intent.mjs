@@ -7,7 +7,7 @@
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { AIM, C, DO, GOAL, MAX, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
 import { area, arm, best, fighter, grip, heldFast, looks, me, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, toss, tryEscape, weigh } from "./brains.mjs";
-import { MORALE, SURRENDER } from "./brain.table.mjs";
+import { ASKS, MORALE, ODDS, SURRENDER } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
@@ -23,7 +23,7 @@ export function natured(set) { return { ...set, cards: set.cards.map(c => { cons
 /* ---- its own fight memory ---- */
 /** What it starts a fight with. post: { x, y, feet, hx, hy } for one that guards a place: its middle, and where it stands there itself. */
 export const newWill = (post = null, others = -1 /* how many of its side came with it: those who fall before its own first turn were of it too (seen.mjs, goblins, kin, seed 1) */) => ({ intent: INTENT.NONE, cause: 0, word: null, why: null, news: false, posted: false,
-  aim: -1 /* whom it was at last */, prize: -1 /* whom it holds */, meal: -1, mealX: -1, mealY: -1 /* the one it brought down, and where */, post, turn: -1, turns: 0 /* its own so far */, waited: 0, stood: -1 /* the turn it found no way out */, clung: -1 /* the turn it would have broken off but for the one in its grip */, shook: -1 /* the turn it last shook that one */, seen: true,
+  aim: -1 /* whom it was at last */, prize: -1 /* whom it holds */, meal: -1, mealX: -1, mealY: -1 /* the one it brought down, and where */, post, turn: -1, turns: 0 /* its own so far */, waited: 0, stood: -1 /* the turn it found no way out */, clung: -1 /* the turn it would have broken off but for the one in its grip */, shook: -1 /* the turn it last shook that one */, seen: true, next: null /* an intent that rests on one turn's hurt alone, waiting for its next turn (decide) */, landed: [] /* of its last turns with an attack in them (ODDS.of): did it do somebody harm */, lost: new Int8Array(MAX) /* 1: that friend is down, has yielded or is gone, and it saw that, saw the body or was told (packet.mjs: learn). One merely out of sight is not lost */, missed: new Int8Array(MAX) /* 1: that friend has left the map, and it had its one look at that: it didn't see it go */,
   hp: -1, began: others, pals: others, bossUp: true, down: new Int8Array(MAX) /* 1: that foe lay there when last looked at */, known: new Int8Array(MAX) /* 1: it perceived that foe */, met: new Int8Array(MAX) /* 1: it has ever perceived that foe */, beaten: new Int8Array(MAX) /* 1: it saw that foe lie there, and never up again: also once it is dead */, blows: 0 /* how much of the notebook it has gone through */, foes: [] /* who has hurt it */, stung: -1, defier: -1, slipped: 0, tried: 0, worked: 0, vain: 0 /* its turns in a row in which it tried something, did nobody any harm and was hurt: told by packet.mjs */, turnHp: -1, pleas: 0 /* how many of its side have yielded */, attacked: 0 /* struck at, hit or not (one with a post) */, broke: 0 /* its morale has turned: the causes, as bits */, causes: [], heldHurt: 0 /* hurt since it last weighed its intent */, harmed: 0 /* ... before this turn */, happened: [],
   mk: null /* its mistakes (mistakes.mjs), only with --mistakes */,
   led: false /* --bands: somebody leads its band */,
@@ -31,22 +31,23 @@ export const newWill = (post = null, others = -1 /* how many of its side came wi
   /* for the turn being planned */ only: null, how: null });
 
 const foe = (i, j) => st.side[j] !== st.side[i], here = (i, j) => foe(i, j) && !st.dead[j], lies = (i, j) => here(i, j) && st.out[j] === 1, anyUp = i => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j)) return true; return false; };
-const pals = i => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && !st.gave[j]) n++; return n; };
-const plead = i => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && st.gave[j]) n++; return n; };
+/* the others of its side, less those it knows to be lost; and how many of those have laid down their arms */
+const pals = (i, w) => { let n = w.began; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j]) n--; return Math.max(0, n); };
+const plead = (i, w) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j] && up(j) && st.gave[j]) n++; return n; };
 const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= feet;
 const intruder = (i, w) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
 
 /** What has happened since it last looked: causes, into w.happened. They stay there until it has weighed its intent. */
 function notice(i, w) {
-  const say = c => { if (!w.happened.includes(c)) w.happened.push(c); }, t = w.aim, n = pals(i), W_ = weigh(i), held = st.holds[i] ? grip(i) : -1, given = plead(i);
-  if (w.began < 0) w.began = w.pals = n; if (w.hp < 0) w.hp = st.hp[i];
+  const say = c => { if (!w.happened.includes(c)) w.happened.push(c); }, t = w.aim, n = pals(i, w), W_ = weigh(i), held = st.holds[i] ? grip(i) : -1, given = plead(i, w);
+  if (w.hp < 0) w.hp = st.hp[i];
   if (t >= 0) { if (lies(i, t) && !w.down[t]) { say(CAUSE.FELL); w.meal = t; } else if (st.dead[t] && w.known[t]) say(w.down[t] ? CAUSE.ENDED : CAUSE.GONE); }
   for (let j = 0; j < st.n; j++) if (foe(i, j) && lies(i, j) && !w.down[j] && j !== t) { if (w.prize === j) { say(CAUSE.FELL); w.meal = j; } else say(CAUSE.LIES); }
   if (w.meal >= 0) { if (lies(i, w.meal)) { w.mealX = st.x[w.meal]; w.mealY = st.y[w.meal]; } else if (up(w.meal)) { say(CAUSE.ROSE); w.meal = -1; } else if (w.known[w.meal]) say(CAUSE.ENDED); }
   if (held >= 0 && w.prize < 0) { say(CAUSE.GRIPPED); w.slipped = 0; } if (held < 0 && w.prize >= 0 && up(w.prize)) { say(CAUSE.FREED); w.slipped = 1; } w.prize = held; if (held < 0) w.clung = -1;
-  if (w.turn !== st.turns) { if (w.worked || held >= 0 && w.prize < 0) w.vain = 0; else if (w.tried && st.hp[i] < w.turnHp) { w.vain++; if (w.vain >= 2) say(CAUSE.VAIN); } w.tried = w.worked = 0; w.turnHp = st.hp[i]; }
+  if (w.turn !== st.turns) { if (w.worked || held >= 0 && w.prize < 0) w.vain = 0; else if (w.tried && st.hp[i] < w.turnHp) { w.vain++; if (w.vain >= 2) say(CAUSE.VAIN); } if (w.tried) { w.landed.push(w.worked ? 1 : 0); if (w.landed.length > ODDS.of) w.landed.shift(); } w.tried = w.worked = 0; w.turnHp = st.hp[i]; }
   if (given > w.pleas) say(CAUSE.PLEA); w.pleas = given; if (w.attacked) { say(CAUSE.HIT); w.attacked = 0; w.heldHurt = 1; }
-  if (n < w.pals) say(CAUSE.FRIEND); w.pals = n; if (w.boss >= 0) { const b = up(w.boss) && !st.gave[w.boss]; if (w.bossUp && !b) say(CAUSE.LEADER); w.bossUp = b; }
+  if (n < w.pals) say(CAUSE.FRIEND); w.pals = n; if (w.boss >= 0) { const b = !w.lost[w.boss]; if (w.bossUp && !b) say(CAUSE.LEADER); w.bossUp = b; }
   if (st.hp[i] < w.hp) { say(CAUSE.HIT); w.heldHurt = 1; } w.hp = st.hp[i];
   for (const h of w.hurts) { if (h.at <= w.blows) continue; w.blows = h.at; if (h.by < 0) continue; if (h.s >= W_.stings) w.stung = h.by; if (!w.foes.includes(h.by)) { w.foes.push(h.by); say(CAUSE.NEW); w.defier = h.by; } }
   if (w.stung >= 0 && !up(w.stung)) w.stung = -1; if (w.defier >= 0 && !up(w.defier)) { if (w.intent === INTENT.HINDER) say(lies(i, w.defier) ? CAUSE.FELL : CAUSE.GONE); w.defier = -1; }
@@ -68,6 +69,8 @@ function clings(i, w) { if (w.intent === INTENT.FLEE || w.prize < 0 || !st.card[
 const morals = new Map();
 /** The morale of one without a written nature: its row of MORALE in brain.table.mjs ({ kind, weights }; weights null: it never gives up). Read from its card once. */
 export function moraleOf(c) { let m = morals.get(c); if (!m) morals.set(c, m = MORALE.find(r => r.is(c))); return m; }
+/** Is it one of those who never back down (SAY: never)? */
+export const firm = c => c.nature ? !c.nature.givesUp.is.length : moraleOf(c).weights === null;
 /** Has it words to ask for mercy with? "has a language, not mindless, not animal" */
 const canAsk = c => c.langs.length > 0 && c.mind !== "mindless" && c.mind !== "animal";
 const mostGone = w => w.began > 0 && (w.began - w.pals) / (w.began + 1) > SURRENDER.most;
@@ -75,20 +78,23 @@ const reasonFirst = (i, w, m) => w.began <= 0 || hurtBadly(i, m) || halfGone(w, 
 /** How near it is to giving up (1: it does), as a weighing of all it knows, which reason weighs most, and all that weigh, as bits. */
 const doubt = { sum: 0, why: 0, all: 0 };
 function doubts(i, w) {
-  const n = st.card[i].nature, m = n ? weigh(i) : moraleOf(st.card[i]).weights; if (n ? !mayGiveUp(i, w) : !reasonFirst(i, w, m)) return false; let lie = 0, foes = 0; if (m.gHeart) for (let j = 0; j < st.n; j++) if (foe(i, j) && (w.met[j] || !st.dead[j])) { foes++; lie += lies(i, j) || st.dead[j] && w.beaten[j] ? 1 : 0; }
-  const parts = [[CAUSE.HURT, m.gHurt * (1 - st.hp[i] / st.mx[i])], [THINNED, w.began > 0 ? m.gThinned * Math.max(0, w.began - w.pals) / (w.began + 1) : 0], [CAUSE.LEADER, w.boss >= 0 && !w.bossUp ? m.gLeader : 0], [CAUSE.VAIN, m.gVain ? m.gVain * Math.min(1, w.vain / m.vainAfter) : 0],
+  const n = st.card[i].nature, m = n ? weigh(i) : moraleOf(st.card[i]).weights; if (!m || (n ? !mayGiveUp(i, w) : !reasonFirst(i, w, m))) return false;
+  /* both sides, as far as it perceives them (ODDS): how beaten its foes look, how many of them stand against how many of its own, and whether its own blows land */
+  let lie = 0, foes = 0, stand = 0; for (let j = 0; j < st.n; j++) if (foe(i, j) && (w.met[j] || !st.dead[j] || w.foes.includes(j))) { foes++; if (lies(i, j) || st.dead[j] && w.beaten[j]) { lie++; continue; } stand++; if (st.dead[j]) continue; /* out of its sight */ const l = looks(i, j); lie += l < .25 ? ODDS.nearly : l < .5 ? ODDS.badly : 0; }
+  const own = 1 + Math.max(0, w.pals), odds = foes ? ODDS.more * (stand - own) / (stand + own) : 0, heart = (foes ? (m.gHeart ?? ODDS.heart) * lie / foes : 0) + (w.landed.length ? ODDS.lands * st.hp[i] / st.mx[i] * w.landed.reduce((a, b) => a + b, 0) / w.landed.length : 0) + Math.max(0, -odds), hurt = m.gHurt * (1 - st.hp[i] / st.mx[i]), more = Math.max(0, odds);
+  const parts = [[CAUSE.HURT, hurt], [CAUSE.ODDS, more], [THINNED, w.began > 0 ? m.gThinned * Math.max(0, w.began - w.pals) / (w.began + 1) : 0], [CAUSE.LEADER, w.boss >= 0 && !w.bossUp ? m.gLeader : 0], [CAUSE.VAIN, m.gVain ? m.gVain * Math.min(1, w.vain / m.vainAfter) : 0],
     [CAUSE.ALONE, w.began > 0 && !w.pals ? m.gAlone : 0], [CAUSE.MET, w.meal >= 0 ? m.gFed ?? 0 : 0], [CAUSE.FREED, w.slipped && nearFoe(i, 10) ? m.gLost ?? 0 : 0], [CAUSE.PLEA, w.pleas && mostGone(w) ? m.gPlea ?? 0 : 0]];
-  doubt.sum = (w.prize >= 0 ? m.gHolding ?? 0 : 0) - (foes ? m.gHeart * lie / foes : 0); let b = 0; doubt.why = CAUSE.HURT; doubt.all = 0; for (const [k, v] of parts) { doubt.sum += v; if (v > 0) doubt.all |= 1 << k; if (v > b) { b = v; doubt.why = k; } } if (w.happened.includes(CAUSE.PLEA) && doubt.all >> CAUSE.PLEA & 1) doubt.why = CAUSE.PLEA; return doubt.sum >= 1;
+  doubt.sum = (w.prize >= 0 ? m.gHolding ?? 0 : 0) - (!n ? heart : m.gHalf && w.began > 0 && halfGone(w, m) ? 0 : Math.min(heart, hurt + more)) /* a written nature: against its wounds only, and not once the half of its side is gone that such words name as enough */; let b = 0; doubt.why = CAUSE.HURT; doubt.all = 0; for (const [k, v] of parts) { doubt.sum += v; if (v > 0) doubt.all |= 1 << k; if (v > b) { b = v; doubt.why = k; } } if (w.happened.includes(CAUSE.PLEA) && doubt.all >> CAUSE.PLEA & 1) doubt.why = CAUSE.PLEA; return doubt.sum >= 1;   /* a lever for one creature's own nerve would go here, in place of the 1 */
 }
 /* whether it lets itself be taken when it can't get away */
 function yields(i, w) {
-  if (st.gaveOnce[i] || has(i, C.FLEEING)) return false; const c = st.card[i], k = c.nature?.cornered; if (!k) return canAsk(c); if (!canAsk(c) || k.asks === false) return false;
+  if (st.gaveOnce[i] || has(i, C.FLEEING)) return false; const c = st.card[i], k = c.nature?.cornered; if (!k) return canAsk(c) && ASKS(c); if (!canAsk(c) || k.asks === false) return false;
   return k.is === "yields" ? !(k.unless === "its leader" && w.boss >= 0 && w.bossUp || k.unless === "its own" && w.pals > 0) : mostGone(w);
 }
 /** Morale: does it break off now, yield, or turn at bay? Fleeing and yielding wait for nothing: this is asked whenever it thinks, but only once something has happened. True: it flees or yields. Every change is told with all its causes (w.broke: E.MORALE). */
 function quits(i, w) {
-  if (st.band !== null && w.intent !== INTENT.FLEE && w.intent !== INTENT.YIELD) { if (calledBack(i, w)) { take(w, INTENT.FLEE, CAUSE.ORDER); w.causes = [CAUSE_WORDS[CAUSE.ORDER]]; w.broke = 1 << CAUSE.ORDER; w.happened.length = 0; return true; } if (bound(i)) { if (w.happened.length && doubts(i, w)) st.band.m.kept = true; return false; } }
-  const n = st.card[i].nature, at = w.intent, running = at === INTENT.FLEE, bay = at === INTENT.STAND; if (n && !n.givesUp.is.length || st.nap[i] || w.stood === st.turns || !(w.happened.length || running || bay || w.clung >= 0)) return false;
+  if (st.band !== null && w.intent !== INTENT.FLEE && w.intent !== INTENT.YIELD) { if (calledBack(i, w)) { take(w, INTENT.FLEE, CAUSE.ORDER); w.causes = [CAUSE_WORDS[CAUSE.ORDER]]; w.broke = 1 << CAUSE.ORDER; w.happened.length = 0; return true; } if (firm(st.card[i])) return false; if (bound(i)) { if (w.happened.length && doubts(i, w)) st.band.m.kept = true; return false; } }
+  if (firm(st.card[i])) return false; const n = st.card[i].nature, at = w.intent, running = at === INTENT.FLEE, bay = at === INTENT.STAND; if (n && !n.givesUp.is.length || st.nap[i] || w.stood === st.turns || !(w.happened.length || running || bay || w.clung >= 0)) return false;
   if (!running && !bay && (!doubts(i, w) || n && clings(i, w))) return false; const turned = (what, why, all) => { take(w, what, why); w.causes = CAUSE_WORDS.filter((_, k) => all >> k & 1); w.broke = all | 1 << why; w.happened.length = 0; return what !== INTENT.STAND; }, all = running || bay ? 0 : doubt.all, why = doubt.why;
   const way = wayOut(i, w, st.x[i], st.y[i], st.diag); if (way >= 0 && (running || bay || n || !mostGone(w) || !yields(i, w) || movesTo(i, way) <= SURRENDER.farMoves)) { if (running) { w.happened.length = 0; return true; } return bay ? turned(INTENT.FLEE, CAUSE.OPENED, 0) : turned(INTENT.FLEE, why, all); }
   if (bay) return false; w.stood = st.turns; if (yields(i, w)) return turned(INTENT.YIELD, running ? CAUSE.NOWAY : why, way < 0 ? all | 1 << CAUSE.NOWAY : all);
@@ -129,12 +135,19 @@ const LETS_GO = { [INTENT.SEIZE]: [CAUSE.ENDED, CAUSE.ROSE, CAUSE.FREED, CAUSE.H
 const take = (w, intent, cause) => { w.intent = intent; w.cause = cause; w.word = INTENT_WORDS[intent]; w.why = CAUSE_WORDS[cause]; w.news = true; };
 /** The best that is open now, leaving fleeing and yielding out. */
 function likeliest(i, w) { for (const rank of st.card[i].nature.intents.is) { let b = 0, m = 0; for (const [k, when] of rank) { const v = WHEN[when]?.(i, w) ?? 0; if (v > m) { m = v; b = INTENT_KEY[k]; } } if (b) return b; } return INTENT.NONE; }
+/* "A new intent must still be best at its next turn before it is taken": what lasts (someone fell, someone stands in its place) happened between its turns and is looked at again as its turn begins, so that is the next turn already. Only having been hurt, or not, is over with the one turn: a change that hangs on that alone waits one more.
+   Not to flee or yield (quits), and not to stop lying in wait: whoever is struck there is found */
+function passing(i, w) { if (w.intent === INTENT.LURK || !w.heldHurt && w.cause !== CAUSE.HIT && w.cause !== CAUSE.STUNG) return false; const h = w.heldHurt; w.heldHurt = h ? 0 : 1; const same = likeliest(i, w) === w.intent; w.heldHurt = h; return same; }
 function decide(i, w) {
   const fresh = w.turn !== st.turns; if (fresh) { w.turn = st.turns; w.waited++; } const first = w.intent === INTENT.NONE;
   if (w.intent === INTENT.YIELD) refused(w);
   if (quits(i, w)) return;
   if (first) { take(w, likeliest(i, w), CAUSE.FIRST); w.happened.length = 0; }
-  else if (fresh && w.happened.length && w.intent !== INTENT.STAND) { const now = likeliest(i, w); if (now !== w.intent) { const had = w.happened, why = [...EXPLAINS[now] ?? [], ...LETS_GO[w.intent] ?? []].find(c => had.includes(c)); if (why !== undefined) take(w, now, w.intent === INTENT.SEIZE && why === CAUSE.HIT ? CAUSE.STUNG : why); } w.happened.length = 0; }
+  else if (fresh && (w.happened.length || w.next) && w.intent !== INTENT.STAND) {
+    const now = likeliest(i, w), had = w.happened, waits = w.next; w.next = null;
+    if (now !== w.intent) { const same = waits && waits.what === now, why = [...EXPLAINS[now] ?? [], ...LETS_GO[w.intent] ?? []].find(c => had.includes(c)) ?? (same ? waits.why : undefined);
+      if (why !== undefined) { if (!same && passing(i, w)) w.next = { what: now, why }; else take(w, now, w.intent === INTENT.SEIZE && why === CAUSE.HIT ? CAUSE.STUNG : why); } }
+    had.length = 0; }
   if (fresh) { w.turns++; w.harmed = w.heldHurt; w.heldHurt = 0; }
 }
 

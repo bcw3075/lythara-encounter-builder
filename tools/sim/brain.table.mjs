@@ -144,17 +144,20 @@ export const NATURE_ROWS = [
    COARSE ON PURPOSE, and every number a first guess: a creature's own nature takes its place later. No card says when its creature gives up (the module guesses only Mind and Discipline from the stat block), so the rows go by Mind and traits. No table file reaches them.
      gHurt      the share of its HP that is gone        gThinned  the share of its side that is down, gone or has yielded        gAlone  it began with others and none is up
      gLeader    its leader, of another kind, has fallen        gVain  nothing it did for `vainAfter` turns has worked while it was hurt        gHeart  taken off: the share of its foes who lie there or are dead, as far as it has seen: what its side does works (the dead count since seed 277, where three hardly hurt laid down their arms before the last wizard)
+     (How the two sides stand is weighed for everyone alike: ODDS, below.)
      gPlea      another of its side has yielded, most of them being gone        gBadly, gHalf  what must have come about first: so much of its HP gone, or so much of its side, or its leader down (small wounds and small losses don't add up to a reason) */
 const usual = { gBadly: .5, gHalf: .5, vainAfter: 3, gHeart: .6, gPlea: .5, gAlone: .1 };
 export const MORALE = [
-  /* minds.md, Mindless: "never hides, waits or retreats on its own"; the design: "only the mindless, the bound and the truly fanatical fight on" */
+  /* THE SENTENCE IN THE RULES (as the owner's design gives it): "most creatures, animals too, give up when clearly outmatched, usually by fleeing; only the mindless, the bound and truly fanatical zealots or single-minded creatures never back down." The first three rows are those three */
   { kind: "mindless", is: c => c.mind === "mindless", weights: null },
-  /* the same sentence: "the bound". A construct does what it was made to do, whatever wits it has (my reading: no trait says who is bound) */
-  { kind: "bound", is: c => c.construct, weights: null },
+  /* "the bound": what was made (the trait construct: it does what it was made to do, whatever wits it has), and whoever's own text says it was created to serve or guard, or serves its maker (cards.mjs: creedOf, `bound`). That a creature was SUMMONED no card says: it would stand on the fight, not on the creature */
+  { kind: "bound", is: c => c.construct || c.creed?.bound, weights: null },
+  /* "truly fanatical zealots or single-minded creatures": fiends (the trait), the undead with a mind of their own (the trait) but for vampires and ghouls, who live for their appetite and mean to go on having it, and whoever's own name or text says so (creedOf, `fanatic`: zealot, cultist; "are single-minded killers") */
+  { kind: "fanatic", is: c => c.traits.includes("fiend") || c.undead && !c.traits.some(t => t === "vampire" || t === "ghoul") || !!c.creed?.fanatic, weights: null },
   /* minds.md, Animal: "runs when hurt"; the design: "animals too, give up when clearly outmatched, usually by fleeing": when badly hurt, or most of the pack gone. It knows no leader and doesn't reckon what works */
   { kind: "animal", is: c => c.mind === "animal", weights: { ...usual, gHurt: 1.5, gThinned: 1.35, gLeader: 0, gVain: 0, gPlea: 0 } },
-  /* no rule's sentence: a guess. The thinking undead and fiends bear more than the living, but they are neither mindless nor bound, so they do give up */
-  { kind: "undead or fiend", is: c => c.undead || c.traits.includes("fiend"), weights: { ...usual, gHurt: 1.1, gThinned: .7, gLeader: .2, gVain: .25 } },
+  /* no rule's sentence: a guess. Vampires and ghouls bear more than the living, but they do give up */
+  { kind: "vampire or ghoul", is: c => c.undead, weights: { ...usual, gHurt: 1.1, gThinned: .7, gLeader: .2, gVain: .25 } },
   /* minds.md, Simple: "one idea at a time": it sees late that a fight is lost. Loose: it holds to a leader "while that suits it" */
   { kind: "simple", is: c => c.mind === "simple", weights: { ...usual, gHurt: 1.15, gThinned: .8, gLeader: .35, gVain: .25 } },
   /* minds.md, Cunning: "knows when a fight is lost" */
@@ -162,12 +165,22 @@ export const MORALE = [
   /* minds.md, Trained tactician: "keeps to a plan under pressure"; Trained: the plan wins "until its own givesUp line is reached". A leader's fall shakes it less, a plan that doesn't work more */
   { kind: "tactician", is: () => true, weights: { ...usual, gHurt: 1.4, gThinned: 1, gLeader: .15, gVain: .4 } }
 ];
+/* WHO ASKS FOR MERCY of those without a written nature: only kinds for whom it makes sense, peoples who know what it is to spare and be spared: the traits humanoid, fey, leshy, genie, centaur; with a language, and neither mindless nor an animal. Everybody else who gives up runs, or turns at bay */
+export const ASKS = c => ["humanoid", "fey", "leshy", "genie", "centaur"].some(t => c.traits.includes(t));
+/* HOW THE TWO SIDES STAND, as far as it perceives them; weighed by everyone who can give up, with a written nature or without (intent.mjs: doubts). "A creature about to win does not run; a creature alone, hurt, against unhurt foes does." Every number is a first guess.
+     nearly, badly   how beaten one who still stands counts who looks nearly down (under a quarter), or badly hurt (under half), against 1 for one who lies there: "a foe nearly down, or several badly hurt, gives heart"
+     heart           taken off for how beaten its foes are, on the average (gHeart in MORALE, where a row has it)
+     more            "how many foes stand against how many of its own": (foes - own) / (foes + own) times this; fewer of them than of its own is taken off
+     lands           "whether its own blows have been landing": taken off, by the share of its last `of` turns with an attack that did somebody harm, and by the share of its HP it has left to go on with (seed 54: a gargoyle with 1 of 40 HP, alone, stayed before an unhurt fighter for one bite that had landed)
+   For one with a written nature all this weighs against its WOUNDS only, and not at all once half its side is gone: "when half the side is down" stays enough by itself */
+export const ODDS = { nearly: .8, badly: .5, heart: .6, more: .25, lands: .15, of: 3 };
 /* the design: "A side may surrender once most have fallen". most: more than this share of the side is gone. farMoves: then one who can ask for mercy asks for it, when the way out is more than so many of its moves off, in place of running under fire */
 export const SURRENDER = { most: .5, farMoves: 4 };
 /* NAMED MISTAKES (--mistakes, step N6; mistakes.mjs plays them). The design: "Named mistakes fire from a cause the player can see, never from a bare roll ... Dice may only tip a close call ... never, and always, are both faults. Mind is the moves it owns and the mistakes it makes."
    WHO GETS WHICH. A creature errs by three things: its Mind (what it can't work out), its Discipline (what nobody holds it back from) and its temper (what runs away with it): a row names all three, and a creature needs to fit each. The mindless have none (theirs is a fixed way), nor have constructs (they do what they were made to do).
    A tactician has three of the seven and gives little for them; one who is Drilled as well has none.
    HOW MUCH. `pull`, by Mind: how many of its own usual blows (blowBase, blowLevel) of the damage it expects from its plain turn it gives up for the mistake. Dearer than that: it keeps its head. Within `close` of that line it is a close call, and only then a die decides, evenly.
+   A turn that is BETTER than its plain one, by its own reckoning, is no mistake and is never told as one. price: "safety": what it gives up is no damage but its safety, so more damage doesn't make it the better turn.
      name    what the replay calls it          cause  its key in CAUSES (mistakes.mjs), something in its packet or its own fight memory          why    that cause, in words
      looks   what a watcher sees               lasts  for how long          most   so many of its turns running at the most, then it comes to itself
      bends   which of its weights are others while it lasts          natures  of the ten: only these (none named: all that fit)          crowd  bunching: so many friends at one foe already (one for the ogre)          tenOnly  nobody without a written nature has it
@@ -184,7 +197,7 @@ export const MISTAKES = [
   { key: "gloat", name: "cruelty", cause: "lying", why: "that one lies at its feet and nobody who has stung it is in reach", looks: "Its first blow goes to one who is down, with others still standing. Used by: they have that blow free, and hurting it calls it off.", lasts: "one blow", most: 2,
     minds: ["simple"], disciplines: ["none", "loose"], tempers: ["wild"], natures: ["Ogre Warrior"], tenOnly: true, pull: { simple: 1.1 } /* .8 at first: too little for the nature's own sentence, "while another foe stands within its reach": a blow of its hook at that one is worth 1.1, so it never did (mistakes.test.mjs, "cruelty") */, bends: {},
     band: [.3, .9], band_: "\"It enjoys it\": more often than not, but a good target beside it wins sometimes" },
-  { key: "overreach", name: "overreach", cause: "nearlyDown", why: "that one is nearly down, though others stand by", looks: "It runs or strikes past safety to finish that one: past a foe who strikes at whoever passes, ahead of its friends, without its shield. Used by: the hurt one draws it in among the others.", lasts: "that turn", most: 2,
+  { key: "overreach", price: "safety", name: "overreach", cause: "nearlyDown", why: "that one is nearly down, though others stand by", looks: "It runs or strikes past safety to finish that one: past a foe who strikes at whoever passes, ahead of its friends, without its shield. Used by: the hurt one draws it in among the others.", lasts: "that turn", most: 2,
     minds: ["animal", "simple", "cunning", "tactician"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady"], natures: ["Dire Wolf", "Goblin Warrior", "Xulgath Warrior", "Ogre Warrior"], pull: { animal: .8, simple: 1, cunning: .6, tactician: .25 }, bends: CALM,
     band: [.1, .6], band_: "the nearly beaten one is often its plain choice too, with nothing to be careful of on the way" },
   { key: "chase", name: "chasing", cause: "ran", why: "that one stood beside it and has run", looks: "It runs after one who has got away from it, past others and out of its place. Used by: a quick hero leads it off.", lasts: "that turn", most: 2,
@@ -193,19 +206,43 @@ export const MISTAKES = [
   { key: "bunch", name: "bunching up", cause: "crowding", why: "its side is crowding round that one and nobody leads them", looks: "It squeezes in at the foe its friends are already round, though another stands free. Used by: they stand close together for anything that hits an area, and the others are left alone.", lasts: "that turn", most: 3,
     minds: ["animal", "simple", "cunning"], disciplines: ["pack", "loose"], tempers: ["wild", "proud", "steady", "timid"], natures: ["Ogre Warrior"], crowd: 2, pull: { animal: .8, simple: .8, cunning: .4 }, bends: { waits: 0, flanks: 0 },
     band: [.1, .6], band_: "the crowd's foe is often the nearest and the most hurt, so the plain choice too" },
-  { key: "blind", name: "the wrong save", cause: "unseen", why: "it hasn't yet seen that one resist", looks: "It throws its power at whoever is nearest, and he is the very one who is best at withstanding it. Used by: whoever is strong in body stands in front of the breath and the poison.", lasts: "until it has seen that one resist", most: 99,
-    minds: ["animal", "simple", "cunning"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady", "timid"], pull: { animal: .6, simple: .6, cunning: .3 }, bends: {},
+  { key: "blind", name: "the wrong save", cause: "unseen", why: "it hasn't yet seen that one resist", looks: "It throws its power at whoever is nearest, and he is the very one who is best at withstanding it. Used by: whoever is strong in body stands in front of the breath and the poison.", lasts: "until it has seen that one resist", most: 2 /* first guess, as for the other mistakes of a whole turn */,
+    minds: ["animal", "simple"] /* not Cunning: minds.mjs, "picks its targets"; it reads them (READS) */, disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady", "timid"], pull: { animal: .6, simple: .6 }, bends: {},
     band: [.2, .65], band_: "of three saves one is the best: a third by chance alone, more because the sturdy stand in front (shown here: the save it asks for is that hero's best one)" }
 ];
+/* WHO READS ITS FOES (--mistakes): in place of "the wrong save" these Minds guess a foe's saves by what he wears, which shows (the module's packet names worn armour). edge: so much higher (1) or lower (-1) than the usual guess. A first guess, both the number and what each stands for:
+   mail: strong of body and slow on his feet; leather: quick, no great body; robes: strong of will, weak of body */
+export const READS = { minds: ["cunning", "tactician"], edge: 3, mail: { fortitude: 1, reflex: -1 }, leather: { reflex: 1, fortitude: -1 }, robes: { will: 1, fortitude: -1 } };
+/* THE ORDER OF SAY: who wins when what a creature is, a call back, its morale, its intent, its temper, an order and its own mind disagree. The first in its row has the last word; `over` asks, and intent.mjs, mistakes.mjs and bands.mjs ask nothing else.
+   One row for each Discipline, and one for a creature under a boss it is afraid of (BAND_KINDS: fears). A leader, in the turn it gives an order, always goes by it. */
+export const SAY_WHY = {
+  never: "What it is. The mindless, the bound and the fanatic never back down: neither their wounds nor a call moves them.",
+  call: "The leader's call to fall back. It releases the Trained and the Drilled whatever else they are at; a Loose one with someone in its grip, or whose blood is up and who is hardly hurt, won't hear of it. One who is running already just runs on.",
+  morale: "Giving up: to run, to yield, to turn at bay. It waits for nothing, so it comes before intent, temper and orders; only a Drilled one is held by an order that stands (\"only the plan's own fall-back or its leader falling releases it\").",
+  about: "Its intent, where that is another thing than fighting somebody: its place, its meal, the one in its grip, a last stand. No mistake is made then, and an order waits.",
+  temper: "A named mistake. For a Loose one it beats an order (\"when the plan and its own mind pull apart, its own mind wins\"); for the Trained and the Drilled the order wins (\"its band's plan wins over its own leanings\"), and for one who fears its boss (\"They obey out of fear\").",
+  order: "The order it has heard. Against its own mind the Trained and the Drilled follow it whatever it costs; a Loose one gives up only so much for it (BANDS: gives) and has its reasons not to (hurt, stung, tired of it).",
+  mind: "The turn its own mind would lay."
+};
+export const SAY = {
+  none: ["never", "morale", "about", "temper", "mind"],
+  pack: ["never", "morale", "about", "temper", "mind"],
+  loose: ["never", "morale", "about", "temper", "call", "order", "mind"],
+  feared: ["never", "call", "morale", "about", "order", "temper", "mind"],
+  trained: ["never", "call", "morale", "about", "order", "temper", "mind"],
+  drilled: ["never", "call", "about", "order", "morale", "temper", "mind"]
+};
+/** Does a have its way over b, for one of this row? */
+export const over = (row, a, b) => { const l = SAY[row], p = l.indexOf(a), q = l.indexOf(b); return p >= 0 && (q < 0 || p < q); };
 /* BANDS (--bands, step N7; bands.mjs plays them). A row for each Discipline, with the sentence of docs/features/minds.md (its words in scripts/minds.mjs) it was read from. Every number is a first guess.
      orders  takes spoken ones        gives   how many of its own usual blows, of the damage it expects from its own turn, it gives up for the order; null: whatever it costs        hurt   so much of its HP gone: it looks after itself first
-     quits   its own "Gives up" still counts under orders        falls   "next" (in line takes over) or "apart", when its nature doesn't say: a stand-in for the pick a GM makes on the band */
+     (whether it still gives up under orders: SAY)        falls   "next" (in line takes over) or "apart", when its nature doesn't say: a stand-in for the pick a GM makes on the band */
 export const BANDS = {
   none: { orders: false, from: "it works with nobody: no plan reaches it and what its allies do is only part of the scenery" },
   pack: { orders: false, from: "no orders and no plan, but by instinct it fights beside its own: it joins an ally on a target" /* `focus` and `follows` above, and the wolf's pShared: that is in the brain already */ },
-  loose: { orders: true, gives: .6, hurt: .5, quits: true, falls: "apart", from: "it follows its band's plan while that suits it; when the plan and its own mind pull apart, its own mind wins" },
-  trained: { orders: true, gives: null, hurt: null, quits: true, falls: "next", from: "its band's plan wins over its own leanings until its own \"givesUp\" line is reached" },
-  drilled: { orders: true, gives: null, hurt: null, quits: false, falls: "next", from: "its band's plan wins even at its own cost: only the plan's own fall-back or its leader falling releases it" }
+  loose: { orders: true, gives: .6, hurt: .5, falls: "apart", from: "it follows its band's plan while that suits it; when the plan and its own mind pull apart, its own mind wins" },
+  trained: { orders: true, gives: null, hurt: null, falls: "next", from: "its band's plan wins over its own leanings until its own \"givesUp\" line is reached" },
+  drilled: { orders: true, gives: null, hurt: null, falls: "next", from: "its band's plan wins even at its own cost: only the plan's own fall-back or its leader falling releases it" }
 };
 /** What a nature's "under a leader" line (natures/first-ten.md) makes other. fears: what it gives up under a leader of a higher level than its own. lasts: an order holds it for so many rounds. */
 export const BAND_KINDS = {

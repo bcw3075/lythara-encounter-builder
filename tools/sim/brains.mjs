@@ -33,7 +33,7 @@ import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, armsReach, aim
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { tableFrom } from "./brain.table.mjs";
+import { READS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { bent, err, errs } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
@@ -295,12 +295,14 @@ const ILL_NAME = Object.fromEntries(["FRIGHTENED", "SICKENED", "CLUMSY", "ENFEEB
 export const ILLS = Object.fromEntries(Object.entries(ILL_NAME).map(([k, n]) => [k, DEFAULT.minds.cunning[n]]));
 const strikeOf = (w, level) => w.blowBase + w.blowLevel * Math.max(0, level); export const meanOf = parts => parts.reduce((s, p) => s + p.n * (p.d + 1) / 2 + p.flat, 0);
 /** What a power is worth at foe t, in damage: what it deals on the average (lasting damage counted `burns` times) and what its conditions are worth. The save is a guess (saveBase, saveLevel), as the AC is. */
+/* one who reads its foes guesses a save by what that one wears (READS); the words are in its packet only with --mistakes */
+const worn = (i, a, t) => !st.packet || !READS.minds.includes(st.card[i].mind) ? 0 : READS.edge * (READS[st.card[t].wears]?.[a.save] ?? 0);
 function gain(i, a, t) {
-  const hurt = meanOf(a.parts.filter(p => !p.pers)), W_ = weigh(i), burns = W_.burns * meanOf(a.parts.filter(p => p.pers)), one = strikeOf(W_, st.card[t].level), mod = W_.saveBase + W_.saveLevel * Math.max(0, st.card[i].level) + (st.saveMore === null ? 0 : st.saveMore[t]), of = r => { let v = r.mult * (hurt + burns) + W_.burns * meanOf(r.pers) + (r.prone && !st.prone[t] ? W_.prone * one : 0) + (r.push ? W_.pushed * one : 0); for (const c of r.conds) if (has(t, c.k) < c.v) v += (W_[ILL_NAME[c.k]] ?? 0) * (c.v - has(t, c.k)) * one * (c.rounds ? Math.min(W_.rounds, c.rounds.n * (c.rounds.d + 1) / 2 + c.rounds.flat) : 1); return v; };
+  const hurt = meanOf(a.parts.filter(p => !p.pers)), W_ = weigh(i), burns = W_.burns * meanOf(a.parts.filter(p => p.pers)), one = strikeOf(W_, st.card[t].level), mod = W_.saveBase + W_.saveLevel * Math.max(0, st.card[i].level) + (st.saveMore === null ? 0 : st.saveMore[t]) + worn(i, a, t), of = r => { let v = r.mult * (hurt + burns) + W_.burns * meanOf(r.pers) + (r.prone && !st.prone[t] ? W_.prone * one : 0) + (r.push ? W_.pushed * one : 0); for (const c of r.conds) if (has(t, c.k) < c.v) v += (W_[ILL_NAME[c.k]] ?? 0) * (c.v - has(t, c.k)) * one * (c.rounds ? Math.min(W_.rounds, c.rounds.n * (c.rounds.d + 1) / 2 + c.rounds.flat) : 1); return v; };
   if (!a.save) return of(a.res[1]); let all = 0; for (let f = 1; f <= 20; f++) all += of(a.res[degreeOf(f + mod, a.dc, f)]); return all / 20;
 }
 /* the nearest standing foe this power can be thrown at: whom a blind one takes (mistakes.mjs) */
-function inFront(i, k, x, y) { let b = -1, d = 1e9; for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && !st.gave[t] && oneOk(i, k, t, x, y)) { const g = gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]); if (g < d) { d = g; b = t; } } return b; }
+function inFront(i, k, x, y) { let b = -1, d = 1e9; for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && !st.gave[t] && !err.skip?.includes(t) && oneOk(i, k, t, x, y)) { const g = gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]); if (g < d) { d = g; b = t; } } return b; }
 /** The best use, from (x, y), of what is aimed at someone: { k, aim, worth } or null. A foe for a power at one creature, a friend (or itself) for healing or help. */
 function pick(i, x, y, left) {
   const c = st.card[i], W_ = weigh(i); let b = null; const offer = (k, aim, w) => { if (w <= 0) return; const more = b ? w / c.areas[k].cost - b.worth / c.areas[b.k].cost : 1; if (more > 1e-9 || more > -1e-9 && rare(i, c.areas[k]) && w > b.worth) b = { k, aim, worth: w }; };   /* worth an action; of a day's spell that is worth as much each way, the biggest */

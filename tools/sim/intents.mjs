@@ -12,3 +12,5 @@ export const THINNED = CAUSE_WORDS.push("its side was thinned") - 1;
 CAUSE.OPENED = CAUSE_WORDS.push("a way out opened") - 1; CAUSE.PLEA = CAUSE_WORDS.push("another of its side gave up") - 1; CAUSE.ALONE = CAUSE_WORDS.push("it is the last of its side") - 1;
 /* the band's (N7) */
 CAUSE.ORDER = CAUSE_WORDS.push("its leader called them back") - 1;
+/* both sides seen (N7b) */
+CAUSE.ODDS = CAUSE_WORDS.push("more of them stand than of its own") - 1;

@@ -28,6 +28,7 @@ import { natureData, natureTests } from "./intent.test.mjs";
 import { moraleTests } from "./morale.test.mjs";
 import { mistakeData, mistakeTests } from "./mistakes.test.mjs";
 import { bandData, bandTests } from "./bands.test.mjs";
+import { reviewData, reviewTests } from "./review.test.mjs";
 import { planData, planTests } from "./plan.test.mjs";
 import { distanceBetween, findRoute } from "../../scripts/move.mjs";
 import { aimArea, caughtBy, effectBetween } from "../../scripts/area.mjs";
@@ -1559,7 +1560,7 @@ else {
   /* the replay says where things are (seed 8: no way out, a doorway to hold, a gap two wide) */
   group("the replay shows the setting", () => { const t = execFileSync(process.execPath, [fileURLToPath(new URL("replay.mjs", import.meta.url)), "--seed", "8", "--settings", "all"], { encoding: "utf8" }), S = at_(8, lineups.ALL_ON).setting; is("in words and on the map", [t.includes("Setting. Ways out: none."), t.includes(`Guarded: a doorway at [${S.guard.at % W}, ${Math.floor(S.guard.at / W)}]`), t.includes(`from [${S.gap[0]}, ${S.gap[1]}]`), /^#*[.,=G]*/m.test(t) && t.includes("G the guarded square")], [true, true, true, true]); });
   dataTests(kit, cards, heroCards2);
-  natureTests(kit, cards); moraleTests(kit, cards); mistakeTests(kit, cards); bandTests(kit, cards); { const cli = f => (...a) => execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url)), ...a], { encoding: "utf8" }); natureData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); mistakeData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); bandData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); }
+  natureTests(kit, cards); moraleTests(kit, cards); mistakeTests(kit, cards); bandTests(kit, cards); reviewTests(kit, cards); { const cli = f => (...a) => execFileSync(process.execPath, [fileURLToPath(new URL(f, import.meta.url)), ...a], { encoding: "utf8" }); natureData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); mistakeData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); bandData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight, replay: cli("replay.mjs"), run: cli("run.mjs") }); reviewData(kit, cards, lineups.tables(cards, heroCards2), { playRange, lineups, playFight }); }
   planTests({ ...kit, action, heroCards }); planData({ ...kit, heroCards }, cards);
   is("a map draws", drawMap(makeMap("rooms", new Dice(1), 1).cells).split("\n").length, H);
 }
