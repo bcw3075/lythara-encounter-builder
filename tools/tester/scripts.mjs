@@ -205,6 +205,23 @@ export const SCRIPTS = [
     { who: "also1", steps: [{ do: "stride", to: [10, 7] }], refuse: true, why: "\\b(?:taken|occupied|stands? (?:there|in)|space (?:is|of)|in the way|another creature|somebody)\\b", end: [{ on: "also1", moved: 0 }] },
     { who: "me", steps: [{ do: "stride", to: [4, 6] }], end: [{ on: "me", moved: 25 }] },
     { who: "also1", steps: [{ do: "stride", to: [9, 6] }], refuse: true, why: "\\b(?:taken|occupied|stands? (?:there|in)|space (?:is|of)|in the way|another creature|somebody)\\b", end: [{ on: "also1", moved: 0 }] }] },
+  /* its bites are for whoever stands in its space, each with a save of their own, and need no area drawn (0.78.0) */
+  ...[["", {}], ["-auto", { auto: true }]].map(([auto, pre]) => (
+    { id: `swarm:bites-in-its-space${auto}`, creature: "Rat Swarm", check: "K-9", from: "0.78.0", text: "Swarming Bites: each enemy in the swarm's space takes 1d6 piercing damage, DC 17 basic Reflex", at: { me: [4, 6], guard: [9, 6], ...ASIDE, sneak: [10, 7], healer: [11, 6] }, pre, turns: [
+      { who: "me", steps: [{ do: "stride", to: [9, 6] }, power("Swarming Bites", {})], saves: { guard: { type: "reflex", dc: 17, degree: "failure" }, sneak: { type: "reflex", dc: 17, degree: "criticalSuccess" } },
+        end: [{ on: "me", moved: 25 }, { on: "guard", lost: [1, 6] }, { on: "sneak", lost: 0 }, { on: "healer", lost: 0 }] }] })),
+  { id: "swarm:bites-nobody", creature: "Rat Swarm", check: "K-9", from: "0.78.0", text: "Swarming Bites: each enemy in the swarm's space; nobody is in it", at: { me: [4, 6], guard: [9, 6], ...ASIDE }, turns: [
+    { who: "me", steps: [power("Swarming Bites", {})], refuse: true, why: "\\bspace\\b", end: NOTHING }] },
+  /* ---------- a hit that simply grabs (Tongue Grab, 0.78.0): no check, no end of its own, over when they are out of its reach ---------- */
+  ...[["", {}], ["-auto", { auto: true }]].map(([auto, pre]) => (
+    { id: `tongue:holds-until-out-of-reach${auto}`, creature: "Boggard Warrior", check: "C-3", ruling: true, from: "0.78.0", text: "Tongue Grab: a creature hit by the tongue becomes Grabbed; it can't move beyond the tongue's reach (10 feet)", at: { me: [6, 6], guard: [8, 6], ...ASIDE }, pre, turns: [
+      { who: "me", steps: [strike("tongue")], want: ["success"], end: [{ on: "guard", has: "grabbed" }, { on: "guard", lost: 0 }] },
+      { who: "me", start: [{ on: "guard", has: "grabbed" }], steps: [{ do: "none" }], over: [{ on: "guard", has: "grabbed" }] },
+      { who: "guard", do: [{ move: [12, 6], after: [{ on: "guard", hasnt: "grabbed" }] }] }] })),
+  /* ---------- a cry whose every friend has it already would waste the action (0.78.1) ---------- */
+  { id: "rally:again-while-it-lasts", creature: "Hryngar Taskmaster", check: "K-9", from: "0.78.1", text: "Take Them Down!: every ally it helps has the bonus already", at: { me: [6, 6], guard: [16, 6] }, also: [["Hryngar Bombardier", [6, 10]]], turns: [
+    { who: "me", steps: [power("Take Them Down!", {})], end: [{ on: "also1", effect: "Take Them Down!", times: 1 }] },
+    { who: "me", steps: [power("Take Them Down!", {})], refuse: true, why: "\\b(?:already|waste)\\b", end: [{ on: "also1", effect: "Take Them Down!", times: 1 }] }] },
   /* ---------- Trample, pressed and on Auto ---------- */
   ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }], ["one-who-drops-on-a-failure", { hp: { guard: 1 } }, "failure", { dead: true, dying: 1 }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }]].map(([id, pre, degree, { dead, dying }]) => (
     { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },

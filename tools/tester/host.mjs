@@ -293,6 +293,8 @@ export function attach(B) {
   /* the largest single write to the fight's record, and how large the record is */
   let maxUpdate = 0; hook("updateCombat", (c, ch) => { const f = ch.flags?.[RUNNER]; if (f && c === fight()) maxUpdate = Math.max(maxUpdate, JSON.stringify(f).length); });
   const chosen = new Set();
+  /* a focus point, or a slot of it that isn't used up yet */
+  const castable = (a, i) => { const need = i.system.cast?.focusPoints ?? 0; if (i.isFocusSpell || need) return (a.system.resources?.focus?.value ?? 0) >= Math.max(1, need); const e = i.spellcasting, s = e?.system?.slots?.[`slot${i.rank}`]; return e?.isInnate ? (i.system.location?.uses?.value ?? 0) > 0 : e?.isPrepared && !e.isFlexible ? !!s?.prepared?.some(x => x.id === i.id && !x.expended) : (s?.value ?? 0) > 0; };
   const H = { PLAYER, BRIDGE, give, quiet, snap, latest, saveCards, sleep,
     setScene: async c => arrange(await actorOf(c.creature), { board: "open", ...c }), token: id => scene().tokens.get(id), 
     setHp: (a, n) => { const max = a.system.attributes.hp.max; return a.update({ "system.attributes.hp.value": Math.min(n, max), "system.attributes.hp.temp": Math.max(0, n - max) }); },   /* more than its maximum: the rest is temporary */
@@ -305,8 +307,8 @@ export function attach(B) {
     planned: id => !!scene().tokens.get(id)?.getFlag(RUNNER, "run"), asked: (id, old, tend) => until(() => { tend?.(); const q = latest(id); return q && q.id !== old && (q.packet || q.state !== "requested" || q.note) ? q : null; }, 25000, "the turn to be asked for"),
     submit: (r, steps) => limit(api.fight.submitPlan(fight(), r.id, { requestId: r.id, reason: "A test.", unused: "a test", stay: "a test", noFlank: "a test", noSpell: "a test", noHeal: "a test", steps }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }), 45000, "handing in a plan"),   /* a call of the module that never answers ends this fight, not the night */
     /* Glimpse of Redemption asks the monster to repent or refuse in the middle of its blow: the thinker answers, on any request of the fight, each question once */
-    choose: pick => { for (const [id, r] of Object.entries(reqs())) { const c = r?.choice; if (!c || c.answer || !c.angel || chosen.has(`${id}.${c.seq}`)) continue; chosen.add(`${id}.${c.seq}`);
-      api.fight.submitPlan(fight(), id, { choice: pick(), reason: "A test.", seq: c.seq }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }).then(a => { if (a?.state !== "chosen") say("choice", id, JSON.stringify(a)); }, e => say("choice", id, e.message)); } },
+    choose: pick => { for (const [id, r] of Object.entries(reqs())) { const c = r?.choice; if (!c || c.answer || !c.angel || chosen.has(`${id}.${c.seq}`)) continue; chosen.add(`${id}.${c.seq}`); const word = pick(); if (!word) continue;   /* nobody answers: on Auto it then refuses by itself (0.77.1) */
+      api.fight.submitPlan(fight(), id, { choice: word, reason: "A test.", seq: c.seq }, { by: "chat", model: "script", generation: game.settings.get(RUNNER, "brain")?.generation ?? 0 }).then(a => { if (a?.state !== "chosen") say("choice", id, JSON.stringify(a)); }, e => say("choice", id, e.message)); } },
     runSteps: async (sub, me, t) => { await runSteps(sub, sub.case, scene().tokens.get(me), scene().tokens.get(t)); sub.end = latest(me)?.state ?? "gone"; },
     /* Auto plays and ends the turn by itself, and may first wait for a venom's save (up to 22 s): pressing on before that cuts it off */
     /* the saves a power on Auto waits for (a breath, a Trample): rolled as at the table, by their owner. seen: { pressed, S }, kept by the caller for one turn */
@@ -323,10 +325,10 @@ export function attach(B) {
     move: (t, square) => t.actor.hasPlayerOwner ? B.ask(PLAYER, "walk", { id: t.id, to: xy(square) }) : walk(t.id, xy(square)), labelOf: id => fight()?.getFlag(RUNNER, "turns")?.labels?.[id] ?? null,
     hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); if (t.actor?.type === "npc" && !(t.actor.system.attributes.hp.value > 0)) await sleep(2000); },   /* what it does as it dies is said a moment later */
     heal: (t, n) => t.actor.applyDamage({ damage: -n, token: t }),
-    applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
+    applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: hit.twice ? m.rolls[0].alter(2, 0) : m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
     /* a sheet that isn't the bench's: which of the known powers it can really use */
     real: () => !!B.real,
-    can: (a, p) => p.kind === "spell" ? a.items.some(i => i.type === "spell" && i.system.slug === p.slug && !!i.spellcasting) : p.kind === "shield" ? !!a.heldShield : !!a.skills?.[p.skill] && (!p.attack || a.skills[p.skill].rank > 0),
+    can: (a, p) => p.kind === "spell" ? a.items.some(i => i.type === "spell" && i.system.slug === p.slug && !!i.spellcasting && (i.isCantrip || castable(a, i))) : p.kind === "blast" ? a.itemTypes.action.some(i => i.slug === p.slug) : p.kind === "impulse" ? a.items.some(i => i.type === "feat" && i.slug === p.slug) : p.kind === "shield" ? !!a.heldShield : !!a.skills?.[p.skill] && (!p.attack || a.skills[p.skill].rank > 0),
     /* what the fight tells the GM on its own window (a reaction taken, somebody still inside a fallen monster) */
     told: () => Object.values(reqs()).filter(q => q.reaction).map(q => String(q.note ?? "")).filter(Boolean),
     /* what one creature is to another in Visioner, set as the GM sets it. Its public call refuses "unnoticed" (8.15.7): only its stealth initiative puts that on, the way it is done here */

@@ -42,6 +42,9 @@ function forced({ you, perceived = [], allies = [] }, held, prone, others) {
 }
 
 const INSIDE = /\bin the swarm['’]s space|\bin its space/i;
+/** Is this one in its own grip? Since 0.78.0 the packet names who holds whom; before that a Grabbed was anybody's. */
+export const gripped = (packet, f) => f.heldBy ? f.heldBy.includes("you") : (packet.schema ?? 0) < 27 && /grabbed|restrained/.test(JSON.stringify(f.conditions ?? []).toLowerCase());
+const HANDS = /^(?:attack|manipulate)$/;
 const GRIP = /(?:has|it has|creature) (?:a creature )?grabbed or restrained/i;
 /** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
 export function options(packet) {
@@ -61,12 +64,13 @@ export function options(packet) {
     if (feetBetween({ square: to, size: you.size }, f) === 0) for (const a of (you.abilities ?? []).filter(a => inside(a) && a.kind === "action" && a.usesLeft !== 0 && !a.recharging)) add(`ability:${a.id}`, 1 + Number(a.cost), [{ do: "stride", to }, { do: "ability", item: a.id }]); }
   for (const a of you.abilities ?? []) {
     if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost); if (inside(a) && foes[0]?.d !== 0) continue;
-    if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.escape || a.medicine) continue;
+    if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.medicine) continue;
+    if (a.escape) { const by = (you.heldBy ?? []).find(l => others.some(o => o.label === l)) ?? (/grabbed|restrained/.test(conds) ? foes.find(f => f.d <= 10)?.label : null); if (by) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id, target: by }]); continue; }
     if (a.runs) { const step = runsStep(a, { you, foes, others, melee, held: held || /prone/.test(conds) }); if (step) add(`ability:${a.id}`, c, [step]); continue; }
     /* a power for one it has in its grip (Worry, Constrict): at somebody held, or right after a Grab; tried on just anybody it is only refused */
-    if (GRIP.test(`${a.saves ?? ""} ${/Requirements[^\n]*/.exec(a.text ?? "")?.[0] ?? ""}`)) { const h = foes.find(f => /grabbed|restrained/.test(JSON.stringify(f.conditions ?? []).toLowerCase())); if (h) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id, target: h.label }]);
+    if (GRIP.test(`${a.saves ?? ""} ${/Requirements[^\n]*/.exec(a.text ?? "")?.[0] ?? ""}`)) { const h = foes.find(f => gripped(packet, f)); if (h) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id, target: h.label }]);
       else for (const s of melee) for (const g of follow(s).filter(g => /grab/.test(g.id))) { const f = foes.find(f => f.d <= (s.reach ?? 5)); if (f) add(`grip:${a.id}`, 1 + (Number(g.cost) || 0) + c, [{ do: "strike", item: s.id, target: f.label }, { do: "ability", item: g.id, target: f.label }, { do: "ability", item: a.id, target: f.label }]); } continue; }
-    const step = { do: "ability", item: a.id }; if (a.area) { const b = a.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
+    const step = { do: "ability", item: a.id }; if (a.area) { const b = a.bestAims?.[0]; if (!b && !inside(a)) continue; /* a swarm's bites are aimed at nobody: its own space (0.78.0) */ if (b) Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
     else if (a.effect) { if (/already on/.test(a.effect)) continue; if (/friend it targets/.test(a.effect)) { const f = (packet.allies ?? [])[0]; if (!f) continue; step.target = f.label; } } else if (!a.heals && !a.retch && foes[0]) step.target = foes[0].label;
     add(`ability:${a.id}`, c, [step]);
   }
@@ -74,12 +78,15 @@ export function options(packet) {
     if (/object|dying|spell effect/i.test(s.targets ?? "") || /minute|hour|day|reaction/i.test(s.actions ?? "")) continue; const c = actionsIn(s.actions, left); if (!c) continue;
     const step = { do: "spell", item: s.id, ...(/ to /.test(s.actions ?? "") ? { actions: c } : {}) };
     if (s.area) { const b = s.bestAims?.[0]; if (!b) continue; Object.assign(step, b.at ? { at: b.at } : {}, b.toward ? { toward: b.toward } : {}); }
-    else if (s.vital || /willing/i.test(s.targets ?? "")) step.target = you.label; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = you.label; } else if (foes[0]) { if (/creature|enem/i.test(s.targets ?? "") || s.defense) step.target = foes[0].label; } else continue;
+    else if (s.vital) { const being = you.being ?? ((you.traits ?? []).includes("undead") ? "undead" : "living"), foe = foes.find(f => f.d <= 30 && (f.being ?? "living") !== being); /* Harm mends the undead and hurts the living, Heal the other way round */ if (s.vital.includes(`one ${being} friend`)) step.target = you.label; else if (foe) step.target = foe.label; else continue; }
+    else if (/willing/i.test(s.targets ?? "")) step.target = you.label; else if (s.effect) { if (/friend it targets/.test(s.effect)) step.target = you.label; } else if (foes[0]) { if (/creature|enem/i.test(s.targets ?? "") || s.defense) { if (foes[0].d > (Number(/^(\d+) f/.exec(s.range ?? "")?.[1]) || Infinity)) continue; step.target = foes[0].label; } } else continue;
     add(`spell:${s.id}`, c, [step]);
   }
   if ((you.stealth?.standardCoverFrom ?? []).length && foes.length) { add("hide", 1, [{ do: "hide" }]); if (ranged[0]) add("hide-strike", 2, [{ do: "hide" }, { do: "strike", item: ranged[0].id, target: foes[0].label }]); }
   if (you.takeCover?.nextToCover && !you.takeCover.taking) add("take-cover", 1, [{ do: "take-cover" }]);
-  return out;
+  /* restrained: no attack and no manipulate action but to get free (Player Core, Restrained) */
+  if (!/restrained/.test(conds)) return out; const traits = s => (s.do === "spell" ? you.spells : you.abilities)?.find(x => x.id === s.item)?.traits ?? [];
+  return out.filter(o => o.steps.every(s => !["strike", "interact", "stand", "hide"].includes(s.do) && ((you.abilities ?? []).find(a => a.id === s.item)?.escape || !traits(s).some(t => HANDS.test(t)))));
 }
 
 /** Up to `most` plans, best first; the last is always to do nothing. used: { option key: times } over the fight, so what was never tried comes first.

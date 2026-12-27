@@ -31,5 +31,9 @@ export const LIVES = [
   hide("2-shot-at", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [{ strike: "shortbow", margin: 0, loose: true, after: [{ card: { type: "flat-check", by: "sneak" }, times: 1 }] }] }]),
   hide("3-sought", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [{ power: "seek", at: "me", degree: ok }, { press: "Apply Changes", as: "gm", gone: true, after: [{ sees: ["sneak", "me", "observed"] }] }] }]),
   hide("4-strikes-from-hiding", [{ who: "me", steps: [{ do: "release", item: "dogslicer" }, { do: "draw", item: "shortbow" }, { do: "hide" }, strike("shortbow", "$sneak")], want: [null, null, ok, ok], after: [[], [], [{ sees: ["sneak", "me", "hidden"] }], [{ card: { type: "attack-roll", by: "me", target: "sneak" }, times: 1 }, { sees: ["sneak", "me", "observed"] }]] }]),
-  hide("5-into-the-open", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [] }, { who: "me", steps: [{ do: "stride", to: [20, 3] }], after: [[{ sees: ["sneak", "me", "observed"] }]] }])
+  hide("5-into-the-open", [{ ...hid, after: [[{ sees: ["sneak", "me", "hidden"] }]] }, { who: "sneak", do: [] }, { who: "me", steps: [{ do: "stride", to: [20, 3] }], after: [[{ sees: ["sneak", "me", "observed"] }]] }]),
+  /* ---------- a failed Tumble Through is a move action that leaves no square: it triggers as it ends (0.78.1) ---------- */
+  ...[["failure", 1], ["success", 0]].map(([degree, times]) => (
+    { id: `own:reactive-strike-at-a-tumble-${degree}`, creature: "Hobgoblin Soldier", check: "K-22", from: "0.78.1", text: "Reactive Strike: a creature within your reach uses a move action or leaves a square during one", turns: [
+      { who: "guard", do: [{ power: "tumble-through", at: "me", degree, after: [{ offer: "me", times }] }] }] }))
 ];

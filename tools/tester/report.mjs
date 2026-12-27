@@ -13,7 +13,7 @@ const NOTE = {
   "T-8": "Things that happen in the middle of a turn, a box at a time. Not tried: the world reloading, the active GM dropping out. A box has no seed: it repeats by its name.",
   "T-10": "Pictures read by someone who hasn't seen the code."
 };
-const WATCHED = ["G-2", "G-4", "G-12", "G-13", "C-1", "C-2", "C-3b", "C-5", "C-5e", "C-6", "C-7", "C-9e", "L-1"];
+const WATCHED = ["G-2", "G-4", "G-12", "G-13", "C-1", "C-2", "C-3b", "C-5", "C-5e", "C-6", "C-7", "C-9e", "L-1", "G-2b", "L-1b", "L-2", "C-6b", "P-5, a hero's attack roll"];
 export const TABLE = Object.keys(NOTE);
 /** marks: { "T-3": { state: "run" | "read only", n: { bouts, turns, steps, facts }, note? } } from each part. findings: with `t`, the checks they speak for. */
 export function reportOf({ marks = {}, findings = [], versions = {}, stalls = 0, ends = [], missed = 0, left = [], unsaved = [], looked = null }) {

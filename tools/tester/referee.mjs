@@ -212,7 +212,7 @@ export function judgeCase(rec) {
     const lost = pool(a) - pool(z); if (want0 == null) return f("G-2", "unsure", "a resistance this can't read", { got: lost });
     /* Glimpse of Redemption (Player Core 2, champion): the foe repents, and its ally takes nothing; or it refuses, the damage is lowered and the foe is Enfeebled 2 (or, by
        Weight of Guilt, Stupefied 2) */
-    const choice = S.claim?.choices?.[a.id]?.choice; if (choice) { look("P-2, repent or refuse"); const me = S.after?.tokens?.[rec.me];
+    const choice = S.claim?.choices?.[a.id]?.choice; if (choice) { look("P-2, repent or refuse"); if ((S.claim.choices[a.id].by ?? S.claim.choices[a.id].who) === "time") look("P-2, nobody answered"); const me = S.after?.tokens?.[rec.me];
       if (choice === "repent") { if (lost > 0) f("P-2", "fault", "it repented and the blow still hurt", { want: 0, got: `${lost} lost by ${a.name}` }); return; }
       if (me && !["enfeebled", "stupefied"].some(k => (val(me, k) ?? 0) >= 2)) f("P-2", "unsure", "it refused and isn't weakened", { want: "enfeebled 2 or stupefied 2", got: me.conds.map(c => `${c.slug} ${c.value ?? ""}`).join() || "nothing" }); }
     const spared = S.events.filter(e => e.k === "msg").map(e => rec.msgs[e.id]?.text ?? "").filter(x => /the hit was \d+| is unharmed: the creature repented/.test(x)), forOther = spared.length > 0 && !spared.some(x => [" takes", " is unharmed", " is unscathed", "'s shield", " 's shield", "’s shield"].some(w => x.includes(a.name + w)));   /* one ally at a time is protected, and the card names that one */
