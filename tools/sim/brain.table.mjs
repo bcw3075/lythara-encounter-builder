@@ -197,6 +197,36 @@ export const MISTAKES = [
     minds: ["animal", "simple", "cunning"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud", "steady", "timid"], pull: { animal: .6, simple: .6, cunning: .3 }, bends: {},
     band: [.2, .65], band_: "of three saves one is the best: a third by chance alone, more because the sturdy stand in front (shown here: the save it asks for is that hero's best one)" }
 ];
+/* BANDS (--bands, step N7; bands.mjs plays them). A row for each Discipline, with the sentence of docs/features/minds.md (its words in scripts/minds.mjs) it was read from. Every number is a first guess.
+     orders  takes spoken ones        gives   how many of its own usual blows, of the damage it expects from its own turn, it gives up for the order; null: whatever it costs        hurt   so much of its HP gone: it looks after itself first
+     quits   its own "Gives up" still counts under orders        falls   "next" (in line takes over) or "apart", when its nature doesn't say: a stand-in for the pick a GM makes on the band */
+export const BANDS = {
+  none: { orders: false, from: "it works with nobody: no plan reaches it and what its allies do is only part of the scenery" },
+  pack: { orders: false, from: "no orders and no plan, but by instinct it fights beside its own: it joins an ally on a target" /* `focus` and `follows` above, and the wolf's pShared: that is in the brain already */ },
+  loose: { orders: true, gives: .6, hurt: .5, quits: true, falls: "apart", from: "it follows its band's plan while that suits it; when the plan and its own mind pull apart, its own mind wins" },
+  trained: { orders: true, gives: null, hurt: null, quits: true, falls: "next", from: "its band's plan wins over its own leanings until its own \"givesUp\" line is reached" },
+  drilled: { orders: true, gives: null, hurt: null, quits: false, falls: "next", from: "its band's plan wins even at its own cost: only the plan's own fall-back or its leader falling releases it" }
+};
+/** What a nature's "under a leader" line (natures/first-ten.md) makes other. fears: what it gives up under a leader of a higher level than its own. lasts: an order holds it for so many rounds. */
+export const BAND_KINDS = {
+  "Goblin Warrior": { lasts: 2, falls: "apart" /* the fall itself: not said, so as its Discipline */, from: "A commando's plan holds for about a round, because the leader too runs off after glory." },
+  "Xulgath Warrior": { fears: 3, falls: "apart", from: "A cruel leader makes them hold to one target. They obey out of fear, so when the leader falls each goes back to its own hunt." },
+  "Ogre Warrior": { fears: 3, falls: "apart", from: "With a strong boss in sight it does as it is told." },
+  "Hobgoblin Soldier": { falls: "next", from: "An officer's order wins over everything, even their own lives. If the officer falls, the next in rank should take over at once." },
+  "Boggard Swampseer": { fears: 1.2, falls: "apart", from: "Under someone stronger, a demon or a bigger boggard, it obeys while it must and looks for its chance." }
+};
+/* WHOM A LEADER NAMES, by its own Mind (an animal and the mindless never lead): the foe with the highest sum, of those it perceives itself.
+     near   off for each 25 feet he is from its people, on the average        hurt   he looks badly hurt (a quarter of it: hurt)        on   each of its people already at him, three at most        soft   he was seen to heal or cast
+     same   it has named him already        stung   he hurt the leader last        holds, retreats   knows how to hold a place, and when to call them back (Simple: "one idea at a time"; Cunning: "knows when a fight is lost") */
+export const LEADS = {
+  simple: { near: 1, hurt: .5, on: .3, soft: 0, same: 1, stung: 1.5, holds: false, retreats: false },
+  cunning: { near: 1, hurt: 1.5, on: .4, soft: 0, same: 1, stung: .3, holds: true, retreats: true },
+  tactician: { near: 1, hurt: 1.5, on: .4, soft: 1.2, same: 1, stung: 0, holds: true, retreats: true }
+};
+/** "Hold this door": how near the square they stay, and how near a foe comes to it, or to one of them, before the order becomes "that one". */
+export const HOLD = { feet: 15, near: 30 };
+/** "Fall back": called when so much of the side is gone and more foes than friends stand. fresh: a Loose one with a wild or proud temper and less than this of its HP gone won't hear of it. */
+export const RETREAT = { gone: .5, fresh: .25 };
 export const CLOSE = .15;   /* a close call: so many of its own usual blows either side of its `pull` */
 /** THE TEMPER of a creature. The ten: their nature's word (temper in first-ten.struct.mjs), "rash" split by its sentence into wild and proud. Every other: the first row that fits its card; no card says it, so this is a guess, coarse on purpose. */
 export const TEMPER_OF = { "Dire Wolf": "wild" /* "Its jaws are full and its blood is up" */, "Goblin Warrior": "wild" /* "rash: a new idea beats the old one" */, "Xulgath Warrior": "proud" /* "Showing off counts" */, "Ogre Warrior": "wild" /* "whoever hurt this one last, once it really stings" */, "Boggard Swampseer": "proud" /* "Shrewd, proud" */ };

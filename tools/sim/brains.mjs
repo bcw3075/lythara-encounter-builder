@@ -37,6 +37,7 @@ import { tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { bent, err, errs } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
+import { commands, heed, holding } from "./bands.mjs";   /* --bands: a leader's order, and what a member makes of it */
 import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
 
 const STAND = INTENT.STAND, casts = new Int8Array(POOLS) /* what the plan leaves of each store of spells */, load = new Int8Array(STRIKES), stock = new Int8Array(STRIKES), FAR = 400;
@@ -454,10 +455,10 @@ function search(i) {
 }
 function mindOf(i) {
   const c = st.card[i], left = st.left; if (left <= 0) return; st.back = 0; st.maul = weigh(i).fallen > 0 ? 1 : 0; used.shield = used.scare = used.retch = false;
-  if (has(i, C.FLEEING)) return flee(i); if (st.will !== null) return act(i); if (st.mood !== null && breaks(i)) return; if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
+  if (st.band !== null) commands(i); if (has(i, C.FLEEING)) return flee(i); if (st.will !== null) return act(i); if (st.mood !== null && breaks(i)) return; if (c.build) return hero(i); if (stuck(i) && heldFast(i)) return;
   if (c.role === "healer") return healer(i, left); if (c.role === "caster") return caster(i, left); if (!start(i, left)) return;
   if (c.role) { const front = c.role === "skirmisher" && nearestHit(i, me.x, me.y, 1) < 0 ? frontGap(i) : 0; return fighter(i, { team: true, dash: c.role === "skirmisher", back: Math.max(0, front - c.speed) }); }
-  if (st.seek !== null && !anyFoe(i)) return search(i); if (st.mood !== null && st.mood.mk !== null) return errs(i, st.mood, () => pickTurn(i)); pickTurn(i);
+  if (st.seek !== null && !anyFoe(i)) return holding() ? heed(i, st.mood, () => search(i)) : search(i); if (st.mood !== null && st.mood.mk !== null) return errs(i, st.mood, st.band === null ? () => pickTurn(i) : () => heed(i, st.mood, () => pickTurn(i))); if (st.band !== null) return heed(i, st.mood, () => pickTurn(i)); pickTurn(i);
 }
 /* what intent.mjs builds its turns from */
 export { alone, area, best, escape as tryEscape, fighter, grip, heldFast, looks, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, strikes, toss, weigh, used, arm, worthOf, keep, lay, strikeOf };

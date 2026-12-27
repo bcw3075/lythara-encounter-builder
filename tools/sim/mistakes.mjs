@@ -49,7 +49,7 @@ export const CAUSES = {
   /* "a foe that runs": it stood within reach as the last turn ended, has gone ten feet or more since, and is out of reach by three squares or more */
   ran: (i, w, m) => { if (grudge(i, w)) return -1; if (w && st.card[i].nature && st.card[i].nature.lost.is !== "follows") return -1; return nearest(i, j => gap(i, j) >= 15 && m.was.some(q => q[0] === j && gapFt(q[1], q[2], 1, st.x[j], st.y[j], 1) >= 10)); },
   /* "when the band has no leader": nobody it looks to stands, two others are up, and so many of them are at one foe already */
-  crowding: (i, w, m, r) => { if (grudge(i, w) || m.leads || w.boss >= 0 && w.bossUp) return -1; let pals = 0, b = -1, most = (st.card[i].nature ? 1 /* "Two ogres go after the same small victim" */ : r.crowd) - 1; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k]) pals++; if (pals < 2) return -1;
+  crowding: (i, w, m, r) => { if (grudge(i, w) || w.led /* --bands: somebody leads its band */ || m.leads || w.boss >= 0 && w.bossUp) return -1; let pals = 0, b = -1, most = (st.card[i].nature ? 1 /* "Two ogres go after the same small victim" */ : r.crowd) - 1; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k]) pals++; if (pals < 2) return -1;
     for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let n = 0; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k] && gap(k, j, st.card[k].reach) <= Math.max(5, st.card[k].reach)) n++; if (n > most) { most = n; b = j; } } return b; },
   /* "because it has not yet seen that hero resist": it has a power that asks one foe for a save */
   unseen: i => { const c = st.card[i]; return c.areas.some((a, k) => a.type === "one" && a.save && !a.needs && a.cost <= me.left && areaReady(i, k)) ? nearest(i, () => true) : -1; }
@@ -63,7 +63,7 @@ function again(i, m) {
 /* ---- a plan, seen from outside ---- */
 const AT_B = new Set([DO.STRIKE, DO.TRIP, DO.GRAPPLE, DO.SHOVE, DO.DISARM]), MOVES = new Set([DO.STRIDE, DO.STEP, DO.CRAWL]), MANY = -2;
 /** Whom the plan as written goes for first: a foe, MANY (an area), or -1; how near it ends to t; and its kinds of step, in a row. */
-function seen(i, t) {
+export function seen(i, t) {
   const c = st.card[i]; let aim = -1, x = st.x[i], y = st.y[i], steps = ""; for (let k = 0; k < st.pn; k++) { const kind = st.pk[k], a = st.pa[k], b = st.pb[k]; steps += `${kind} `; if (MOVES.has(kind)) { x = a; y = b; } if (aim !== -1) continue;
     if (AT_B.has(kind)) aim = b; else if (kind === DO.DEMORALIZE || kind === DO.PREY) aim = a; else if (kind === DO.AREA) { const T = c.areas[a].type; if (T === "one") aim = b; else if (T !== "mend" && T !== "boon") aim = MANY; } else if (kind === DO.TRAMPLE) aim = MANY; }
   return { aim, steps, x, y, near: t < 0 ? 0 : gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) };

@@ -10,11 +10,12 @@ import { natured } from "./intent.mjs";
 import { knowing } from "./packet.mjs";
 import { addScore2, makeScorer2 } from "./score2.mjs";
 import { addErrs, makeErrs } from "./errscore.mjs";
+import { addBands, makeBands } from "./bandscore.mjs";
 import { P, back, keep, mayFallBack, tally, talk, useParty } from "./plan.mjs";
 import { heroTable as heroNumbersFor } from "./hero.table.mjs";
 
 /** The simulator's own version: raised by hand whenever a change can alter a fight or a count, and written into every summary. */
-export const VERSION = "N6 (2026-12-27)";   /* without --mistakes every fight is N5's, without --natures N2b's */
+export const VERSION = "N7 (2026-12-27)";   /* without --bands every fight is N6's, without --mistakes every fight is N5's, without --natures N2b's */
 const KEEP = 3, row = () => ({ fights: 0, heroes: 0, monsters: 0, neither: 0, rounds: 0, fell: 0, died: 0 });
 const tell = (r, how) => { r.fights++; r[how.won]++; r.rounds += how.rounds; r.fell += how.fell; r.died += how.died; };
 export const empty = () => ({ fights: 0, turns: 0, rounds: 0, won: { heroes: 0, monsters: 0, neither: 0 }, maps: {}, threats: {}, levels: {}, both: {}, fell: 0, died: 0, xp: 0, breaks: {}, stalls: {}, counts: Array(WHO.length * COUNT.length).fill(0), plan: { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }, fielded: {}, fieldedAt: {}, score: emptyScore(), score2: null, party: null, twins: null });
@@ -29,7 +30,7 @@ export function add(a, b) {
   for (const k of ["fights", "turns", "rounds", "fell", "died", "xp"]) a[k] += b[k]; addNums(a.won, b.won); addNums(a.fielded, b.fielded); addBag(a.breaks, b.breaks); addBag(a.stalls, b.stalls); b.counts.forEach((v, k) => { a.counts[k] += v; });
   for (const [l, v] of Object.entries(b.fieldedAt)) addNums(a.fieldedAt[l] ??= {}, v); for (const by of ["maps", "threats", "levels", "both"]) for (const [k, v] of Object.entries(b[by])) addNums(a[by][k] ??= row(), v);
   for (const k of ["plans", "checked", "accepted", "spoiled"]) a.plan[k] += b.plan[k]; addNums(a.plan.steps, b.plan.steps); for (const k of ["notBuilt", "refused", "spoiledTaken"]) addBag(a.plan[k], b.plan[k]);
-  addScore(a.score, b.score); if (b.score2) a.score2 = a.score2 ? addScore2(a.score2, b.score2) : b.score2; if (b.errs) a.errs = addErrs(a.errs ?? {}, b.errs); if (b.party) addNums(a.party ??= {}, b.party); if (b.twins) for (const [k, v] of Object.entries(b.twins)) addNums((a.twins ??= {})[k] ??= twinRow(), v); return a;
+  addScore(a.score, b.score); if (b.score2) a.score2 = a.score2 ? addScore2(a.score2, b.score2) : b.score2; if (b.errs) a.errs = addErrs(a.errs ?? {}, b.errs); if (b.bands) a.bands = addBands(a.bands ?? {}, b.bands); if (b.party) addNums(a.party ??= {}, b.party); if (b.twins) for (const [k, v] of Object.entries(b.twins)) addNums((a.twins ??= {})[k] ??= twinRow(), v); return a;
 }
 /* the heroes' wastes so far, of every kind score.mjs counts, and their turns */
 function wasteOf(heroes) { let n = 0, turns = 0; for (const h in heroes) { turns += heroes[h].turns; const w = heroes[h].waste; for (const k in w) n += w[k]; } return { n, turns }; }
@@ -38,19 +39,20 @@ function wasteOf(heroes) { let n = 0, turns = 0; for (const h in heroes) { turns
     packet: the monsters know only their packet and their fight memory (packet.mjs).
     natures: with packet, each creature that has a written nature plays by it (intent.mjs).
     mistakes: with natures, creatures make named mistakes (mistakes.mjs), and how often each shows is counted (errscore.mjs); errs: count without them too, for what they cost.
+    bands: with natures, those who follow a leader hear and weigh its orders (bands.mjs), and what becomes of them is counted (bandscore.mjs); orders: count without them too.
     score2: keep the second score too (score2.mjs). settings: the switches of lineup.mjs's SETTINGS, or null.
     partyPlan: the heroes play by a party plan (plan.mjs); heroTable: what their table changes (hero.table.mjs), or null. faults: count the heroes' named faults too (FAULTS in score.mjs).
     twins: with partyPlan, play each fight in which they fell back once more without that (twinRow above). */
-export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false, score2 = false, settings = null, packet = false, natures = false, mistakes = false, errs = mistakes, partyPlan = false, heroTable = null, faults = false, twins = false }) {
+export function playRange({ from, n, cards, pool, heroes, by = null, level = null, check = true, creatureCover = true, score = true, table = null, shuffled = false, score2 = false, settings = null, packet = false, natures = false, mistakes = false, errs = mistakes, bands = false, orders = bands, partyPlan = false, heroTable = null, faults = false, twins = false }) {
   if (!by) { by = { [pool.level]: { pool, heroes } }; level = pool.level; }
-  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer({ faults }) : null, second = score2 ? makeScorer2({ waste: scorer ? () => wasteOf(scorer.out.heroes) : null }) : null; if (natures && !packet) throw new Error("natures needs packet: a nature is read out of the creature's packet and its own fight memory."); const knows = packet ? knowing(think, { natures, mistakes }) : null; if (mistakes && !natures) throw new Error("mistakes needs natures: a mistake is made in a creature's own fight memory."); const erring = errs ? makeErrs(second?.log ?? null) : null; useTable(table ? tableFrom(table) : null); if (partyPlan) { for (const k in tally) delete tally[k]; useParty(heroNumbersFor(heroTable)); }
+  const s = empty(), counts = newCounts(), checker = check ? makeChecker() : null, met = new Int32Array(cards.length), metAt = {}, scorer = score ? makeScorer({ faults }) : null, second = score2 ? makeScorer2({ waste: scorer ? () => wasteOf(scorer.out.heroes) : null }) : null; if (natures && !packet) throw new Error("natures needs packet: a nature is read out of the creature's packet and its own fight memory."); const knows = packet ? knowing(think, { natures, mistakes, bands }) : null; if (bands && !natures) throw new Error("bands needs natures: a member weighs an order against its own nature and its own fight memory."); if (mistakes && !natures) throw new Error("mistakes needs natures: a mistake is made in a creature's own fight memory."); const erring = errs ? makeErrs(second?.log ?? null) : null, banding = orders ? makeBands(erring?.log ?? second?.log ?? null) : null; useTable(table ? tableFrom(table) : null); if (partyPlan) { for (const k in tally) delete tally[k]; useParty(heroNumbersFor(heroTable)); }
   for (let seed = from; seed < from + n; seed++) {
-    const set0 = setUp(seed, cards, by, level, settings), set = natures ? natured(set0) : shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: partyPlan ? talk : null, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null, log: erring?.log ?? second?.log ?? null });
+    const set0 = setUp(seed, cards, by, level, settings), set = natures ? natured(set0) : shuffled ? shuffle(set0) : set0; checker?.reset(); const r = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: partyPlan ? talk : null, check: checker?.check ?? null, counts, creatureCover, watch: scorer?.watch ?? null, log: banding?.log ?? erring?.log ?? second?.log ?? null });
     if (twins && partyPlan && P.went) { const one = { ...livesOf(r.won), won: r.won }, kept = keep(); mayFallBack(false); const q = playFight(set, { think: knows?.think ?? think, memory: knows?.memory ?? null, party: talk, creatureCover }); mayFallBack(true); twin((s.twins ??= {})[set.threat] ??= twinRow(), one, livesOf(q.won), q.won); back(kept); }
     s.fights++; s.turns += r.turns; s.rounds += r.rounds; s.won[r.won]++; s.xp += set.xp; s.fell += r.fell; s.died += r.died; tell(s.maps[set.map.kind] ??= row(), r); tell(s.threats[set.threat] ??= row(), r); tell(s.levels[set.level] ??= row(), r); tell(s.both[`${set.level} ${set.threat}`] ??= row(), r);
     if (r.won === "neither" && !r.broke) { const b = s.stalls[set.map.kind] ??= { n: 0, seeds: [], sample: "" }; b.n++; if (b.seeds.length < KEEP) b.seeds.push(seed); }
     if (r.broke) { const b = s.breaks[r.broke] ??= { n: 0, seeds: [], sample: "" }; b.n++; if (b.seeds.length < KEEP) b.seeds.push(seed); }
     for (const k of set.index) if (k >= 0) { met[k]++; const l = metAt[set.level] ??= {}; l[k] = (l[k] ?? 0) + 1; }
   }
-  s.counts = Array.from(counts); if (checker) s.plan = checker.out; met.forEach((v, k) => { if (v) s.fielded[k] = v; }); s.fieldedAt = metAt; if (scorer) s.score = scorer.out; if (second) s.score2 = second.out; if (erring) s.errs = erring.out; if (partyPlan) { s.party = Object.fromEntries(Object.entries(tally).sort()); useParty(null); } useTable(null); return s;
+  s.counts = Array.from(counts); if (checker) s.plan = checker.out; met.forEach((v, k) => { if (v) s.fielded[k] = v; }); s.fieldedAt = metAt; if (scorer) s.score = scorer.out; if (second) s.score2 = second.out; if (erring) s.errs = erring.out; if (banding) s.bands = banding.out; if (partyPlan) { s.party = Object.fromEntries(Object.entries(tally).sort()); useParty(null); } useTable(null); return s;
 }

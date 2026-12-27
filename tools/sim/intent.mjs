@@ -12,6 +12,7 @@ import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from ".
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
 import { err, errs } from "./mistakes.mjs";
+import { bound, calledBack, heed, holding } from "./bands.mjs";   /* --bands: the order it has heard */
 import { LINES, STRUCT } from "./natures/first-ten.struct.mjs";
 
 export const NATURES_OF = STRUCT, FAR = 400;
@@ -25,6 +26,7 @@ export const newWill = (post = null, others = -1 /* how many of its side came wi
   aim: -1 /* whom it was at last */, prize: -1 /* whom it holds */, meal: -1, mealX: -1, mealY: -1 /* the one it brought down, and where */, post, turn: -1, turns: 0 /* its own so far */, waited: 0, stood: -1 /* the turn it found no way out */, clung: -1 /* the turn it would have broken off but for the one in its grip */, shook: -1 /* the turn it last shook that one */, seen: true,
   hp: -1, began: others, pals: others, bossUp: true, down: new Int8Array(MAX) /* 1: that foe lay there when last looked at */, known: new Int8Array(MAX) /* 1: it perceived that foe */, met: new Int8Array(MAX) /* 1: it has ever perceived that foe */, beaten: new Int8Array(MAX) /* 1: it saw that foe lie there, and never up again: also once it is dead */, blows: 0 /* how much of the notebook it has gone through */, foes: [] /* who has hurt it */, stung: -1, defier: -1, slipped: 0, tried: 0, worked: 0, vain: 0 /* its turns in a row in which it tried something, did nobody any harm and was hurt: told by packet.mjs */, turnHp: -1, pleas: 0 /* how many of its side have yielded */, attacked: 0 /* struck at, hit or not (one with a post) */, broke: 0 /* its morale has turned: the causes, as bits */, causes: [], heldHurt: 0 /* hurt since it last weighed its intent */, harmed: 0 /* ... before this turn */, happened: [],
   mk: null /* its mistakes (mistakes.mjs), only with --mistakes */,
+  led: false /* --bands: somebody leads its band */,
   /* put here by packet.mjs each time it thinks, out of its packet and notebook */ exits: new Set(), gear: new Int8Array(MAX), boss: -1, hurts: [],
   /* for the turn being planned */ only: null, how: null });
 
@@ -85,6 +87,7 @@ function yields(i, w) {
 }
 /** Morale: does it break off now, yield, or turn at bay? Fleeing and yielding wait for nothing: this is asked whenever it thinks, but only once something has happened. True: it flees or yields. Every change is told with all its causes (w.broke: E.MORALE). */
 function quits(i, w) {
+  if (st.band !== null && w.intent !== INTENT.FLEE && w.intent !== INTENT.YIELD) { if (calledBack(i, w)) { take(w, INTENT.FLEE, CAUSE.ORDER); w.causes = [CAUSE_WORDS[CAUSE.ORDER]]; w.broke = 1 << CAUSE.ORDER; w.happened.length = 0; return true; } if (bound(i)) { if (w.happened.length && doubts(i, w)) st.band.m.kept = true; return false; } }
   const n = st.card[i].nature, at = w.intent, running = at === INTENT.FLEE, bay = at === INTENT.STAND; if (n && !n.givesUp.is.length || st.nap[i] || w.stood === st.turns || !(w.happened.length || running || bay || w.clung >= 0)) return false;
   if (!running && !bay && (!doubts(i, w) || n && clings(i, w))) return false; const turned = (what, why, all) => { take(w, what, why); w.causes = CAUSE_WORDS.filter((_, k) => all >> k & 1); w.broke = all | 1 << why; w.happened.length = 0; return what !== INTENT.STAND; }, all = running || bay ? 0 : doubt.all, why = doubt.why;
   const way = wayOut(i, w, st.x[i], st.y[i], st.diag); if (way >= 0 && (running || bay || n || !mostGone(w) || !yields(i, w) || movesTo(i, way) <= SURRENDER.farMoves)) { if (running) { w.happened.length = 0; return true; } return bay ? turned(INTENT.FLEE, CAUSE.OPENED, 0) : turned(INTENT.FLEE, why, all); }
@@ -102,6 +105,8 @@ const refused = w => { take(w, INTENT.STAND, CAUSE.HIT); w.broke = 1 << CAUSE.HI
 function wayOut(i, w, x, y, par) {
   if (!w.exits.size) return -1; flood(i, x, y, par, FAR); let b = -1; for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || b >= 0 && dist[s] >= dist[b]) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (out(i, w, u, v) && standable(i, u, v)) b = s; } return b;
 }
+/** Does it know a way out it can get to from where it stands? */
+export const knowsWay = (i, w) => wayOut(i, w, st.x[i], st.y[i], st.diag) >= 0;
 const out = (i, w, x, y) => { for (let v = 0; v < st.sz[i]; v++) for (let u = 0; u < st.sz[i]; u++) if (w.exits.has((y + v) * W + x + u)) return true; return false; };
 
 /* ---- which intents are open ---- */
@@ -165,7 +170,7 @@ function shake(i, w) {
   if (w.shook === st.turns || !areaReady(i, k) || c.areas[k].cost + (st.holdLeft[v * MAX + i] === 1 ? 1 : 0) > me.left || !oneOk(i, k, v, me.x, me.y)) return false; w.shook = st.turns; w.aim = v; put(DO.AREA, k, v); return true;
 }
 /** To within so many feet of (x, y), as near as it gets. True when it moved. */
-function goTo(i, x0, y0, feet) {
+export function goTo(i, x0, y0, feet) {
   const { x, y, par, left } = me, d0 = gapFt(x, y, st.sz[i], x0, y0, 1); if (d0 <= feet || stuck(i)) return false; flood(i, x, y, par, FAR); let b = -1, d = d0, n = 0;
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || !dist[s]) continue; const q = s >> 1, u = q % W, v = (q - u) / W, g = Math.max(feet, gapFt(u, v, st.sz[i], x0, y0, 1)); if (g > d || g === d && (b < 0 || dist[s] >= n) || !standable(i, u, v)) continue; b = s; d = g; n = dist[s]; }
   if (b < 0) return false; putWay(i, b, left); if (!leg.used) return false; me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; return true;
@@ -263,7 +268,7 @@ export function act(i) {
   if (w.intent === INTENT.LURK) return void DOES[INTENT.LURK](i, w);
   if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN;
   /* it perceives nobody who stands: what its nature does then */
-  if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { if (st.card[i].nature.lost.is === "follows" || w.harmed) search(i);   /* nobody stands and is shot at by someone it can't see */
-    else spare(i, me.left, me.x, me.y); return; }
-  if (w.mk !== null) return errs(i, w, () => DOES[w.intent]?.(i, w)); DOES[w.intent]?.(i, w);
+  if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { if (st.card[i].nature.lost.is === "follows" || w.harmed) search(i);   /* nobody stands and is shot at by someone it can't see */
+    else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }
+  const own = () => DOES[w.intent]?.(i, w), go = st.band === null ? own : () => heed(i, w, own); if (w.mk !== null) return errs(i, w, go); go();
 }
