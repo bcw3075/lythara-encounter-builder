@@ -8,6 +8,7 @@ since: 0.10.0
 The Monster Turns window and plan card (`ui/turns.mjs`), and driving chat cards: finding buttons, pressing them, waiting for cards and prompts.
 
 ## Decisions
+- **"Skip the rest" only when it does more than Pass (0.78.0):** a single question for the GM has its own Pass beside it, and the second button that did the same only made her read. It shows for several open questions and for a player's (`skipShown`, react.mjs).
 - **The button at the map's edge is "Let them get away" (0.69.0, F3):** no creature is written as "it".
 - **The door line for the GM (0.69.0, F18):** "opened the door." without "ground.walls", which is the thinker's word; the note of a turn that ends there says names too.
 - **Each note on the card has its own line (0.69.0, Fable's review):** they ran together into one paragraph that pushed the next step out of sight. The saved history keeps them in one line.
@@ -94,6 +95,8 @@ Record every id below in the release's change record when this feature, or a fea
 - (cu-11) {live} The key N presses the main button when it can be pressed, and does nothing while it is greyed, while typing in a box or while one of our questions is open.
 - (cu-12) {live} The main row stays at the same height through ready, running (Hold shows), done, a player's turn and a change; both themes; 1600x1000 and 1000x760.
 - (cu-13) {unit} `mainButton`, `noteWords`, `openSpot`, `changedPlace`.
+- (cu-14) {unit} sk-1: `skipShown`.
+- (cu-15) {live} One GM question: no "Skip the rest"; two, or a player's: it shows and skips.
 
 ## Traps
 - **Draw every state before a release (0.68.0):** `ui/turns.mjs` has branches no unit test draws; two of them used a name before its definition after a fix, and only a run that drew all states (ready, running, saves, edge, refused, change, a player's turn and so on) showed it.

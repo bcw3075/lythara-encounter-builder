@@ -8,6 +8,7 @@ since: 0.73.0
 A monster's power, area or hit that asks a save runs to its end: the save rolled or asked, the damage by its result, the conditions put on by Angel's Conditions Manager, and only what neither module could do left to the GM.
 
 ## Decisions
+- **A swarm's "each enemy in the swarm's space" runs since 0.78.0** as an area of its own ([areas](areas.md)); only what the rolled result says is left as a line ([hand-overs](hand-overs.md)).
 - **Why (Rhea, 2026-12-23):** the worst faults at the table were "conditions not applying correctly" and "powers not hitting right". Before this, a power aimed at one creature (Worry, a gaze) was only a card in chat, and so was any area whose save wasn't basic (a boggard's Terrifying Croak).
 - **Who does what:** the Runner chooses, asks the save and deals the damage; the Conditions Manager does the conditions, their time and their Undo, for every creature. Its `api.saveReads` says beforehand what it would do, `api.saveSettled` afterwards what it did.
 - **Nothing is handed over that can't be read back.** An answer that doesn't come is a line for the GM with each one's result, never silence.
@@ -54,5 +55,4 @@ A monster's power, area or hit that asks a save runs to its end: the save rolled
 - A hold the creature broke, then a grabbed or restrained of another source: believed only when the monster's own grip wasn't the Conditions Manager's (the manager off, or it couldn't make one); a grip it made is over once it is gone (`holdsNow`, lp-313).
 - A reaction that changes a save's result while the player also rolls it again: two lines for the GM, one naming the first roll.
 - "... forces each creature to attempt a save or become frightened 2" (Frightful Chorus) and "unless they succeed a save" (Unveil Secret) aren't read by the Conditions Manager: each result is a line for the GM.
-- "Each enemy in the swarm's space" (about 14 early swarms) is still a card.
 - Auras with a save (Stench) and powers at death: the next release (0.74.0 with Conditions Manager 0.14.8).

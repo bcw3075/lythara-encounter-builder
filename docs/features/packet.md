@@ -1,13 +1,14 @@
 ---
 feature: packet
 files: [scripts/perceive.mjs]
-functions: [turn.mjs:packetsToSlim, turn.mjs:slimPacket, fight.mjs:slimOld, fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
+functions: [fight.mjs:holdersNow, turn.mjs:packetsToSlim, turn.mjs:slimPacket, fight.mjs:slimOld, fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
 dependsOn: [distances]
 since: 0.10.0
 ---
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **Who has hold of whom, and how big its friends are (0.78.0, schema 27, TF-21 and TF-22).** `heldBy` on `you`, an ally or a creature it can look at lists the holders: "you", or a label. It comes from the Conditions Manager's `holdersOf` and the fight's own book (`holdersNow`); a holder this monster doesn't know of is left out, and so is the field when none is left. Allies carry `size` as perceived creatures always did.
 - **What the GM reads of it (0.68.0):** `seesWords` is Monster Turns' "Sees" row: names, with how well only where a creature isn't plainly seen, then whom it last knew of and when. The packet itself is unchanged.
 - **What its conditions cost it (0.73.0, schema 23):** `you.risks`, short sentences for stupefied, grabbed, restrained, deafened, sickened, fleeing and confused; left out when there are none ([saves-by-degree](saves-by-degree.md)).
 - **Texts without markup (0.67.0, schema 22):** `workOut` and `plainText` turn PF2e's inline rolls, links and embeds into words, at the spell's own rank.
@@ -125,6 +126,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (pk-shield) {live} A character raises their shield, then a monster that sees them plans: "(raised)" stands after the shield in `gear`, and is gone at the character's next turn. {unit} lp-159.
 - (pk-blind) {live} A creature blinded as the fight begins, while Visioner still says "observed": it isn't asked to dodge an attacker it can't see, and its packet lists that one as hidden.
 - (pk-walls) {live} On a scene with Foundry walls, a monster's packet carries `ground.walls` with the walls near it, and the thinker's plan goes round them.
+- (pk-held) {live} A monster that holds Test Hero has `heldBy: ["you"]` on that one, its friend's packet has the holder's label there, and Test Hero hidden shows none; every ally has its size.
 
 ## Traps
 - **Visioner answers "observed" when it has no record,** walls or no walls, so a stored Observed means nothing and counts for nothing. Its automatic system is off, and a monster token isn't a vision source: the module works it out from core's sight and sound tests, the light and the senses, with Visioner's other stored states on top.
