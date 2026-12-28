@@ -11,7 +11,7 @@ const flat = c => ({ ...c, ...spot(c) });
 export function struckBy(lines = [], foes = []) {
   const out = {};
   for (const line of lines) { const m = /^(\S+): (.*)$/s.exec(String(line ?? "")); if (!m) continue;
-    for (const f of foes) if (m[2].split(";").some(d => /^\s*(critically hit|hit|missed|used|cast)\b/.test(d) && new RegExp(`\\b${f}\\b`).test(d))) (out[f] ??= []).push(m[1]); }
+    for (const f of foes) if (m[2].split(";").some(d => /^\s*(critically hit|critically missed|hit|missed|used|cast)\b/.test(d) && new RegExp(`\\b${f}\\b`).test(d))) (out[f] ??= []).push(m[1]); }
   return out;
 }
 /** The packet's `together`, or null when there is nobody to go in with, nobody to go for, or it shares nothing with its side (`shares` false).
@@ -27,12 +27,14 @@ export function togetherView({ me, allies = [], foes = [], order = [], again = [
   const rows = up.map(f => {
     const on = fighters.filter(a => distanceBetween(a, f, { reach: a.reach }) <= a.reach).map(a => a.label);
     const can = l => !on.includes(l) && fighters.some(a => a.label === l && near(a, f)), coming = order.filter(can), next = [...new Set(soon.filter(can))];
-    const by = struck[f.label] ?? [], mine = near(self, f), feet = distanceBetween(self, f);
-    return { label: f.label, on, coming, by, next, mine, feet, inReach: distanceBetween(self, f, { reach: self.reach }) <= self.reach, weight: (mine ? 100 : 0) + 3 * on.length + 2 * by.length + 2 * next.length + coming.filter(l => !next.includes(l)).length };
+    const by = struck[f.label] ?? [], fights = on.filter(l => by.includes(l)), mine = near(self, f), feet = distanceBetween(self, f);
+    return { label: f.label, on, fights, coming, by, next, mine, feet, inReach: distanceBetween(self, f, { reach: self.reach }) <= self.reach, weight: (mine ? 100 : 0) + 2 * on.length + fights.length + 2 * by.length + 2 * next.length + coming.filter(l => !next.includes(l)).length };
   }).sort((a, b) => b.weight - a.weight || a.feet - b.feet || (a.label < b.label ? -1 : 1));
   /* its friends are at one foe and nobody is at the one it could get to: it belongs with them, unless that one already has it in reach */
-  const best = rows[0], theirs = !best.on.length && !best.by.length && !best.inReach ? rows.find(r => r.on.length) : null, go = theirs ?? best;
-  const out = { ...(order.length ? { turns: [...order] } : {}), go: go.label, ...(go.mine ? {} : { far: true }), ...(go.on.length ? { on: go.on } : {}), ...(go.by.length ? { struck: go.by } : {}), ...(go.coming.length ? { coming: go.coming } : {}) };
+  const best = rows[0], theirs = !best.on.length && !best.by.length && !best.inReach ? rows.find(r => r.fights.length) ?? rows.find(r => r.on.length) : null, go = theirs ?? best;
+  /* a foe that walked up to a friend is in that friend's reach, but nobody is fighting it yet (0.80.1: a goblin ran in to "whom the others are already swarming") */
+  const fighting = go.fights, ready = go.on.filter(l => !fighting.includes(l));
+  const out = { ...(order.length ? { turns: [...order] } : {}), go: go.label, ...(go.mine ? {} : { far: true }), ...(fighting.length ? { on: fighting } : {}), ...(ready.length ? { ready } : {}), ...(go.by.length ? { struck: go.by } : {}), ...(go.coming.length ? { coming: go.coming } : {}) };
   /* waiting is worth naming only as the turn begins, once a round, for one that fights hand to hand, with no foe already on it to fight and with somebody to
      wait for; without that it is never told it would be alone, or it would hang back round after round for nobody (the review of 0.80.0) */
   if (go.mine && !go.on.length && !go.next.length && me.melee !== false && fresh && !waited && go.coming.length && !rows.some(r => r.inReach)) {
