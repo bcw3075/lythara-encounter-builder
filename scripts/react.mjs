@@ -37,6 +37,9 @@ export const KNOWN = {
        spirit damage until the end of your next turn (the GM puts PF2e's own effect on from the card: its TokenMark needs the attacker targeted). Iron Command and Destructive Vengeance are not run yet. */
   "retributive-strike": { name: "Retributive Strike", gates: ["harm"], ally: true, aura: "champions-aura", pause: true, rolls: true },
   "liberating-step": { name: "Liberating Step", gates: ["harm"], ally: true, aura: "champions-aura", pause: true },
+  /* Flash of Grandeur (0.79.0, Player Core 2, read in PF2e's data): Liberating Step's trigger and resistance, then the attacker is affected by Revealing Light until the end of the
+     champion's next turn: nothing for the player to play, so no Pause; the GM puts it on from the card. */
+  "flash-of-grandeur": { name: "Flash of Grandeur", gates: ["harm"], ally: true, aura: "champions-aura" },
   "selfish-shield": { name: "Selfish Shield", gates: ["harm"], target: true, aura: "champions-aura", own: true },
   "interposing-earth": { name: "Interposing Earth", gates: ["attack", "area"], target: true, ac: 2, cover: true, spell: true },
   /* Moment E, a monster casts a spell (0.36.0; the full reactions pass, release 2), each checked on Archives of Nethys 2026-11-16.
@@ -883,7 +886,7 @@ export function resistFor(slug, { level = 1, rank = 1, types = [] } = {}) {
     case "eat-fire": return { type: "fire", value: 5 * Math.ceil(R / 3) };
     case "scintillating-safeguard": { const t = types.find(x => x !== "bleed" && x !== "untyped") ?? null; return t ? { type: t, value: 4 + R } : null; }
     case "warping-pull": return { type: "all-damage", value: 5 * Math.floor(R / 2) };
-    case "retributive-strike": case "liberating-step": return { type: "all-damage", value: glimpseResistance(L) };
+    case "retributive-strike": case "liberating-step": case "flash-of-grandeur": return { type: "all-damage", value: glimpseResistance(L) };
     case "selfish-shield": return { type: "all-damage", value: 2 + Math.floor(L / 2) };
     default: return null;
   }
@@ -934,7 +937,7 @@ export function rxDetail(x = {}) {
   if (row.armor) return `${x.less ?? 0} less damage; your armor is broken`;
   if (x.slug === "shield-of-reckoning") return `your shield blocks up to ${x.hardness ?? 0} for the ally, and your champion's reaction too`;
   const r = x.resist;
-  const back = x.slug === "rebounding-barrier" ? `; the attacker takes ${reboundBack(x.rank)}` : x.slug === "blazing-spirit" ? `; the attacker takes ${blazingBack(x.level).dice} fire and ${blazingBack(x.level).persistent} persistent fire` : x.slug === "calcifying-sand" ? "; the attacker's Fortitude save (slowed or petrified)" : x.slug === "blood-vendetta" ? `; the attacker takes ${bloodDice(x.rank)} persistent bleed by its Will save` : "";
+  const back = x.slug === "flash-of-grandeur" ? " for your ally; Revealing Light on the attacker until the end of your next turn" : x.slug === "rebounding-barrier" ? `; the attacker takes ${reboundBack(x.rank)}` : x.slug === "blazing-spirit" ? `; the attacker takes ${blazingBack(x.level).dice} fire and ${blazingBack(x.level).persistent} persistent fire` : x.slug === "calcifying-sand" ? "; the attacker's Fortitude save (slowed or petrified)" : x.slug === "blood-vendetta" ? `; the attacker takes ${bloodDice(x.rank)} persistent bleed by its Will save` : "";
   if (r) return `resistance ${r.value} to ${r.type === "all-damage" ? "this damage" : `${r.type}${r.type === "physical" ? " damage" : ""}`}${back}`;
   return back.replace(/^; /, "");
 }

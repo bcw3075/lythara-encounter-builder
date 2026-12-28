@@ -142,7 +142,7 @@ export function fromStatBlock({ traits = [], int = null } = {}) {
     own; this encounter's for its kind; its kind in the library; its people in the library; its written nature (0.79.0); the stat block. */
 export const LAYERS = ["fight", "own", "encounter", "kind", "people", "nature", "statblock"];   /* "nature" since 0.79.0: how its own book entry says it behaves, below every word she or Angel wrote */
 export const LAYER_WORDS = { fight: "this fight", own: "its own", encounter: "this encounter", kind: "kind", people: "people", nature: "its written nature", statblock: "stat block" };
-/** Where a creature's written nature is kept (0.79.0): its own name and level without Elite or Weak, so a renamed boss is nobody's copy. */
+/** Where a creature's written nature is kept (0.79.0): its own name and level without Elite or Weak. */
 export const natureKey = (name, level) => { const s = slug(name), l = Number(level); return s && Number.isFinite(l) ? `${s}|${l}` : null; };
 /** Written natures as the world stores them: { key: { name, level, lines } }, each line cleaned and marked the module's. list: [{ name, level, lines }] or
     such an object; what has no name, level or lines is counted in `left`. The words come from outside the module (a world's own data), never from its files. */
@@ -155,6 +155,13 @@ export function cleanNatures(list) {
     out[key] = { name, level: Number(e.level), lines };
   }
   return { natures: out, left };
+}
+/** A nature's lines laid over what the stat block says (`stat`: fromStatBlock's lines). A line wins whole in `assemble`, and the module acts on the Mind and
+    Discipline picks, so words with no pick keep the stat block's; and no nature gives thought to a creature with the Mindless trait (its review). Pure. */
+export function natureLines(lines, stat) {
+  const out = { ...lines }, none = stat?.mind?.pick === "mindless";
+  for (const k of ["mind", "discipline"]) if (out[k] && stat?.[k]?.pick && (none || !out[k].pick)) out[k] = { ...out[k], pick: stat[k].pick };
+  return out;
 }
 /** One profile from its layers: for each line the most specific layer that says anything wins, whole (a pick and its words go together); a line a
     layer left deliberately blank stays blank. A monster with its own profile stops following its kind's (decision 6): an own layer replaces this
