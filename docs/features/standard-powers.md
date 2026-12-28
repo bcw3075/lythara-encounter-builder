@@ -75,6 +75,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (std-f) {live} Starry Presence: on with the action, off as its next turn starts.
 
 ## Traps
+- fight.mjs is one long file: a new module-level name may be taken already, and then the whole module does not parse (a second `letGo`, 0.83.0). `lint.mjs` says so; the loop tests don't.
 - PF2e's Veil of Sand (Mummy Pharaoh) has a switch named "veil-of-earth" for an aura that asks for "veil-of-sand" (PF2e's data as of 2026-12-24): the switch does nothing, so it stays a card.
 - "Until the start of its next turn" in such a text is often the condition's end, not the aura's: only "lasts until" counts.
 

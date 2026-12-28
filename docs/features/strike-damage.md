@@ -8,6 +8,7 @@ since: 0.10.0
 Strikes from a plan, targeting on the runner's account, automatic damage with the undo card, what players see on a damage card (test D1).
 
 ## Decisions
+- **A hit's own grip is no Grapple's (0.83.0):** a plain missed Grab or Grapple leaves a Tongue Grab's hold on, a critical failure ends it ([standard-powers](standard-powers.md)).
 - **A hit that grabs by itself (0.78.0; a giant frog's Tongue Grab was a line for the GM at every hit).** `hitGrabs` (`wording.mjs`) reads "A creature hit by ... becomes Grabbed" with no save or check in the text (13 kinds of creature in PF2e 8.7.2), and `gripByHit` puts PF2e's plain Grabbed on when the hit is settled and writes the grip in the fight's book with the Strike's reach. Too big, or immune, is a note. One somebody else holds is left as it was and the line stays the GM's; so does a text that does more than hold (a choker strangles).
 - **It isn't one of the Conditions Manager's grips (0.78.0).** Those end with the holder's next turn, as Grab does; a tongue holds until the target Escapes, the holder falls or they are out of its reach. `looseGrips` looks after each turn, when a creature falls, leaves the map or the fight, when the fight ends, and at once when the held one is moved outside its own turn (a Shove). The manager's Escape takes the plain condition off, and a Grabbed that something else holds too stays.
 - **A blocked Strike (0.67.2, EB-94):** a Strike whose damage is magical can be blocked by a Shield spell as any; see reactions.md.
