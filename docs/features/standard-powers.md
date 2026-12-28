@@ -1,13 +1,16 @@
 ---
 feature: standard-powers
 files: [scripts/standard.mjs]
-functions: [fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone]
+functions: [fight.mjs:skillFacts, fight.mjs:awedBy, fight.mjs:awedEffect, turn.mjs:checkSkillMove, fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone]
 dependsOn: [abilities, areas, moves, strike-damage, turn-loop]
 since: 0.76.0
 ---
 Rend, Swallow Whole and Trample, done as the rules say instead of handed to the GM as a card; and auras PF2e keeps behind a switch, turned on by the action that starts them.
 
 ## Decisions
+- **Any monster trained in it can Trip and Demoralize (0.79.1).** Until then a monster's plan could only Strike, move and use what its stat block names, so a goblin commando with a horsechopper couldn't trip anyone and nobody could taunt; the blind judges of the first goblin fight with written natures missed exactly that ("no taunts, no mischief", three Strikes from a standstill). Only what the stat block lists as a skill: a Trip needs a weapon that trips, or a hand free on a creature that uses weapons (a beast's trip is its own Knockdown); a mindless creature trips only with a tripping weapon and never threatens.
+- **Trip takes the multiple attack penalty and counts toward it;** a Demoralize is no attack. One Demoralize a fight at each foe, whatever the result (the rules' 10 minutes).
+- **Grapple, Shove, Disarm and Feint are not in it yet:** a Shove needs the pushed creature moved, a Grapple its hold kept up each turn, a Feint its off-guard for one attack.
 - **Only an item that is its one line and the glossary's text is read.** A Rend, a Swallow Whole or a Trample with a sentence of its own ("If the lion Rends after a Dual Pounce...") stays a card for the GM, as before.
 - **Rend** is planned only after two Strikes in a row with the named weapon that both hit the same enemy; the plan may hold all three, and the look before the Rend asks again if one of them missed. It is the Strike's damage rolled once more, with no attack roll and no change to the multiple attack penalty, so the party's Shield Block is asked as for a hit.
 - **Swallow Whole counts toward the multiple attack penalty and takes it:** PF2e gives the action the attack trait. (The design had said otherwise.) It is an Athletics check against the Reflex DC of a creature held in the jaws. On a success PF2e's own effect goes on, the grip ends, and the token goes into the monster's space.
@@ -23,6 +26,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - **Those the aura catches are asked by the Conditions Manager,** as they enter it or start their turn, so the action's own card asks nobody. Mesmerizing Tale's text also has everyone already inside save at once: that one keeps its area too.
 
 ## How it works
+- **Trip and Demoralize (0.79.1):** `skillMovesOf` (pure) says which from `skillFacts`; `abilityList` adds them as abilities with no item, unless the creature has a power of its own by that name. `checkSkillMove` makes a "check" step with `skill: true`, run by the same stages as a Grab's or a Knockdown's check: PF2e's own action (with `multipleAttackPenalty`, and its -4 at one who shares no language), then `followUpOutcome`. The fight record's `awed` (monster, then creature) remembers a Demoralize, and `awedEffect` puts the immunity on as the same effect the Conditions Manager uses, so a roll by hand and a later fight count too. A tripping weapon counts only while in hand; a deafened monster owes its flat check for a Demoralize. A creature immune to fear or to mental things gets nothing, and the note says so.
 - **Small fixes (0.76.1).** Swallow Whole marks its beginning (`swallowing`), so a reload in the middle doesn't post its card again; a line says where to look. A monster's token deleted with someone inside is said once (`swallowerGone`). A Trample can't end in anybody's space, friends and those too big to run over included (a friend in its space from the start rides it and doesn't count); the line to move it goes when all it stopped on are dead (`stillUnder`; not when a hero is only marked dead with no change in HP: Done, then). The saves of a Trample gone on with after a stop are of those it really reached.
 - `standard.mjs` is pure: `rendOf`, `swallowOf`, `trampleOf` read the item's own line; `rendUnmet` says why a Rend can't be made; `auraSwitch` finds the switch (a `RollOption` with `toggleable` whose option an `Aura` rule on the same item asks for) and `auraOver` when it ends.
 - `standardPowers` marks the abilities (`rend`, `swallow`, `trample`, `aura`); turn.mjs checks a step (`checkRend`, `checkSwallow`, `checkTrample`), and `doneBefore` reads what was done just before.
@@ -31,6 +35,15 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - The fight record's `auras.<token>.<item>`: `{ domain, option, ends, round, armed }`. `afterUse` runs after a power's card and sets both its wait and its aura; `endAuras` runs at every change of turn and when the fight, or that creature's part in it, is over.
 
 ## Checks
+- (sk-1) {unit} Who has Trip and Demoralize: training, a hand or a tripping weapon, a mind.
+- (sk-2) {unit} A Strike, a Trip from the weapon's reach as the second attack, a Demoralize as no attack.
+- (sk-3) {unit} A Trip counts toward the penalty of the Strike after it.
+- (sk-4) {unit} Refused with the reason: out of reach, prone already, too big, a friend, nobody named, no hand free, tried before, too far, twice in one plan.
+- (sk-5) {unit} A Demoralize's results.
+- (sk-6) {unit} Both steps in words.
+- (sk-7) {unit} A tripping weapon counts only in hand.
+- (sk-live1) {live} A Goblin Commando Trips a hero with the horsechopper from 10 feet: one card with the penalty of its place in the turn, prone on once, no new plan asked for, the next Strike goes on.
+- (sk-live2) {live} It Demoralizes a hero: one card, frightened by the degree, on once with the Conditions Manager on; a second one at the same hero is refused.
 - (std-a) {unit} std-1 and on, tr-1 to tr-10, ab-aura-1; the loop's lp-171 to lp-186.
 - (std-b) {live} A creature with Rend hits twice and Rends: one damage roll, no attack roll, HP down once.
 - (std-c) {live,player} Swallow Whole on a held character: the check, the effect, the token inside, the line for the GM; the monster (Large and bigger) Strides any way it likes, with no new plan asked for because of it, and the token comes along, an undo too; another monster leaves the swallowed one alone; the effect comes off.

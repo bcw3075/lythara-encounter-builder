@@ -46,3 +46,13 @@ export function auraSwitch({ kind = "passive", rules = [], text = "" } = {}) {
 }
 /** Is an aura the module switched on over now? a: its record { ends, round, armed }; at: { now, ended: whether its turn begins or has just ended, round }. */
 export const auraOver = (a, { now = false, ended = false, round = 0 } = {}) => !!a.late || (a.ends === "start" && now) || (a.ends === "end" && ended && !!a.armed) || (typeof a.ends === "number" && now && round >= a.round + a.ends);
+/** What any monster trained in it can do beside its Strikes (0.79.1): Trip with a hand free or a weapon that trips, and Demoralize. Only what its stat block
+    lists: a mindless creature does neither without a tripping weapon, a beast has no hand to Trip with (its own Knockdown is its trip). */
+export function skillMovesOf({ athletics = null, intimidation = null, mindless = false, hands = false, reach = 5, tripReach = null, tripWith = null } = {}) {
+  const out = [], sign = n => `${n < 0 ? "" : "+"}${n}`;
+  if (athletics != null && (tripReach || (hands && !mindless))) out.push({ slug: "trip", name: "Trip", traits: ["attack"], hands: hands && !mindless, reach, tripReach, tripWith,
+    does: `an Athletics check (${sign(athletics)}) against the Reflex DC of one foe ("target") within ${tripReach ?? reach} feet, at most one size larger than {them}${tripReach ? "" : ", with a hand free"}: on a success they fall prone (off-guard, and standing up costs them an action), on a critical failure {they} {falls|fall} prone. It takes the multiple attack penalty and counts toward it. The module rolls it and applies the result` });
+  if (intimidation != null && !mindless) out.push({ slug: "demoralize", name: "Demoralize", traits: ["auditory", "concentrate", "emotion", "fear", "mental"], range: 30,
+    does: `a taunt or a threat: an Intimidation check (${sign(intimidation)}) against the Will DC of one foe ("target") within 30 feet, at -4 if they share no language: frightened 1 on a success, 2 on a critical success (worse at everything until it fades). Once a fight at each foe. It is no attack, so it takes no attack penalty and is often worth more than a third Strike. The module rolls it and applies the result` });
+  return out;
+}
