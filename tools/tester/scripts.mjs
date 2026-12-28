@@ -218,10 +218,10 @@ export const SCRIPTS = [
       { who: "me", steps: [strike("tongue")], want: ["success"], end: [{ on: "guard", has: "grabbed" }, { on: "guard", lost: 0 }] },
       { who: "me", start: [{ on: "guard", has: "grabbed" }], steps: [{ do: "none" }], over: [{ on: "guard", has: "grabbed" }] },
       { who: "guard", do: [{ move: [12, 6], after: [{ on: "guard", hasnt: "grabbed" }] }] }] })),
-  /* ---------- a cry whose every friend has it already would waste the action (0.78.1) ---------- */
-  { id: "rally:again-while-it-lasts", creature: "Hryngar Taskmaster", check: "K-9", from: "0.78.1", text: "Take Them Down!: every ally it helps has the bonus already", at: { me: [6, 6], guard: [16, 6] }, also: [["Hryngar Bombardier", [6, 10]]], turns: [
+  /* ---------- a cry that runs out with this very turn is renewed, never doubled (0.78.1; played 2026-12-27: accepting it is right) ---------- */
+  { id: "rally:again-is-renewed", creature: "Hryngar Taskmaster", check: "K-9", from: "0.78.1", text: "Take Them Down!: +1 until the end of its next turn, so cried again on that turn it goes on for a round more", at: { me: [6, 6], guard: [16, 6] }, also: [["Hryngar Bombardier", [6, 10]]], turns: [
     { who: "me", steps: [power("Take Them Down!", {})], end: [{ on: "also1", effect: "Take Them Down!", times: 1 }] },
-    { who: "me", steps: [power("Take Them Down!", {})], refuse: true, why: "\\b(?:already|waste)\\b", end: [{ on: "also1", effect: "Take Them Down!", times: 1 }] }] },
+    { who: "me", steps: [power("Take Them Down!", {})], end: [{ on: "also1", effect: "Take Them Down!", times: 1 }], over: [{ on: "also1", effect: "Take Them Down!", times: 1 }] }] },
   /* ---------- Trample, pressed and on Auto ---------- */
   ...[["a-hero", {}, "success", {}], ["a-hero-auto", { auto: true }, "failure", {}], ["one-who-drops", { hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }], ["one-who-drops-on-a-failure", { hp: { guard: 1 } }, "failure", { dead: true, dying: 1 }], ["one-who-drops-auto", { auto: true, hp: { guard: 1 } }, "criticalFailure", { dead: true, dying: 2 }]].map(([id, pre, degree, { dead, dying }]) => (
     { id: `trample:${id}`, creature: "Rhinoceros", check: "K-22", text: TRAMPLE, at: { me: [4, 6], guard: [8, 6], ...ASIDE }, pre, turns: [{ who: "me", steps: [{ do: "ability", item: "trample", to: [11, 6], over: [G] }], saves: { guard: { type: "reflex", dc: 18, degree } },
