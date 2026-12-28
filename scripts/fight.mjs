@@ -1323,7 +1323,7 @@ async function onTurnChange(combat, { tick = false } = {}) {
   const mine = Object.values(turns(combat).requests).filter(r => !r.reaction && r.combatantId === combatant.id && r.round === combat.round);
   const had = mine.find(r => !r.delayed && !r.passed && !r.replanned && !r.byHand);
   if (had) return cameRound(combat, tok, had);
-  if (!tick && mine.some(r => r.byHand)) return;   /* 0.83.4: begun by hand stays by hand at a second look or a reload; only ticking again asks */   /* a turn the module passed for a yield that has since ended (Fight on, a blow) is asked for after all */
+  if (!tick && mine.some(r => r.byHand && !mine.some(d => d.delayed && (d.at ?? 0) > (r.at ?? 0)))) return;   /* 0.83.4: begun by hand stays by hand at a second look or a reload; only ticking again asks, or coming back from a Delay Angel took after that */   /* a turn the module passed for a yield that has since ended (Fight on, a blow) is asked for after all */
   const afterDelay = mine.some(r => r.delayed);
   starting.add(key);   /* before the first await (0.39.10): a second call during the flag's round trip found no key and made a second request */
   try { await holdFloor(tok, async () => {
@@ -5201,6 +5201,7 @@ export async function doIt(combat, requestId, { resume = false, auto = null } = 
   /* 0.83.3: Auto's own start looked at the pause and its tick before that wait, which can last a minute: looked at again */
   /* 0.83.4: unless a GM pressed Do it meanwhile (`go`): then it is that press's run, or its `go` stood for good and the button stayed grey */
   if (auto && !request(combat, requestId)?.go) { const w = request(combat, requestId), t = sceneOf(combat)?.tokens.get(w?.tokenId); if ((await pausedAuto(combat, requestId, t) || !auto()) && !request(combat, requestId)?.go) return; }
+  { const w = request(combat, requestId); if (auto && w?.go && turnMovedOn(combat, w)) return save(combat, requestId, { go: false }); }   /* that press was for a turn that ended while this waited: never a step on somebody else's */
   if (running.has(requestId)) return;
   running.add(requestId); try { await runTurn(combat, requestId, { pressed: !auto && !resume }); } catch (e) {
     /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running". 0.79.0: so does any other error
@@ -5352,11 +5353,12 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
       /* 0.79.0: the flat check is the one owed now: a target that got easier to see asks for no new plan, and its old DC 11 isn't rolled either */
       if (["strike", "spell", "ability"].includes(step.do) && look.next?.do === step.do && look.next.target === step.target && (look.next.flat ?? 0) !== (step.flat ?? 0)) { step = { ...step, flat: look.next.flat ?? 0 }; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* someone readied (0.35.0): the step waits a moment for a Now!, then for the readied action; after one, the look runs again */
-      { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return;
+      { const mine = byPress && i === (r.pos ?? 0), was = !!tok.getFlag(ID, "auto"), rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return;
         /* 0.83.2: it fell to the readied action: nothing more this turn, and nobody is asked for a new plan */
         if (rw.took && downNow(tok)) return fell(i);
-        /* 0.83.4: paused in those seconds: Auto waits it out and looks again */
-        if (rw.took || (game.paused && tok.getFlag(ID, "auto") && !(byPress && i === (r.pos ?? 0)))) { again = true; i--; continue; } }
+        /* 0.83.4: Auto unticked in those seconds: a step nobody pressed for waits for Next step. Paused in them: Auto waits it out and looks again */
+        if (!mine && was && !tok.getFlag(ID, "auto")) return save(combat, requestId, { pos: i, state: "ready" });
+        if (rw.took || (game.paused && was && !mine)) { again = true; i--; continue; } }
       /* out of hiding just before anything but Hide, Sneak, Step or an attack (Rhea, 2026-11-07, A) */
       if (revealsBefore(step) && !step.power?.hidden && !look.drop) await comeOut(combat, requestId, tok, actWords(step)).catch(e => { if (e?.gone) throw e; console.warn(`${ID} | out of hiding`, e); });
     }
