@@ -34,7 +34,8 @@ const say = r => judgeCase(r).filter(f => f.sev !== "handed").map(f => `${f.chec
 const STRIKE = { do: "strike", item: "jaws", target: "E1" }, hit = (o = {}) => rec({ step: STRIKE, after: world({}, { hp: 21 }), msgs: [d20("attack-roll", 10, 12, 18, "success"), dmg(9)], ...o });
 clean("a hit", hit());
 { const holds = (by, slug = "grabbed") => ({ conds: [cond(slug)], effects: [{ name: `Grabbed by ${by}` }] }), step = { do: "step", to: [5, 6] }, go = by => rec({ step, before: world({}, {}, holds(by)), after: world({ sq: [5, 6] }) });
-  clean("a creature let go because its holder moved away", go("M")); caught("G-1", "one held by somebody else that comes free", go("X")); }
+  clean("a creature let go because its holder moved away", go("M")); caught("G-1", "one held by somebody else that comes free", go("X"));
+  const drop = by => hit({ before: world({}, { hp: 9 }, holds(by, "restrained")), after: world({}, { hp: 0, conds: [cond("unconscious"), cond("dying", 1)] }) }); check("G-1: one held by the foe that just fell comes free, not one held by another", !judgeCase(drop("T")).some(f => f.check === "G-1") && judgeCase(drop("X")).some(f => f.check === "G-1"), judgeCase(drop("T"))); }
 { const up = { ac: 19, shield: { raised: true, hp: 20, hardness: 5 } }, at = dc => hit({ before: world({}, up), after: world({}, { ...up, hp: 21 }), msgs: [d20("attack-roll", 10, 12, dc, "success", { options: ["target:cover-bonus:1"] }), dmg(9)] });
   clean("cover adds nothing to a raised shield", at(19)); caught("G-12", "a lower AC than a raised shield's", at(18)); }
 { const up = { kind: "window", pressed: "Reactive Shield\nraised for you", buttons: ["Pass", "Reactive Shield"], text: "" }, sh = (face, hp, raised = true) => hit({ after: world({}, { hp, shield: { raised } }), msgs: [d20("attack-roll", face, 12, 18, "success"), dmg(9)], extra: { asked: [up] } }), dry = r => { delete r.msgs.m1; r.steps[0].events.pop(); return r; };

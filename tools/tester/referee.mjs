@@ -75,7 +75,8 @@ export function judgeCase(rec) {
       if (pool(a) !== pool(z)) f("G-1", "fault", "a bystander's hit points changed", { want: `${by(id)} ${pool(a)}`, got: pool(z) });
       const ka = a.conds.map(k => k.slug).sort().join(), kz = z.conds.map(k => k.slug).sort().join(); 
       /* whoever holds a creature and moves away lets go of it (Player Core, Grapple) */
-      const HOLDS = ["grabbed", "restrained", "immobilized", "off-guard"], letGo = M0 && M1 && M0.sq.join() !== M1.sq.join() && a.effects?.some(e => String(e.name).endsWith(` by ${M0.name}`)) && z.conds.every(k => a.conds.some(x => x.slug === k.slug)) && a.conds.every(k => HOLDS.includes(k.slug) || z.conds.some(x => x.slug === k.slug));
+      const HOLDS = ["grabbed", "restrained", "immobilized", "off-guard"], fell = q => { const y = Z[q.id]; return !y || (y.dead && !q.dead) || (y.conds.some(k => k.slug === "unconscious") && !q.conds.some(k => k.slug === "unconscious")); },   /* nor does one who has just dropped hold anybody */
+        letGo = Object.values(A).some(q => (q.id === M0?.id ? !!M1 && M0.sq.join() !== M1.sq.join() : false) || fell(q) ? a.effects?.some(e => String(e.name).endsWith(` by ${q.name}`)) : false) && z.conds.every(k => a.conds.some(x => x.slug === k.slug)) && a.conds.every(k => HOLDS.includes(k.slug) || z.conds.some(x => x.slug === k.slug));
       /* a hostile act against somebody or their ally ends their fascinated (Player Core, Fascinated) */ const woke = a.side === T0side && msgs.some(m => (["attack-roll", "damage-roll"].includes(m.type) && m.token === rec.me) || m.type === "saving-throw") && a.conds.some(k => k.slug === "fascinated") && kz === a.conds.filter(k => k.slug !== "fascinated").map(k => k.slug).sort().join();
       if (ka !== kz && !letGo && !woke) f("G-1", s.area ? "unsure" : "fault", "a bystander's conditions changed", { want: ka, got: `${by(id)}: ${kz}` }); }
 
