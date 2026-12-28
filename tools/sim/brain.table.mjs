@@ -180,7 +180,7 @@ export const ODDS = { nearly: .8, badly: .5, heart: .6, more: .25, lands: .15, o
    and just don't like the way the fight is going then ehhh.. But if they are running for help that's totally different."
      late     at this share of its health or less, once its side is clearly losing: it goes
      never    above this share it doesn't go because the fight goes badly. Between the two only with a strong further cause besides (it is alone, its leader is down, nothing it tries works, most of its side is gone), and only when all that weighs on it adds up to 1 as before (gHurt and the rest)
-     What a written nature says earlier in its own words wins (`early`, by OWN_WORDS), and so do the ends of the ladder: "never", and "at the first hard blow". A leader's call to fall back is an order, not this (RETREAT).
+     What a written nature says earlier in its own words wins (`early`, by OWN_WORDS), and so do the ends of the ladder: "never", and "at the first hard blow". A leader's call to fall back off the map keeps to `never` as well: it is given only for the sake of one at 30% or less, and only such a one goes; at that health the call is reason enough. A call to fall back TO others near by is running for help, "totally different": they all go (bands.mjs: wants, calledBack).
      losing   "obviously going to win", as far as the creature perceives both sides, by the same looks as ODDS: (foes - own) / (foes + own) is this or more, one who looks nearly down or badly hurt counting for less on either side. A FIRST GUESS: half as many foes again as there are of its own */
 export const FLIGHT = { late: .15, never: .30, losing: .2 };
 /** What a nature may name as reason enough at any health: [the word in `givesUp.early`, the pick of schema.mjs (alsoGivesUp) that says it in a file]. */
@@ -188,8 +188,11 @@ export const OWN_WORDS = { "half its side is gone": "half its side", "its leader
 /* RUNNING FOR HELP (intent.mjs: fetches): "if they are running for help that's totally different". It is no morale: the creature may be whole. Every number is a FIRST GUESS.
      hurt      the fight is turning when one of its side is down, or when so much of its own health is gone,
      even      ... and the foes weigh at least so much against its own (as FLIGHT.losing is reckoned)
-     rounds    there and back: so many rounds after the runner has left the map the others arrive */
-export const FETCH = { hurt: .5, even: 0, rounds: 3 };
+     far       it tries only when it can get out: the way there is at most so many of its moves (two turns of running)
+     winning   it never goes when its side is clearly winning: foes are down or badly hurt, and the balance is so far on its own side
+   WHO, in this order: whom a leader sends (its freest: the fewest foes beside it, then the nearest to the way there); else one who gives the alarm, at once; else one whose nature fetches others, when the fight is turning. A leader stays while anybody follows it, and goes itself when it is the last; one with a foe beside it leaves it, for one turn, to another of its kind who has none.
+   How far off they are, and so when they come, is a matter of the place (NEARBY in lineup.mjs) */
+export const FETCH = { hurt: .5, even: 0, far: 6, winning: .2 };
 /** COMING BACK: so many rounds after it left it is in the fight again, with the health it left with, if the fight still goes on: somebody of its side still stands. Once a fight. A FIRST GUESS. */
 export const BACK = { rounds: 3 };
 /* WHAT BECOMES OF ONE THAT RAN, where its nature doesn't say ("It's really a case by case basis"): the first row that fits. fed: it has brought someone down here; den: it stood within `near` feet of a guarded square. THESE ARE DEFAULTS, for the owner to look over. */
@@ -294,7 +297,7 @@ export const LEADS = {
 };
 /** "Hold this door": how near the square they stay, and how near a foe comes to it, or to one of them, before the order becomes "that one". */
 export const HOLD = { feet: 15, near: 30 };
-/** "Fall back": called when so much of the side is gone and more foes than friends stand. fresh: a Loose one with a wild or proud temper and less than this of its HP gone won't hear of it. */
+/** "Fall back": called when so much of the side is gone and more foes than friends stand (and by FLIGHT.never, unless there are others near by to fall back to). fresh: a Loose one with a wild or proud temper and less than this of its HP gone won't hear of it. */
 export const RETREAT = { gone: .5, fresh: .25 };
 export const CLOSE = .15;   /* a close call: so many of its own usual blows either side of its `pull` */
 /** THE TEMPER of a creature. The ten: their nature's word (temper in first-ten.struct.mjs), "rash" split by its sentence into wild and proud. Every other: the first row that fits its card; no card says it, so this is a guess, coarse on purpose. */

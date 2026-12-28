@@ -35,7 +35,7 @@ export const E = {
   KEPT: 30,    /* a member who would have given up and is held to it by its orders */
   /* fleeing (N8b; FETCH, AFTER in brain.table.mjs) */
   ABSENT: 31,  /* creature: it is of this encounter but not on the map yet (the setting `help`): told once, as the fight begins */
-  FETCH: 32,   /* creature, why (CAUSE_WORDS), 0 it sets out for help, 1 it would, but there is nobody to fetch, 2 it runs for its life and for help both */
+  FETCH: 32,   /* creature, why (CAUSE_WORDS), 0 it sets out for help, 1 it would, but there is nobody to fetch, 2 it runs for its life and for help both, 3 it falls back to the others, called by its leader */
   AFTER: 33,   /* creature that has just got away: what it will do (AFTER_WORDS), 1 when the help it ran for is on its way now */
   BACK: 34     /* creature, square, 0 it arrives as the help somebody fetched, 1 it comes back, 2 it comes back with the help it fetched */
 };

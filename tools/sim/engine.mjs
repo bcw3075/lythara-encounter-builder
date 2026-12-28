@@ -77,7 +77,7 @@ export function errsNow(i, which, how, text) { log?.note(E.MISTAKE, i, which, ho
 export function ordersNow(i, arg, part, words, heard, why) { log?.note(E.ORDER, i, arg, part); say(`  ${nameOf(i)} orders: ${words}.`); for (const [j, w] of heard) log?.note(E.HEARD, j, i, w); if (!rec) return; const got = heard.filter(h => !h[1]).map(h => nameOf(h[0])), not = heard.filter(h => h[1] > 1).map(h => `${nameOf(h[0])} (${why[h[1]]})`); say(`    ${got.length ? `Heard by ${got.join(", ")}.` : "Nobody heard it."}${not.length ? ` Not by ${not.join(", ")}.` : ""}`); }
 export function heedsNow(i, how, why, words) { log?.note(E.HEED, i, how, why); if (how === 1) eye?.erred?.(i);   /* what it does on an order is no fault of its own mind */ if (how === 0 || how === 1 || how === 3) say(`  ${nameOf(i)} ${["ignores the order", "follows the order against its own choice", "", "can't follow the order"][how]}${words ? `: ${words}` : ""}.`); }
 export function leadsNow(was, now, how) { log?.note(E.LEADER, was, now, how); say(how === 2 ? `  ${nameOf(was)} is back in the fight and leads the band again.` : `  ${nameOf(was)}, the band's leader, has fallen. ${now >= 0 ? `${nameOf(now)} leads now.` : how ? "The band falls apart: its orders are gone." : "Nobody is left to lead."}`); }
-export function fetchesNow(i, why, how) { log?.note(E.FETCH, i, why, how); if (how !== 1) ours?.goes?.(i); say(how === 1 ? `  ${nameOf(i)} would run for help (${CAUSE_WORDS[why]}), but there is no one to fetch.` : `  ${nameOf(i)} calls out and runs for ${how ? "its life, and for " : ""}help: ${CAUSE_WORDS[why]}.`); }
+export function fetchesNow(i, why, how) { log?.note(E.FETCH, i, why, how); if (how !== 1) ours?.goes?.(i); say(how === 1 ? `  ${nameOf(i)} would run for help (${CAUSE_WORDS[why]}), but there is no one to fetch.` : how === 3 ? `  ${nameOf(i)} falls back to the others, and calls for them.` : `  ${nameOf(i)} calls out and runs for ${how ? "its life, and for " : ""}help: ${CAUSE_WORDS[why]}.`); }
 export function sendsNow(i, j, heard) { say(`  ${nameOf(i)} sends ${nameOf(j)} for help${heard ? "" : ", but it doesn't hear that"}.`); }
 export function keptNow(i) { log?.note(E.KEPT, i, 0, 0); say(`  ${nameOf(i)} would give up, but its orders hold it.`); }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;
@@ -551,7 +551,7 @@ function blurred(i) { if (!has(i, C.DAZZLED)) return false; const f = d20(i); sa
 
 /* ---- what the settings bring ---- */
 /** Is the fight still on: is there one on each side who is up and hasn't yielded? */
-const on = () => st.up[0] > st.quit[0] && st.up[1] > st.quit[1];
+const on = () => st.up[0] > st.quit[0] && (st.up[1] > st.quit[1] || due.some(d => d.how === 0));   /* nobody left on the map, but the help that was fetched is on its way: the fight isn't over */
 /** Does any of its squares lie on a way out? */
 export const onExit = i => { if (st.exits) for (let v = 0; v < st.sz[i]; v++) for (let u = 0; u < st.sz[i]; u++) if (st.exitAt[(st.y[i] + v) * W + st.x[i] + u]) return true; return false; };
 /* out of the fight, alive, with the HP it has; whom it carries goes with it. by: who carries it off, or -1 */
@@ -561,8 +561,8 @@ function goAway(i, by) {
 }
 /* WHO IS OFF THE MAP AND MAY COME (the setting `help`; intent.mjs, FETCH and AFTER in brain.table.mjs). due: { i, at: the round, how: 0 fetched help, 1 back by itself, 2 back with the help, from }. Nothing here knows why anybody comes: the fight memory says it (`leaves`), so without it nobody does */
 let due = [], helps = null, unmet = new Set() /* those of them who haven't come yet */;
-function leave(i) { const a = st.side[i] ? mem?.leaves?.(i) ?? null : null; goAway(i, -1); if (!a) return; log?.note(E.AFTER, i, AFTER_WORDS.indexOf(a.how), a.help ? 1 : 0); say(`    ${a.help ? `The others will be here in ${a.rounds} rounds.` : a.how === "comes back when it can" ? "It means to come back when it can." : a.how === "lurks and follows" ? "It keeps near, out of sight." : a.how === "fetches others" ? "It is off to the others, but they come too late or are called already." : "It is gone for good."}`);
-  const at = st.round + a.rounds; if (a.help && helps) { for (const k of helps.who) if (st.away[k]) due.push({ i: k, at, how: 0, from: i }); if (a.back) due.push({ i, at, how: 2, from: i }); } else if (a.how === "comes back when it can") due.push({ i, at, how: 1, from: -1 }); }
+function leave(i) { const a = st.side[i] ? mem?.leaves?.(i) ?? null : null; goAway(i, -1); if (!a) return; log?.note(E.AFTER, i, AFTER_WORDS.indexOf(a.how), a.help ? 1 : 0); say(`    ${a.help ? `The others will be here in ${a.rounds} round${a.rounds === 1 ? "" : "s"}.` : a.how === "comes back when it can" ? "It means to come back when it can." : a.how === "lurks and follows" ? "It keeps near, out of sight." : a.how === "fetches others" ? a.back ? "It is off to the others too, and will be back with them." : "It is off to the others, but they come too late or are called already." : "It is gone for good."}`);
+  const at = st.round + a.rounds; if (a.help && helps) { for (const k of helps.who) if (st.away[k]) due.push({ i: k, at, how: 0, from: i }); if (a.back) due.push({ i, at, how: 2, from: i }); } else if (a.back) due.push({ i, at, how: 2, from: i }); else if (a.how === "comes back when it can") due.push({ i, at, how: 1, from: -1 }); }
 /* whose time it is, as a round begins */
 function arrivals() { for (const d of due.splice(0)) if (d.at > st.round || !comesIn(d)) due.push(d); }
 /* at the nearest free squares to where the runner (or it) left, on the same side of every wall; no room there: a round later */
@@ -572,8 +572,10 @@ function comesIn({ i, how, from }) {
   record.back(st, i); unmet.delete(i); st.away[i] = st.dead[i] = st.out[i] = st.prone[i] = st.raised[i] = st.react[i] = st.woke[i] = 0; st.x[i] = b % W; st.y[i] = (b - st.x[i]) / W; st.up[st.side[i]]++; setSquares(i); mem?.arrives?.(i, how ? -1 : from); log?.note(E.BACK, i, b, how); say(`  ${nameOf(i)} ${how === 1 ? "is back" : how ? "is back with the others" : "comes to help"}, at ${spot(i)}, with ${st.hp[i]} of ${st.mx[i]} HP.`);
   for (let j = 0; j < st.n; j++) st.inside[i * MAX + j] = st.inside[j * MAX + i] = 0; auraMove(i); return true;
 }
+/* one of those near by, beyond the encounter (lineup.mjs: others): it has had no square yet */
+const beyond = (set, i) => !!set.setting?.help?.xp && set.setting.help.who.includes(i);
 /* the reserve starts off the map */
-function hold(i) { record.absent(i, st.hp[i]); clearSquares(i); st.up[st.side[i]]--; st.away[i] = st.dead[i] = st.out[i] = 1; }
+function hold(i, placed) { record.absent(i, st.hp[i]); if (placed) clearSquares(i); st.up[st.side[i]]--; st.away[i] = st.dead[i] = st.out[i] = 1; }
 /* an enemy's blow ends its yielding (speech.md: only that does) */
 function resume(i, by) { st.gave[i] = 0; st.quit[st.side[i]]--; record.resumed(i); log?.note(E.RESUME, i, by, 0); if (by >= 0) say(`    ${nameOf(i)} was struck though it had yielded: it fights on.`); }
 /** A sleeper wakes; it is still prone. */
@@ -595,7 +597,7 @@ function settled() { let a = 0, y = 0; for (let k = 0; k < st.n; k++) { a += st.
 /* lays the setting out: ways out, and how the monsters start (docs/features/starts.md) */
 function lay(S) {
   for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
-  due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i);
+  due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i, !helps.xp);
   if (!S?.start || S.start === "alert") return;
   for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i]; if (S.start === "hidden") { st.hid[i] = 1; record.hides(i); continue; }
     if (c.strikes.some(s => s.armed)) { st.sheath[i] = 1; st.grip[i] = 2; record.grip(i, 2); } if (S.start === "asleep" && !c.undead && !c.construct && !c.immune?.has("unconscious") && !c.immune?.has("sleep")) { st.nap[i] = 1; record.sleeps(i); if (!c.immune?.has("prone")) st.prone[i] = 1; } }
@@ -775,7 +777,8 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   mem = memory; ours = party; burnt = null; log = l; doer = last = -1; rec = r; tally = counts; eye = watch; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
   let broke = null; const n = st.n; eye?.begin(set); log?.begin(set); mem?.begin(set); ours?.begin(set); if (helps) for (const i of helps.who) log?.note(E.ABSENT, i, 0, 0);
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
-  const init = set.cards.map((c, i) => { const f = d20(i), mod = st.hid[i] ? c.stealth ?? c.perception : c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
+  const later = helps ? new Dice(Math.imul(set.seed, 0x6C8E9CF5) ^ 0x7F4A7C15) : null;   /* who may never come rolls on dice of its own, so that it moves nothing else */
+  const init = set.cards.map((c, i) => { const f = later && beyond(set, i) ? later.d20() : d20(i), mod = st.hid[i] ? c.stealth ?? c.perception : c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
   const seq = init.map((_, i) => i).sort((a, b) => init[b] - init[a] || st.side[b] - st.side[a] || a - b); for (let k = 0; k < n; k++) st.order[k] = seq[k];
   for (st.round = 1; st.round <= rounds && on() && !broke; st.round++) { say(`Round ${st.round}`); log?.note(E.ROUND, st.round, 0, 0); if (due.length) arrivals();
     for (st.cur = 0; st.cur < n && on() && !broke; st.cur++) { const i = st.order[st.cur]; record.turn(i); tick(i, AT.MAKER); if (st.dead[i]) continue;   /* a length counted by its maker's turns runs on though the maker is dead */
@@ -795,7 +798,7 @@ export function begin(set, { creatureCover = true } = {}) { st.creatureCover = c
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
   st.attacks = st.diag = 0; st.lastDo = st.lastStrike = st.lastTarget = -1; st.lastHit = false; let e = 0, m = 0;
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);
-    st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; st.cracked[i] = 0; if (c.slips) { st.sl[i] = 1; st.slips++; } setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });
+    st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; st.cracked[i] = 0; if (c.slips) { st.sl[i] = 1; st.slips++; } if (!beyond(set, i)) setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });
     st.label.push(side ? `${c.name} (M${++m})` : `${c.name} (E${++e})`); }
   lay(set.setting ?? null);
   auraMove(-1, true);   /* who is in an aura as the fight begins hasn't entered it: the start of its turn asks */

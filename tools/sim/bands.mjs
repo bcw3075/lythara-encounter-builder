@@ -11,10 +11,10 @@
    HONEST: `commands` and `heed` run while `st` holds only what this creature knows (packet.mjs); `st.band` holds its own standing orders, whom it follows and, for the leader, who follows it. An order is data: a label, a square, or the call. */
 import { C, has, gap, open, st, stuck, up } from "./engine.mjs";
 import { grip, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
-import { BANDS, bandKind, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
+import { BANDS, bandKind, FLIGHT, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
-import { firm, goTo, knowsWay, turning } from "./intent.mjs";
+import { firm, goTo, knowsWay, reachesHelp, turning } from "./intent.mjs";
 import { gapFt } from "./rules.mjs";
 import { W } from "./maps.mjs";
 import { PLANNED, guessLeader, leaderFell } from "../../scripts/bands.mjs";
@@ -22,8 +22,8 @@ import { applyHeard, canOrder, fallOutcome, hearing, labelsIn, orderLanguage, or
 
 /** What came of an order a member had heard, each turn it stood; and why. */
 export const HEED = ["ignores", "follows", "agrees", "can't"], IGNORES = 0, FOLLOWS = 1, AGREES = 2, CANT = 3;
-export const HEED_WHY = ["it is badly hurt", "a better blow is to be had", "it has hold of someone", "its temper ran away with it", "it goes for whoever stung it", "it has tired of the order", "it gives up", "its blood is up", "it doesn't perceive that one", "it can't get at that one", "it is held fast, or runs in fear", "it knows no way out", "what it is about comes first", "it never gives ground"];
-const [HURT, BETTER, HOLDS, TEMPER, STUNG, TIRED, QUITS, BLOOD, UNSEEN, REACH, FAST, NOWAY, OWN, NEVER] = HEED_WHY.keys();
+export const HEED_WHY = ["it is badly hurt", "a better blow is to be had", "it has hold of someone", "its temper ran away with it", "it goes for whoever stung it", "it has tired of the order", "it gives up", "its blood is up", "it doesn't perceive that one", "it can't get at that one", "it is held fast, or runs in fear", "it knows no way out", "what it is about comes first", "it never gives ground", "it isn't hurt enough to leave"];
+const [HURT, BETTER, HOLDS, TEMPER, STUNG, TIRED, QUITS, BLOOD, UNSEEN, REACH, FAST, NOWAY, OWN, NEVER, FIT] = HEED_WHY.keys();
 /** Why a member didn't get an order, in the module's words (orders.mjs: hearing). 0: it did. */
 export const HEAR_WHY = ["", "is down", "has yielded", "takes no spoken orders", "is unconscious", "doesn't understand the language", "is out of earshot (no sound reaches it from the leader)"];
 export const PART = { ON: 0, HOLD: 1, BACK: 2 }, FALL = { NEXT: 0, APART: 1, BACK: 2 };
@@ -79,10 +79,12 @@ export function commands(i) {
   const b = st.band; if (!b.may || b.asked === st.turns) return; b.asked = st.turns; b.may = false; const w = st.will ?? st.mood; if (w && (w.intent === INTENT.FLEE || w.intent === INTENT.YIELD || w.intent === INTENT.FETCH) || has(i, C.FLEEING)) return; if ((b.send = sends(i, b, w)) >= 0) return; const o = wants(i, b, w), s = b.m.standing.goal?.o; if (!o || s && s.part === o.part && s.target === o.target && !s.at === !o.at) return;
   b.t = o.target ? o.id : -1; delete o.id; /* an order is a label */ b.given = o; b.m.standing = applyHeard(b.m.standing, o, st.round); b.done = false;
 }
-/* WHOM IT SENDS FOR HELP, when the fight is turning (FETCH) and it is one that knows when to call them back (LEADS: retreats): of its own whom it sees standing, the one nearest the way there; one with a foe beside it only when no other can go. -1: nobody */
+/* WHOM IT SENDS FOR HELP, when the fight is turning (FETCH) and it is one that knows when to call them back (LEADS: retreats): of its own whom it sees standing, its freest: the one with the fewest foes beside it, and of those the nearest to the way there. Nobody twice: who didn't go when told had its reasons. -1: nobody */
+/** Does a leader of this Mind know when a fight is lost (LEADS)? */
+export const callsBack = c => !!LEADS[c.mind]?.retreats;
 function sends(i, b, w) {
   if (!LEADS[st.card[i].mind]?.retreats || !w || w.runner >= 0 || !b.others.length || !turning(i, w)) return -1; if (!w.helpAt) { if (!w.nobody) { w.nobody = 1; w.told ??= [CAUSE.TURNS, 1]; } return -1; }
-  let t = -1, v = 1e9; for (const j of b.others) { if (st.dead[j] || !up(j) || st.gave[j] || st.nap[j] || st.held[j] || st.card[j].undead || st.card[j].construct) continue; let d = 1e9, close = 0; for (const q of w.helpAt) d = Math.min(d, gapFt(q % W, Math.floor(q / W), 1, st.x[j], st.y[j], st.sz[j])); for (let k = 0; k < st.n; k++) if (fair(i, k) && gap(j, k) <= 5) close = 500; if (d + close < v) { v = d + close; t = j; } } if (t >= 0) w.runner = t; return t;
+  w.sentOnce ??= []; let t = -1, v = 1e9; for (const j of b.others) { if (w.sentOnce.includes(j) || st.dead[j] || !up(j) || st.gave[j] || st.nap[j] || st.held[j] || st.card[j].undead || st.card[j].construct) continue; let d = 1e9, close = 0; for (const q of w.helpAt) d = Math.min(d, gapFt(q % W, Math.floor(q / W), 1, st.x[j], st.y[j], st.sz[j])); for (let k = 0; k < st.n; k++) if (fair(i, k) && gap(j, k) <= 5) close += 500; if (d + close < v) { v = d + close; t = j; } } if (t >= 0) w.sentOnce.push(t); return t;
 }
 /** It was sent for help: does it go? As with the call to fall back: a Loose one with someone in its grip, or whose blood is up and who is hardly hurt, won't hear of it. */
 export function sentOff(i, w) {
@@ -90,7 +92,9 @@ export function sentOff(i, w) {
 }
 function wants(i, b, w) {
   const L = LEADS[st.card[i].mind]; if (!L) return null; const own = b.others.filter(j => !st.dead[j]), s = b.m.standing.goal?.o; let foes = 0; const side = b.side; for (let j = 0; j < st.n; j++) if (fair(i, j)) foes++;
-  if (s?.part === "fallBack") return null; if (L.retreats && w && foes > side && 1 - side / b.size >= RETREAT.gone && knowsWay(i, w)) return { part: "fallBack" };
+  /* It calls them back when the fight is lost: to the others, when they are near by and it can get there; else off the map, and then only for the sake of one it sees at 30% of its health or less (FLIGHT: the owner's), once for each. Who isn't so hurt stays, and it goes on leading them */
+  const lost = L.retreats && w && foes > side && 1 - side / b.size >= RETREAT.gone, toHelp = lost && reachesHelp(i, w); if (toHelp) return s?.part === "fallBack" ? null : { part: "fallBack" };
+  if (lost && knowsWay(i, w)) { w.calledFor ??= []; const low = [i, ...own].filter(k => (k === i ? st.hp[i] / st.mx[i] : looks(i, k)) <= FLIGHT.never + 1e-9 && !w.calledFor.includes(k)); if (low.length) { w.calledFor.push(...low); return { part: "fallBack" }; } }
   if (b.guard && L.holds && !b.broken) { const [x, y] = b.guard, near = j => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= HOLD.near || [i, ...own].some(k => gap(k, j) <= HOLD.near); let come = [i, ...own].some(k => st.hp[k] < st.mx[k]); for (let j = 0; j < st.n && !come; j++) if (fair(i, j) && near(j)) come = true; if (!come) return { part: "objective", at: b.guard }; b.broken = true; }
   let t = -1, v = -1e9; for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let far = 0, on = 0; for (const k of [i, ...own]) { const g = gap(k, j); far += Math.min(4, g / 25); if (k !== i && g <= 5) on++; } const l = looks(i, j), r = st.card[j].role, z = -L.near * far / (own.length + 1) + (l < .5 ? L.hurt : l < 1 ? L.hurt / 4 : 0) + L.on * Math.min(3, on) + (r === "caster" || r === "healer" ? L.soft : 0) + (j === b.t ? L.same : 0) + (w && w.hurts.length && w.hurts.at(-1).by === j ? L.stung : 0); if (z > v) { v = z; t = j; } }
   return t < 0 ? null : { part: "objective", target: b.name(t), id: t };
@@ -125,10 +129,10 @@ export function heed(i, w, go) {
   if (o.target) { const y = seen(i, b.t); if (!y.steps || y.aim !== b.t && y.aim !== -2 /* an area with that one in it */ && !(y.aim < 0 && y.near < gap(i, b.t))) return stay(CANT, REACH); }
   if (gives !== null && (worth - worthOf(i)) / strikeOf(weigh(i), c.level) > gives) return stay(IGNORES, BETTER); out(b, FOLLOWS); m.own = { plan: mine, worth };
 }
-/** The call to fall back, asked before its own morale: true when it goes. */
+/** The call to fall back, asked before its own morale: true when it goes. In a place with others near by it is a call to them, a tactic ("if they are running for help that's totally different"), and it goes however whole it is; else her two numbers hold for the call as well: over 30% of its health (FLIGHT.never) it stays, and at 30% or less the call is reason enough. */
 export function calledBack(i, w) {
-  const b = st.band, s = b.m.standing.goal; if (s?.o.part !== "fallBack") return false; const m = b.m; m.turn = st.turns; if (firm(st.card[i])) { out(b, IGNORES, NEVER); return false; } if (!knowsWay(i, w)) { out(b, CANT, NOWAY); return false; }
-  const part = 1 - st.hp[i] / st.mx[i], why = over(sayOf(i), "call", "temper") ? -1 : st.holds[i] && grip(i) >= 0 ? HOLDS : b.given !== null /* its own call: seed 80 */ ? -1 : part < RETREAT.fresh && ["wild", "proud"].includes(temperOf(st.card[i])) ? BLOOD : -1; if (why >= 0) { out(b, IGNORES, why); return false; } out(b, FOLLOWS); m.called = true; return true;
+  const b = st.band, s = b.m.standing.goal; if (s?.o.part !== "fallBack") return false; const m = b.m; m.turn = st.turns; if (firm(st.card[i])) { out(b, IGNORES, NEVER); return false; } const toHelp = !w.returned && reachesHelp(i, w); if (!toHelp && !knowsWay(i, w)) { out(b, CANT, NOWAY); return false; }
+  const part = 1 - st.hp[i] / st.mx[i], fit = !toHelp && 1 - part > FLIGHT.never + 1e-9 ? FIT : -1, why = over(sayOf(i), "call", "temper") ? fit : st.holds[i] && grip(i) >= 0 ? HOLDS : b.given !== null /* its own call: seed 80 */ ? fit : part < RETREAT.fresh && ["wild", "proud"].includes(temperOf(st.card[i])) ? BLOOD : fit; if (why >= 0) { out(b, IGNORES, why); return false; } out(b, FOLLOWS); m.called = true; w.forHelp = toHelp; return true;
 }
 /** Drilled: "only the plan's own fall-back or its leader falling releases it". */
 export const bound = i => { const b = st.band, s = b.m.standing.goal; return !!s && s.o.part !== "fallBack" && over(sayOf(i), "order", "morale") && b.led && b.others.length > 0; };

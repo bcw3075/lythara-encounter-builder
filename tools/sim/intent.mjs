@@ -12,7 +12,7 @@ import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from ".
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
 import { err, errs, gloats } from "./mistakes.mjs";
-import { bound, calledBack, heed, holding, sentOff } from "./bands.mjs";   /* --bands: the order it has heard */
+import { bound, calledBack, callsBack, heed, holding, sentOff } from "./bands.mjs";   /* --bands: the order it has heard */
 import { LINES, STRUCT } from "./natures/first-ten.struct.mjs";
 
 export const NATURES_OF = STRUCT, FAR = 400;
@@ -28,7 +28,7 @@ export const newWill = (post = null, others = -1 /* how many of its side came wi
   hp: -1, began: others, pals: others, bossUp: true, down: new Int8Array(MAX) /* 1: that foe lay there when last looked at */, known: new Int8Array(MAX) /* 1: it perceived that foe */, met: new Int8Array(MAX) /* 1: it has ever perceived that foe */, beaten: new Int8Array(MAX) /* 1: it saw that foe lie there, and never up again: also once it is dead */, blows: 0 /* how much of the notebook it has gone through */, foes: [] /* who has hurt it */, stung: -1, defier: -1, slipped: 0, tried: 0, worked: 0, vain: 0 /* its turns in a row in which it tried something, did nobody any harm and was hurt: told by packet.mjs */, turnHp: -1, pleas: 0 /* how many of its side have yielded */, attacked: 0 /* struck at, hit or not (one with a post) */, broke: 0 /* its morale has turned: the causes, as bits */, causes: [], heldHurt: 0 /* hurt since it last weighed its intent */, harmed: 0 /* ... before this turn */, happened: [],
   mk: null /* its mistakes (mistakes.mjs), only with --mistakes */,
   led: false /* --bands: somebody leads its band */,
-  /* fleeing (N8b) */ helpAt: null /* the squares by which others of its side can be fetched, while there are any (the setting `help`) */, forHelp: false /* it makes for those */, runner: -1 /* who of its side it knows to be on the way there */, nobody: 0 /* it would have gone, but there is nobody to fetch */, noFetch: -1 /* the turn it found no way there */, told: null /* what of this is still to be told: [cause, how] (E.FETCH) */, fed: 0 /* it has seen a foe go down beside it */, den: false /* it stood near a guarded square */, returned: false /* it has been away and is back */, before: 0 /* how many of its side it knew to be lost before it came itself */,
+  /* fleeing (N8b) */ helpAt: null /* the squares by which others of its side can be fetched, while there are any (the setting `help`) */, forHelp: false /* it makes for those */, runner: -1 /* who of its side it knows to be on the way there */, nobody: 0 /* it would have gone, but there is nobody to fetch */, noFetch: -1 /* the turn it found no way there */, leads: false /* the others look to it */, left: -1 /* the turn it left the errand to a freer one */, sentOnce: null /* whom it has sent already, as a leader */, calledFor: null /* for whose sake it has called them back */, told: null /* what of this is still to be told: [cause, how] (E.FETCH) */, fed: 0 /* it has seen a foe go down beside it */, den: false /* it stood near a guarded square */, returned: false /* it has been away and is back */, before: 0 /* how many of its side it knew to be lost before it came itself */,
   /* put here by packet.mjs each time it thinks, out of its packet and notebook */ exits: new Set(), gear: new Int8Array(MAX), boss: -1, hurts: [],
   /* for the turn being planned */ only: null, how: null });
 
@@ -110,11 +110,11 @@ function yields(i, w) {
 /** Morale: does it break off now, yield, or turn at bay? Fleeing and yielding wait for nothing: this is asked whenever it thinks, but only once something has happened. True: it flees or yields. Every change is told with all its causes (w.broke: E.MORALE). */
 function quits(i, w) {
   if (fetches(i, w)) return true;
-  if (st.band !== null && w.intent !== INTENT.FLEE && w.intent !== INTENT.YIELD) { if (calledBack(i, w)) { take(w, INTENT.FLEE, CAUSE.ORDER); w.causes = [CAUSE_WORDS[CAUSE.ORDER]]; w.broke = 1 << CAUSE.ORDER; w.happened.length = 0; return true; } if (firm(st.card[i])) return false; if (bound(i)) { if (w.happened.length && doubts(i, w)) st.band.m.kept = true; return false; } }
+  if (st.band !== null && w.intent !== INTENT.FLEE && w.intent !== INTENT.YIELD) { if (calledBack(i, w)) { take(w, INTENT.FLEE, CAUSE.ORDER); if (w.forHelp) w.told = [CAUSE.ORDER, 3]; w.causes = [CAUSE_WORDS[CAUSE.ORDER]]; w.broke = 1 << CAUSE.ORDER; w.happened.length = 0; return true; } if (firm(st.card[i])) return false; if (bound(i)) { if (w.happened.length && doubts(i, w)) st.band.m.kept = true; return false; } }
   if (firm(st.card[i])) return false; const n = st.card[i].nature, at = w.intent, running = at === INTENT.FLEE, bay = at === INTENT.STAND; if (n && !n.givesUp.is.length || st.nap[i] || w.stood === st.turns || !(w.happened.length || running || bay || w.clung >= 0)) return false;
   if (!running && !bay && (!doubts(i, w) || n && clings(i, w))) return false; const turned = (what, why, all) => { take(w, what, why); if (what === INTENT.FLEE && w.forHelp) w.told = [why, 2]; w.causes = CAUSE_WORDS.filter((_, k) => all >> k & 1); w.broke = all | 1 << why; w.happened.length = 0; return what !== INTENT.STAND; }, all = running || bay ? 0 : doubt.all, why = doubt.why;
-  /* one who fetches others when it runs makes for them, while there are any and a friend keeps the foes busy: alone on the map it only runs (a fight is over when nobody of its side is left there) */
-  let way = -1; w.forHelp = w.helpAt !== null && w.pals > 0 && (w.runner < 0 || w.forHelp) && goesToOthers(st.card[i]); if (w.forHelp && (way = wayOut(i, w, st.x[i], st.y[i], st.diag)) < 0) w.forHelp = false; if (way < 0) way = wayOut(i, w, st.x[i], st.y[i], st.diag); if (way >= 0 && (running || bay || n || !mostGone(w) || !yields(i, w) || movesTo(i, way) <= SURRENDER.farMoves)) { if (running) { w.happened.length = 0; return true; } return bay ? turned(INTENT.FLEE, CAUSE.OPENED, 0) : turned(INTENT.FLEE, why, all); }
+  /* one who fetches others when it runs makes for them, while there are any: the last one on the map too, and then the fight goes on until they come (engine.mjs: on). So does one who falls back to them on its leader's word */
+  let way = -1; w.forHelp = w.helpAt !== null && (w.runner < 0 || w.forHelp) && (goesToOthers(st.card[i]) || running && w.forHelp && w.cause === CAUSE.ORDER); if (w.forHelp && (way = wayOut(i, w, st.x[i], st.y[i], st.diag)) < 0) w.forHelp = false; if (way < 0) way = wayOut(i, w, st.x[i], st.y[i], st.diag); if (way >= 0 && (running || bay || n || !mostGone(w) || !yields(i, w) || movesTo(i, way) <= SURRENDER.farMoves)) { if (running) { w.happened.length = 0; return true; } return bay ? turned(INTENT.FLEE, CAUSE.OPENED, 0) : turned(INTENT.FLEE, why, all); }
   if (bay) return false; w.stood = st.turns; if (yields(i, w)) return turned(INTENT.YIELD, running ? CAUSE.NOWAY : why, way < 0 ? all | 1 << CAUSE.NOWAY : all);
   if (!n?.cornered || n.cornered.is === "a last stand") return turned(INTENT.STAND, CAUSE.NOWAY, all); if (running) turned(likeliest(i, w), CAUSE.NOWAY, 0); return false;
 }
@@ -122,12 +122,26 @@ function quits(i, w) {
 const goesToOthers = c => c.nature?.afterFleeing ? c.nature.afterFleeing.is === "fetches others" : alarm(c);
 /** The fight is turning, as far as it perceives: one of its side is down or it is badly hurt itself, and the foes weigh as much as its own or more (FETCH). */
 export const turning = (i, w) => (pals(i, w) < w.began /* asked of a leader before it has looked round this turn */ || st.hp[i] / st.mx[i] <= FETCH.hurt) && weighSides(i, w).balance >= FETCH.even;
+/** Its side is clearly winning, as far as it perceives (FETCH.winning): no reason to fetch anybody. */
+const winning = (i, w) => { const s = weighSides(i, w); return s.lie > 0 && s.balance <= -FETCH.winning; };
+const beside = i => { let n = 0; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j] && gap(i, j) <= 5) n++; return n; };
+/** Is there another of its kind, on its feet, with nobody beside it? */
+const freer = i => { for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && !st.dead[j] && up(j) && !st.gave[j] && !st.nap[j] && !st.held[j] && st.card[j].name === st.card[i].name && !beside(j)) return true; return false; };
+/** Can it get out by the way to the others: is it free to go, and near enough (FETCH.far)? */
+export const reachesHelp = (i, w) => { if (!w.helpAt || stuck(i)) return false; const f = w.forHelp; w.forHelp = true; const s = wayOut(i, w, st.x[i], st.y[i], st.diag), ok = s >= 0 && movesTo(i, s) <= FETCH.far; w.forHelp = f; return ok; };
+/* Why it would go (a CAUSE), or -1 */
+function errand(i, w) {
+  const c = st.card[i]; if (st.band !== null && sentOff(i, w)) { st.band.m.sent = false; return CAUSE.SENT; } const alone = !w.pals; if (w.runner >= 0 || w.leads && !alone || !goesToOthers(c) && !(alone && w.leads && callsBack(c)) || winning(i, w)) return -1;
+  const why = alarm(c) ? (anyUp(i) ? CAUSE.ALARM : -1) : !c.nature?.givesUp.before && turning(i, w) ? CAUSE.TURNS : -1; if (why < 0 || w.left === st.turns) return -1; if (beside(i) && w.left < 0 && freer(i)) { w.left = st.turns; return -1; } return why;
+}
 /** "If they are running for help that's totally different": it is no morale, so it asks neither how hurt the creature is nor whether it is lost. Who: one whose nature fetches others (but not before that nature's own `before`), one who gives the alarm, and one its leader sends. True: it is on its way. */
 function fetches(i, w) {
   const at = w.intent, c = st.card[i]; if (at === INTENT.FLEE || at === INTENT.YIELD || at === INTENT.STAND || st.nap[i] || w.noFetch === st.turns) return false;
-  if (at !== INTENT.FETCH) { if (firm(c) || w.returned || !w.pals || has(i, C.FLEEING) || w.prize >= 0 && c.nature?.held.is) return false; const sent = st.band !== null && sentOff(i, w), why = sent ? CAUSE.SENT : !goesToOthers(c) || w.runner >= 0 ? -1 : !c.nature && alarm(c) ? (anyUp(i) ? CAUSE.ALARM : -1) : !c.nature?.givesUp.before && turning(i, w) ? CAUSE.TURNS : -1; if (why < 0) return false;
-    if (!w.helpAt) { if (!w.nobody) { w.nobody = 1; w.told = [why, 1]; } return false; } w.forHelp = true; if (wayOut(i, w, st.x[i], st.y[i], st.diag) < 0) { w.forHelp = false; w.noFetch = st.turns; return false; } take(w, INTENT.FETCH, why); w.told = [why, 0]; w.happened.length = 0; return true; }
-  if (w.helpAt && w.pals && wayOut(i, w, st.x[i], st.y[i], st.diag) >= 0) { w.happened.length = 0; return true; }
+  if (at !== INTENT.FETCH) { if (firm(c) || w.returned || !w.helpAt && !w.pals || has(i, C.FLEEING) || w.prize >= 0 && c.nature?.held.is) return false;
+    if (w.helpAt) { const why = errand(i, w); if (why < 0) return false; if (!reachesHelp(i, w)) { w.noFetch = st.turns; return false; } w.forHelp = true; take(w, INTENT.FETCH, why); w.told = [why, 0]; w.happened.length = 0; return true; }
+    /* where the setting says nothing about others (no `help`) it is told, once, that it would have gone; a creature that knows there is nobody (nobody: 1 from the start) doesn't think of it */
+    if (w.nobody) return false; const why = !goesToOthers(c) || w.runner >= 0 ? -1 : !c.nature && alarm(c) ? (anyUp(i) ? CAUSE.ALARM : -1) : !c.nature?.givesUp.before && turning(i, w) ? CAUSE.TURNS : -1; if (why >= 0) { w.nobody = 1; w.told = [why, 1]; } return false; }
+  if (w.helpAt && wayOut(i, w, st.x[i], st.y[i], st.diag) >= 0) { w.happened.length = 0; return true; }
   w.forHelp = false; w.noFetch = st.turns; if (c.nature) take(w, likeliest(i, w), CAUSE.NOWAY); else w.intent = INTENT.NONE; return false;   /* cut off, or there is nobody to bring any more: it fights */
 }
 /** The turn of one without a written nature: its morale first. True: that is its turn. False: it fights as its Mind does (brains.mjs), at bay with the numbers of a last stand. */

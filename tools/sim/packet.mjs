@@ -17,7 +17,7 @@ import { HEAR_WHY, HEED_WHY, carry, joins, newBand, send, orderWords, packetPart
 import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
 import { wallSegments } from "./plancheck.mjs";
 import { gapFt } from "./rules.mjs";
-import { BACK, FETCH, NEAR_DEN, afterOf, tableFrom } from "./brain.table.mjs";
+import { BACK, FLIGHT, NEAR_DEN, afterOf, tableFrom } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { canTarget, groundAround, healthEntries, healthWord, packetOf, perceiveOne, remember, selfFacts, sensesOf, visibleConditions } from "../../scripts/perceive.mjs";
 import { STORE_MAX, evict, forPacket, lineKey, render, rungOf, spellWords, witnessLines } from "../../scripts/memory.mjs";
@@ -103,15 +103,15 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   function look(i) { if (!st.side[i] || !awake(i)) return; const all = []; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j]) all.push({ id: j, state: perceive(i, j).state, square: [st.x[j], st.y[j]] }); Object.assign(seenAt[i], remember(seenAt[i], all, st.round)); }
   /* --natures. The post: the guarded square of the setting when it stands within its reach, else its own spot; the packet says it in the notes, as a GM would write it there. The leader: the module's guess, told to the banded (bands.mjs: band.leader) */
   function prepare(set) {
-    const g = set.setting?.guard ?? null; ways = set.setting?.exit?.at ?? NONE; const S = set.setting?.help ?? null, here = i => !absent[i], on = set.cards.filter((o, k) => !o.role && here(k)).length; help = S && { at: new Set(S.at), who: S.who, called: false }; boss = leaderOf(set.cards, here); if (boss >= 0 && !set.cards.some((c, i) => i !== boss && here(i) && !c.role && ["loose", "trained", "drilled"].includes(c.discipline))) boss = -1;
+    const g = set.setting?.guard ?? null; ways = set.setting?.exit?.at ?? NONE; const S = set.setting?.help ?? null, here = i => !absent[i], on = set.cards.filter((o, k) => !o.role && here(k)).length; help = S && { at: new Set(S.at), who: S.who, rounds: S.rounds, called: false, due: 0, came: false }; boss = leaderOf(set.cards, here); if (boss >= 0 && !set.cards.some((c, i) => i !== boss && here(i) && !c.role && ["loose", "trained", "drilled"].includes(c.discipline))) boss = -1;
     if (bands) { band = newBand(set); boss = band?.base ?? -1; }
     chief = boss >= 0 && !set.cards.some((c, i) => i !== boss && here(i) && !c.role && c.level >= set.cards[boss].level); set.cards.forEach((c, i) => { if (!c.nature) { if (!c.role && c.mind !== "mindless" && !c.construct) moods[i] = newWill(null, on - 1); return; } let post = null; if (c.nature.post.is) { const feet = natureFeet(c), [hx, hy] = set.at[i], at = g && gapFt(g.at % W, Math.floor(g.at / W), 1, hx, hy, 1) <= feet; post = at ? { x: g.at % W, y: Math.floor(g.at / W), feet, hx, hy } : { x: hx, y: hy, feet, hx, hy }; } wills[i] = newWill(post, on - 1); });
     if (mistakes) set.cards.forEach((c, i) => { if (own_(i)) own_(i).mk = newErrs(); });
-    set.cards.forEach((c, i) => { const w = own_(i); if (!w) return; w.den = !!g && gapFt(g.at % W, Math.floor(g.at / W), 1, ...set.at[i], c.side) <= NEAR_DEN && here(i); if (help) w.helpAt = help.at; /* its own side: it knows that the others are there, and which way */ });
+    set.cards.forEach((c, i) => { const w = own_(i); if (!w) return; w.den = !!g && gapFt(g.at % W, Math.floor(g.at / W), 1, ...set.at[i], c.side) <= NEAR_DEN && here(i); if (help) w.helpAt = help.at; /* its own place: it knows that the others are there, and which way */ else if (set.setting?.help === null) w.nobody = 1; /* ... or that there is nobody */ });
   }
   /* what its packet and its notebook hold that only a nature asks for. The ways out: those on the ground its packet shows, and those it has seen before (the live map's edge is one everywhere; here only where the setting says so) */
   function told(i, p) {
-    const w = own_(i), [x0, y0] = p.ground.from, h = p.ground.rows.length, l = p.ground.rows[0].length; for (const q of ways) { const x = q % W, y = (q - x) / W; if (x >= x0 && y >= y0 && x < x0 + l && y < y0 + h) w.exits.add(q); }
+    const w = own_(i); w.leads = band ? !!band.mem[i] && band.mem[i].follows === i : chief && p.band?.leader === "you"; const [x0, y0] = p.ground.from, h = p.ground.rows.length, l = p.ground.rows[0].length; for (const q of ways) { const x = q % W, y = (q - x) / W; if (x >= x0 && y >= y0 && x < x0 + l && y < y0 + h) w.exits.add(q); }
     w.gear.fill(0); for (const o of p.perceived) if (o.gear) w.gear[idOf(o.label)] = o.gear.filter(g => !WORN.includes(g)).length; if (band) { const mine = !!band.mem[i]; w.boss = chief && mine && i !== boss ? boss : -1;   /* whose fall shakes it: the leader it came with, also once another leads */ w.led = mine && !!p.band?.leader; if (w.mk) w.mk.leads = false; } else { w.boss = chief && p.band?.leader && p.band.leader !== "you" ? idOf(p.band.leader) : -1; if (w.mk) w.mk.leads = chief && p.band?.leader === "you"; } w.hurts = noted(i).lines.filter(n => n.k === "hurt").map(n => ({ by: n.a ? idOf(n.a) : -1, s: n.s, at: n.at })).sort((a, b) => a.at - b.at); return w;
   }
   const own_ = i => wills[i] ?? moods[i] ?? null;
@@ -135,16 +135,16 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
     deed(a, pre, t = -1) { if (st.side[a]) tell({ kind: "deed", actor: a, target: t < 0 ? undefined : t, pre, hasTarget: t >= 0 }, side(1).filter(w => w !== a), a, t); },
     /** i is about to leave the map on its own feet: what becomes of it (AFTER, brain.table.mjs, or its nature's own word)? { how, rounds, help: the others are fetched, back: it comes with them }. */
     leaves(i) {
-      const w = own_(i); if (!w || !st.side[i]) return null; const kind = afterOf(st.card[i], { fed: w.fed || w.meal >= 0, den: w.den }), sent = w.intent === INTENT.FETCH, ordered = !sent && w.cause === CAUSE.ORDER; let how = sent ? "fetches others" : ordered || w.returned && kind === "comes back when it can" ? "gone for good" /* they go together; and nobody comes back twice */ : kind;
-      if (how === "fetches others") { if (!w.forHelp || !help || help.called) return { how: help ? how : "gone for good" /* nobody there */, rounds: 0 }; help.called = true; took[i] = { seen: structuredClone(seenAt[i]), lost: lostTo(i).slice(), exits: new Set(w.exits) }; return { how, rounds: FETCH.rounds, help: true, back: sent }; }
+      const w = own_(i); if (!w || !st.side[i]) return null; const kind = afterOf(st.card[i], { fed: w.fed || w.meal >= 0, den: w.den }), sent = w.intent === INTENT.FETCH, ordered = !sent && w.cause === CAUSE.ORDER, calls = sent || ordered && w.forHelp, back = calls && st.hp[i] / st.mx[i] > FLIGHT.late /* one at 15% or less has had enough: it sends them and stays away */; let how = calls ? "fetches others" : ordered || w.returned && kind === "comes back when it can" ? "gone for good" /* they go together; and nobody comes back twice */ : kind;
+      if (how === "fetches others") { if (calls && help?.called && !help.came) return { how: back ? how : "gone for good", rounds: Math.max(1, help.due - st.round), help: false, back }; /* the others are on their way: it comes with them */ if (!w.forHelp || !help || help.called) return { how: help ? how : "gone for good" /* nobody there */, rounds: 0 }; help.called = true; help.due = st.round + help.rounds; took[i] = { seen: structuredClone(seenAt[i]), lost: lostTo(i).slice(), exits: new Set(w.exits) }; return { how, rounds: help.rounds, help: true, back }; }
       return { how, rounds: how === "comes back when it can" ? BACK.rounds : 0 };
     },
     /** i is on the map, fetched by `from`, or (from: -1) back again. Whoever comes calls out, so its side knows. Help knows of the heroes what the runner knew when it left, and nothing else. */
     arrives(i, from) {
       const w = own_(i), new_ = absent[i] === 1; absent[i] = 0; const mine = side(1).filter(j => j !== i && !absent[j] && !st.away[j]);
-      if (new_) { came[i] = from; const t = took[from]; seenAt[i] = structuredClone(t.seen); const m = mindOf_(i); m.lost.set(t.lost); m.lost[i] = 0; if (w) { w.exits = new Set(t.exits); w.before = t.lost.reduce((a, v, j) => a + (v && j !== i ? 1 : 0), 0); w.began = w.pals = mine.filter(j => !t.lost[j]).length; w.helpAt = null; } if (band) joins(band, i); }
-      else if (w) { w.returned = true; w.intent = INTENT.NONE; w.cause = 0; w.forHelp = false; w.happened.length = 0; w.hp = st.hp[i]; w.turnHp = -1; w.prize = w.aim = w.meal = -1; w.clung = w.stood = -1; w.runner = -1; }
-      for (const j of mine) { const m = mindOf_(j); m.missed[i] = m.lost[i] = 0; const o = own_(j); if (!o) continue; if (new_) { o.began++; o.pals++; o.helpAt = null; } if (o.runner === i || o.runner === from) o.runner = -1; }
+      if (new_) { help.came = true; came[i] = from; const t = took[from]; seenAt[i] = structuredClone(t.seen); const m = mindOf_(i); m.lost.set(t.lost); m.lost[i] = 0; if (w) { w.exits = new Set(t.exits); w.before = t.lost.reduce((a, v, j) => a + (v && j !== i ? 1 : 0), 0); w.began = w.pals = mine.filter(j => !t.lost[j]).length; w.helpAt = null; w.nobody = 1; } if (band) joins(band, i); }
+      else if (w) { w.returned = true; w.intent = INTENT.NONE; w.cause = 0; w.forHelp = false; w.happened.length = 0; w.hp = st.hp[i]; w.turnHp = -1; w.prize = w.aim = w.meal = -1; w.clung = w.stood = -1; w.runner = -1; if (help?.called) { w.helpAt = null; w.nobody = 1; } if (help && band?.mem[i]) band.mem[i].standing = { jobs: {} }; /* the call to go to the others is done with */ }
+      for (const j of mine) { const m = mindOf_(j); m.missed[i] = m.lost[i] = 0; const o = own_(j); if (!o) continue; if (new_) { o.began++; o.pals++; o.helpAt = null; o.nobody = 1; /* they are here: nobody is left to fetch */ } if (o.runner === i || o.runner === from) o.runner = -1; }
     },
     /** A step it had planned couldn't be made. Was that because of something it didn't know: somebody in the way, ground it hadn't seen? Then it knows now, and thinks again. False: it knew all there was, so its mind chose what the rules forbid. */
     stumbles(i) {
@@ -215,7 +215,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   }
   /* what the leader said, carried to those who hear it, and what a member made of the order it had: told before the turn is played */
   function spoken(i, b, tells) {
-    if (b.given) { const o = b.given, k = partOf(o), t = b.t; carry(band, i, o); for (const [j, h] of band.heard) if (!h) pass(i, j); ordersNow(i, k === 0 ? t : k === 1 ? o.at[1] * W + o.at[0] : -1, k, k === 0 ? `everyone on ${nameOf(t)}` : orderWords(o, { fallBack: "off the map" }), band.heard, HEAR_WHY); } if (b.broken) band.broken = true; const m = b.m; if (tells) heedsNow(i, m.how, m.why, HEED_WHY[m.why]); if (m.kept) { m.kept = false; keptNow(i); }
+    if (b.given) { const o = b.given, k = partOf(o), t = b.t; carry(band, i, o); for (const [j, h] of band.heard) if (!h) pass(i, j); ordersNow(i, k === 0 ? t : k === 1 ? o.at[1] * W + o.at[0] : -1, k, k === 0 ? `everyone on ${nameOf(t)}` : orderWords(o, { fallBack: own_(i)?.helpAt ? "to the others" : "off the map" }), band.heard, HEAR_WHY); } if (b.broken) band.broken = true; const m = b.m; if (tells) heedsNow(i, m.how, m.why, HEED_WHY[m.why]); if (m.kept) { m.kept = false; keptNow(i); }
   }
   function think(i) {
     if (!st.side[i]) return mind(i); if (natures) learn(i); if (band) band.given = null; const p = packet(i), w = own_(i) ? told(i, p) : null; if (w && w.runner >= 0 && lostTo(i)[w.runner] && !st.away[w.runner]) w.runner = -1; /* it saw that one fall: another may go */ known(i, p); const sight = band ? viewOf(band, i, idOf, lostTo(i)) : null; if (sight) sight.name = labelOf; if (w && w.boss >= 0 && st.card[w.boss].name === st.card[i].name) w.boss = -1;   /* one of its own kind is no leader to be afraid of */
@@ -223,7 +223,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
     try { mind(i); if (b) tells = reckon(i, w); } finally { ownMark[i] = K.mark[s]; for (const k of NAMES) st[k] = REAL[k]; st.packet = false; st.acMore = st.saveMore = st.seek = st.will = st.mood = st.band = null; if (w) { w.only = w.how = null; } }
     if (b) spoken(i, b, tells);
     if (w && wills[i] && (w.news || w.post && !w.posted)) { intends(i, w.news ? w.intent : -1, w.cause, w.posted ? null : w.post); w.posted = true; }
-    if (b && b.send >= 0) { const j = b.send, ok = send(band, i, j); b.send = -1; sendsNow(i, j, ok); if (!ok) w.runner = -1; }
+    if (b && b.send >= 0) { const j = b.send, ok = send(band, i, j); b.send = -1; sendsNow(i, j, ok); }
     if (w?.told) { const [why, how] = w.told; w.told = null; if (how !== 1) for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && own_(j) && awake(j) && senses(j, i)) own_(j).runner = i; fetchesNow(i, why, how); }
     if (w?.broke) { breaksNow(i, w.intent, w.cause, w.broke, w.news && !!wills[i]); w.broke = 0; } if (w) w.news = false;
     if (w?.mk) for (const [k, how, text] of judged(i, w.mk)) errsNow(i, k, how, text);
