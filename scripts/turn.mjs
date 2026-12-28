@@ -280,6 +280,13 @@ function checkPlanIt(plan, ctx) {
     const ready = step.do === "none" && left > 0 && t && !ctx.confused?.none && !ctx.cantAttack && !walled(t) ? (ctx.strikes ?? []).find(s => !s.dropped && !s.sheathed && !(s.weapon && released.has(s.weapon)) && !(s.bothToUse && freeHands < 1 && handsOf.get(s.weapon) !== 2) && !owes(s) && (s.shotsLeft == null || (shots[s.stack ?? s.id] ?? 0) < s.shotsLeft) && (s.ranged ? !s.maxRange || distanceTo(t, null) <= s.maxRange : distanceTo(t, s.reach) <= s.reach))?.name ?? null : null;
     return fleeBar(step, ctx.fleeing, facts) ?? confusedBar(step, ctx.fleeing ? null : ctx.confused, { ...facts, ready });
   };
+  /* a square farther from what it flees that one move from where the plan leaves it gets to (0.79.0): the squares beside it first, then the farthest, a dozen looks at most */
+  const farther = () => { const t = ctx.targets?.[ctx.fleeing.from] ?? ctx.allies?.[ctx.fleeing.from], air = hereElev > 0 && ctx.flySpeed > 0, kind = air ? "fly" : prone ? "crawl" : "stride", most = air ? ctx.flySpeed : prone ? (ctx.speed >= 2 * STEP_FT ? STEP_FT : 0) : ctx.speed;
+    if (!t || !here || !ctx.route || !(most > 0) || (!air && ctx.waterAt?.(here))) return null;
+    const feetAt = sq => { const keep = herePos; herePos = sq; const d = distanceTo(t, null); herePos = keep; return d; }, now = distanceTo(t, null), n = Math.floor(most / STEP_FT), all = [];
+    for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) if (x || y) { const sq = [here[0] + x, here[1] + y], feet = feetAt(sq); if (sq[0] >= 0 && sq[1] >= 0 && feet > now) all.push({ sq, feet, kind, by: Math.max(Math.abs(x), Math.abs(y)) }); }
+    const goes = c => { const w = ctx.route(here, c.sq, routes, { step: kind === "crawl", kind }); return !!w?.ok && w.cost <= most; };
+    return all.sort((a, b) => b.feet - a.feet || a.by - b.by).slice(0, 12).find(goes) ?? all.filter(c => c.by === 1).find(goes) ?? null; };
   let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
   for (const [n, step] of plan.steps.entries()) {
     let at = `Step ${plan.nums?.[n] ?? n + 1}`, pw = null; meta = null;
@@ -724,6 +731,10 @@ function checkPlanIt(plan, ctx) {
     if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
   /* a confused creature uses all its actions to attack (0.75.0): no stopping early with its target in reach (a later part of a power is checked alone, so not then) */
   if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !escapes && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
+  /* 0.79.0: "you must spend each of your actions trying to escape" (Player Core, Fleeing): no stopping, nor doing nothing, while a square farther off is in reach of one more move.
+     Only when that is sure: whom it flees is known, and the square and its cost come from the same routes as any move. A cornered creature may stop. */
+  if (ctx.fleeing?.from && left > 0 && Number.isFinite(left) && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !ctx.cantMove && !escapes && !sought && !surfaced && !opening && !fled && !gaveUp && !tree && !below) { const to = farther();
+    if (to) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but {they} {is|are} fleeing: every action goes on getting away from ${ctx.fleeing.from}, and {they} can still get farther off (${WORD[to.kind] ?? "Fly"} to [${to.sq[0]}, ${to.sq[1]}], ${to.feet} ft away).` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
 /** One spell step, checked. Rhea, 2026-11-07: a spell attack at one creature and a save spell at one creature run for real (the module casts, rolls the
