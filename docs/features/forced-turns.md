@@ -8,6 +8,7 @@ since: 0.75.0
 Conditions that take a monster's choices away: Fleeing and Confused. The module holds its plan to them.
 
 ## Decisions
+- **Haste's own action can't be demanded of a flier or a prone creature (0.79.0, the second review):** fleeing with only that action left and no Stride to make, it may stop: Fly and Crawl aren't allowed with it.
 - **Fleeing (Player Core pg. 444):** every action goes on getting away. Moves, Stand, Escape, opening a door, letting go of something and speech are allowed; everything else is refused, a Delay above all. A move that ends nearer to what it flees than it began is refused; one that ends as near isn't, because the way out can bend. Doing nothing, or stopping with actions left, is allowed only when no farther square is in reach (0.79.0): a cornered creature has nowhere to go.
 - **Whom it flees is read from the condition's origin,** or that of the effect that put it on, and told only when it perceives them. Not known: any move will do.
 - **Confused (pg. 443): the module rolls whom it attacks, in the open** (the coordinator's pick for Rhea, hers to overrule). Once a turn, among the creatures it perceives, friend or foe, that one move (on foot, flying or swimming) and its reach get to; none there, the nearest. The fallen only when nobody stands. Kept for the turn; rolled again only when that creature is dead or out of its sight.
