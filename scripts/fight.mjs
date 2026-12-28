@@ -1291,9 +1291,10 @@ async function settle(combat, combatant) {
     word why. Its card says so, once. Not on a turn the GM stepped back to, nor on a second look at the turn it was asked for. */
 async function cameRound(combat, tok, r) {
   const since = turnSince.get(combat.id), id = Object.entries(turns(combat).requests ?? {}).find(([, x]) => x === r)?.[0]; if (!id || r.state !== "done" || since == null || !(since > r.since) || steppedBack.has(combat.id) || String(r.note ?? "").includes("came round again")) return;
-  await addNote(combat, id, pro(`${tok.name} has had {their} turn this round and it came round again: press Next Turn.`, P(tok, combat)));
+  if (r.autoEnd && !r.gmEnded) return endAfter(combat, id);   /* 0.83.4: Auto ended it once and does so again; the 10 s check would, only later */
+  await save(combat, id, { noteAt: Date.now(), note: joinNote(combat, id, pro(`${tok.name} has had {their} turn this round and it came round again: press Next Turn.`, P(tok, combat))) });   /* noteAt (0.83.4): newer than another monster's last note, so it is the one shown */
 }
-async function onTurnChange(combat) {
+async function onTurnChange(combat, { tick = false } = {}) {
   if (!isRunner() || !combat?.started) return;
   const fightGone = () => !game.combats.has(combat.id);   /* 0.58.0 (EB-54): a fight deleted during one of the awaits below ends the call, before any write */
   const combatant = combat.combatant, tok = tokenOf(combat, combatant);
@@ -1321,7 +1322,8 @@ async function onTurnChange(combat) {
   /* a Delay ends the request and the monster comes back later this round for a whole new turn (0.12.0): a delayed request never blocks it */
   const mine = Object.values(turns(combat).requests).filter(r => !r.reaction && r.combatantId === combatant.id && r.round === combat.round);
   const had = mine.find(r => !r.delayed && !r.passed && !r.replanned && !r.byHand);
-  if (had) return cameRound(combat, tok, had);   /* a turn the module passed for a yield that has since ended (Fight on, a blow) is asked for after all */
+  if (had) return cameRound(combat, tok, had);
+  if (!tick && mine.some(r => r.byHand)) return;   /* 0.83.4: begun by hand stays by hand at a second look or a reload; only ticking again asks */   /* a turn the module passed for a yield that has since ended (Fight on, a blow) is asked for after all */
   const afterDelay = mine.some(r => r.delayed);
   starting.add(key);   /* before the first await (0.39.10): a second call during the flag's round trip found no key and made a second request */
   try { await holdFloor(tok, async () => {
@@ -1573,9 +1575,10 @@ function handBegun(combat, tok) {
 export function onTokenFlag(tok, change) {
   if (!isRunner()) return;
   if (foundry.utils.getProperty(change, `flags.${ID}.run`)) for (const c of game.combats.filter(c => c.started && tidOf(c.combatant) === tok.id)) {
-    if (!handBegun(c, tok)) { onTurnChange(c).catch(turnFault); continue; }
+    if (!handBegun(c, tok)) { onTurnChange(c, { tick: true }).catch(turnFault); continue; }
+    const words = `You had already begun ${tok.name}'s turn by hand, so finish it yourself: Angel plays {them} from {their} next turn. To give {them} a whole new turn now, untick Angel and tick it again.`;
     save(c, foundry.utils.randomID(8), { state: "manual", byHand: true, combatantId: c.combatant.id, tokenId: tok.id, round: c.round, turn: c.turn, at: Date.now(), since: clock(), labels: {}, log: {},
-      note: `You had already begun ${tok.name}'s turn by hand, so finish it yourself: Angel plays {them} from {their} next turn. To give {them} a whole new turn now, untick Angel and tick it again.` }).catch(turnFault);
+      note: words, leftNote: pro(words, P(tok, c)) }).catch(turnFault);
   }
   /* unticked during its own turn (0.29.1, F-1; Rhea, 2026-11-12: "Close it as Play it myself"): a request nothing of has run yet closes as Play it
      myself would, so a listening chat can't plan for a monster she has taken over. A turn Angel has started is left alone. */
@@ -5196,9 +5199,10 @@ export async function doIt(combat, requestId, { resume = false, auto = null } = 
   if (!clear) { if (running.has(requestId)) return; const words = REACTION_BUSY;
     const note = request(combat, requestId)?.note ?? ""; await save(combat, requestId, { go: false, ...(note.includes(words) ? {} : { note: joinNote(combat, requestId, words) }) }); return; }
   /* 0.83.3: Auto's own start looked at the pause and its tick before that wait, which can last a minute: looked at again */
-  if (auto) { const w = request(combat, requestId), t = sceneOf(combat)?.tokens.get(w?.tokenId); if (await pausedAuto(combat, requestId, t) || !auto()) return; }
+  /* 0.83.4: unless a GM pressed Do it meanwhile (`go`): then it is that press's run, or its `go` stood for good and the button stayed grey */
+  if (auto && !request(combat, requestId)?.go) { const w = request(combat, requestId), t = sceneOf(combat)?.tokens.get(w?.tokenId); if ((await pausedAuto(combat, requestId, t) || !auto()) && !request(combat, requestId)?.go) return; }
   if (running.has(requestId)) return;
-  running.add(requestId); try { await runTurn(combat, requestId); } catch (e) {
+  running.add(requestId); try { await runTurn(combat, requestId, { pressed: !auto && !resume }); } catch (e) {
     /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running". 0.79.0: so does any other error
        no step caught: the card said "running" for good, and only the runner's console knew why. What the GM took over or a step had already ended stays as it is */
     if (!e.notSaved && (e.gone || !["running", "ready"].includes(request(combat, requestId)?.state))) throw e;
@@ -5276,8 +5280,9 @@ function turnMovedOn(combat, r) {
   if (!r) return true;
   return !game.combats.has(combat.id) || !combat.started || combat.round !== r.round || combat.combatant?.id !== (r.reaction ? r.turnOf : r.combatantId);
 }
-async function runTurn(combat, requestId) {
-  const r = request(combat, requestId); if (!RESUMABLE.includes(r?.state)) throw new Error("That turn isn't ready.");
+async function runTurn(combat, requestId, { pressed = false } = {}) {
+  const r = request(combat, requestId), byPress = pressed || !!r?.go;   /* 0.83.4: Do it on this page never writes `go` */
+  if (!RESUMABLE.includes(r?.state)) throw new Error("That turn isn't ready.");
   const took = r.tookAt ?? null;   /* her last Play it myself as this run read the turn: a newer one stops the run (found live in 0.33.1's test builds) */
   const late = turnMovedOn(combat, r); if (!await ensureScene(combat, sceneOf(combat)?.tokens.get(r.tokenId))) return save(combat, requestId, { state: "stopped", go: false, note: cantOpen() });
   if (!late && turnMovedOn(combat, r)) return save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, "The turn moved on while the fight map was opening, so the plan wasn't started.") });
@@ -5293,7 +5298,7 @@ async function runTurn(combat, requestId) {
   const fell = async pos => { await save(combat, requestId, { pos, state: "done", ...(endsItself(request(combat, requestId), tok) ? { autoEnd: true } : {}), note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); };
   let again = false;   /* 0.83.3: back at a step after a readied action: Auto's first step too waits out a pause pressed meanwhile. The step the GM pressed for still runs */
   for (let i = r.pos ?? 0; i < r.steps.length; i++) {
-    if (i > (r.pos ?? 0) || (again && !r.go)) {   /* the game's pause pauses Auto too (Rhea, 2026-11-08): the step the GM pressed for still runs */
+    if (i > (r.pos ?? 0) || (again && !byPress)) {   /* the game's pause pauses Auto too (Rhea, 2026-11-08): the step the GM pressed for still runs */
       const was = !!tok.getFlag(ID, "auto"); await pausedAuto(combat, requestId, tok);
       /* 0.67.2 (EB-89): a Hold or a turn change during that wait is handled by the checks below (the run used to end here, its request left "running"
          for good); Auto unticked meanwhile leaves the next step to Next step */
@@ -5350,7 +5355,8 @@ async function runTurn(combat, requestId) {
       { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return;
         /* 0.83.2: it fell to the readied action: nothing more this turn, and nobody is asked for a new plan */
         if (rw.took && downNow(tok)) return fell(i);
-        if (rw.took) { again = true; i--; continue; } }
+        /* 0.83.4: paused in those seconds: Auto waits it out and looks again */
+        if (rw.took || (game.paused && tok.getFlag(ID, "auto") && !(byPress && i === (r.pos ?? 0)))) { again = true; i--; continue; } }
       /* out of hiding just before anything but Hide, Sneak, Step or an attack (Rhea, 2026-11-07, A) */
       if (revealsBefore(step) && !step.power?.hidden && !look.drop) await comeOut(combat, requestId, tok, actWords(step)).catch(e => { if (e?.gone) throw e; console.warn(`${ID} | out of hiding`, e); });
     }
