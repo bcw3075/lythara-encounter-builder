@@ -1091,14 +1091,26 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
     const d = distanceTo(t, null); if (d > M.range) return no(`${name} is ${d} ft away, beyond Demoralize's ${M.range} feet.`);
     return { ok: true, step: done, gives: key };
   }
-  const now = facts?.(), hand = (now?.freeHands ?? 1) > 0, held = !M.tripWith ? M.tripReach ?? 0 : Math.max(0, ...M.tripWith.filter(w => now?.strikes?.find(s => s.id === w.id)?.inHand !== false).map(w => w.reach)), reach = Math.max(held, hand && M.hands ? M.reach : 0);
-  if (!reach) return no(`${ab.name} needs a free hand, or a weapon that trips in hand.`);
-  if (t.prone) return no(`${name} is prone already.`);
+  const now = facts?.(), ready = id => now?.strikes?.find(s => s.id === id)?.inHand !== false;
+  if (M.slug === "feint") {   /* 0.81.0 */
+    if (ctx.cantAttack) return no(ctx.cantAttack);
+    if (channeled?.has?.(key)) return no(`{they} {feints|feint} at ${name} in this plan already: a second one adds nothing.`);
+    const arms = (ctx.strikes ?? []).filter(s => !s.ranged && ready(s.id)), reach = Math.max(0, ...arms.map(s => s.reach ?? 5)); if (!arms.length) return no(`Feint needs a melee attack to follow it, and {they} {has|have} none ready.`);
+    const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, beyond the reach of {their} melee attacks (${reach} ft).`);
+    if (walled(t)) return no(wallWords({ name }));
+    return { ok: true, step: done, gives: key };
+  }
+  const hand = (now?.freeHands ?? 1) > 0, tool = !M.tools ? M.toolReach ?? 0 : Math.max(0, ...M.tools.filter(w => ready(w.id)).map(w => w.reach)), reach = Math.max(tool, hand && M.hands ? M.reach : 0);
+  if (!reach) return no(`${ab.name} needs a free hand, or a weapon that ${M.slug === "trip" ? "trips" : `can ${ab.name}`} in hand.`);
+  if (M.slug === "trip" && t.prone) return no(`${name} is prone already.`);
+  if (M.slug === "grapple" && t.heldNew) return no(`{they} {has|have} hold of ${name} already, until the end of {their} next turn.`);
   const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name }));
-  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't Trip ${name}.` : `${name} is more than one size larger than {them}, too big to Trip.`);
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${ab.name} ${name}.` : `${name} is more than one size larger than {them}, too big to ${ab.name}.`);
   return { ok: true, step: { ...done, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
 }
+/** The check each of these rolls, for the step's line (0.79.1, 0.81.0). */
+const SKILL_WORDS = { trip: "Athletics check against their Reflex", shove: "Athletics check against their Fortitude", grapple: "Athletics check against their Fortitude", demoralize: "Intimidation check against their Will", feint: "Deception check against their Perception" };
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
@@ -1226,7 +1238,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   const d = distanceTo(t, last.reach ?? 5); if (d > (last.reach ?? 5)) return no(`${t.name ?? target} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
   if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
-  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null } };
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null, ...(step.miss ? { miss: step.miss } : {}) } };
 }
 /** A Rend step (0.76.0): after two of the Strikes it names, in a row, that hit one enemy. The Strike's damage again, as a hit's, with no roll to hit. */
 function checkRend(step, ab, t, { ctx, last, no }) {
@@ -1286,6 +1298,12 @@ export const leftOut = (step, rec) => step?.do === "ability" && !step.power && t
 export function lostFollowUp(steps = [], log = {}, i = 0) {
   const s = steps?.[i]; if (s?.do !== "ability" || s.power || s.mode !== "check" || !s.needsHit || s.actions !== 0) return false;
   const b = lastDone(steps, log, i); return b?.step?.do === "strike" && b.step.target === s.target && ((b.rec.attack && b.rec.attack.degree < 2) || b.rec.flat?.ok === false);
+}
+/** The Strike to make instead of step i (0.81.0): a Grab or the like that costs an action, whose Strike just missed, when its plan said "miss": "strike" (that
+    Strike once more, at the same creature). Null when it didn't, or the Strike hit: then the look asks again, as before. */
+export function strikeAgain(steps = [], log = {}, i = 0) {
+  const s = steps?.[i]; if (s?.miss !== "strike" || !(s.actions > 0) || !lostFollowUp([...steps.slice(0, i), { ...s, actions: 0 }], log, i)) return null;
+  return { do: "strike", item: lastDone(steps, log, i).step.item, target: s.target, why: "the last one missed" };
 }
 /** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
 export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
@@ -1699,8 +1717,8 @@ function describeStepIt(s) {
   if (s.do === "drop-prone") return "Drops prone.";
   if (s.do === "ability") {
     const flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
-    if (s.mode === "check" && s.skill) return `${s.itemName} at ${s.targetName}: one ${s.check === "trip" ? "Athletics check against their Reflex" : "Intimidation check against their Will"} DC${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}${flat}; the module rolls it and applies the result.`;   /* 0.79.1 */
-    if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
+    if (s.mode === "check" && s.skill) return `${s.itemName} at ${s.targetName}: one ${SKILL_WORDS[s.check]} DC${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}${flat}; the module rolls it and applies the result.`;   /* 0.79.1 */
+    if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}${s.miss === "strike" && s.actions ? "; if the Strike before it misses, that Strike once more instead" : ""}.`;
     if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     if (s.mode === "contest") return `${s.itemName} at ${listWords(s.targets)}: one ${s.check[0].toUpperCase()}${s.check.slice(1)} check against ${s.targets.length > 1 ? "each one's" : "their"} ${s.against[0].toUpperCase()}${s.against.slice(1)} DC; the module rolls it and puts its effect on.`;   /* 0.79.1 */
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
@@ -1877,16 +1895,34 @@ export function followUpOutcome(check, degree, { held = false, who = "The target
     if (degree === 3) out.damage = "1d6[bludgeoning]";
     if (degree === 0) out.self.push("prone");
   } else if (check === "shove") {
-    if (degree >= 2) out.gm = `Move ${who} ${degree === 3 ? 10 : 5} ft straight away from ${me} (the module doesn't move a pushed creature).`;
+    if (degree >= 2) out.gm = `Move ${who} ${degree === 3 ? 10 : 5} ft straight away from ${me} (something is in the way there, or the module couldn't tell).`;
     if (degree === 0) out.self.push("prone");
   } else if (check === "reposition") {
     if (degree >= 2) out.gm = `Move ${who} up to ${degree === 3 ? 10 : 5} ft closer to ${me}, staying within {their} reach (the module doesn't move a pulled creature).`;
     if (degree === 0) out.gm = `${who} can move ${me} up to 5 ft (as if they Repositioned {them}): apply what they choose.`;
   }
+  if (check === "feint" && degree !== 1) out.gm = degree ? `${who} is off-guard to ${me}'s ${degree === 3 ? "melee attacks until the end of {their} next turn" : "next melee attack this turn"}: keep that in mind, unless the Conditions Manager has put it on since.` : `${me} is off-guard to ${who}'s melee attacks until the end of {their} next turn: keep that in mind, unless the Conditions Manager has put it on since.`;   /* 0.81.0: only when it didn't put it on itself */
   if (check === "demoralize" && degree >= 2) { out.target.push("frightened"); out.value = degree === 3 ? 2 : 1; }   /* 0.79.1 */
   if (out.gm) out.gm = pro(out.gm, forms);   /* "its reach" and the like are the monster's (0.30.1) */
   return out;
 }
+/** What the Conditions Manager made of a Grapple's or a Feint's card (0.81.0), from the rows it writes on it: "grabbed", "restrained", "feint", "immune",
+    "error" when it couldn't put it all on, "none" when a failure puts nothing on, or null when it doesn't say: then this module does it, or tells the GM. */
+export function maneuverMade(rows, degree = 1) {
+  if (!Array.isArray(rows)) return null;
+  if (rows.some(r => r.state === "error")) return "error"; if (rows.some(r => r.state === "immune")) return "immune";
+  const made = rows.find(r => ["grip", "regrip"].includes(r.state))?.what ?? (rows.some(r => /^feint-(crit|next|self)$/.test(r.state)) ? "feint" : null);
+  return made ?? (degree === 1 || (degree === 0 && rows.some(r => r.state === "choice")) ? "none" : null);
+}
+/** Which way a push sends a creature: from the middle of the one that pushed to its own, to the nearest of the eight ways. a, b: their squares; an, bn: their
+    sizes. Null when both have one middle (one stands in the other's space). */
+export function pushWay(a, an, b, bn) {
+  const dx = b[0] + bn / 2 - a[0] - an / 2, dy = b[1] + bn / 2 - a[1] - an / 2; if (!dx && !dy) return null;
+  const k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); return [Math.round(Math.cos(k * Math.PI / 4)), Math.round(Math.sin(k * Math.PI / 4))];
+}
+/** The squares a push of that many feet goes, each as the steps to try, first choice first: a second diagonal in a row counts 10 feet, so 10 feet on the
+    diagonal is one diagonal and one square along either side of it. */
+export const pushSteps = (way, feet) => feet < 10 ? [[way]] : [[way], way[0] && way[1] ? [[way[0], 0], [0, way[1]]] : [way]];
 /** The cover Take Cover gives against one creature, from the cover it has against that creature now, as Visioner's own Take Cover works it out (8.14.17):
     standard or greater becomes greater, anything less becomes standard; prone with none at all gives greater cover against ranged attacks only. */
 export const coverAfterTaking = (now = "none", prone = false) => now === "standard" || now === "greater" ? "greater" : prone && (!now || now === "none") ? "prone-ranged" : "standard";
