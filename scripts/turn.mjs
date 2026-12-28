@@ -2017,6 +2017,20 @@ export const settleFrom = (stamp, entered, s = SETTLE) => stamp != null && enter
    try spent: the plan may stand if it says why, and the card shows the reason. Pure. */
 /** Whether a checked step heals: a healing spell at one friend, Heal's or Harm's 3-action area that mends, Battle Medicine, a potion, a self-heal. */
 export const healsStep = s => (s?.do === "spell" && (s.mode === "heal" || (s.mode === "area" && !!s.vital?.mends))) || (s?.do === "ability" && ["medicine", "drink", "selfheal"].includes(s.mode));   /* review 5: no trait test (Heal at an undead foe has the healing trait; checked steps carry no traits) */
+/** Steps that undo each other with nothing between (0.79.0), as the ask to the thinker, or "": moves that end where they began, Drop Prone then Stand, and Take Cover then leaving
+    the square it was taken in (or Standing, when being prone was the cover). Never a refusal: now and then it is meant. A Sneak is left out (it can lose a foe and come back). Pure. */
+export function wastedAsk(steps = []) {
+  const goes = s => isMove(s) && s.do !== "sneak" && !s.power && Array.isArray(s.from) && Array.isArray(s.to), out = [];
+  for (let i = 0; i < steps.length; i++) {
+    const a = steps[i], b = steps[i + 1]; if (!b) break;
+    if (a.do === "drop-prone" && b.do === "stand") out.push("Drops Prone and Stands straight up again");
+    if (a.do === "take-cover" && ((goes(b) && !same(b.from, b.to)) || (b.do === "stand" && a.why === "prone"))) out.push(`Takes Cover and then ${b.do === "stand" ? "Stands, which ends it" : "moves, which ends it"}`);
+    if (!goes(a) || (steps[i - 1] && goes(steps[i - 1])) || same(a.from, a.to) || Number.isFinite(a.fromHeight)) continue;   /* a flier's moves up and down are left alone */
+    let j = i; while (j + 1 < steps.length && goes(steps[j + 1]) && !Number.isFinite(steps[j + 1].fromHeight)) j++;
+    if (j > i && same(a.from, steps[j].to)) out.push("moves away and back to the square it started from with nothing done between");
+  }
+  return out.length ? `The plan wastes actions: it ${listWords(out)}. Use them another way, or hand the same plan in again if that is meant.` : "";
+}
 /** The asks for a plan, [{ key (the plan's word that answers it), ask }], in the thinker's words (labels and spell names only). info: { rung (memory.mjs RUNGS index), steps (checked), plan (cleaned),
     hurt: [{ label, word, self }] friends (itself too) at half their HP or less, or down and not dead, that it knows of; healers: [names] what it could heal
     with now (spells with a slot or use left, Battle Medicine it can use, potions; a self-heal only when it is hurt itself); spells: [{ name, rank, left }]
