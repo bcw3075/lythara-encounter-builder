@@ -3455,11 +3455,18 @@ function insideAt(tok, target, scene) {
   return { x: tok.x + gap * px, y: tok.y + gap * px, elevation: tok.elevation, ...(lv && its && lv.id !== its.id ? { level: lv.id } : {}) };
 }
 /** A monster's grip on a creature ends (0.76.0: it is swallowed): the Conditions Manager's grip by this monster, or with nobody's book on it the plain Grabbed or
-    Restrained someone put on. What another creature holds stays. */
-async function gripGone(tok, target) {
+    Restrained someone put on (`shared`: another holds it too, so that stays). What another creature holds stays. */
+async function gripGone(tok, target, shared = false) {
   const a = target.actor, mine = (a.itemTypes?.effect ?? []).filter(e => { const m = e.flags?.[CONDITIONS_MANAGER]?.maneuver; return m?.by === tok.uuid && m.kind === "grapple"; }).map(e => e.id);
-  const loose = mine.length || heldBy(a).length ? [] : (a._source?.items ?? []).filter(x => x.type === "condition" && ["grabbed", "restrained"].includes(x.system?.slug) && !x.flags?.pf2e?.grantedBy?.id).map(x => x._id);
+  const loose = shared || mine.length || heldBy(a).length ? [] : (a._source?.items ?? []).filter(x => x.type === "condition" && ["grabbed", "restrained"].includes(x.system?.slug) && !x.flags?.pf2e?.grantedBy?.id).map(x => x._id);
   const ids = [...mine, ...loose].filter(x => a.items.has(x)); if (ids.length) await watched(() => a.deleteEmbeddedDocuments("Item", ids));
+}
+/** It missed a Grapple against someone already held (0.83.0): its own hold on them ends ("mine"), another's stays ("none"), and with nobody's book
+    saying who holds them, or a hold that didn't come off, it is for the GM ("unsure"). */
+async function holdAfterMiss(combat, tok, target) {
+  if (!isHeld(target.actor)) return "none";
+  const others = holdersNow(combat, target).filter(h => h !== tok.id); if (!holdsNow(combat, tok, target)) return others.length ? "none" : "unsure";
+  await gripGone(tok, target, others.length > 0); return isHeld(target.actor) && !others.length ? "unsure" : "mine";
 }
 /** A monster with someone inside it has moved (0.76.0): their tokens come along, once its walk is over. */
 /** The write that says a creature is inside nobody. */
@@ -3739,14 +3746,19 @@ async function runAbility(combat, id, i, step, tok, target) {
         /* 0.81.0: its own Grapple and Feint: the Conditions Manager reads the card, puts the result on and ends it on the right turn */
         const kept = step.skill && ["grapple", "feint"].includes(step.check) && rec.check.handed && rec.check.message ? rec.check.degree === 1 && !rec.held ? "none" : await resultVia(rec.check.message, rec.check.degree) : null;
         if (kept) { o = { ...o, target: ["grabbed", "restrained"].includes(kept) ? [kept] : [], self: [], gm: rec.check.degree === 0 && step.check === "grapple" ? o.gm : kept === "error" ? o.gm ?? putOnWords(step.check, rec.check.degree, step.target) : null }; if (kept === "immune") await addNote(combat, id, `${target.name} is immune, so ${step.itemName} does nothing.`); }
+        /* 0.83.0: missed against someone already held: whose hold it was is known, so its own ends here, another's stays, and the GM is asked only when nobody's book says */
+        const hold = step.check === "grapple" && rec.held && rec.check.degree <= 1 && kept !== "error" ? kept ? "none" : await holdAfterMiss(combat, tok, target) : null;
+        if (hold === "mine") await addNote(combat, id, `${target.name} is free of ${tok.name}'s hold.`);
+        if (hold && hold !== "unsure") o.gm = followUpOutcome(step.check, rec.check.degree, { who: step.target, me: tok.name, forms: P(tok, combat) }).gm;
         const calm = step.check === "demoralize" && o.target.length ? immuneTo(target.actor, { system: { traits: { value: ["auditory", "emotion", "fear", "mental"] } } }) : null; if (calm) { o.target = []; await addNote(combat, id, `${target.name} is immune to ${calm}, so {their} threat does nothing.`.replace("{their}", pro("{their}", P(tok, combat)))); }
         for (const c of kept ? [] : o.target) { if (o.value) { const had = target.actor.getCondition?.(c); if (!had) await target.actor.increaseCondition(c, { value: o.value }); else if (had.value < o.value) await game.pf2e.ConditionManager.updateConditionValue(had.id, target.actor, o.value); continue; }   /* never added to one already there */ if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { theirs = await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
         for (const c of o.self) if (!actor.hasCondition(c)) await actor.increaseCondition(c);
         if (step.check === "demoralize" && !awedBy(combat, tok, target.id)) await target.actor.createEmbeddedDocuments("Item", [awedEffect(tok)]).catch(e => console.warn(`${ID} | demoralize immunity`, e));
         /* one save: the record, the GM's instruction, and the grip its own Grab made (only those can be kept hold of later) */
-        await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? owe(combat, id, i, () => followUpOwed(combat, step, tok, target, rec, o)) : {}),
+        await saveTurns(combat, { [`requests.${id}.log.${i}.effects`]: { target: o.target, self: o.self, damage: o.damage, gm: o.gm }, ...(o.gm ? owe(combat, id, i, () => followUpOwed(combat, step, tok, target, hold ? { ...rec, held: hold === "unsure" } : rec, o)) : {}),
           ...(step.check === "demoralize" ? { [`awed.${tok.id}.${target.id}`]: true } : {}),
           ...(went && request(combat, id).seen?.others?.[step.target] ? { [`requests.${id}.seen.others.${step.target}.square`]: squareOf(landed(target), scene) } : {}),   /* its own doing is no news */
+          ...(hold === "mine" ? { [`grips.${tok.id}.${target.id}`]: null } : {}),
           ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, ...(theirs || kept ? { cm: true } : {}) } } : {}) });
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
