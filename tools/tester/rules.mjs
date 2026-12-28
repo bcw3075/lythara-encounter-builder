@@ -115,6 +115,8 @@ export const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").
 
 /** A repeatable source of numbers (mulberry32), and one seed out of several keys, so what one turn draws doesn't move what the next one does. */
 export function seeded(s) { let a = s >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+/** A creature's conditions: its own items, and an Immobilized that an effect only holds in memory (PF2e's critical Tangle Vine: no item, yet it can't move). One that a grab brings along isn't told apart from the grab. */
+export function condsOf(a) { const own = [...(a.itemTypes?.condition ?? [])]; if (own.some(c => ["grabbed", "restrained", "immobilized"].includes(c.slug))) return own; const held = [...(a.conditions ?? [])].find(c => c.slug === "immobilized" && c.inMemoryOnly); return held ? [...own, { id: "memory-immobilized", slug: "immobilized", system: { value: { value: null } }, flags: {} }] : own; }
 export const mix = (...keys) => { let h = 2166136261; for (const c of keys.join("|")) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
 
 /** The cards of one span. A save written on the card that asked it (a "save" on the tape) counts as one too, unless a message of its own says the same. */

@@ -1,7 +1,7 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
 import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
-import { clearing, faceFor, oursToken, runsOn, splitParts, grip } from "./rules.mjs";
+import { clearing, condsOf, faceFor, oursToken, runsOn, splitParts, grip } from "./rules.mjs";
 import { follower } from "./follow.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf, oddWords } from "./referee.mjs";
@@ -73,7 +73,7 @@ export function attach(B) {
     return { t: Date.now(), round: fight()?.round ?? 0, turn: fight()?.combatant?.tokenId ?? null, tokens: Object.fromEntries(T.map(t => { const a = t.actor, h = a.system.attributes;
       return [t.id, { id: t.id, name: t.name, actor: a.id, side: a.type === "npc" ? "monster" : "party", sq: sq(t), high: t.elevation ?? 0, w: t.width, hidden: t.hidden, hp: h.hp.value, temp: h.hp.temp || 0, max: h.hp.max, ac: h.ac.value, dead: a.type === "npc" ? a.isDead : !!a.statuses?.has?.("dead"),   /* PF2e calls a hero at 0 without Dying dead too: the very thing C-13 looks for */
         saves: Object.fromEntries(Object.entries(a.saves ?? {}).map(([k, s]) => [k, s?.mod])), perception: a.perception?.dc?.value ?? null, shield: h.shield ? { raised: !!h.shield.raised, hp: h.shield.hp?.value ?? null, hardness: h.shield.hardness ?? null } : null,
-        conds: a.itemTypes.condition.map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired, dur: { value: e.system.duration?.value ?? null, unit: e.system.duration?.unit ?? null, expiry: e.system.duration?.expiry ?? null }, start: e.system.start?.initiative ?? null, since: e.system.start?.value ?? null, by: e.system.context?.origin?.token?.split(".").pop() ?? null, ...affOf(e) })),
+        conds: condsOf(a).map(cond), effects: a.itemTypes.effect.map(e => ({ id: e.id, slug: e.slug ?? e.name, name: e.name, expired: !!e.isExpired, dur: { value: e.system.duration?.value ?? null, unit: e.system.duration?.unit ?? null, expiry: e.system.duration?.expiry ?? null }, start: e.system.start?.initiative ?? null, since: e.system.start?.value ?? null, by: e.system.context?.origin?.token?.split(".").pop() ?? null, ...affOf(e) })),
         hardness: Number(a.hardness) || 0, iwr: { immunities: h.immunities.map(plainIwr), weaknesses: h.weaknesses.map(plainIwr), resistances: h.resistances.map(plainIwr) }, traits: [...(a.traits ?? [])],
         uses: usesOf(a), sees: Object.fromEntries(T.filter(o => o.id !== t.id).map(o => { try { return [o.id, v?.getVisibility(t.id, o.id) ?? "observed"]; } catch { return [o.id, null]; } })) }]; })) }; };
   /* a venom's or a disease's place in its stages, as the Conditions Manager keeps it */
