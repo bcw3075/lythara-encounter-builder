@@ -3413,6 +3413,11 @@ async function carryInside(combat, doc) {
   if (Object.keys(seen).length) await saveTurns(combat, seen);
 }
 const originOf = item => !applySetting() && item?.uuid ? { flags: { pf2e: { origin: { uuid: item.uuid, type: item.type, sourceId: item.sourceId ?? null } } } } : {};
+/** An Escape that worked (0.79.0): the Conditions Manager takes the hold off a moment later, and that is the plan's own doing, so the rest goes on without asking again. */
+async function brokeFree(combat, id, actor, before) {
+  for (let t = 0; t < 3000 && ["grabbed", "restrained"].some(c => actor.hasCondition?.(c)); t += 100) await sleep(100);
+  const seen = request(combat, id).seen; if (seen?.me) await save(combat, id, { seen: { me: { conditions: absorbOwn(seen.me.conditions ?? [], before, situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions, ["grabbed", "restrained", "immobilized", "off-guard"]) } } });
+}
 async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
   const ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
@@ -3435,9 +3440,11 @@ async function runAbility(combat, id, i, step, tok, target) {
           const card = waitFor(pending, "saving-throw"); await watched(() => cm.retch(actor, "sickened", { skipDialog: true })); const m = await card;
           await record({ rolled: { message: m?.id ?? null, degree: DEGREE[m?.flags?.pf2e?.context?.outcome] ?? null } });
         } else {
+          const held = situationOf({ me: { conditions: conditionWords(actor) } }).me.conditions;
           const res = await watched(() => game.pf2e.actions.get("escape").use({ actors: [actor], target: target?.object, multipleAttackPenalty: step.variant ?? 0, event: clickWith("showCheckDialogs") }));
           const got = (Array.isArray(res) ? res : []).find(x => x?.outcome in DEGREE); if (!got) return "ask";
           await record({ rolled: { message: got.message?.id ?? null, degree: DEGREE[got.outcome] } });
+          if (DEGREE[got.outcome] >= 2) await brokeFree(combat, id, actor, held);
         }
       } else if (now === "medicine") {
         /* 0.65.0 (the Darkmoon Vale game, item 4): the healer's own Medicine, at the DC the step chose, never the selected token's */
@@ -5242,6 +5249,9 @@ async function runTurn(combat, requestId) {
       if (step.do === "burrow" && !step.below && (step.fromBelow || isBelow(tok)) && result !== "gm" && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [isBelow(tok) ? { who: "me", what: "stopped", at: squareOf(tok, sceneOf(combat)) } : { who: "me", what: "surfaced" }], tok, step.fromBelow ? { counted: false } : {});   /* a reload before this repeats nothing: the Seek's record says it's done, and this is reached again */   /* up out of the ground (0.16.0): asked again at the surface, as after a Seek; and (0.18.0) one meant to come up that was stopped short below, even from the surface and as the last step, so it isn't left underground with actions unspent */
       if (step.do === "interact" && (result === "opened" || result === "stuck") && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: result }], tok, { counted: false });   /* 0.47.1 (F1): the door is open, so ask again with the way through */
       if (step.do === "seek" && result !== "gm" && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "sought" }], tok, { counted: false });   /* a reload before this repeats nothing: the Seek's record says it's done, and this is reached again */
+      /* 0.79.0: an Escape that failed with steps after it, planned as if it worked; and one that ended the plan with actions left, either way: asked again for the rest */
+      if (step.mode === "escape" && result === "next" && request(combat, requestId).state !== "manual") { const now = request(combat, requestId), won = now.log?.[i]?.rolled?.degree >= 2;
+        if (i + 1 < r.steps.length ? !won : actionsOf(tok.actor, combat) - (now.spent ?? 0) - spentBy(r.steps.slice(0, i + 1), now.log).actions > 0) return replan(combat, { ...now, id: requestId }, i + 1, [{ who: "me", what: won ? "free" : "notFree", from: step.target ?? null }], tok, { counted: false }); }
       /* a Stride, Step or Crawl that ended short of its square: the rest was planned from there, so ask again (the reason names the square, never what stopped it) */
       const at = squareOf(tok, sceneOf(combat));
       if (isMove(step) && !morePart(r.steps, i) && result !== "gm" && !same(at, step.to) && (i + 1 < r.steps.length || step.do === "flee") && request(combat, requestId).state !== "manual") return replan(combat, { ...request(combat, requestId), id: requestId }, i + 1, [{ who: "me", what: "stopped", at }], tok);

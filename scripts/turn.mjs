@@ -268,6 +268,7 @@ function checkPlanIt(plan, ctx) {
   /* what a power's requirements are held against, as things stand at that step (0.75.0) */
   const needFacts = target => ({ strikes: (ctx.strikes ?? []).map(s => ({ id: s.id, name: s.name, inHand: !s.dropped && !(s.weapon && released.has(s.weapon)) && (!s.sheathed || (drawn.has(s.weaponItem) && !released.has(s.id))) })), holding: [...holding.values()], freeHands, prone, me: ctx.me,
     grips: Object.values(ctx.targets ?? {}).filter(t => t.held), maybe: Object.values(ctx.targets ?? {}).filter(t => t.maybeHeld), gripsNow: grabbed.has(target) || (!target && grabbed.size > 0), nearFoe: Object.values(ctx.targets ?? {}).some(t => !t.dead && distanceTo(t, 5) <= 5) });
+  const freed = new Set();   /* whose hold an Escape earlier in this plan goes at (0.79.0) */
   const toLoad = {};   /* reload actions still owed by each Strike this plan has shot with or loaded (0.75.0) */
   const owes = s => s.id in toLoad ? toLoad[s.id] : s.unloaded ?? 0;
   /* Fleeing and Confused take its choices away (0.75.0, forced.mjs): what a move's end does to the distance is measured with the creature on its new square */
@@ -347,6 +348,8 @@ function checkPlanIt(plan, ctx) {
       attacks += Number(r.step.mapCounts) || 0;
       if (r.step.attack) took = tookProne = false;
       if (r.step.check === "grapple") grabbed.add(r.step.target);
+      /* 0.79.0: the steps after an Escape are planned as if it works (a failed one has it asked again); while another creature it knows of still holds it, it stays held */
+      if (r.step.mode === "escape") { freed.add(r.step.target); if (!Object.entries(ctx.targets ?? {}).some(([k, x]) => x.holding && !freed.has(k))) ctx = { ...ctx, cantMove: null, cantAttack: null, grabbed: false }; }
       if (r.step.mode === "trample") { routes.push(r.step.route); here = [...r.step.to]; herePos = here; moved = true; took = tookProne = false; }   /* 0.76.0 */
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
@@ -698,19 +701,20 @@ function checkPlanIt(plan, ctx) {
   }
   /* actions the plan leaves unused (0.39.11, the live test: a kobold drew its sling and stopped, its third action unspent and unexplained). Not counted
      when the plan says so itself (a "none" or a Delay) or when it is asked again after its last step (a Seek, coming up, fleeing, a yield). */
-  const spare = Number.isFinite(left) && left > 0 && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "none" || x.do === "delay") ? left : 0;
+  const escapes = steps.at(-1)?.mode === "escape";   /* 0.79.0: a plan that ends in one is asked again for the rest */
+  const spare = Number.isFinite(left) && left > 0 && !escapes && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "none" || x.do === "delay") ? left : 0;
   /* 0.51.2 (dl-5, Rhea at a real table: "Angel is not thining about him needing to use a move to keep flying"): a flier that ends its plan in the air
      with no Fly this round would fall at the end of its turn (Rules ID 2344), so the plan is sent back to spend one, a hover (Fly 0 ft) at least.
      Not for one up a tree it climbed (it holds on), nor a plan that is asked again after its last step (it can still Fly then), nor one that can't
      Fly at all now (no actions left, or grabbed, immobilized or restrained: it falls by the rules; review F2). */
-  if (hereElev > 0 && ctx.flySpeed > 0 && !tree && !ctx.flownBefore && !ctx.cantMove && Number(ctx.actions) > 0 && !steps.some(x => x.do === "fly") && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "delay"))
+  if (hereElev > 0 && ctx.flySpeed > 0 && !tree && !ctx.flownBefore && !ctx.cantMove && Number(ctx.actions) > 0 && !steps.some(x => x.do === "fly") && !escapes && !sought && !surfaced && !opening && !fled && !gaveUp && !steps.some(x => x.do === "delay"))
     return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
   if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => !x.power && (x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride)).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
     if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
   /* a confused creature uses all its actions to attack (0.75.0): no stopping early with its target in reach (a later part of a power is checked alone, so not then) */
-  if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
+  if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !escapes && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
   return { ok: true, steps, spare, actions: ctx.actions };
 }
 /** One spell step, checked. Rhea, 2026-11-07: a spell attack at one creature and a save spell at one creature run for real (the module casts, rolls the
@@ -1425,6 +1429,8 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
     case "extended": return say(`The map was extended to the ${c.side ?? "edge"}: there is more ground that way now, and ${it ? "{they} {keeps|keep} {their} turn" : `${who} keeps {their} turn`}.${nameOf === LABELS && (c.side === "north" || c.side === "west") ? " Every square's number shifted by the new strip, so read positions afresh from this packet." : ""}`);
     case "noClimb": return say(`${who} failed {their} Athletics check to Climb and made no progress${c.height ? ` (still ${c.height} ft up)` : " (still on the ground)"}.`);
     case "sought": return say(`${who} finished Seeking: what {they} {perceives|perceive} now shows what {they} found.`);
+    case "free": return say(`${who} broke free of ${nameOf(c.from) ?? c.from ?? "what held {them}"}.`);   /* 0.79.0 */
+    case "notFree": return say(`${who} tried to Escape${c.from ? ` from ${nameOf(c.from) ?? c.from}` : ""} and failed: {they} {is|are} still held.`);
     case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
     case "surfaced": return say(`${who} came up out of the ground: what {they} {perceives|perceive} now is what {they} {sees|see} at the surface.`);
