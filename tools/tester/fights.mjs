@@ -51,7 +51,7 @@ export function attachFights(B, { actorOf, party, scene, mend, arm }) {
     throw new Error(`${a.name} can't be made fit again: ${a.items.filter(i => ["condition", "effect"].includes(i.type)).map(i => i.slug)}`); };
   /** One fight to its end. route: "api" or "chat". Answers { score, packets, rounds, end }. */
   async function play(def, { route, rounds }) {
-    const old = fight(); if (old) await old.delete({ [RUNNER]: { asked: true } }); const s = scene(); await s.deleteEmbeddedDocuments("Token", s.tokens.contents.filter(t => t.actor?.type === "npc").map(t => t.id));
+    const old = fight(); if (old) await old.delete({ [RUNNER]: { asked: true } }); const s = scene(); await B.swept(true);
     const P = party(), T = [];
     for (const [n, a] of P.entries()) { await fresh(a); await mend(a); await arm(a); const t = s.tokens.find(x => x.actorId === a.id); if (t) await t.update({ x: def.party[n][0] * PX, y: def.party[n][1] * PX, hidden: false }, { teleport: true, animate: false }); T.push(t); }
     const M = []; for (const [name, i, j] of def.monsters) { const a = await actorOf(name), [m] = await s.createEmbeddedDocuments("Token", [{ ...(await a.getTokenDocument({ x: i * PX, y: j * PX })).toObject(), sight: { enabled: true }, hidden: false, flags: { [NS]: { bench: "monster" }, [RUNNER]: { run: true, auto: true } } }]); M.push(m); }

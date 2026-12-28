@@ -1,7 +1,7 @@
 /* The tester's engine, on Angel's page (the active GM, not the runner): it arranges a board, lets the module run one short plan, records what really
    changed in Foundry, asks the referee, and goes on to the next case. */
 import { boot, guard, inTurn, limit, pressCard, sleep, walk } from "./page.mjs";
-import { faceFor, runsOn, splitParts, grip } from "./rules.mjs";
+import { clearing, faceFor, oursToken, runsOn, splitParts, grip } from "./rules.mjs";
 import { follower } from "./follow.mjs";
 import { CREATURES, casesFor } from "./cases.mjs";
 import { judgeCase, noiseOf, oddWords } from "./referee.mjs";
@@ -52,11 +52,13 @@ export function attach(B) {
   /* a table's own sheets may stand in for the bench's (B.table): copies in this world, flagged real1, real2 ... in the order of the seats */
   const real = () => game.actors.filter(a => /^real\d$/.test(a.getFlag(NS, "bench") ?? "")).sort((a, b) => a.getFlag(NS, "bench").localeCompare(b.getFlag(NS, "bench")));
   const party = () => B.real ? real() : PARTY.map(([, r]) => game.actors.find(a => a.getFlag(NS, "bench") === r));
+  /** Takes off what the tester itself made and this table has no use for; nothing else is ever deleted. `strict`: somebody else's token in the open stops the run. */
+  const swept = B.swept = async strict => { const c = clearing(scene().tokens.contents, party().map(a => a?.id)); if (strict && c.stop) throw new Error(c.stop); if (c.gone.length) await scene().deleteEmbeddedDocuments("Token", c.gone); return c; };
   /** Copies of a table's own sheets (their data as the other world gave it) into this world, in the bench's folder and out of any player's list but the tester's. */
-  B.enlist = async sheets => { if (B.busy?.()) throw new Error("already running"); if (sheets.length > PARTY.length) throw new Error(`at most ${PARTY.length} sheets`); guard(); { const old = new Set(real().map(a => a.id)), gone = scene().tokens.filter(t => old.has(t.actorId)).map(t => t.id); if (gone.length) await scene().deleteEmbeddedDocuments("Token", gone); } const folder = game.folders.find(f => f.type === "Actor" && f.name === "Bench"), player = game.users.getName(PLAYER); if (real().length) await Actor.deleteDocuments(real().map(a => a.id));
+  B.enlist = async sheets => { if (B.busy?.()) throw new Error("already running"); if (sheets.length > PARTY.length) throw new Error(`at most ${PARTY.length} sheets`); guard(); { const old = new Set(real().map(a => a.id)), on = scene().tokens.filter(t => old.has(t.actorId)), gone = on.filter(oursToken).map(t => t.id); if (gone.length < on.length) throw new Error(`tokens of the old sheets that the tester didn't make: ${on.filter(t => !oursToken(t)).map(t => t.name).join(", ")}. Take them off first`); if (gone.length) await scene().deleteEmbeddedDocuments("Token", gone); } const folder = game.folders.find(f => f.type === "Actor" && f.name === "Bench"), player = game.users.getName(PLAYER); if (real().length) await Actor.deleteDocuments(real().map(a => a.id));
     for (const [n, src] of sheets.entries()) { const o = { ...src, folder: folder?.id ?? null, ownership: { default: 0, [player.id]: 3 }, flags: { ...src.flags, [NS]: { bench: `real${n + 1}` } } }; delete o._id; await Actor.create(o); } return real().length; };
   /** Who sits at the table: true for the real sheets' copies, false for the bench's five. The others leave the board. */
-  B.table = async on => { if (B.busy?.()) throw new Error("already running"); guard(); if (on && real().length < 2) throw new Error("no real sheets in this world"); B.real = !!on; const mine = new Set(party().map(a => a.id)), away = tokens().filter(t => t.actor?.type === "character" && t.actor.getFlag(NS, "bench") && !mine.has(t.actorId)).map(t => t.id); if (away.length) await scene().deleteEmbeddedDocuments("Token", away); return party().map(a => [a.getFlag(NS, "bench"), a.level]); };
+  B.table = async on => { if (B.busy?.()) throw new Error("already running"); guard(); if (on && real().length < 2) throw new Error("no real sheets in this world"); B.real = !!on; const away = await swept(false); if (away.stop) say("table", away.stop); return party().map(a => [a.getFlag(NS, "bench"), a.level]); };
   B.show = async () => { if (canvas.scene?.id !== scene().id) await scene().view(); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "view", { scene: scene().id }).catch(e => say("view", p, e.message)); };
 
   /* ---------- the monster ---------- */
@@ -148,12 +150,10 @@ export function attach(B) {
   const unwall = async () => { const l = scene().walls.filter(w => w.getFlag(NS, "bench") === "case").map(w => w.id); if (l.length) await scene().deleteEmbeddedDocuments("Wall", l); };
   async function arrange(actor, c) {
     if (B.real && !B.bouts?.on) throw new Error("other sheets sit at the table, and this is written for the bench's five: B.table(false) first"); guard(); await endFights(); await areas().catch(e => say("areas", e.message));
-    const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board], old = tokens().filter(t => t.actor.type === "npc").map(t => t.id); if (old.length) await s.deleteEmbeddedDocuments("Token", old);
+    const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board]; await swept(true);
     await unwall(); if (c.walls) await s.createEmbeddedDocuments("Wall", c.walls.map(l => ({ c: l.map(n => n * PX), flags: { [NS]: { bench: "case" } } })));
-    /* a hero's token whose sheet is gone, or who isn't at this table */
-    { const mine = new Set(party().map(a => a?.id)), gone = s.tokens.filter(t => !mine.has(t.actorId) && (!t.actor || t.actor.type === "character" && t.actor.getFlag(NS, "bench"))).map(t => t.id); if (gone.length) await s.deleteEmbeddedDocuments("Token", gone); }
     const P = party(), have = P.map(a => s.tokens.find(t => t.actorId === a.id)), missing = P.filter((a, n) => !have[n]);
-    if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject())));
+    if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => { const o = (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject(); return { ...o, flags: { ...o.flags, [NS]: { bench: "hero" } } }; })));
     await well(P);
     const wide = Math.max(1, actor.prototypeToken.width), tgt = c.board === "open" && !c.ranged ? [b.me[0], b.me[1] + wide] : b.target;
     await put1(P.map(a => s.tokens.find(t => t.actorId === a.id)), [tgt, ...b.others.slice(0, 3), c.champion ? [tgt[0] + 1, tgt[1]] : b.others[3]].map((q, n) => c.at?.[PARTY[n][1]] ?? q));   /* the champion stands by the one that is hit only where a case asks it */
@@ -336,7 +336,7 @@ export function attach(B) {
       if (state === "unnoticed") { const { default: avs } = await import(`${location.origin}/modules/pf2e-visioner/scripts/chat/services/infra/AvsOverrideManager.js`), a = canvas.tokens.get(o), b = canvas.tokens.get(t); await avs.setPairOverrides(a, new Map([[t, { target: b, state, detectionState: "undetected", awarenessState: "unnoticed", coverState: "none", hasCover: false, hasConcealment: true }]]), { source: "encounter_stealth_initiative" }); }
       else await vis()?.setVisibility(o, t, state);
       await sleep(500); const got = vis()?.getVisibility(o, t); if (got !== state) throw new Error(`${state} was asked of Visioner and it says ${got}`); },
-    leave: async t => { await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */
+    leave: async t => { if (!oursToken(t)) throw new Error(`${t.name} isn't the tester's token`); await scene().deleteEmbeddedDocuments("Token", [t.id]); await sleep(1500); },   /* taken off the map by the GM */
     offers, closed: id => until(() => !["ready", "requested", "running"].includes(reqs()[id]?.state) || null, 25000, "the reaction to be done"),
     /* a card's button, on the newest card that has it: false when none has */
     pressLast: async label => { for (const e of (tape ?? []).filter(x => x.k === "msg").reverse()) { if (await pressCard(e.id, label, 0)) return true; } return false; },

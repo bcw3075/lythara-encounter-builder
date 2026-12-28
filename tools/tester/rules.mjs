@@ -126,3 +126,13 @@ export function cardsOf(span, msgs) {
 }
 /** What a stranger's sheet holds in a fight: what it has in hand already, else its first weapon and, with a hand free, its shield. */
 export function grip(list) { const inHand = list.filter(x => x.held); if (inHand.some(x => !x.shield)) return Object.fromEntries(inHand.map(x => [x.slug, x.held])); const w = list.find(x => !x.shield), sh = list.find(x => x.shield); return { ...(w ? { [w.slug]: w.hands } : {}), ...(sh && w?.hands !== 2 ? { [sh.slug]: 1 } : {}) }; }
+
+/* ---------- whose token is it ---------- */
+/** What the tester put on the board itself carries this mark ("monster" or "hero"). */
+export const oursToken = t => ["monster", "hero"].includes(t.flags?.world?.bench);
+/** The tokens a new board has no use for (creatures, heroes who aren't at this table, a hero whose sheet is gone), told apart: `gone`, the tester's own, may be deleted;
+    `strays`, somebody else's, never are. One that stands in the open would be seen and fought, so it stops the run; a hidden one is left where it is. */
+export function clearing(tokens, seated) {
+  const at = new Set(seated), spare = tokens.filter(t => !at.has(t.actorId) && (!t.actor || t.actor.type === "npc" || t.actor.type === "character" && !!t.actor.flags?.world?.bench)), strays = spare.filter(t => !oursToken(t));
+  return { gone: spare.filter(oursToken).map(t => t.id), strays: strays.map(t => t.id), stop: strays.some(t => !t.hidden) ? `on the board and not the tester's: ${strays.filter(t => !t.hidden).map(t => t.name).join(", ")}. Hide them or take them off first` : null };
+}

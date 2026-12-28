@@ -1,6 +1,6 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
-import { grip, mix, seeded } from "./rules.mjs";
+import { clearing, grip, mix, seeded } from "./rules.mjs";
 import { cantBe, costOf, fearHeld, handedOver, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
@@ -37,6 +37,11 @@ export function boutTests(check) {
   { const worry = { id: "worry", kind: "action", cost: 1, saves: 'basic Fortitude save by one creature ("target") it has grabbed or restrained; the module rolls', text: "Requirements The dire wolf has a creature Grabbed or Restrained in its jaws" }, grab = { id: "grab", kind: "action", cost: 1, followUp: true }, me = c => ({ you: you({ actionsLeft: 3, strikes: [{ id: "jaws", reach: 5, effects: ["grab"] }], abilities: [grab, worry] }), perceived: [{ label: "E1", square: [6, 5], conditions: c }] }), keys = p => options(p).filter(o => /worry/.test(o.key));
     check("thinker: Worry at one it holds, else only after a Grab", (a => a.length === 1 && a[0].steps.length === 3 && a[0].cost === 3)(keys(me([]))) && (a => a.length === 1 && a[0].steps.length === 1)(keys(me(["grabbed"])))); }
   check("thinker: a held monster is first tried with a Stride that must be refused, and has no other", all(pk({ conditions: ["grabbed"] }))[0].tag === "mustRefuse" && !options(pk({ conditions: ["grabbed"] })).some(o => o.steps.some(s => s.do === "stride")));
+  { const hero = (id, bench) => ({ type: "character", flags: { world: { bench } }, id }), tk = (id, actorId, actor, mark, hidden = false) => ({ id, name: id, actorId, actor, hidden, flags: mark ? { world: { bench: mark } } : {} }), npc = { type: "npc", flags: {} };
+    const all = [tk("mon", "w", npc, "monster"), tk("own", "b1", hero("b1", "guard"), "hero"), tk("real", "r1", hero("r1", "real1")), tk("orphan", "x", null, "hero"), tk("pc", "p", { type: "character", flags: {} }), tk("aside", "r2", hero("r2", "real2"), null, true), tk("wolf", "w", npc, null, true)];
+    const b = clearing(all, ["b1"]), r = clearing(all, ["r1", "r2"]);
+    check("a new board deletes the tester's own tokens only", `${b.gone}` === "mon,orphan" && `${r.gone}` === "mon,own,orphan", { b, r });
+    check("somebody else's token in the open stops the run and is named; a hidden one doesn't", /real\. Hide/.test(b.stop) && !/aside|wolf|pc/.test(b.stop) && `${b.strays}` === "real,aside,wolf" && r.stop === null, { b, r }); }
   check("thinker: prone and grabbed, it doesn't try to stand", !options(pk({ conditions: ["prone", "grabbed", "immobilized"] })).some(o => o.key === "stand"));
   check("thinker: prone, it can stand and doesn't Stride", options(pk({ conditions: ["prone"] })).some(o => o.key === "stand") && !options(pk({ conditions: ["prone"] })).some(o => o.key === "stride"));
   check("thinker: nobody seen, it only rests or uses what needs no foe", !dos(pk({}, [])).some(s => s.do === "strike" || s.do === "stride")); check("thinker: a dead foe is left alone", !dos(pk({}, [{ ...E1, healthWord: "Dead" }])).some(s => s.target === "E1"));
