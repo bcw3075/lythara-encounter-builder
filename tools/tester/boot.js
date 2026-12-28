@@ -2,7 +2,7 @@
    so what runs is what is committed. The modules import each other by name; a page can't import from raw.githubusercontent.com (its type is plain
    text), so each file becomes a blob and the names are pointed at the blobs. */
 const FILES = ["rolled.mjs", "rules.mjs", "referee.mjs", "page.mjs", "cases.mjs", "table.mjs", "fights.mjs", "lasting.mjs", "scripts.mjs", "judge.mjs", "powers.mjs", "lives.mjs", "rounds.mjs", "follow.mjs", "thinker.mjs", "ledger.mjs", "plants.mjs", "report.mjs", "told.mjs", "bouts.mjs", "grid.mjs", "host.mjs"];
-if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw new Error("The tester runs in PF2 Test only.");
+if (game.world.id !== "pf2-test" || !["PF2 Test", "PF2 Test (private copy)"].includes(game.world.title)) throw new Error("The tester runs in PF2 Test only.");
 window.__bench?.quit?.();
 const url = {};
 for (const f of FILES) {

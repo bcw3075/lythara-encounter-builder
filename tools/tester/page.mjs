@@ -15,7 +15,7 @@ export const limit = (p, ms, what) => { let id; return Promise.race([p, new Prom
 /** The tester only ever runs in PF2 Test, and stops when anyone but its own three accounts is there. Called before every write. */
 export const ACCOUNTS = ["Angel", "Angel Bridge", "Test Player"];
 export function guard() {
-  if (game.world.id !== "pf2-test" || game.world.title !== "PF2 Test") throw Object.assign(new Error("The tester runs in PF2 Test only."), { guard: true });
+  if (game.world.id !== "pf2-test" || !["PF2 Test", "PF2 Test (private copy)"].includes(game.world.title)) throw Object.assign(new Error("The tester runs in PF2 Test only."), { guard: true });
   const other = game.users.find(u => u.active && !ACCOUNTS.includes(u.name)); if (other) throw Object.assign(new Error("Someone else is in the world: the tester stopped."), { guard: true });
 }
 
