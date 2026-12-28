@@ -1,0 +1,41 @@
+/* Going in together (0.80.0): what a monster can see of its side's attack this round, so a group doesn't walk in one at a time. Until then the thinker
+   could Delay for an ally but was never told who still had a turn, nor who could reach the same foe. Pure: no Foundry here; fight.mjs `togetherFor`
+   gathers the creatures. It gives facts and one suggestion; what a creature makes of them is its own nature's business (prompt.mjs). */
+import { distanceBetween } from "./move.mjs";
+
+/** A melee attacker at `from` gets to `foe` and still attacks: two moves and its reach, as the crow flies; up to a foe above or below only if it flies. */
+const near = (from, foe) => (from.flies || Math.abs((from.elev ?? 0) - (foe.elev ?? 0)) <= (from.reach ?? 5)) && distanceBetween(from, foe) <= 2 * (from.speed ?? 0) + (from.reach ?? 5);
+const spot = c => ({ x: c.square[0], y: c.square[1], size: c.size ?? 1, elev: c.elev ?? 0 });
+const flat = c => ({ ...c, ...spot(c) });
+/** The foes named in its allies' deeds since its last turn ("M2: used Trip on E2; hit E3."): foe label → the allies who went for it. */
+export function struckBy(lines = [], foes = []) {
+  const out = {};
+  for (const line of lines) { const m = /^(\S+): (.*)$/s.exec(String(line ?? "")); if (!m) continue;
+    for (const f of foes) if (m[2].split(";").some(d => /^\s*(critically hit|hit|missed|used|cast)\b/.test(d) && new RegExp(`\\b${f}\\b`).test(d))) (out[f] ??= []).push(m[1]); }
+  return out;
+}
+/** The packet's `together`, or null when there is nobody to go in with, nobody to go for, or it shares nothing with its side (`shares` false).
+    me: { label, square, size, elev, speed, flies, reach, melee }; allies: the same with `able`; foes: { label, square, size, elev, down }; order: the labels
+    still to act this round after it, in order (its own side and the foes it perceives); again: the labels that act before it next round; deeds: its
+    notebook's `alliesDid`; fresh: its turn has only begun; waited: it has Delayed this round already. */
+export function togetherView({ me, allies = [], foes = [], order = [], again = [], deeds = [], shares = true, fresh = true, waited = false } = {}) {
+  if (!shares || !me?.square) return null;
+  const friends = allies.filter(a => a.able && a.square).map(flat), up = foes.filter(f => f.square && !f.down).map(flat), self = flat(me);
+  if (!friends.length || !up.length) return null;
+  const isFoe = l => foes.some(f => f.label === l), ahead = [...order, ...again], first = ahead.findIndex(isFoe), soon = first < 0 ? ahead : ahead.slice(0, first), struck = struckBy(deeds, up.map(f => f.label));
+  const fighters = friends.filter(a => a.melee !== false);   /* an archer comes to nobody's side: it is no reason to wait */
+  const rows = up.map(f => {
+    const on = fighters.filter(a => distanceBetween(a, f, { reach: a.reach }) <= a.reach).map(a => a.label);
+    const can = l => !on.includes(l) && fighters.some(a => a.label === l && near(a, f)), coming = order.filter(can), next = [...new Set(soon.filter(can))];
+    const by = struck[f.label] ?? [], mine = near(self, f), feet = distanceBetween(self, f);
+    return { label: f.label, on, coming, by, next, mine, feet, inReach: distanceBetween(self, f, { reach: self.reach }) <= self.reach, weight: (mine ? 100 : 0) + 3 * on.length + 2 * by.length + 2 * next.length + coming.filter(l => !next.includes(l)).length };
+  }).sort((a, b) => b.weight - a.weight || a.feet - b.feet || (a.label < b.label ? -1 : 1));
+  /* its friends are at one foe and nobody is at the one it could get to: it belongs with them, unless that one already has it in reach */
+  const best = rows[0], theirs = !best.on.length && !best.by.length && !best.inReach ? rows.find(r => r.on.length) : null, go = theirs ?? best;
+  const out = { ...(order.length ? { turns: [...order] } : {}), go: go.label, ...(go.mine ? {} : { far: true }), ...(go.on.length ? { on: go.on } : {}), ...(go.by.length ? { struck: go.by } : {}), ...(go.coming.length ? { coming: go.coming } : {}) };
+  /* waiting is worth naming only as the turn begins, once a round, for one that fights hand to hand, with no foe already on it to fight and with somebody to
+     wait for; without that it is never told it would be alone, or it would hang back round after round for nobody (the review of 0.80.0) */
+  if (go.mine && !go.on.length && !go.next.length && me.melee !== false && fresh && !waited && go.coming.length && !rows.some(r => r.inReach)) {
+    const after = go.coming[0], foesFirst = order.slice(0, order.indexOf(after)).filter(isFoe); out.alone = true; out.wait = { after, ...(foesFirst.length ? { foesFirst } : {}) }; }
+  return out;
+}
