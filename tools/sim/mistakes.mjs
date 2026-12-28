@@ -11,9 +11,10 @@
    HONEST: `err`, the causes and the plans are worked out while `st` holds only what this creature knows (packet.mjs). */
 import { AIM, C, DO, areaReady, caught, caughtIds, gap, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
 import { arm, best, keep, lay, looks, me, nearestHit, reachOf, strikeOf, toss, used, watched, weigh, worthOf } from "./brains.mjs";
-import { CLOSE, MISTAKES, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
+import { CLOSE, MISTAKES, PRONE, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { following, sayOf } from "./bands.mjs";
+import { mark } from "./natures/marks.mjs";
 import { gapFt } from "./rules.mjs";
 
 /** What bends the mind while a mistake's turn is being laid. t: the only foe that counts, or -1; row: whose `bends` stand over its weights, or null; blind: its power goes at whoever is nearest; skip: but for these, whom it has seen resist. */
@@ -31,6 +32,8 @@ export function stood(i, m, senses) { m.was.length = 0; if (up(i)) for (let j = 
 export const temperOf = c => TEMPER_OF[c.name] && c.nature && !c.nature.written ? TEMPER_OF[c.name] : c.nature ? c.nature.temper.is : TEMPERS.find(r => r.is(c)).temper;
 const GIVEN = new WeakMap();
 /** The mistakes a creature is given to, as places in MISTAKES: by its Mind, its Discipline and its temper together. A nature of its own file (natures/all) names some itself: one it is prone to it has whatever its temper, one it never makes it hasn't; the rest as for a creature without a nature. */
+/** What a mistake is worth to it, in blows. One whose own nature says it is given to this very mistake makes it sooner than its Mind and temper alone would (PRONE; N8f: eleven natures named overreach, and two of their creatures ever did it). */
+export const pullOf = (c, r) => r.pull[c.mind] * (c.nature?.written && c.nature.mistakes?.[r.name] === "prone" ? PRONE : 1);
 export function givenTo(c) { let l = GIVEN.get(c); if (!l) GIVEN.set(c, l = c.construct ? [] : MISTAKES.map((r, k) => k).filter(k => { const r = MISTAKES[k], w = c.nature?.written ? c.nature.mistakes : null; if (w && r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && w[r.name]) return w[r.name] === "prone"; return r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && r.tempers.includes(temperOf(c)) && (c.nature && !w ? !r.natures || r.natures.includes(c.name) : !r.tenOnly); })); return l; }
 
 /* ---- the causes: whom each points at, or -1 ---- */
@@ -100,11 +103,11 @@ export function errs(i, w, go) {
   for (const [k, t] of causes) { const r = MISTAKES[k], blind = r.key === "blind", off_ = !blind /* no choice, but ignorance */ && order !== null && order.off(t); if (off_ && order.firm) { m.tell.push([k, 0, t]); continue; }
     const own = off_ && order.own, looked = (lay(plain), seen(i, t)), alone = own ? (lay(own.plan), seen(i, t)) : looked; again_(); let cost = 0, one = FIRST[r.key], n = st.pn;
     if (one) { cost = one(i, t, m, worth); if (cost === null || plain.n > n && plain.k[n] === st.pk[n] && plain.b[n] === st.pb[n]) { m.tell.push([k, 0, t]); continue; } }
-    else { under(r, t, go, m); cost = worth - worthOf(i); if (r.key === "blind") { if (!throwsBlind(i, m) || cost > r.pull[st.card[i].mind] * blow) continue; } else if (!shows(i, r, t, looked, seen(i, t))) { m.tell.push([k, 0, t]); continue; } }
+    else { under(r, t, go, m); cost = worth - worthOf(i); if (r.key === "blind") { if (!throwsBlind(i, m) || cost > pullOf(st.card[i], r) * blow) continue; } else if (!shows(i, r, t, looked, seen(i, t))) { m.tell.push([k, 0, t]); continue; } }
     /* better than what it is measured by, by its own reckoning: no mistake. Off an order it goes all the same (temper before order), and only the order tells of it */
     const than = own ? cost + own.worth - worth : cost, wrong = one ? than >= -1e-9 : (r.price === "safety" || than >= -1e-9) && (blind || !own || shows(i, r, t, alone, seen(i, t))); if (!wrong && !own) { if (!blind) m.tell.push([k, 0, t]); continue; }
-    const off = cost / blow - r.pull[st.card[i].mind], how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (!blind && (wrong || how === 0 || how === 3)) m.tell.push([k, how, t]); if (how === 0 || how === 3) { continue; }
-    if (off_) order.slips(); m.on = one ? -1 : k; m.t = blind ? throwsAt(i, m).t : t; m.cost = than; m.spell[k] = ran[k] + 1; if (wrong) m.run[k] = told[k] + 1; return; }
+    const off = cost / blow - pullOf(st.card[i], r), how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (!blind && (wrong || how === 0 || how === 3)) m.tell.push([k, how, t]); if (how === 0 || how === 3) { continue; }
+    mark(i, "mistakes", r.name); mark(i, "temper"); if (off_) order.slips(); m.on = one ? -1 : k; m.t = blind ? throwsAt(i, m).t : t; m.cost = than; m.spell[k] = ran[k] + 1; if (wrong) m.run[k] = told[k] + 1; return; }
   again_(); lay(plain); Object.assign(w, after);
 }
 /* its plan throws a power that asks one foe for a save at one it hasn't seen resist: that foe, or null */

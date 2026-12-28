@@ -22,6 +22,7 @@ import { CAUSE, INTENT } from "./intents.mjs";
 import { FINDS_WORDS } from "./events.mjs";
 import { canTarget, groundAround, healthEntries, healthWord, packetOf, perceiveOne, remember, selfFacts, sensesOf, visibleConditions } from "../../scripts/perceive.mjs";
 import { STORE_MAX, evict, forPacket, lineKey, render, rungOf, spellWords, witnessLines } from "../../scripts/memory.mjs";
+import { mark } from "./natures/marks.mjs";
 import { assemble, forPacket as mindWords } from "../../scripts/minds.mjs";
 import { startWords } from "../../scripts/start.mjs";
 import { IT } from "../../scripts/pronoun.mjs";
@@ -136,7 +137,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
     deed(a, pre, t = -1) { if (st.side[a]) tell({ kind: "deed", actor: a, target: t < 0 ? undefined : t, pre, hasTarget: t >= 0 }, side(1).filter(w => w !== a), a, t); },
     /** i is about to leave the map on its own feet: what becomes of it (AFTER, brain.table.mjs, or its nature's own word)? { how, rounds, help: the others are fetched, back: it comes with them }. */
     leaves(i) {
-      const w = own_(i); if (!w || !st.side[i]) return null; const kind = afterOf(st.card[i], { fed: w.fed || w.meal >= 0, den: w.den }), sent = w.intent === INTENT.FETCH, ordered = !sent && w.cause === CAUSE.ORDER, calls = sent || ordered && w.forHelp, back = calls && st.hp[i] / st.mx[i] > FLIGHT.late /* one at 15% or less has had enough: it sends them and stays away */; let how = calls ? "fetches others" : ordered || w.returned && kind === "comes back when it can" || w.wentBack && kind !== "lurks and follows" ? "gone for good" /* they go together; and nobody comes back twice, nor fetches others once it has come and turned back */ : kind;
+      const w = own_(i); if (!w || !st.side[i]) return null; mark(i, "afterFleeing"); const kind = afterOf(st.card[i], { fed: w.fed || w.meal >= 0, den: w.den }), sent = w.intent === INTENT.FETCH, ordered = !sent && w.cause === CAUSE.ORDER, calls = sent || ordered && w.forHelp, back = calls && st.hp[i] / st.mx[i] > FLIGHT.late /* one at 15% or less has had enough: it sends them and stays away */; let how = calls ? "fetches others" : ordered || w.returned && kind === "comes back when it can" || w.wentBack && kind !== "lurks and follows" ? "gone for good" /* they go together; and nobody comes back twice, nor fetches others once it has come and turned back */ : kind;
       if (how === "fetches others") { if (calls && help?.called && !help.came) return { how: back ? how : "gone for good", rounds: Math.max(1, help.due - st.round), help: false, back }; /* the others are on their way: it comes with them */ if (!w.forHelp || !help || help.called) return { how: help ? how : "gone for good" /* nobody there */, rounds: 0 }; help.called = true; help.due = st.round + help.rounds; took[i] = { seen: structuredClone(seenAt[i]), lost: lostTo(i).slice(), exits: new Set(w.exits) }; return { how, rounds: help.rounds, help: true, back }; }
       return { how, rounds: how === "comes back when it can" ? BACK.rounds : 0 };
     },
@@ -228,7 +229,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   function think(i) {
     if (!st.side[i]) return mind(i); if (natures) learn(i); if (band) band.given = null; const p = packet(i), w = own_(i) ? told(i, p) : null; if (w && w.runner >= 0 && lostTo(i)[w.runner] && !st.away[w.runner]) w.runner = -1; /* it saw that one fall: another may go */ known(i, p); const sight = band ? viewOf(band, i, idOf, lostTo(i)) : null; if (sight) sight.name = labelOf; if (w && w.boss >= 0 && st.card[w.boss].name === st.card[i].name) w.boss = -1;   /* one of its own kind is no leader to be afraid of */
     /* its first turn since it came: its own side is counted anew, as it finds it. One whose turn is fear's (fleeing) weighs it once it can */
-    const how = st.cv[C.FLEEING * MAX + i] ? -1 : w ? w.came?.how ?? -1 : fresh[i] ?? -1, sees = how >= 0 ? looksRound(i, how) : null; if (sees && w) { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && !absent[j]) n++; w.began = w.pals = n; w.before = 0; }
+    const how = st.cv[C.FLEEING * MAX + i] ? -1 : w ? w.came?.how ?? -1 : fresh[i] ?? -1, sees = how >= 0 ? looksRound(i, how) : null; if (sees && w) { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && !absent[j]) n++; w.began = w.pals = n; w.before = 0; w.came.stand = sees.stand; }
     for (const k of NAMES) { REAL[k] = st[k]; st[k] = guard && LISTS[k] ? watched(k, K[k], i) : K[k]; } st.packet = true; st.acMore = ACMORE; st.saveMore = SAVEMORE; st.seek = SEEK; st.will = wills[i] ?? null; st.mood = moods[i] ?? null; const s = REAL.side[i], b = band?.mem[i] ? sight : null; let tells = false; if (b) st.band = b;
     try { mind(i); if (b) tells = reckon(i, w); } finally { ownMark[i] = K.mark[s]; for (const k of NAMES) st[k] = REAL[k]; st.packet = false; st.acMore = st.saveMore = st.seek = st.will = st.mood = st.band = null; if (w) { w.only = w.how = null; } }
     if (b) spoken(i, b, tells);

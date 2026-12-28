@@ -183,6 +183,16 @@ export const ODDS = { nearly: .8, badly: .5, heart: .6, more: .25, lands: .15, o
      What a written nature says earlier in its own words wins (`early`, by OWN_WORDS), and so do the ends of the ladder: "never", and "at the first hard blow". A leader's call to fall back off the map keeps to `never` as well: it is given only for the sake of one at 30% or less, and only such a one goes; at that health the call is reason enough. A call to fall back TO others near by is running for help, "totally different": they all go (bands.mjs: wants, calledBack).
      losing   "obviously going to win", as far as the creature perceives both sides, by the same looks as ODDS: (foes - own) / (foes + own) is this or more, one who looks nearly down or badly hurt counting for less on either side. A FIRST GUESS: half as many foes again as there are of its own */
 export const FLIGHT = { late: .15, never: .30, losing: .2 };
+/* HELP THAT COMES WHILE FRIENDS STILL FIGHT (N8f; intent.mjs: bolts). THE OWNER: "It also depends on the status of the heroes. If they're hurt, or it looks like they might have the advantage in some way, they might attack; if they don't, they might just bolt. It also depends on what type of creature it is. Goblins are probably more inclined to run, orcs might not be."
+   Only once the foes clearly outweigh its side (FLIGHT.losing); then all that weighs on it is added up as ever, and with it
+     bears     the balance (FLIGHT.losing says how it is reckoned) over `most`: what would send this kind home by itself; the first row that fits
+     hurt      taken off for heroes who show wounds: this much when all of them look badly hurt or lie there, half for one who looks hurt. EVERY NUMBER IS A FIRST GUESS */
+const of_ = (...l) => c => l.some(t => c.traits.includes(t));
+export const ARRIVES = { hurt: .6, bears: [
+  { kind: "stands its ground", most: .6, is: c => of_("orc", "hobgoblin", "giant", "troll", "dragon", "dwarf")(c) || ["trained", "drilled"].includes(c.discipline) },
+  { kind: "inclined to run", most: .35, is: c => of_("goblin", "kobold", "gremlin", "mitflit", "halfling")(c) || c.mind === "animal" && ["tiny", "sm"].includes(c.size) },
+  { kind: "in between", most: .45, is: () => true }
+] };
 /** What a nature may name as reason enough at any health: [the word in `givesUp.early`, the pick of schema.mjs (alsoGivesUp) that says it in a file]. */
 export const OWN_WORDS = { "half its side is gone": "half its side", "its leader falls": "its leader", "nothing it tries works": "nothing works", "its prize slips free": "its prize" };
 /* RUNNING FOR HELP (intent.mjs: fetches): "if they are running for help that's totally different". It is no morale: the creature may be whole. Every number is a FIRST GUESS.
@@ -222,6 +232,8 @@ export const SURRENDER = { most: .5, farMoves: 4 };
      band    [lowest, highest]: the share of the chances at which it should show, WRITTEN BEFORE THE FIRST COUNT, with `band_` why. A chance: a turn that begins with the cause seen, by one who has the mistake. Shown: the turn it then took is another than its plain one.
    Every number and every band is a first guess. No table file reaches them. */
 const CALM = { waits: 0, wary: 0, keepsClear: 0, thirdShield: 0, thirdScare: 0, thirdRetch: 0, spareUnder: 0, shoots: 0, shotPull: 0, shootsUntil: 0 };
+/* a nature that names a mistake as its own: so many times the pull (N8f, FIRST GUESS) */
+export const PRONE = 2;
 export const MISTAKES = [
   { key: "tunnel", name: "tunnel vision", cause: "stung", why: "that one has just hurt it", looks: "It leaves an easier or nearer foe and goes for whoever has just hurt it, and nobody else counts. Used by: the one with the shield hits it hard and draws it off.", lasts: "that turn", most: 2,
     minds: ["animal", "simple", "cunning", "tactician"], disciplines: ["none", "pack", "loose", "trained"], tempers: ["wild", "proud"], natures: ["Dire Wolf", "Goblin Warrior", "Xulgath Warrior"], pull: { animal: 1, simple: 1, cunning: .6, tactician: .25 }, bends: { sharePull: 0, waits: 0 },
@@ -318,19 +330,19 @@ export const TEMPERS = [
      also      what each further reason adds          orders  what an order is worth (BAND_KINDS' fields)          falls  "If the leader falls"
      The rest: how far a post reaches, and the constants of a way of fighting, where a writer could only guess a number and so isn't asked */
 export const LADDERS = {
-  pulls: { near: [1.5, 1, .8, .6], small: [2, 1.5, 1], alone: [1.5, 1.2, 1], hurt: [2, 1.5, 1], shared: [1.3, 1, .8, .7], same: [3, .8, .7], hurter: [4, 3, 2], prize: [1.5, 1.2, 1] }, nearOnly: 3, nearLeast: .6, nearAfar: .5, sameLeast: .4, stings: 2, stingsProud: 1,
+  pulls: { near: [1.5, 1, .8, .6], small: [2, 1.5, 1], alone: [1.5, 1.2, 1], hurt: [2, 1.5, 1], shared: [1.3, .5, .4, .3] /* for each friend there, three at most: so a second leaning never beats the first by their number (N8f) */, same: [3, .8, .7], hurter: [4, 3, 2], prize: [1.5, 1.2, 1] }, nearOnly: 3, nearLeast: .6, nearAfar: .5, sameLeast: .4, stings: 2, stingsProud: 1,
   givesUp: {
     never: null,
     "only when alone and badly hurt": { gHurt: .85, gThinned: .35, gAlone: .35, gBadly: .5, before: "badly hurt, and none of the others left" },
     "when badly hurt and most of its side is gone": { gHurt: .8, gThinned: .7, gAlone: .3, gBadly: .5, gHalf: .5, before: "badly hurt, and most of the others gone" },
     "when badly hurt": { gHurt: 1.4 },
     "when half its side is gone": { gHurt: .7, gThinned: 2, gAlone: .2, gHalf: .5 },
-    "when the fight turns": { gHurt: 1.35, gThinned: 1.8, gAlone: .1, gBadly: .5, gHalf: .5 },
+    "when the fight turns": { gHurt: 1.35, gThinned: 2 /* "either will do": half its side is enough by itself (N8f; 1.8 before) */, gAlone: .1, gBadly: .5, gHalf: .5 },
     "at the first hard blow": { gHurt: 3, gThinned: 1.5, gAlone: .3 }
   },
   also: { "its leader falls": { gLeader: .5 }, "nothing it tries works": { gVain: .45, vainAfter: 3 }, "its prize slips free": { gLost: .5 }, "it has its meal": { gFed: .15 }, "half its side is gone": { gThinned: 1.8, gHalf: .5 }, "it is the last one up": { gAlone: .3 } },
   holdsOn: -.5, post: { "the spot itself": 10, "the ground around it": 25, "the whole place": 40 }, mealFeet: 10, pounceFeet: 20, patience: 5,
-  friendsNear: 2, always: 12 /* "until a foe is beside it": more friends than there ever are */, nearFeet: 10, cruel: .3, backFeet: 5, croakFeet: 15, tripEdge: 6,
+  friendsNear: 2, always: 12 /* "until a foe is beside it": more friends than there ever are */, nearFeet: 10, cruel: .3, backFeet: 5, croakFeet: 15, shotFeet: 15 /* for one who shoots, whom it can hit from where it stands is near: so many feet count as one move of a walker, so it stays with its target only while another isn't clearly nearer (N8f, FIRST GUESS) */, sticks: 1.5 /* a power at one foe: at another than the one it goes for only when it does that much more there (N8f, FIRST GUESS) */, tripEdge: 0 /* whoever picks "trips them" does so whether it is good at it or not (N8f; at 6, as for a creature that trips when it pays, six of the ten that picked it never did) */, sport: { gVain: .3, vainAfter: 3 } /* "it enjoys the hurting": as the ogre's row above, "taking the sport away may end the fight" (N8f) */,
   orders: { "obeys while it suits": {}, "obeys for a while": { lasts: 2 }, "obeys out of fear": { fears: 3 }, "obeys a stronger one grudgingly": { fears: 1.2 }, obeys: {}, "knows no leader": {} }, falls: { "the next takes over": "next", "each for itself": "apart" }
 };
 /** The numbers of a written nature, out of its picks (natures/schema.mjs: picks): a column of NATURE_ROWS, null where its Mind's own number stands. */
@@ -339,6 +351,7 @@ export function numbersOf(p) {
   Object.assign(out, { pNear: p.goesFor.length === 1 && p.goesFor[0] === "near" ? afar ? L.nearAfar : L.nearOnly : afar ? L.nearAfar : at("near") ?? L.nearLeast, pSmall: at("small"), pAlone: at("alone"), pHurt: at("hurt"), pShared: at("shared"), pSame: at("same") ?? L.sameLeast, pStung: at("hurter"), pPrize: at("prize") });
   if (out.pStung !== null) out.stings = L.stings; if (about.includes("answer a challenge")) { out.pStung ??= L.pulls.hurter[0]; out.stings = L.stingsProud; out.croakFeet = L.croakFeet; }
   if (L.givesUp[p.givesUp]) { const { before, ...w } = L.givesUp[p.givesUp]; Object.assign(out, w); for (const k of p.alsoGivesUp ?? []) for (const [n, v] of Object.entries(L.also[k])) out[n] = n === "vainAfter" ? v : Math.max(out[n] ?? 0, v); } if (p.held === "holds on" && p.givesUp !== "never") out.gHolding = L.holdsOn;
+  if (p.wants === "sport" && L.givesUp[p.givesUp]) { out.gVain = Math.max(out.gVain ?? 0, L.sport.gVain); out.vainAfter ??= L.sport.vainAfter; }
   if (p.post) out.postFeet = L.post[p.post]; else if (p.wants === "a meal") out.postFeet = L.mealFeet; if (about.includes("lie in wait")) Object.assign(out, { pounceFeet: L.pounceFeet, patience: L.patience });
   if (p.shoots === "never") Object.assign(out, { shoots: 0, shotPull: 0 }); else if (p.shoots === "only when it can reach nobody") out.shotPull = 0; else if (p.shoots === "until its friends are close") Object.assign(out, { shotPull: 0, shootsUntil: L.friendsNear }); else if (p.shoots === "until a foe is beside it") out.shootsUntil = L.always; if (out.shootsUntil !== null) out.nearFeet = L.nearFeet;
   if (p.fallen === "keeps hitting") out.cruel = L.cruel; out.spares = eats || p.fallen === "keeps hitting" ? 0 : 1; if (!(eats && p.mind === "mindless")) out.fallen = 0;

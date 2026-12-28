@@ -64,7 +64,7 @@ export const PLAYS = {
 /** At whom a "uses a power" goes. */
 export const ON = { anyone: "whoever it reaches", "not frightened": "somebody who isn't frightened yet", frightened: "somebody who is frightened already" };
 /** Of `wants` only these change what the brain does; the rest is kept for the reader and for later. */
-export const WANTS_PLAYED = ["a meal", "feeding", "its place kept"];
+export const WANTS_PLAYED = ["a meal", "feeding", "its place kept", "to be left alone", "sport"];
 export const ALWAYS = ["bring down", "seize", "shoot or cast", "guard its place"];
 
 export const slugOf = s => String(s ?? "").toLowerCase().replace(/['’]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");

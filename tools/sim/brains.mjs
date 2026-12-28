@@ -33,9 +33,10 @@ import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, armsReach, aim
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { READS, tableFrom } from "./brain.table.mjs";
+import { LADDERS, READS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
+import { mark } from "./natures/marks.mjs";   /* which picks of a nature are played: counted, never read */
 import { bent, err, errs } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
 import { commands, heed, holding } from "./bands.mjs";   /* --bands: a leader's order, and what a member makes of it */
 import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
@@ -108,7 +109,7 @@ function filler(i, x, y, than = 0, earned = -1, t = -1) {
   for (const [v, what] of w.thirds) { if (v <= than) return false;
     if (what === 0) { if (earned >= 0) { put(DO.PUSH, earned, t); return "push"; } }
     else if (what === 1) { if (!used.shield && canRaise(i) && foeGap(i, x, y) <= w.shieldFeet) { used.shield = true; put(DO.RAISE); return true; } }
-    else if (what === 2) { if (!used.scare && here && c.intimidation !== null && bully(i)) { let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (canDemoralize(i, j) && !has(j, C.FRIGHTENED)) { const g = gap(i, j) + (c.langs.some(l => st.card[j].langs.includes(l)) ? 0 : w.muteFeet);   /* one who understands it first: the others are at -4 */ if (g < d) { d = g; b = j; } } if (b >= 0) { used.scare = true; put(DO.DEMORALIZE, b); return true; } } }
+    else if (what === 2) { if (!used.scare && here && c.intimidation !== null && bully(i)) { let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (canDemoralize(i, j) && !st.gave[j] && !has(j, C.FRIGHTENED)) { const g = gap(i, j) + (c.langs.some(l => st.card[j].langs.includes(l)) ? 0 : w.muteFeet);   /* one who understands it first: the others are at -4 */ if (g < d) { d = g; b = j; } } if (b >= 0) { used.scare = true; put(DO.DEMORALIZE, b); return true; } } }
     else if (!used.retch && has(i, C.SICKENED)) { used.retch = true; put(DO.RETCH); return true; } }
   return false;
 }
@@ -124,7 +125,7 @@ function strikes(i, t, x, y, left, which, knock) {
       const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, W_.third, may ? l : -1, t);
       if (did) { left--; if (did === "push") break; continue; } }
     /* "Trip" with a weapon that has the trait, when a friend is at the same foe to use it, and it is likelier than not */
-    if (attacks === 0 && !down && left >= 2 && here && W_.trips && !c.strikes.some(s => s.knock) && tripper(i, t) >= 0 && canTrip(c.rank, st.card[t].rank) && c.athletics >= W_.tripEdge + Math.max(0, c.level) && (st.will !== null && W_.tripsAlone > 0 || helped(i, t))) { put(DO.TRIP, tripper(i, t), t); left--; attacks++; down = true; continue; }
+    if (attacks === 0 && !down && left >= 2 && here && W_.trips && !c.strikes.some(s => s.knock) && tripper(i, t) >= 0 && canTrip(c.rank, st.card[t].rank) && c.athletics >= W_.tripEdge + Math.max(0, c.level) && (st.will !== null && W_.tripsAlone > 0 || helped(i, t))) { mark(i, "ways", "trips them"); put(DO.TRIP, tripper(i, t), t); left--; attacks++; down = true; continue; }
     let k = best(i, t, x, y, attacks, left, which);
     if (k < 0 && which & 2) { anyShot = true; k = best(i, t, x, y, attacks, left, which); if (k >= 0 && nearer(i, t, x, y, c.strikes[k].inc)) { anyShot = false; left--; x = leg.x; y = leg.y; break; } }   /* only a shot at `worstShot` or worse is left: walk nearer, or, when it can't, shoot */
     if (k < 0) break; const s = c.strikes[k];
@@ -218,7 +219,7 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
   const near = to >= 0 && (steps < left || flanking);
   /* with both kinds of Strike: shooting from here (or one move nearer) against walking in, by the damage each expects; as good: it shoots */
   if (shots && far && (!near || steps > 0 && !st.holds[i])) { const f = nearestHit(i, x, y, 2);
-    if (f >= 0) { let go = !near; if (near) { const a = runOf(i, f, x, y, left, 2), q = to >> 1, u = q % W, v = (q - u) / W, g = t >= 0 && reaches(i, t, u, v) ? t : nearestHit(i, u, v, 1); go = g < 0 || a * W_.shotPull >= runOf(i, g, u, v, left - steps, 1); } if (go) return shoot(i, f, x, y, left); } }
+    if (f >= 0) { let go = !near; if (near) { const a = runOf(i, f, x, y, left, 2), q = to >> 1, u = q % W, v = (q - u) / W, g = t >= 0 && reaches(i, t, u, v) ? t : nearestHit(i, u, v, 1); go = g < 0 || a * W_.shotPull >= runOf(i, g, u, v, left - steps, 1); mark(i, "shoots"); } if (go) return shoot(i, f, x, y, left); } }
   if (team && !near) { leg.used = 0; leg.x = x; leg.y = y; if (to >= 0 && !back) putWay(i, to, 1); else advance(i, back); return spare(i, left - leg.used, leg.x, leg.y); }
   if (wait && to >= 0 && !near && friendsComing(i)) {   /* nothing to gain by arriving now: up to 30 feet from the nearest foe (less for the slow, who couldn't Strike from there next turn), and no nearer */
     const keep = Math.min(W_.keepOff, W_.keepMoves * c.speed + reach); if (foeGap(i, x, y) > keep) { putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) return spare(i, left - leg.used, leg.x, leg.y); } }
@@ -257,19 +258,22 @@ function choose(i) {
   if (share && b >= 0) st.mark[st.side[i]] = b; return b;
 }
 /* ---- areas ---- */
-const foeList = [];
+const foeList = [], fillFoes = i => { foeList.length = 0; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j)) foeList.push({ square: [st.x[j], st.y[j]], size: st.sz[j] }); };
+/* "uses a power ... on the frightened / the not frightened": so it is never spent on another either, whoever chooses it */
+const same = (a, name) => a.name === name || a.name.replace(/ \(.*/, "") === name, meant = (i, a, t) => { for (const [name, on] of st.card[i].nature?.fights?.is.powers ?? []) if (on !== "anyone" && same(a, name)) return has(t, C.FRIGHTENED) > 0 === (on === "frightened"); return true; };
+let ONLY = null;   /* while a nature's own power is looked at (named): { ks: its places among the areas, fits(t): is that one whom it is meant for } */
 /** The best use of an area power from (x, y): { k, aim, foes } or null. many: the fewest foes it must catch; anyone: friends caught don't matter. */
 function areaFrom(i, x, y, left, many, anyone, cap) {
   let b = null; const c = st.card[i];
-  for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (AIMED.has(a.type) || !areaReady(i, k) || a.cost > left || a.cost > 1 && a.pool != null && avoids(i) && a.traits.includes("manipulate") && watched(i, x, y)) continue; if (foeGap(i, x, y) > a.size + (a.range ?? 0)) continue;
-    for (const s of aimCandidates(a, { square: [x, y], size: st.sz[i] }, foeList, { range: a.range, cap })) { const p = s.at ?? s.toward ?? [0, 0]; if (p[0] < 0 || p[1] < 0 || p[0] >= AIM) continue; const aim = p[1] * AIM + p[0]; if (a.type === "burst" && !cornerOk(i, k, aim, x, y)) continue; const g = caught(i, k, aim, x, y); if (g.friends && !anyone || err.t >= 0 && !caughtIds.includes(err.t)) continue;
+  for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (ONLY !== null && !ONLY.ks.includes(k)) continue; if (AIMED.has(a.type) || !areaReady(i, k) || a.cost > left || a.cost > 1 && a.pool != null && avoids(i) && a.traits.includes("manipulate") && watched(i, x, y)) continue; if (foeGap(i, x, y) > a.size + (a.range ?? 0)) continue;
+    for (const s of aimCandidates(a, { square: [x, y], size: st.sz[i] }, foeList, { range: a.range, cap })) { const p = s.at ?? s.toward ?? [0, 0]; if (p[0] < 0 || p[1] < 0 || p[0] >= AIM) continue; const aim = p[1] * AIM + p[0]; if (a.type === "burst" && !cornerOk(i, k, aim, x, y)) continue; const g = caught(i, k, aim, x, y); if (g.friends) mark(i, "ownSide"); if (g.friends && !anyone || err.t >= 0 && !caughtIds.includes(err.t) || ONLY !== null && !caughtIds.some(t => st.side[t] !== st.side[i] && up(t) && ONLY.fits(t))) continue;
       let n = g.foes; if (!a.parts.length && n) for (const t of caughtIds) if (st.side[t] !== st.side[i] && up(t) && a.res[1].conds.length && a.res[1].conds.every(q => has(t, q.k) >= q.v)) n--;   /* nothing new for that one */
       if (n >= many && (!b || n > b.foes || n === b.foes && a.parts.length && !b.hurts)) b = { k, aim, foes: n, hurts: a.parts.length > 0 }; } }
   return b;
 }
 const AIMED = new Set(["one", "mend", "boon"]);   /* aimed at someone, not at a place */
 function area(i) {
-  const c = st.card[i]; if (!c.areas.length || c.role) return false; foeList.length = 0; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j)) foeList.push({ square: [st.x[j], st.y[j]], size: st.sz[j] });
+  const c = st.card[i]; if (!c.areas.length || c.role) return false; fillFoes(i);
   const { x, y, par, left } = me, pn = st.pn, pathN = st.pathN, W_ = weigh(i), dull = !W_.powerEdge, many = W_.areaFoes; if (!foeList.length || left < 1) return false; let b = foeList.length < many ? null : areaFrom(i, x, y, left, many, W_.areaFriends > 0, 72); if (b) { put(DO.AREA, b.k, b.aim); return true; } if (dull) { b = pick(i, x, y, left); if (b) { put(DO.AREA, b.k, b.aim); return true; } return false; }
   let cheap = 9; c.areas.forEach((a, k) => { if (areaReady(i, k)) cheap = Math.min(cheap, a.cost); }); if (c.areas.every(a => AIMED.has(a.type)) || foeList.length < many || left <= cheap || st.holds[i] || avoids(i) && watched(i, x, y)) return onOne(i);
   /* one Stride away: a few of the places it can get to, the nearest to walk first */
@@ -308,14 +312,24 @@ function gain(i, a, t) {
 function inFront(i, k, x, y) { let b = -1, d = 1e9; for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && !st.gave[t] && !err.skip?.includes(t) && oneOk(i, k, t, x, y)) { const g = gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]); if (g < d) { d = g; b = t; } } return b; }
 /** The best use, from (x, y), of what is aimed at someone: { k, aim, worth } or null. A foe for a power at one creature, a friend (or itself) for healing or help. */
 function pick(i, x, y, left) {
-  const c = st.card[i], W_ = weigh(i); let b = null; const offer = (k, aim, w) => { if (w <= 0) return; const more = b ? w / c.areas[k].cost - b.worth / c.areas[b.k].cost : 1; if (more > 1e-9 || more > -1e-9 && rare(i, c.areas[k]) && w > b.worth) b = { k, aim, worth: w }; };   /* worth an action; of a day's spell that is worth as much each way, the biggest */
-  for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (!AIMED.has(a.type) || a.cost > left || !areaReady(i, k)) continue;
-    if (a.type === "one") { for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && (err.t < 0 || err.t === t) && (!err.blind || t === inFront(i, k, x, y)) && oneOk(i, k, t, x, y) && !(rare(i, a) && sparing(i, t))) { caught(i, k, t, x, y); let w = 0; for (const v of caughtIds) w += gain(i, a, v); if (caughtIds[0] === t) offer(k, t, w); } }
+  const c = st.card[i], W_ = weigh(i); let b = null; const his = c.nature?.written && ONLY === null ? st.will?.aim ?? -1 : -1; const offer = (k, aim, w) => { if (w <= 0) return; const more = b ? w / c.areas[k].cost - b.worth / c.areas[b.k].cost : 1; if (more > 1e-9 || more > -1e-9 && rare(i, c.areas[k]) && w > b.worth) b = { k, aim, worth: w }; };   /* worth an action; of a day's spell that is worth as much each way, the biggest */
+  for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (ONLY !== null && !ONLY.ks.includes(k)) continue; if (!AIMED.has(a.type) || a.cost > left || !areaReady(i, k)) continue;
+    if (a.type === "one") { for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && up(t) && (err.t < 0 || err.t === t) && (!err.blind || t === inFront(i, k, x, y)) && (ONLY === null ? meant(i, a, t) : ONLY.fits(t)) && oneOk(i, k, t, x, y) && !(rare(i, a) && sparing(i, t))) { caught(i, k, t, x, y); let w = 0; for (const v of caughtIds) w += gain(i, a, v); if (caughtIds[0] === t) offer(k, t, his >= 0 && t !== his && up(his) && meant(i, a, his) && oneOk(i, k, his, x, y) ? w / LADDERS.sticks : w); } }
     else if (a.type === "mend") { const one = meanOf(a.parts); if (a.size) { caught(i, k, i, x, y); let w = 0; for (const t of caughtIds) w += st.side[t] === st.side[i] ? Math.min(one, st.mx[t] - st.hp[t]) : looks(i, t) < 1 ? -one : 0; if (caughtIds.some(t => st.side[t] === st.side[i] && st.hp[t] < W_.healUnder * st.mx[t])) /* not a day's spell for a scratch */ offer(k, i, w); } else for (let t = 0; t < st.n; t++) if (st.side[t] === st.side[i] && !st.dead[t] && st.hp[t] < W_.healUnder * st.mx[t]) { caught(i, k, t, x, y); if (caughtIds.length) offer(k, t, W_.healPull * Math.min(one, st.mx[t] - st.hp[t])); } }
     else { const good = t => { if (foeGap(t, st.x[t], st.y[t]) > W_.helpFeet) return 0; let w = 0; for (const q of a.conds) { if (has(t, q.k) >= q.v) return 0; const s = strikeOf(W_, st.card[t].level); w += q.v * (q.k === C.HEARTENED ? W_.heartened * s * (a.next ? 1 : 2) : q.k === C.STRONGER ? W_.stronger : q.k === C.GUARDED ? W_.guarded * s : W_.steadier * s) * Math.min(W_.rounds, q.rounds.flat); } return w; };
       if (a.size) { caught(i, k, i, x, y); let w = 0; for (const t of caughtIds) w += good(t); offer(k, i, w); } else for (let t = 0; t < st.n; t++) if (st.side[t] === st.side[i] && up(t)) { caught(i, k, t, x, y); if (caughtIds.length) offer(k, t, good(t)); } } }
   return b;
 }
+/** A power its nature wants to use first (natures/schema.mjs: "uses a power"), at one who fits: from where it stands (`me`), else, when it may move, at the end of one Stride toward them. It asks neither whether Strikes were worth more nor how many it catches: that is what "wants" means. Whether it does anything at all it does ask. True when written. */
+export function named(i, name, fits, move = true) {
+  const c = st.card[i], { x, y, par, left } = me, ks = c.areas.flatMap((a, k) => same(a, name) && !a.needs && areaReady(i, k) && a.cost <= left ? [k] : []); if (!ks.length) return false; const shy = (u, v) => ks.some(k => c.areas[k].traits.includes("manipulate")) && avoids(i) && watched(i, u, v); if (shy(x, y)) return false;
+  fillFoes(i); const look = (u, v, n) => { const p = pick(i, u, v, n), a = areaFrom(i, u, v, n, 1, weigh(i).areaFriends > 0, 72); return p ?? a; }; ONLY = { ks, fits };
+  try { let b = look(x, y, left); if (b) { put(DO.AREA, b.k, b.aim); return true; } if (!move || left < 2 || stuck(i)) return false; let far = 0; for (const k of ks) { const a = c.areas[k]; if (a.cost < left && a.type !== "mend" && a.type !== "boon") far = Math.max(far, a.type === "one" ? a.range ?? c.reach : a.type === "burst" ? a.range + a.size : a.size); } if (!far || foeGap(i, x, y) <= far) return false;
+    const to = flood(i, x, y, par, pace(i), GOAL.RANGE, -1, far); if (to < 0 || !dist[to]) return false; const q = to >> 1, u = q % W, v = (q - u) / W; b = shy(u, v) ? null : look(u, v, left - 1); if (!b) return false; const pn = st.pn, pathN = st.pathN; flood(i, x, y, par, pace(i), GOAL.RANGE, -1, far); putWay(i, to, 1); if (leg.there) { put(DO.AREA, b.k, b.aim); return true; } back(pn, pathN); return false;
+  } finally { ONLY = null; }
+}
+/** Has it anything to send from afar: a shot it would make now (now), or a power for its foes that is ready (now) or comes back in a while (later)? */
+export function afar(i) { const c = st.card[i]; if (farOf(i) || c.strikes.some(s => s.spell && s.ranged && (s.cast === null || st.uses[i * POOLS + s.cast] > 0))) return "now"; let later = false; for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (a.needs || a.type === "mend" || a.type === "boon" || uses(i, a.pool) <= 0) continue; if (areaReady(i, k)) return "now"; later = true; } return later ? "later" : "never"; }
 /** What so many actions would buy in Strikes from (x, y), walking up to someone included. */
 function strikesFor(i, x, y, par, cost) {
   let t = nearestHit(i, x, y, 3), w = t < 0 ? 0 : runOf(i, t, x, y, cost, 3); const reach = reachOf(i);

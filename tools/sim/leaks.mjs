@@ -12,7 +12,7 @@ import { CELLS } from "./maps.mjs";
 import { think } from "./brains.mjs";
 import { knowing } from "./packet.mjs";
 import { natured } from "./intent.mjs";
-import { loadAll } from "./natures/all.mjs";
+import { folderFrom, loadAll } from "./natures/all.mjs";
 import { heroCards, loadCards } from "./cards.mjs";
 import { settingsFrom, setUp, tables } from "./lineup.mjs";
 
@@ -71,7 +71,7 @@ export function countNatureLeaks({ from, n, cards, by, settings, mistakes = fals
   for (let seed = from; seed < from + n; seed++) { let turn = -1, told = new Set(), r = null; const ears = new Set() /* who heard what, and when */, heard = (j, o) => `${j} ${o.r} ${JSON.stringify(o.o)}`;
     const books = i => { if (!k.band() || !st.side[i]) return; const b = k.band(), o = b.given, m = b.mem[i]; if (o) { out["orders given"]++; if (o.target && !st.card.some((_, j) => k.labelOf(j) === o.target && k.senses(i, j))) out["an order at one its giver doesn't perceive"]++; for (const j of [i, ...b.heard.filter(h => !h[1]).map(h => h[0])]) ears.add(heard(j, { r: st.round, o })); }
       if (m && m.turn === st.turns && m.how >= 0 && m.standing.goal && !ears.has(heard(i, m.standing.goal))) out["a member that leans to an order it never heard"]++; };
-    try { r = playFight(natured(setUp(seed, cards, by, null, settings), naturesAll ? loadAll() : null), { memory: k.memory, think: i => { if (!k.will(i)) { k.think(i); return books(i); } if (st.turns !== turn) { turn = st.turns; told = new Set(); out.turns++; }
+    try { r = playFight(natured(setUp(seed, cards, by, null, settings), naturesAll ? loadAll(naturesAll) : null), { memory: k.memory, think: i => { if (!k.will(i)) { k.think(i); return books(i); } if (st.turns !== turn) { turn = st.turns; told = new Set(); out.turns++; }
     const w = k.keepWill(i), kept = k.keep(i), maul = st.maul, mark = st.mark.slice(), again = () => { k.backWill(i, w); k.back(i, kept); st.maul = maul; st.mark.set(mark); }, real = plan(i); again(); if (bands && missed(k.band(), i) && !told.has("missed")) { told.add("missed"); out["turns asked with an order it had missed"]++; }
     for (const [name, take] of Object.entries(bands ? { ...HIDDEN, ...UNHEARD } : HIDDEN)) { take(i, k); const p = plan(i); back(); again(); if (p !== real && !told.has(name)) { told.add(name); out[name]++; } } clearPlan(); k.think(i);
     books(i); } }); } catch (e) { back(); if (!/doesn't know/.test(e.message)) throw e; (out.why ??= []).push(`${seed}: ${e.message}`); out["stopped by the watchman, or by the referee"]++; } if (r?.broke) out["stopped by the watchman, or by the referee"]++; }
@@ -80,6 +80,6 @@ export function countNatureLeaks({ from, n, cards, by, settings, mistakes = fals
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const arg = (name, or) => { const k = process.argv.indexOf(`--${name}`); return k < 0 ? or : process.argv[k + 1]; };
   if (process.send) { const cards = loadCards(), by = tables(cards, l => heroCards("ordinary", l)); process.on("message", m => { process.send((m.natures ? countNatureLeaks : countLeaks)({ ...m, cards, by })); process.disconnect(); }); process.send("ready"); }
-  else { const n = Number(arg("fights", 2000)), seed = Number(arg("seed", 1)), procs = Math.min(n, Number(arg("procs", availableParallelism()))), settings = arg("settings", null) ? settingsFrom(arg("settings")) : null, size = Math.ceil(n / procs), got = await Promise.all(Array.from({ length: procs }, (_, k) => new Promise((ok, no) => { const w = fork(fileURLToPath(import.meta.url)); w.once("message", () => { w.once("message", ok); w.send({ from: seed + k * size, n: Math.max(0, Math.min(size, n - k * size)), settings, natures: process.argv.includes("--natures"), mistakes: process.argv.includes("--mistakes"), bands: process.argv.includes("--bands"), naturesAll: process.argv.includes("--natures-all") }); }); w.once("exit", c => c && no(new Error(`a process ended early (${c})`))); })));
+  else { const n = Number(arg("fights", 2000)), seed = Number(arg("seed", 1)), procs = Math.min(n, Number(arg("procs", availableParallelism()))), settings = arg("settings", null) ? settingsFrom(arg("settings")) : null, size = Math.ceil(n / procs), got = await Promise.all(Array.from({ length: procs }, (_, k) => new Promise((ok, no) => { const w = fork(fileURLToPath(import.meta.url)); w.once("message", () => { w.once("message", ok); w.send({ from: seed + k * size, n: Math.max(0, Math.min(size, n - k * size)), settings, natures: process.argv.includes("--natures"), mistakes: process.argv.includes("--mistakes"), bands: process.argv.includes("--bands"), naturesAll: folderFrom() }); }); w.once("exit", c => c && no(new Error(`a process ended early (${c})`))); })));
     const all = {}; for (const g of got) for (const [k, v] of Object.entries(g)) if (k === "why") console.log(v.join("\n")); else all[k] = (all[k] ?? 0) + v; for (const [k, v] of Object.entries(all)) console.log(`${String(v).padStart(8)}  ${k}${["fights", "turns", "orders given", "turns asked with an order it had missed"].includes(k) ? "" : ` (${(100 * v / all.turns).toFixed(2)}% of turns)`}`); }
 }

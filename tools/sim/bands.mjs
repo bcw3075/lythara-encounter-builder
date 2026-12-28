@@ -15,6 +15,7 @@ import { BANDS, bandKind, FLIGHT, HOLD, LEADS, RETREAT, over } from "./brain.tab
 import { CAUSE, INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
 import { firm, goTo, knowsWay, reachesHelp, turning } from "./intent.mjs";
+import { mark } from "./natures/marks.mjs";
 import { gapFt } from "./rules.mjs";
 import { W } from "./maps.mjs";
 import { PLANNED, guessLeader, leaderFell } from "../../scripts/bands.mjs";
@@ -44,7 +45,7 @@ export function joins(B, j) { B.size++; if (B.mem[j] || !PLANNED.includes(st.car
 /** The leader sends one of its own for help. Does that one hear it (the module's rule for an order)? It is the leader's one order of the round. */
 export function send(B, i, j) { B.last = st.round; const mid = k => [st.x[k] + st.sz[k] / 2, st.y[k] + st.sz[k] / 2], h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: !st.solid || open(...mid(i), ...mid(j)) }, lang: orderLanguage(st.card[i].langs, [st.card[j].langs]) }); if (h.hears) B.mem[j].sent = true; return h.hears; }
 /* "Next in line takes over" or "Falls apart": by the nature, else by the Discipline, of most of those who still stand */
-function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; if ((bandKind(st.card[j])?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
+function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; mark(j, "leaderFalls"); if ((bandKind(st.card[j])?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
 const stateOf = j => st.away[j] ? "fled" : st.dead[j] ? "dead" : st.gave[j] ? "yielded" : "down";
 /* a member learns that whoever it took for the leader has fallen: it looks to the next, or is on its own */
 function catchUp(B, j, knows) { const m = B.mem[j]; for (let n = 0; n < B.ids.length && m.follows >= 0 && m.follows !== j && B.falls[m.follows] && !stands(m.follows) && knows(j, m.follows); n++) { const f = B.falls[m.follows]; if (f.loosen.includes(j)) m.discipline = "loose"; if (f.gone) m.standing = { jobs: {} }; m.follows = f.next; } }
@@ -106,7 +107,7 @@ export const sayOf = i => { const b = st.band; return b === null ? st.card[i].di
 /** For its mistakes: the order it is following this turn, or null. off(t): would going for t be against it? firm: the order wins over its temper (a leader's own, just given, always); own: the turn of its own mind; slips(): its temper took it off. */
 export function following(i) { const b = st.band; if (b === null) return null; const m = b.m, s = m.standing.goal; if (m.turn !== st.turns || m.how !== FOLLOWS && m.how !== AGREES || !s || s.o.part === "fallBack") return null; return { off: t => !!s.o.at || t !== b.t, firm: b.given !== null || over(sayOf(i), "order", "temper"), own: m.how === FOLLOWS ? m.own : null, slips: () => out(b, IGNORES, TEMPER) }; }
 const rowOf = (i, b) => ({ ...BANDS[b.m.discipline], ...bandKind(st.card[i]) });
-const out = (b, how, why = -1) => { b.m.how = how; b.m.why = why; };
+const out = (b, how, why = -1) => { mark(st.cur >= 0 ? st.order[st.cur] : 0, "leader"); b.m.how = how; b.m.why = why; };
 /* a turn with its eyes on one foe, or at the place it is to hold */
 const at = (t, go) => { const was = err.t; err.t = t; try { go(); } finally { err.t = was; } };
 /** "Hold at": within HOLD.feet of the square; from there it strikes or shoots at whom it can, and goes to nobody. */
