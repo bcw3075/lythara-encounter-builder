@@ -44,10 +44,10 @@ const STYLE = `.leb-minds .window-content{padding:0}
 const ensureStyle = () => addStyle("leb-minds-style", STYLE);
 const { ApplicationV2, DialogV2 } = foundry.applications.api;
 /* where a value comes from, said in full (0.68.1): "From the kind Orc Brute, set by you" */
-const FROM = { fight: "From this fight", own: "From its own profile", encounter: "From this encounter", kind: "From the kind", people: "From the people", statblock: "From the stat block", library: "From the kind of group", brief: "From the brief" };
+const FROM = { fight: "From this fight", own: "From its own profile", encounter: "From this encounter", kind: "From the kind", people: "From the people", nature: "From its written nature", statblock: "From the stat block", library: "From the kind of group", brief: "From the brief" };
 const fromWords = (from, name = "", by = null) => `${FROM[from] ?? `From ${from}`}${name ? ` ${name}` : ""}${by === "gm" ? ", set by you" : by === "angel" ? ", set by Angel" : ""}`;
 const NOTHING = "Nothing written yet";
-const BACK = { kind: "its kind's", people: "its people's", statblock: "the stat block's", encounter: "this encounter's", own: "its own", fight: "this fight's" };
+const BACK = { kind: "its kind's", people: "its people's", nature: "its written nature's", statblock: "the stat block's", encounter: "this encounter's", own: "its own", fight: "this fight's" };
 const refKey = ref => JSON.stringify(ref ?? null);
 /* the line under the Pronoun row: how the pick reads, so she sees it before saving (it follows a click on a pill and her typing; 0.30.1 live test) */
 const pronHint = (who, line) => { const f = line?.pick && cleanLine("pronoun", line) ? formsOf(line) : null; return `How cards, chat lines and the History write about ${who}${f ? `: “${pro("{they} {is|are} hurt", f)}”, “${pro("{their} turn", f)}”` : ""}.`; };

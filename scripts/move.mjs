@@ -63,6 +63,11 @@ function extraFor(from, to, size, w) {
   return worst * FT;
 }
 
+/** Blinded (0.79.0; Player Core: "All normal terrain is difficult terrain to you"): the world with its normal ground difficult, difficult and greater as they are, and what that adds
+    to a route priced without it (Foundry's own measure knows nothing of it): 5 ft for each step that enters only normal ground. */
+export const blindWorld = w => ({ ...w, terrain: (i, j) => w.terrain(i, j) === 0 ? 1 : w.terrain(i, j) });
+export const blindFeet = (squares = [], size = 1, w) => squares.slice(1).reduce((n, b, k) => n + (extraFor(squares[k], b, size, w) > 0 ? 0 : FT), 0);
+
 /** How many diagonal steps a path of waypoints takes. A segment can span several squares (a hand-dragged move), and Foundry counts min(|dx|, |dy|)
     diagonals in it. */
 export function diagonalsIn(squares = []) { let n = 0; for (let k = 1; k < squares.length; k++) n += Math.min(Math.abs(squares[k][0] - squares[k - 1][0]), Math.abs(squares[k][1] - squares[k - 1][1])); return n; }

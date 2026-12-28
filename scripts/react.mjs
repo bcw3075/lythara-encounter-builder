@@ -37,6 +37,9 @@ export const KNOWN = {
        spirit damage until the end of your next turn (the GM puts PF2e's own effect on from the card: its TokenMark needs the attacker targeted). Iron Command and Destructive Vengeance are not run yet. */
   "retributive-strike": { name: "Retributive Strike", gates: ["harm"], ally: true, aura: "champions-aura", pause: true, rolls: true },
   "liberating-step": { name: "Liberating Step", gates: ["harm"], ally: true, aura: "champions-aura", pause: true },
+  /* Flash of Grandeur (0.79.0, Player Core 2, read in PF2e's data): Liberating Step's trigger and resistance, then the attacker is affected by Revealing Light until the end of the
+     champion's next turn: nothing for the player to play, so no Pause; the GM puts it on from the card. */
+  "flash-of-grandeur": { name: "Flash of Grandeur", gates: ["harm"], ally: true, aura: "champions-aura" },
   "selfish-shield": { name: "Selfish Shield", gates: ["harm"], target: true, aura: "champions-aura", own: true },
   "interposing-earth": { name: "Interposing Earth", gates: ["attack", "area"], target: true, ac: 2, cover: true, spell: true },
   /* Moment E, a monster casts a spell (0.36.0; the full reactions pass, release 2), each checked on Archives of Nethys 2026-11-16.
@@ -460,6 +463,9 @@ export function spentRows(rows = [], answers = {}) {
 export function untilFor(rows = [], secs = 0, now = 0) { return secs > 0 && rows.some(x => x.to === "player") ? now + secs * 1000 : 0; }
 /** Does "Skip the rest" do more than the one open row's own Pass (0.78.0)? Not when all that is left is a single question for the GM with its buttons beside it. */
 export function skipShown(rows = [], answers = {}) { const open = rows.filter(x => !["done", "pass", "timeout", "continue"].includes(answers[x.id])); return !(open.length === 1 && open[0].to === "gm" && !answers[open[0].id]); }
+/** What the GM reads when the player asked has gone (0.79.0): a React waits for Done with no limit, and nobody was left to press it. answer: the row's so far; skip: the name
+    of the button there that skips the rest. The GM decides; nothing is answered by itself. */
+export const goneWords = (name, answer, skip = "Skip the rest") => answer === "react" ? `${name} left: press Done or ${skip}.` : `${name} left: answer here, or press ${skip}.`;
 /** Whether the card shows the countdown: time is left and a player row is still unanswered. */
 export function countingDown(rows = [], answers = {}, until = 0, now = 0) { return until > now && rows.some(x => x.to === "player" && !answers[x.id]); }
 /** The answers as plain words for the card and the history ("Valeros: Reactive Strike", "Test Hero passed"). names: token id → name. */
@@ -519,6 +525,11 @@ const MOVERS = ["stride", "crawl", "leap", "fly", "swim", "climb", "burrow", "sn
    Through triggers "as if you had moved out of the square you started in" (Player Core); a critically failed High Jump falls where it stands. A failed
    Long Jump and a plain failed High Jump still Leap: their move tells. */
 const STUCK = { balance: 1, climb: 1, swim: 1, "tumble-through": 1, "high-jump": 0 };
+/** Is a failed check for a move the end of the move just dragged (0.79.0)? A player drags past a monster and then rolls Tumble Through for that drag: the
+    drag asked the monster already. last: { at, turn, action (the drag's movement action), through (it entered an enemy's space) }. A drag within 15 s
+    is that move; up to a minute later only one that shows it: through an enemy for a Tumble Through, moved as a climb or a swim for those. */
+export const sameMove = (last, { slug, turn, now = 0 } = {}) => !!last && Object.hasOwn(STUCK, slug ?? "") && last.turn === turn && now >= last.at
+  && (now - last.at <= 15000 || (now - last.at <= 60000 && (slug === "tumble-through" ? !!last.through : last.action === slug)));
 const STAYS = { stand: "stood up", "drop-prone": "dropped prone" };
 /* Consumables whose activation is an Interact (manipulate) by their own rules: drinking, applying, injecting. Others vary (a talisman is usually free). */
 const HAND_CONSUMABLES = ["potion", "elixir", "oil", "mutagen", "drug"];
@@ -875,7 +886,7 @@ export function resistFor(slug, { level = 1, rank = 1, types = [] } = {}) {
     case "eat-fire": return { type: "fire", value: 5 * Math.ceil(R / 3) };
     case "scintillating-safeguard": { const t = types.find(x => x !== "bleed" && x !== "untyped") ?? null; return t ? { type: t, value: 4 + R } : null; }
     case "warping-pull": return { type: "all-damage", value: 5 * Math.floor(R / 2) };
-    case "retributive-strike": case "liberating-step": return { type: "all-damage", value: glimpseResistance(L) };
+    case "retributive-strike": case "liberating-step": case "flash-of-grandeur": return { type: "all-damage", value: glimpseResistance(L) };
     case "selfish-shield": return { type: "all-damage", value: 2 + Math.floor(L / 2) };
     default: return null;
   }
@@ -926,7 +937,7 @@ export function rxDetail(x = {}) {
   if (row.armor) return `${x.less ?? 0} less damage; your armor is broken`;
   if (x.slug === "shield-of-reckoning") return `your shield blocks up to ${x.hardness ?? 0} for the ally, and your champion's reaction too`;
   const r = x.resist;
-  const back = x.slug === "rebounding-barrier" ? `; the attacker takes ${reboundBack(x.rank)}` : x.slug === "blazing-spirit" ? `; the attacker takes ${blazingBack(x.level).dice} fire and ${blazingBack(x.level).persistent} persistent fire` : x.slug === "calcifying-sand" ? "; the attacker's Fortitude save (slowed or petrified)" : x.slug === "blood-vendetta" ? `; the attacker takes ${bloodDice(x.rank)} persistent bleed by its Will save` : "";
+  const back = x.slug === "flash-of-grandeur" ? " for your ally; Revealing Light on the attacker until the end of your next turn" : x.slug === "rebounding-barrier" ? `; the attacker takes ${reboundBack(x.rank)}` : x.slug === "blazing-spirit" ? `; the attacker takes ${blazingBack(x.level).dice} fire and ${blazingBack(x.level).persistent} persistent fire` : x.slug === "calcifying-sand" ? "; the attacker's Fortitude save (slowed or petrified)" : x.slug === "blood-vendetta" ? `; the attacker takes ${bloodDice(x.rank)} persistent bleed by its Will save` : "";
   if (r) return `resistance ${r.value} to ${r.type === "all-damage" ? "this damage" : `${r.type}${r.type === "physical" ? " damage" : ""}`}${back}`;
   return back.replace(/^; /, "");
 }

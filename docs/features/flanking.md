@@ -1,13 +1,14 @@
 ---
 feature: flanking
 files: [scripts/flank.mjs]
-functions: [fight.mjs:flankFor]
+functions: [fight.mjs:flankFor, fight.mjs:clearOn]
 dependsOn: [packet, minds, memory, moves, brain]
 since: 0.44.0
 ---
 Flanking (F-10): each turn the packet shows which squares a monster can reach that flank a foe with an ally, how dangerous standing there is, whether it is flanked itself and where it could get out; how much it makes of that goes by its mind, and the card says why when a flank was open and not taken.
 
 ## Decisions
+- **An ally across a wall still counts (0.79.0, review 4; left as it is):** the module's ground picture no longer offers a flank square behind a wall, but PF2e in Foundry gives off-guard to an ally already standing there, so the packet says what Foundry will do.
 Rhea, 2026-11-24 (the live test's feature design, F-10; found: the thinker was never told the flanking rule and nothing worked out flanking squares, though PF2e already applies off-guard when tokens really flank):
 1. **"Work out squares, by mind"** (her pick, Angel's recommendation): each turn the packet shows which reachable squares flank a perceived foe with an ally; pack, trained and drilled minds use it, mindless don't; the card says why when it doesn't flank.
 2. **The danger, and its own back** (her words: "A needs to be smarter then that. IT needs to know when Flanking would put itself in more danger, and it also needs to knwo to try and not let themselve get flanked either."): for each flanking square, the danger of standing there (which foes reach it, whether it would itself be flanked there, reactions it would provoke on the way, how far from its allies); and defence: whether it is flanked now and which reachable squares get it out or keep its back covered (a wall, an ally). All of it only from what the monster perceives; how much it weighs this goes by its mind.
@@ -35,7 +36,7 @@ Settled by Angel at build time, told to Rhea, hers to change:
 - **Since 0.54.0 (EB-10):** the flank block offers a Step only when it costs 5 ft; a diagonal that would cost 10 ft (the second diagonal of the turn) is offered as a Stride.
 
 ## Checks
-- (fk-u) {unit} fk-1 to fk-14 in `unit.mjs`: by mind; opposite sides for Medium and Large and with reach; flanked now; its back; who may strike on the way (sure, guessed, unknown); the squares, their cost and danger; already flanking; out of reach; a mind that doesn't seek and a Mindless one; the ways out; the block's fields; the card's line; the packet's key order and the plan's `noFlank`; the hello.
+- (fk-u) {unit} fk-1 to fk-15 in `unit.mjs`: by mind; opposite sides for Medium and Large and with reach; flanked now; its back; who may strike on the way (sure, guessed, unknown); the squares, their cost and danger; already flanking; out of reach; a mind that doesn't seek and a Mindless one; the ways out; the block's fields; the card's line; the packet's key order and the plan's `noFlank`; the hello.
 - (fk-l1) {live} `oppositeSides` and `reaches` against PF2e itself on the runner's page: for Medium and Large flankers and foes at every offset within three squares, the copy and `TokenPF2e#onOppositeSides` agree, and `isFlanking` agrees with the block's `flanking` for real tokens.
 - (fk-l2) {live,shared:packet} A real fight: a pack creature with a packmate beside a party member gets `squares` in its `flank` block with the square opposite; standing there, `flanking`, and PF2e shows the target off-guard on its Strike; a Simple loose creature gets no `squares`; a Mindless one no `flank`; scan the block for names and numbers off a sheet.
 - (fk-l3) {live} Danger: a second party member beside the flank square shows in `reach` and `flanked`; a party member that has used Reactive Strike on this monster shows in `provokes` on a later turn and not before; `mayProvoke` only for a Trained tactician or a trained or drilled band.
@@ -57,4 +58,4 @@ Settled by Angel at build time, told to Rhea, hers to change:
 - Heights: a flier, a burrowed creature or one up a tree is left out on both sides.
 - Its back is judged from the squares right beside it only; a second foe with a long weapon could flank from further off.
 - Setting a flank up for an ally who hasn't moved yet is left to the thinker.
-- A thin wall line between a flank square and the foe is not looked at: the geometry is PF2e's own flanking test, which has no walls in it. Survey Sheet's encounter maps block whole squares, which the route already respects; on a hand-walled map a listed square can lie across a wall from the foe, and its back never reads "covered" from a wall line (only from blocked squares and allies).
+- Thin wall lines: since 0.79.0 a square with a solid wall (one that stops movement and sight, the test a Strike is checked with) between it and the foe is no flank square, a creature across such a wall isn't told it is flanking, and Goblin Scuttle's Step isn't taken to one (`clearOn`, the world's `clear`). Still not looked at: a wall between the ally and the foe, a foe whose reach crosses a wall in the danger fields and "flankedBy", and its back, which reads "covered" only from blocked squares and allies.

@@ -8,6 +8,7 @@ since: 0.10.0
 The Monster Turns window and plan card (`ui/turns.mjs`), and driving chat cards: finding buttons, pressing them, waiting for cards and prompts.
 
 ## Decisions
+- **A player who pressed React and left (0.79.0):** the row says "Name left: press Done or Skip the rest." and the GM has their Done; nothing is answered by itself (`reactions.md`). An unexpected error stops the turn with a note that says to press Do it, never a card that stays on "running".
 - **"Skip the rest" only when it does more than Pass (0.78.0):** a single question for the GM has its own Pass beside it, and the second button that did the same only made her read. It shows for several open questions and for a player's (`skipShown`, react.mjs).
 - **The button at the map's edge is "Let them get away" (0.69.0, F3):** no creature is written as "it".
 - **The door line for the GM (0.69.0, F18):** "opened the door." without "ground.walls", which is the thinker's word; the note of a turn that ends there says names too.

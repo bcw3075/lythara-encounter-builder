@@ -9,10 +9,18 @@ export function onlyOurs(changed) {
   return keys.length === 1 && keys[0] === "flags" && scopes.length > 0 && scopes.every(s => s === ID || s === `-=${ID}`);
 }
 let own = null;   /* the fight whose own notes are being taken in */
-/** Around PF2e's `_onUpdate`: `resetActors` is called inside it, before it returns. */
+/* 0.79.0: the same `_onUpdate` looks for expired effects every time (`effectTracker.refresh`), and never waits for their deletion. A save of ours just after a turn change
+   found the same expired effect still there and deleted it again: a red "Item ... does not exist!" for each. Our own notes make nothing expire, so that look is left out
+   too, for the length of this one call; the tracker is given back as it was. */
+function quietTracker() {
+  const t = globalThis.game?.pf2e?.effectTracker, real = t?.refresh; if (typeof real !== "function") return () => {};
+  const mine = Object.getOwnPropertyDescriptor(t, "refresh"); try { t.refresh = (...args) => own ? Promise.resolve() : real.apply(t, args); } catch { return () => {}; }
+  return () => { if (mine) Object.defineProperty(t, "refresh", mine); else delete t.refresh; };
+}
+/** Around PF2e's `_onUpdate`: `resetActors` and the effect tracker's `refresh` are called inside it, before it returns. */
 export function onUpdateWrap(wrapped, changed, ...rest) {
-  const was = own; own = onlyOurs(changed) ? this : null;
-  try { return wrapped(changed, ...rest); } finally { own = was; }
+  const was = own; own = onlyOurs(changed) ? this : null; const back = own ? quietTracker() : null;
+  try { return wrapped(changed, ...rest); } finally { own = was; back?.(); }
 }
 export function resetWrap(wrapped, ...args) { return own && own === this ? Promise.resolve() : wrapped(...args); }
 /** Set both up (main.mjs, at ready). Without libWrapper, or when either is refused, everything stays PF2e's. */

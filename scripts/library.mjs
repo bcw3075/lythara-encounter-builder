@@ -7,7 +7,7 @@ import { cleanBrief } from "./brief.mjs";
 import { applyNature } from "./bands.mjs";
 import { IT, formsOf, fromGender, guessPronoun } from "./pronoun.mjs";
 import { addSuggestions, answerSuggestion, applyPartyLines, cleanPartyEntry, freshFights, partyForPacket, partyKey, relinkCandidates, seedFromToken } from "./party.mjs";
-import { MIND_SCHEMA, LINES, applyLines, assemble, entryGuard, pronounForms, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
+import { cleanNatures, natureKey, natureLines, MIND_SCHEMA, LINES, applyLines, assemble, entryGuard, pronounForms, baseName, baseLevel, cleanEntry, cleanLines, exportData, forPacket, fromStatBlock, importPlan, kindKey, namesFor, rowLines } from "./minds.mjs";
 
 const LIBRARY_NAME = "Minds Library (Encounter Builder)";
 const gmOnly = () => { if (!game.user.isGM) throw new Error("Only a GM can do this."); };
@@ -101,6 +101,19 @@ export function kindFacts(actor) {
   const facts = { source: typeof source === "string" && source.startsWith("Compendium.") ? source : null, name, level, adjustment, base: lv0 };
   return { ...facts, key: kindKey(facts), kindName: baseName(facts.name, facts.adjustment), baseLevel: baseLevel(facts.level, facts.adjustment, facts.base) };
 }
+/* ---------- written natures (0.79.0) ----------
+   How a creature's own book entry says it behaves, put into this world's data from outside (`api.minds.natures.put`), never shipped with the module:
+   its files are public and the words follow the book. A layer below everything she or Angel wrote; a creature without one plays as before. */
+export const naturesOn = () => game.settings.get(ID, "useNatures") !== false;
+const naturesNow = () => game.settings.get(ID, "natures")?.natures ?? {};
+/** The written nature of a kind (`kindFacts`), or null: none written, or the setting is off. */
+export function natureFor(kind) { if (!kind || !naturesOn()) return null; const k = natureKey(kind.kindName, kind.baseLevel), all = naturesNow(); return k && Object.hasOwn(all, k) ? all[k] : null; }
+/** Store written natures: [{ name, level, lines }]. They join what is there (one of the same creature replaces it), or with `replace` take its place. */
+export async function naturesPut(list, { replace = false } = {}) {
+  gmOnly(); const { natures, left } = cleanNatures(list), all = replace ? natures : { ...naturesNow(), ...natures };
+  await game.settings.set(ID, "natures", { schema: MIND_SCHEMA, at: Date.now(), natures: all }); return { put: Object.keys(natures).length, left, count: Object.keys(all).length };
+}
+export const naturesInfo = () => { const s = game.settings.get(ID, "natures") ?? {}, all = s.natures ?? {}; return { on: naturesOn(), count: Object.keys(all).length, at: s.at ?? null, keys: Object.keys(all) }; };
 const statFacts = actor => ({ traits: actor?.system?.traits?.value ?? [], int: actor?.system?.abilities?.int?.mod ?? null });
 
 /* ---------- this encounter ---------- */
@@ -134,7 +147,8 @@ export function mindLayers(scene, tok, combat = null) {
   const here = row ? rowLines(row) : cleanLines(looseOf(scene).find(x => x.kind === kind.key)?.lines); if (Object.keys(here).length) layers.push({ from: "encounter", lines: here });
   const entry = libraryGet(kind.key); if (entry) layers.push({ from: "kind", name: entry.name, lines: entry.lines });
   const people = entry?.people ? libraryGet(entry.people) : null; if (people) layers.push({ from: "people", name: people.name, lines: people.lines });
-  layers.push({ from: "statblock", lines: fromStatBlock(statFacts(actor)) });
+  const stat = fromStatBlock(statFacts(actor)), nature = natureFor(kind); if (nature) layers.push({ from: "nature", lines: natureLines(nature.lines, stat) });
+  layers.push({ from: "statblock", lines: stat });
   return layers;
 }
 /** Who a profile's free text may not name unless the monster perceives them: everyone on the party's side on the scene, every other character in
@@ -247,7 +261,7 @@ export async function rowProfile(scene, row, ref = row.ref) {
   if (tok) layers = mindLayers(scene, tok).filter(l => l.from !== "fight" && (single || l.from !== "own"));
   else { /* no token left on the map: the brief row and the library still say what it would be */
     const kind = actor ? kindFacts(actor) : null, b = briefOf(scene), r = Number.isInteger(ref.row) ? b?.creatures[ref.row] : null, entry = kind ? libraryGet(kind.key) : null, people = entry?.people ? libraryGet(entry.people) : null;
-    layers = [...(single && r?.own[String(ref.n)] ? [{ from: "own", lines: r.own[String(ref.n)] }] : []), ...(r && Object.keys(rowLines(r)).length ? [{ from: "encounter", lines: rowLines(r) }] : []), ...(entry ? [{ from: "kind", name: entry.name, lines: entry.lines }] : []), ...(people ? [{ from: "people", name: people.name, lines: people.lines }] : []), ...(actor ? [{ from: "statblock", lines: fromStatBlock(statFacts(actor)) }] : [])];
+    layers = [...(single && r?.own[String(ref.n)] ? [{ from: "own", lines: r.own[String(ref.n)] }] : []), ...(r && Object.keys(rowLines(r)).length ? [{ from: "encounter", lines: rowLines(r) }] : []), ...(entry ? [{ from: "kind", name: entry.name, lines: entry.lines }] : []), ...(people ? [{ from: "people", name: people.name, lines: people.lines }] : []), ...(kind && natureFor(kind) ? [{ from: "nature", lines: natureLines(natureFor(kind).lines, fromStatBlock(statFacts(actor))) }] : []), ...(actor ? [{ from: "statblock", lines: fromStatBlock(statFacts(actor)) }] : [])];
   }
   return { layers, assembled: assemble(layers), kind: actor && actor.alliance !== "party" ? kindFacts(actor) : null, token: tok?.id ?? null };
 }

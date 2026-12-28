@@ -43,8 +43,8 @@ export function flankedAt(me, square, foes = []) {
 }
 /** Where one Step does it the most good (0.76.0, Goblin Scuttle), or null when it is as well off where it stands. A foe in its reach beats none, flanking one
     beats that, and of equal squares the one fewest foes reach, then the nearest straight one. me: { square, size, reach, able }; squares: those it can Step to. */
-export function stepPick({ me, allies = [], foes = [], squares = [] }) {
-  const worth = sq => { const here = { ...at(me, sq), label: "\u0000me" }, near = foes.filter(f => reaches(here, f)); return near.some(f => flankedAt(f, f.square, [here, ...allies]).includes(here.label)) ? 2 : near.length ? 1 : 0; };
+export function stepPick({ me, allies = [], foes = [], squares = [], clear = () => true }) {   /* clear(a, b): no wall between two creatures (0.79.0) */
+  const worth = sq => { const here = { ...at(me, sq), label: "\u0000me" }, near = foes.filter(f => reaches(here, f) && clear(here, f)); return near.some(f => flankedAt(f, f.square, [here, ...allies]).includes(here.label)) ? 2 : near.length ? 1 : 0; };
   const now = worth(me.square), risk = sq => foes.filter(f => reaches(f, at(me, sq))).length, slant = sq => (sq[0] !== me.square[0] && sq[1] !== me.square[1] ? 1 : 0);
   return squares.map(sq => ({ sq, w: worth(sq) })).filter(x => x.w > now).sort((a, b) => b.w - a.w || risk(a.sq) - risk(b.sq) || slant(a.sq) - slant(b.sq))[0]?.sq ?? null;
 }
@@ -73,12 +73,13 @@ export const FLANK_MAX = 4, OUT_MAX = 3, OUT_TRIES = 30, OUT_RADIUS = 4;
 /** The flanking part of a packet, or null when there is nothing to say.
     o: { me: { ...creature, flankable, speed, actions, canMove, canStep }, allies: [creature], foes: [{ ...creature, seen (observed or concealed: it
          can be flanked for a Strike), seenReact, looksMartial }], use: flankUse(...), world: { route(from, to) → { ok, cost, route } (a Stride, looked
-         for within two Speeds), step(from, to) → the same for a Step, free(i, j) } }
+         for within two Speeds), step(from, to) → the same for a Step, free(i, j), clear(a, b)? (no wall that stops a blow stands between
+         two creatures, 0.79.0) } }
     Out: { block (what the thinker is sent), open (how many flank squares there were, whether or not its mind is told of them: the card's line) }.
     block: { habit: "seeks" | "guards", flankedBy?: [labels], flanking?: [{ foe, with }], squares?: [{ to, foe, with, by, feet, reach?, flanked?,
              provokes?, mayProvoke?, back?, allyNear }], out?: [{ to, by, feet, reach?, provokes?, mayProvoke?, back? }] } */
 export function flankView({ me, allies = [], foes = [], use = null, world }) {
-  const told = !!use; use = use ?? { seeks: false, guesses: false };   /* a Mindless creature is told nothing, but the card still says a flank was open */
+  const clear = world.clear ?? (() => true), told = !!use; use = use ?? { seeks: false, guesses: false };   /* a Mindless creature is told nothing, but the card still says a flank was open */
   const speed = me.speed ?? 0, here = me.square, able = foes.filter(f => f.able);
   /* one answer a square (review 9): a square near two foes, or opposite two allies, is routed to once; and nothing further than two Speeds is tried */
   const moves = new Map(), moveTo = to => { const k = `${to[0]},${to[1]}`; if (!moves.has(k)) moves.set(k, Math.max(Math.abs(to[0] - here[0]), Math.abs(to[1] - here[1])) * 5 > speed * 2 + 5 ? null : moveNow(to)); return moves.get(k); };
@@ -98,12 +99,12 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
   const flanking = [], spots = new Map();
   if (me.able && me.reach > 0) for (const f of foes) { if (!f.seen || f.flankable === false) continue;
     for (const a of allies) { if (!reaches(a, f)) continue;
-      if (reaches(me, f) && oppositeSides(me, a, f)) { if (!flanking.some(x => x.foe === f.label)) flanking.push({ foe: f.label, with: a.label }); continue; }
+      if (reaches(me, f) && oppositeSides(me, a, f) && clear(me, f)) { if (!flanking.some(x => x.foe === f.label)) flanking.push({ foe: f.label, with: a.label }); continue; }
       const r = Math.ceil(me.reach / 5);
       for (let y = f.square[1] - r - me.size + 1; y <= f.square[1] + f.size - 1 + r; y++) for (let x = f.square[0] - r - me.size + 1; x <= f.square[0] + f.size - 1 + r; x++) {
         const to = [x, y], k = `${x},${y},${f.label}`; if (spots.has(k) || sameSq(to, here)) continue; const there = at(me, to);
         if (footprintAt(to, me.size).some(([i, j]) => i >= f.square[0] && i < f.square[0] + f.size && j >= f.square[1] && j < f.square[1] + f.size)) continue;
-        if (!reaches(there, f) || !oppositeSides(there, a, f)) continue;
+        if (!reaches(there, f) || !oppositeSides(there, a, f) || !clear(there, f)) continue;   /* across a wall no Strike reaches it, so it is no flank square (0.79.0) */
         const m = moveTo(to); if (!m) continue;
         const near = Math.min(...allies.map(al => distanceBetween(box(there), box(al))));
         spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...danger(to, m, f.label), ...(f.able && !reaches(f, there) ? { outOfReach: true } : {}), allyNear: near }); } } }
