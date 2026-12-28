@@ -102,6 +102,8 @@ export function plansFor(packet, rnd, used = {}, most = 4) {
     /* what is left goes to Strikes with the same or another weapon, where nothing moved and nothing that ends hiding matters */
     const moved = o.steps.some(s => s.do === "stride"), again = list.filter(x => x.key.startsWith("strike:") && x.cost === 1 && !(you.strikes ?? []).find(s => `strike:${s.id}` === x.key)?.reload);   /* one that must be loaded again isn't shot twice */ if (!moved && !["stand", "hide"].includes(o.key)) for (const x of again) { if (left < 1 || steps.length > 5) break; steps.push(...x.steps); keys.push(x.key); left--; }
     plans.push({ tag: null, keys, steps }); if (steps.length > o.steps.length) plans.push({ tag: null, keys: [o.key], steps: o.steps }); }
+  /* 0.80.0: told that waiting for an ally could help, it Delays about half the time, so the way back into the order is really played */
+  const wait = packet.together?.wait?.after; if (wait && rnd() < .5) plans.unshift({ tag: null, keys: ["delay"], steps: [{ do: "delay", after: wait }] });
   plans.push({ tag: "rest", keys: [], steps: [{ do: "none" }] }); return plans.map(p => ({ ...p, steps: p.steps.map(s => ({ ...s, why: "test" })) }));
 }
 /** The degrees the dice should give, by the seed: each die is loaded, so criticals come often enough to be judged. */

@@ -206,12 +206,23 @@ export function judgeAuto(T, msgs) {
   return out;
 }
 
+/** A Delay (Player Core, Delay; 0.80.0's "together" asks for it): the monster comes back right after the creature it waited for, once, that same round, with a whole
+    turn. Someone who went down in between moves in the order, so another place in the same round is only asked about. */
+export function comesBack(rec, n) {
+  const T = rec.turns[n], sub = T.subs?.find(s => s.steps.some(S => S.step?.do === "delay" && !["manual", "stopped"].includes(S.state))) ?? null; if (!sub) return [];
+  const step = sub.steps.find(S => S.step.do === "delay").step, after = sub.labels?.[step.after] ?? null, rest = rec.turns.slice(n + 1), k = rest.findIndex(x => x.who === T.who), back = k < 0 ? null : rest[k], one = (sev, sig, want, got) => [{ check: "P-12", sev, sig, token: T.who, want, got }];
+  if (T.subs.some(s => s.steps.some(S => S.step.do !== "delay"))) return one("fault", "it did something else in a turn it Delayed", "nothing but the Delay", T.subs.flatMap(s => s.steps.map(S => S.step.do)).join());
+  if (!back || back.round !== T.round) { const over = !rest.some(x => x.round > T.round), dead = rest.some(x => { const t = x.end?.tokens?.[T.who]; return x.round === T.round && t && (t.dead || t.hp <= 0); }); look("P-12", over || dead ? "it fell, or the fight ended, before it came back" : null); return over || dead ? [] : one("fault", "a monster that Delayed never came back that round", `after ${step.after}`, "no turn"); }
+  look("P-12"); const by = k ? rest[k - 1].who : null, out = after && by !== after ? one("unsure", "a monster that Delayed came back in another place", step.after, rest[k - 1]?.name ?? "at once") : [], left = (back.subs?.[0]?.packet?.you ?? back.packet?.you)?.actionsLeft;
+  if (rest.filter(x => x.who === T.who && x.round === T.round && !x.subs?.some(s => s.steps.some(S => S.step?.do === "delay"))).length > 1) out.push(...one("fault", "a monster that Delayed had two turns that round", 1, 2)); if (left === 0) out.push(...one("fault", "back from a Delay with no actions", 3, 0)); return out;
+}
 /** The whole fight. Findings carry `turn`, the place in rec.turns, so a fault's file can hold that turn alone. */
 export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && unproven.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? (f.token && nameOf(turn, f.token)) ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
   const nameOf = (n, id) => (rec.turns[n]?.start ?? rec.turns[n]?.end)?.tokens?.[id]?.name ?? null, edgeInto = {}, edgeOf = E => E.turn ?? rec.edges.indexOf(E); for (const E of rec.edges) edgeInto[edgeOf(E) + 1] = E;
   const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set(), plain = { all: 0, back: 0, why: {} }; lookedAt(); for (const p of rec.turns.flatMap(t => t.powers ?? [])) if (p.outcome) look("P-5, a hero's attack roll");   /* judged as it was played */
   const fear = fearHeld(rec);
+  rec.turns.forEach((T, n) => { for (const f of comesBack(rec, n)) push(n, [f]); });
   rec.turns.forEach((T, n) => {
     const E = edgeInto[n], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
     if (T.stall && T.side !== "monster") add("RIG", "unsure", `the stand-in's own turn stopped: ${String(T.stall).replace(/\d+/g, "#")}`); else if (T.stall) { if (!T.subs?.some(s => s.steps.some(S => S.stall))) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null }); }   /* a step that hung is raised by the referee */
