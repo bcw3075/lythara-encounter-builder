@@ -8,6 +8,7 @@ since: 0.44.0
 Flanking (F-10): each turn the packet shows which squares a monster can reach that flank a foe with an ally, how dangerous standing there is, whether it is flanked itself and where it could get out; how much it makes of that goes by its mind, and the card says why when a flank was open and not taken.
 
 ## Decisions
+- **The list always holds a square for the foe its side is on (0.82.0),** when there is one: `flankView` also gives back every flank square (`all`, safest first), and `withFlank` (together.md) lets the last of the four go for it.
 - **An ally across a wall still counts (0.79.0, review 4; left as it is):** the module's ground picture no longer offers a flank square behind a wall, but PF2e in Foundry gives off-guard to an ally already standing there, so the packet says what Foundry will do.
 Rhea, 2026-11-24 (the live test's feature design, F-10; found: the thinker was never told the flanking rule and nothing worked out flanking squares, though PF2e already applies off-guard when tokens really flank):
 1. **"Work out squares, by mind"** (her pick, Angel's recommendation): each turn the packet shows which reachable squares flank a perceived foe with an ally; pack, trained and drilled minds use it, mindless don't; the card says why when it doesn't flank.
