@@ -359,7 +359,7 @@ function checkPlanIt(plan, ctx) {
       /* 0.79.0: the steps after an Escape are planned as if it works (a failed one has it asked again); while another creature it knows of still holds it, it stays held */
       if (r.step.mode === "escape") { freed.add(r.step.target); if (!Object.entries(ctx.targets ?? {}).some(([k, x]) => x.holding && !freed.has(k)) && ctx.held !== false) ctx = { ...ctx, cantMove: null, cantAttack: null, grabbed: false }; }   /* held false: only immobilized, by a spell or a net, which no Escape is known to lift */
       if (r.step.mode === "trample") { routes.push(r.step.route); here = [...r.step.to]; herePos = here; moved = true; took = tookProne = false; }   /* 0.76.0 */
-      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
+      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...((r.step.check === "grapple" && !r.step.skill) || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
     /* a part of a power (0.75.0): read from the creature's own ability, never from the step; the first part pays for the whole and meets its requirements */
@@ -1100,8 +1100,9 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
     if (walled(t)) return no(wallWords({ name }));
     return { ok: true, step: done, gives: key };
   }
-  const hand = (now?.freeHands ?? 1) > 0, tool = !M.tools ? M.toolReach ?? 0 : Math.max(0, ...M.tools.filter(w => ready(w.id)).map(w => w.reach)), reach = Math.max(tool, hand && M.hands ? M.reach : 0);
-  if (!reach) return no(`${ab.name} needs a free hand, or a weapon that ${M.slug === "trip" ? "trips" : `can ${ab.name}`} in hand.`);
+  /* 0.83.0: a reach of 0 is a reach (a Tiny creature in its foe's own space), and to Grapple one it already holds it needs no hand free (Player Core) */
+  const hand = (now?.freeHands ?? 1) > 0 || (M.slug === "grapple" && !!t.held), far = [...(!M.tools ? M.toolReach == null ? [] : [M.toolReach] : M.tools.filter(w => ready(w.id)).map(w => w.reach)), ...(hand && M.hands ? [M.reach] : [])], reach = Math.max(0, ...far);
+  if (!far.length) return no(`${ab.name} needs a free hand, or a weapon that ${M.slug === "trip" ? "trips" : `can ${ab.name}`} in hand.`);
   if (M.slug === "trip" && t.prone) return no(`${name} is prone already.`);
   if (M.slug === "grapple" && t.heldNew) return no(`{they} {has|have} hold of ${name} already, until the end of {their} next turn.`);
   const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, out of reach for ${ab.name}.`);
@@ -1285,6 +1286,7 @@ function checkTrample(step, ab, { ctx, last, at, here, elev, prone, tree, routes
 function checkSwallow(step, ab, t, { ctx, last, attacks, no }) {
   const S = ab.swallow; if (!t) return no(`${ab.name} needs "target": the creature {they} {holds|hold} in {their} jaws.`);
   const name = t.name ?? step.target, soon = last?.grips === step.target;
+  if (t.held && t.handHeld && !soon) return no(`${ab.name} needs the creature in {their} jaws, and {they} {holds|hold} ${name} by a Grapple, not with a bite.`);   /* 0.83.0 */
   if (!(t.held || t.maybeHeld || soon)) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained in {their} jaws, and {they} {has|have} no hold on ${name}.`);
   if (sizeRank(t.cat) > sizeRank(S.cat)) return no(t.flat >= 11 ? `{they} can't swallow ${name}.` : `${name} is too big to swallow: ${S.size} at most.`);   /* a hidden creature's size isn't its to know */
   const full = Object.values(ctx.targets ?? {}).find(x => x.swallowed && sizeRank(x.cat) >= sizeRank(S.cat)); if (full || ctx.full) return no(`{they} {has|have} swallowed ${full?.name ?? "a creature"} already, and {they} {has|have} no room for another.`);
@@ -1882,8 +1884,8 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
   return rec.effects.gm ? "gm" : "next";
 }
 /** What a follow-up's check does, by degree (0 critical failure to 3 critical success), as the rules say: conditions for the target and for the monster,
-    damage, and what's left for the GM, in words (`who` names the target, `me` the monster). held: the target was grabbed or restrained before the check. */
-export function followUpOutcome(check, degree, { held = false, who = "The target", me = "it", forms = IT } = {}) {
+    damage, and what's left for the GM, in words (`who` names the target, `me` the monster; feet: how far a push or a pull goes, `pushFeet`). held: the target was grabbed or restrained before the check. */
+export function followUpOutcome(check, degree, { held = false, who = "The target", me = "it", forms = IT, feet = degree === 3 ? 10 : 5 } = {}) {
   const out = { target: [], self: [], damage: null, gm: null };
   if (check === "grapple") {
     if (degree === 3) out.target.push("restrained");
@@ -1895,10 +1897,10 @@ export function followUpOutcome(check, degree, { held = false, who = "The target
     if (degree === 3) out.damage = "1d6[bludgeoning]";
     if (degree === 0) out.self.push("prone");
   } else if (check === "shove") {
-    if (degree >= 2) out.gm = `Move ${who} ${degree === 3 ? 10 : 5} ft straight away from ${me} (something is in the way there, or the module couldn't tell).`;
+    if (degree >= 2) out.gm = `Move ${who} ${feet} ft straight away from ${me} (something is in the way there, or the module couldn't tell).`;
     if (degree === 0) out.self.push("prone");
   } else if (check === "reposition") {
-    if (degree >= 2) out.gm = `Move ${who} up to ${degree === 3 ? 10 : 5} ft closer to ${me}, staying within {their} reach (the module doesn't move a pulled creature).`;
+    if (degree >= 2) out.gm = `Move ${who} up to ${feet} ft closer to ${me}, staying within {their} reach (the module doesn't move a pulled creature).`;
     if (degree === 0) out.gm = `${who} can move ${me} up to 5 ft (as if they Repositioned {them}): apply what they choose.`;
   }
   if (check === "feint" && degree !== 1) out.gm = degree ? `${who} is off-guard to ${me}'s ${degree === 3 ? "melee attacks until the end of {their} next turn" : "next melee attack this turn"}: keep that in mind, unless the Conditions Manager has put it on since.` : `${me} is off-guard to ${who}'s melee attacks until the end of {their} next turn: keep that in mind, unless the Conditions Manager has put it on since.`;   /* 0.81.0: only when it didn't put it on itself */
@@ -1920,9 +1922,16 @@ export function pushWay(a, an, b, bn) {
   const dx = b[0] + bn / 2 - a[0] - an / 2, dy = b[1] + bn / 2 - a[1] - an / 2; if (!dx && !dy) return null;
   const k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); return [Math.round(Math.cos(k * Math.PI / 4)), Math.round(Math.sin(k * Math.PI / 4))];
 }
-/** The squares a push of that many feet goes, each as the steps to try, first choice first: a second diagonal in a row counts 10 feet, so 10 feet on the
-    diagonal is one diagonal and one square along either side of it. */
-export const pushSteps = (way, feet) => feet < 10 ? [[way]] : [[way], way[0] && way[1] ? [[way[0], 0], [0, way[1]]] : [way]];
+/** How far a push or a pull goes: 5 feet, 10 on a critical success; a distance the power's own name lists ("Push 10 Feet") is a success's (Monster Core,
+    0.83.0), and a critical success never goes less far than that. */
+export function pushFeet(name, degree) { const n = Number(/(\d+)[\s-]*(?:feet|foot|ft)\b/i.exec(name ?? "")?.[1] ?? 0), own = n - n % 5; return degree === 3 ? Math.max(10, own) : own || 5; }
+/** The squares a push of that many feet goes, each as { ft, ways }: the feet it counts and the steps to try, first choice first. Every second diagonal
+    counts 10 feet, so 10 feet on the diagonal is one diagonal and one square along either side of it. */
+export function pushSteps(way, feet) {
+  const slant = !!(way[0] && way[1]), out = []; let left = feet, second = false;
+  while (left >= 5) { const go = slant && (!second || left >= 10), ft = go && second ? 10 : 5; out.push({ ft, ways: slant && !go ? [[way[0], 0], [0, way[1]]] : [way] }); left -= ft; if (go) second = !second; }
+  return out;
+}
 /** The cover Take Cover gives against one creature, from the cover it has against that creature now, as Visioner's own Take Cover works it out (8.14.17):
     standard or greater becomes greater, anything less becomes standard; prone with none at all gives greater cover against ranged attacks only. */
 export const coverAfterTaking = (now = "none", prone = false) => now === "standard" || now === "greater" ? "greater" : prone && (!now || now === "none") ? "prone-ranged" : "standard";
