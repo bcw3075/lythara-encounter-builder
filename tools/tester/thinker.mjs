@@ -52,7 +52,7 @@ export function options(packet) {
   const foes = (packet.perceived ?? []).filter(p => /^E/.test(p.label) && p.square && !GONE.test(p.healthWord ?? "")).map(p => ({ ...p, d: feetBetween(you, p) })).sort((a, b) => a.d - b.d || a.label.localeCompare(b.label)), others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square);
   if (you.fleeing || you.confused) return forced(packet, held, /prone/.test(conds), others);
   const strikes = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0 && !s.toLoad), melee = strikes.filter(s => s.range == null), ranged = strikes.filter(s => s.range != null), num = v => Number(String(typeof v === "object" ? v?.increment ?? v?.max ?? 30 : v).match(/\d+/)?.[0] ?? 30);
-  if (/prone/.test(conds) && !/restrained|unconscious/.test(conds)) add("stand", 1, [{ do: "stand" }]);
+  if (/prone/.test(conds) && !held && !/unconscious/.test(conds)) add("stand", 1, [{ do: "stand" }]);
   const follow = s => (you.abilities ?? []).filter(a => a.followUp && (s.effects ?? []).some(e => e.replace(/^improved-/, "") === a.id.replace(/^improved-/, "")));
   for (const s of melee) for (const f of foes.filter(f => f.d <= (s.reach ?? 5)).slice(0, 2)) { add(`strike:${s.id}`, 1, [{ do: "strike", item: s.id, target: f.label }]); for (const a of follow(s)) add(`follow:${a.id}`, 1 + (Number(a.cost) || 0), [{ do: "strike", item: s.id, target: f.label }, { do: "ability", item: a.id, target: f.label }]); }
   for (const s of you.strikes ?? []) if (s.toLoad) add(`reload:${s.id}`, 1, [{ do: "interact", reload: s.id }]);
