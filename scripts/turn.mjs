@@ -481,6 +481,7 @@ function checkPlanIt(plan, ctx) {
       steps.push({ do: "take-cover", why, ...(why === "cover" ? { from } : {}) }); took = true; tookProne = why === "prone"; last = { do: "take-cover" }; continue;
     }
     if (step.do === "hide") {
+      if (last?.do === "hide" && !ctx.hideFound) return { ok: false, reason: `${at}: {they} just Hid from this same spot, and nothing has happened since to say it failed: Hiding again gains nothing {they} {knows|know} of. Sneak, Step or use the action another way.` };   /* 0.79.0 */
       /* Rules: Hide needs cover, greater cover or concealment from the creatures it hides from. Visioner checks each creature when it applies the result; this
          only turns down a Hide with nothing at all to hide behind, from what the monster knows: standard cover from a creature it sees, Taking Cover, its
          own concealment, or dim light or darkness where it stands. Cover from a square it isn't on yet can't be read, so after a move only a wall or a thick
@@ -656,6 +657,14 @@ function checkPlanIt(plan, ctx) {
       const inPlace = step.do === "flee" && same(here, step.to) && !steps.some(x => MOVES.includes(x.do)) ? (ctx.edgeAt?.(here, ctx.me?.size ?? 1) ?? []) : [];
       if (inPlace.length) { steps.push({ do: "flee", from: [...here], to: [...here], route: [[...here]], cost: 0, sides: inPlace, inPlace: true }); fled = true; moved = true; last = { do: "flee" }; continue; }
       if (same(here, step.to)) return { ok: false, reason: `${at}: {they} {is|are} already at [${step.to[0]}, ${step.to[1]}]${step.do === "flee" ? ", which isn't on the map's edge" : ""}.` };
+      /* 0.79.0: a Sneak only keeps hidden, or loses in cover or concealment, a creature that is one or the other: in the open, never having hidden, it is half a Stride. Only what the
+         monster knows counts, and only a sure case is turned down: it sees a foe that can see (`ctx.sneakOpen`), in bright light at both ends, with no cover it can read */
+      if (step.do === "sneak" && !pw && ctx.sneakOpen && !ctx.concealed && ctx.lightAt && herePos) {
+        const n = ctx.me?.size ?? 1, hid = steps.reduce((h, s) => s.do === "hide" || s.do === "sneak" ? true : revealsBefore(s) || revealsAfter(s) ? false : h, !!ctx.hid);
+        const cover = took || (!moved && Object.keys(ctx.coverFrom ?? {}).length > 0) || ctx.nearCover?.(here, n) || ctx.nearCover?.(step.to, n), lit = sq => ctx.lightAt(sq) === "bright";
+        const shut = typeof ctx.effect === "function" && Object.values(ctx.targets ?? {}).some(t => { const p = t.pos ?? t.square; return p && !ctx.effect(step.to, n, p, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1); });
+        if (!hid && !cover && !shut && lit(herePos) && lit(step.to)) return { ok: false, reason: `${at}: {they} {isn't|aren't} hiding, and that Sneak starts and ends in bright light with no cover, so it would only be a slow Stride. Hide first, end it in cover or dim light, or Stride.` };
+      }
       const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}) });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };

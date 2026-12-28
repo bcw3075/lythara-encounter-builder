@@ -1633,6 +1633,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     edgeAt: (sq, n) => edgeSides(sq, n, ...mapSquares(scene)), mapSize: mapSquares(scene), party: onParty(actor), noFlee: !fleeAllowed(combat),
     /* Hide: the light at a square (where it stands, or will after a move) and its own concealment */
     lightAt: sq => { const px = scene.grid.size, d = scene.dimensions, n = sizeOf(tok); return lightOn({ x: d.sceneX + (sq[0] + n / 2) * px, y: d.sceneY + (sq[1] + n / 2) * px, elevation: Number(tok.elevation) || 0 }, scene); }, concealed: !!actor.hasCondition?.("concealed"),
+    ...sneakCtx(combat, tok, req, now, prior),   /* 0.79.0 */
     /* abilities, and its last action before this plan (a Grab or Knockdown needs it): the step just done, or the last thing done before a re-plan */
     allyLabels: Object.keys(alliesByLabel(combat, tok)),   /* only for words: a Strike at an ally is refused as one (0.19.0) */
     allies: alliesByLabel(combat, tok),   /* always, since 0.30.0 (B-5): an ability may be aimed at a friend, as a spell may */
@@ -3828,6 +3829,13 @@ async function tellStealth(combat, id, tok, kind, rec = {}) {
 }
 /** What the monster knows it last did to hide, for its packet; forgotten once it comes out of hiding. A Seek isn't hiding. */
 async function rememberStealth(combat, tok, kind) { if (kind !== "seek") await saveTurns(combat, { [`stealth.${tok.id}`]: { did: kind, round: combat.round, at: Date.now(), after: game.messages.contents.at(-1)?.id ?? null } }); }
+/** What a Sneak or a second Hide is held against (0.79.0): `hid`, it may be hiding (it tried, it began the fight hidden, or someone has it hidden: any doubt counts), `hideFound`,
+    a foe has plainly found it since, and `sneakOpen`, it sees a foe with eyes on it and has nothing of its own (invisible, a power about Sneaking) to go unseen by. */
+function sneakCtx(combat, tok, req, now, prior = []) {
+  const a = tok.actor, tried = turns(combat).stealth?.[tok.id] ?? null, own = [...(a.items ?? [])].some(i => ["action", "feat"].includes(i.type) && /\bsneak(?! attack)|camouflage|plain sight/i.test(`${i.name} ${i.system?.description?.value ?? ""}`));
+  return { hid: !!tried || !!tok.hidden || !!tok.getFlag(ID, "startHidden") || [...(req.done ?? []), ...prior].some(s => ["hide", "sneak"].includes(s?.do)) || hiddenFromWho(tok, { any: true }).length > 0, hideFound: !!tried && foundBy(tok, tried).length > 0,
+    sneakOpen: !own && !["invisible", "undetected", "hidden", "unnoticed"].some(c => a.hasCondition?.(c)) && Object.values(req.labels ?? {}).some(id => { const o = now.get(id); return !!o && SEES.includes(o.state) && !isDown(o.token.actor) && !o.token.actor?.hasCondition?.("blinded"); }) };
+}
 /** The foes that have plainly found it since it last hid (0.50.0; Rhea, 2026-12-04, "It knows once foes react"): a card since then by a foe that
     targets it (a Strike, a spell, a check, a Point Out at it), or a foe's Seek after which that foe perceives it (0.51.0). The monster never learns the secret roll, only who acted on it. */
 function foundBy(tok, tried) {
