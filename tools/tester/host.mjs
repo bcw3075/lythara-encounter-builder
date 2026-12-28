@@ -62,9 +62,9 @@ export function attach(B) {
   B.show = async () => { if (canvas.scene?.id !== scene().id) await scene().view(); for (const p of [BRIDGE, PLAYER]) await B.ask(p, "view", { scene: scene().id }).catch(e => say("view", p, e.message)); };
 
   /* ---------- the monster ---------- */
-  const find = async name => { for (const id of ["pathfinder-monster-core", "pathfinder-monster-core-2", "pathfinder-npc-core", "pathfinder-bestiary", "pathfinder-bestiary-2", "pathfinder-bestiary-3", "pfs-season-1-bestiary"]) { const p = game.packs.get(`pf2e.${id}`), e = p && (await p.getIndex()).find(x => x.name === name && x.type === "npc"); if (e) return p.getDocument(e._id); } return null; };
-  const actorOf = async name => { const had = game.actors.find(a => a.getFlag(NS, "benchOf") === name); if (had) return had; const src = await find(name); if (!src) throw new Error(`No creature named ${name}`);
-    const o = src.toObject(); delete o._id; return Actor.create({ ...o, folder: game.folders.find(f => f.type === "Actor" && f.name === "Bench").id, flags: { ...o.flags, [NS]: { benchOf: name, bench: "monster", source: src.uuid } }, prototypeToken: { ...o.prototypeToken, actorLink: false } }); };
+  const find = async name => { for (const id of ["pathfinder-monster-core", "pathfinder-monster-core-2", "pathfinder-npc-core", "pathfinder-bestiary", "pathfinder-bestiary-2", "pathfinder-bestiary-3", "pfs-season-1-bestiary", "blog-bestiary"]) { const p = game.packs.get(`pf2e.${id}`), e = p && (await p.getIndex()).find(x => x.name === name && x.type === "npc"); if (e) return p.getDocument(e._id); } return null; };
+  const actorOf = async name => { const had = game.actors.find(a => a.getFlag(NS, "benchOf") === name); if (had) return had; const weak = /^weak /.test(name), src = await find(name.replace(/^weak /, "")); if (!src) throw new Error(`No creature named ${name}`);
+    const o = src.toObject(); delete o._id; const made = await Actor.create({ ...o, ...(weak ? { name } : {}), folder: game.folders.find(f => f.type === "Actor" && f.name === "Bench").id, flags: { ...o.flags, [NS]: { benchOf: name, bench: "monster", source: src.uuid } }, prototypeToken: { ...o.prototypeToken, ...(weak ? { name } : {}), actorLink: false } }); if (weak) await made.applyAdjustment("weak");   /* PF2e's own weak adjustment, as the GM puts it on the sheet */ return made; };
 
   /* ---------- a snapshot: what is true now, read from the documents only ---------- */
   const tokens = () => scene().tokens.contents.filter(t => t.actor);
@@ -138,6 +138,7 @@ export function attach(B) {
   const well = async (P = party()) => {
     for (const a of P) { await a.update({ "system.attributes.hp.value": a.system.attributes.hp.max, "system.attributes.hp.temp": 60, "system.resources.reflectedReactions": undefined });   /* first: Dying taken off at 0 HP leaves Unconscious behind */
       for (let k = 0; k < 4; k++) { const gone = a.items.filter(i => i.type === "condition" || i.type === "effect").map(i => i.id); if (!gone.length) break; await a.deleteEmbeddedDocuments("Item", gone, { render: false }).catch(() => {}); }
+      if (a.statuses?.has("dead")) await a.toggleStatusEffect("dead", { active: false });   /* a hero who died in a mortal fight */
       await mend(a); await arm(a); await rested(a); } };
   /* spells and focus points as after a night's rest: a fight played again from its seed must have what the first one had */
   const rested = async a => { const up = []; for (const e of a.itemTypes.spellcastingEntry ?? []) { const d = { _id: e.id }; for (const [k, s] of Object.entries(e.system.slots ?? {})) { if (s?.max > 0 && s.value !== s.max) d[`system.slots.${k}.value`] = s.max; const p = s?.prepared; if (Array.isArray(p) && p.some(x => x?.expended)) d[`system.slots.${k}.prepared`] = p.map(x => ({ ...x, expended: false })); } if (Object.keys(d).length > 1) up.push(d); }
@@ -324,6 +325,9 @@ export function attach(B) {
     /* a player's creature is moved from their page, any other from this one */
     move: (t, square) => t.actor.hasPlayerOwner ? B.ask(PLAYER, "walk", { id: t.id, to: xy(square) }) : walk(t.id, xy(square)), labelOf: id => fight()?.getFlag(RUNNER, "turns")?.labels?.[id] ?? null,
     hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); if (t.actor?.type === "npc" && !(t.actor.system.attributes.hp.value > 0)) await sleep(2000); },   /* what it does as it dies is said a moment later */
+    /* a fallen hero's own things: nothing in its hands though something fell from them; and the question the Conditions Manager asks its player at its turn */
+    arm, emptyHanded: a => !a.items.some(i => i.isOfType?.("weapon", "shield") && i.system.equipped?.carryType === "held") && a.items.some(i => i.isOfType?.("weapon") && i.system.equipped?.carryType === "dropped"),
+    recoveryCard: id => { const u = scene().tokens.get(id)?.actor?.uuid; return game.messages.contents.findLast(m => (r => r && r.actor === u && !r.rolled && (r.round ?? fight()?.round) === fight()?.round)(m.flags?.["angel-conditions-manager"]?.recoveryTurn))?.id ?? null; },
     heal: (t, n) => t.actor.applyDamage({ damage: -n, token: t }),
     applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: hit.twice ? m.rolls[0].alter(2, 0) : (hit.times ?? 1) !== 1 ? m.rolls[0].alter(hit.times, 0) : m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
     /* a sheet that isn't the bench's: which of the known powers it can really use */

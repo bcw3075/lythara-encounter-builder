@@ -7,7 +7,7 @@ import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, fright
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
 export const ALLOWED = ["G-1", "G-2", "G-2b", "L-1b", "G-3", "G-5", "G-7", "G-9", "G-10", "G-11", "G-12", "G-13", "G-14", "G-15", "C-1", "C-3", "C-4", "C-9", "C-13", "C-14", "C-17", "K-2"];
-export const UNPROVEN = new Set(["C-13", "L-0", "C-6", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5", "G-2b", "L-1b", "L-2", "C-6b"]);   /* L-1, C-3b, OW-1 and C-7 left it on 2026-12-25: a planted fault caught, and 72 old fights with 188, 42 and 47 of them due raised one, which was real */
+export const UNPROVEN = new Set(["C-13", "L-0", "C-6", "G-4", "G-6b", "P-9", "C-2", "C-9e", "C-5e", "P-5", "G-2b", "L-1b", "L-2", "C-6b", "C-13b", "C-13c"]);   /* L-1, C-3b, OW-1 and C-7 left it on 2026-12-25: a planted fault caught, and 72 old fights with 188, 42 and 47 of them due raised one, which was real */
 /** The counts of several fights added up. */
 export const addLooked = (all, one) => { for (const [k, v] of Object.entries(one ?? {})) { const t = all[k] ??= { judged: 0, skipped: {} }; t.judged += v.judged; for (const [w, n] of Object.entries(v.skipped)) t.skipped[w] = (t.skipped[w] ?? 0) + n; } return all; };
 /* written before the first run (docs/encounter-runner-checks.md, G-6) */
@@ -135,10 +135,31 @@ export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began
   return out;
 }
 
+/** A hero healed up from 0: no longer dying or unconscious, and wounded one more if it was dying (Player Core, Losing the Dying Condition; Wounded). b, a: before and after. */
+export function risen(b, a) {
+  if (b.hp > 0 || b.dead || a.hp <= 0) return []; const v = (t, s) => { const c = cond(t, s); return c ? c.value ?? 1 : 0; }, out = [], add = (sig, want, got) => out.push({ sig, want, got }), was = v(b, "dying"); look("C-13b");
+  if (v(a, "dying")) add("healed above 0 and still dying", "not dying", `dying ${v(a, "dying")}`); if (v(a, "unconscious")) add("healed above 0 and still unconscious", "awake", "unconscious");
+  const want = v(b, "wounded") + (was ? 1 : 0); if (v(a, "wounded") !== want) add("the wounded value after being healed up is wrong", want, v(a, "wounded")); return out; }
+
+/** A fallen hero's turn: the recovery check is asked for, rolled once, and does what its degree says (Player Core, Recovery Checks: a flat check against 10 + dying; two less, one less,
+    one more, two more; at 0 no longer dying, wounded one more, unconscious still; at the limit dead). */
+export function judgeRecovery(R, msgs) {
+  const out = [], add = (sig, f = {}) => out.push({ check: "C-13c", sev: "fault", sig, token: R.who, ...f }), v = (t, s) => { const c = cond(t, s); return c ? c.value ?? 1 : 0; };
+  if (!R.asked) { look("C-13c"); add("a dying hero's player isn't asked for a recovery check"); return out; } if (!R.pressed) { look("C-13c", "the stand-in found no button"); return [{ check: "RIG", sev: "unsure", sig: "the stand-in found no Recovery Check button on the player's page", token: R.who }]; }
+  const l = R.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(m => m?.rolls?.[0]?.dice?.some(d => d.faces === 20)), m = l.find(m => m.token === R.who) ?? l[0]; if (!m) { look("C-13c", "no roll of it was found"); return [{ check: "C-13c", sev: "unsure", sig: "a recovery check was pressed and no roll came", token: R.who }]; }
+  look("C-13c"); if (l.length > 1) add("a recovery check was rolled more than once", { want: 1, got: l.length }); const was = v(R.before, "dying"), dc = 10 + was, die = m.rolls[0].dice.find(d => d.faces === 20).results[0], deg = degreeOf({ total: m.rolls[0].total, die, dc: m.dc ?? dc });
+  if (m.dc != null && m.dc !== dc) add("a recovery check has the wrong DC", { sev: "unsure", want: dc, got: m.dc });
+  const max = 4 - v(R.before, "doomed"), want = Math.min(max, Math.max(0, was + { criticalSuccess: -2, success: -1, failure: 1, criticalFailure: 2 }[deg])), got = v(R.after, "dying"), said = `${deg}, ${m.rolls[0].total} against ${m.dc ?? dc}`;
+  if (want >= max) { if (!R.after.dead) add("a hero whose dying reached its limit isn't dead", { want: "dead", got: `dying ${got} (${said})` }); return out; }
+  if (got !== want) add("a recovery check didn't change dying by its degree", { want: `dying ${want} (${said})`, got: `dying ${got}` }); if (R.after.dead) add("a hero is dead whose dying isn't at its limit", { want: `dying ${want}`, got: "dead" });
+  const w = v(R.before, "wounded") + (want ? 0 : 1); if (v(R.after, "wounded") !== w) add("the wounded value after a recovery check is wrong", { want: w, got: v(R.after, "wounded") }); if (!v(R.after, "unconscious") && R.after.hp <= 0) add("a hero at 0 woke by a recovery check", { want: "unconscious", got: "awake" }); return out; }
+
 /** What a party member's power did against what its own words say. Whose hand did it is counted apart (T-7), never a fault. */
 export function judgePower(P, power, msgs) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, item: power.id, ...f }), cards = P.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean);
   const has = (t, w) => { const [s, v] = [w].flat(), c = cond(t, s); return !!c && (v == null || (c.value ?? 0) >= v); };
+  for (const id of P.mended ?? []) { const b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a || !P.gave) continue; const want = Math.min(b.max - b.hp, P.gave), got = a.hp - b.hp; look("P-5, a hero's healing"); if (P.mendedByHand?.includes(id)) add("P-5", "handed", "a player's wave of healing is left to be applied by hand", { token: id, want, got: 0 }); else if (got !== want) add("P-5", "fault", "a player's heal didn't give what was rolled", { token: id, want, got }); for (const f of risen(b, a)) add("C-13b", "fault", f.sig, { token: id, want: f.want, got: f.got }); }
+  if (power.wave && !P.targets.length) return out;
   if (power.kind === "shield") { if (!P.after.tokens[P.who]?.shield?.raised) add("C-9", "fault", "a player raised a shield and it isn't raised"); return out; }
   if (power.roll === "save") { /* each target's own save, from where Toolbelt keeps it, and once the damage it gives */
     const own = cards.filter(m => m.type === "damage-roll" && (!m.token || m.token === P.who)), d = own.find(m => String(m.text ?? "").toLowerCase().startsWith(power.id.replace(/-/g, " "))) ?? own[0]; /* a monster that took a reaction to it rolls its own damage first */ if (!d && !(power.on && !power.damage)) { add("P-5", "unsure", "a player's save spell never rolled its damage"); return out; }
@@ -157,7 +178,9 @@ export function judgePower(P, power, msgs) {
       if ((want > 0 || want == null && parts.some(i => i.total > 0)) && lost === 0) add("P-5", "handed", "a player's attack: the damage is left to be applied by hand", { token: t, want: want ?? "what its resistances leave of it", got: 0 }); else if (want != null && lost !== want && !keptUp(b, a, want)) add("P-5", "fault", "a player's attack didn't do what was rolled", { token: t, want: `${want} (${m.outcome})`, got: lost }); } }
     for (const w of power.on?.[m.outcome] ?? []) if (!has(a, w) && !cantBe(b, [w].flat()[0], TRAITS[power.id])) add("P-8", "handed", `a player's ${power.id}: ${[w].flat()[0]} is left to be put on by hand`, { token: t });
     return out; }
-  if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand"); return out; }
+  if (power.heals) { const t = P.targets[0], b = P.before.tokens[t], a = P.after.tokens[t]; if (b && a && !P.byHand && b.hp < b.max && a.hp <= b.hp) add("P-5", "handed", "a player's heal is left to be applied by hand");
+    else if (b && a && !P.byHand) { const d = cards.find(m => m.type === "damage-roll" && m.token === P.who), total = d?.rolls[0]?.total, want = Math.min(b.max - b.hp, total ?? NaN); look("P-5, a hero's healing", Number.isFinite(want) ? null : "no roll of it was found"); if (Number.isFinite(want) && a.hp - b.hp !== want) add("P-5", "fault", "a player's heal didn't give what was rolled", { token: t, want, got: a.hp - b.hp }); }
+    if (b && a) for (const f of risen(b, a)) add("C-13b", "fault", f.sig, { token: t, want: f.want, got: f.got }); return out; }
   if (power.roll === "check") { const m = cards.find(m => ["skill-check", "check"].includes(m.type) && (m.token === P.who || m.token == null)); if (!m?.outcome) { add("P-8", "unsure", "a player's action shows no result"); return out; } P.outcome = m.outcome;
     const b = P.before.tokens[P.targets[0]], a = P.after.tokens[P.targets[0]], want = power.on?.[m.outcome] ?? [], other = Object.values(power.on ?? {}).flat().map(w => [w].flat()[0]);
     for (const w of want) { const slug = [w].flat()[0]; if (cantBe(b, slug, TRAITS[power.id])) { if (!has(b, w) && has(a, w)) add("P-8", "fault", `a player's ${power.id}: ${slug} is on a target immune to it`, { want: "nothing", got: slug }); continue; } if (!has(a, w)) add("P-8", "handed", `a player's ${power.id}: ${slug} is left to be put on by hand`, { want: [w].flat().join(" "), got: a?.conds.map(c => c.slug).join() }); }
@@ -217,7 +240,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
       for (const t of T.tried ?? []) if (t.tag === "mustRefuse") { if (t.ok) add("P-8", "fault", "a held monster's Stride was accepted", { got: JSON.stringify(t.steps) }); else if (!/grab|restrain|held|hold|immobil|can.t move/i.test(t.reason ?? "")) add("P-8", "unsure", "a held monster's Stride was refused for something else", { got: t.reason }); } else if (t.answer && !t.ok) { const s = `refused: ${String(t.reason ?? "").replace(/\d+/g, "#").replace(/\b(E|F|M)#/g, "$1").slice(0, 70)}`; if (!why.has(s)) { why.add(s); add("K-10", "unsure", s, { got: t.reason }); } }
       if (T.cards > limits.cardsATurn) add("G-6", "fault", "too many cards in one turn", { want: limits.cardsATurn, got: T.cards });
     }
-    for (const P of T.powers ?? []) push(n, P.found ?? []);
+    for (const P of T.powers ?? []) push(n, P.found ?? []); if (T.recovery) push(n, judgeRecovery(T.recovery, rec.msgs));
   });
   /* a grip lasts to the end of the gripper's next turn (Player Core pg. 235); gripped again in that turn, it goes on */
   const holds = (g, n) => (rec.turns[n]?.subs ?? []).some(s => s.steps.some(S => S.step.mode === "check" && S.step.check !== "trip" && s.labels?.[S.step.target] === g.token && !["manual", "stopped"].includes(S.state) && !(S.events ?? []).some(e => e.k === "msg" && rec.msgs[e.id]?.type === "skill-check") && S.before?.tokens?.[g.token]?.conds.some(c => c.slug === g.slug)));   /* Grab at one it holds goes on without a roll (Monster Core, Grab) */
