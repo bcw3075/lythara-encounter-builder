@@ -91,7 +91,9 @@ const apartOf = (a, b) => { const [x, y] = a.sq, [u, v] = b.sq, dx = Math.max(u 
 /* what stops a power from putting a condition on: Demoralize has the auditory, emotion, fear and mental traits */
 const STOPS = { frightened: ["fear-effects", "emotion", "mental"] };
 export const cantBe = (t, slug, traits = []) => !!t?.iwr?.immunities?.some(i => i.type === slug || STOPS[slug]?.includes(i.type) || traits.includes(i.type));
-const TRAITS = { demoralize: ["auditory"], daze: ["mental", "nonlethal"], fear: ["mental"] };
+const TRAITS = { demoralize: ["auditory"], daze: ["mental", "nonlethal"], fear: ["mental"], "garden-of-healing": ["mental", "emotion"] };
+/** Who a wave of healing doesn't reach: one immune to what the spell is, and one the Conditions Manager named to the GM as wholly behind a wall (0.14.12). */
+export const outOfWave = (t, power, walled = []) => !!t && (cantBe(t, "healing", TRAITS[power.id]) || walled.includes(t.name));
 
 /** One change of turn: `from`'s turn ends, `to`'s begins. ages: { "token|effect id": edges seen } kept by the caller over the fight. */
 export function judgeEdge(E, msgs = {}, ages = {}, order = 6, expect = [], began = null, fear = []) {
@@ -176,7 +178,7 @@ export function vineEnds(rec, n) {
 export function judgePower(P, power, msgs) {
   const out = [], add = (check, sev, sig, f = {}) => out.push({ check, sev, sig, item: power.id, ...f }), cards = P.events.filter(e => e.k === "msg").map(e => msgs[e.id]).filter(Boolean);
   const has = (t, w) => { const [s, v] = [w].flat(), c = cond(t, s); return !!c && (v == null || (c.value ?? 0) >= v); };
-  for (const id of P.mended ?? []) { const b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a || !P.gave) continue; const want = Math.min(b.max - b.hp, P.gave), got = a.hp - b.hp; look("P-5, a hero's healing"); if (P.mendedByHand?.includes(id)) add("P-5", "handed", "a player's wave of healing is left to be applied by hand", { token: id, want, got: 0 }); else if (got !== want) add("P-5", "fault", "a player's heal didn't give what was rolled", { token: id, want, got }); for (const f of risen(b, a)) add("C-13b", "fault", f.sig, { token: id, want: f.want, got: f.got }); }
+  for (const id of P.mended ?? []) { const b = P.before.tokens[id], a = P.after.tokens[id]; if (!b || !a || !P.gave) continue; if (P.passed?.includes(id)) { look("P-5, a hero's healing", "it couldn't reach that one"); if (a.hp > b.hp && cantBe(b, "healing", TRAITS[power.id])) add("P-5", "fault", "a player's wave healed one immune to it", { token: id, want: 0, got: a.hp - b.hp }); continue; } const want = Math.min(b.max - b.hp, P.gave), got = a.hp - b.hp; look("P-5, a hero's healing"); if (P.mendedByHand?.includes(id)) add("P-5", "handed", "a player's wave of healing is left to be applied by hand", { token: id, want, got: 0 }); else if (got !== want) add("P-5", "fault", "a player's heal didn't give what was rolled", { token: id, want, got }); for (const f of risen(b, a)) add("C-13b", "fault", f.sig, { token: id, want: f.want, got: f.got }); }
   if (power.wave && !P.targets.length) return out;
   if (power.kind === "shield") { if (!P.after.tokens[P.who]?.shield?.raised) add("C-9", "fault", "a player raised a shield and it isn't raised"); return out; }
   if (power.roll === "save") { /* each target's own save, from where Toolbelt keeps it, and once the damage it gives */
