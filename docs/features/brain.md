@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 68, packet schema 30 (0.82.0):** "Mind and moment" under "Its mind": the mind says what a monster wants, the moment says which move gets it that; a habit holds only while what it rests on is there, and what its lines say it always or never does still holds. In three recorded goblin fights a way of fighting had been read as a recipe: one that stays at the back stayed there with a single friend left and turned down an open flank twice. A mindless creature is left out of it by name. Also: `gone` and `flank` in `together`, and that a step planned after a check goes ahead whether or not the check worked, so its "why" can't count on it.
 - **Prompt 67 (0.81.0, packet schema unchanged):** the plan field `"miss": "strike"` on a Grab, Knockdown or Push that costs an action; Shove, Grapple and Feint named among what any trained monster can do; a pushed creature is moved when there is room.
 - **Prompt 66, packet schema 29 (0.80.1):** `together` tells who fights the foe (`on`) from who only has it in reach (`ready`).
 - **Prompt 65, packet schema 28 (0.80.0):** a "Going in together" section for the packet's `together` ([together.md](together.md)); the monster's own nature decides what it makes of it.

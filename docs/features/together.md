@@ -14,20 +14,24 @@ Going in together: each turn the packet tells a monster which foe its side is on
 - **Only what the monster can see:** foes it plainly sees (observed or concealed, not one pointed out to it), on its own floor; allies that aren't hidden. The turn order is given in labels it already has; a foe it doesn't know of isn't listed.
 - **A wait is named once a round, only as the turn begins, and never with a foe already in its reach,** so it can't talk a monster out of a fight it is in or make it wait for ever. `alone` is sent only with a `wait`: told it was alone with nobody to wait for, a pack creature would hang back round after round (the review of 0.80.0).
 - **"On" means fighting it, "ready" only has it in reach (0.80.1).** A hero walked up to within a long weapon's reach of a goblin that had not acted; the packet said that goblin was "on" the hero, and the next one ran in to a foe "the warband is already swarming" when nobody was. Both still count when the shared foe is chosen, and neither leaves a creature `alone`.
+- **A friend who fell is `gone`, not `struck` (0.82.0).** A thinker read a dead friend's name under `struck` and went for the foe "the others are already on". What the friend did still counts when the shared foe is chosen, half as much as a friend who can go on.
+- **The flank on its own `go` is named here too (0.82.0),** the least dangerous square for that foe, always one of `flank.squares` (a list full of other foes' squares gives up its last). In two fights a goblin was offered the flank in one block and its side's foe in another, and took neither.
 - **An archer is nobody to wait for, and doesn't wait:** it does its work from where it stands.
 - **Friends at a foe out of its reach this turn draw it there** rather than to a nearer foe nobody is at, unless that one already has it in reach.
-- **The foe a friend has just gone for counts even when that friend has fallen since:** finishing it is the friend's work not wasted.
+- **The foe a friend has just gone for counts even when that friend has fallen since,** if less than one a living friend is on: finishing it is the friend's work not wasted.
 - **As the crow flies:** who "can come" is two Strides and its reach, without walls. Flanking (flanking.md) already works out real routes; doing that for every ally would cost time each turn. A friend behind a wall can be counted as coming.
 
 ## How it works
 - **`togetherFor`** (fight.mjs) gathers it for `buildPacket`: the monster, its allies in this fight (`able`: up, not held helpless, fleeing or yielded; a grabbed or immobilized one fights where it stands but comes to nobody), each with its best Speed, whether it flies and whether it has a melee attack; the foes; the combatants after it this round, those before it in the next; and its notebook's `alliesDid`.
 - **`togetherView`** (pure) scores each foe: reachable this turn first, then friends on it, friends who went for it, friends who act before the next foe (into the next round, too), the rest who can come; ties go to the nearest. `alone` means it can get there now and nobody of its side is or will be there before a foe acts. Up to a foe in the air only a flier comes.
 - **`struckBy`** reads attacks, casts and used powers in the allies' lines; "pointed out E2" is no attack.
+- **`withFlank`** (pure) adds `flank` once the flanking part has been worked out; a creature that doesn't seek flanks gets no squares, so none here.
 - In the packet it stands after `flank`; the words for the thinker are "Going in together" in prompt.mjs.
 
 ## Checks
 - (tg-1) {live} In PF2 Test on the runner: the packets of two or more goblins at the start of a fight hold `together` with the right turn order and foe, a skeleton's and a zombie's hold none.
 - (tg-2) {live} A plan that Delays after the ally `wait` names is taken, the monster comes back right after that ally, and its new packet names no `wait`.
+- (tg-5) {live} A goblin whose friend fell this round has that friend under `gone`; one with an open flank on `go` has a `flank` square that is in `flank.squares`.
 - (tg-3) {live} Two free fights of the goblins on Auto to the end: no refused plan, stall or error from it.
 - (tg-4) {live} A thinker's fight (paid, only on the coordinator's word): the warriors reach the same foe in the same round, or hold back together.
 
