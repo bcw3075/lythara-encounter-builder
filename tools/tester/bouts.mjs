@@ -35,6 +35,10 @@ export const BOUTS = [
   { id: "warband", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 6], ["Goblin Warrior", 8, 8], ["Goblin Warrior", 8, 10]], party: field, prefer: ["fear", "demoralize"] },
   { id: "runts", monsters: [["weak Goblin Warrior", 8, 4], ["weak Goblin Warrior", 8, 6], ["weak Goblin Warrior", 8, 8], ["weak Goblin Warrior", 8, 10]], party: field, prefer: ["fear", "demoralize", "ignition"] },
   { id: "bones", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Zombie Shambler", 9, 6], ["Zombie Shambler", 9, 8]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
+  /* one kind each: goblins, skeletons and zombies are what the Runner's new minds are proven on first */
+  { id: "raiders", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 10], ["Goblin Commando", 7, 7], ["Goblin War Chanter", 5, 7]], party: field, prefer: ["fear", "demoralize"] },
+  { id: "skeletons", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Skeletal Champion", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
+  { id: "zombies", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 10], ["Zombie Brute", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "pack", monsters: [["Wolf", 8, 4], ["Wolf", 8, 7], ["Wolf", 8, 10]], party: field, prefer: ["tangle-vine", "earths-bile", "ignition"] },
   { id: "tunnels", monsters: [["Kobold Tunnelrunner", 8, 4], ["Kobold Tunnelrunner", 8, 7], ["Kobold Tunnelrunner", 8, 10]], party: field, prefer: ["needle-darts", "frostbite"] },
   { id: "robbers", monsters: [["Bandit", 8, 4], ["Bandit", 8, 7], ["Bandit", 8, 10]], party: field, prefer: ["fear", "demoralize", "frostbite"] }
