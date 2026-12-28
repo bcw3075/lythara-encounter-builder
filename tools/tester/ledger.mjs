@@ -187,7 +187,7 @@ export function judgeAuto(T, msgs) {
 export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && unproven.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? (f.token && nameOf(turn, f.token)) ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
   const nameOf = (n, id) => (rec.turns[n]?.start ?? rec.turns[n]?.end)?.tokens?.[id]?.name ?? null, edgeInto = {}, edgeOf = E => E.turn ?? rec.edges.indexOf(E); for (const E of rec.edges) edgeInto[edgeOf(E) + 1] = E;
-  const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set(), plain = { all: 0, back: 0, why: {} }; lookedAt();
+  const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set(), plain = { all: 0, back: 0, why: {} }; lookedAt(); for (const p of rec.turns.flatMap(t => t.powers ?? [])) if (p.outcome) look("P-5, a hero's attack roll");   /* judged as it was played */
   const fear = fearHeld(rec);
   rec.turns.forEach((T, n) => {
     const E = edgeInto[n], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
