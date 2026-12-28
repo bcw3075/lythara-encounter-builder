@@ -1922,6 +1922,8 @@ export function pushWay(a, an, b, bn) {
   const dx = b[0] + bn / 2 - a[0] - an / 2, dy = b[1] + bn / 2 - a[1] - an / 2; if (!dx && !dy) return null;
   const k = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); return [Math.round(Math.cos(k * Math.PI / 4)), Math.round(Math.sin(k * Math.PI / 4))];
 }
+/** How far an empty hand reaches (0.83.0): PF2e gives an NPC the reach of its longest weapon for everything, so it is held to what its size reaches. */
+export const handReach = (reach, size) => Math.min(Number.isFinite(reach) ? reach : 5, { tiny: 0, lg: 10, huge: 15, grg: 20 }[size] ?? 5);
 /** How far a push or a pull goes: 5 feet, 10 on a critical success; a distance the power's own name lists ("Push 10 Feet") is a success's (Monster Core,
     0.83.0), and a critical success never goes less far than that. */
 export function pushFeet(name, degree) { const n = Number(/(\d+)[\s-]*(?:feet|foot|ft)\b/i.exec(name ?? "")?.[1] ?? 0), own = n - n % 5; return degree === 3 ? Math.max(10, own) : own || 5; }
