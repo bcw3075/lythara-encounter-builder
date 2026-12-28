@@ -1,5 +1,6 @@
 /* Hooks, settings, the left-bar group and the API. The work is in builder.mjs (Foundry) and the pure files. */
 import { calmSaves } from "./calm.mjs";
+import { linkArt } from "./monsterart.mjs";
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
@@ -36,6 +37,7 @@ const STOPS_REACTING = ["paralyzed", "petrified", "unconscious", "stunned", "con
 const onConditionShown = item => { if (item?.type === "condition" && STOPS_REACTING.includes(item.slug) && game.combats.some(c => c.started && c.combatants.some(x => x.actor?.uuid === item.parent?.uuid))) redrawTurns(); };
 const redrawChip = () => { try { drawChip(); } catch (e) { console.warn(`${ID} | chip`, e); } };
 Hooks.once("init", () => {
+  try { linkArt(); } catch (e) { console.warn(`${ID} | monster pictures`, e); }   /* 0.84.0: before Foundry reads its art lists; a fault here never stops the settings below */
   game.settings.register(ID, "partySize", { name: "Party size for balance", hint: "How many PCs threat is worked out for. The campaign's rules say how many; PF2e's Low budget differs from the published one away from 4.", scope: "world", config: true, type: Number, default: 4 });
   game.settings.register(ID, "applyMonsterDamage", { name: "Apply monster damage automatically", hint: "A monster's hit changes HP at once, with PF2e's undo card. Off: damage is rolled and you apply it from the card.", scope: "world", config: true, type: Boolean, default: true });
   game.settings.register(ID, "handReactions", { name: "Ask the party's reactions when you play a monster by hand", hint: "In a fight, when a monster's attack you roll yourself hits, or its damage or spell is rolled, the players whose reactions fit are asked, and the damage card waits for them. Off: only the monsters Angel runs set those questions off.", scope: "world", config: true, type: Boolean, default: true });

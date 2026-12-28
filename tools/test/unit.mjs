@@ -4060,4 +4060,11 @@ check("ab-w3 a power named after its creature is said once", [["Scarecrow", "Sca
   let bare = 0; for (const g of [undefined, {}, { pf2e: {} }, { pf2e: { effectTracker: Object.freeze(new Tracker()) } }]) { globalThis.game = g; C.onUpdateWrap.call(combat, () => { bare++; }, ours); } globalThis.game = had;
   check("tl-calm2 our own saves look for no expired effect, so none is deleted twice", once === "1 0 0", once);
   check("tl-calm2 every real turn or round change still looks, also nested in ours or after an error; no tracker, or one that can't be touched, changes nothing", real === "4 false" && bare === 4, `${real} ${bare}`); }
+{ /* 0.84.0: the monster pictures' list is named to Foundry's own compendium art, and nobody else's entry is lost */
+  const A = await import("../../scripts/monsterart.mjs"), fresh = { flags: {} }, bare = {}, own = { flags: { compendiumArtMappings: { other: { mapping: "a" }, pf2e: { mapping: "mine" } } } };
+  const ok = [A.linkArt(fresh, "pf2e"), A.linkArt(bare, "pf2e"), A.linkArt(own, "pf2e"), A.linkArt(null, "pf2e")], main = fs.readFileSync(path.resolve(HERE, "../../scripts/main.mjs"), "utf8");
+  check("ma-1 the list is named under the system, a mapping already there is kept", ok.join() === "true,true,true,false" && fresh.flags.compendiumArtMappings.pf2e.mapping === A.ART_LIST && bare.flags.compendiumArtMappings.pf2e.mapping === A.ART_LIST && own.flags.compendiumArtMappings.pf2e.mapping === "mine" && own.flags.compendiumArtMappings.other.mapping === "a");
+  check("ma-1 the list lives outside modules/ and systems/, and is named at init", !/^(?:modules|systems)\//.test(A.ART_LIST) && /Hooks\.once\("init", \(\) => \{\s*try \{ linkArt\(\); \}/.test(main));
+  const had = globalThis.game, real = { flags: {} }, id = JSON.parse(fs.readFileSync(path.resolve(HERE, "../../module.json"), "utf8")).id; globalThis.game = { modules: new Map([[id, real]]), system: { id: "pf2e" } }; const called = A.linkArt(); globalThis.game = had;
+  check("ma-1 called as init calls it, it finds this module by its real id and the running system", called === true && real.flags.compendiumArtMappings?.pf2e?.mapping === A.ART_LIST); }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

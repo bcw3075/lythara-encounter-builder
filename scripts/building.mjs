@@ -17,9 +17,9 @@ const USES = {
   guard: ["guardroom", "gatenook", "lodge", "watchroom", "winchroom", "gatechamber", "gate"],
   high: ["walk", "towerwalk", "thwalk", "gateplatform", "rooftop", "caphouse"],
   work: ["kitchen", "dairy", "bakehouse", "brewhouse", "smithy", "shop", "millroom", "stonefloor", "binfloor"],
-  store: ["store", "cellar", "closet", "shed", "barn", "loft", "granary"],
-  beast: ["stable", "byre", "kennels"],
-  pass: ["corridor", "passage", "landing", "entrance", "lobby", "stairway", "stairroom", "stairhead", "wallpass"],
+  store: ["store", "cellar", "closet", "shed", "barn", "haybarn", "loft", "granary"],
+  beast: ["stable", "byre", "cowhouse", "kennels"],
+  pass: ["corridor", "passage", "landing", "entrance", "lobby", "stairway", "stairroom", "stairhead", "wallpass", "undergallery", "cartway"],
   tomb: ["tomb"],
   /* nobody is put here unless the GM picks it */
   shut: ["cell", "pit", "garderobe", "embrasure", "murderhole", "wallstone", "curtain"]

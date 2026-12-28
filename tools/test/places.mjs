@@ -52,7 +52,7 @@ if (shard === "0") {
 { const b = await readBuilding(sceneFor("inn", "medium")), fb = await readBuilding(sceneFor("farm", "medium")), sb = await readBuilding(sceneFor("smithy", "medium")), name = (x, w, o) => roomNamed(x, w, o)?.name ?? null;
 const brackets = { rooms: [{ n: 1, name: "the main room (kitchen and hearth)" }, { n: 2, name: "the smithy (workshop)" }] };   /* the generator's own names change with its releases */
     t("a room by what its brackets say, or without them", name(brackets, "They cook in the kitchen") === brackets.rooms[0].name && name(brackets, "asleep in the main room") === brackets.rooms[0].name && name(brackets, "at work in the workshop") === brackets.rooms[1].name);
-    t("a room only passed by isn't named", name(sb, "A patrol goes past the smithy") === null && name(fb, "wolves outside the barn") === null && name(fb, "wolves in the barn") === "the barn");
+    t("a room only passed by isn't named", name(sb, "A patrol goes past the smithy") === null && name(fb, "wolves outside the barn") === null && name(fb, "wolves in the barn") === fb.rooms.find(r => r.purpose === "barn").name);
     t("a room's kind as typed finds one; a text has to name it whole", /bedroom/.test(name(b, "bedroom", { loose: true })) && name(b, "a cave", { loose: true }) === null && name(b, "cellarer", { loose: true }) === null); }
 { const s = sceneFor("castle", "small"), p = await prepare(s, { name: "Gate", mood: "standoff", creatures: [row("m", 4, "brute", "alert"), row("m", 3, "ranged", "alert"), row("g", 2, "guard", "alert")] }, { seed: 1 });
   t("castle: they face the party in the ward", roomOf(p, { room: p.post.heart.n }).ward, roomOf(p, { room: p.post.heart.n }).name);
