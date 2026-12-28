@@ -283,6 +283,7 @@ function checkPlanIt(plan, ctx) {
   /* a square farther from what it flees that one move from where the plan leaves it gets to (0.79.0): the squares beside it first, then the farthest, a dozen looks at most */
   const farther = () => { const t = ctx.targets?.[ctx.fleeing.from] ?? ctx.allies?.[ctx.fleeing.from], air = hereElev > 0 && ctx.flySpeed > 0, kind = air ? "fly" : prone ? "crawl" : "stride", most = air ? ctx.flySpeed : prone ? (ctx.speed >= 2 * STEP_FT ? STEP_FT : 0) : ctx.speed;
     if (!t || !here || !ctx.route || !(most > 0) || (!air && ctx.waterAt?.(here))) return null;
+    if (ctx.hasteOnly && kind !== "stride" && left <= 1 && !steps.some(x => x.do === "strike" || x.do === "stride")) return null;   /* what is left is Haste's own action, which no Fly or Crawl can use */
     const feetAt = sq => { const keep = herePos; herePos = sq; const d = distanceTo(t, null); herePos = keep; return d; }, now = distanceTo(t, null), n = Math.floor(most / STEP_FT), all = [];
     for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) if (x || y) { const sq = [here[0] + x, here[1] + y], feet = feetAt(sq); if (sq[0] >= 0 && sq[1] >= 0 && feet > now) all.push({ sq, feet, kind, by: Math.max(Math.abs(x), Math.abs(y)) }); }
     const goes = c => { const w = ctx.route(here, c.sq, routes, { step: kind === "crawl", kind }); return !!w?.ok && w.cost <= most; };
@@ -356,7 +357,7 @@ function checkPlanIt(plan, ctx) {
       if (r.step.attack) took = tookProne = false;
       if (r.step.check === "grapple") grabbed.add(r.step.target);
       /* 0.79.0: the steps after an Escape are planned as if it works (a failed one has it asked again); while another creature it knows of still holds it, it stays held */
-      if (r.step.mode === "escape") { freed.add(r.step.target); if (!Object.entries(ctx.targets ?? {}).some(([k, x]) => x.holding && !freed.has(k))) ctx = { ...ctx, cantMove: null, cantAttack: null, grabbed: false }; }
+      if (r.step.mode === "escape") { freed.add(r.step.target); if (!Object.entries(ctx.targets ?? {}).some(([k, x]) => x.holding && !freed.has(k)) && ctx.held !== false) ctx = { ...ctx, cantMove: null, cantAttack: null, grabbed: false }; }   /* held false: only immobilized, by a spell or a net, which no Escape is known to lift */
       if (r.step.mode === "trample") { routes.push(r.step.route); here = [...r.step.to]; herePos = here; moved = true; took = tookProne = false; }   /* 0.76.0 */
       last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
@@ -1454,6 +1455,7 @@ export function describeChange(c, nameOf = LABELS, self = "It", forms = IT) {
     case "noClimb": return say(`${who} failed {their} Athletics check to Climb and made no progress${c.height ? ` (still ${c.height} ft up)` : " (still on the ground)"}.`);
     case "sought": return say(`${who} finished Seeking: what {they} {perceives|perceive} now shows what {they} found.`);
     case "free": return say(`${who} broke free of ${nameOf(c.from) ?? c.from ?? "what held {them}"}.`);   /* 0.79.0 */
+    case "freeNot": return say(`${its} Escape${c.from ? ` from ${nameOf(c.from) ?? c.from}` : ""} succeeded, but something else still keeps {them} from moving.`);
     case "notFree": return say(`${who} tried to Escape${c.from ? ` from ${nameOf(c.from) ?? c.from}` : ""} and failed: {they} {is|are} still held.`);
     case "opened": return say(`${who} opened the door${nameOf === LABELS ? `: "ground.walls" shows it gone now` : ""}.`);
     case "stuck": return say(`${who} failed the flat check (grabbed), so the door is still shut.`);
