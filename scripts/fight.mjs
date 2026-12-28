@@ -11,6 +11,7 @@ import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookP
 import { lineWords } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
 import { togetherView, withFlank } from "./together.mjs";
+import { bearsFear, shakenView } from "./fear.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
 import { natureOf } from "./bands.mjs";
@@ -1189,7 +1190,8 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const heldFor = t => { const by = holdersNow(combat, t).map(h => h === tok.id ? "you" : nameable.has(h) ? labels[h] ?? null : null).filter(Boolean); return by.length ? { heldBy: by } : {}; };
   Object.assign(you, heldFor(tok));
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
-  const packet = packetOf({ you, flank: flankBlock, together, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+  let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.84.0 */
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
@@ -1208,6 +1210,18 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down && !f.inside)].map(x => x.label));
   const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
   return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+}
+/** What has just shaken this monster (0.84.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
+    saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
+function shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }) {
+  const a = tok.actor, mindless = rungOf(minded.mind?.pick?.mind) <= 0; if (onParty(a) || !bearsFear({ mindless, givesUp: minded.mind?.givesUp, fleeing: !!a.hasCondition?.("fleeing") })) return null;
+  const scene = sceneOf(combat), since = deedsSince(combat, tok.id), out = t => !t.actor || isDown(t.actor) || isDeadNow(t.actor), band = bandOf(scene, tok)?.key ?? null, inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf));   /* a guard in the next room who isn't in the fight stands with nobody */
+  const falls = Object.entries(turns(combat).dropped ?? {}).filter(([id, d]) => d?.saw?.[tok.id] && (d.at ?? 0) > since && id !== tok.id).map(([id, d]) => ({ t: scene.tokens.get(id) ?? null, id, d })).filter(x => !x.t || out(x.t))
+    .map(({ t, id, d }) => ({ label: nameable.has(id) ? labels[id] ?? null : null, ft: d.saw[tok.id].ft, foe: t?.actor ? !t.actor.isAllyOf?.(a) : !!d.saw[tok.id].foe, one: !!d.one, leader: !!band && d.lead === band }));   /* the sides as they are now: one that changed sides counts its friends anew */
+  const blows = Object.values(books(combat)[tok.id] ?? {}).filter(l => l?.k === "hurt" && !l.x && (l.s ?? 1) === 3 && (l.at ?? 0) > since).map(l => l.p ? `persistent ${l.p} damage` : l.a ? pro(l.a, P(tok, combat)) : "something");
+  const able = t => !out(t) && !stoodDown(t) && !["fleeing", "paralyzed", "petrified", "unconscious"].some(c => t.actor.hasCondition?.(c)), row = t => ({ label: labels[t.id] ?? null, ft: tokenFeet(tok, t, scene) });
+  const friends = allies.filter(t => inIt.has(t.id) && !t.hidden && !isBelow(t) && sameFloor(tok, t) && able(t)).map(row), foes = others.filter(o => SEES.includes(o.state) && !o.pointed && sameFloor(tok, o.token) && able(o.token) && !swallowedBy(combat, tok, o.token)).map(o => row(o.token));
+  return shakenView({ falls, blows, frightened: a.getCondition?.("frightened")?.value ?? 0, friends, foes, leader: banded.band?.leader ?? null, shares: discipline !== "none", came: sideOf(combat, tok).started > 1 });
 }
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
     (its size, how far its weapon reaches, whether it is up and able to fight), a foe's reaction only once this monster has seen it used (a
@@ -8369,16 +8383,22 @@ const hpBaseline = combat => { for (const c of combat?.combatants ?? []) if (c.t
     it down is kept on the turns flag (`dropped.<token>`: { by, round }) for a band that fights harder (`dropperOf`). The striker is named only
     when one of the fallen creature's own side, awake, saw it at that moment (observed or concealed), as a notebook names only whom its keeper
     saw; else `by` is null (lasting damage, a striker nobody saw). A card that leaves the creature above 0 again takes the entry away, so an old
-    name never stands for a later fall (0.28.0 build-2 review 1 and 3). Written in the notebooks' queue, by the runner. */
-function noteDropped(combat, tok, striker) {
+    name never stands for a later fall (0.28.0 build-2 review 1 and 3). Written in the notebooks' queue, by the runner.
+    Since 0.84.0 the entry also keeps when (`at`), who of either side saw it go down and from how far (`saw`: { <token>: { ft, foe } }), and whether one blow
+    did it from full health (`one`), and the band it led (`lead`), for what shakes a creature (fear.mjs). amount: what the card took off it, temporary hit points
+    too; none on one already at 0 is a blow on the body, no second fall and no first one either. fromHp: what of that came off its own hit points. */
+function noteDropped(combat, tok, striker, amount = 0, fromHp = amount) {
   if (!isRunner() || !combat?.started || !tok?.actor) return;
-  const down = (tok.actor.hitPoints?.value ?? 1) <= 0, id = tok.id;
+  const hp = tok.actor.hitPoints ?? {}, down = (hp.value ?? 1) <= 0, id = tok.id, at = Date.now(), one = hp.max > 0 && fromHp >= hp.max;
   booked(async () => {
     const was = turns(combat).dropped?.[id] ?? null;
     if (!down) { if (was) await saveTurns(combat, { [`dropped.${id}`]: gone() }); return; }
-    let by = null;
-    if (striker && onFightScene(combat)) { await packetsDone(); by = witnessList(combat, striker, tok).list.some(w => w.id !== striker.id && w.targetIs === "ally" && SEES.includes(w.actor?.state)) ? striker.id : null; }
-    await saveTurns(combat, { [`dropped.${id}`]: whole({ by, round: combat.round }) });
+    let list = []; if (onFightScene(combat)) { await packetsDone(); list = witnessList(combat, striker, tok).list; }
+    const by = striker && list.some(w => w.id !== striker.id && w.targetIs === "ally" && SEES.includes(w.actor?.state)) ? striker.id : null, tokens = sceneOf(combat).tokens;
+    const saw = Object.fromEntries(list.filter(w => ["ally", "enemy"].includes(w.targetIs) && SEES.includes(w.target?.state)).map(w => [w.id, { ft: tokenFeet(tokens.get(w.id), tok, sceneOf(combat)), ...(w.targetIs === "enemy" ? { foe: true } : {}) }]));
+    const band = bandOf(sceneOf(combat), tok), lead = band && leaderOf(sceneOf(combat), band, combat).tok?.id === id ? band.key : null;
+    const { by: _by, round: _round, ...before } = was ?? {}, fall = !(amount > 0) ? before : { at, saw, ...(one ? { one: true } : {}), ...(lead ? { lead } : {}) };
+    await saveTurns(combat, { [`dropped.${id}`]: whole({ by, round: combat.round, ...fall }) });
   });
 }
 /** A chat card that says something happened in a fight (the source table in docs/features/memory.md). */
@@ -8393,13 +8413,13 @@ export function onMemoryCard(message) {
     if (!Array.isArray(iwr)) iwr = [];
     /* who did it: the card's origin; a card with none while this page is carrying out a monster's step is that monster's own hit */
     const actor = lead(lasting ? null : origin?.actor ? tokenByUuid(scene, origin.actor) : boxes.last()?.tokenId && boxes.last().tokenId !== speaker.id && message.author?.id === game.user.id ? scene.tokens.get(boxes.last().tokenId) ?? null : null);   /* only a card this page posted itself (review 4) */
-    noteDropped(combat, speaker, applied?.isHealing ? null : actor);
+    /* how much: the card keeps what it took off its HP and temporary HP, to give back on a revert (seen in the probe: 23 for a hit that left 57 of 80; 20 for one that took a creature's last 20) */
+    const hp = speaker.actor.hitPoints ?? {}, HP_PATHS = ["system.attributes.hp.value", "system.attributes.hp.temp"];
+    const took = paths => applied ? Math.max(0, (applied.updates ?? []).reduce((sum, u) => paths.includes(u.path) ? sum + (Number(u.value) || 0) : sum, 0)) : 0, amount = took(HP_PATHS);
+    noteDropped(combat, speaker, applied?.isHealing ? null : actor, applied?.isHealing ? 0 : amount, took(HP_PATHS.slice(0, 1)));
     /* struck after it yielded (0.29.0, R3-7): only an enemy's blow ends it, never healing, lasting damage or a card that names nobody */
     if (yieldOf(speaker) && breaksYield({ healing: !!applied?.isHealing, lasting, enemy: !!actor?.actor && !!speaker.actor.isEnemyOf?.(actor.actor) })) endYield(combat, speaker, "struck", actor.id).catch(e => console.warn(`${ID} | yield`, e));
     if (applied?.isHealing) { if (actor) noteEvent(combat, { kind: "heal" }, actor, speaker); return; }
-    /* how much: the card keeps what it took off its HP and temporary HP, to give back on a revert (seen in the probe: 23 for a hit that left 57 of 80; 20 for one that took a creature's last 20) */
-    const hp = speaker.actor.hitPoints ?? {}, HP_PATHS = ["system.attributes.hp.value", "system.attributes.hp.temp"];
-    const amount = applied ? Math.max(0, (applied.updates ?? []).reduce((sum, u) => HP_PATHS.includes(u.path) ? sum + (Number(u.value) || 0) : sum, 0)) : 0;
     let kind = null; if (lasting) { try { kind = fromUuidSync(origin.uuid)?.system?.persistent?.damageType ?? "lasting"; } catch { kind = "lasting"; } }
     noteEvent(combat, { kind: "damage", amount, max: hp.max ?? 0, iwr, actor: !!actor, ...(kind ? { persistent: kind } : {}) }, actor, speaker);
     if (applied?.shield) noteEvent(combat, { kind: "block" }, speaker, actor);   /* a shield took part of it */
