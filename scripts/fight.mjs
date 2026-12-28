@@ -3735,7 +3735,7 @@ async function runAbility(combat, id, i, step, tok, target) {
           if (stuck) await addNote(combat, id, `${target.name} is ${stuck}: the push moves them only if a check also beats what holds them (its DC, or the holder's Fortitude DC).`);
           else if (rec.push) went = same(squareOf(landed(target), scene), rec.push.to) ? rec.push.went : 0;   /* a reload in the middle: pushed already, or the GM's */
           else if (!/\d/.test(step.itemName ?? "")) went = await pushBack(combat, tok, target, far, push => record({ push })).catch(e => { console.warn(`${ID} | push`, e); return 0; });
-          if (went) { o.gm = null; await addNote(combat, id, `${target.name} is pushed back ${went} ft${went < far ? "; something is in the way of the other 5 (move them on by hand if it shouldn't stop them)" : ""}.`); } }
+          if (went) { o.gm = null; await addNote(combat, id, `${target.name} is pushed back ${went} ft${went < far ? "; something is in the way of the other 5" : ""}.`); } }
         /* 0.81.0: its own Grapple and Feint: the Conditions Manager reads the card, puts the result on and ends it on the right turn */
         const kept = step.skill && ["grapple", "feint"].includes(step.check) && rec.check.handed && rec.check.message ? rec.check.degree === 1 && !rec.held ? "none" : await resultVia(rec.check.message, rec.check.degree) : null;
         if (kept) { o = { ...o, target: ["grabbed", "restrained"].includes(kept) ? [kept] : [], self: [], gm: rec.check.degree === 0 && step.check === "grapple" ? o.gm : kept === "error" ? o.gm ?? putOnWords(step.check, rec.check.degree, step.target) : null }; if (kept === "immune") await addNote(combat, id, `${target.name} is immune, so ${step.itemName} does nothing.`); }
