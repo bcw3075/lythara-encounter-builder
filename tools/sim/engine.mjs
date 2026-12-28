@@ -48,7 +48,7 @@ export const st = {
   flour: 0, feint: 0, walked: 0 /* a hero has gone its one Stride toward the foes this turn (party.mjs) */, drained: i8(MAX), saw: i8(MAX * 3), learnt: i8(MAX),
   /* the fight's setting (lineup.mjs). exitAt: squares from which one can leave the fight (exits: there are any). away: it has left; to everyone else it is as good as gone, so it is `dead` too, but it didn't die. gave: it has yielded and stands down (quit: how many of a side);
      gaveOnce: one yield a fight. nap: asleep, so it is up to be seen and struck but can do nothing. sheath: its weapon is still put away. hid: hidden until it acts. noisy: a fight can be heard. bears: whom it carries, or -1; borne: who carries it */
-  exits: false, exitAt: new Uint8Array(CELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
+  anew: false, exits: false, exitAt: new Uint8Array(CELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
@@ -741,7 +741,7 @@ function turn(i, think, check) {
   if (st.sheath[i] && st.grip[i] === 2 && st.held[i] !== 2 && !has(i, C.FLEEING)) { st.sheath[i] = 0; st.left--; st.lastDo = DO.REGRIP; if (!foils(i, true, false, false)) { record.grip(i, 0); st.grip[i] = 0; say(`  ${nameOf(i)} draws its weapon.`); } else st.sheath[i] = 1; const bad = refereeState(st, i); if (bad) return bad; if (!on() || !up(i) || st.left <= 0) return null; }
   let asked = 0, did = 0, seenAttacks = 0;
   for (;;) {
-    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
+    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); st.anew = false; think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
     let again = false;
     for (let k = 0; k < st.pn; k++) {
       const bad0 = refereeAct(st, i); if (bad0) return bad0;
@@ -751,7 +751,7 @@ function turn(i, think, check) {
       else if (st.pk[k] === DO.TRIP || st.pk[k] === DO.GRAPPLE || st.pk[k] === DO.SHOVE || st.pk[k] === DO.DISARM || st.pk[k] === DO.ESCAPE || st.pk[k] === DO.AREA && c.areas[st.pa[k]].traits.includes("attack")) { const want = [0, -5, -10][Math.min(2, seenAttacks)]; if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks++; }
       const bad = refereeState(st, i); if (bad) return bad;
       if (!on() || !up(i) || st.gave[i]) return null;
-      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE || c.build)) { again = true; break; }
+      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE || c.build || st.anew /* a threat, or the way up to it: the rest of the turn is for the mind to say (brains.mjs: threatens) */)) { again = true; break; }
     }
     if (!again || st.left <= 0) break;
   }

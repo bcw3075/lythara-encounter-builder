@@ -155,6 +155,8 @@ export const MORALE = [
   /* "truly fanatical zealots or single-minded creatures": fiends (the trait), the undead with a mind of their own (the trait) but for vampires and ghouls, who live for their appetite and mean to go on having it, and whoever's own name or text says so (creedOf, `fanatic`: zealot, cultist; "are single-minded killers") */
   { kind: "fanatic", is: c => c.traits.includes("fiend") || c.undead && !c.traits.some(t => t === "vampire" || t === "ghoul") || !!c.creed?.fanatic, weights: null },
   /* minds.md, Animal: "runs when hurt"; the design: "animals too, give up when clearly outmatched, usually by fleeing": when badly hurt, or most of the pack gone. It knows no leader and doesn't reckon what works */
+  /* N8i. "Swarm Mind": a thousand small things, none of which reckons how the fight goes */
+  { kind: "a swarm", is: c => c.nature && c.traits.includes("swarm") && c.mind === "animal", weights: null },
   { kind: "animal", is: c => c.mind === "animal", weights: { ...usual, gHurt: 1.5, gThinned: 1.35, gLeader: 0, gVain: 0, gPlea: 0 } },
   /* no rule's sentence: a guess. Vampires and ghouls bear more than the living, but they do give up */
   { kind: "vampire or ghoul", is: c => c.undead, weights: { ...usual, gHurt: 1.1, gThinned: .7, gLeader: .2, gVain: .25 } },
@@ -196,6 +198,11 @@ export const ARRIVES = { hurt: .6, bears: [
 /* HOW LONG A KIND STANDS whose nature says nothing of giving up (N8h; intent.mjs: doubts). THE OWNER: "Goblins are probably more inclined to run, orcs might not be." Morale is the same sum for all; at this much of it such a kind goes, 1 for everybody else. At 15% of its health or less others go once their side is clearly losing ("there is no reason to continue"); these go then too only when all that weighs on them comes to so much.
      Orcs and hobgoblins: flight costs either of them its standing among its own. A nature with a word of its own on it goes by that. EVERY NUMBER IS A FIRST GUESS */
 export const STANDS = [{ kind: "orcs", at: 1.5, is: of_("orc") }, { kind: "hobgoblins", at: 1.4, is: of_("hobgoblin") }, { kind: "everybody else", at: 1, is: () => true }];
+/* A HUNTER HUNTS TO EAT, NOT TO DIE (N8i; intent.mjs: hadEnough). An animal at FLIGHT.never of its health or less weighs a meal against its hide, and goes though its side isn't losing: what weighs on it anyway, and the rows here that fit it, added up; at 1 it goes. winning: taken off, times the balance on its own side. holds: taken off while it has its meal in its grip and holds on. Only where its nature is silent on giving up or says that its own wounds decide. EVERY NUMBER IS A FIRST GUESS. */
+export const HUNTS = { winning: 3, holds: .6, rows: [
+  { why: "it came for a meal", by: .6, is: c => ["a meal", "feeding"].includes(c.nature?.picks?.wants ?? c.nature?.wants?.is) }, { why: "it only wants to be left alone", by: .4, is: c => c.nature?.picks?.wants === "to be left alone" }, { why: "timid", by: .3, is: (c, temper) => temper === "timid" }, { why: "small beside its foes", by: .3, is: c => ["tiny", "sm"].includes(c.size) },
+  { why: "its blood is up", by: -.4, is: c => c.nature?.picks?.temper === "wild" }, { why: "it charges in", by: -.3, is: c => !!c.nature?.fights?.is.rush }, { why: "it fights on past its wounds (Ferocity)", by: -.4, is: c => c.powers?.some(p => p.name === "Ferocity") }, { why: "it keeps its place, or its orders", by: -.4, is: c => ["its place kept", "its orders"].includes(c.nature?.picks?.wants) }
+] };
 /** What a nature may name as reason enough at any health: [the word in `givesUp.early`, the pick of schema.mjs (alsoGivesUp) that says it in a file]. */
 export const OWN_WORDS = { "half its side is gone": "half its side", "its leader falls": "its leader", "nothing it tries works": "nothing works", "its prize slips free": "its prize" };
 /* RUNNING FOR HELP (intent.mjs: fetches): "if they are running for help that's totally different". It is no morale: the creature may be whole. Every number is a FIRST GUESS.
@@ -332,6 +339,7 @@ export const RETREAT = { gone: .5, fresh: .25 };
 export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, struck: .35, hard: .3, crit: .15, cowed: .15, alone: .3, company: 30, close: 15, mates: .1, leader: .25, beaten: .4, felled: .4, nerve: .15, fades: .5, cap: 1.5, least: .2, most: 2, gives: 10, keep: 30, door: 2, calls: 1,
   /* HOW MUCH IT COUNTS, by kind: the first row that fits (after those who never give up: firm in intent.mjs, and whatever was made). A written nature's own word first, then the temper, then the kind */
   kinds: [
+    { kind: "a swarm", by: 0, is: c => c.nature && c.traits.includes("swarm") /* none of it sees a friend fall (N8i) */ },
     { kind: "off at the first hard blow", by: 1.5, is: c => c.nature?.picks?.givesUp === "at the first hard blow" },
     { kind: "easily frightened off", by: 1.4, is: (c, temper) => temper === "timid" },
     { kind: "hunts in a pack", by: .4, is: c => c.discipline === "pack" /* a pack leaves when the pack is losing, not from one death */ },
@@ -340,6 +348,31 @@ export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, str
     { kind: "wades in", by: .6, is: c => !!c.nature?.fights?.is.rush || c.nature?.picks?.shoots === "only when it can reach nobody" },
     { kind: "stands its ground", by: .5, is: ARRIVES.bears[0].is }, { kind: "proud", by: .5, is: (c, temper) => temper === "proud" },
     { kind: "inclined to run", by: 1, is: ARRIVES.bears[1].is }, { kind: "in between", by: .7, is: () => true }
+  ] };
+/* HOW IT ANSWERS A FRIGHT (N8i; fear.mjs: quails). Which answer suits whom is added up from what it is, what its nature says and what it carries; the rows that fit it count, all of them. EVERY NUMBER IS A FIRST GUESS.
+     grit      how far beyond its measure (1, as in `shaken`) a fright must go before this one does anything else than fight on the harder: the sum, times the share of its health it still has. So one that charges in gives way late, sooner when it is hurt, and never "never"
+     shots     over 0, backing off and shooting is its way of being afraid; else it throws or shoots, afraid, only when it could get at nobody this turn, and otherwise presses on, gives ground or stands off, for one turn and no more (`balks`)
+     scatters  a friend cut down whole at its side: a person stands rooted, whoever fits here gives ground, if there is any to give */
+export const ANSWERS = { balks: 1, scatters: c => c.mind === "animal" && !!c.nature,
+  grit: [
+    { why: "it charges in", by: .35, is: c => !!c.nature?.fights?.is.rush }, { why: "it shoots only when it can reach nobody", by: .15, is: c => c.nature?.picks?.shoots === "only when it can reach nobody" }, { why: "of a kind that stands its ground", by: .2, is: ARRIVES.bears[0].is },
+    { why: "proud", by: .2, is: (c, temper) => temper === "proud" }, { why: "wild", by: .1, is: (c, temper) => temper === "wild" },
+    { why: "timid", by: -.5, is: (c, temper) => temper === "timid" }, { why: "brave only in numbers", by: -.3, is: c => c.nature?.picks?.givesUp === "when half its side is gone" || !!c.nature?.givesUp.early?.includes("half its side") }, { why: "off at the first hard blow", by: -1, is: c => c.nature?.picks?.givesUp === "at the first hard blow" }, { why: "of a kind inclined to run", by: -.3, is: ARRIVES.bears[1].is }
+  ],
+  shots: [
+    { why: "a weapon made for shooting", by: .5, is: c => c.strikes.some(s => s.ranged && !s.thrown && !s.spell) }, { why: "only something to throw", by: -.25, is: c => !c.strikes.some(s => s.ranged && !s.thrown) }, { why: "nothing to fight with hand to hand", by: 1, is: c => !c.strikes.some(s => !s.ranged && !s.spell) },
+    { why: "shooting is its way", by: .5, is: c => ["until a foe is beside it", "until its friends are close"].includes(c.nature?.picks?.shoots) || !!c.nature?.picks?.about.includes("shoot or cast") }, { why: "it shoots only when it can reach nobody", by: -.25, is: c => c.nature?.picks?.shoots === "only when it can reach nobody" }, { why: "it charges in", by: -.5, is: c => !!c.nature?.fights?.is.rush },
+    { why: "timid", by: .25, is: (c, temper) => temper === "timid" }, { why: "proud", by: -.25, is: (c, temper) => temper === "proud" }, { why: "of a kind that stands its ground", by: -.25, is: ARRIVES.bears[0].is }
+  ] };
+/* AT THE DOOR (N8i; fear.mjs, intent.mjs: slipsOff). A fright has taken it to the way out and it stands there: it goes for good when what lets it go outweighs what holds it, and turns to fight when it doesn't; it never just stands there. Only when its side is losing (FLIGHT.losing): so a creature over 30% of its health leaves by this door alone, when nothing calls it back. EVERY NUMBER IS A FIRST GUESS.
+     goes      fright  times what is left of the fright, 1 at most        alone  none of its own still fights that it knows of        hurt  times the share of its health that is gone        odds  times the balance
+     holds     friend  for each of its own who still fights, two at most        leader  its leader stands        place  it wants a place kept, or its orders        kind  times what its kind stands beyond the usual (STANDS)        whole  times what it still has of its health above FLIGHT.never: whoever is hardly hurt goes only when little else holds it */
+export const AT_DOOR = { fright: .6, alone: .3, hurt: .8, odds: .5, friend: .5, friends: 2, leader: .4, place: .5, kind: 1, whole: .6 };
+/* A THREAT BEFORE THE BLOW (N8i; brains.mjs: threatens). To Demoralize is weighed against the blow it costs, in damage: the odds that the shout works, times what a frightened foe is worth (`frightened` for each point, and `off` of its own blows where the frightened are off guard to it), and `likes`, in its own usual blows: whoever would rather be feared than fight. Only for a creature with a nature. EVERY NUMBER IS A FIRST GUESS. */
+export const THREATS = { off: .5 /* about two and a half blows at one off guard, each a fifth better */, late: .3 /* it could strike nobody this turn anyway: what the lost step costs */, shots: .5 /* walking up to be heard: so much of the shots it could have had instead, for it is nearer then */, again: 1 /* with each threat it has made in this fight the next is worth less to it: half after one, a third after two */,
+  likes: [
+    { why: "it would rather be handed what it wants", by: .4, is: c => ["loot or trophies", "captives"].includes(c.nature?.picks?.wants) }, { why: "it wants them gone, not dead", by: .4, is: c => ["to be left alone", "its place kept"].includes(c.nature?.picks?.wants) },
+    { why: "it enjoys their fear", by: .2, is: c => c.nature?.picks?.wants === "sport" }, { why: "proud", by: .2, is: (c, temper) => temper === "proud" }, { why: "wild", by: .1, is: (c, temper) => temper === "wild" }, { why: "it waits for nothing", by: -.15, is: c => !!c.nature?.fights?.is.rush }
   ] };
 export const CLOSE = .15;   /* a close call: so many of its own usual blows either side of its `pull` */
 /** THE TEMPER of a creature. The ten: their nature's word (temper in first-ten.struct.mjs), "rash" split by its sentence into wild and proud. Every other: the first row that fits its card; no card says it, so this is a guess, coarse on purpose. */

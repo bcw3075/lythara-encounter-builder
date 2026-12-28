@@ -6,19 +6,19 @@
    stands there, or runs for help. To leave for good it must still pass FLIGHT in `doubts`, where a fright counts only as one more strong reason at 30% or less (and for one whose own nature says that its wounds decide: `early`, "its own wounds").
    IT PASSES: a fright fades by half a turn, at once when friends arrive or the one who caused it falls, and after FEAR.most turns running it comes to itself. HONEST: all of it is worked out while `st` holds only what this creature knows. */
 import { CELLS, W } from "./maps.mjs";
-import { C, DO, canDemoralize, dist, flood, foeGap, gap, has, leg, movesTo, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
+import { C, DO, areaReady, canDemoralize, dist, flood, foeGap, gap, has, leg, movesTo, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
 import { looks, me, named, nearestHit, start, strikes, weigh } from "./brains.mjs";
-import { FEAR, FETCH } from "./brain.table.mjs";
+import { ANSWERS, FEAR, FETCH } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { FRIGHT } from "./events.mjs";
-import { balanceOf, doorOf, firm, runsForHelp, strikesOnly, weighed } from "./intent.mjs";
+import { balanceOf, doorOf, firm, inRush, runsForHelp, slipsOff, strikesOnly, weighed } from "./intent.mjs";
 import { temperOf } from "./mistakes.mjs";
 import { bound } from "./bands.mjs";
 import { Dice } from "./rules.mjs";
 
 /** What it does (E.FEAR). LEAVES: it had 30% of its health or less and goes for good, the fright being what tipped it; HEART: the fright is over. */
-export const ACT = { BACK: 0, HANGS: 1, HELP: 2, DOOR: 3, SHOUT: 4, FREEZE: 5, LEAVES: 6, HEART: 7 };
-export const newFear = () => ({ turn: -1 /* the turn it was weighed in */, sum: 0, raw: 0, bits: 0 /* FRIGHT_WORDS */, by: -1 /* who gave it the worst of it */, run: 0 /* turns running it has given way */, act: -1, at: -1 /* ... this one, in this turn */, ran: -1 /* the last turn it did */, one: false /* it was the sight of one blow beside it, and it is whole itself */, pals: -1, tell: [] /* [act, causes] still to be told (packet.mjs) */ });
+export const ACT = { BACK: 0, HANGS: 1, HELP: 2, DOOR: 3, SHOUT: 4, FREEZE: 5, LEAVES: 6, HEART: 7, HARDER: 8 };
+export const newFear = () => ({ turn: -1 /* the turn it was weighed in */, sum: 0, raw: 0, bits: 0 /* FRIGHT_WORDS */, by: -1 /* who gave it the worst of it */, run: 0 /* turns running it has given way */, act: -1, at: -1 /* ... this one, in this turn */, ran: -1 /* the last turn it did */, over: 0 /* how far that goes beyond 1 */, one: false /* it was the sight of one blow beside it, and it is whole itself */, pals: -1, tell: [] /* [act, causes] still to be told (packet.mjs) */ });
 const KIND = new WeakMap();
 /** Its row in FEAR.kinds: how much all this counts for it. 0: never. */
 export function quailsOf(c) { let k = KIND.get(c); if (!k) KIND.set(c, k = firm(c) || c.construct ? { kind: "never", by: 0 } : FEAR.kinds.find(r => r.is(c, temperOf(c)))); return k; }
@@ -42,8 +42,15 @@ export function frighten(i, w) {
   sum = Math.min(sum, FEAR.cap); F.raw = sum; F.bits = bits; F.by = by; F.one = one && !struck && st.hp[i] >= .5 * st.mx[i]; F.sum = sum > 0 ? Math.max(0, kind * sum - steady + nerveOf(i)) : 0;
 }
 /** Does it give way? What lasts and what it has just seen, on the one scale of its morale (1: it does). */
-export function shaken(i, w) { const F = w.fear; return F.sum >= FEAR.least && F.run < FEAR.most && Math.max(0, weighed(i, w)) + F.sum >= 1; }
+export function shaken(i, w) { const F = w.fear; F.over = Math.max(0, weighed(i, w)) + F.sum - 1; return F.sum >= FEAR.least && F.run < (gritOf(st.card[i]) > 0 && !skirmishes(st.card[i]) ? ANSWERS.balks : FEAR.most) && F.over >= 0; }
+/* which answers suit it (ANSWERS), read from its card and its nature once */
+const SUITS = new WeakMap(), suits = c => { let k = SUITS.get(c); if (!k) { const all = l => l.reduce((v, r) => v + (r.is(c, temperOf(c)) ? r.by : 0), 0); SUITS.set(c, k = { grit: all(ANSWERS.grit), shots: all(ANSWERS.shots) }); } return k; };
+export const gritOf = c => suits(c).grit, skirmishes = c => suits(c).shots > 0;
+/* it answers a fright by fighting on the harder: as long as that doesn't go beyond what its kind has the heart for. One with a cry of its own ready lets that out first */
+const bears = (i, w) => { const c = st.card[i], g = gritOf(c) * st.hp[i] / st.mx[i]; return g > 0 && w.fear.over < g && !c.areas.some((a, k) => a.type === "emanation" && a.res[1]?.conds.some(q => q.k === C.FRIGHTENED) && areaReady(i, k)); };
+const anyInRush = i => { for (let j = 0; j < st.n; j++) if (standing(i, j) && inRush(i, j)) return true; return false; };
 
+const farShot = i => st.card[i].strikes.some(s => s.ranged);
 /* a place farther from its foes that it can get to with so many moves, near its friends when it can choose, and (shots) from where it can still shoot; the state of the flood, or -1 */
 function away(i, moves, shots) {
   const now = Math.min(FEAR.keep, foeGap(i, me.x, me.y)); flood(i, me.x, me.y, me.par, pace(i) * moves); let b = -1, v = 0;
@@ -63,21 +70,24 @@ function ownShout(i) { const c = st.card[i]; if (!["wild", "proud"].includes(tem
      2 rooted to the spot: a friend beside it was whole and is cut down in one blow, it hasn't been touched itself, and a foe stands next to it. (What it has seen roots it, what hurts drives it off)
      3 a shout, if its card has one and its temper is wild or proud; then as below with what is left
      4 it backs away and goes on shooting, if it can shoot; it hangs back and shoots, if nobody is near
-     5 it runs for the door, if that is near and its side isn't winning; as far as the door
+       (N8i) before any of the rest it may be one who fights on the harder: ANSWERS.grit; and 4 only for one whose way that is, or who could get at nobody: ANSWERS.shots
+     5 it runs for the door, if that is near and its side isn't winning; as far as the door. There, on its next turn, it goes or turns to fight (N8i; intent.mjs: slipsOff)
      6 it gives ground, toward its friends
      7 nothing of that: cornered, or nothing to do from here: it freezes */
 export function quails(i, w) {
-  const F = w.fear, again = F.at === st.turns; if (!again) { if (!open_(i, w) || !shaken(i, w)) { if (F.ran === w.turns - 1 && F.act >= 0 && F.act !== ACT.HEART) { F.act = ACT.HEART; F.tell.push([ACT.HEART, 0]); } F.run = 0; return false; } F.at = st.turns; F.run++; F.ran = w.turns; F.act = -1; }
+  const F = w.fear, again = F.at === st.turns; if (again && F.act === ACT.HARDER) return false;
+  if (!again && F.act === ACT.DOOR && F.ran === w.turns - 1 && !st.nap[i]) { const off = slipsOff(i, w); if (off !== null) { F.act = off ? ACT.LEAVES : ACT.HARDER; F.tell.push([F.act, F.bits]); F.at = st.turns; return off; } }   /* it came to the door for fear: it goes, or turns to fight; it doesn't stand there */
+  if (!again) { if (!open_(i, w) || !shaken(i, w)) { if (F.ran === w.turns - 1 && F.act >= 0 && F.act !== ACT.HEART && F.act !== ACT.HARDER) { F.act = ACT.HEART; F.tell.push([ACT.HEART, 0]); } F.run = 0; return false; } F.at = st.turns; F.run++; F.ran = w.turns; F.act = -1; }
   const does = a => { if (F.act !== a) { F.act = a; F.tell.push([a, F.bits]); } return true; };
-  if (again) { if (F.act === ACT.FREEZE || F.act === ACT.HANGS || F.act === ACT.DOOR || !start(i, st.left)) return true; if (st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.STRIKE) { shoots(i); return true; } }   /* asked again in the same turn: it stays with it */
-  else { if (runsForHelp(i, w, quailsOf(st.card[i]).by >= FEAR.calls)) return does(ACT.HELP); if (F.one && foeGap(i, st.x[i], st.y[i]) <= 5) return does(ACT.FREEZE); if (!start(i, st.left)) { return st.pn > 0 ? does(ACT.HANGS) : does(ACT.FREEZE); } }
+  if (again) { if (F.act === ACT.FREEZE || F.act === ACT.HANGS || F.act === ACT.DOOR || !start(i, st.left)) return true; if (st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.STRIKE) { if (skirmishes(st.card[i]) || !anyInRush(i)) shoots(i); return true; } }   /* asked again in the same turn: it stays with it */
+  else { if (runsForHelp(i, w, quailsOf(st.card[i]).by >= FEAR.calls)) return does(ACT.HELP); if (bears(i, w)) { F.run = 0; does(ACT.HARDER); return false; } if (F.one && !ANSWERS.scatters(st.card[i]) && foeGap(i, st.x[i], st.y[i]) <= 5) return does(ACT.FREEZE); if (!start(i, st.left)) { return st.pn > 0 ? does(ACT.HANGS) : does(ACT.FREEZE); } }
   let act = -1; const own = !again && me.x === st.x[i] && me.y === st.y[i] && ownShout(i); if (own) { does(ACT.SHOUT); return true; /* it thinks again after it, and gives ground with what is left */ } const t = again ? -1 : shoutAt(i); if (t >= 0 && me.x === st.x[i] && me.y === st.y[i] && me.left > 0) { put(DO.DEMORALIZE, t); me.left--; act = ACT.SHOUT; }
-  const feet = foeGap(i, me.x, me.y); let to;
-  if (me.left > 0 && nearestHit(i, me.x, me.y, 2) >= 0 || me.left > 1 && st.card[i].strikes.some(s => s.ranged && !s.spell)) { to = feet < FEAR.keep && me.left > 1 ? away(i, 1, true) : -1; if (to >= 0 && goes(i, to, 1)) { shoots(i); return does(act < 0 ? ACT.BACK : act); } if (feet > 10 && shoots(i)) return does(act < 0 ? ACT.HANGS : act); }
+  const feet = foeGap(i, me.x, me.y), shy = !skirmishes(st.card[i]) && me.left > 0 && anyInRush(i); let to;   /* shy: it could get at somebody, and shooting instead isn't its way of being afraid (ANSWERS.shots) */
+  if (!shy && (me.left > 0 && nearestHit(i, me.x, me.y, 2) >= 0 || me.left > 1 && st.card[i].strikes.some(s => s.ranged && !s.spell))) { to = feet < FEAR.keep && me.left > 1 ? away(i, 1, true) : -1; if (to >= 0 && goes(i, to, 1)) { shoots(i); return does(act < 0 ? ACT.BACK : act); } if (feet > 10 && shoots(i)) return does(act < 0 ? ACT.HANGS : act); }
   if (me.left > 0 && balanceOf(i, w) >= FETCH.even) { to = doorOf(i, w); if (to >= 0 && movesTo(i, to) <= Math.min(FEAR.door, me.left) && dist[to] > 0 && goes(i, to, me.left)) return does(act < 0 ? ACT.DOOR : act); }
-  if (me.left > 0 && feet <= FEAR.close) { const n = Math.min(2, me.left); to = away(i, n, false); if (to >= 0 && goes(i, to, n)) return does(act < 0 ? ACT.BACK : act); }
+  if (me.left > 0 && feet <= (shy && farShot(i) ? FEAR.keep - 1 : FEAR.close)) { const n = Math.min(2, me.left); to = away(i, n, false); if (to >= 0 && goes(i, to, n)) return does(act < 0 ? ACT.BACK : act); }
   if (act === ACT.SHOUT) { const f = me.left ? nearestHit(i, me.x, me.y, 1) : -1; if (f >= 0) strikes(i, f, me.x, me.y, me.left, 1, 0); return does(act); }   /* cornered, and it shows its teeth */
-  return does(st.pn ? ACT.HANGS /* it got up, and no more */ : ACT.FREEZE);
+  return does(st.pn || shy && feet > FEAR.close ? ACT.HANGS /* it got up, and no more; or it stands off for a moment */ : ACT.FREEZE);
 }
 /* one that is about fighting somebody, free to move, sees somebody, has nobody in its grip, and isn't held to it by its orders; whoever has only just come weighs that by itself (MORALE ON ARRIVAL) */
 const ABOUT = new Set([INTENT.NONE, INTENT.DOWN, INTENT.SHOOT, INTENT.HINDER, INTENT.LINE, INTENT.SEIZE]);

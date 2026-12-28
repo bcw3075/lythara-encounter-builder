@@ -33,11 +33,11 @@ import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, armsReach, aim
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { LADDERS, READS, tableFrom } from "./brain.table.mjs";
+import { LADDERS, READS, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { mark } from "./natures/marks.mjs";   /* which picks of a nature are played: counted, never read */
-import { bent, err, errs } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
+import { bent, err, errs, temperOf } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
 import { commands, heed, holding } from "./bands.mjs";   /* --bands: a leader's order, and what a member makes of it */
 import { hero } from "./party.mjs";   /* the real heroes' minds; the heroes written of below are the plain stand-ins of the tests */
 
@@ -297,6 +297,18 @@ function onOne(i) {
 }
 /* the one foe the area just looked at catches (areaFrom's last word isn't its best aim, so: the nearest standing one it could mean) */
 const foeOf = i => { let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && gap(i, j) < d) { d = gap(i, j); b = j; } return b; };
+/** A threat before the blow (THREATS): does it Demoralize the one it goes for, rather than strike or shoot once more? Once at each foe. Too far off to be heard: it walks up to where it is heard, and thinks again there. True when written. */
+export function threatens(i, whom) {
+  const c = st.card[i], { x, y, par, left } = me; if (c.intimidation === null || c.intimidation === undefined || st.attacks || !left || x !== st.x[i] || y !== st.y[i] || st.holds[i] || stuck(i) || err.t >= 0 || c.mind === "animal" || c.mind === "mindless") return false;
+  const t = whom(); if (t < 0 || !up(t) || st.demo[t * MAX + i] || has(t, C.FRIGHTENED) || st.gave[t]) return false; const now = canDemoralize(i, t); if (!now && (gap(i, t) <= 30 || left < 2)) return false;
+  const W_ = weigh(i), own = strikeOf(W_, c.level), one = strikeOf(W_, st.card[t].level), dc = 10 + W_.saveBase + W_.saveLevel * Math.max(0, c.level), mod = c.intimidation - (c.langs.includes("common") /* it doesn't know what they speak; who has the common tongue takes them to have it too */ || c.langs.some(l => st.card[t].langs.includes(l)) ? 0 : 4), odds = Math.min(.95, Math.max(.05, (21 + mod - dc) / 20)), most = Math.min(.95, Math.max(.05, (11 + mod - dc) / 20));
+  let said = 0; for (let j = 0; j < st.n; j++) said += st.demo[j * MAX + i] ? 1 : 0;
+  const gains = 1 / (1 + THREATS.again * said) * (W_.frightened * one * (odds + most) * 2 /* on its blows, and on what saves and guards it */ + (c.offTo?.includes(C.FRIGHTENED) ? THREATS.off * own * odds : 0) + own * THREATS.likes.reduce((v, r) => v + (r.is(c, temperOf(c)) ? r.by : 0), 0) * Math.min(1, 2 * odds));
+  /* what the action would have been: the last of its blows, walking up to that one included; or a shot, where nobody can be struck this turn */
+  let u = x, v = y, n = 0; if (!reaches(i, t, x, y)) { const to = flood(i, x, y, par, FAR, GOAL.REACH, t, reachOf(i)); n = to < 0 ? 99 : movesTo(i, to); if (to >= 0) { u = (to >> 1) % W; v = ((to >> 1) - u) / W; } }
+  const loses = (a, b, k, which) => runOf(i, t, a, b, k, which) - (k > 1 ? runOf(i, t, a, b, k - 1, which) : 0); if (now) { const cost = n < left ? loses(u, v, left - n, 1) : Math.max(THREATS.late * own, loses(x, y, left, 2)); if (gains <= cost) return false; used.scare = true; put(DO.DEMORALIZE, t); return st.anew = true; }
+  const to = flood(i, x, y, par, FAR, GOAL.RANGE, t, 30), far = to < 0 ? 99 : movesTo(i, to); if (!far || far >= left || gains <= (n < left ? loses(u, v, left - n, 1) : THREATS.late * own + THREATS.shots * runOf(i, t, x, y, left, 2))) return false; flood(i, x, y, par, FAR, GOAL.RANGE, t, 30); putWay(i, to, far); return st.anew = leg.used > 0;
+}
 /* there are only so many of it: a spell from a slot, or a power that has to come back */
 const rare = (i, a) => a.pool != null || !!a.wait;
 /* what a condition is worth for each point of it, in Strikes of the one who has it: the table's number of that name. The heroes (party.mjs) read the defaults, whatever the monsters play by */
@@ -410,10 +422,12 @@ function caster(i, left) {
   if (t >= 0 && left >= 2) strikes(i, t, x, y, left, 2, 0);
 }
 
+/* A pounce (a move and a blow for one action) from one move too far off: it steps up and thinks again there, in place of walking the whole way and striking once (N8i; only with a nature) */
+function stalks(i, q, want, reach) { if (st.will === null || q.cost > q.moves || me.left < 1 + q.cost) return false; const to = flood(i, me.x, me.y, me.par, (q.moves + 1) * pace(i), GOAL.REACH, want, reach); if (to < 0 || movesTo(i, to) !== q.moves + 1) return false; const pn = st.pn, pathN = st.pathN; putWay(i, to, 1); if (!leg.used) { back(pn, pathN); return false; } return st.anew = true; }
 /** A charge: a Stride and a Strike in one, first thing in a turn with three actions, at the foe it would go for, when nobody is in reach and the charge's moves bring it there. */
 function charges(i) {
-  const c = st.card[i], picks = weigh(i).picks; if (me.left < 3 || st.attacks || stuck(i) || (err.t >= 0 ? reaches(i, err.t, me.x, me.y) : nearestHit(i, me.x, me.y, 1) >= 0)) return false;
-  for (let k = 0; k < c.charges.length; k++) { const q = c.charges[k]; if (!chargeReady(i, k) || q.cost > me.left) continue; const s = q.only.find(n => inHand(i, c.strikes[n])); if (s === undefined) continue; const want = err.t >= 0 ? err.t : picks ? choose(i) : -1; let t = want, to = flood(i, me.x, me.y, me.par, q.moves * pace(i), GOAL.REACH, want, c.strikes[s].reach); if (to < 0 || !dist[to] || movesTo(i, to) > q.moves) continue;
+  const c = st.card[i], picks = weigh(i).picks; if (me.left < (st.will !== null ? 1 : 3) || st.attacks || stuck(i) || (err.t >= 0 ? reaches(i, err.t, me.x, me.y) : nearestHit(i, me.x, me.y, 1) >= 0)) return false;
+  for (let k = 0; k < c.charges.length; k++) { const q = c.charges[k]; if (!chargeReady(i, k) || q.cost > me.left || me.left < 3 && q.cost > q.moves) continue; const s = q.only.find(n => inHand(i, c.strikes[n])); if (s === undefined) continue; const aim = st.will?.how?.want ?? -1, want = err.t >= 0 ? err.t : aim >= 0 && up(aim) ? aim : picks ? choose(i) : -1; let t = want, to = flood(i, me.x, me.y, me.par, q.moves * pace(i), GOAL.REACH, want, c.strikes[s].reach); if (to < 0 && stalks(i, q, want, c.strikes[s].reach)) return true; if (to < 0 || !dist[to] || movesTo(i, to) > q.moves) continue;
     const u = (to >> 1) % W, v = Math.floor((to >> 1) / W); if (t < 0) for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && canHit(i, c.strikes[s], j, u, v)) { t = j; break; } if (t < 0) continue; const pn = st.pn, pathN = st.pathN; put(DO.CHARGE, k); putWay(i, to, q.moves); if (!leg.there) { back(pn, pathN); continue; } put(DO.STRIKE, s, t); return true; }
   return false;
 }

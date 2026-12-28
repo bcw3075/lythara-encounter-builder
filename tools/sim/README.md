@@ -296,6 +296,20 @@ Found by holding seventeen kinds against their own entries. Each is a weighing o
 
 Tests: `ways.test.mjs`.
 
+### Fear, shouts and hunters (`--natures`, step N8i; `ANSWERS`, `AT_DOOR`, `THREATS` and `HUNTS` in `brain.table.mjs`, every number a first guess)
+
+Found by holding 21 animals and beasts against their own entries, and by three faults left from the kinds before them. Weighings and table rows again; none moves a fight without a nature.
+
+- **What fear makes of one who could throw** (`ANSWERS`): backing off to shoot is for skirmishers and for those with little grit. Whoever has grit gives way for one turn at most, then goes back in, or fights on the harder.
+- **At the door** (`AT_DOOR`): one whom fright has already taken to the way out weighs its fright, its wounds, the odds and being alone against its friends, its leader and its place, and slips off or stays. It doesn't stand there frozen.
+- **A shout or a blow** (`THREATS`): Demoralize is weighed as a first action, by its odds, by what a frightened foe is worth to its later blows and by what it wants (loot, to be left alone), against the last blow or shot the action would have been. Each threat it has made is worth less to it. After it the creature thinks again.
+- **A hunter hunts to eat** (`HUNTS`): an animal at 30% of its health or less leaves though its side isn't losing, if the meal isn't worth its hide. Not while its side is clearly winning, less with its prey in its grip, and not one that fights out of fury or for a place.
+- **A swarm** has no morale and no fright, unless its nature says otherwise.
+- **A frightened animal scatters** when a friend is cut down beside it; standing rooted is for people.
+- **A pounce from two moves off**: a creature whose pounce falls short Strides first, then pounces.
+
+Tests: `ways.test.mjs`.
+
 ### Named mistakes (`--mistakes`: `mistakes.mjs`, `MISTAKES` and `TEMPERS` in `brain.table.mjs`)
 A mistake fires from a cause the creature could see, never from a bare roll. As it is about to fight it lays its plain turn; for each mistake it is given to whose cause is there it lays the turn that mistake would make of it. If one would see the difference, and it costs no more of the damage it expects than its Mind gives up for it (`pull`), that is its turn. Within `CLOSE` of that line a die decides, and only there. A turn that is better than the plain one by its own reckoning is no mistake, and none is told (but overreach, whose price is its safety).
 

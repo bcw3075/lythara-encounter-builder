@@ -6,8 +6,8 @@
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
-import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, toss, tryEscape, weigh } from "./brains.mjs";
-import { ARRIVES, ASKS, FETCH, FLIGHT, LADDERS, MORALE, ODDS, STANDS, SURRENDER, alarm } from "./brain.table.mjs";
+import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
+import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, MORALE, ODDS, STANDS, SURRENDER, alarm } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
@@ -99,6 +99,10 @@ const doubt = { sum: 0, why: 0, all: 0, scared: false /* the fright of this turn
 /** What lasts of all that weighs on it: its wounds, its side, the odds (the sum of `doubts`), for fear.mjs to add the fright to. */
 export const weighed = (i, w) => { doubt.sum = 0; const { why, all } = doubt; doubts(i, w); doubt.why = why; doubt.all = all; return doubt.sum; };
 export const balanceOf = (i, w) => weighSides(i, w).balance;
+/* its words on giving up name its own wounds, and nothing that must have come about first */
+const byWounds = g => !g.before && (g.early?.includes(OWN_WOUNDS) || ["hurt" /* the ten */, "when the fight turns"].some(k => g.is.includes(k)));
+/* an animal that hunts (HUNTS): is the meal still worth its hide? */
+const HUNTER = new WeakMap(), hadEnough = (i, sum, balance) => { const c = st.card[i]; if (!c.nature || c.mind !== "animal") return false; let k = HUNTER.get(c); if (k === undefined) HUNTER.set(c, k = HUNTS.rows.reduce((v, r) => v + (r.is(c, temperOf(c)) ? r.by : 0), 0)); return k > 0 && sum + k - HUNTS.winning * Math.max(0, -balance) >= 1; };
 /* at how much of that sum its kind goes, where no word of its own says when (STANDS) */
 const standsTo = c => STANDS.find(r => r.is(c)).at;
 function doubts(i, w) {
@@ -110,6 +114,7 @@ function doubts(i, w) {
     [CAUSE.ALONE, w.began > 0 && !w.pals ? m.gAlone : 0], [CAUSE.MET, w.meal >= 0 ? m.gFed ?? 0 : 0], [CAUSE.FREED, w.slipped && nearFoe(i, 10) ? m.gLost ?? 0 : 0], [CAUSE.PLEA, w.pleas && mostGone(w) ? m.gPlea ?? 0 : 0]];
   doubt.sum = (w.prize >= 0 ? m.gHolding ?? 0 : 0) - (!n ? heart : m.gHalf && w.began > 0 && halfGone(w, m) ? 0 : Math.min(heart, hurt + more)) /* a written nature: against its wounds only, and not once the half of its side is gone that such words name as enough */; let b = 0; doubt.why = CAUSE.HURT; doubt.all = 0; for (const [k, v] of parts) { doubt.sum += v; if (v > 0) doubt.all |= 1 << k; if (v > b) { b = v; doubt.why = k; } } if (w.happened.includes(CAUSE.PLEA) && doubt.all >> CAUSE.PLEA & 1) doubt.why = CAUSE.PLEA;
   const nerve = n ? 1 : standsTo(st.card[i]), adds = doubt.sum >= nerve, scared = w.fear.sum > 0 && Math.max(0, doubt.sum) + w.fear.sum >= nerve; doubt.scared = false; if (w.came === null && n?.givesUp.early?.includes(OWN_WOUNDS) && (adds || scared) && wounded(i, m, part, balance)) { doubt.all |= 1 << CAUSE.OWN; doubt.scared = !adds; return true; }   /* `nerve`: a kind that stands longer when its nature is silent (STANDS) */
+  if (w.came === null && part <= FLIGHT.never + 1e-9 && st.card[i].nature && (!n || byWounds(n.givesUp)) && hadEnough(i, doubt.sum + w.fear.sum - (w.prize >= 0 && st.card[i].nature.held.is ? HUNTS.holds : 0), balance)) { doubt.all |= 1 << CAUSE.OWN; return true; }
   if (adds && (w.came === null || balance >= FETCH.even) /* one who has just come doesn't turn from a field its side can win, half of them down or not: the foes must weigh as much as its own, as they must for a fight that is turning */ && n?.givesUp.early?.some(k => EARLY[k](i, w, m))) { doubt.all |= 1 << CAUSE.OWN; return true; }
   /* MORALE ON ARRIVAL. The owner, asked what three goblins do who come to help and find their friends dead and the heroes healthy: "That's what you call a morale check." So it is this very weighing and no rule of its own. Only the two health numbers are left out: they are about a creature leaving a fight it is in, and one who has just come isn't in it yet. What stays is her other half: "the party is obviously going to win ... there is no reason to continue" (FLIGHT.losing) */
   if (w.came) w.came.all = doubt.all; if (w.came === null && part > FLIGHT.never + 1e-9 || balance < FLIGHT.losing || n?.givesUp.before && w.began > 0 && !BEFORE[n.givesUp.before](w)) return false; if (w.came?.stand > 0) return doubt.sum + bolts(i, w, m, n, heart, hurt + more, balance) >= 1; if (w.came !== null || part <= FLIGHT.late + 1e-9 && (nerve <= 1 || adds)) return true;
@@ -155,6 +160,12 @@ export function runsForHelp(i, w, easily = false) {
 }
 /** The nearest way out it knows of, from where it is in this plan (`me`), as a flooded state, or -1. */
 export const doorOf = (i, w) => { const f = w.forHelp; w.forHelp = false; const s = wayOut(i, w, me.x, me.y, me.par); w.forHelp = f; return s; };
+/** Fear has taken it to the door (AT_DOOR). True: nothing holds it here, and it goes; false: it stays in the fight; null: it isn't at the door. */
+export function slipsOff(i, w) {
+  if (stuck(i)) return null; const f = w.forHelp; w.forHelp = false; const at = !!w.exits?.size && out(i, w, st.x[i], st.y[i]); w.forHelp = f; if (!at) return null;
+  const c = st.card[i], D = AT_DOOR, own = w.pals, balance = weighSides(i, w).balance, wants = c.nature?.picks?.wants ?? c.nature?.wants.is, goes = D.fright * Math.min(1, w.fear.sum) + (own ? 0 : D.alone) + D.hurt * (1 - st.hp[i] / st.mx[i]) + D.odds * balance, holds = D.friend * Math.min(D.friends, own) + (w.boss >= 0 && w.bossUp ? D.leader : 0) + (w.post || ["its place kept", "its orders"].includes(wants) ? D.place : 0) + D.kind * (standsTo(c) - 1) + D.whole * Math.max(0, st.hp[i] / st.mx[i] - FLIGHT.never);
+  if (firm(c) || balance < FLIGHT.losing || goes <= holds) return false; w.forHelp = false; take(w, INTENT.FLEE, CAUSE.SCARED); w.causes = [CAUSE_WORDS[CAUSE.SCARED]]; w.broke = 1 << CAUSE.SCARED; w.happened.length = 0; bolt(i, w); return true;
+}
 const beside = i => { let n = 0; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j] && gap(i, j) <= 5) n++; return n; };
 /** Is there another of its kind, on its feet, with nobody beside it? */
 const freer = i => { for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && !st.dead[j] && up(j) && !st.gave[j] && !st.nap[j] && !st.held[j] && st.card[j].name === st.card[i].name && !beside(j)) return true; return false; };
@@ -288,7 +299,7 @@ function bolt(i, w) {
   putWay(i, to, left); if (leg.there) { if (!(w.forHelp && FETCH.door)) put(DO.LEAVE); return; }   /* a runner for help that only now reaches the way out is not through it yet (FETCH.door): it goes at the start of its next turn, if it still stands */ if (!leg.used) { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); }   /* friends stand all along the way */
 }
 /** Can it get to j and still strike it hand to hand this turn? */
-const inRush = (i, j) => { if (reaches(i, j, me.x, me.y)) return true; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reachOf(i)); return s >= 0 && movesTo(i, s) < me.left; };
+export const inRush = (i, j) => { if (reaches(i, j, me.x, me.y)) return true; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reachOf(i)); return s >= 0 && movesTo(i, s) < me.left; };
 /** "Until a foe is beside it" is said of one whose shots are worth it: a foe it could get at this turn, when its shots would do next to nothing beside the blows it could strike there (LADDERS.slight), else -1. A shot that brings a poison or the like with it is never slight. */
 function slight(i, w) {
   const s = nearestHit(i, me.x, me.y, 2); if (s < 0 || st.card[i].strikes.some(q => q.ranged && q.riders?.length)) return -1; const f = goesFor(i, w, j => inRush(i, j)); if (f < 0) return -1; const shots = runOf(i, s, me.x, me.y, me.left, 2); let { x, y, left } = me;
@@ -382,6 +393,8 @@ const DOES = {
 };
 /* for the count alone: someone lies in its reach, and it leaves that one */
 const lyingBy = i => { const p = st.card[i].nature.picks.fallen; if (p === "leaves" || p === SILENT) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) return mark(i, "fallen"); };
+/* the ways of fighting in which it stands before its foe and may threaten first */
+const ABOUT_IT = new Set([INTENT.DOWN, INTENT.HINDER]);
 /** The turn of a creature with a nature. */
 export function act(i) {
   const w = st.will; w.only = w.how = null; notice(i, w); decide(i, w); if (st.card[i].nature.picks) { mark(i, "mind"); mark(i, "discipline"); for (const k of WORD[w.intent] ?? []) mark(i, "about", k); } st.maul = weigh(i).fallen > 0 ? 1 : 0;
@@ -389,7 +402,7 @@ export function act(i) {
   if (quails(i, w)) return;
   if (stuck(i) && w.intent !== INTENT.LURK) { if (w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER) { if (st.held[i] !== 2) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = st.left; if (croak(i, w)) return; } } const f = nearestHit(i, st.x[i], st.y[i], 1); if (f >= 0) w.aim = f; return void heldFast(i); }
   if (w.intent === INTENT.LURK) return void DOES[INTENT.LURK](i, w);
-  if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN;
+  if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN; if (ABOUT_IT.has(w.intent) && threatens(i, () => goesFor(i, w))) return;   /* a threat first, when that is worth more than the blow it costs (THREATS) */
   /* it perceives nobody who stands: what its nature does then */
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { mark(i, "lost"); if (st.card[i].nature.lost.is === "follows" || w.harmed) search(i);   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }
