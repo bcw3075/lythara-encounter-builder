@@ -362,7 +362,7 @@ export function attach(B) {
     endFight: endFights,
     /* ten at a time: a hundred at once froze the Runner's page (2026-12-24) */
     sweep: async ids => { const mine = ids.filter(id => game.messages.has(id)); while (mine.length) { await ChatMessage.deleteDocuments(mine.splice(0, 10)).catch(() => {}); if (mine.length) await sleep(1500); } },
-    tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null])]),
+    tapeOff: () => { tape = null; }, versions: () => Object.fromEntries([["core", game.version], ["pf2e", game.system.version], ...[RUNNER, "angel-conditions-manager", "pf2e-visioner", "pf2e-toolbelt"].map(id => [id, game.modules.get(id)?.active ? game.modules.get(id).version : null]), ["natures", (k => game.settings.settings.has(k) ? game.settings.get(RUNNER, "useNatures") ? "on" : "off" : null)(`${RUNNER}.useNatures`)]]),   /* 0.79.0: whether a monster is told its nature */
     /** Done on a line of "Left for you", by the function its button calls. */
     letGo: id => limit(import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href).then(m => m.letGo(fight(), id)), 45000, "letting it go"),
     pressDone: key => limit(import(new URL(foundry.utils.getRoute(`modules/${RUNNER}/scripts/fight.mjs`), location.origin).href).then(m => m.closeOwed(fight(), key, "done")), 45000, "pressing Done"), paused: () => game.paused,

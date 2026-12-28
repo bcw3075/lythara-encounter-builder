@@ -4,6 +4,7 @@ import { boutTests, later } from "./bouttest.mjs";
 import { rolledTests } from "./rolledtest.mjs";
 import { runTests } from "./runtest.mjs";
 import { fallTests } from "./falltest.mjs";
+import { taleTests } from "./taletest.mjs";
 import { followTests } from "./followtest.mjs";
 import { judgeCase, strikesTold } from "./referee.mjs";
 import { scriptTests } from "./scripttest.mjs";
@@ -135,4 +136,5 @@ check("a text's degrees", readText(items.fear.html, NAMES).degrees.failure.condi
   check("lint: no undefined or dead name in the tester", r.status === 0, r.error?.message ?? r.stdout); }
 await scriptTests(check);
 rolledTests(check); boutTests(check); fallTests(check); for (const f of later) await f(); await runTests(check); followTests(check);
+taleTests(check);
 console.log(`referee: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

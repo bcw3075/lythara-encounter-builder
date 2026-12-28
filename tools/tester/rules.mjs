@@ -81,8 +81,8 @@ export const mapOf = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : -5) : (a
 /** Penalties to a melee or ranged attack roll from the attacker's own conditions: frightened and sickened (all checks), prone -2, enfeebled for a Strength attack,
     clumsy for a Dexterity one. The two status penalties don't add: the worst counts. */
 /** The most one run may spend on the module's own thinking (the API route), in dollars. Rhea, 2026-12-25: tests may use the module as normal, reviewing and judging never
-    go through the API. A larger batch needs its price told first, and then a change of this line. */
-export const PAID_MOST = 2;
+    go through the API. A larger batch needs its price told first, and then a change of this line. 3 since 2026-12-28 (it was 2): one fight of four thinking monsters to its end; the proof of the natures has $12 in all. */
+export const PAID_MOST = 3;
 /** Feet between two creatures of a snapshot, from their nearest squares, every second diagonal counting 10 (Player Core, Grid Movement). */
 export function feetApart(a, b) { const gap = n => Math.max(0, a.sq[n] < b.sq[n] ? b.sq[n] - a.sq[n] - (a.w ?? 1) + 1 : a.sq[n] - b.sq[n] - (b.w ?? 1) + 1), x = gap(0), y = gap(1), d = Math.min(x, y); return 5 * (Math.max(x, y) + Math.floor(d / 2)); }
 export function attackPenalty(conds, { ranged = false, finesse = false } = {}) {
