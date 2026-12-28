@@ -207,13 +207,13 @@ export function judgeAuto(T, msgs) {
 }
 
 /** A Delay (Player Core, Delay; 0.80.0's "together" asks for it): the monster comes back right after the creature it waited for, once, that same round, with a whole
-    turn. Someone who went down in between moves in the order, so another place in the same round is only asked about. */
+    turn. When that one fell first, it comes back in that one's place (seen live, warband 3101). A hero who went down moves in the order, so another place in the same round is only asked about. */
 export function comesBack(rec, n) {
   const T = rec.turns[n], sub = T.subs?.find(s => s.steps.some(S => S.step?.do === "delay" && !["manual", "stopped"].includes(S.state))) ?? null; if (!sub) return [];
   const step = sub.steps.find(S => S.step.do === "delay").step, after = sub.labels?.[step.after] ?? null, rest = rec.turns.slice(n + 1), k = rest.findIndex(x => x.who === T.who), back = k < 0 ? null : rest[k], one = (sev, sig, want, got) => [{ check: "P-12", sev, sig, token: T.who, want, got }];
   if (T.subs.some(s => s.steps.some(S => S.step.do !== "delay"))) return one("fault", "it did something else in a turn it Delayed", "nothing but the Delay", T.subs.flatMap(s => s.steps.map(S => S.step.do)).join());
   if (!back || back.round !== T.round) { const over = !rest.some(x => x.round > T.round), dead = rest.some(x => { const t = x.end?.tokens?.[T.who]; return x.round === T.round && t && (t.dead || t.hp <= 0); }); look("P-12", over || dead ? "it fell, or the fight ended, before it came back" : null); return over || dead ? [] : one("fault", "a monster that Delayed never came back that round", `after ${step.after}`, "no turn"); }
-  look("P-12"); const by = k ? rest[k - 1].who : null, out = after && by !== after ? one("unsure", "a monster that Delayed came back in another place", step.after, rest[k - 1]?.name ?? "at once") : [], left = (back.subs?.[0]?.packet?.you ?? back.packet?.you)?.actionsLeft;
+  look("P-12"); const by = k ? rest[k - 1].who : null, fell = (t => t && (t.dead || t.hp <= 0))(back.start?.tokens?.[after]), out = after && by !== after && !fell ? one("unsure", "a monster that Delayed came back in another place", step.after, rest[k - 1]?.name ?? "at once") : [], left = (back.subs?.[0]?.packet?.you ?? back.packet?.you)?.actionsLeft;
   if (rest.filter(x => x.who === T.who && x.round === T.round && !x.subs?.some(s => s.steps.some(S => S.step?.do === "delay"))).length > 1) out.push(...one("fault", "a monster that Delayed had two turns that round", 1, 2)); if (left === 0) out.push(...one("fault", "back from a Delay with no actions", 3, 0)); return out;
 }
 /** The whole fight. Findings carry `turn`, the place in rec.turns, so a fault's file can hold that turn alone. */
