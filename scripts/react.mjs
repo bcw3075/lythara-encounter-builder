@@ -519,6 +519,11 @@ const MOVERS = ["stride", "crawl", "leap", "fly", "swim", "climb", "burrow", "sn
    Through triggers "as if you had moved out of the square you started in" (Player Core); a critically failed High Jump falls where it stands. A failed
    Long Jump and a plain failed High Jump still Leap: their move tells. */
 const STUCK = { balance: 1, climb: 1, swim: 1, "tumble-through": 1, "high-jump": 0 };
+/** Is a failed check for a move the end of the move just dragged (0.79.0)? A player drags past a monster and then rolls Tumble Through for that drag: the
+    drag asked the monster already. last: { at, turn, action (the drag's movement action), through (it entered an enemy's space) }. A drag within 15 s
+    is that move; up to a minute later only one that shows it: through an enemy for a Tumble Through, moved as a climb or a swim for those. */
+export const sameMove = (last, { slug, turn, now = 0 } = {}) => !!last && Object.hasOwn(STUCK, slug ?? "") && last.turn === turn && now >= last.at
+  && (now - last.at <= 15000 || (now - last.at <= 60000 && (slug === "tumble-through" ? !!last.through : last.action === slug)));
 const STAYS = { stand: "stood up", "drop-prone": "dropped prone" };
 /* Consumables whose activation is an Interact (manipulate) by their own rules: drinking, applying, injecting. Others vary (a talisman is usually free). */
 const HAND_CONSUMABLES = ["potion", "elixir", "oil", "mutagen", "drug"];

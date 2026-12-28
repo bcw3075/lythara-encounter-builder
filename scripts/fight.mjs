@@ -28,7 +28,7 @@ import { gridSquares } from "./place.mjs";
 import { abilityArea, aimArea, aimCandidates, aimWords, areaName, bestAims, isSpace, placeable, sharing, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
-import { AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
@@ -6997,7 +6997,7 @@ async function guiltEffect(combat, tok, kind = "enfeebled") {
    moves, chat cards, items changing hands and Prone coming off; each offer is its own request (`reaction`), run with the same Strike code as a turn's,
    so a player's Shield Block and Reactive Shield are asked as usual. The reaction comes just after the action shows (the design's first version: a
    player's drag isn't interrupted). A monster reacts once a round; its reaction comes back when its own turn begins. */
-const CARD_MS = 15000, stepCards = new Map(), strideCards = new Map(), stepAsks = new Map(), stepsSettling = new Set(), standCards = new Map(), castCards = new Map(), carried = new Map(), queued = new Set(), reactionIds = new Set(), offering = new Set();
+const CARD_MS = 15000, stepCards = new Map(), strideCards = new Map(), stepAsks = new Map(), lastDrags = new Map(), stepsSettling = new Set(), standCards = new Map(), castCards = new Map(), carried = new Map(), queued = new Set(), reactionIds = new Set(), offering = new Set();
 let reactionLine = Promise.resolve();
 /* A fight's scene (B-6, 0.33.2): Foundry 14 makes a new encounter unlinked (its `scene` null) from the tracker's + and the token HUD's
    combat toggle, so the scene is read from the combatants' tokens when the encounter names none. Every "the fight's scene" in the module
@@ -7007,6 +7007,7 @@ export const sceneOf = combat => { if (!combat) return null; if (combat.scene) r
 /** The started fight that passes the test, the active one first (0.60.0: a token left in an older started fight on the same scene had its triggers
     offered in that fight, found live testing u-211). */
 const startedFight = test => { const all = game.combats.filter(c => c.started && test(c)); return all.find(c => c.active) ?? all[0] ?? null; };
+const turnKey = combat => `${combat.id}|${combat.round}|${combat.turn}`;
 const fightOf = tok => startedFight(c => sceneOf(c)?.id === tok?.parent?.id && c.combatants.some(x => tidOf(x) === tok.id));
 const tokenIn = (combat, actor) => combat.combatants.find(c => c.token && ofActor(actor)(c))?.token ?? null;
 /** The reaction requests of a fight that aren't finished: [{ id, ...request }]. A question about a blow the GM plays (0.77.0) is no reaction of the monster's. */
@@ -7549,7 +7550,11 @@ export function onTokenMoved(doc, movement) {
   const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, full, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
   let trig = moveTrigger({ action, squares: full.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
   if (trig?.sure && movement.method === "api") trig = { ...trig, sure: false, why: "It was moved by a script or another module, which may not be its own move action." };
-  if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null, walk.asked ??= new Set()).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(faultIn("reactions"));
+  /* 0.79.0: kept for a check rolled after the drag it belongs to (`sameMove`): whom this walk asks isn't asked again when that check fails */
+  walk.asked ??= new Set(); walk.through ||= combat.combatants.some(c => { const t = c.token; if (!t?.actor || t.id === doc.id || isDown(t.actor) || !t.actor.isEnemyOf?.(doc.actor)) return false;
+    const p = placeOf(t, scene); return route.slice(1).some(([x, y]) => x < p.pos[0] + p.span && x + sizeOf(doc) > p.pos[0] && y < p.pos[1] + p.span && y + sizeOf(doc) > p.pos[1]); });
+  lastDrags.set(doc.actor.id, { at: clock(), turn: turnKey(combat), action, through: walk.through, asked: walk.asked });
+  if (trig) offerAll(combat, doc, trig, route, elev, elevs.length === route.length ? elevs : null, walk.asked).then(ids => trig.steps && ids.length ? askSteps(combat, doc, trig.steps, ids) : null).catch(faultIn("reactions"));
 }
 /** Whether a move entered difficult terrain: any square its footprint enters (not the one it started on) lies in a region that makes walking cost
     more (PF2e's and Survey Sheet's `modifyMovementCost`), at the height it moved at. */
@@ -7595,6 +7600,7 @@ async function answerSteps(key, answer, user = null) {
   const a = stepAsks.get(key); if (!a) return; stepAsks.delete(key);
   emitSocket({ t: "stepsClose", key });
   const combat = game.combats.get(a.combat); if (!combat) return;
+  if (answer === "steps") lastDrags.delete(a.actor);   /* those were Steps: a check rolled next is a move of its own (0.79.0) */
   const by = sceneOf(combat)?.tokens.get(a.by), name = by?.name ?? "The creature";
   for (const id of a.ids) {
     const r = request(combat, id); if (!r?.reaction || r.reaction.ask?.key !== key) continue;
@@ -7636,7 +7642,8 @@ export async function onActionCard(message) {
   if (slug === "stand") standCards.set(tok.actor.id, clock());
   if (trig.step) { stepCards.set(tok.actor.id, clock()); return; }
   if (trig.stride) { strideCards.set(tok.actor.id, clock()); return; }
-  await offerAll(combat, tok, trig);
+  const drag = trig.gate === "stay" ? lastDrags.get(tok.actor.id) : null;
+  await offerAll(combat, tok, trig, null, null, null, sameMove(drag, { slug, turn: turnKey(combat), now: clock() }) ? drag.asked : null);
 }
 /* ---------- the party's reactions to a blow the GM plays by hand (0.77.0; rules P-3 and P-10, dl-6) ----------
    "why was the champions resistance not asked to be applyed" (Rhea, 2026-12-05): the questions came only from the steps the module carries out itself, so a
