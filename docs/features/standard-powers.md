@@ -1,7 +1,7 @@
 ---
 feature: standard-powers
 files: [scripts/standard.mjs]
-functions: [fight.mjs:skillFacts, fight.mjs:awedBy, fight.mjs:awedEffect, turn.mjs:checkSkillMove, fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone]
+functions: [fight.mjs:skillFacts, fight.mjs:awedBy, fight.mjs:awedEffect, turn.mjs:checkSkillMove, fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone, fight.mjs:pushBack, fight.mjs:pushed, fight.mjs:resultVia, fight.mjs:keepsResults, fight.mjs:gripNew, turn.mjs:maneuverMade, turn.mjs:pushWay, turn.mjs:pushSteps]
 dependsOn: [abilities, areas, moves, strike-damage, turn-loop]
 since: 0.76.0
 ---
@@ -10,7 +10,11 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 ## Decisions
 - **Any monster trained in it can Trip and Demoralize (0.79.1).** Until then a monster's plan could only Strike, move and use what its stat block names, so a goblin commando with a horsechopper couldn't trip anyone and nobody could taunt; the blind judges of the first goblin fight with written natures missed exactly that ("no taunts, no mischief", three Strikes from a standstill). Only what the stat block lists as a skill: a Trip needs a weapon that trips, or a hand free on a creature that uses weapons (a beast's trip is its own Knockdown); a mindless creature trips only with a tripping weapon and never threatens.
 - **Trip takes the multiple attack penalty and counts toward it;** a Demoralize is no attack. One Demoralize a fight at each foe, whatever the result (the rules' 10 minutes).
-- **Grapple, Shove, Disarm and Feint are not in it yet:** a Shove needs the pushed creature moved, a Grapple its hold kept up each turn, a Feint its off-guard for one attack.
+- **Shove, Grapple and Feint too (0.81.0),** by the same rule: only a skill the stat block lists. A Shove or a Grapple needs a hand free on a creature that uses weapons, or a weapon with that trait (a beast's grapple is its own Grab); a Feint needs a mind, a melee Strike and a foe in melee reach. Shove and Grapple take the multiple attack penalty and count toward it; a Feint is no attack.
+- **A pushed creature is moved by the module (0.81.0; before, the GM did it).** Straight back from the one that pushed it, 5 feet, or 10 on a critical success, a square at a time (10 feet on a diagonal is one square diagonally and one straight). It stops at a wall, another creature, deep water or the map's edge, and the note says how far it went; when it can't move at all, or is a troop, the GM is told as before. Being pushed is no move of its own, so it sets off no reaction. The same is done for a Push after a Strike.
+- **A Grapple's hold and a Feint's off-guard are the Conditions Manager's to put on and to end (0.81.0):** both last until a certain turn, and a Feint's off-guard counts for one attacker only, which PF2e's plain condition can't say. The module stamps the card and reads back what was made of it. An older Conditions Manager without that job: no Feint is offered, and a Grapple's grip is put on as a Grab's is.
+- **A Grapple at one it took hold of this very turn is refused:** that hold already runs to the end of its next turn.
+- **Not done:** Disarm; the shover's own Stride after a Shove (a plan's own Stride does it, for an action); that a Grapple keeps a hand busy.
 - **Only an item that is its one line and the glossary's text is read.** A Rend, a Swallow Whole or a Trample with a sentence of its own ("If the lion Rends after a Dual Pounce...") stays a card for the GM, as before.
 - **Rend** is planned only after two Strikes in a row with the named weapon that both hit the same enemy; the plan may hold all three, and the look before the Rend asks again if one of them missed. It is the Strike's damage rolled once more, with no attack roll and no change to the multiple attack penalty, so the party's Shield Block is asked as for a hit.
 - **Swallow Whole counts toward the multiple attack penalty and takes it:** PF2e gives the action the attack trait. (The design had said otherwise.) It is an Athletics check against the Reflex DC of a creature held in the jaws. On a success PF2e's own effect goes on, the grip ends, and the token goes into the monster's space.
@@ -34,14 +38,24 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - `turns.swallowed.<monster>.<creature>`: `{ round, rupture, full, fell }`, closed by `onSpatOut` when the effect comes off, and by another monster swallowing the same creature. `swallowedBy` asks for the effect as well as the record. `bringInside` runs from the `moveToken` hook, where a token's x and y are still the old ones, so it reads `landed()`.
 - The fight record's `auras.<token>.<item>`: `{ domain, option, ends, round, armed }`. `afterUse` runs after a power's card and sets both its wait and its aura; `endAuras` runs at every change of turn and when the fight, or that creature's part in it, is over.
 
+- **Shove, Grapple and Feint (0.81.0):** `skillMovesOf` offers them (`shoveWith`, `grappleWith`, `melee`, `feints` from `skillFacts`), `checkSkillMove` checks them, `runAbility` rolls them. `pushWay` gives one of eight ways from the line between the two middles, `pushSteps` the squares; `pushBack` walks them against the map's model and its walls, then moves the token by teleport, with its id in `pushed` so `onTokenMoved` only loosens grips. The packet's last look at that square is rewritten, so the push is no news to the plan.
+- **The hand-over "maneuvers" (0.81.0):** the check card of a skill Grapple or Feint carries `handOver: "maneuvers"`; the Conditions Manager (0.14.13 or later, when its `handOvers()` lists the job) reads it on the active GM's page and writes `maneuver.rows` on the card. `resultVia` waits up to 5 seconds for them, not at all after a plain failure; `maneuverMade` reads them. With no answer in time the grip is put on as before, and a Feint is a line for the GM. A Grapple's critical failure stays the GM's to choose.
+
 ## Checks
-- (sk-1) {unit} Who has Trip and Demoralize: training, a hand or a tripping weapon, a mind.
+- (sk-1) {unit} Who has Trip, Shove, Grapple, Demoralize and Feint: training, a hand or a weapon with the trait, a mind.
 - (sk-2) {unit} A Strike, a Trip from the weapon's reach as the second attack, a Demoralize as no attack.
 - (sk-3) {unit} A Trip counts toward the penalty of the Strike after it.
 - (sk-4) {unit} Refused with the reason: out of reach, prone already, too big, a friend, nobody named, no hand free, tried before, too far, twice in one plan.
 - (sk-5) {unit} A Demoralize's results.
 - (sk-6) {unit} Both steps in words.
 - (sk-7) {unit} A tripping weapon counts only in hand.
+- (sk-8) {unit} sk-8 to sk-11: Shove, Grapple and Feint offered and refused, their penalty and reach, their words.
+- (sk-12) {unit} What the Conditions Manager's rows mean.
+- (sk-13) {unit} The eight ways and the squares of a push.
+- (sk-14) {unit} The loop's lp-526 to lp-529: a push stops at what is in the way, and what is handed over is put on once.
+- (sk-live3) {live} A Shove moves the hero's token back, sets off no reaction, and no new plan is asked for; one against a wall gives the GM the line.
+- (sk-live4) {live} A Grapple with the Conditions Manager 0.14.13: grabbed on once, gone at the end of the monster's next turn; a failure waits for nothing; a critical failure asks the GM.
+- (sk-live5) {live} A Feint: the hero is off-guard to that monster only, for its next melee attack (a critical success: until the end of its next turn).
 - (sk-live1) {live} A Goblin Commando Trips a hero with the horsechopper from 10 feet: one card with the penalty of its place in the turn, prone on once, no new plan asked for, the next Strike goes on.
 - (sk-live2) {live} It Demoralizes a hero: one card, frightened by the degree, on once with the Conditions Manager on; a second one at the same hero is refused.
 - (std-a) {unit} std-1 and on, tr-1 to tr-10, ab-aura-1; the loop's lp-171 to lp-186.
@@ -56,6 +70,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - "Until the start of its next turn" in such a text is often the condition's end, not the aura's: only "lasts until" counts.
 
 ## Open items
+- A pushed creature is moved by teleport (a plain move is stopped by walls the push already looked at), and PF2e gives a teleported token no aura effect: pushed into an aura, it is caught at its own turn.
 - An attack spell at a creature that is swallowed isn't refused.
 - An aura kept up by Sustaining it (Mesmerizing Tale, Verdant Aria) ends at the end of the next turn: the module doesn't Sustain a power that isn't a spell. Mesmerizing Tale's growth isn't followed.
 - Sentences on a power's own line (about a third of the Swallow Wholes and Rends of high level) still go to the GM.

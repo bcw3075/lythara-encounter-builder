@@ -727,6 +727,7 @@ async function pushBack(combat, tok, target, feet) {
   const open = (a, b) => { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (wallHit("move", mid(a, i, j), mid(b, i, j), level)) return false; return true; };
   let at = from, went = 0; for (const ways of pushSteps(way, feet)) { const to = ways.map(w => [at[0] + w[0], at[1] + w[1]]).find(p => model.fits(p[0], p[1], n) && open(at, p)); if (!to) break; at = to; went += 5; }
   if (!went) return 0;
+  for (const r of scene.regions ?? []) r.polygonTree;   /* Foundry's own teleport fails on a region nobody has looked at yet (foundry-traps) */
   pushed.add(target.id);   /* being pushed is no move of its own: it sets off no reaction */
   try { await watched(() => scene.updateEmbeddedDocuments("Token", [{ _id: target.id, x: was.x + (at[0] - from[0]) * g, y: was.y + (at[1] - from[1]) * g }], { teleport: true })); } finally { setTimeout(() => pushed.delete(target.id), 1500); }
   return same(squareOf(landed(target), scene), at) ? went : 0;
