@@ -1392,7 +1392,7 @@ export function changesSince(was, now) {
     const n = now.others[label];
     if (!n) { out.push({ who: label, what: "gone" }); continue; }
     if (w.down != null && n.down != null && w.down !== n.down) out.push({ who: label, what: n.down ? "down" : "up", ...(n.down && n.square ? { at: n.square } : {}) });   /* unknown (hidden) on either side: nothing to tell */
-    if (w.state !== n.state) out.push({ who: label, what: "state", now: n.state });
+    if (w.state !== n.state) out.push({ who: label, what: "state", now: n.state, ...(SEEN_RANK[n.state] < SEEN_RANK[w.state] ? { easier: true } : {}) });
     if (!same(w.square, n.square)) out.push({ who: label, what: "moved" });
   }
   return out;
@@ -1400,13 +1400,15 @@ export function changesSince(was, now) {
 /** Of what changed, what the rest of the plan rests on (0.69.0, F10 of the dress rehearsal; Rhea's own list, 2026-11-06: a reaction against it, the
     target down, gone, no longer perceived or out of reach, its own conditions or actions, it or the target moved). A foe that went down, or is seen
     better or worse, and that no step still to come names changes nothing that is left, nor does a spell someone cast when no attack is left. Everything
-    about the monster itself, everyone who moved, left or got up, a fallen friend and a heal still count. steps: the checked steps still to come. */
+    about the monster itself, everyone who moved, left or got up, a fallen friend and a heal still count. steps: the checked steps still to come.
+    0.79.0: one that only became easier to see (heard round a corner, then seen after the monster's own Stride) spoils no plan made
+    against it, unless a Seek is still to come: that action is free for something better now. */
 export function mattersNow(changes = [], steps = []) {
   const left = JSON.stringify(steps ?? []), named = l => new RegExp(`\\b${l}\\b`).test(left), attacks = (steps ?? []).some(s => ["strike", "spell", "ability", "sustain", "command-animal"].includes(s?.do));
   const far = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]));
   const beside = at => Array.isArray(at) && (steps ?? []).some(s => Array.isArray(s?.to) && Math.max(Math.abs(s.to[0] - at[0]), Math.abs(s.to[1] - at[1])) <= 2
     && (!Array.isArray(s.from) || far(s.to, at) < far(s.from, at)));   /* a move still to come that goes up to it was made because of it; one that leaves it wasn't */
-  return changes.filter(c => c.what === "sawCast" ? attacks : ["down", "state"].includes(c.what) && /^E\d+$/.test(c.who) ? named(c.who) || beside(c.at) : true);
+  return changes.filter(c => c.easier && !(steps ?? []).some(s => s?.do === "seek") ? false : c.what === "sawCast" ? attacks : ["down", "state"].includes(c.what) && /^E\d+$/.test(c.who) ? named(c.who) || beside(c.at) : true);
 }
 /** A change in plain words. Labels stay labels unless nameOf says otherwise, so the same words can go to the thinker; `self` is how the monster is named. */
 const LABELS = l => l;   /* the thinker's words: labels stay labels */
