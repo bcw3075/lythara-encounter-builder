@@ -2165,7 +2165,7 @@ async function judgeNow(combat, requestId) {
   const tok = sceneOf(combat)?.tokens.get(request(combat, requestId)?.tokenId) ?? null;
   /* 0.55.0 (EBS-19): a verdict goes to the thinker, so it carries fixed words, never an account's name */
   if (!await ensureScene(combat, tok)) { console.warn(`${ID} | ${cantOpen()}`); const why = "The runner's page couldn't open the fight map. Play this turn yourself."; await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: why }); return { state: "requested", reason: why, triesLeft: 0 }; }   /* 0.67.2 (EB-93): out of tries, as for an error while checking, so the card has Ask Angel again and the wait counts as the GM's */
-  const r = request(combat, requestId), clean = cleanPlan(r.plan);
+  const r = request(combat, requestId), clean = cleanPlan(r.plan, { packet: r.packet });
   if (!clean.ok) return reject(combat, requestId, clean.reason);
   /* the ground Angel judged, when its packet asked for it (0.16.0): made real before the check, so this plan's Burrow is judged on it. Once only: a later
      plan's ground is ignored, and the GM changes the regions herself. */
@@ -2582,7 +2582,7 @@ export async function checkOnly(combat, requestId, plan) {
   return holdFloor(tok, async () => {
   { if (isRunner() && levelOf(tok)) await ensureScene(combat, tok, { wait: 15000, steal: false });
     if (!onFightScene(combat) || !inView(tok)) throw new Error("This page doesn't have the fight's map open on that creature's floor, so it can't tell."); }
-  const clean = cleanPlan(plan); if (!clean.ok) return { ok: false, reason: clean.reason };
+  const clean = cleanPlan(plan, { packet: r.packet }); if (!clean.ok) return { ok: false, reason: clean.reason };
   const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps), clip: true }));
   return c.ok ? { ...c, steps: forThinker(c.steps) } : c; });
 }

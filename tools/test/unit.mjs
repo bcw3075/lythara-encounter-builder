@@ -271,6 +271,14 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("bad square", /square/.test(cleanPlan({ steps: [{ do: "stride", to: [1] }] }).reason) && !cleanPlan({ steps: [{ do: "stride", to: [-1, 2] }] }).ok); check("wrong schema", /schema/.test(cleanPlan({ schema: 2, steps: [{ do: "none" }] }).reason));
   check("long reason capped", cleanPlan({ reason: "x".repeat(900), steps: [{ do: "none" }] }).plan.reason.length === 300); check("text", text("a\nb", 10) === "a b" && text(5, 10) === "");
   check("every kind accepted by shape", STEP_KINDS.every(k => cleanPlan({ steps: [{ do: k }] }).ok));
+  { const packet = { you: { abilities: [{ id: "demoralize" }, { id: "trip" }, { id: "stand" }], strikes: [{ id: "jaws" }] } };
+    const read = step => cleanPlan({ steps: [step] }, { packet }), named = { do: "demoralize", item: "demoralize", target: "E2" };
+    const kept = read(named).plan?.steps[0], bare = read({ do: "trip" }).plan?.steps[0];
+    check("an ability id as the step kind keeps the named target and leaves the answer alone", kept?.do === "ability" && kept.item === "demoralize" && kept.target === "E2" && named.do === "demoralize");
+    check("an ability id supplies the missing item, never a target", bare?.do === "ability" && bare.item === "trip" && !("target" in bare));
+    check("only an exact ability id from this packet counts", !cleanPlan({ steps: [named] }).ok && ["Demoralize", "demoralize ", "jaws"].every(k => /isn't a kind/.test(read({ do: k }).reason)));
+    check("a different or null item still refuses the unknown kind", ["trip", null].every(item => /isn't a kind/.test(read({ ...named, item }).reason)));
+    check("a real step kind wins and ability targets still need labels", read({ do: "stand" }).plan?.steps[0].do === "stand" && /label/.test(read({ ...named, target: "B1" }).reason)); }
   check("cleaned plan still checks", checkPlan(cleanPlan({ steps: [{ do: "strike", item: "jaws", target: "E1" }] }).plan, { actions: 3, strikes: [{ id: "jaws", name: "Jaws", reach: 5 }], targets: { E1: { name: "Hero", distance: 5 } } }).ok);
   check("interact kept clean", (() => { const c = cleanPlan({ steps: [{ do: "interact", what: " open the  door ", after: "E1" }] }); return c.ok && c.plan.steps[0].what === "open the door" && c.plan.steps[0].after === "E1"; })());
   check("bad after label refused", !cleanPlan({ steps: [{ do: "delay", after: "Hero" }] }).ok);
