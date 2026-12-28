@@ -15,12 +15,12 @@ export function struckBy(lines = [], foes = []) {
   return out;
 }
 /** The packet's `together`, or null when there is nobody to go in with, nobody to go for, or it shares nothing with its side (`shares` false).
-    me: { label, square, size, elev, speed, flies, reach, melee }; allies: the same with `able`; foes: { label, square, size, elev, down }; order: the labels
+    me: { label, square, size, elev, speed, flies, reach, melee }; allies: the same with `able`; foes: { label, square, size, elev, down, inside (it has swallowed them: out of reach of its attacks) }; order: the labels
     still to act this round after it, in order (its own side and the foes it perceives); again: the labels that act before it next round; deeds: its
     notebook's `alliesDid`; fresh: its turn has only begun; waited: it has Delayed this round already. */
 export function togetherView({ me, allies = [], foes = [], order = [], again = [], deeds = [], shares = true, fresh = true, waited = false } = {}) {
   if (!shares || !me?.square) return null;
-  const friends = allies.filter(a => a.able && a.square).map(flat), up = foes.filter(f => f.square && !f.down).map(flat), self = flat(me);
+  const friends = allies.filter(a => a.able && a.square).map(flat), up = foes.filter(f => f.square && !f.down && !f.inside).map(flat), self = flat(me);
   if (!friends.length || !up.length) return null;
   const isFoe = l => foes.some(f => f.label === l), ahead = [...order, ...again], first = ahead.findIndex(isFoe), soon = first < 0 ? ahead : ahead.slice(0, first), struck = struckBy(deeds, up.map(f => f.label));
   const fighters = friends.filter(a => a.melee !== false);   /* an archer comes to nobody's side: it is no reason to wait */
@@ -29,7 +29,10 @@ export function togetherView({ me, allies = [], foes = [], order = [], again = [
     const can = l => !on.includes(l) && fighters.some(a => a.label === l && near(a, f)), coming = order.filter(can), next = [...new Set(soon.filter(can))];
     const by = struck[f.label] ?? [], fights = on.filter(l => by.includes(l)), spent = by.filter(l => !friends.some(a => a.label === l)), mine = near(self, f), feet = distanceBetween(self, f);
     return { label: f.label, on, fights, coming, by, spent, next, mine, feet, inReach: distanceBetween(self, f, { reach: self.reach }) <= self.reach, weight: (mine ? 100 : 0) + 2 * on.length + fights.length + 2 * by.length - spent.length + 2 * next.length + coming.filter(l => !next.includes(l)).length };
-  }).sort((a, b) => b.weight - a.weight || a.feet - b.feet || (a.label < b.label ? -1 : 1));
+  });
+  /* what a fallen friend did never outweighs a living one's fight it could join (0.83.0: a dead goblin's miss drew the pack off a foe another was fighting) */
+  if (rows.some(r => r.mine && r.fights.length)) for (const r of rows) if (!r.fights.length) r.weight -= r.spent.length;
+  rows.sort((a, b) => b.weight - a.weight || a.feet - b.feet || (a.label < b.label ? -1 : 1));
   /* its friends are at one foe and nobody is at the one it could get to: it belongs with them, unless that one already has it in reach */
   const best = rows[0], theirs = !best.on.length && best.spent.length === best.by.length && !best.inReach ? rows.find(r => r.fights.length) ?? rows.find(r => r.on.length) : null, go = theirs ?? best;
   /* a foe that walked up to a friend is in that friend's reach, but nobody is fighting it yet (0.80.1: a goblin ran in to "whom the others are already swarming") */

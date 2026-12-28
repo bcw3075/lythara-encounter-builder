@@ -359,7 +359,7 @@ function checkPlanIt(plan, ctx) {
       /* 0.79.0: the steps after an Escape are planned as if it works (a failed one has it asked again); while another creature it knows of still holds it, it stays held */
       if (r.step.mode === "escape") { freed.add(r.step.target); if (!Object.entries(ctx.targets ?? {}).some(([k, x]) => x.holding && !freed.has(k)) && ctx.held !== false) ctx = { ...ctx, cantMove: null, cantAttack: null, grabbed: false }; }   /* held false: only immobilized, by a spell or a net, which no Escape is known to lift */
       if (r.step.mode === "trample") { routes.push(r.step.route); here = [...r.step.to]; herePos = here; moved = true; took = tookProne = false; }   /* 0.76.0 */
-      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...((r.step.check === "grapple" && !r.step.skill) || r.step.mode === "hold" ? { grips: r.step.target } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
+      last = { do: "ability", item: ab.id, target: r.step.target ?? null, ...(r.step.check === "grapple" || r.step.mode === "hold" ? { grips: r.step.target, ...(r.step.skill ? { byHand: true } : {}) } : {}) };   /* a free action is an action too: a second follow-up can't come after it */
       continue;
     }
     /* a part of a power (0.75.0): read from the creature's own ability, never from the step; the first part pays for the whole and meets its requirements */
@@ -1286,7 +1286,7 @@ function checkTrample(step, ab, { ctx, last, at, here, elev, prone, tree, routes
     larger than the size its line gives; nothing more once it has swallowed one of that size. */
 function checkSwallow(step, ab, t, { ctx, last, attacks, no }) {
   const S = ab.swallow; if (!t) return no(`${ab.name} needs "target": the creature {they} {holds|hold} in {their} jaws.`);
-  const name = t.name ?? step.target, soon = last?.grips === step.target;
+  const name = t.name ?? step.target, soon = last?.grips === step.target && !last.byHand;   /* a Grapple by hand puts nobody in its jaws */
   if (t.held && t.handHeld && !soon) return no(`${ab.name} needs the creature in {their} jaws, and {they} {holds|hold} ${name} by a Grapple, not with a bite.`);   /* 0.83.0 */
   if (!(t.held || t.maybeHeld || soon)) return no(`${ab.name} needs a creature {they} {has|have} grabbed or restrained in {their} jaws, and {they} {has|have} no hold on ${name}.`);
   if (sizeRank(t.cat) > sizeRank(S.cat)) return no(t.flat >= 11 ? `{they} can't swallow ${name}.` : `${name} is too big to swallow: ${S.size} at most.`);   /* a hidden creature's size isn't its to know */

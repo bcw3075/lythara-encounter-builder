@@ -1200,7 +1200,7 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const one = t => ({ label: labels[t.id], square: squareOf(t, scene), size: sizeOf(t), elev: elevUp(t), speed: stuck(t.actor) ? 0 : speedOf(t.actor), flies: flySpeedOf(t.actor) > 0, melee: (t.actor.system.actions ?? []).some(s => s.type === "strike" && s.item?.isMelee), reach: reachOf(t.actor) });
   const list = combat.turns ?? [], fights = c => !c.isDefeated && c.initiative != null, inIt = new Set(list.filter(fights).map(tidOf));
   const friends = allies.filter(t => labels[t.id] && inIt.has(t.id) && !t.hidden && !isBelow(t) && sameFloor(tok, t)).map(t => ({ ...one(t), able: !isDown(t.actor) && !held(t.actor) && !stoodDown(t) && !!t.actor.canAttack }));
-  const seen = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && sameFloor(tok, o.token) && !stoodDown(o.token)), foes = seen.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), elev: elevUp(o.token), down: isDown(o.token.actor) || isDeadNow(o.token.actor) }));
+  const seen = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && sameFloor(tok, o.token) && !stoodDown(o.token)), foes = seen.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), elev: elevUp(o.token), down: isDown(o.token.actor) || isDeadNow(o.token.actor), inside: swallowedBy(combat, tok, o.token) }));
   const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down)].map(x => x.label));
   const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
   return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
@@ -1215,7 +1215,7 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   const scene = sceneOf(combat), a = tok.actor; if (heightUp(tok) > 0 || isBelow(tok)) return null;
   const mindPick = minded.mind?.pick?.mind ?? minded.assembled?.lines?.mind?.pick ?? null, use = flankUse(mindPick, onParty(a) && !minded.assembled?.lines?.discipline ? null : discipline);
   const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), fl = x => x?.attributes?.flanking ?? {}, reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; }, held = x => ["paralyzed", "petrified", "restrained"].some(c => x.hasCondition?.(c));
-  const foes = others.filter(o => canTarget(o.state) && labels[o.id] && flat(o.token) && !stoodDown(o.token)).map(o => { const x = o.token.actor, seen = SEES.includes(o.state) && !o.pointed;
+  const foes = others.filter(o => canTarget(o.state) && labels[o.id] && flat(o.token) && !stoodDown(o.token) && !swallowedBy(combat, tok, o.token)).map(o => { const x = o.token.actor, seen = SEES.includes(o.state) && !o.pointed;
     /* a foe it only hears (hidden, or pointed out) shows nothing: an ordinary reach, able, and no guess from a weapon it can't see (review 4) */
     return { label: labels[o.id], square: o.square, size: sizeOf(o.token), reach: seen ? reachOf(x) : 5, able: !seen || (!isDown(x) && !held(x)), seen, flankable: !(seen && isDeadNow(x)),   /* 0.66.0 live test: no square to flank a foe already dead */
       seenReact: Object.values(books(combat)[tok.id] ?? {}).some(l => l && !l.x && l.k === "reactive" && l.a === labels[o.id]),
@@ -3468,11 +3468,12 @@ async function gripGone(tok, target, shared = false) {
   const loose = shared || mine.length || heldBy(a).length ? [] : (a._source?.items ?? []).filter(x => x.type === "condition" && ["grabbed", "restrained"].includes(x.system?.slug) && !x.flags?.pf2e?.grantedBy?.id).map(x => x._id);
   const ids = [...mine, ...loose].filter(x => a.items.has(x)); if (ids.length) await watched(() => a.deleteEmbeddedDocuments("Item", ids));
 }
-/** It missed a Grapple against someone already held (0.83.0): its own hold on them ends ("mine"), another's stays ("none"), and with nobody's book
+/** It missed a Grapple against someone already held (0.83.0): its own hold on them ends ("mine"), another's stays ("none"), and so does one a hit made by itself (Tongue Grab), which only a critical failure ends; with nobody's book
     saying who holds them, or a hold that didn't come off, it is for the GM ("unsure"). */
-async function holdAfterMiss(combat, tok, target) {
+async function holdAfterMiss(combat, tok, target, degree) {
   if (!isHeld(target.actor)) return "none";
   const others = holdersNow(combat, target).filter(h => h !== tok.id); if (!holdsNow(combat, tok, target)) return others.length ? "none" : "unsure";
+  if (degree === 1 && turns(combat).grips[tok.id][target.id].fast) return "none";
   await gripGone(tok, target, others.length > 0); return isHeld(target.actor) && !others.length ? "unsure" : "mine";
 }
 /** A monster with someone inside it has moved (0.76.0): their tokens come along, once its walk is over. */
@@ -3754,7 +3755,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         const kept = step.skill && ["grapple", "feint"].includes(step.check) && rec.check.handed && rec.check.message ? rec.check.degree === 1 && !rec.held ? "none" : await resultVia(rec.check.message, rec.check.degree) : null;
         if (kept) { o = { ...o, target: ["grabbed", "restrained"].includes(kept) ? [kept] : [], self: [], gm: rec.check.degree === 0 && step.check === "grapple" ? o.gm : kept === "error" ? o.gm ?? putOnWords(step.check, rec.check.degree, step.target) : null }; if (kept === "immune") await addNote(combat, id, `${target.name} is immune, so ${step.itemName} does nothing.`); }
         /* 0.83.0: missed against someone already held: whose hold it was is known, so its own ends here, another's stays, and the GM is asked only when nobody's book says */
-        const hold = step.check === "grapple" && rec.held && rec.check.degree <= 1 && kept !== "error" ? kept ? "none" : await holdAfterMiss(combat, tok, target) : null;
+        const hold = step.check === "grapple" && rec.held && rec.check.degree <= 1 && kept !== "error" ? kept ? "none" : await holdAfterMiss(combat, tok, target, rec.check.degree) : null;
         if (hold === "mine") await addNote(combat, id, `${target.name} is free of ${tok.name}'s hold.`);
         if (hold && hold !== "unsure") o.gm = followUpOutcome(step.check, rec.check.degree, { who: step.target, me: tok.name, forms: P(tok, combat) }).gm;
         const calm = step.check === "demoralize" && o.target.length ? immuneTo(target.actor, { system: { traits: { value: ["auditory", "emotion", "fear", "mental"] } } }) : null; if (calm) { o.target = []; await addNote(combat, id, `${target.name} is immune to ${calm}, so {their} threat does nothing.`.replace("{their}", pro("{their}", P(tok, combat)))); }
