@@ -43,7 +43,9 @@ export const BOUTS = [
   { id: "shamblers", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 6], ["Zombie Shambler", 9, 8], ["Zombie Shambler", 9, 10]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "pack", monsters: [["Wolf", 8, 4], ["Wolf", 8, 7], ["Wolf", 8, 10]], party: field, prefer: ["tangle-vine", "earths-bile", "ignition"] },
   { id: "tunnels", monsters: [["Kobold Tunnelrunner", 8, 4], ["Kobold Tunnelrunner", 8, 7], ["Kobold Tunnelrunner", 8, 10]], party: field, prefer: ["needle-darts", "frostbite"] },
-  { id: "robbers", monsters: [["Bandit", 8, 4], ["Bandit", 8, 7], ["Bandit", 8, 10]], party: field, prefer: ["fear", "demoralize", "frostbite"] }
+  { id: "robbers", monsters: [["Bandit", 8, 4], ["Bandit", 8, 7], ["Bandit", 8, 10]], party: field, prefer: ["fear", "demoralize", "frostbite"] },
+  /* one whose Grab costs an action (0.81.0: what to do when the Strike before it misses) */
+  { id: "jaws", monsters: [["Crocodile", 7, 5], ["Crocodile", 7, 9]], party: field }
 ];
 
 /** What the paid thinker was told and did, a turn at a time, small enough to be read by somebody who grades it. */

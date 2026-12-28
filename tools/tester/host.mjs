@@ -247,7 +247,7 @@ export function attach(B) {
     const want = c.want?.[i] || "success", a = m.actor, T = scene().tokens.get(latest(m.id)?.labels?.[step.target] ?? t.id) ?? t, q = {}, ac = T.actor.system.attributes.ac.value;
     if (step.do === "strike") { const s = a.items.get(step.itemId ?? "") ?? a.items.find(x => x.type === "melee" && (x.slug === step.item || x.name === step.itemName)); const n = step.variant ?? 0; q.attack = [faceFor(want, (s?.system.bonus?.value ?? 8) - (s?.system.traits?.value?.includes("agile") ? 4 : 5) * Math.min(n, 2), ac) ?? 10]; }
     else if (step.do === "hide" || step.do === "sneak") { const f = faceFor(want, a.skills?.stealth?.mod ?? 5, Math.max(...party().map(p => p.perception.dc.value))) ?? 10; q["*"] = [f]; }
-    else if (step.mode === "check") { const dc = T.actor.saves?.[{ trip: "reflex", demoralize: "will" }[step.check] ?? "fortitude"]?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.[step.check === "demoralize" ? "intimidation" : "athletics"]?.mod ?? 5, dc) ?? 10]; }
+    else if (step.mode === "check") { const dc = (step.check === "feint" ? T.actor.perception : T.actor.saves?.[{ trip: "reflex", demoralize: "will" }[step.check] ?? "fortitude"])?.dc?.value ?? 15; q["*"] = [faceFor(want, a.skills?.[{ demoralize: "intimidation", feint: "deception" }[step.check] ?? "athletics"]?.mod ?? 5, dc) ?? 10]; }
     else if (step.mode === "swallow") q["*"] = [faceFor(want, (a.skills?.athletics?.mod ?? 5) - 5 * Math.min(step.variant ?? 0, 2), T.actor.saves?.reflex?.dc?.value ?? 15) ?? 10];   /* 0.76.0: a check with the attack penalty */
     else if (step.do === "spell" && step.attack) q["*"] = [faceFor(want, 7, ac) ?? 10];
     if (c.flat) q["own-flat"] = [c.flat.face ?? 12];

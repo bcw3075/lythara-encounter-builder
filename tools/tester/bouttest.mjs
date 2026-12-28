@@ -1,7 +1,7 @@
 /* Node tests of the whole-fight parts: the free thinker, the clocks and the report. Expected results are from the rules, written before the code was run. */
 import { feetBetween, options, plansFor, runsStep, squaresBy } from "./thinker.mjs";
 import { clearing, condsOf, grip, mix, seeded } from "./rules.mjs";
-import { comesBack, outOfWave, endsAtZero, ridersOf, vineEnds, cantBe, costOf, fearHeld, handedOver, judgeBout, judgeEdge, judgePower, venomEdge } from "./ledger.mjs";
+import { comesBack, outOfWave, endsAtZero, ridersOf, vineEnds, cantBe, costOf, fearHeld, handedOver, judgeBout, judgeEdge, feintsEnd, strikesAgain, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
 import { attacksUnrolled, attackWithNoRoll, fallen, oddWords, strikesTold, swallowed, textOf } from "./referee.mjs";
@@ -92,6 +92,10 @@ export function boutTests(check) {
     check("a swallowed creature is known by PF2e's effect", swallowed({ effects: [{ name: "Effect: Engulf and Swallow Whole" }] }) && !swallowed({ effects: [{ name: "Bless" }] }));
     check("a case for some versions only", inVersion({ from: "0.76.0" }, "0.76.0") && !inVersion({ from: "0.76.0" }, "0.75.0") && inVersion({ until: "0.76.0" }, "0.75.10") && !inVersion({ until: "0.76.0" }, "0.76.0") && inVersion({}, "0.1.0")); }
 
+  { const at = (outcome, now) => { const plan = [{ do: "strike", item: "j", target: "E1" }, { do: "ability", item: "grab", target: "E1", miss: "strike" }]; return strikesAgain({ who: "A", autoPlans: [plan], subs: [{ steps: [{ i: 0, step: plan[0], events: [{ k: "msg", id: "a" }] }, { i: 1, step: now, events: [] }] }] }, { a: { type: "attack-roll", token: "A", outcome } }).map(f => f.sev).join(); }, again = { do: "strike", item: "j", target: "E1" }, grab = { do: "ability", item: "grab", target: "E1" };
+    check("bout: a missed Strike is made again when the plan says so, and a Grab after a hit", at("failure", again) === "" && at("success", grab) === "" && at("failure", grab) === "fault" && at("success", again) === "unsure" && at("failure", { ...again, target: "E2" }) === "fault"); }
+  { const fe = [{ id: "f", name: "Feint: B is off-guard to me" }], W = l => ({ tokens: { A: { effects: l }, B: { effects: [] } } }), run = (outcome, first, second) => feintsEnd({ msgs: { a: { type: "skill-check", outcome } }, turns: [{ who: "A", subs: [{ labels: { E1: "B" }, steps: [{ step: { mode: "check", check: "feint", target: "E1" }, events: [{ k: "msg", id: "a" }], before: W([]), after: W(fe) }] }] }, { who: "B", subs: [] }, { who: "A", subs: [] }], edges: [{ turn: 0, from: "A", after: W(first) }, { turn: 1, from: "B", after: W(first) }, { turn: 2, from: "A", after: W(second) }] }).map(f => f.turn).join();
+    check("bout: a Feint's off-guard goes with the turn, a critical one's with the next", run("success", [], []) === "" && run("success", fe, []) === "0" && run("criticalSuccess", fe, []) === "" && run("criticalSuccess", fe, fe) === "2", [run("success", fe, []), run("criticalSuccess", fe, fe)]); }
   const trip = POWERS.find(p => p.id === "trip"), P = (outcome, conds) => ({ who: "A", targets: ["B"], before: { tokens: { A: T("A"), B: T("B") } }, after: { tokens: { A: T("A"), B: T("B", { conds }) } }, events: [msg] , o: outcome }), card = o => ({ F: { type: "skill-check", token: "A", outcome: o, text: "", rolls: [] } });
   { const asks = (text, w = "Clawing Fear") => handedOver([{ i: 1, req: "R", step: { do: "strike", item: "claw" }, events: [{ k: "msg", id: "d" }] }], { a: { r: "R", i: 1, k: "judge", s: "rider", it: "Claw", w } }, { d: { type: "damage-roll", text } }, "0.77.0").filter(f => f.sev === "fault").length;
     check("the same line with its quote, or beside another name", asks("Claw ( Hit ) Clawing Fear +1d6 Mental 18", "Clawing Fear (“The scarecrow's strikes deal more”)") === 1 && asks("Claw ( Hit ) Clawing Fear +1d6 Mental 18", "Grab and Clawing Fear") === 1);

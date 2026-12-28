@@ -2,7 +2,7 @@
    give. It keeps no model of every condition on purpose: a second rules engine would be wrong first. Six clocks with a source each, and one general rule:
    nothing changes at a change of turn without a cause that shows. Pure: node-tested, and an old record can be judged again (rejudge.mjs).
    A check named in UNPROVEN is raised as "unsure" until its planted fault was caught by it and two clean fights raised nothing from it. */
-import { judgeCase, kind, look, lookedAt, oddWords, takenBy, textOf } from "./referee.mjs";
+import { feints, judgeCase, kind, look, lookedAt, oddWords, takenBy, textOf } from "./referee.mjs";
 import { actionsAtStart, afterIWR, alwaysSlowed, attackPenalty, degreeOf, frightenedAfter, fromEffects, keptUp, mapOf, readText } from "./rules.mjs";
 
 /* the referee's checks that hold in a fight nobody arranged; the others lean on one case's board */
@@ -236,13 +236,27 @@ export function comesBack(rec, n) {
   look("P-12"); const by = k ? rest[k - 1].who : null, fell = (t => t && (t.dead || t.hp <= 0))(back.start?.tokens?.[after]), out = after && by !== after && !fell ? one("unsure", "a monster that Delayed came back in another place", step.after, rest[k - 1]?.name ?? "at once") : [], left = (back.subs?.[0]?.packet?.you ?? back.packet?.you)?.actionsLeft;
   if (rest.filter(x => x.who === T.who && x.round === T.round && !x.subs?.some(s => s.steps.some(S => S.step?.do === "delay"))).length > 1) out.push(...one("fault", "a monster that Delayed had two turns that round", 1, 2)); if (left === 0) out.push(...one("fault", "back from a Delay with no actions", 3, 0)); return out;
 }
+/** What a plan said to do after a miss (0.81.0): a Grab that costs an action with "miss": "strike", right after a Strike that missed, is that Strike once more. */
+export function strikesAgain(T, msgs) {
+  const out = []; (T.autoPlans ?? T.subs.map(s => s.case?.steps ?? [])).forEach((plan, k) => plan.forEach((p, i) => { if (p?.miss !== "strike") return; const steps = T.subs[k]?.steps ?? [], was = steps.find(S => S.i === i - 1), now = steps.find(S => S.i === i), roll = was?.events?.map(e => e.k === "msg" ? msgs[e.id] : null).find(m => m?.type === "attack-roll" && m.token === T.who);
+    look("G-3, a second Strike", !roll ? "the Strike before it wasn't seen" : !now ? "the plan stopped before it" : null); if (!roll || !now) return; const missed = ["failure", "criticalFailure"].includes(roll.outcome), same = now.step.do === "strike" && now.step.item === was.step.item && now.step.target === p.target;
+    if (missed && !same) out.push({ check: "G-3", sev: "fault", sig: "its Strike missed and it didn't Strike again, as its plan said", step: i, item: p.item, want: `strike at ${p.target}`, got: `${now.step.do} ${now.step.item ?? ""} at ${now.step.target ?? "-"}` });
+    if (!missed && now.step.do === "strike") out.push({ check: "G-3", sev: "unsure", sig: "its Strike hit and it Struck again instead of its follow-up", step: i, item: p.item, want: p.item, got: "strike" }); })); return out;
+}
+/** A Feint's off-guard ends (Player Core, Feint): won, with the turn it was won in at the latest; won or lost critically, at the end of the feinter's next turn. */
+export function feintsEnd(rec) {
+  const out = [], on = [], edgeOf = E => E.turn ?? rec.edges.indexOf(E);
+  for (const E of rec.edges) { const n = edgeOf(E), T = rec.turns[n]; for (const s of T?.subs ?? []) for (const S of s.steps) if (S.step.mode === "check" && S.step.check === "feint") { const m = (S.events ?? []).map(e => e.k === "msg" ? rec.msgs[e.id] : null).find(x => x?.type === "skill-check"), foe = s.labels?.[S.step.target]; for (const [id, last] of m?.outcome === "success" ? [[T.who, n]] : m?.outcome === "criticalSuccess" ? [[T.who, null]] : m?.outcome === "criticalFailure" ? [[foe, null]] : []) for (const e of feints(S.after?.tokens?.[id])) if (!feints(S.before?.tokens?.[id]).some(x => x.id === e.id)) on.push({ id: e.id, token: id, by: T.who, turn: n, last }); }
+    for (const g of on) if (!g.over && (g.last === n || (g.last == null && E.from === g.by && n > g.turn))) { g.over = true; look("L-2, a Feint"); if (feints(E.after.tokens[g.token]).some(e => e.id === g.id)) out.push({ turn: n, check: "L-2", sev: "fault", sig: "a Feint's off-guard outlasts its time", token: g.token, want: g.last == null ? "gone at the end of the feinter's next turn" : "gone with this turn", got: "still on" }); } }
+  return out;
+}
 /** The whole fight. Findings carry `turn`, the place in rec.turns, so a fault's file can hold that turn alone. */
 export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
   const out = [], push = (turn, l) => { for (const f of l) out.push({ step: null, item: null, want: null, got: null, ...f, sev: f.sev === "fault" && unproven.has(f.check) ? "unsure" : f.sev, creature: f.creature ?? (f.token && nameOf(turn, f.token)) ?? rec.turns[turn]?.name ?? rec.id, turn, where: `${rec.id}@${turn}` }); };
   const nameOf = (n, id) => (rec.turns[n]?.start ?? rec.turns[n]?.end)?.tokens?.[id]?.name ?? null, edgeInto = {}, edgeOf = E => E.turn ?? rec.edges.indexOf(E); for (const E of rec.edges) edgeInto[edgeOf(E) + 1] = E;
   const ages = {}, order = Math.max(2, rec.order ?? 6), seen = new Set(), plain = { all: 0, back: 0, why: {} }; lookedAt(); for (const p of rec.turns.flatMap(t => t.powers ?? [])) if (p.outcome) look("P-5, a hero's attack roll");   /* judged as it was played */
   const fear = fearHeld(rec);
-  rec.turns.forEach((T, n) => push(n, [...comesBack(rec, n), ...endsAtZero(rec, n), ...vineEnds(rec, n)]));
+  rec.turns.forEach((T, n) => push(n, [...comesBack(rec, n), ...endsAtZero(rec, n), ...vineEnds(rec, n), ...(T.side === "monster" ? strikesAgain(T, rec.msgs) : [])])); for (const { turn, ...f } of feintsEnd(rec)) push(turn, [f]);
   rec.turns.forEach((T, n) => {
     const E = edgeInto[n], add = (check, sev, sig, f = {}) => push(n, [{ check, sev, sig, ...f }]);
     if (T.stall && T.side !== "monster") add("RIG", "unsure", `the stand-in's own turn stopped: ${String(T.stall).replace(/\d+/g, "#")}`); else if (T.stall) { if (!T.subs?.some(s => s.steps.some(S => S.stall))) add("G-5", "fault", `the turn hung: ${String(T.stall).replace(/\d+/g, "#")}`, { got: T.note ?? null }); }   /* a step that hung is raised by the referee */
@@ -274,7 +288,7 @@ export function judgeBout(rec, limits = LIMITS, unproven = UNPROVEN) {
     for (const P of T.powers ?? []) push(n, P.found ?? []); if (T.recovery) push(n, judgeRecovery(T.recovery, rec.msgs));
   });
   /* a grip lasts to the end of the gripper's next turn (Player Core pg. 235); gripped again in that turn, it goes on */
-  const holds = (g, n) => (rec.turns[n]?.subs ?? []).some(s => s.steps.some(S => S.step.mode === "check" && S.step.check !== "trip" && s.labels?.[S.step.target] === g.token && !["manual", "stopped"].includes(S.state) && !(S.events ?? []).some(e => e.k === "msg" && rec.msgs[e.id]?.type === "skill-check") && S.before?.tokens?.[g.token]?.conds.some(c => c.slug === g.slug)));   /* Grab at one it holds goes on without a roll (Monster Core, Grab) */
+  const holds = (g, n) => (rec.turns[n]?.subs ?? []).some(s => s.steps.some(S => S.step.mode === "check" && S.step.check === "grapple" && s.labels?.[S.step.target] === g.token && !["manual", "stopped"].includes(S.state) && !(S.events ?? []).some(e => e.k === "msg" && rec.msgs[e.id]?.type === "skill-check") && S.before?.tokens?.[g.token]?.conds.some(c => c.slug === g.slug)));   /* Grab at one it holds goes on without a roll (Monster Core, Grab) */
   const fast = new Map(); for (const T of rec.turns) for (const s of T.subs ?? []) for (const S of s.steps) if (S.step.do === "strike") for (const e of S.events ?? []) if (e.k === "item+" && ["grabbed", "restrained"].includes(e.slug)) fast.set(e.id, s.packet?.you?.strikes?.find(x => x.id === S.step.item)?.reach ?? 5);   /* a hit that simply grabs (0.78.0) has no check and no end: it holds as far as the Strike reaches */
   const grips = []; for (const E of rec.edges) { const n = edgeOf(E), T = rec.turns[n], evs = [...(T?.subs ?? []).flatMap(s => s.steps.flatMap(S => S.events)), ...(T?.powers ?? []).flatMap(P => P.events ?? [])], expect = [], off = l => { for (const e of l) if (e.k === "item-") for (const g of grips) if (g.turn < n && g.token === e.token && g.slug === e.slug) g.over = true; }; off(evs);
     /* let go on somebody's turn that keeps no events of its own */

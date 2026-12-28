@@ -14,7 +14,19 @@ export const lookedAt = () => { const l = LOOKED; LOOKED = {}; return l; };
 const has = (t, slug) => t?.conds.some(c => c.slug === slug), val = (t, slug) => t?.conds.find(c => c.slug === slug)?.value ?? null, pool = t => t ? t.hp + t.temp : 0;
 const ROLLS = ["attack-roll", "spell-attack-roll", "skill-check", "saving-throw", "perception-check", "flat-check", "damage-roll"];
 const dieOf = m => m.rolls[0]?.dice?.find(d => d.faces === 20)?.results ?? [];
-const FLOWS = { grapple: { criticalSuccess: ["restrained"], success: ["grabbed"] }, trip: { criticalSuccess: ["prone"], success: ["prone"] } };   /* Player Core pg. 235-236 */
+const FLOWS = { grapple: { criticalSuccess: ["restrained"], success: ["grabbed"] }, trip: { criticalSuccess: ["prone"], success: ["prone"] }, shove: {} };   /* Player Core pg. 235-236 */
+
+const NAMES = { trip: "Trip", shove: "Shove", grapple: "Grapple" };
+/** The off-guards a Feint gave this creature against somebody (the Conditions Manager's own effects, "Feint: X is off-guard to me"). */
+export const feints = t => (t?.effects ?? []).filter(e => !e.expired && /^Feint: .+ is off-guard to me$/.test(e.name ?? ""));
+/** A Shove or a Push (Player Core, Shove): 5 feet straight back, 10 on a critical success, or a word about what is in the way. A square is a step, so 10 feet on the diagonal is two. */
+function judgePush(s, S, m, T0, T1, M0, M1, f) {
+  if (!T0 || !T1) return; const went = Math.max(Math.abs(T1.sq[0] - T0.sq[0]), Math.abs(T1.sq[1] - T0.sq[1])), most = { success: 1, criticalSuccess: 2 }[m.outcome] ?? 0, own = /\d/.test(s.itemName ?? "");   /* one whose name gives its own distance is the GM's */
+  if (went > most && !own) f("C-4", "fault", `a Shove (${m.outcome}) pushes too far`, { want: `${most * 5} feet`, got: `${went * 5} feet` });
+  else if (went < most) { const told = /in the way|a check also beats|straight away from/i.test(`${S.said ?? ""} ${S.note ?? ""} ${typeof S.claim?.gm === "string" ? S.claim.gm : ""}`) || !!S.claim?.gm; look("C-4, a push", "something held it"); f("C-4", told ? "handed" : "fault", told ? "a Shove with something in the way" : "a Shove that moves nobody, and no word of why", { want: `${most * 5} feet`, got: `${went * 5} feet` }); }
+  if (went) { look("C-4, a push"); if (feetApart(M0, T1) <= feetApart(M0, T0)) f("C-4", "fault", "a Shove that doesn't push straight back", { want: `away from ${M0.sq}`, got: `${T0.sq} to ${T1.sq}` }); if (M1.sq.join() !== M0.sq.join()) f("C-4", "fault", "the one that Shoved moved too", { got: `${M0.sq} to ${M1.sq}` });
+    if ((S.asked ?? []).some(a => a.kind === "reaction")) f("C-4", "unsure", "a reaction asked in a Shove", { want: "none for being pushed", got: JSON.stringify(S.asked).slice(0, 160) }); }
+}
 
 const attackMod = (msgs, slug) => msgs.find(m => m.type === "attack-roll")?.mods?.find(x => x[0] === slug)?.[1] ?? null;
 /* the items are kept by their sheet's id; a plan names a power by its slug */
@@ -23,7 +35,7 @@ const itemOf = (items, id) => items?.[id] ?? Object.values(items ?? {}).find(i =
 export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack") && !rolledItself(S, rec);
 /* a party member's reaction Strike in the same step isn't the monster's roll */
 /* an action with the attack trait that is a skill check (Escape, Trip, Shove): an attack all the same. The check after a hit (Grab, Knockdown) isn't one */
-const byCheck = (S, rec) => S.step.item === "escape" || S.step.do === "escape" || S.step.skill && S.step.check === "trip" || S.step.do === "ability" && S.step.mode !== "check" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack"), isAttack = (m, S, rec) => m?.type === "attack-roll" || m?.type === "skill-check" && byCheck(S, rec);
+const byCheck = (S, rec) => S.step.item === "escape" || S.step.do === "escape" || S.step.skill && ["trip", "shove", "grapple"].includes(S.step.check) || S.step.do === "ability" && S.step.mode !== "check" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack"), isAttack = (m, S, rec) => m?.type === "attack-roll" || m?.type === "skill-check" && byCheck(S, rec);
 const rolledItself = (S, rec) => S.events.some(e => e.k === "msg" && isAttack(rec.msgs[e.id], S, rec) && (!rec.me || !rec.msgs[e.id].token || rec.msgs[e.id].token === rec.me));
 const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
 /** The Strikes a power's own text has it make ("makes one Fangs Strike and two Tail Strikes": 3). Only a plain sentence about the creature itself is read. */
@@ -116,6 +128,8 @@ export function judgeCase(rec) {
           if (!wants.has(attack.dc) && !(flanked && d12 === 0)) f("G-12", maybe ? "unsure" : "fault", "the AC isn't the target's", { want: [...wants].join(" or "), got: attack.dc });
           if (off && ["hidden", "undetected"].includes(T0.sees?.[rec.me]) && !has(T0, "off-guard") && attack.dc > T0.ac - 2 + (c.board === "cover" ? 4 : 0)) f("S-2b", "fault", "a Strike from hiding, and the target isn't off-guard", { want: T0.ac - 2, got: attack.dc });
         }
+        /* a Feint's off-guard counts for its next melee Strike at that creature (0.81.0) */
+        const feinted = attack.type === "attack-roll" && !s.ranged && T0 && feints(M0).some(e => String(e.name).includes(T0.name)) && !OFF_GUARD.some(k => has(T0, k)); if (feinted && attack.dc != null && attack.dcSlug === "armor") { look("G-12, after a Feint"); if (attack.dc - Number((attack.options ?? []).map(o => /^target:cover-bonus:(\d)$/.exec(o)?.[1]).find(Boolean) ?? 0) > T0.ac - 2) f("G-12", "fault", "a Strike after a won Feint, and the target isn't off-guard to it", { want: T0.ac - 2, got: attack.dc }); }
         /* the attack bonus: the stat block's, less the multiple attack penalty and its own conditions' */
         const it = rec.items?.[attack.item]; if (it?.bonus != null && attack.type === "attack-roll") { const agile = it.traits.includes("agile"), ranged = it.traits.some(x => /^(range|thrown|volley)/.test(x)) || !!s.ranged, p = attackPenalty(M0.conds, { ranged, finesse: it.traits.includes("finesse") }), inc = +(/^(?:thrown|range(?:-increment)?)-(\d+)/.exec(it.traits.find(x => /^(thrown|range(-increment)?)-\d/.test(x)) ?? "")?.[1] ?? 0), dist = T0 ? feetApart(M0, T0) : 0, volley = +(/^volley-(\d+)/.exec(it.traits.find(x => /^volley-\d/.test(x)) ?? "")?.[1] ?? 0), far = (inc && ranged ? 2 * Math.max(0, Math.ceil(dist / inc) - 1) : 0) + (volley && dist <= volley ? 2 : 0), want = it.bonus + mapOf(attacks, agile) - p.penalty - far + given + fromEffects(attack.mods, M0.effects), got = attack.rolls[0].total - dieOf(attack)[0];
           look("G-13", p.sure ? null : "two penalties that depend on its ability"); if (p.sure && got !== want) f("G-13", "fault", "the attack bonus is wrong", { want: `${want} (attack ${attacks + 1})`, got: `${got}: ${JSON.stringify(attack.mods)}` }); } else look("G-13", "its Strike isn't among its items");
@@ -145,14 +159,15 @@ export function judgeCase(rec) {
     /* Grab, Knockdown and the like */
     if (s.mode === "check" && FLOWS[s.check]) { const m = msgs.find(x => x.type === "skill-check"), was = attack; void was;
       /* Grab used on one it already holds rolls nothing: the hold goes on to the end of its next turn (Monster Core, Grab) */
-      const goesOn = s.check !== "trip" && ["grabbed", "restrained"].some(k => T0 && T1 && has(T0, k) && has(T1, k));
+      const goesOn = s.check === "grapple" && ["grabbed", "restrained"].some(k => T0 && T1 && has(T0, k) && has(T1, k));
       if (!m) { if (!S.stall && !goesOn) f("G-3", "fault", "a follow-up with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
       else { const want = FLOWS[s.check][m.outcome] ?? []; for (const w of want) if (!has(T1, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}: ${w} isn't on the target`, { want: w, got: T1?.conds.map(k => k.slug).join() });
         if (!want.length) for (const w of ["grabbed", "restrained", "prone"]) if (has(T1, w) && !has(T0, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}, and the target is ${w}`, { want: "nothing" });
-        if (m.outcome === "criticalFailure" && s.check === "trip" && !has(M1, "prone")) f("C-4", "fault", "a critically failed Knockdown leaves the monster standing", { want: "prone", got: M1.conds.map(k => k.slug).join() });
+        if (s.check === "shove") judgePush(s, S, m, T0, T1, M0, M1, f);
+        if (m.outcome === "criticalFailure" && ["trip", "shove"].includes(s.check) && !has(M1, "prone")) f("C-4", "fault", `a critically failed ${s.check === "trip" ? "Knockdown" : "Shove"} leaves the monster standing`, { want: "prone", got: M1.conds.map(k => k.slug).join() });
         if (m.outcome === "criticalSuccess" && s.check === "trip" && pool(T1) >= pool(T0) && !msgs.some(x => /takes no damage|is unharmed/i.test(x.text ?? "")) /* a champion's Glimpse of Redemption stopped it (n28w1, 3301) */) f("C-4", "fault", "a critical Knockdown's 1d6 isn't done", { want: "less than " + pool(T0), got: pool(T1) });
         const map = (m.mods ?? []).find(x => /map|multiple/.test(x[0] ?? "")); if (map && !s.skill) f("G-13", "fault", "a follow-up carries the multiple attack penalty", { got: JSON.stringify(map) });
-        if (s.skill && !!map !== (s.variant ?? 0) > 0) f("G-13", "fault", map ? "a Trip with no attack before it carries the multiple attack penalty" : "a Trip after an attack is rolled without the multiple attack penalty", { want: `after ${s.variant ?? 0} attacks`, got: JSON.stringify(m.mods ?? []) }); } }
+        if (s.skill && !!map !== (s.variant ?? 0) > 0) f("G-13", "fault", map ? `a ${NAMES[s.check]} with no attack before it carries the multiple attack penalty` : `a ${NAMES[s.check]} after an attack is rolled without the multiple attack penalty`, { want: `after ${s.variant ?? 0} attacks`, got: JSON.stringify(m.mods ?? []) }); } }
 
     /* Demoralize by any monster trained in it (0.79.1; Player Core, Demoralize): frightened 1 or 2, never less than it had; mental, so the mindless feel nothing */
     if (s.mode === "check" && s.check === "demoralize") { const m = msgs.find(x => x.type === "skill-check");
@@ -160,6 +175,14 @@ export function judgeCase(rec) {
       else { const immune = (T0?.iwr?.immunities ?? []).some(i => ["mental", "emotion", "fear-effects", "auditory"].includes(i.type ?? i)), was = val(T0, "frightened") ?? 0, now = val(T1, "frightened") ?? 0, gives = immune ? 0 : { success: 1, criticalSuccess: 2 }[m.outcome] ?? 0;
         if (now !== Math.max(was, gives)) f("C-4", "fault", `a Demoralize (${m.outcome}) leaves the wrong frightened`, { want: Math.max(was, gives), got: now });
         if ((m.mods ?? []).some(x => /map|multiple/.test(x[0] ?? ""))) f("G-13", "fault", "a Demoralize carries the multiple attack penalty", { got: JSON.stringify(m.mods) }); } }
+
+    /* Feint by any monster trained in it (0.81.0; Player Core, Feint): no attack; what it wins is an effect the Conditions Manager keeps on whoever gains by it */
+    if (s.mode === "check" && s.check === "feint") { const m = msgs.find(x => x.type === "skill-check");
+      if (!m) { if (!S.stall) f("G-3", "fault", "a Feint with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
+      else { const immune = (T0?.iwr?.immunities ?? []).some(i => (i.type ?? i) === "mental"), fresh = (a, z) => feints(z).filter(e => !feints(a).some(x => x.id === e.id)).length, mine = fresh(M0, M1), theirs = fresh(T0, T1), won = !immune && ["success", "criticalSuccess"].includes(m.outcome), lost = m.outcome === "criticalFailure";
+        if (won !== mine > 0) f("C-4", "fault", won ? "a Feint that won leaves no off-guard" : `a Feint (${m.outcome}) that puts its off-guard on`, { want: won ? 1 : 0, got: mine });
+        if (lost !== theirs > 0 && !(lost && immune)) f("C-4", "fault", lost ? "a critically failed Feint gives its target nothing" : `a Feint (${m.outcome}) that opens the monster to its target`, { want: lost ? 1 : 0, got: theirs });
+        if ((m.mods ?? []).some(x => /map|multiple/.test(x[0] ?? ""))) f("G-13", "fault", "a Feint carries the multiple attack penalty", { got: JSON.stringify(m.mods) }); } }
 
     /* one check against a few (0.79.1: Goblin Song): the roll held against each one's own DC, and the effect of its result on each */
     if (s.mode === "contest") { const R = S.claim?.rolled, m = msgs.find(x => x.type === "skill-check" || x.type === "check"), die = m?.rolls?.[0]?.dice?.[0]?.results?.[0] ?? null;
