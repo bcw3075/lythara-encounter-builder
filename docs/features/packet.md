@@ -8,7 +8,7 @@ since: 0.10.0
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
-- **Its side's attack this round (0.80.0, schema 28):** `together`, after `flank`: which foe friends are on and who still acts; left out for a creature that shares nothing ([together.md](together.md)).
+- **Its side's attack this round (0.80.0, schema 28):** `together`, after `flank`: which foe friends are on, who only has it in reach (`ready`, schema 29, 0.80.1) and who still acts; left out for a creature that shares nothing ([together.md](together.md)).
 - **Who has hold of whom, and how big its friends are (0.78.0, schema 27, TF-21 and TF-22).** `heldBy` on `you`, an ally or a creature it can look at lists the holders: "you", or a label. It comes from the Conditions Manager's `holdersOf` and the fight's own book (`holdersNow`); a holder this monster doesn't know of is left out, and so is the field when none is left. Allies carry `size` as perceived creatures always did.
 - **What the GM reads of it (0.68.0):** `seesWords` is Monster Turns' "Sees" row: names, with how well only where a creature isn't plainly seen, then whom it last knew of and when. The packet itself is unchanged.
 - **What its conditions cost it (0.73.0, schema 23):** `you.risks`, short sentences for stupefied, grabbed, restrained, deafened, sickened, fleeing and confused; left out when there are none ([saves-by-degree](saves-by-degree.md)).

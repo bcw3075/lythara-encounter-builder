@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 66, packet schema 29 (0.80.1):** `together` tells who fights the foe (`on`) from who only has it in reach (`ready`).
 - **Prompt 65, packet schema 28 (0.80.0):** a "Going in together" section for the packet's `together` ([together.md](together.md)); the monster's own nature decides what it makes of it.
 - **Prompt 64 (0.79.0):** the turn goes on after an Escape, no Sneak in the open or second Hide unless someone has found it, a fleeing creature spends every action, what blinded and immobilized cost.
 - **Prompt 63, packet schema 27 (0.78.0):** what `heldBy` means and that one held by "you" is there to keep, swallow or let go; an area that is "its own space" aims at nothing and needs a move into a foe's space first.
