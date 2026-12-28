@@ -2203,6 +2203,8 @@ function endLeftOver(combat) {
   const [id, r] = Object.entries(turns(combat).requests ?? {}).filter(([, x]) => !x.reaction && x.combatantId === combat.combatant.id && x.round === combat.round).sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0))[0] ?? [];
   /* never a delayed request (the monster is back for a new turn), and never one whose last step left a card for the GM to apply (Rhea: Auto ends a turn
      after its last action, never after a card the GM must apply; found by the 0.12.0 review) */
+  /* 0.79.0: nor was a passed turn (down, asleep, yielded) whose Next turn failed: it is tried again, unless the GM stepped back to it */
+  if (r?.state === "done" && r.passed && !steppedBack.has(combat.id) && Number.isFinite(r.since) && clock() - r.since > END_MS + 3000) return passAfter(combat, id);
   if (r?.state === "done" && r.autoEnd && !r.delayed && !r.gmEnded && Number.isFinite(r.since) && clock() - r.since > END_MS + 3000) endAfter(combat, id);
 }
 /** The stall check, on the runner every 10 s (Rhea, 2026-11-08): a turn that has sat past its limit (brain.mjs's stallOf) is marked on its request,
@@ -5003,8 +5005,12 @@ export async function doIt(combat, requestId, { resume = false } = {}) {
     const note = request(combat, requestId)?.note ?? ""; await save(combat, requestId, { go: false, ...(note.includes(words) ? {} : { note: joinNote(combat, requestId, words) }) }); return; }
   if (running.has(requestId)) return;
   running.add(requestId); try { await runTurn(combat, requestId); } catch (e) {
-    /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running" */
-    if (!e.notSaved) throw e; await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${NOT_SAVED} Check the last step in the chat, then press Do it to carry on.`) }).catch(() => ui.notifications.error(NOT_SAVED));
+    /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running". 0.79.0: so does any other error
+       no step caught: the card said "running" for good, and only the runner's console knew why. What the GM took over or a step had already ended stays as it is */
+    if (!e.notSaved && (e.gone || !["running", "ready"].includes(request(combat, requestId)?.state))) throw e;
+    if (!e.notSaved) turnFault(e);
+    const words = e.notSaved ? NOT_SAVED : `Something went wrong in this turn (${e.message}).`;
+    await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${words} Check the last step in the chat, then press Do it to carry on${e.notSaved ? "" : ", or play the rest yourself"}.`) }).catch(x => { if (!x?.gone) ui.notifications.error(words); });
   } finally { running.delete(requestId); stopAiming(); }
   owedLater(combat);   /* what its last step left her may have been dealt with while it still ran (0.72.0) */
   /* a save that landed between reading the card and writing "saves" fired no hook this page would act on: look once more */
