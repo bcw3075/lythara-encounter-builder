@@ -115,7 +115,7 @@ export function makeScorer2({ waste = null } = {}) {
   on[E.RESUME] = (i, by) => { F[i].gave = false; if (by >= 0) bump(row(i), "foughtOn"); newLead(); };
   on[E.HOLD] = (g, v) => F[v].heldBy.add(g); on[E.LOOSE] = (g, v) => F[v].heldBy.delete(g);
   on[E.LIFT] = (i, v) => { F[i].bears = v; F[i].denned = false; if (!F[i].hero) den(i); }; on[E.LAY] = i => { F[i].bears = -1; };
-  on[E.SPEND] = (i, k) => { if (F[i].hero) c[SPENT[k]]++; }; on[E.SHIELD] = (i, v) => { if (F[i].hero) c.shield += v; }; on[E.ROUSE] = on[E.INTENT] = on[E.POST] = on[E.MORALE] = on[E.MISTAKE] = on[E.ORDER] = on[E.HEARD] = on[E.HEED] = on[E.LEADER] = on[E.KEPT] = on[E.FETCH] = on[E.AFTER] = () => {};
+  on[E.SPEND] = (i, k) => { if (F[i].hero) c[SPENT[k]]++; }; on[E.SHIELD] = (i, v) => { if (F[i].hero) c.shield += v; }; on[E.ROUSE] = on[E.INTENT] = on[E.POST] = on[E.MORALE] = on[E.MISTAKE] = on[E.ORDER] = on[E.HEARD] = on[E.HEED] = on[E.LEADER] = on[E.KEPT] = on[E.FETCH] = on[E.AFTER] = on[E.FINDS] = () => {};
   /* the setting `help`: not here yet; and here (again) */
   on[E.ABSENT] = i => { F[i].up = false; F[i].away = F[i].waits = true; newLead(); }; on[E.BACK] = (i, q) => { F[i].up = true; F[i].away = F[i].waits = false; F[i].chose = false; place(i, q, false); newLead(); };
 
