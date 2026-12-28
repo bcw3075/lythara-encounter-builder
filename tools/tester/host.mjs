@@ -325,7 +325,7 @@ export function attach(B) {
     move: (t, square) => t.actor.hasPlayerOwner ? B.ask(PLAYER, "walk", { id: t.id, to: xy(square) }) : walk(t.id, xy(square)), labelOf: id => fight()?.getFlag(RUNNER, "turns")?.labels?.[id] ?? null,
     hurt: async (t, n, type) => { const D = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"); await t.actor.applyDamage({ damage: await new D(`${n}[${type}]`).evaluate(), token: t }); if (t.actor?.type === "npc" && !(t.actor.system.attributes.hp.value > 0)) await sleep(2000); },   /* what it does as it dies is said a moment later */
     heal: (t, n) => t.actor.applyDamage({ damage: -n, token: t }),
-    applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: hit.twice ? m.rolls[0].alter(2, 0) : m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
+    applyCard: async (t, hit) => { const m = game.messages.get(hit.damage); if (m) await t.actor.applyDamage({ damage: hit.twice ? m.rolls[0].alter(2, 0) : (hit.times ?? 1) !== 1 ? m.rolls[0].alter(hit.times, 0) : m.rolls[0], token: t, item: m.item, outcome: hit.outcome }); },
     /* a sheet that isn't the bench's: which of the known powers it can really use */
     real: () => !!B.real,
     can: (a, p) => p.kind === "spell" ? a.items.some(i => i.type === "spell" && i.system.slug === p.slug && !!i.spellcasting && (i.isCantrip || castable(a, i))) : p.kind === "blast" ? a.itemTypes.action.some(i => i.slug === p.slug) : p.kind === "impulse" ? a.items.some(i => i.type === "feat" && i.slug === p.slug) : p.kind === "shield" ? !!a.heldShield : !!a.skills?.[p.skill] && (!p.attack || a.skills[p.skill].rank > 0),
