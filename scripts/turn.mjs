@@ -873,6 +873,8 @@ export function conditionRisks(conds = []) {
   say("stupefied", `each spell it casts is lost on a flat check below ${5 + (have.get("stupefied") || 1)}`);
   say("grabbed", `can't leave its square, and an action with the manipulate trait is lost on a flat check below ${GRABBED_FLAT}`);
   say("restrained", "can't leave its square, and can't use attack or manipulate actions except to Escape or Force Open");
+  if (!have.has("grabbed") && !have.has("restrained")) say("immobilized", "can't leave its square, nor use any action with the move trait");   /* 0.79.0 */
+  say("blinded", "can't see, and all ground is difficult terrain to it: a Stride covers half as far, and it can't Step");
   say("deafened", `an action with the auditory trait is lost on a flat check below ${DEAF_FLAT}`);
   say("sickened", "can't drink or eat willingly; Retch may lower it");
   say("fleeing", "must spend its actions getting away from what it flees");

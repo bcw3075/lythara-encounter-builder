@@ -4,7 +4,7 @@
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { leftOut, wastedAsk, lostFollowUp, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
-import { BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
+import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
@@ -1037,7 +1037,7 @@ function alliesOf(scene, tok) { return scene.tokens.contents.filter(t => t.id !=
 /** The allies a thinker is told of: those the GM hasn't hidden, and a burrowed one (hidden only because it is below ground) unless the GM had hidden it
     before it went down (0.16.0 review). The packet and a Delay use the same list. */
 /** A monster's own conditions, and what they cost it (0.73.0), for its packet. */
-const condsOf = a => { const conditions = (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), risks = conditionRisks(conditions); return { conditions, ...(risks.length ? { risks } : {}) }; };
+const condsOf = a => { const conditions = (a.conditions?.active ?? []).map(c => c.value ? `${c.slug} ${c.value}` : c.slug), risks = conditionRisks(conditions.filter(c => c !== "blinded" || noSight(a))); return { conditions, ...(risks.length ? { risks } : {}) }; };
 const knownAllies = (scene, tok) => alliesOf(scene, tok).filter(a => !a.hidden || (isBelow(a) && !a.getFlag(ID, "burrowed")?.wasHidden));
 /** What its next diagonal costs this turn, 5 or 10 ft: the 5-10 count runs across all its movement in the turn (Rules ID 444), and Foundry keeps that
     movement as the token's history until the turn changes. The thinker can't see the history, so the packet says it. */
@@ -1921,6 +1921,8 @@ function cantMove(actor) {
   for (const c of ["restrained", "grabbed", "immobilized"]) if (actor.hasCondition?.(c)) return `{they} {is|are} ${c}, so {they} can't use move actions (Stride, Step, Crawl, Sneak, Stand or Drop Prone).`;
   return null;
 }
+/** Blinded, and it needs its eyes: a creature that never had sight loses nothing by it (0.79.0). PF2e keeps an NPC's as `system.perception.vision`. */
+const noSight = actor => !!actor?.hasCondition?.("blinded") && actor.system?.perception?.vision !== false;
 /** The movement action a move is sent and priced with: crawl for a Crawl (a prone token can't walk); otherwise the token's own, except never crawl for a
     Stride or Step (one after a Crawl and a Stand in the same plan). */
 const moveAction = (tok, kind) => kind === "crawl" ? "crawl" : kind === "fly" ? "fly" : kind === "swim" ? "swim" : kind === "burrow" ? "burrow" : ["crawl", "fly", "swim", "climb", "burrow"].includes(tok.movementAction) ? "walk" : tok.movementAction;   /* a Stride after a landing or a swim walks */
@@ -1948,6 +1950,7 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => swarm ? null : who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
+  const blind = noSight(tok.actor), onFoot = blind ? blindWorld(world) : world;   /* 0.79.0: a blinded creature's moves on the ground */
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
   const measure = (squares, from = squares.length, kind = "stride") => squares.length < 2 ? 0 : tok.measureMovementPath(tok.object.createTerrainMovementPath(squares.map(([x, y], k) => ({ x: ox + x * px, y: oy + y * px, action: moveAction(tok, k >= from ? kind : "stride") }))), { cost: costFn }).cost;
@@ -1961,15 +1964,17 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
     const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = most ?? (fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed);
     if (dig && surface && occupied(to)) return { ok: false, reason: `another creature is at [${to[0]}, ${to[1]}], so {they} can't come up there.` };   /* below ground no one is in its way; where it comes up, anyone it knows of is */
-    const r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(world, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples), (i, j) => spare.has(`${i},${j}`)) : world);
+    const slow = blind && !fly && !swim && !dig ? squares => blindFeet(squares, size, world) : () => 0;
+    const r = step ? findStep({ from, to, size, odd }, onFoot) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(onFoot, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples), (i, j) => spare.has(`${i},${j}`)) : onFoot);
+    if (blind && r.why === "difficult") return { ok: false, reason: `{they} {is|are} blinded, so all ground is difficult terrain to {them}, and a ${kind === "crawl" ? "Crawl moves only 5 ft" : "Step can't go into it"}.` };
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
     /* a Swim is priced by Foundry with its swim action, which Survey Sheet's regions don't slow; a bank square it climbs out onto keeps its own terrain cost */
     const bank = swim ? Math.max(0, ...footprintAt(to, size).filter(([i, j]) => !isDeep(i, j)).map(([i, j]) => model.costs[model.idx(i, j)] ?? 0)) * FT : 0;
-    const base = measure(prefix), cost = measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - base + bank;
+    const base = measure(prefix), cost = measure([...prefix, ...r.route.slice(1)], prefix.length, kind) - base + bank + slow(r.route);
     /* 0.50.0 (the Darkmoon Vale live fight: two plans in a row asked for a 35-ft Stride on a 30-ft Speed): how far along the same way it does get, for the
        refusal, so the next plan can use that square instead of guessing again. The last square on the way that it can end on, within `limit` feet. */
     const within = limit => { if (step || fly || swim || dig) return null; for (let k = r.route.length - 2; k >= 1; k--) { const sq = r.route[k]; if (occupied(sq) && !world.shares) continue;
-      const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base; if (c <= limit) return { square: [...sq], cost: c }; } return null; };
+      const c = measure([...prefix, ...r.route.slice(1, k + 1)], prefix.length, kind) - base + slow(r.route.slice(0, k + 1)); if (c <= limit) return { square: [...sq], cost: c }; } return null; };
     /* 0.50.0 (Rhea, the Darkmoon Vale live fight: "Stride 30 ft north, reduced to 15 ft by difficult terrain"): the ground the move covers, by the 5-10
        count alone, so the card can say when difficult terrain made it shorter */
     const ground = step || fly || swim || dig ? null : plainFeet(r.route, odd);
