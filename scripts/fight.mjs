@@ -5318,7 +5318,10 @@ async function runTurn(combat, requestId) {
       /* 0.79.0: the flat check is the one owed now: a target that got easier to see asks for no new plan, and its old DC 11 isn't rolled either */
       if (["strike", "spell", "ability"].includes(step.do) && look.next?.do === step.do && look.next.target === step.target && (look.next.flat ?? 0) !== (step.flat ?? 0)) { step = { ...step, flat: look.next.flat ?? 0 }; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }
       /* someone readied (0.35.0): the step waits a moment for a Now!, then for the readied action; after one, the look runs again */
-      { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return; if (rw.took) { i--; continue; } }
+      { const rw = await readyWindow(combat, requestId); if (await readyEnd(combat, requestId, i, rw.w)) return;
+        /* 0.83.2: it fell to the readied action: nothing more this turn, and nobody is asked for a new plan */
+        if (rw.took && downNow(tok)) { await save(combat, requestId, { pos: i, state: "done", ...(endsItself(request(combat, requestId), tok) ? { autoEnd: true } : {}), note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); }
+        if (rw.took) { i--; continue; } }
       /* out of hiding just before anything but Hide, Sneak, Step or an attack (Rhea, 2026-11-07, A) */
       if (revealsBefore(step) && !step.power?.hidden && !look.drop) await comeOut(combat, requestId, tok, actWords(step)).catch(e => { if (e?.gone) throw e; console.warn(`${ID} | out of hiding`, e); });
     }
@@ -5372,7 +5375,7 @@ async function runTurn(combat, requestId) {
       if (pre === "gone") return save(combat, requestId, { state: "stopped", note: "The turn moved on while reactions were being asked." });
       if (pre === "held") return save(combat, requestId, { state: "held", hold: false, note: `Held before step ${i + 1}, after the reactions to it.` });
       if (pre === "ask") return save(combat, requestId, { state: "stopped", note: `${request(combat, requestId).note ?? ""} Step ${i + 1} hasn't been done. Check the reactions in chat, then press Do it to carry on or play the rest yourself.`.trim() });
-      if (pre === "down") { await save(combat, requestId, { pos: i, state: "done", note: joinNote(combat, requestId, `${tok.name} went down to a reaction before {they} could act.`) }); return endAfter(combat, requestId); }
+      if (pre === "down") { await save(combat, requestId, { pos: i, state: "done", ...(endsItself(request(combat, requestId), tok) ? { autoEnd: true } : {}), note: joinNote(combat, requestId, `${tok.name} went down to a reaction before {they} could act.`) }); return endAfter(combat, requestId); }
       if (pre === "countered") { await dropEarthCover(combat).catch(e => console.warn(`${ID} | cover`, e));   /* the step is over: its +1 and cover go (review 3) */
         await save(combat, requestId, { log: { [i]: { countered: true } }, note: joinNote(combat, requestId, `${powerOf(tok.name, step.itemName ?? "spell")} was countered: the actions are spent and nothing was cast.`) }); work = null; }
       if (pre === "paused") return save(combat, requestId, { state: "stopped" });
@@ -5424,7 +5427,7 @@ async function runTurn(combat, requestId) {
         if (cg === "manual") return;
         if (cg === "gone") return save(combat, requestId, { state: "stopped", pos: i + 1, coverSettled: i + 1, note: "The turn moved on while reactions were being asked." }); }
       /* the monster went down to a reaction (0.20.0): nothing more this turn */
-      if (downNow(tok) && request(combat, requestId).state !== "manual") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); }
+      if (downNow(tok) && request(combat, requestId).state !== "manual") { await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "done", ...(endsItself(request(combat, requestId), tok) ? { autoEnd: true } : {}), note: joinNote(combat, requestId, `${tok.name} went down during {their} turn.`) }); return endAfter(combat, requestId); }
       /* an attack from hiding: the target was off-guard to it, and now it is observed (Visioner's Attack Consequences on its card, or the module) */
       if (revealsAfter(step)) await comeOut(combat, requestId, tok, actWords(step), request(combat, requestId).log?.[i]?.attack?.message ?? null).catch(e => console.warn(`${ID} | out of hiding`, e));
       await settleCover(combat, requestId, i + 1, tok, i);   /* its own attack or move ends a Take Cover */
@@ -7744,7 +7747,6 @@ export function onTokenMoved(doc, movement) {
      first part is one square isn't a Step), and each part offers what its own squares leave. */
   const walk = wholeWalk(walks, movement, clock()), full = walk.first ? squaresAlong([sq(movement.origin), ...way.map(sq), ...(movement.pending?.waypoints ?? []).map(sq)]) : walk.full; walk.full = full;
   if (route.length < 2) return;
-  if (!movement.pending?.waypoints?.length) offerSteps(combat, doc).catch(e => { if (!e?.gone) console.warn(`${ID} | steps`, e); });   /* 0.75.0: a move that ended, whole */
   const hUp = w => w?.elevation == null ? null : elevAt(doc, w.elevation), elevs = elevAlong([[...sq(movement.origin), hUp(movement.origin)], ...way.map(w => [...sq(w), hUp(w)])]);   /* each square's own height (0.61.0, EB-47) */
   /* PF2e's "travel" is walking out of an encounter, and a token keeps its last move's action: a creature's first drag in a fight after moving
      outside one comes as "travel" (B-10, seen live 2026-11-16 on 0.33.2: a real Stride read as Not certain). In a fight it is a walk. */
@@ -7754,6 +7756,11 @@ export function onTokenMoved(doc, movement) {
   const short = action === "walk" && full.length <= 4, elev = elevAt(doc, movement.origin?.elevation);
   const land = short ? Number(doc.actor.system?.movement?.speeds?.land?.value) : NaN, difficult = short && difficultIn(scene, full, sizeOf(doc), movement.origin?.elevation ?? 0, levelOf(doc));
   let trig = moveTrigger({ action, squares: full.length - 1, ownTurn: tidOf(combat.combatant) === doc.id, stepped, strode, difficult, landSpeed: Number.isFinite(land) ? land : null, keyboard: movement.method === "keyboard", script: movement.method === "api" });
+  /* 0.75.0: a move that ended, whole. 0.83.2: not a Step, which sets off no reaction to moves (AoN Actions 2304): the plan's own word for a
+     monster's move, and one square outside its own turn, which is a reaction's Step (Goblin Scuttle's own, or a chain of them would follow) */
+  const doing = Object.values(turns(combat).requests ?? {}).find(r => r.tokenId === doc.id && r.state === "running" && !r.reaction), mine = tidOf(combat.combatant) === doc.id, one = action === "walk" && full.length === 2;
+  const aStep = one && (!mine || (movement.method === "api" && doing ? doing.steps?.[doing.pos ?? 0]?.do === "step" : !trig));
+  if (!movement.pending?.waypoints?.length && !aStep) offerSteps(combat, doc).catch(e => { if (!e?.gone) console.warn(`${ID} | steps`, e); });
   if (trig?.sure && movement.method === "api") trig = { ...trig, sure: false, why: "It was moved by a script or another module, which may not be its own move action." };
   /* 0.79.0: kept for a check rolled after the drag it belongs to (`sameMove`): whom this walk asks isn't asked again when that check fails */
   walk.asked ??= new Set(); walk.through ||= combat.combatants.some(c => { const t = c.token; if (!t?.actor || t.id === doc.id || isDown(t.actor) || !t.actor.isEnemyOf?.(doc.actor)) return false;
