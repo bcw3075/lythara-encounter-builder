@@ -4,7 +4,7 @@
    card can't say (HP before and after). GM only: never sent to the thinker. Pure: no Foundry globals. */
 import { WRONG, wrongKey } from "./score.mjs";
 import { IT, pro } from "./pronoun.mjs";
-import { CHECK_OUTCOMES, OUTCOMES, climbResult, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
+import { CHECK_OUTCOMES, OUTCOMES, climbResult, contestWords, describeChanges, describeStep, isMove, noteWords, plainSquares } from "./turn.mjs";
 import { byWords } from "./route.mjs";
 import { bookPrint } from "./memory.mjs";
 import { endOf, endWords, owedAll, owedWords, wentWrong, wrongNames } from "./owed.mjs";
@@ -63,6 +63,7 @@ export function stepResult(step, rec = {}, look = {}, n = namer(), done = false,
   else if (step.do === "delay") text = rec.moved ? `turn ended; back in the order right after ${n.nameOf(step.after) ?? step.after}` : rec.ended ? "turn ended; {their} place in the order may not have moved (check the tracker)" : "";
   else if (step.do === "hide" || step.do === "seek") { tag(rec.card?.message); const c = card(rec.card?.message); text = join([c?.total != null ? `secret roll ${c.total}` : "", rec.applied === "applied" ? "Visioner applied the result" : rec.applied === "none" ? "Visioner changed nothing" : rec.gm ? "left to you on its card" : ""]); }
   else if (step.do === "ability" && !step.power && typeof rec.dropped === "string") text = `left out: ${rec.dropped}`;   /* 0.79.0 */
+  else if (step.do === "ability" && step.mode === "contest") { tag(rec.posted?.message); tag(rec.rolled?.message); text = join([...own, rec.sung ? `${rec.rolled?.total ?? "?"}: ${contestWords(rec.sung, l => n.nameOf(l) ?? l)}` : rec.started ? "started, not confirmed" : ""]); }   /* 0.79.1 */
   else if (step.do === "ability" && !["save", "trample"].includes(step.mode) && !step.area?.aim) {
     tag(rec.posted?.message); if (rec.check) tag(rec.check.message);
     const c = card(rec.check?.message), eff = rec.effects ? join([rec.effects.target?.length ? `${target ?? "target"}: ${rec.effects.target.join(", ")}` : "", rec.effects.self?.length ? `{themself}: ${rec.effects.self.join(", ")}` : "", rec.effects.gm ? "the rest is yours" : ""]) : "";
@@ -100,7 +101,7 @@ function partOf(id, r, look, n, owed = []) {   /* owed: what its steps left to t
     : p.edit ? { kind: "press", at: p.at, text: n.named(`${p.edit.user ?? "A GM"} changed the plan from step ${(p.edit.pos ?? 0) + 1}: ${p.edit.after?.length ? p.edit.after.join(" ") : "took out the rest."} (Was: ${(p.edit.before ?? []).join(" ")})`) }
     : { kind: "press", at: p.at, text: `${p.user ?? "A GM"} pressed ${p.do}${p.for ? ` for ${look.name?.(p.for) ?? "someone"}` : ""}.` };
   const said = new Map(), owedLine = x => { const line = { kind: "owed", text: `Yours to do: ${owedWords(x.rec, { all: true }).text}`, result: `${endWords(x.rec, x.live)}${wentWrong(x.rec) ? `. It ${endOf(x.rec) === "s" ? "also " : ""}went onto ${wrongNames(x.rec)}` : ""}`, cards: x.rec.m ? [x.rec.m] : [] }; said.set(x, line); return line; };
-  for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
+  for (const [k, ref] of Object.entries(r.refused ?? {}).sort((a, b) => a[0] - b[0])) lines.push({ kind: "refused", text: `${Number(k) >= 2 ? "Turned down again" : "Turned down"}: ${n.named(ref.reason)}`, plan: ref.plan ? { reason: n.named(ref.plan.reason), steps: (ref.plan.steps ?? []).map(s => n.named(`${s.do}${s.item ? ` ${s.item}` : ""}${s.target ? ` at ${s.target}` : s.targets?.length ? ` at ${s.targets.join(" and ")}` : ""}${s.to ? ` to ${sq(s.to)}` : ""}`)) } : null });
   steps.forEach((s, i) => {
     for (const p of presses.filter(p => (p.pos ?? 0) === i)) lines.push(pressLine(p));
     const rec = r.log?.[i]; if (i >= pos && !(rec && Object.keys(rec).length)) return;

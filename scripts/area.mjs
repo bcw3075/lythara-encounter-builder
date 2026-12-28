@@ -94,6 +94,25 @@ export function savePower(html) {
   const needs = !needsText.trim() ? holds ? "held" : picky ? "other" : null : /^[^.\n]*\b(?:grabbed|restrained|grabbing|restraining)\b[^.\n]*\.?\s*$/i.test(needsText) && !/\b(?:last|previous|most recent) action\b|\bor (?!restrain|grab)|\band (?!restrain|grab)/i.test(needsText) ? "held" : "other";
   return { ...(needs === "other" && needsText.trim() && !picky ? { asks: true } : {}), save: { stat: c[0], basic }, ...(dc ? { dc: Number(dc.slice(3)) } : {}), damaging: harms.length > 0, damages: harms.length, damageAt: at, needs, ...(/\bany number of creatures\b/i.test(body) ? { many: true } : {}), ...(range ? { range: Number(range[1] ?? range[2]) } : near ? { reach: true } : {}), ...(harms.length && /persistent/.test(dmg[at]) ? { lasting: true } : {}) };
 }
+/** A power that is one skill check against a DC of up to a few enemies, with a linked effect for its success and one for its critical success (0.79.1:
+    Goblin Song); null for anything else, which stays a card. immune: a critical failure makes that enemy immune to it for a while; its other results do nothing. */
+export function contestOf(html) {
+  const s = String(html ?? ""), checks = [...s.matchAll(/@Check\[([^\]]*)\]/g)].map(m => m[1].split("|").map(x => x.trim()));
+  if (checks.length !== 1 || /@Damage\[/.test(s)) return null;
+  const c = checks[0], check = c[0].replace(/^type:/, ""), key = k => c.find(x => x.startsWith(`${k}:`))?.slice(k.length + 1) ?? null, against = key("against"), traits = (key("traits") ?? "").split(",").map(x => x.trim()).filter(Boolean);
+  if (["reflex", "fortitude", "will", "flat", "perception"].includes(check) || !["will", "reflex", "fortitude", "perception"].includes(against) || traits.includes("attack")) return null;   /* an attack takes the multiple attack penalty: not read here */
+  if ([...s.matchAll(/<strong>([\s\S]*?)<\/strong>/gi)].some(m => !/^\s*(?:Critical Success|Success|Critical Failure)\s*$/i.test(m[1]))) return null;   /* Special, Failure and any other part */
+  const parts = s.split(/<strong>\s*(Critical Success|Success|Failure|Critical Failure)\s*<\/strong>/i), by = {}; for (let n = 1; n < parts.length; n += 2) by[parts[n].toLowerCase()] = parts[n + 1];
+  const fx = t => { const m = [...String(t ?? "").matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.[^\]]+)\](?:\{([^}]*)\})?/g)]; return m.length === 1 && !/conditionitems/.test(t) ? { uuid: m[0][1], name: m[0][2] ?? m[0][1].split(".Item.")[1] } : null; };
+  /* a result says a bonus or penalty and how long, or "as critical success", and nothing more: the effect holds all of that */
+  const only = t => { const says = plainOf(String(t ?? "").replace(/@UUID\[[^\]]*\](?:\{[^}]*\})?/g, "")).split(/\.(?:\s|$)/).map(x => x.trim()).filter(Boolean); return says.length === 1 && /\b(?:status|circumstance) (?:penalty|bonus)\b|^(?:as|the same as) (?:a )?critical success\b/i.test(says[0]) && !/\b(?:and|then) (?:is|are|falls?|drops?|takes? \d|can't|cannot|must|moves?|becomes?|loses?)\b/i.test(says[0]); };
+  const crit = only(by["critical success"]) ? fx(by["critical success"]) : null, hit = only(by.success) ? fx(by.success) : null; if (!crit || !hit || /@UUID\[/.test(parts[0])) return null;
+  const missed = by["critical failure"] ? plainOf(by["critical failure"]) : "", immune = /^the (?:target|creature|enemy) is temporarily immune\b[^.]*\.?$/i.test(missed); if (missed && !immune) return null;
+  const lead = plainOf(parts[0]), n = /\bup to (two|three|four|five|six|\d+) (?:enemies|foes|creatures|targets)\b/i.exec(lead), who = "(?:one|an|a|a single) (?:enemy|foe|creature|target)", one = new RegExp(`\\bDC of ${who}\\b|\\bagainst ${who}'s\\b`, "i").test(lead); if ((!n && !one) || /\b(?:all|each|every)\b/i.test(lead)) return null;
+  const t = /@Template\[(?:type:)?emanation\|distance:(\d+)[^\]]*\]/.exec(parts[0]), r = t ?? /\bwithin (\d+) (?:feet|ft)\b/i.exec(lead); if (!r || (!t && /@Template\[/.test(s))) return null;
+  return { check, against, count: n ? { two: 2, three: 3, four: 4, five: 5, six: 6 }[n[1].toLowerCase()] ?? Number(n[1]) : 1, range: Number(r[1]), effects: { 3: crit, 2: hit }, immune, traits };
+}
+const plainOf = h => String(h ?? "").replace(/<[^>]+>/g, " ").replace(/@\w+\[[^\]]*\](?:\{([^}]*)\})?/g, "$1").replace(/\s+/g, " ").trim();
 export const aimWords = type => AIM_WORDS[type === "cylinder" ? "burst" : type] ?? null;
 const DEG = 180 / Math.PI;
 const snap = (deg, step) => { const v = Math.round(deg / step) * step; return ((v + 540) % 360) - 180; };

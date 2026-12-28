@@ -51,7 +51,7 @@ export function selfCheckDc(dataset, level) {
   const base = raw === "@self.level" ? (level < 0 ? 13 : LEVEL_DC[Math.min(Math.max(0, Math.trunc(level || 0)), LEVEL_DC.length - 1)]) : raw && Number.isFinite(Number(raw)) ? Number(raw) : NaN;
   return Number.isFinite(base) ? base + adj : NaN;
 }
-export const CHECK_WORD = { grapple: "Grapple", trip: "Trip", shove: "Shove", reposition: "Reposition" };
+export const CHECK_WORD = { grapple: "Grapple", trip: "Trip", shove: "Shove", reposition: "Reposition", demoralize: "Demoralize" };
 const SIZES = ["tiny", "sm", "med", "lg", "huge", "grg"];
 const MOVES = ["stride", "step", "crawl", "sneak", "flee", "fly", "swim", "burrow"], ONE_SQUARE = ["step", "crawl"];
 /** Steps that change only whether the monster is prone, and what they leave it. Rules: Prone (https://2e.aonprd.com/Conditions.aspx?ID=88). */
@@ -1063,6 +1063,42 @@ function abilityGate(ab, { ctx, last, facts = null, target = null }) {
   const why = needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last });
   return why ? `${ab.name} needs this: "${ab.needs.text}". But ${why}.` : null;
 }
+/** One skill check against a few enemies at once (0.79.1: Goblin Song): "targets", or one "target". */
+function checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords, no }) {
+  const C = ab.contest, list = [...new Set([...(step.targets ?? []), ...(step.target ? [step.target] : [])])], key = `contest:${ab.id}`;
+  if (!list.length) return no(`${ab.name} needs "targets": the labels of up to ${C.count} creature${C.count === 1 ? "" : "s"} {they} {fights|fight}.`);
+  if (list.length > C.count) return no(`${ab.name} takes at most ${C.count} creature${C.count === 1 ? "" : "s"}, not ${list.length}.`);
+  if (channeled?.has?.(key)) return no(`${ab.name} is in this plan already: see how it lands before using it again.`);
+  for (const l of list) {
+    const t = ctx.targets[l]; if (!t) return no(ctx.allies?.[l] ? `"${l}" is on {their} side: ${ab.name} is for creatures {they} {fights|fight}.` : `{they} {doesn't|don't} know of "${l}".`);
+    const name = t.name ?? l, off = ctx.contestOff?.(ab.id, l) ?? null;
+    if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
+    if (off) return no(off === "immune" ? `${name} is immune to ${ab.name} for now: leave them out.` : `${ab.name}'s full effect is on ${name} already: leave them out.`);
+    const d = distanceTo(t, null); if (d > C.range) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${C.range} feet.`);
+    if (walled(t)) return no(wallWords({ name }));
+  }
+  return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "contest", check: C.check, against: C.against, range: C.range, effects: C.effects, ...(C.immune ? { immune: true } : {}), targets: list, flats: Object.fromEntries(list.map(l => [l, ctx.targets[l].flat ?? 0]).filter(([, f]) => f)) }, gives: key };
+}
+/** Trip or Demoralize (0.79.1), from the creature's own skill. What it can't know (a foe who can't be frightened) isn't said here. */
+function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, walled, wallWords, facts, no }) {
+  const M = ab.skillMove, name = t?.name ?? step.target;
+  if (!t) return no(`${ab.name} needs "target": a creature {they} {fights|fight}.`);
+  if (!ctx.targets[step.target]) return no(`"${step.target}" is on {their} side: ${ab.name} is for creatures {they} {fights|fight}.`);
+  if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
+  const done = { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: M.slug, skill: true, target: step.target, targetName: name, flat: t.flat ?? 0 }, key = `${M.slug}:${step.target}`;
+  if (M.slug === "demoralize") {
+    if (channeled?.has?.(key) || ctx.awed?.(step.target)) return no(`{they} {has|have} tried to Demoralize ${name} already: it can't work on them again this fight.`);
+    const d = distanceTo(t, null); if (d > M.range) return no(`${name} is ${d} ft away, beyond Demoralize's ${M.range} feet.`);
+    return { ok: true, step: done, gives: key };
+  }
+  const now = facts?.(), hand = (now?.freeHands ?? 1) > 0, held = !M.tripWith ? M.tripReach ?? 0 : Math.max(0, ...M.tripWith.filter(w => now?.strikes?.find(s => s.id === w.id)?.inHand !== false).map(w => w.reach)), reach = Math.max(held, hand && M.hands ? M.reach : 0);
+  if (!reach) return no(`${ab.name} needs a free hand, or a weapon that trips in hand.`);
+  if (t.prone) return no(`${name} is prone already.`);
+  const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, out of reach for ${ab.name}.`);
+  if (walled(t)) return no(wallWords({ name }));
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't Trip ${name}.` : `${name} is more than one size larger than {them}, too big to Trip.`);
+  return { ok: true, step: { ...done, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
+}
 /** One ability step, checked. A follow-up (Grab, Knockdown, Push, Pull) runs for real; Grab can also keep hold of a creature it has grabbed or restrained
     ("hold", no check); any other ability is "card": its card goes to chat and the GM applies it. Requirements written in an ability's text can't be read,
     so the GM sees those on the card. */
@@ -1089,6 +1125,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
     if (ab.blast) return checkBlast(step, ab, t, { ctx, at, attacks, distanceTo, channeled, walled, wallWords });
     /* 0.48.0: Raise a Shield (F9 of the 2026-11-25 playtest), and an ability with an area of its own (a breath weapon, an impulse's cone) */
     /* 0.49.0 (cm-7): Retch (no target) and Escape (at the creature holding it), rolled for real; the Conditions Manager applies the result */
+    if (ab.skillMove) return checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, walled, wallWords, facts, no });
     if (ab.retch) {
       if (step.target) return no(`Retch doesn't target a creature, so leave "target" out.`);
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "retch" } };
@@ -1133,6 +1170,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
       if (ab.raiseShield.raised || channeled?.has?.("raise-a-shield")) return no(`{their} shield is raised already, so raising it again would waste the action.`);
       return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "shield" }, gives: "raise-a-shield" };
     }
+    if (ab.contest) return checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords, no });
     if (ab.areaAb && placeable(ab.areaAb.area) && ctx.areaOf && here) return checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, elev });
     if (ab.selfEffect) {
       if (ab.selfBlocked) return no(`${ab.name}'s check critically failed earlier in this fight, so {they} can't use it again for 1 minute.`);   /* 0.50.0, review 8 */
@@ -1369,6 +1407,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "delay") return { do: "delay", after: step.after, result: rec.moved ? "delayed: {their} turn comes back after that creature's" : rec.ended ? "turn ended; {their} place in the order may not have moved" : "unknown" };
   if (step.do === "ability" && (step.area?.aim || step.mode === "save" || Object.values(rec.own ?? {}).some(o => o.ok === false))) return { do: "ability", item: step.item, result: spellResult(step, rec) };   /* 0.48.0: as an area spell's */
   if (step.do === "ability" && (step.mode === "retch" || step.mode === "escape")) return { do: "ability", item: step.item, ...(step.target ? { target: step.target } : {}), result: rec.rolled ? CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled" : "unknown" };
+  if (step.do === "ability" && step.mode === "contest") return { do: "ability", item: step.item, targets: step.targets, result: rec.sung ? contestWords(rec.sung) : "unknown" };   /* 0.79.1 */
   if (step.do === "ability" && step.mode === "medicine") return { do: "ability", item: step.item, target: step.target, result: rec.rolled ? `${CHECK_OUTCOMES[rec.rolled.degree] ?? "rolled"}${rec.amount ? `: ${rec.amount} HP ${rec.hurt ? "of damage" : "healed"}` : ""}` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "selfheal") return { do: "ability", item: step.item, result: rec.healed === true ? `${rec.amount ?? 0} HP regained` : rec.healed === "gm" ? `${rec.amount ?? 0} HP rolled for the GM to apply` : "unknown" };   /* 0.65.0 */
   if (step.do === "ability" && step.mode === "drink") return { do: "ability", item: step.item, target: step.target, result: rec.applied ? `${rec.amount ?? 0} HP healed` : rec.rolled ? `healing rolled (${rec.amount ?? "?"}) for the GM to apply` : "unknown" };   /* 0.65.0 */
@@ -1660,8 +1699,10 @@ function describeStepIt(s) {
   if (s.do === "drop-prone") return "Drops prone.";
   if (s.do === "ability") {
     const flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
+    if (s.mode === "check" && s.skill) return `${s.itemName} at ${s.targetName}: one ${s.check === "trip" ? "Athletics check against their Reflex" : "Intimidation check against their Will"} DC${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}${flat}; the module rolls it and applies the result.`;   /* 0.79.1 */
     if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
     if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
+    if (s.mode === "contest") return `${s.itemName} at ${listWords(s.targets)}: one ${s.check[0].toUpperCase()}${s.check.slice(1)} check against ${s.targets.length > 1 ? "each one's" : "their"} ${s.against[0].toUpperCase()}${s.against.slice(1)} DC; the module rolls it and puts its effect on.`;   /* 0.79.1 */
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
     if (s.mode === "trample") return `${s.itemName}: moves to square ${s.to[0]}, ${s.to[1]} (${s.cost} ft) through ${listWords(s.tramples ?? [])}, who ${(s.tramples ?? []).length === 1 ? "takes" : "each take"} ${s.strikeName} damage with a ${saveName(s)}.`;   /* 0.76.0 */
     if (s.mode === "rend") return `${s.itemName} at ${s.targetName}: ${s.strikeName}'s damage again, with no roll to hit.`;   /* 0.76.0 */
@@ -1783,6 +1824,8 @@ export function nextPoint(rec = {}, { flat = 0 } = {}) {
   if (!rec.started) return "point";
   return rec.pointed ? "next" : "ask";
 }
+/** What a contest did to each creature, in words: [{ label, degree, why, gm }] (why: it couldn't touch them at all). */
+export const contestWords = (list, name = l => l) => list.map(x => `${name(x.label)}: ${x.why ?? CHECK_OUTCOMES[x.degree] ?? "unknown"}${x.immune ? " (immune to it now)" : ""}`).join("; ");
 /** What to do next with an ability step, from its record. Never repeated: when the record can't tell whether a stage finished, "ask". mode: "check" (a
     follow-up: flat check if any, the check, its effects, then a Trip's critical damage), "hold" or "card" (its card posted). "gm" means done, with something
     left for the GM to apply. Applying a condition again changes nothing, so the effects stage may run again after a reload. */
@@ -1798,6 +1841,7 @@ export function nextAbility(rec = {}, { mode = "check", flat = 0, apply = false,
   /* 0.65.0: a potion or elixir is used up and its healing rolled once, then applied (or left to the GM when the module doesn't apply damage) */
   if (mode === "selfheal") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.healStarted) return "selfheal"; return rec.healed ? (rec.healed === "gm" ? "gm" : "next") : "ask"; }   /* 0.65.0 */
   if (mode === "drink") { if (!rec.started) return "drink"; if (!rec.rolled) return "ask"; if (!apply) return "gm"; if (!rec.applying) return "apply"; return rec.applied ? "next" : "ask"; }
+  if (mode === "contest") { if (!rec.started) return "post"; if (!rec.posted) return "ask"; if (!rec.singing) return "contest"; return rec.sung ? (rec.sung.some(x => x.gm) ? "gm" : "next") : rec.rolled?.results ? "contest" : "ask"; }   /* 0.79.1: rolled once; a reload after the roll puts its results on */
   if (mode === "shield") { if (!rec.started) return "raise"; return rec.raised ? "next" : rec.raiseFailed ? "gm" : "ask"; }   /* 0.48.0: Raise a Shield */
   /* 0.76.0: a Rend posts its card, and is then a Strike that has hit (`runStrike` goes on from there) */
   if (mode === "rend") { if (!rec.started) return "post"; return rec.posted ? "rend" : "ask"; }
@@ -1839,6 +1883,7 @@ export function followUpOutcome(check, degree, { held = false, who = "The target
     if (degree >= 2) out.gm = `Move ${who} up to ${degree === 3 ? 10 : 5} ft closer to ${me}, staying within {their} reach (the module doesn't move a pulled creature).`;
     if (degree === 0) out.gm = `${who} can move ${me} up to 5 ft (as if they Repositioned {them}): apply what they choose.`;
   }
+  if (check === "demoralize" && degree >= 2) { out.target.push("frightened"); out.value = degree === 3 ? 2 : 1; }   /* 0.79.1 */
   if (out.gm) out.gm = pro(out.gm, forms);   /* "its reach" and the like are the monster's (0.30.1) */
   return out;
 }
