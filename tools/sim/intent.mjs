@@ -249,7 +249,7 @@ const canShoot = (i, t) => { arm(i); return best(i, t, me.x, me.y, st.attacks, m
 /** It makes for the nearest way out, and goes. */
 function bolt(i, w) {
   if (stuck(i)) { if (!tryEscape(i)) heldFast(i); return; } if (!start(i, st.left)) return; if (out(i, w, me.x, me.y)) return void put(DO.LEAVE); const to = wayOut(i, w, me.x, me.y, me.par), { x, y, left } = me; if (to < 0) return void (st.card[i].nature ? fight(i, w, goesFor(i, w)) : pickTurn(i));
-  putWay(i, to, left); if (leg.there) return void put(DO.LEAVE); if (!leg.used) { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); }   /* friends stand all along the way */
+  putWay(i, to, left); if (leg.there) { if (!(w.forHelp && FETCH.door)) put(DO.LEAVE); return; }   /* a runner for help that only now reaches the way out is not through it yet (FETCH.door): it goes at the start of its next turn, if it still stands */ if (!leg.used) { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); }   /* friends stand all along the way */
 }
 /** Can it get to j and still strike it hand to hand this turn? */
 const inRush = (i, j) => { if (reaches(i, j, me.x, me.y)) return true; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reachOf(i)); return s >= 0 && movesTo(i, s) < me.left; };
