@@ -1,6 +1,7 @@
 /* The party's reactions to a blow the GM plays by hand (0.77.0): what a chat card is, whom it concerns, and what the strip on it says. Pure: no Foundry
    globals, so the unit tests run it in Node. The part that asks and applies is fight.mjs's `onHandCard` and what it calls. */
 
+import { goneWords } from "./react.mjs";
 /** Which moment a monster's card is, or null. type: PF2e's context type; casting: an actual cast, not a spell only shown; degree: 0 to 3 of an attack;
     total: of a damage roll; heals: the roll only heals; reroll: a second roll of the same attack, whose question was asked at the first. */
 export function handMoment({ type = null, casting = false, degree = null, total = 0, heals = false, reroll = false } = {}) {
@@ -29,7 +30,7 @@ export const counteredBefore = (requests = {}, at = {}) => { const last = Object
 /** What a hand question's record says of itself on Monster Turns and in the History. */
 export const handLine = ({ monster = "A monster", hand = "attack", name = null, target = null } = {}) => hand === "cast" ? `${monster} casts ${name ?? "a spell"}, played by you.` : `${monster}'s ${name ?? "attack"}${target ? ` ${hand === "damage" ? "hurts" : "hits"} ${target}` : ""}, played by you.`;
 /** The strip on the card: { lock (PF2e's own damage buttons wait), lines, buttons: [{ do, label, title, main }] } or null for none.
-    r: the question's record; allies: the names of whom the damage goes to; asking: [{ name, reaction, row, gm, rolling, makes, use, pass }] still unanswered; away: the runner is offline. */
+    r: the question's record; allies: the names of whom the damage goes to; asking: [{ name, reaction, row, gm, rolling, makes, use, pass, left (its player is gone) }] still unanswered; away: the runner is offline. */
 export function handStrip(r, { asking = [], allies = [], monster = "The monster", away = false } = {}) {
   const x = r?.reaction; if (!x?.hand || r.lapsed) return null;
   if (away && ["running", "ready"].includes(r.state)) return { lock: false, lines: ["The account that runs monster turns is offline, so nobody is asked: use the card's buttons."], buttons: [] };
@@ -41,7 +42,7 @@ export function handStrip(r, { asking = [], allies = [], monster = "The monster"
     /* a creature with no player at a screen is the GM's to answer for, here as on Monster Turns */
     const own = mine.flatMap(a => a.rolling ? [{ do: "rx", row: a.row, answer: "done", label: "Done", title: `${a.name}'s ${a.reaction} is rolled` }]
       : [{ do: "rx", row: a.row, answer: a.makes ? "react" : "done", label: `${several ? `${a.name}: ` : ""}${a.use ?? a.reaction}`, title: `${a.name} uses it` }, { do: "rx", row: a.row, answer: "pass", label: `${several ? `${a.name}: ` : ""}${a.pass ?? "Pass"}`, title: `${a.name} doesn't` }]);
-    return { lock: damage, lines: [names.length ? `Waiting for ${names.join(", ")}.` : damage && x.after ? "Waiting for the reactions to this hit." : r.steps?.length && r.log?.[0]?.applying ? "Applying the damage." : "Checking the party's reactions."],
+    return { lock: damage, lines: [names.length ? `Waiting for ${names.join(", ")}.` : damage && x.after ? "Waiting for the reactions to this hit." : r.steps?.length && r.log?.[0]?.applying ? "Applying the damage." : "Checking the party's reactions.", ...asking.filter(a => a.left).map(a => goneWords(a.name, a.rolling ? "react" : null, "Don't wait"))],
       buttons: names.length ? [...own, { do: "skip", label: "Don't wait", title: "Skip every reaction not answered yet" }] : [] };
   }
   if (x.miss && damage) return x.past ? null : { lock: true, lines: [x.why ?? `${x.miss} made this attack a miss: there is nothing to apply.`], buttons: [past] };

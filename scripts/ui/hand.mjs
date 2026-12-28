@@ -3,7 +3,7 @@
 import { ID } from "../builder.mjs";
 import { handStrip } from "../hand.mjs";
 import { makesItself } from "../react.mjs";
-import { answerReaction, chooseFor, continueReactions, doReaction, handPast, runnerProblem, sceneOf } from "../fight.mjs";
+import { ownerLeft, answerReaction, chooseFor, continueReactions, doReaction, handPast, runnerProblem, sceneOf } from "../fight.mjs";
 import { addStyle } from "./frame.mjs";
 
 /* `.damage-application` is PF2e's row and Toolbelt's copies of it, one per target; Toolbelt's own small buttons (roll the saves, set the targets) stay free */
@@ -19,7 +19,7 @@ function questionOf(messageId) {
 export function drawHand(message, html) {
   if (!game.user.isGM || !html) return;
   const old = html.querySelector(".leb-hand"), q = questionOf(message.id), scene = q && sceneOf(q[0]), name = id => scene?.tokens.get(id)?.name;
-  const rx = q?.[2].react, asking = (rx?.list ?? []).filter(x => !rx.answers?.[x.id] || rx.answers[x.id] === "react").map(x => ({ name: x.name, reaction: x.reaction, row: x.id, gm: x.to === "gm", rolling: rx.answers?.[x.id] === "react", makes: makesItself(x.slug, x), use: x.labels?.react, pass: x.labels?.pass }));
+  const rx = q?.[2].react, asking = (rx?.list ?? []).filter(x => !rx.answers?.[x.id] || rx.answers[x.id] === "react").map(x => ({ name: x.name, reaction: x.reaction, row: x.id, gm: x.to === "gm" || ownerLeft(q[0], x), left: ownerLeft(q[0], x), rolling: rx.answers?.[x.id] === "react", makes: makesItself(x.slug, x), use: x.labels?.react, pass: x.labels?.pass }));
   const s = q && handStrip(q[2], { asking, allies: (q[2].reaction.apply ?? []).map(x => name(x.t)).filter(Boolean), monster: name(q[2].tokenId), away: !!runnerProblem() });
   html.classList.toggle("leb-hand-lock", !!s?.lock); if (!s) return old?.remove();
   addStyle("leb-hand-style", STYLE); const esc = foundry.utils.escapeHTML, box = document.createElement("div"); box.className = "leb-ui leb-hand";

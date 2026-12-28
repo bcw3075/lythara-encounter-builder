@@ -460,6 +460,9 @@ export function spentRows(rows = [], answers = {}) {
 export function untilFor(rows = [], secs = 0, now = 0) { return secs > 0 && rows.some(x => x.to === "player") ? now + secs * 1000 : 0; }
 /** Does "Skip the rest" do more than the one open row's own Pass (0.78.0)? Not when all that is left is a single question for the GM with its buttons beside it. */
 export function skipShown(rows = [], answers = {}) { const open = rows.filter(x => !["done", "pass", "timeout", "continue"].includes(answers[x.id])); return !(open.length === 1 && open[0].to === "gm" && !answers[open[0].id]); }
+/** What the GM reads when the player asked has gone (0.79.0): a React waits for Done with no limit, and nobody was left to press it. answer: the row's so far; skip: the name
+    of the button there that skips the rest. The GM decides; nothing is answered by itself. */
+export const goneWords = (name, answer, skip = "Skip the rest") => answer === "react" ? `${name} left: press Done or ${skip}.` : `${name} left: answer here, or press ${skip}.`;
 /** Whether the card shows the countdown: time is left and a player row is still unanswered. */
 export function countingDown(rows = [], answers = {}, until = 0, now = 0) { return until > now && rows.some(x => x.to === "player" && !answers[x.id]); }
 /** The answers as plain words for the card and the history ("Valeros: Reactive Strike", "Test Hero passed"). names: token id → name. */

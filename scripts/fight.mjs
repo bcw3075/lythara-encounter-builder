@@ -6581,6 +6581,8 @@ export async function answerReaction(combatId, requestId, key, row, answer) {
   if (game.user.isGM) return save(combat, requestId, { [`react.answers.${row}`]: answer });
   reachRunner(); emitSocket({ t: "answer", combat: combatId, request: requestId, key, row, answer });
 }
+/** Nobody who could press this player's row is at a screen any more (0.79.0): the GM's card says so and gives the GM the buttons. Read as it is drawn, so a player who comes back has it again. */
+export const ownerLeft = (combat, x) => x?.to === "player" && !answerersOf(sceneOf(combat)?.tokens.get(x.token)?.actor ?? game.actors.get(x.actor)).length;
 /** The GM's Continue: everyone not yet answered is skipped and the turn goes on. */
 export async function continueReactions(combat, requestId) { if (!game.user.isGM) return; const rx = request(combat, requestId)?.react; if (rx) await save(combat, requestId, { "react.cont": true }); }
 /** The reactions on the other side the module doesn't know (shown to the GM on the card with their trigger, never asked). */
