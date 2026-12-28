@@ -30,6 +30,7 @@ The owner's own monster pictures on PF2e's monster books, linked so that no upda
 - **A picture that is moved or renamed leaves a broken link,** not PF2e's blank icon: make the list again after any change in the folders.
 - **A browser may keep the old list for a while** after it is made again (Foundry's files are cached): a reload that empties the cache shows the new one.
 - **Only creatures (`npc`) in PF2e's own books are linked,** and only in worlds where this module is on.
+- **A creature PF2e redirects to another book** (a reprint) is never read for art: Foundry looks its id up through the redirect. Leave it out of the list.
 - **Actors already in a world keep the picture they were made with.** Compendium art is only laid over creatures read from a book.
 
 ## Open items
