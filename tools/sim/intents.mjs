@@ -16,3 +16,5 @@ CAUSE.ORDER = CAUSE_WORDS.push("its leader called them back") - 1;
 CAUSE.ODDS = CAUSE_WORDS.push("more of them stand than of its own") - 1;
 /* fleeing (N8b). OWN goes with the other reasons to give up (a bit of E.MORALE); the three after it are why one runs for help (E.FETCH) */
 CAUSE.OWN = CAUSE_WORDS.push("its own nature says so") - 1; CAUSE.TURNS = CAUSE_WORDS.push("the fight is turning against them") - 1; CAUSE.ALARM = CAUSE_WORDS.push("it is the one who gives the alarm") - 1; CAUSE.SENT = CAUSE_WORDS.push("its leader sends it") - 1;
+/* fear (N8g): why one runs for help. No bit of E.MORALE */
+CAUSE.SCARED = CAUSE_WORDS.push("it is frightened") - 1;

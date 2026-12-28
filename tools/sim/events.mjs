@@ -38,8 +38,11 @@ export const E = {
   FETCH: 32,   /* creature, why (CAUSE_WORDS), 0 it sets out for help, 1 it would, but there is nobody to fetch, 2 it runs for its life and for help both, 3 it falls back to the others, called by its leader */
   AFTER: 33,   /* creature that has just got away: what it will do (AFTER_WORDS), 1 when the help it ran for is on its way now */
   BACK: 34     /* creature, square, 0 it arrives as the help somebody fetched, 1 it comes back, 2 it comes back with the help it fetched */,
-  FINDS: 35    /* creature that has just come, a place in FINDS_WORDS: what it made of what it found, how it came (as BACK's third): its morale weighed on arrival. Its MORALE, with all the causes, comes right after, also when it stays */
+  FINDS: 35    /* creature that has just come, a place in FINDS_WORDS: what it made of what it found, how it came (as BACK's third): its morale weighed on arrival. Its MORALE, with all the causes, comes right after, also when it stays */,
+  FEAR: 36     /* creature, what it does out of fear (FEAR_WORDS), what it saw or felt that frightened it (bit k: FRIGHT_WORDS[k]): only with --natures (fear.mjs) */
 };
+export const FEAR_WORDS = ["backs away", "hangs back", "runs for help", "runs for the door", "shouts to keep them off", "freezes", "has had enough and means to go for good", "takes heart again"];
+export const FRIGHT = { FELL: 0, BESIDE: 1, BLOW: 2, CHIEF: 3, STRUCK: 4, CRIT: 5, COWED: 6, ALONE: 7 }, FRIGHT_WORDS = ["a friend fell in its sight", "a friend fell close by", "one blow did it", "that was the one they looked to, or their biggest", "one blow hurt it badly", "a blow landed perfectly on it", "it is frightened of them already", "it stands alone among several of them"];
 export const FINDS_WORDS = ["joins", "attacks", "turns back", "yields"];   /* joins: of its side somebody who didn't come with it still fights, as far as it perceives; attacks: nobody does */
 export { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export const SPENT = ["slot", "font", "focus", "bonded"];

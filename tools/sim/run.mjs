@@ -24,6 +24,7 @@ import { tellApart } from "./told.mjs";
 import { errWords } from "./errscore.mjs";
 import { bandWords } from "./bandscore.mjs";
 import { flightWords } from "./fleescore.mjs";
+import { fearWords } from "./fearscore.mjs";
 import { VERSION } from "./sum.mjs";
 import { folderFrom, loadAll } from "./natures/all.mjs";
 
@@ -51,6 +52,6 @@ function summary(s, cards, { seed, check, level, table, settings }) {
     byBudget: Object.fromEntries(ALL_THREATS.filter(k => s.threats[k]).map(k => [`${k} (${budgetFor(4, k)} XP for four)`, part(s.threats[k])])), byLevel: Object.fromEntries(LEVELS.filter(l => s.levels[l]).map(l => [l, part(s.levels[l])])), byLevelAndBudget: Object.fromEntries(LEVELS.flatMap(l => ALL_THREATS.filter(k => s.both[`${l} ${k}`]).map(k => [`level ${l}, ${k}`, part(s.both[`${l} ${k}`])]))), byMap: Object.fromEntries(Object.entries(s.maps).sort().map(([k, m]) => [k, part(m)])), noWinner: sorted(s.stalls),
     refereeBreaks: sorted(s.breaks), planCheck: check ? { plans: s.plan.plans, checked: s.plan.checked, accepted: s.plan.accepted, refused: s.plan.checked - s.plan.accepted, stepsChecked: steps, contextNotBuilt: s.plan.notBuilt, refusals: sorted(s.plan.refused), plansThatMustBeRefused: { sent: s.plan.spoiled, wronglyAccepted: sorted(s.plan.spoiledTaken) } } : "left out",
     playScore: has("no-score") ? "left out" : { ...scoreWords(s.score), toldApart: toldWords(tellApart(s.score.samples)) }, ...(s.score2 ? { secondScore: score2Words(s.score2, { plan: !!s.party }) } : {}),
-    ...(s.errs ? { mistakes: errWords(s.errs) } : {}), ...(s.bands ? { bands: bandWords(s.bands) } : {}), ...(s.flights ? { fleeing: flightWords(s.flights) } : {}), movesShown: Object.fromEntries(WHO.map((w, k) => [w, row(k)])), creaturesMet: creatures, kindsMet: Object.keys(s.fielded).length, kindsMetByLevel: Object.fromEntries(LEVELS.filter(l => s.fieldedAt[l]).map(l => { const list = Object.keys(s.fieldedAt[l]).map(k => cards[k]); return [l, `${list.length}, ${list.filter(wholly).length} with every key power played`]; })),
+    ...(s.errs ? { mistakes: errWords(s.errs) } : {}), ...(s.bands ? { bands: bandWords(s.bands) } : {}), ...(s.flights ? { fleeing: flightWords(s.flights) } : {}), ...(s.fears ? { fear: fearWords(s.fears) } : {}), movesShown: Object.fromEntries(WHO.map((w, k) => [w, row(k)])), creaturesMet: creatures, kindsMet: Object.keys(s.fielded).length, kindsMetByLevel: Object.fromEntries(LEVELS.filter(l => s.fieldedAt[l]).map(l => { const list = Object.keys(s.fieldedAt[l]).map(k => cards[k]); return [l, `${list.length}, ${list.filter(wholly).length} with every key power played`]; })),
     notPlayedMetMost: Object.fromEntries(Object.entries(met).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, 25)) };
 }

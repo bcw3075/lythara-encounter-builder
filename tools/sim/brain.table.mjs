@@ -232,6 +232,9 @@ export const SURRENDER = { most: .5, farMoves: 4 };
      band    [lowest, highest]: the share of the chances at which it should show, WRITTEN BEFORE THE FIRST COUNT, with `band_` why. A chance: a turn that begins with the cause seen, by one who has the mistake. Shown: the turn it then took is another than its plain one.
    Every number and every band is a first guess. No table file reaches them. */
 const CALM = { waits: 0, wary: 0, keepsClear: 0, thirdShield: 0, thirdScare: 0, thirdRetch: 0, spareUnder: 0, shoots: 0, shotPull: 0, shootsUntil: 0 };
+/* A PACK HUNTER'S WAY IS ONE QUARRY TOGETHER (N8g). So a mistake that takes it off the one its pack is on isn't its kind of mistake: only a really hard blow (stings: 3, three tenths of its health) can make it turn on somebody else, and leaving costs it, beside the damage, so many of its own usual blows (strays), which its pull has to pay. Its
+   mistakes are the others: it runs after the quarry that runs, crowds in with the rest round one and never looks behind it, goes too far to finish that one. Those cost it nothing more. Both numbers are FIRST GUESSES (seed 1555: seven dire wolves, one quarry, eight mistakes in two rounds, seven quarrels) */
+export const PACK = { strays: 1.5, stings: 3 };
 /* a nature that names a mistake as its own: so many times the pull (N8f, FIRST GUESS) */
 export const PRONE = 2;
 export const MISTAKES = [
@@ -311,6 +314,26 @@ export const LEADS = {
 export const HOLD = { feet: 15, near: 30 };
 /** "Fall back": called when so much of the side is gone and more foes than friends stand (and by FLIGHT.never, unless there are others near by to fall back to). fresh: a Loose one with a wild or proud temper and less than this of its HP gone won't hear of it. */
 export const RETREAT = { gone: .5, fresh: .25 };
+/* FEAR (N8g; fear.mjs plays it). What a creature has just SEEN goes into the same sum as its morale: at 1 it doesn't simply fight on. What lasts (wounds, losses, the odds) stands in MORALE, ODDS and the natures' own numbers; here is what is fresh, and is over in a round or two. EVERY NUMBER IS A FIRST GUESS.
+     fell      a friend dropped in its sight since its last turn        beside  ... within `near` feet        blow   ... who was hardly hurt before: one blow did it        chief  ... and that was the leader, or the biggest of its side
+     struck    one blow took `hard` of its health (twice that: twice as much)        crit   a critical hit on it        cowed  for each point of frightened
+     alone     it came with others, none stands within `company` feet and two foes or more within `close`
+   and what steadies it, taken off after its kind's share is reckoned:
+     mates     each friend within `company` feet more than there are foes within `close`, three at most        leader  its leader stands        beaten  its foes look badly hurt or lie there, on the average        felled  its own blow has just brought one down
+     nerve     so much more or less for this one creature: some of a kind are braver than others        fades   what is left of a fright a turn later        cap  no fright is worse than this, however many fell        least   a smaller fright than this moves nobody, whatever else weighs        most  so many turns running, then it comes to itself
+     gives     backing away must gain so many feet        keep   ... and more than this is far enough        door  the way out is near: so many of its moves        calls  a kind for whom fear counts this much runs to the others near by though nothing says it fetches anybody */
+export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, struck: .35, hard: .3, crit: .15, cowed: .15, alone: .3, company: 30, close: 15, mates: .1, leader: .25, beaten: .4, felled: .4, nerve: .15, fades: .5, cap: 1.5, least: .2, most: 2, gives: 10, keep: 30, door: 2, calls: 1,
+  /* HOW MUCH IT COUNTS, by kind: the first row that fits (after those who never give up: firm in intent.mjs, and whatever was made). A written nature's own word first, then the temper, then the kind */
+  kinds: [
+    { kind: "off at the first hard blow", by: 1.5, is: c => c.nature?.picks?.givesUp === "at the first hard blow" },
+    { kind: "easily frightened off", by: 1.4, is: (c, temper) => temper === "timid" },
+    { kind: "hunts in a pack", by: .4, is: c => c.discipline === "pack" /* a pack leaves when the pack is losing, not from one death */ },
+    { kind: "brave only in numbers", by: 1.2, is: c => c.nature?.givesUp.early?.includes("half its side") || c.nature?.picks?.givesUp === "when half its side is gone" },
+    { kind: "under orders", by: .4, is: c => ["trained", "drilled"].includes(c.discipline) },
+    { kind: "wades in", by: .6, is: c => !!c.nature?.fights?.is.rush || c.nature?.picks?.shoots === "only when it can reach nobody" },
+    { kind: "stands its ground", by: .5, is: ARRIVES.bears[0].is }, { kind: "proud", by: .5, is: (c, temper) => temper === "proud" },
+    { kind: "inclined to run", by: 1, is: ARRIVES.bears[1].is }, { kind: "in between", by: .7, is: () => true }
+  ] };
 export const CLOSE = .15;   /* a close call: so many of its own usual blows either side of its `pull` */
 /** THE TEMPER of a creature. The ten: their nature's word (temper in first-ten.struct.mjs), "rash" split by its sentence into wild and proud. Every other: the first row that fits its card; no card says it, so this is a guess, coarse on purpose. */
 export const TEMPER_OF = { "Dire Wolf": "wild" /* "Its jaws are full and its blood is up" */, "Goblin Warrior": "wild" /* "rash: a new idea beats the old one" */, "Xulgath Warrior": "proud" /* "Showing off counts" */, "Ogre Warrior": "wild" /* "whoever hurt this one last, once it really stings" */, "Boggard Swampseer": "proud" /* "Shrewd, proud" */ };

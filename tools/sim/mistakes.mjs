@@ -11,7 +11,7 @@
    HONEST: `err`, the causes and the plans are worked out while `st` holds only what this creature knows (packet.mjs). */
 import { AIM, C, DO, areaReady, caught, caughtIds, gap, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
 import { arm, best, keep, lay, looks, me, nearestHit, reachOf, strikeOf, toss, used, watched, weigh, worthOf } from "./brains.mjs";
-import { CLOSE, MISTAKES, PRONE, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
+import { CLOSE, MISTAKES, PACK, PRONE, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { following, sayOf } from "./bands.mjs";
 import { mark } from "./natures/marks.mjs";
@@ -36,6 +36,10 @@ const GIVEN = new WeakMap();
 export const pullOf = (c, r) => r.pull[c.mind] * (c.nature?.written && c.nature.mistakes?.[r.name] === "prone" ? PRONE : 1);
 export function givenTo(c) { let l = GIVEN.get(c); if (!l) GIVEN.set(c, l = c.construct ? [] : MISTAKES.map((r, k) => k).filter(k => { const r = MISTAKES[k], w = c.nature?.written ? c.nature.mistakes : null; if (w && r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && w[r.name]) return w[r.name] === "prone"; return r.minds.includes(c.mind) && r.disciplines.includes(c.discipline) && r.tempers.includes(temperOf(c)) && (c.nature && !w ? !r.natures || r.natures.includes(c.name) : !r.tenOnly); })); return l; }
 
+/* ---- the pack (PACK in brain.table.mjs) ---- */
+/** Is its pack on somebody, and not on t? Friends within reach of a foe, or the one they were last seen to go for. */
+export function straysFrom(i, t) { if (st.card[i].discipline !== "pack") return false; const on = j => { let n = st.mark[st.side[i]] === j ? 1 : 0; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.gave[k] && gap(k, j, st.card[k].reach) <= Math.max(5, st.card[k].reach)) n++; return n; }; if (on(t)) return false; for (let j = 0; j < st.n; j++) if (j !== t && fair(i, j) && on(j)) return true; return false; }
+
 /* ---- the causes: whom each points at, or -1 ---- */
 const foe = (i, j) => st.side[j] !== st.side[i], fair = (i, j) => foe(i, j) && up(j) && !st.gave[j];
 const nearest = (i, test) => { let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (fair(i, j) && gap(i, j) < d && test(j)) { d = gap(i, j); b = j; } return b; };
@@ -45,7 +49,7 @@ function crowdAt(i, t, x, y, size) { let n = 0; for (let j = 0; j < st.n; j++) i
 const grudge = (i, w) => w.stung >= 0 && st.card[i].nature != null && weigh(i).pStung > 0;
 export const CAUSES = {
   /* "when it was just hurt by its foe": a blow of a tenth of its HP or more since its last turn began; the worst, the latest of those as bad */
-  stung: (i, w, m) => { let b = -1, s = 1; for (const h of w.hurts) if (h.at > m.at && h.by >= 0 && h.s >= Math.max(2, s) && fair(i, h.by)) { b = h.by; s = h.s; } return b; },
+  stung: (i, w, m) => { let b = -1, s = 1; for (const h of w.hurts) if (h.at > m.at && h.by >= 0 && h.s >= Math.max(2, s) && fair(i, h.by)) { b = h.by; s = h.s; } return b >= 0 && s < PACK.stings && straysFrom(i, b) ? -1 : b; },
   /* "It tries to frighten the one who has already shrugged it off": since its last turn */
   shrugged: (i, w, m) => { const h = m.shrugs.at(-1); return h && h[2] >= st.round - 1 && fair(i, h[0]) && again(i, m) >= 0 ? h[0] : -1; },
   /* "It Strikes someone who has fallen ... It enjoys it", while whoever last stung it isn't in its reach. (At first: while nothing had hurt it since its last turn; in a fight that is hardly ever so, and seen.mjs saw its blows at the fallen go from 12 in 100 to 2) */
@@ -106,7 +110,7 @@ export function errs(i, w, go) {
     else { under(r, t, go, m); cost = worth - worthOf(i); if (r.key === "blind") { if (!throwsBlind(i, m) || cost > pullOf(st.card[i], r) * blow) continue; } else if (!shows(i, r, t, looked, seen(i, t))) { m.tell.push([k, 0, t]); continue; } }
     /* better than what it is measured by, by its own reckoning: no mistake. Off an order it goes all the same (temper before order), and only the order tells of it */
     const than = own ? cost + own.worth - worth : cost, wrong = one ? than >= -1e-9 : (r.price === "safety" || than >= -1e-9) && (blind || !own || shows(i, r, t, alone, seen(i, t))); if (!wrong && !own) { if (!blind) m.tell.push([k, 0, t]); continue; }
-    const off = cost / blow - pullOf(st.card[i], r), how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (!blind && (wrong || how === 0 || how === 3)) m.tell.push([k, how, t]); if (how === 0 || how === 3) { continue; }
+    const off = cost / blow + (t >= 0 && !blind && !one && straysFrom(i, t) ? PACK.strays : 0) - pullOf(st.card[i], r), how = r.key === "blind" || off < -CLOSE ? 1 : off > CLOSE ? 0 : toss(i, 2, 4) ? 2 : 3; if (!blind && (wrong || how === 0 || how === 3)) m.tell.push([k, how, t]); if (how === 0 || how === 3) { continue; }
     mark(i, "mistakes", r.name); mark(i, "temper"); if (off_) order.slips(); m.on = one ? -1 : k; m.t = blind ? throwsAt(i, m).t : t; m.cost = than; m.spell[k] = ran[k] + 1; if (wrong) m.run[k] = told[k] + 1; return; }
   again_(); lay(plain); Object.assign(w, after);
 }

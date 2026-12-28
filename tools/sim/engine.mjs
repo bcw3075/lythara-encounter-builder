@@ -8,7 +8,7 @@ import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
 import { aimArea } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
 import { AT, C, C_NAME, VALUED_C } from "./powers.mjs";
-import { AFTER_WORDS, E, SPENT } from "./events.mjs";
+import { AFTER_WORDS, E, SPENT, FEAR_WORDS, FRIGHT_WORDS } from "./events.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";
 export { AT, C, C_NAME };
 
@@ -80,6 +80,8 @@ export function leadsNow(was, now, how) { log?.note(E.LEADER, was, now, how); sa
 export function fetchesNow(i, why, how) { log?.note(E.FETCH, i, why, how); if (how !== 1) ours?.goes?.(i); say(how === 1 ? `  ${nameOf(i)} would run for help (${CAUSE_WORDS[why]}), but there is no one to fetch.` : how === 3 ? `  ${nameOf(i)} falls back to the others, and calls for them.` : `  ${nameOf(i)} calls out and runs for ${how ? "its life, and for " : ""}help: ${CAUSE_WORDS[why]}.`); }
 /** One who has just come has looked round and weighed its morale. what: a place in FINDS_WORDS; how: as E.BACK's; words: what it found; intent and mask: for its MORALE event when it stays (else `breaksNow` tells that). */
 export function findsNow(i, what, how, words, intent, mask) { log?.note(E.FINDS, i, what, how); say(`  ${nameOf(i)} ${how === 1 ? "came back" : "arrived"} to find ${words}: ${["it joins them", "it attacks all the same", "it turns back", "it lays down its arms"][what]}.`); if (intent < 0) return; log?.note(E.MORALE, i, intent, mask); if (rec && mask) say(`    What weighs on it: ${CAUSE_WORDS.map((w, k) => k === CAUSE.HURT ? "its own wounds" : w).filter((_, k) => k < 32 && mask >> k & 1).join("; ")}.`); }
+/** ... and that it is frightened, and what it does about it (E.FEAR). causes: bits of FRIGHT_WORDS. A turn lost to fear is no waste of its mind's. */
+export function fearsNow(i, act, causes) { log?.note(E.FEAR, i, act, causes); if (act < 7) eye?.erred?.(i); if (!rec) return; const why = FRIGHT_WORDS.filter((_, k) => causes >> k & 1).join("; "); say(`  ${nameOf(i)} ${act === 7 ? "" : "is afraid and "}${FEAR_WORDS[act]}${why ? `: ${why}` : ""}.`); }
 export function sendsNow(i, j, heard) { say(`  ${nameOf(i)} sends ${nameOf(j)} for help${heard ? "" : ", but it doesn't hear that"}.`); }
 export function keptNow(i) { log?.note(E.KEPT, i, 0, 0); say(`  ${nameOf(i)} would give up, but its orders hold it.`); }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;

@@ -24,7 +24,7 @@ export function structOf(d, card) {
 }
 const beforeOf = p => LADDERS.givesUp[p.givesUp]?.before;
 /* what the entry itself says is reason enough at any health: it wins over the owner's 15 and 30% (FLIGHT) */
-const earlyOf = p => [...(p.givesUp === "when half its side is gone" || p.givesUp === "when the fight turns" /* "either will do" (N8f) */ ? ["half its side"] : p.givesUp === "at the first hard blow" ? ["its first hard blow"] : []), ...(p.alsoGivesUp ?? []).flatMap(k => OWN_WORDS[k] ?? [])];
+const earlyOf = p => [...(p.givesUp === "when half its side is gone" || p.givesUp === "when the fight turns" /* "either will do" (N8f) */ ? ["half its side"] : p.givesUp === "at the first hard blow" ? ["its first hard blow"] : p.givesUp === "when badly hurt" ? ["its own wounds"] /* "its own wounds decide, whatever becomes of the others" (N8g) */ : []), ...(p.alsoGivesUp ?? []).flatMap(k => OWN_WORDS[k] ?? [])];
 /** The words in the module's own seven lines, for its packet. (What the module has no line for yet stays in the file.) */
 export const linesOf = d => Object.fromEntries(["mind", "goesFor", "fightsBy", "givesUp", "discipline", "knows", "notes"].filter(k => d.words[k]).map(k => [k, { ...(k === "mind" || k === "discipline" ? { pick: d.plays[k].is } : {}), text: d.words[k], by: "gm" }]));
 
