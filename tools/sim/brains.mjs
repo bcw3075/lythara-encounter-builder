@@ -118,6 +118,8 @@ const spare = (i, left, x, y) => { while (left > 0 && st.pn < 10 && filler(i, x,
 function strikes(i, t, x, y, left, which, knock) {
   const c = st.card[i], W_ = weigh(i), here = x === st.x[i] && y === st.y[i]; let attacks = st.attacks, down = st.prone[t] === 1 || !!st.card[t].immune?.has("prone"), squeezed = false; arm(i); anyShot = false;
   const slip = here && knock === 2 ? slipping(i) : -1;
+  /* it bit at the end of a charge, and thinks again only now: the Grab (or the Knockdown) its bite is listed with comes next, as after any other bite (N8h; only a creature with a nature: without one a fight is what it was) */
+  if (st.will !== null && here && knock === 2 && left > 0 && st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && up(t)) { const k = st.lastStrike, s = c.strikes[k]; if (s.grab === 1 && !st.hold[t * MAX + i] && canHold(i, t) && canTrip(c.rank, st.card[t].rank)) { put(DO.GRAB, k, t); return left - 1; } if (s.knock === 1 && !down && canTrip(c.rank, st.card[t].rank)) { put(DO.KNOCKDOWN, k, t); left--; down = true; } }
   while (left > 0 && st.pn < 10) {
     if (slip >= 0 && left === 1) { put(DO.HOLD, st.holdBy[slip * MAX + i], slip); left--; break; }
     if (here && c.constrict && st.holds[i] && !squeezed && (grip(i) >= 0 || W_.fallen > 1 || W_.fallen === 1 && !standing(i, x, y)) && attacks > 0 && left >= c.constrict.cost && st.lastDo !== DO.CONSTRICT) { squeezed = true; put(DO.CONSTRICT); left -= c.constrict.cost; continue; }

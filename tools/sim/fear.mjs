@@ -7,7 +7,7 @@
    IT PASSES: a fright fades by half a turn, at once when friends arrive or the one who caused it falls, and after FEAR.most turns running it comes to itself. HONEST: all of it is worked out while `st` holds only what this creature knows. */
 import { CELLS, W } from "./maps.mjs";
 import { C, DO, canDemoralize, dist, flood, foeGap, gap, has, leg, movesTo, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
-import { looks, me, nearestHit, start, strikes, weigh } from "./brains.mjs";
+import { looks, me, named, nearestHit, start, strikes, weigh } from "./brains.mjs";
 import { FEAR, FETCH } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { FRIGHT } from "./events.mjs";
@@ -55,6 +55,9 @@ const shoots = i => { if (!me.left) return false; const f = nearestHit(i, me.x, 
 /* the foe to shout at: the nearest who can be frightened */
 function shoutAt(i) { const c = st.card[i]; if (c.intimidation === null || c.intimidation === undefined || !(weigh(i).thirdScare > 0) || !["wild", "proud"].includes(temperOf(c))) return -1; let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) if (standing(i, j) && canDemoralize(i, j) && !has(j, C.FRIGHTENED) && gap(i, j) < d) { d = gap(i, j); b = j; } return b; }
 
+/* its shout, where it has a power of its own that frightens all round it: that (N8h; a boggard's croak), and not the common way of doing it. Costs what it costs */
+function ownShout(i) { const c = st.card[i]; if (!["wild", "proud"].includes(temperOf(c))) return false; for (const a of c.areas) { if (a.type !== "emanation" || a.cost > me.left || !a.res[1]?.conds.some(q => q.k === C.FRIGHTENED) || !named(i, a.name, t => !has(t, C.FRIGHTENED), false)) continue; me.left -= a.cost; return true; } return false; }
+
 /* WHAT IT DOES, by its place and its kind; the first that is open:
      1 for help, if there is help and it is one who can tell anybody ("running for help is totally different")
      2 rooted to the spot: a friend beside it was whole and is cut down in one blow, it hasn't been touched itself, and a foe stands next to it. (What it has seen roots it, what hurts drives it off)
@@ -68,7 +71,7 @@ export function quails(i, w) {
   const does = a => { if (F.act !== a) { F.act = a; F.tell.push([a, F.bits]); } return true; };
   if (again) { if (F.act === ACT.FREEZE || F.act === ACT.HANGS || F.act === ACT.DOOR || !start(i, st.left)) return true; if (st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.STRIKE) { shoots(i); return true; } }   /* asked again in the same turn: it stays with it */
   else { if (runsForHelp(i, w, quailsOf(st.card[i]).by >= FEAR.calls)) return does(ACT.HELP); if (F.one && foeGap(i, st.x[i], st.y[i]) <= 5) return does(ACT.FREEZE); if (!start(i, st.left)) { return st.pn > 0 ? does(ACT.HANGS) : does(ACT.FREEZE); } }
-  let act = -1; const t = again ? -1 : shoutAt(i); if (t >= 0 && me.x === st.x[i] && me.y === st.y[i] && me.left > 0) { put(DO.DEMORALIZE, t); me.left--; act = ACT.SHOUT; }
+  let act = -1; const own = !again && me.x === st.x[i] && me.y === st.y[i] && ownShout(i); if (own) { does(ACT.SHOUT); return true; /* it thinks again after it, and gives ground with what is left */ } const t = again ? -1 : shoutAt(i); if (t >= 0 && me.x === st.x[i] && me.y === st.y[i] && me.left > 0) { put(DO.DEMORALIZE, t); me.left--; act = ACT.SHOUT; }
   const feet = foeGap(i, me.x, me.y); let to;
   if (me.left > 0 && nearestHit(i, me.x, me.y, 2) >= 0 || me.left > 1 && st.card[i].strikes.some(s => s.ranged && !s.spell)) { to = feet < FEAR.keep && me.left > 1 ? away(i, 1, true) : -1; if (to >= 0 && goes(i, to, 1)) { shoots(i); return does(act < 0 ? ACT.BACK : act); } if (feet > 10 && shoots(i)) return does(act < 0 ? ACT.HANGS : act); }
   if (me.left > 0 && balanceOf(i, w) >= FETCH.even) { to = doorOf(i, w); if (to >= 0 && movesTo(i, to) <= Math.min(FEAR.door, me.left) && dist[to] > 0 && goes(i, to, me.left)) return does(act < 0 ? ACT.DOOR : act); }

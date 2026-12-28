@@ -27,7 +27,7 @@ export function reviewTests(t, cards) {
     is("what it can't perceive gives it no heart: the one nearly down is behind a wall", (() => { const s = stage(t, cards, K, { heroes: [A(), A()], at: [[18, 5], [10, 5], [20, 5]], setting: EAST, cells: wall(t.bare(), 13) }); return at(s, .1, () => low(1, .1)); })(), "flee"); });
   /* read in seed 54 */
   is("one blow that landed doesn't keep one with a single hit point before an unhurt foe", (() => { const s = alone("Gargoyle"); s.turn(); s.k.memory.attack(s.i, 0, 2); s.k.memory.hurt(0, s.i, 8, null); return s.turn(() => s.hurt(st.hp[s.i] - 1, 0)).intent; })(), "flee");
-  group("review 1: how many stand, and whether its blows land", () => { const B7 = "Orc Veteran", left = .3;
+  group("review 1: how many stand, and whether its blows land", () => { const B7 = "Bandit" /* until N8h an Orc Veteran; since then an orc whose nature is silent stands longer (STANDS), and against one foe to the end */, left = .3;
     const share = n => { for (let q = 90; q > 5; q -= 2) if (at(alone(B7, n), q / 100) === "flee") return q; return 0; }, one = share(1), four = share(4); is("it runs sooner from four than from one", four > one && one > 0, true);
     const hits = works => { for (let q = 90; q > 5; q -= 2) { const s = alone(B7); s.turn(); s.k.memory.attack(s.i, 0, 2); if (works) s.k.memory.hurt(0, s.i, 3, null); if (s.turn(() => s.hurt(st.hp[s.i] - Math.max(1, Math.round(q / 100 * st.mx[s.i])), 0)).intent === "flee") return q; } return 0; }; is("it bears more while its own blows land", hits(true) < hits(false), true); void left; });
 
@@ -36,7 +36,7 @@ export function reviewTests(t, cards) {
     for (const who of ["Pusk", "Succubus", "Lich", "Skeletal Champion", "Cultist", "Zealot of Asmodeus", "Mummy Guardian"]) is(`${who}, nearly dead, with a way out and without`, both(who), stays); });
   /* "asking mercy makes sense (humanoids and the like); others flee, or make a last stand when cornered" */
   group("review 2: who asks for mercy", () => { const run = (who, setting) => { const s = alone(who, 2, { setting }); s.turn(); return s.turn(() => s.hurt(Math.floor(.95 * st.mx[s.i]), 0)).intent; };
-    is("a dragon and a ghoul run, and cornered they fight", ["River Drake", "Ghoul Soldier"].map(w => [run(w, EAST), run(w, null)]), [["flee", "make a last stand"], ["flee", "make a last stand"]]); is("a kobold and an orc ask, cornered (as before)", [K, "Orc Veteran"].map(w => run(w, null)), ["yield", "yield"]);
+    is("a dragon and a ghoul run, and cornered they fight", ["River Drake", "Ghoul Soldier"].map(w => [run(w, EAST), run(w, null)]), [["flee", "make a last stand"], ["flee", "make a last stand"]]); is("a kobold and a bandit ask, cornered (until N8h an orc: STANDS)", [K, "Bandit"].map(w => run(w, null)), ["yield", "yield"]);
     is("a written nature's own word still holds: the goblin (as before)", (() => { const s = stage(t, cards, "Goblin Warrior", { heroes: [A()], at: [[15, 5], [20, 5]], friends: ["Goblin Warrior", "Goblin Warrior"], beside: [[20, 7], [20, 3]] }); s.turn(); return s.turn(() => { s.gone(2); s.gone(3); s.hurt(5, 0); }).intent; })(), "yield"); });
 
   /* 8. "A friend counts as fallen only when the creature saw it fall, saw its body, or was told; a friend merely out of sight is unknown and weighs nothing" */

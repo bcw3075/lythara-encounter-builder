@@ -11,7 +11,7 @@
    HONEST: `commands` and `heed` run while `st` holds only what this creature knows (packet.mjs); `st.band` holds its own standing orders, whom it follows and, for the leader, who follows it. An order is data: a label, a square, or the call. */
 import { C, has, gap, open, st, stuck, up } from "./engine.mjs";
 import { grip, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
-import { BANDS, bandKind, FLIGHT, HOLD, LEADS, RETREAT, over } from "./brain.table.mjs";
+import { BANDS, bandKind, FLIGHT, HOLD, KEEPS, LEADS, RETREAT, over } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
 import { firm, goTo, knowsWay, reachesHelp, turning } from "./intent.mjs";
@@ -91,11 +91,17 @@ function sends(i, b, w) {
 export function sentOff(i, w) {
   const b = st.band; if (!b.m.sent) return false; const part = 1 - st.hp[i] / st.mx[i]; if (over(sayOf(i), "call", "temper") || !(st.holds[i] && grip(i) >= 0) && !(part < RETREAT.fresh && ["wild", "proud"].includes(temperOf(st.card[i])))) return true; b.m.sent = false; return false;
 }
+/* is this leader the sort to have a place held, by its own nature (KEEPS)? */
+function keepsPlace(i, foes, own) {
+  const p = st.card[i].nature?.picks; if (!p) return true; const K = KEEPS, temper = temperOf(st.card[i]);
+  return K.base + (p.wants === "its place kept" ? K.place : p.wants === "its orders" ? K.orders : ["sport", "a meal", "feeding", "loot or trophies"].includes(p.wants) ? K.sport : 0) + (p.about.some(a => a === "guard its place" || a === "hold the line") ? K.line : 0) + (p.ways ?? []).some(x => x.is === "charges in") * K.rush + (temper === "wild" ? K.wild : temper === "steady" || temper === "timid" ? K.cool : 0) + K.more * Math.max(0, (foes - own) / (foes + own)) > 0;
+}
 function wants(i, b, w) {
   const L = LEADS[st.card[i].mind]; if (!L) return null; const own = b.others.filter(j => !st.dead[j]), s = b.m.standing.goal?.o; let foes = 0; const side = b.side; for (let j = 0; j < st.n; j++) if (fair(i, j)) foes++;
   /* It calls them back when the fight is lost: to the others, when they are near by and it can get there; else off the map, and then only for the sake of one it sees at 30% of its health or less (FLIGHT: the owner's), once for each. Who isn't so hurt stays, and it goes on leading them */
   const lost = L.retreats && w && foes > side && 1 - side / b.size >= RETREAT.gone, toHelp = lost && reachesHelp(i, w); if (toHelp) return s?.part === "fallBack" ? null : { part: "fallBack" };
   if (lost && knowsWay(i, w)) { w.calledFor ??= []; const low = [i, ...own].filter(k => (k === i ? st.hp[i] / st.mx[i] : looks(i, k)) <= FLIGHT.never + 1e-9 && !w.calledFor.includes(k)); if (low.length) { w.calledFor.push(...low); return { part: "fallBack" }; } }
+  if (b.guard && L.holds && !b.broken && !s?.at && !keepsPlace(i, foes, side)) b.broken = true;   /* settled once: it doesn't change its mind about that */
   if (b.guard && L.holds && !b.broken) { const [x, y] = b.guard, near = j => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= HOLD.near || [i, ...own].some(k => gap(k, j) <= HOLD.near); let come = [i, ...own].some(k => st.hp[k] < st.mx[k]); for (let j = 0; j < st.n && !come; j++) if (fair(i, j) && near(j)) come = true; if (!come) return { part: "objective", at: b.guard }; b.broken = true; }
   let t = -1, v = -1e9; for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let far = 0, on = 0; for (const k of [i, ...own]) { const g = gap(k, j); far += Math.min(4, g / 25); if (k !== i && g <= 5) on++; } const l = looks(i, j), r = st.card[j].role, z = -L.near * far / (own.length + 1) + (l < .5 ? L.hurt : l < 1 ? L.hurt / 4 : 0) + L.on * Math.min(3, on) + (r === "caster" || r === "healer" ? L.soft : 0) + (j === b.t ? L.same : 0) + (w && w.hurts.length && w.hurts.at(-1).by === j ? L.stung : 0); if (z > v) { v = z; t = j; } }
   return t < 0 ? null : { part: "objective", target: b.name(t), id: t };

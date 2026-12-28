@@ -7,7 +7,7 @@
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up } from "./engine.mjs";
 import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, toss, tryEscape, weigh } from "./brains.mjs";
-import { ARRIVES, ASKS, FETCH, FLIGHT, LADDERS, MORALE, ODDS, SURRENDER, alarm } from "./brain.table.mjs";
+import { ARRIVES, ASKS, FETCH, FLIGHT, LADDERS, MORALE, ODDS, STANDS, SURRENDER, alarm } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
@@ -99,6 +99,8 @@ const doubt = { sum: 0, why: 0, all: 0, scared: false /* the fright of this turn
 /** What lasts of all that weighs on it: its wounds, its side, the odds (the sum of `doubts`), for fear.mjs to add the fright to. */
 export const weighed = (i, w) => { doubt.sum = 0; const { why, all } = doubt; doubts(i, w); doubt.why = why; doubt.all = all; return doubt.sum; };
 export const balanceOf = (i, w) => weighSides(i, w).balance;
+/* at how much of that sum its kind goes, where no word of its own says when (STANDS) */
+const standsTo = c => STANDS.find(r => r.is(c)).at;
 function doubts(i, w) {
   const n = worded(st.card[i]), m = n ? weigh(i) : moraleOf(st.card[i]).weights; if (!m) return false;
   /* both sides, as far as it perceives them (ODDS): how beaten its foes look, how many of them stand against how many of its own, and whether its own blows land */
@@ -107,10 +109,10 @@ function doubts(i, w) {
   const parts = [[CAUSE.HURT, hurt], [CAUSE.ODDS, more], [THINNED, w.began > 0 ? m.gThinned * Math.max(0, w.began - w.pals) / (w.began + 1) : 0], [CAUSE.LEADER, w.boss >= 0 && !w.bossUp ? m.gLeader : 0], [CAUSE.VAIN, m.gVain ? m.gVain * Math.min(1, w.vain / m.vainAfter) : 0],
     [CAUSE.ALONE, w.began > 0 && !w.pals ? m.gAlone : 0], [CAUSE.MET, w.meal >= 0 ? m.gFed ?? 0 : 0], [CAUSE.FREED, w.slipped && nearFoe(i, 10) ? m.gLost ?? 0 : 0], [CAUSE.PLEA, w.pleas && mostGone(w) ? m.gPlea ?? 0 : 0]];
   doubt.sum = (w.prize >= 0 ? m.gHolding ?? 0 : 0) - (!n ? heart : m.gHalf && w.began > 0 && halfGone(w, m) ? 0 : Math.min(heart, hurt + more)) /* a written nature: against its wounds only, and not once the half of its side is gone that such words name as enough */; let b = 0; doubt.why = CAUSE.HURT; doubt.all = 0; for (const [k, v] of parts) { doubt.sum += v; if (v > 0) doubt.all |= 1 << k; if (v > b) { b = v; doubt.why = k; } } if (w.happened.includes(CAUSE.PLEA) && doubt.all >> CAUSE.PLEA & 1) doubt.why = CAUSE.PLEA;
-  const adds = doubt.sum >= 1, scared = w.fear.sum > 0 && Math.max(0, doubt.sum) + w.fear.sum >= 1; doubt.scared = false; if (w.came === null && n?.givesUp.early?.includes(OWN_WOUNDS) && (adds || scared) && wounded(i, m, part, balance)) { doubt.all |= 1 << CAUSE.OWN; doubt.scared = !adds; return true; }   /* a lever for one creature's own nerve would go here, in place of the 1 */
+  const nerve = n ? 1 : standsTo(st.card[i]), adds = doubt.sum >= nerve, scared = w.fear.sum > 0 && Math.max(0, doubt.sum) + w.fear.sum >= nerve; doubt.scared = false; if (w.came === null && n?.givesUp.early?.includes(OWN_WOUNDS) && (adds || scared) && wounded(i, m, part, balance)) { doubt.all |= 1 << CAUSE.OWN; doubt.scared = !adds; return true; }   /* `nerve`: a kind that stands longer when its nature is silent (STANDS) */
   if (adds && (w.came === null || balance >= FETCH.even) /* one who has just come doesn't turn from a field its side can win, half of them down or not: the foes must weigh as much as its own, as they must for a fight that is turning */ && n?.givesUp.early?.some(k => EARLY[k](i, w, m))) { doubt.all |= 1 << CAUSE.OWN; return true; }
   /* MORALE ON ARRIVAL. The owner, asked what three goblins do who come to help and find their friends dead and the heroes healthy: "That's what you call a morale check." So it is this very weighing and no rule of its own. Only the two health numbers are left out: they are about a creature leaving a fight it is in, and one who has just come isn't in it yet. What stays is her other half: "the party is obviously going to win ... there is no reason to continue" (FLIGHT.losing) */
-  if (w.came) w.came.all = doubt.all; if (w.came === null && part > FLIGHT.never + 1e-9 || balance < FLIGHT.losing || n?.givesUp.before && w.began > 0 && !BEFORE[n.givesUp.before](w)) return false; if (w.came?.stand > 0) return doubt.sum + bolts(i, w, m, n, heart, hurt + more, balance) >= 1; if (w.came !== null || part <= FLIGHT.late + 1e-9) return true;
+  if (w.came) w.came.all = doubt.all; if (w.came === null && part > FLIGHT.never + 1e-9 || balance < FLIGHT.losing || n?.givesUp.before && w.began > 0 && !BEFORE[n.givesUp.before](w)) return false; if (w.came?.stand > 0) return doubt.sum + bolts(i, w, m, n, heart, hurt + more, balance) >= 1; if (w.came !== null || part <= FLIGHT.late + 1e-9 && (nerve <= 1 || adds)) return true;
   if (!adds && scared) return doubt.scared = true;   /* at 30% or less, its side losing: a fright is a strong further reason (fear.mjs) */
   return adds && (!w.pals || mostOthers(w) || w.boss >= 0 && !w.bossUp && m.gLeader > 0 || m.gVain > 0 && w.vain >= m.vainAfter);
 }
@@ -287,6 +289,11 @@ function bolt(i, w) {
 }
 /** Can it get to j and still strike it hand to hand this turn? */
 const inRush = (i, j) => { if (reaches(i, j, me.x, me.y)) return true; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reachOf(i)); return s >= 0 && movesTo(i, s) < me.left; };
+/** "Until a foe is beside it" is said of one whose shots are worth it: a foe it could get at this turn, when its shots would do next to nothing beside the blows it could strike there (LADDERS.slight), else -1. A shot that brings a poison or the like with it is never slight. */
+function slight(i, w) {
+  const s = nearestHit(i, me.x, me.y, 2); if (s < 0 || st.card[i].strikes.some(q => q.ranged && q.riders?.length)) return -1; const f = goesFor(i, w, j => inRush(i, j)); if (f < 0) return -1; const shots = runOf(i, s, me.x, me.y, me.left, 2); let { x, y, left } = me;
+  if (!reaches(i, f, x, y)) { const to = flood(i, x, y, me.par, FAR, GOAL.REACH, f, reachOf(i)); if (to < 0) return -1; left -= movesTo(i, to); x = (to >> 1) % W; y = ((to >> 1) - x) / W; } return shots < LADDERS.slight * runOf(i, f, x, y, left, 1) ? f : -1;
+}
 /** "Charging straight in, a javelin on the way": out of a rush's reach it runs, and with its last action throws one when somebody is in range. */
 function chargeIn(i, w, t) {
   if (t >= 0 && err.t < 0 && !inRush(i, t)) { const n = goesFor(i, w, j => inRush(i, j)); if (n >= 0) t = n; }   /* "javelins only when nobody can be reached": whom it would rather have is too far for this turn, but another isn't (seen.mjs, kin, seed 1: it threw at the fighter from beside him) */
@@ -319,10 +326,10 @@ const canReach = (i, x, y) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && 
 /** The croaker: its powers in its nature's order, from behind its warriors; toward one who defied it, it walks up. */
 function croaks(i, w) {
   const c = st.card[i], W_ = weigh(i), hinder = w.intent === INTENT.HINDER, t = goesFor(i, w); if (t >= 0) w.aim = t; if (hinder && t >= 0 && !stuck(i) && me.left > 1 && gapFt(me.x, me.y, st.sz[i], st.x[t], st.y[t], st.sz[t]) > W_.croakFeet) { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, t, W_.croakFeet); if (s >= 0) { putWay(i, s, 1); if (leg.used) { me.left--; me.x = leg.x; me.y = leg.y; me.par = leg.par; } } }
-  if (croak(i, w)) return; const how = c.nature.picks?.shoots ?? null; let which = 3;
+  if (croak(i, w)) return; const how = c.nature.picks?.shoots ?? null; let which = 3, slim = -1;
   if (c.nature.written) { const has_ = afar(i), hand = f => { closeWeapon(i, w); return fight(i, w, f); };
     /* "until a foe is beside it": "as long as nobody stands next to it" */
-    if (how === "until a foe is beside it") { if (foeGap(i, me.x, me.y) <= 5) { const f = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (f >= 0) { mark(i, "shoots"); return hand(f); } } else if (has_ === "now" && nearestHit(i, me.x, me.y, 2) >= 0) { mark(i, "shoots"); which = 2; } }
+    if (how === "until a foe is beside it") { if (foeGap(i, me.x, me.y) <= 5) { const f = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (f >= 0) { mark(i, "shoots"); return hand(f); } } else if (has_ === "now" && (slim = slight(i, w)) >= 0) return hand(slim); else if (has_ === "now" && nearestHit(i, me.x, me.y, 2) >= 0) { mark(i, "shoots"); which = 2; } }
     /* "throws only when nobody can be reached" */ else if (how === "only when it can reach nobody") { const f = reachOf(i) < 0 ? -1 : goesFor(i, w, j => inRush(i, j)); if (f >= 0) { mark(i, "shoots"); return hand(f); } }
     /* "while few of its side are at a foe, then joins them" */ else if (how === "until its friends are close" && t >= 0 && closeBy(i, W_.nearFeet) >= W_.shootsUntil) { mark(i, "shoots"); return hand(t); } else if (how === "whenever that hurts more") mark(i, "shoots");
     /* nothing (left) to shoot or cast: it fights with what it has, but one whose power comes back in a while stays behind those of its own who stand in front (seen in the count: a merchant with one club, a teacher with a cane stood by for whole fights) */
@@ -370,7 +377,7 @@ const DOES = {
   [INTENT.DOWN]: (i, w) => { const n = st.card[i].nature, how = n.fights.is, W_ = weigh(i); if (n.written && croak(i, w)) return; w.only = how.opens === "grabbing" && w.prize < 0 && st.card[i].strikes.some(q => q.grab) ? s => s.grab > 0 : null; if (w.only) mark(i, "ways", "opens with a grab");
     if (n.fallen.is === "keeps hitting" && W_.cruel && (w.mk === null || !gloats(st.card[i])) /* with --mistakes it is a mistake with a cause ("cruelty"), and no roll */ && !st.attacks && me.left > 1) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) { if (toss(i, 100, 3) >= 100 * W_.cruel) break; st.maul = 1; arm(i); const k = best(i, j, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) break; mark(i, "fallen"); put(DO.STRIKE, k, j); me.left--; const t = goesFor(i, w); w.aim = t; st.attacks++; try { fighter(i, { want: t, shots: false, knock: W_.followUps }); } finally { st.attacks--; } return; }
     if (foeGap(i, me.x, me.y) <= 5 || !how.shootsUntil) closeWeapon(i, w); const t = goesFor(i, w); if (how.rush) { chargeIn(i, w, t); if (how.trips) hook(i); return; }
-    if (how.shootsUntil && closeBy(i, W_.nearFeet) < W_.shootsUntil && foeGap(i, me.x, me.y) > 5) { let f = t >= 0 && nearestHit(i, me.x, me.y, 2) >= 0 ? t : -1; if (f >= 0) { arm(i); if (best(i, f, me.x, me.y, st.attacks, me.left, 2) < 0) f = nearestHit(i, me.x, me.y, 2); w.aim = f; mark(i, "shoots"); return void shoot(i, f, me.x, me.y, me.left); } }
+    if (how.shootsUntil && closeBy(i, W_.nearFeet) < W_.shootsUntil && foeGap(i, me.x, me.y) > 5) { const slim = n.written ? slight(i, w) : -1; if (slim >= 0) { closeWeapon(i, w); return fight(i, w, slim); } let f = t >= 0 && nearestHit(i, me.x, me.y, 2) >= 0 ? t : -1; if (f >= 0) { arm(i); if (best(i, f, me.x, me.y, st.attacks, me.left, 2) < 0) f = nearestHit(i, me.x, me.y, 2); w.aim = f; mark(i, "shoots"); return void shoot(i, f, me.x, me.y, me.left); } }
     fight(i, w, t); }
 };
 /* for the count alone: someone lies in its reach, and it leaves that one */
