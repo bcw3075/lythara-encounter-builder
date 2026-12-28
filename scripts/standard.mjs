@@ -46,6 +46,10 @@ export function auraSwitch({ kind = "passive", rules = [], text = "" } = {}) {
 }
 /** Is an aura the module switched on over now? a: its record { ends, round, armed }; at: { now, ended: whether its turn begins or has just ended, round }. */
 export const auraOver = (a, { now = false, ended = false, round = 0 } = {}) => !!a.late || (a.ends === "start" && now) || (a.ends === "end" && ended && !!a.armed) || (typeof a.ends === "number" && now && round >= a.round + a.ends);
+/** Those moves when no hand is free because one holds a creature by a Grapple (0.83.3): a Trip or a Shove by hand isn't offered, one with a weapon stays,
+    and a Grapple is only for a creature it holds already. list: abilities with their `skillMove`; free: hands left. */
+export const whileHolding = (list, { foes = 0, free = 1 } = {}) => !foes || free > 0 ? list : list.filter(a => !a.skillMove || !["trip", "shove"].includes(a.skillMove.slug) || a.skillMove.toolReach != null)
+  .map(a => a.skillMove?.slug === "grapple" && a.skillMove.toolReach == null ? { ...a, skillMove: { ...a.skillMove, does: `${a.skillMove.does}. {Their} hands are full now, one of them with a creature {they} {holds|hold}, so only for that one` } } : a);
 /** What any monster trained in it can do beside its Strikes: Trip and Demoralize (0.79.1), Shove, Grapple and Feint (0.81.0). Only what its stat block
     lists. Trip, Shove and Grapple take a hand free or a weapon with that trait: a mindless creature does none without such a weapon, a beast has no hand for
     them (its own Knockdown, Push and Grab are those). tripWith, shoveWith, grappleWith: those weapons, as { id, reach }; melee: it has a melee attack to follow
