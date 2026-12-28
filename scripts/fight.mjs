@@ -3814,7 +3814,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         const hm = harmFor(combat, id, i, target, hit), fx = rxEffects(hm), less = Math.max(0, Math.min(hm.less ?? 0, hit));
         await record({ applying: true }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => (fx.length ? target.actor.getContextualClone([], fx) : target.actor).applyDamage({ damage: less ? roll.alter(1, -less) : roll, token: target, item: null, shieldBlockRequest: false })), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => (fx.length ? target.actor.getContextualClone([], fx) : target.actor).applyDamage({ damage: less ? roll.alter(1, -less) : roll, token: target, item: null, shieldBlockRequest: false, ...(get().check?.degree === 3 ? { rollOptions: new Set([CRIT_TOLD]) } : {}) })), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt });
@@ -4742,7 +4742,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         const hm = harmFor(combat, id, i, target, hit);
         await record({ applying: true }); const was = hpNow(target);
         const guard = await armGuard(dropGuard(combat, id, i, target));   /* Moment D (0.38.0): armed even when nothing is applied, so an unneeded one is given back (review 5) */
-        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock || hm.spellBlock, { ...hm, failed: get().save?.degree === 0 })), guard);
+        const dealt = hm.repent ? null : await dealing(target, () => watched(() => applyFromCard(message, roll, target, mult, !!get().shieldBlock || hm.spellBlock, { ...hm, failed: get().save?.degree === 0, crit: step.mode === "attack" && get().attack?.degree === 3 })), guard);
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock || hm.spellBlock });
@@ -5136,6 +5136,10 @@ export function onMessageUpdate(message, change) {
     if (r?.state === "saves" && Object.values(r.log ?? {}).some(l => l?.cast?.message === message.id)) doIt(combat, r.id, { resume: true }).catch(turnFault);
   }
 }
+/* 0.84.1: the Conditions Manager's own word (0.14.15) for damage that came from a critical success, where no card can say it (a spell attack's damage is
+   rolled as a hit and doubled here; a critical Trip's fall has no outcome): knocked out by it, a creature is at dying 2, not 1. Not PF2e's
+   `check:outcome:critical-success`, which would also set off weaknesses and resistances to critical hits. */
+const CRIT_TOLD = "acm:critical";
 /* what PF2e's own Damage, Half and Double buttons do (applyDamageFromMessage, 8.7.0), for a named target rather than the selected tokens: the roll
    altered by the multiplier, and the target told whether the damage comes from an ally or an enemy. Effects that only count for this one hit aren't read. */
 async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock = false, hm = {}) {
@@ -5146,7 +5150,7 @@ async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock 
   less = Math.max(0, Math.min(less, Math.floor(roll.total * multiplier)));
   const side = target.actor.alliance && message.actor ? [`origin:${target.actor.alliance === message.actor.alliance ? "ally" : "enemy"}`] : [];
   /* 0.76.2: its own critical failure on the save is told with the damage (the card can't know it): knocked out by it, it is at dying 2, not 1 */
-  const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions(), ...(hm.failed ? ["check:outcome:critical-failure"] : [])]);
+  const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions(), ...(hm.failed ? ["check:outcome:critical-failure"] : []), ...(hm.crit ? [CRIT_TOLD] : [])]);
   await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: context.outcome });
 }
 /** PF2e's own figure for one application (0.38.0, Rhea 2026-11-17: "You should be recording the full damage"): the `damageTaken` its update
