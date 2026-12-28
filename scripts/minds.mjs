@@ -139,17 +139,31 @@ export function fromStatBlock({ traits = [], int = null } = {}) {
   return { pronoun: { pick: guessPronoun({ traits: t, mind }), text: "", by: "module" }, mind: { pick: mind, text: "", by: "module" }, discipline: { pick: discipline, text: "", by: "module" } };
 }
 /** The layers a profile is read from, most specific first (Rhea's decisions 6 and 8, design review 7): what was agreed in this fight; the monster's
-    own; this encounter's for its kind; its kind in the library; its people in the library; the stat block. */
-export const LAYERS = ["fight", "own", "encounter", "kind", "people", "statblock"];
-export const LAYER_WORDS = { fight: "this fight", own: "its own", encounter: "this encounter", kind: "kind", people: "people", statblock: "stat block" };
+    own; this encounter's for its kind; its kind in the library; its people in the library; its written nature (0.79.0); the stat block. */
+export const LAYERS = ["fight", "own", "encounter", "kind", "people", "nature", "statblock"];   /* "nature" since 0.79.0: how its own book entry says it behaves, below every word she or Angel wrote */
+export const LAYER_WORDS = { fight: "this fight", own: "its own", encounter: "this encounter", kind: "kind", people: "people", nature: "its written nature", statblock: "stat block" };
+/** Where a creature's written nature is kept (0.79.0): its own name and level without Elite or Weak, so a renamed boss is nobody's copy. */
+export const natureKey = (name, level) => { const s = slug(name), l = Number(level); return s && Number.isFinite(l) ? `${s}|${l}` : null; };
+/** Written natures as the world stores them: { key: { name, level, lines } }, each line cleaned and marked the module's. list: [{ name, level, lines }] or
+    such an object; what has no name, level or lines is counted in `left`. The words come from outside the module (a world's own data), never from its files. */
+export function cleanNatures(list) {
+  const out = {}; let left = 0;
+  for (const e of Array.isArray(list) ? list : Object.values(list && typeof list === "object" ? list : {})) {
+    const name = str(e?.name, CAPS.name), key = e?.level == null ? null : natureKey(name, e.level), lines = cleanLines(e?.lines, { by: "module" });
+    for (const [k, l] of Object.entries(lines)) { if (l.blank) delete lines[k]; else { l.by = "module"; delete l.at; } }   /* a nature only adds: it never empties a line on purpose */
+    if (!key || !Object.keys(lines).length) { left++; continue; }
+    out[key] = { name, level: Number(e.level), lines };
+  }
+  return { natures: out, left };
+}
 /** One profile from its layers: for each line the most specific layer that says anything wins, whole (a pick and its words go together); a line a
     layer left deliberately blank stays blank. A monster with its own profile stops following its kind's (decision 6): an own layer replaces this
-    encounter's, its kind's and its people's, while this fight's lines still come first and the stat block's guess fills a line its own leaves out.
+    encounter's, its kind's, its people's and its written nature, while this fight's lines still come first and the stat block's guess fills a line its own leaves out.
     A layer with no lines at all is no layer (0.60.0, EB-51: an emptied own profile doesn't cut the monster off from its kind). layers: [{ from, name, lines }] in any order.
     Out: { lines: { key: { pick, text, by, from, name } }, own } with only lines that say something. */
 export function assemble(layers = []) {
   const byFrom = new Map(); for (const l of layers ?? []) if (l && LAYERS.includes(l.from) && l.lines && typeof l.lines === "object" && Object.keys(l.lines).length) byFrom.set(l.from, l);
-  const own = byFrom.has("own"), order = LAYERS.filter(f => byFrom.has(f) && !(own && ["encounter", "kind", "people"].includes(f)));
+  const own = byFrom.has("own"), order = LAYERS.filter(f => byFrom.has(f) && !(own && ["encounter", "kind", "people", "nature"].includes(f)));
   const lines = {};
   for (const k of LINES) for (const f of order) { const layer = byFrom.get(f), l = layer.lines[k]; if (!l) continue;
     if (!l.blank) lines[k] = { ...(l.pick ? { pick: l.pick } : {}), text: l.text ?? "", by: l.by ?? "gm", from: f, ...(layer.name ? { name: layer.name } : {}) };

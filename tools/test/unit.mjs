@@ -1670,6 +1670,20 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
   check("layers: a monster with its own profile stops following its kind's", a.own && a.lines.goesFor.from === "own" && !("fightsBy" in a.lines) && !("notes" in a.lines) && a.lines.mind.pick === "simple" && a.lines.discipline.from === "statblock");
   a = M.assemble([stat, people, own, L("fight", { givesUp: "now: its leader fell" })]);
   check("layers: what was agreed in this fight is on top, even of its own", a.lines.givesUp.from === "fight" && a.lines.goesFor.from === "own");
+  /* written natures (0.79.0) */
+  const nat = M.cleanNatures([{ name: "Goblin Pyro", level: 1, lines: { mind: { pick: "simple", text: "Loves fire." }, goesFor: { text: "whatever burns best", by: "gm", at: 5 }, givesUp: { blank: true }, fightsBy: "torches", odd: "x" } }, { name: "", level: 1, lines: { notes: "x" } }, { name: "Nobody", lines: { notes: "x" } }, { name: "Hollow", level: 2, lines: {} }, null]);
+  const pyro = nat.natures["goblin-pyro|1"], N = { from: "nature", lines: pyro?.lines };
+  check("natures: stored by name and level, the module's words, no blank and no unknown line; what can't be used is counted", Object.keys(nat.natures).join() === "goblin-pyro|1" && nat.left === 4 && Object.keys(pyro.lines).join() === "mind,goesFor,fightsBy" && Object.values(pyro.lines).every(l => l.by === "module" && !("at" in l)));
+  check("natures: the same after a second cleaning, as an object too", JSON.stringify(M.cleanNatures(nat.natures).natures) === JSON.stringify(nat.natures) && M.natureKey("Goblin Pyro", -1) === "goblin-pyro|-1" && M.natureKey("", 1) === null && M.natureKey("Wolf", undefined) === null);
+  a = M.assemble([stat, N]);
+  check("natures: over the stat block's guess", a.lines.mind.pick === "simple" && a.lines.mind.from === "nature" && a.lines.discipline.from === "statblock" && a.lines.goesFor.text === "whatever burns best");
+  a = M.assemble([stat, N, people, enc]);
+  check("natures: under every word written for the monster, its people's too", a.lines.goesFor.from === "people" && a.lines.mind.from === "people" && a.lines.notes.from === "encounter");
+  a = M.assemble([stat, N, people, kind]);
+  check("natures: a line she left blank stays blank", !("givesUp" in a.lines) && M.assemble([stat, N, L("kind", { fightsBy: { blank: true } })]).lines.fightsBy === undefined);
+  a = M.assemble([stat, N, own]);
+  check("natures: a monster with its own profile follows no nature", a.lines.goesFor.from === "own" && !("fightsBy" in a.lines));
+  check("natures: a creature without one is read as before", JSON.stringify(M.assemble([stat, people, kind, enc])) === JSON.stringify(M.assemble([enc, stat, kind, people])) && JSON.stringify(M.forPacket(M.assemble([stat])).mind) === JSON.stringify(M.forPacket(M.assemble([stat, { from: "nature", lines: {} }])).mind));
   check("layers: nothing but the stat block still gives a Mind", M.assemble([stat]).lines.mind.pick === "cunning" && Object.keys(M.assemble([]).lines).length === 0);
   a = M.assemble([stat, people, kind, enc, { from: "own", lines: {} }]);
   check("layers: an own layer with no lines is no layer (0.60.0, EB-51)", !a.own && a.lines.goesFor.from === "kind" && a.lines.notes.from === "encounter");
