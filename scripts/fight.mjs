@@ -2263,7 +2263,7 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3, requestId = 
   const fl = r.packet?.flank ?? null, done = r.done ?? [];
   /* 0.66.1 (EB-67): an ask it already answered on an earlier plan this turn (the module asked for a fresh plan mid-turn) isn't asked again */
   const earlier = Object.entries(turns(combat).requests ?? {}).filter(([id, x]) => id !== requestId && x !== r && !x.reaction && x.round != null && x.combatantId === r.combatantId && x.round === r.round && x.plan)
-    .map(([, x]) => { try { return cleanPlan(x.plan).plan ?? {}; } catch { return {}; } });   /* review 1: by id, never the plan being judged */
+    .map(([, x]) => { try { return cleanPlan(x.plan, { packet: x.packet }).plan ?? {}; } catch { return {}; } });   /* review 1: by id, never the plan being judged */
   const answered = { ...Object.fromEntries(Object.keys(TACTIC_NOTES).filter(k => earlier.some(p => p[k])).map(k => [k, true])), ...plan };
   return tacticsAsks({ rung, steps, plan: answered, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
     healedBefore: done.some(d => healerIds.has(d.item)), castBefore: done.some(d => d.do === "spell" && slotIds.includes(d.item)) });
@@ -2276,7 +2276,7 @@ const spareNote = (n, why) => { const r = String(why || "").trim().replace(/\.+$
 async function nudge(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };
   const tries = request(combat, requestId).tries ?? 0, at = `requests.${requestId}`;
-  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.nudged`]: true, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.refused.0`]: { reason, plan: cleanPlan(request(combat, requestId).plan).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...eventChange("retry", requestId, tries) });
+  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.nudged`]: true, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.refused.0`]: { reason, plan: cleanPlan(request(combat, requestId).plan, { packet: request(combat, requestId).packet }).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...eventChange("retry", requestId, tries) });
   return { state: "requested", reason, triesLeft: Math.max(0, MAX_TRIES - tries) };
 }
 /* The reason goes back to the thinker once, as a retry event. A second refusal goes to the GM. */
@@ -2289,10 +2289,10 @@ async function reject(combat, requestId, reason) {
   const r0 = request(combat, requestId);
   if (last && !(r0.askedAgain ?? 0) && !r0.gaveUp && r0.packet && !turnMovedOn(combat, r0)) {   /* as askAgain checks (review 8) */
     const stale = Object.fromEntries(Object.entries(turns(combat).events ?? {}).filter(([, e]) => e.requestId === requestId && !["stall", "choice"].includes(e.kind)).map(([k]) => [`events.${k}`, gone()]));
-    await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: 0, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.askedAgain`]: 1, [`${at}.autoAgain`]: true, [`${at}.stall`]: null, [`${at}.refused.${tries}`]: { reason, plan: cleanPlan(r0.plan).plan ?? null, at: Date.now(), by: r0.by ?? null }, ...stale, ...eventChange("retry", requestId, 0) });
+    await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: 0, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.askedAgain`]: 1, [`${at}.autoAgain`]: true, [`${at}.stall`]: null, [`${at}.refused.${tries}`]: { reason, plan: cleanPlan(r0.plan, { packet: r0.packet }).plan ?? null, at: Date.now(), by: r0.by ?? null }, ...stale, ...eventChange("retry", requestId, 0) });
     return { state: "requested", reason, triesLeft: MAX_TRIES };
   }
-  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: tries, [`${at}.steps`]: null, [`${at}.verdict`]: last ? `Couldn't do: ${reason}` : reason, [`${at}.refused.${(request(combat, requestId).askedAgain ?? 0) * MAX_TRIES + tries}`]: { reason, plan: cleanPlan(request(combat, requestId).plan).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...(last ? {} : eventChange("retry", requestId, tries)) });   /* an earlier plan's steps go: they'd read as this one's */
+  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.tries`]: tries, [`${at}.steps`]: null, [`${at}.verdict`]: last ? `Couldn't do: ${reason}` : reason, [`${at}.refused.${(request(combat, requestId).askedAgain ?? 0) * MAX_TRIES + tries}`]: { reason, plan: cleanPlan(request(combat, requestId).plan, { packet: request(combat, requestId).packet }).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...(last ? {} : eventChange("retry", requestId, tries)) });   /* an earlier plan's steps go: they'd read as this one's */
   return { state: "requested", reason, triesLeft: Math.max(0, MAX_TRIES - tries) };
 }
 
@@ -3566,7 +3566,7 @@ const contestKey = ab => game.pf2e.system.sluggify(ab.name);
 /** Goblin Song and its like (0.79.1): one roll, held against each target's own DC, and the effect of each result put on. The words need a language they share,
     and the sound ears. A target gone or too far since the plan is told apart from one it failed against. One it believes is at a wrong square reads as a
     missed flat check, like a Strike there (runBlindMiss), and only the GM's note says more. The results are kept with the roll, so a reload finishes them. */
-async function runContest(combat, id, i, step, tok, ab) {
+async function runContest(combat, id, i, step, tok, ab, pending) {
   const record = change => save(combat, id, { log: { [i]: change } }), scene = sceneOf(combat), traits = ab.traits ?? [], mine = langsOf(tok.actor), rows = [], had = get0(combat, id, i).rolled, blind = [];
   if (!had) { await record({ singing: true });
   for (const l of step.targets) {
@@ -3576,18 +3576,18 @@ async function runContest(combat, id, i, step, tok, ab) {
     const stat = step.against === "perception" ? a?.perception : a?.saves?.[step.against], dc = stat?.dc?.value ?? null; rows.push({ label: l, t, dc, ...(why ? { why } : dc == null ? { gm: true, why: "no DC to roll against: yours to work out" } : {}) });
   }
   for (const r of rows) { const flat = r.why ? 0 : step.flats?.[r.label] ?? 0; if (!flat) continue;
-    const roll = await new Roll("1d20").evaluate();
+    const roll = await new Roll("1d20").evaluate(); await watched(() => roll.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${flat} (${esc(step.itemName)}: a ${flat >= 11 ? "hidden" : "concealed"} target)` }));
     if (roll.total < flat) r.why = `missed by its DC ${flat} flat check (${roll.total})`; }
-  const live = rows.filter(r => !r.why); let total = null;
+  const live = rows.filter(r => !r.why); let total = null, message = null;
   if (live.length) {
     const stat = tok.actor.skills?.[step.check] ?? tok.actor.getStatistic?.(step.check); if (!stat) throw new Error(`${tok.name} has no ${step.check} to roll.`);
-    /* Keep the check in the GM's record. The public card below has only the results. */
-    const roll = await watched(() => stat.roll({ ...(live.length === 1 ? { dc: { value: live[0].dc } } : {}), skipDialog: true, createMessage: false, extraRollOptions: [`action:${contestKey(ab)}`], traits, token: tok }));
+    /* one DC goes on the card with its result; with two, the card is the bare roll and the result card below says how it did against each */
+    const roll = await watched(async () => { const card = waitForAny(pending, ["skill-check", "check"]); const r = await stat.roll({ ...(live.length === 1 ? { dc: { value: live[0].dc } } : {}), skipDialog: true, label: `${esc(step.itemName)}: ${step.check[0].toUpperCase()}${step.check.slice(1)} check`, extraRollOptions: [`action:${contestKey(ab)}`], traits, token: tok, rollMode: "publicroll" }); message = await Promise.race([card, sleep(1500).then(() => null)]).catch(() => null); return r; });
     if (!roll) throw new Error(`The ${step.check} check didn't roll.`);
     total = roll.total; const die = roll.dice?.[0]?.total ?? null; for (const r of live) r.degree = degreeOf(total, r.dc, die);
   }
   for (const r of live) if (r.degree === 0 && step.immune) r.immune = true;
-  await record({ rolled: { total, results: rows.map(({ t, dc, ...r }) => r), ...(blind.length ? { blind } : {}) } });
+  await record({ rolled: { total, message: message?.id ?? null, results: rows.map(({ t, dc, ...r }) => r), ...(blind.length ? { blind } : {}) } });
   } else for (const r of had.results) rows.push({ ...r, t: scene.tokens.get(tokenIdOf(combat, request(combat, id), r.label)) });
   const { total, blind: fooled = [] } = get0(combat, id, i).rolled, change = {}, kept = new Set();
   for (const r of rows) { if (r.why || !r.t?.actor) continue; const fx = step.effects[r.degree]; if (r.immune) change[`contests.${r.t.id}.${contestKey(ab)}`] = true;
@@ -3598,14 +3598,17 @@ async function runContest(combat, id, i, step, tok, ab) {
   const sung = rows.map(({ t, dc, ...r }) => r);
   if (Object.keys(change).length) await saveTurns(combat, change);
   await save(combat, id, { log: { [i]: { sung } }, note: joinNote(combat, id, `${step.itemName}${total != null ? ` (${total})` : ""}: ${contestWords(sung, l => l)}.${fooled.length ? ` It believed ${listWords(fooled)} was at a square that is wrong, so the song went to nobody there.` : ""}`) });
-  /* Never copy the GM's reasons here: even a missed flat check can give away a roll or a wrong square. */
-  const names = playerNamer(combat), lines = rows.map(r => {
-    const name = names.nameOf(r.label) ?? "someone", degree = CHECK_OUTCOMES[r.degree];
-    const what = r.gm ? "GM to resolve" : !degree || !r.t?.actor ? "no effect" : kept.has(r.label) ? "existing effect continues" : ab.contest.outcomes[r.degree];
-    return `<p>${esc(name)}: ${degree ? degree + ", " : ""}${esc(what)}</p>`;
+  /* What came of it, a line for each target the players can see (0.84.0). Never the GM's reasons: even a missed flat check can give away a wrong square. Written
+     after the results are kept, so a reload can lose this card but never post it twice; and a card that fails never stops the turn. */
+  if (tok.hidden) return;
+  const names = playerNamer(combat), lines = rows.flatMap(r => {
+    const name = names.nameOf(r.label) ?? "someone"; if (name === "someone") return [];
+    const degree = CHECK_OUTCOMES[r.degree], what = r.gm ? "the GM says what it does" : !degree ? "no effect" : kept.has(r.label) ? "what it already suffers goes on" : ab.contest.outcomes[r.degree];
+    return [`<p>${esc(name)}: ${degree ? degree + ", " : ""}${esc(what)}</p>`];
   });
-  const card = await watched(() => ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<strong>${esc(step.itemName)}</strong>${lines.join("")}` }));
-  if (card?.id) await record({ rolled: { message: card.id } });
+  if (!lines.length) return;
+  const card = await watched(() => ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p><strong>${esc(step.itemName)}</strong></p>${lines.join("")}` })).catch(e => { console.warn(`${ID} | contest card`, e); return null; });
+  if (card?.id) await record({ told: card.id });
 }
 const get0 = (combat, id, i) => request(combat, id).log?.[i] ?? {};
 async function runAbility(combat, id, i, step, tok, target) {
@@ -3733,7 +3736,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         const put = await putEffect(on, step, { self: step.mode === "self", ownTurn: tidOf(combat.combatant) === tok.id, from: { tok, item: ab.item } });
         if (put === "missing" || put === "choice") { await save(combat, id, { log: { [i]: { effected: true } } }, owe(combat, id, i, { ...effectOwed(step, tok, step.mode === "effect" ? target : tok, get().posted?.message, put), h: true })); return "gm"; }
         await save(combat, id, { log: { [i]: { effected: true } }, ...(step.mode === "self" ? ownDoing(combat, id, tok, began) : {}) });
-      } else if (now === "contest") { await runContest(combat, id, i, step, tok, ab); continue;
+      } else if (now === "contest") { await runContest(combat, id, i, step, tok, ab, pending); continue;
       } else if (now === "selfcheck") {
         /* 0.50.0: the stance's own check, at the DC its card gives (PF2e works out "@self.level" and any adjustment on the card it posted) */
         await record({ checkStarted: true });
