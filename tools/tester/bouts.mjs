@@ -45,6 +45,9 @@ export const BOUTS = [
   { id: "tunnels", monsters: [["Kobold Tunnelrunner", 8, 4], ["Kobold Tunnelrunner", 8, 7], ["Kobold Tunnelrunner", 8, 10]], party: field, prefer: ["needle-darts", "frostbite"] },
   { id: "robbers", monsters: [["Bandit", 8, 4], ["Bandit", 8, 7], ["Bandit", 8, 10]], party: field, prefer: ["fear", "demoralize", "frostbite"] },
   /* one whose Grab costs an action (0.81.0: what to do when the Strike before it misses) */
+  /* the party with its back to the board's wall (x = 21, y = 5 to 11): a push has nowhere to go (0.83.0) */
+  { id: "walled", monsters: [["Goblin Warrior", 16, 5], ["Goblin Warrior", 16, 9], ["Goblin Commando", 16, 7], ["Goblin Warrior", 17, 11]], party: [[20, 6], [20, 8], [20, 10], [19, 7], [19, 9]], prefer: ["fear", "demoralize"] },
+  { id: "tongues", monsters: [["Boggard Warrior", 8, 5], ["Boggard Warrior", 8, 9], ["Python", 8, 7]], party: field },
   { id: "jaws", monsters: [["Crocodile", 7, 5], ["Crocodile", 7, 9]], party: field }
 ];
 
