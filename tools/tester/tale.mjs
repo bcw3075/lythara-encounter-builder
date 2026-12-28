@@ -30,6 +30,11 @@ function rolled(rec, from, to, names) {
     ? DEGREE[m.outcome] : m.type === "saving-throw" ? `${names[m.token] ?? "someone"} ${SAVED[m.outcome]}` : null).filter(Boolean);
 }
 
+const RESULT = ["critical failure", "failure", "success", "critical success"];
+/** A skill check's result (Trip, Demoralize), and each one's of a check against a few (Goblin Song): no card's outcome tells it as a hit or a save. */
+const checked = (S, labels, names) => S.claim?.rolled?.results ? S.claim.rolled.results.map(x => `${unlabel(x.label, labels, names)}: ${RESULT[x.degree] ?? x.why ?? "no result"}`)
+  : S.step?.mode === "check" && RESULT[S.claim?.check?.degree] ? [RESULT[S.claim.check.degree]] : [];
+
 /** What changed for whom from one snapshot to the next: HP, conditions come and gone, falls. */
 export function changesOf(a, b, names) {
   const out = [];
@@ -55,7 +60,7 @@ export function taleOf(rec) {
       /* why: a step carries no words of its own, so they come from the plan it was part of, in order */
       const plans = (t.thinks ?? []).filter(x => x.plan); T.reason = plans.map((x, i) => unlabel(x.plan.reason, t.subs[i]?.labels ?? t.subs[0]?.labels, names)).filter(Boolean);
       T.did = t.subs.flatMap((s, i) => s.steps.map((S, j) => { const p = plans[i]?.plan?.steps?.[S.i ?? j], why = p?.do === S.step.do ? p.why : null, moved = feet(S.before?.tokens?.[t.who], S.after?.tokens?.[t.who]);
-        return { words: stepWords(S.step, s.labels, names) + (moved ? ` (${moved} ft)` : ""), why: why ? unlabel(why, s.labels, names) : null, came: [...rolled(rec, S.before?.t ?? 0, S.after?.t ?? 0, names), ...changesOf(S.before, S.after, names)] }; }));
+        return { words: stepWords(S.step, s.labels, names) + (moved ? ` (${moved} ft)` : ""), why: why ? unlabel(why, s.labels, names) : null, came: [...checked(S, s.labels, names), ...rolled(rec, S.before?.t ?? 0, S.after?.t ?? 0, names), ...changesOf(S.before, S.after, names)] }; }));
       if (!T.did.length) T.nothing = t.idle ?? t.stall ?? "did nothing";
     } else T.did = (t.powers ?? []).map(p => ({ words: `${p.id.replace(/-/g, " ")}${p.targets?.length ? ` at ${[...new Set(p.targets)].map(id => names[id] ?? "?").join(", ")}` : ""}`, why: null, came: p.error ? [`did not work: ${p.error}`] : [] }));
     if (t.side !== "monster") {   /* a hero's walk and weapon blows aren't among their powers: read from the board and the cards */

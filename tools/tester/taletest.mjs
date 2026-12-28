@@ -16,5 +16,7 @@ export function taleTests(check) {
   check("tale: a hero's blows and powers", T.turns[1].did.map(d => d.words).join() === "raise a shield,strikes with Sword at Goblin 2" && T.turns[1].did[1].came[0] === "miss", T.turns[1].did);
   check("tale: the text says how it ended and with what", /Ended: 4 rounds/.test(text) && /natures on/.test(text) && /Thinks: "Hero is alone/.test(text));
   check("tale: the dead are said, a condition gone too", lookOf(tok("x", "X", "party", [0, 0], 0, [["dying", 4]], true)) === "X dead" && changesOf(at(1, hurt), at(2, h), {}).join() === "Hero regains 10 (10 of 10),Hero is no longer dying", changesOf(at(1, hurt), at(2, h), {}));
+  const skill = claim => taleOf({ ...rec, turns: [{ ...rec.turns[0], subs: [{ labels: { E1: "h" }, steps: [{ i: 0, step: { do: "ability", itemName: "X", mode: "check" }, claim, before: at(40, near), after: at(41, near) }] }] }] }).turns[0].did[0].came.join();
+  check("tale: a taunt's result, and each one's of a song", skill({ check: { degree: 1 } }) === "failure" && skill({ rolled: { results: [{ label: "E1", degree: 0 }] } }) === "Hero: critical failure" && skill(null) === "", [skill({ check: { degree: 1 } }), skill(null)]);
   const short = taleOf({ ...rec, turns: rec.turns.slice(1) }), p = pairs(T, short); check("tale: side by side, one that never came to its turn is left empty", p.length === 1 && p[0].who === "Goblin 1" && p[0].nth === 1 && p[0].b === null, p);
 }
