@@ -2043,7 +2043,7 @@ export function withoutAsks(note) {
 /** The note to show between turns: only the latest finished turn's, so an old warning never outlives the turn it was about. A turn that was re-planned
     is several requests linked by `parent`, and a warning from its first part (a PC at 0 HP) still counts. */
 export function latestNote(requests = {}) {
-  const fin = Object.values(requests).filter(r => ["done", "manual"].includes(r.state) && !r.reaction).sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+  const fin = Object.values(requests).filter(r => ["done", "manual"].includes(r.state) && !r.reaction).sort((a, b) => (a.noteAt ?? a.at ?? 0) - (b.noteAt ?? b.at ?? 0));
   const last = fin.at(-1); if (last?.state === "manual" && last.leftNote) return { ...last, note: last.leftNote };   /* what the GM must still do of a turn taken over (0.69.0) */
   if (last?.state !== "done") return null;
   const notes = []; for (let r = last, n = 0; r && n < 10; r = r.parent ? requests[r.parent] : null, n++) { const n = withoutAsks(r.note); if (n) notes.unshift(n); }
