@@ -1,7 +1,7 @@
 ---
 feature: hand-reactions
 files: [scripts/hand.mjs, scripts/ui/hand.mjs]
-functions: [fight.mjs:handStuck, fight.mjs:handItself, fight.mjs:handLetGo, hand.mjs:heldStrip, fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:handTaken, fight.mjs:markHand, fight.mjs:handRelease, fight.mjs:handCard, fight.mjs:spellHit, fight.mjs:handHeld, fight.mjs:dropHow]
+functions: [fight.mjs:handStuck, fight.mjs:handItself, fight.mjs:handLetGo, fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:handTaken, fight.mjs:markHand, fight.mjs:handRelease, fight.mjs:handCard, fight.mjs:spellHit, fight.mjs:handHeld, fight.mjs:dropHow]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.77.0
 ---
