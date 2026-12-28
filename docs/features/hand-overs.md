@@ -21,6 +21,7 @@ What a monster's step leaves to the GM: a line that stays under "Yours to do" un
 - **How to apply something is part of the damage line** (a Shield Block's option, a splash): as a note it went at the next step while the line stayed.
 
 ## How it works
+- **Pushes and Grapples (0.81.0):** a push the module made itself leaves no line; one it could not make (a wall, a troop, a creature held in place, a Push with its own distance) leaves the push line as before. A Grapple the Conditions Manager could not put on leaves a line to make the creature grabbed or restrained by hand (`putOnWords`).
 - **0.76.1:** a rider's line, and the line for a blow that dealt no damage, are written in the same write as the blow, so a reload can't lose them. A Conditions Manager that takes over 15 seconds and whose mark is on the card is waited for; its answer comes on the card late.
 - **The record** is `turns.owed.<key>` on the Combat's flag: the request and step it came from, the pattern (`PATTERNS`, owed.mjs, which gives its kind), the receivers' token ids and names, the acting creature, the chat card, an amount or slug. The key is the request, the step and the pattern, so a reload can't make it twice and a re-plan can't either. A site in fight.mjs makes one with `leave` or `owe`, in the step's own write.
 - **The kinds:** `hp`, `cond` and `move` can be seen done; `card` and `judge` close only by a press. A "Not certain" reaction is its own request and only counted (`unsureOffer`).
