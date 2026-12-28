@@ -67,6 +67,8 @@ export function taleOf(rec) {
   return { id: rec.id, seed: rec.seed, end: rec.end, versions: rec.versions ?? {}, turns };
 }
 
+/** What stands at the top of two tellings: the dice are free, so who won says nothing. */
+export const TOP = "Who wins proves nothing here: the dice fall differently in each fight, and after a few turns the two are different fights. Look at one thing: does each monster act like what it is?\n\n";
 const line = d => `  - ${d.words}${d.why ? ` (*${d.why}*)` : ""}${d.came.length ? `: ${d.came.join("; ")}` : ""}`;
 export function tellTurn(T) {
   const out = [`**${T.who}**, ${T.look || "?"}`];
@@ -90,5 +92,5 @@ export function pairs(a, b) {
 
 if (typeof process !== "undefined" && process.argv?.[1]?.endsWith("tale.mjs")) {
   const { readFileSync } = await import("node:fs"), [a, b] = process.argv.slice(2).map(f => taleOf(JSON.parse(readFileSync(f, "utf8"))));
-  console.log(b ? pairs(a, b).map(p => `## ${p.who}, turn ${p.nth}\n\n### A\n${p.a ? tellTurn(p.a) : "It was out of the fight."}\n\n### B\n${p.b ? tellTurn(p.b) : "It was out of the fight."}\n`).join("\n") : tell(a));
+  console.log(b ? TOP + pairs(a, b).map(p => `## ${p.who}, turn ${p.nth}\n\n### A\n${p.a ? tellTurn(p.a) : "It was out of the fight."}\n\n### B\n${p.b ? tellTurn(p.b) : "It was out of the fight."}\n`).join("\n") : tell(a));
 }
