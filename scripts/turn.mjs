@@ -1906,6 +1906,13 @@ export function followUpOutcome(check, degree, { held = false, who = "The target
   if (out.gm) out.gm = pro(out.gm, forms);   /* "its reach" and the like are the monster's (0.30.1) */
   return out;
 }
+/** What the Conditions Manager made of a Grapple's or a Feint's card (0.81.0), from the rows it writes on it: "grabbed", "restrained", "feint", "immune",
+    "none" when that result puts nothing on, or null when it wrote nothing or couldn't. */
+export function maneuverMade(rows) {
+  if (!Array.isArray(rows) || rows.some(r => ["error", "nodegree", "notarget"].includes(r.state))) return null;
+  if (rows.some(r => r.state === "immune")) return "immune";
+  return rows.find(r => ["grip", "regrip"].includes(r.state))?.what ?? (rows.some(r => /^feint-(crit|next)$/.test(r.state)) ? "feint" : "none");
+}
 /** Which way a push sends a creature: from the middle of the one that pushed to its own, to the nearest of the eight ways. a, b: their squares; an, bn: their
     sizes. Null when both have one middle (one stands in the other's space). */
 export function pushWay(a, an, b, bn) {
