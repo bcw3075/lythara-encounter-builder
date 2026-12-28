@@ -62,6 +62,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (sk-15) {unit} The loop's lp-532 and lp-533: a missed Grab on someone already held ends its own hold, leaves another's, and asks the GM only when nobody knows whose it is.
 - (sk-16) {unit} sk-16 to sk-18, std-7b and the loop's lp-534 and lp-535: how far a push goes and what stops it, a reach of 0, and no swallowing from a Grapple.
 - (sk-17b) {unit} std-7c and lp-536: a Grapple by hand and then a power that needs a hold (Constrict) go in one plan, though not Swallow Whole; a hold a hit made by itself (Tongue Grab) outlasts a plain missed Grapple or Grab and ends only on a critical failure, since the rule ends holds made "using a Grapple" on a failure.
+- (sk-17c) {unit} lp-537: the same when the Grapple's card went to the Conditions Manager, which knows nothing of a hold a hit made (seen live in 0.83.0: a natural 1 left the tongue's hold on).
 - (sk-live9) {live} In PF2 Test: a Tiny hero beside a wall and a Large one along a wall are shoved without crossing it.
 - (sk-live4) {live} A Grapple with the Conditions Manager 0.14.13: grabbed on once, gone at the end of the monster's next turn; a failure waits for nothing; a critical failure asks the GM.
 - (sk-live5) {live} A Feint: the hero is off-guard to that monster only, for its next melee attack (a critical success: until the end of its next turn).
@@ -75,6 +76,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (std-f) {live} Starry Presence: on with the action, off as its next turn starts.
 
 ## Traps
+- A Grapple has two paths: a Grab the Runner settles, and its own Grapple, whose card the Conditions Manager settles. A rule mended on one must be tried on the other (0.83.1).
 - fight.mjs is one long file: a new module-level name may be taken already, and then the whole module does not parse (a second `letGo`, 0.83.0). `lint.mjs` says so; the loop tests don't.
 - PF2e's Veil of Sand (Mummy Pharaoh) has a switch named "veil-of-earth" for an aura that asks for "veil-of-sand" (PF2e's data as of 2026-12-24): the switch does nothing, so it stays a card.
 - "Until the start of its next turn" in such a text is often the condition's end, not the aura's: only "lasts until" counts.
