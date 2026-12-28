@@ -42,7 +42,7 @@ export function start({ ref = "" } = {}) {
 
   /* ---- errors this page shows ---- */
   const note = (kind, text) => { if (B.errors.length < 400) B.errors.push({ t: Date.now(), kind, text: String(text).slice(0, 300) }); };
-  const onErr = e => note("error", e.message ?? e.reason?.message ?? e.reason), was = console.error;
+  const from = e => { const l = String((e.error ?? e.reason)?.stack ?? "").split("\n").filter(x => /^\s*at /.test(x)).slice(0, 5).map(x => x.trim().replace(/https?:\/\/[^/]+/, "")); return l.length ? `\n${l.join("\n")}` : ""; }, onErr = e => note("error", `${e.message ?? e.reason?.message ?? e.reason}${from(e)}`), was = console.error;
   window.addEventListener("error", onErr); window.addEventListener("unhandledrejection", onErr);
   console.error = (...a) => { note("console", a.map(x => x?.message ?? (typeof x === "string" ? x : "")).join(" ")); was.apply(console, a); };
   B.off.push(() => { window.removeEventListener("error", onErr); window.removeEventListener("unhandledrejection", onErr); console.error = was; });

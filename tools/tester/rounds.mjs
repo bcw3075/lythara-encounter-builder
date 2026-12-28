@@ -99,6 +99,8 @@ export function attachRounds(B, H) {
       if (typeof o.target === "string" && o.target.startsWith("$")) { const l = named(o.target); if (!l) miss ??= `${o.target.slice(1)} as a target`; o.target = l; } if (Array.isArray(o.over)) o.over = o.over.map(x => { const l = String(x).startsWith("$") ? named(x) : x; if (!l) miss ??= `${x.slice(1)} to run over`; return l; }); return o; });
     if (miss) { turn.missing = miss; return; }
     const sub = turn.me = H.subRecord(rec, r, R[def.who], { id: c.id, board: c.board ?? "open", steps: def.steps, want: def.want ?? [], pre: {}, labels, ...more });
+    /* Auto begins at once, so the first Strike's face has to lie ready before */
+    if (c.pre?.auto && steps[0]?.do === "strike" && def.want?.[0]) { const foe = H.token(labels[steps[0].target] ?? r.labels?.[steps[0].target]), own = you.strikes?.find(x => x.id === steps[0].item), it = H.token(R[def.who])?.actor?.items.get(steps[0].item) ?? H.token(R[def.who])?.actor?.items.find(i => i.type === "melee" && i.name === own?.name), face = foe && it ? faceFor(def.want[0], it.system.bonus.value, H.ac(foe)) : null; if (face) await B.ask(BRIDGE, "arm", { q: { "*": [face] } }); }
     const ans = await H.submit(r, steps); turn.plan = { state: ans.state, reason: ans.reason ?? null }; sub.answer = ans;
     if (c.pre?.auto) { if (["ready", "running", "done"].includes(ans.state)) turn.auto = await H.playedOut(R[def.who], more.tend, more.over, { degreeFor: more.degreeFor, dcFor: more.dcFor }); } else if (ans.state === "ready") await H.runSteps(sub, R[def.who], R.guard);
     for (const k of ["degreeFor", "dcFor", "tend", "calm", "over"]) delete sub.case[k];   /* the record is saved as text */

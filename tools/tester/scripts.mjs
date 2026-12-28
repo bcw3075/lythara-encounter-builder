@@ -217,7 +217,7 @@ export const SCRIPTS = [
     { id: `tongue:holds-until-out-of-reach${auto}`, creature: "Boggard Warrior", check: "C-3", ruling: true, from: "0.78.0", text: "Tongue Grab: a creature hit by the tongue becomes Grabbed; it can't move beyond the tongue's reach (10 feet)", at: { me: [6, 6], guard: [8, 6], ...ASIDE }, pre, turns: [
       { who: "me", steps: [strike("tongue")], want: ["success"], end: [{ on: "guard", has: "grabbed" }, { on: "guard", lost: 0 }] },
       { who: "me", start: [{ on: "guard", has: "grabbed" }], steps: [{ do: "none" }], over: [{ on: "guard", has: "grabbed" }] },
-      { who: "guard", do: [{ move: [12, 6], after: [{ on: "guard", hasnt: "grabbed" }] }] }] })),
+      { who: "guard", do: [{ move: [12, 6] }], over: [{ on: "guard", hasnt: "grabbed" }] }] })),   /* a held one's own moves are looked at when its turn ends (0.78.0, `looseGrips`) */
   /* ---------- a cry that runs out with this very turn is renewed, never doubled (0.78.1; played 2026-12-27: accepting it is right) ---------- */
   { id: "rally:again-is-renewed", creature: "Hryngar Taskmaster", check: "K-9", from: "0.78.1", text: "Take Them Down!: +1 until the end of its next turn, so cried again on that turn it goes on for a round more", at: { me: [6, 6], guard: [16, 6] }, also: [["Hryngar Bombardier", [6, 10]]], turns: [
     { who: "me", steps: [power("Take Them Down!", {})], end: [{ on: "also1", effect: "Take Them Down!", times: 1 }] },
