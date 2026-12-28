@@ -18,6 +18,7 @@ export function fallTests(check) {
   check("recovery: dying 4 is dead, doomed 1 brings it to 3", /isn't dead/.test(sigs(R(t(0, { dying: 3, unconscious: null }), t(0, { dying: 4, unconscious: null }), 5))) && !R(t(0, { dying: 2, doomed: 1, unconscious: null }), t(0, {}, { dead: true }), 5).length);
   check("recovery: one who dies too early is said", /isn't at its limit/.test(sigs(R(t(0, down), t(0, { dying: 2, unconscious: null }, { dead: true }), 5))));
   check("recovery: never asked is a fault, no button only the stand-in's", judgeRecovery({ who: "p", asked: false }, {})[0].sev === "fault" && judgeRecovery({ who: "p", asked: true, pressed: false }, {})[0].check === "RIG");
+  check("recovery: Toughness makes the check one easier", !R(t(0, down), t(0, { unconscious: null, wounded: 1 }), 10, { base: 9 }).length);
   const heal = { id: "lay-on-hands", heals: { way: 0 } }, wave = { id: "heal-wave", wave: true, roll: "save", damage: true }, H = (b, a, total, more = {}) => ({ who: "h", targets: ["p"], before: { tokens: { p: b } }, after: { tokens: { p: a } }, events: [{ k: "msg", id: "d" }], ...more }), D = total => ({ d: { type: "damage-roll", token: "h", rolls: [{ total }] } });
   check("a heal gives what was rolled, to the maximum", !judgePower(H(t(5), t(11)), heal, D(6)).length && !judgePower(H(t(17), t(20)), heal, D(6)).length && judgePower(H(t(5), t(17)), heal, D(6))[0]?.sev === "fault");
   check("a heal of one at 0 looks at dying too", judgePower(H(t(0, down), t(6, { dying: 1 })), heal, D(6)).some(f => f.check === "C-13b"));

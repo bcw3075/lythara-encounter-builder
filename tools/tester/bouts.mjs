@@ -234,7 +234,7 @@ export function attachBouts(B, H) {
       const t0 = H.snap().tokens[who], dying = t0?.conds.find(c => c.slug === "dying")?.value ?? 0; if (!t0 || t0.dead || !dying) return; const from = H.mark(); let card = null;
       for (let k = 0; k < 30 && !(card = H.recoveryCard(who)); k++) { stopped(); await H.sleep(200); }
       const pressed = !!card && await B.ask(PLAYER, "pressCard", { card, label: "Recovery Check", q: {} }).catch(() => false); await settle(2500); const events = H.since(from); H.keepCards(rec, events);
-      turn.recovery = { who, asked: !!card, pressed: !!pressed, before: t0, after: H.snap().tokens[who], events }; }
+      turn.recovery = { who, base: H.token(who).actor?.system?.attributes?.dying?.recoveryDC ?? 10 /* Toughness makes it 9 */, asked: !!card, pressed: !!pressed, before: t0, after: H.snap().tokens[who], events }; }
     function undead(id) { return !!H.snap().tokens[id]?.traits?.includes("undead"); }
     /* a monster's own reaction is offered to the GM: taken or passed by the seed, and kept */
     async function reactions() { for (let q = 0; q < 6; q++) { const o = H.offers()[0]; if (!o) return; const pick = seeded(mix(seed, k, q))() < .7 ? "do" : "skip"; (rec.offered ??= []).push({ turn: k, token: o.token, pick }); await H.press(o.id, pick); await H.closed(o.id).catch(e => { rec.offered.at(-1).error = e.message; }); await settle(900); } }
