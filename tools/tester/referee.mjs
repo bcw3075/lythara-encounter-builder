@@ -150,7 +150,7 @@ export function judgeCase(rec) {
       else { const want = FLOWS[s.check][m.outcome] ?? []; for (const w of want) if (!has(T1, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}: ${w} isn't on the target`, { want: w, got: T1?.conds.map(k => k.slug).join() });
         if (!want.length) for (const w of ["grabbed", "restrained", "prone"]) if (has(T1, w) && !has(T0, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}, and the target is ${w}`, { want: "nothing" });
         if (m.outcome === "criticalFailure" && s.check === "trip" && !has(M1, "prone")) f("C-4", "fault", "a critically failed Knockdown leaves the monster standing", { want: "prone", got: M1.conds.map(k => k.slug).join() });
-        if (m.outcome === "criticalSuccess" && s.check === "trip" && pool(T1) >= pool(T0)) f("C-4", "fault", "a critical Knockdown's 1d6 isn't done", { want: "less than " + pool(T0), got: pool(T1) });
+        if (m.outcome === "criticalSuccess" && s.check === "trip" && pool(T1) >= pool(T0) && !msgs.some(x => /takes no damage|is unharmed/i.test(x.text ?? "")) /* a champion's Glimpse of Redemption stopped it (n28w1, 3301) */) f("C-4", "fault", "a critical Knockdown's 1d6 isn't done", { want: "less than " + pool(T0), got: pool(T1) });
         const map = (m.mods ?? []).find(x => /map|multiple/.test(x[0] ?? "")); if (map && !s.skill) f("G-13", "fault", "a follow-up carries the multiple attack penalty", { got: JSON.stringify(map) });
         if (s.skill && !!map !== (s.variant ?? 0) > 0) f("G-13", "fault", map ? "a Trip with no attack before it carries the multiple attack penalty" : "a Trip after an attack is rolled without the multiple attack penalty", { want: `after ${s.variant ?? 0} attacks`, got: JSON.stringify(m.mods ?? []) }); } }
 
