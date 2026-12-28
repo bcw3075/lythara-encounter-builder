@@ -7691,6 +7691,20 @@ async function handRelease(message) {
   const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = tok && fightOf(tok), all = () => combat ? handTargets(combat, message).map(y => y.target.id) : [];
   await message.update({ [`flags.${ID}.hand`]: { hold: false, mine: !x ? [] : x.reaction.apply?.length ? x.reaction.apply.map(y => y.t) : x.reaction.miss || x.reaction.yours ? all() : [] } });
 }
+/** Is a card held with no question behind it and no save still to come on it (0.79.0)? Then the runner's page hasn't looked at it: online, and perhaps frozen. */
+export function handStuck(message) {
+  if (message?.flags?.[ID]?.hand?.hold !== true || game.combats.some(c => Object.values(turns(c).requests ?? {}).some(r => r?.reaction?.hand && r.reaction.card === message.id))) return false;
+  const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = tok && fightOf(tok); return !combat || !handTargets(combat, message).some(x => x.share == null);
+}
+/** Once such a card is let go, does its damage go on by itself? The Conditions Manager does it on the active GM's page, so not when that is the frozen one. */
+export const handItself = () => { try { return !!game.modules.get(CONDITIONS_MANAGER)?.active && !!game.settings.get(CONDITIONS_MANAGER, "spellDamage") && game.users.activeGM?.id !== runner()?.id; } catch { return false; } };
+/** "Don't wait" on it, from any GM's page: what the runner writes when nobody could react. Where the damage doesn't go on by itself every creature is the GM's, so a page
+    that wakes up later doesn't put it on a second time. */
+export async function handLetGo(message) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this."); if (!handStuck(message)) return;   /* it woke up meanwhile */
+  const tok = game.scenes.get(message.speaker?.scene)?.tokens.get(message.speaker?.token), combat = tok && fightOf(tok);
+  await message.update({ [`flags.${ID}.hand`]: { hold: false, mine: handItself() || !combat ? [] : handTargets(combat, message).map(x => x.target.id) } });
+}
 /** A monster's card that this module isn't making itself (the runner's `createChatMessage` hook). */
 export async function onHandCard(message) { try { return await handCard(message); } finally { if (isRunner()) await handRelease(message).catch(e => console.warn(`${ID} | held damage`, e)); } }
 /** What must be read as the card arrives is read before the first wait. */
@@ -7705,7 +7719,8 @@ async function handCard(message) {
   const mine = (async () => {
     const early = moment === "damage" && before ? await handOpen(combat, tok, message, { hand: "damage", after: true }) : null;   /* the question about its hit is still open: this card waits at once */
     try { await before; } catch { /* it said so itself */ }
-    try { if (again) await handStale(combat, tok, message); await work?.(combat, tok, message, early); }
+    try { if (moment === "damage" && message.flags?.[ID]?.hand?.hold === false) return;   /* 0.79.0: a GM let it go while this page slept */
+      if (again) await handStale(combat, tok, message); await work?.(combat, tok, message, early); }
     catch (e) { if (e?.gone) return; console.error(`${ID} | reactions to a blow played by hand`, e);   /* whatever it had opened for this card is over, or the card stays locked */
       for (const [id, r] of Object.entries(turns(combat).requests ?? {})) if (r?.reaction?.hand && r.reaction.card === message.id && r.state === "running") await handCut(combat, id, `The reactions to this card stopped on an error (${e.message})`).catch(() => {}); }
   })();
@@ -7811,6 +7826,7 @@ async function handDamage(combat, tok, message, early = null) {
   const seen = first ? first.log?.[0] ?? {} : ctx.outcome === "criticalSuccess" ? { attack: { message: null, degree: 3 } } : {}, had = first?.gates?.[0]?.before, carry = { log: { 0: seen }, gates: had ? { 0: { before: had } } : {} };
   if (!prior.length && !hits.some(maybe)) return over();
   const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target, ...carry });
+  if (message.flags[ID]?.hand?.hold === false) return handClose(combat, id);   /* let go while this was written (0.79.0): asked now, the damage would go on twice */
   if (early) await save(combat, id, { ...carry, labels: { T: list[0].target.id }, reaction: { by: list[0].target.id, after: false } });
   if (firstId) await save(combat, firstId, { reaction: { used: true } });
   const hg = await harmGate(combat, id, 0, tok, hits); if (typeof hg === "string" && hg !== "stopped") return handCut(combat, id, "The reactions to this damage weren't finished");

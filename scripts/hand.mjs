@@ -29,6 +29,10 @@ export const counteredBefore = (requests = {}, at = {}) => { const last = Object
   .sort((a, b) => (b[1].at ?? 0) - (a[1].at ?? 0))[0]; return last?.[1].reaction.countered ? last : null; };
 /** What a hand question's record says of itself on Monster Turns and in the History. */
 export const handLine = ({ monster = "A monster", hand = "attack", name = null, target = null } = {}) => hand === "cast" ? `${monster} casts ${name ?? "a spell"}, played by you.` : `${monster}'s ${name ?? "attack"}${target ? ` ${hand === "damage" ? "hurts" : "hits"} ${target}` : ""}, played by you.`;
+/** The strip on a held card the runner's page hasn't looked at (0.79.0): the way out that used to be a reload of that page. itself: once let go, the Conditions Manager puts the
+    damage on; else the card's own buttons do. */
+export const heldStrip = ({ runner = "The account that runs monster turns", itself = true } = {}) => ({ lock: false, lines: [`${runner} hasn't looked at this card yet, so its damage waits. That page may be frozen: load it again if this goes on. ${itself ? "Don't wait puts the damage on now, with nobody asked for a reaction." : "After Don't wait, use the card's own damage buttons."}`],
+  buttons: [{ do: "letgo", label: "Don't wait", title: "Go on without the party's reactions to this damage" }] });
 /** The strip on the card: { lock (PF2e's own damage buttons wait), lines, buttons: [{ do, label, title, main }] } or null for none.
     r: the question's record; allies: the names of whom the damage goes to; asking: [{ name, reaction, row, gm, rolling, makes, use, pass, left (its player is gone) }] still unanswered; away: the runner is offline. */
 export function handStrip(r, { asking = [], allies = [], monster = "The monster", away = false } = {}) {
