@@ -1291,7 +1291,7 @@ async function settle(combat, combatant) {
     word why. Its card says so, once. Not on a turn the GM stepped back to, nor on a second look at the turn it was asked for. */
 async function cameRound(combat, tok, r) {
   const since = turnSince.get(combat.id), id = Object.entries(turns(combat).requests ?? {}).find(([, x]) => x === r)?.[0]; if (!id || r.state !== "done" || since == null || !(since > r.since) || steppedBack.has(combat.id) || String(r.note ?? "").includes("came round again")) return;
-  if (r.autoEnd && !r.gmEnded) return endAfter(combat, id);   /* 0.83.4: Auto ended it once and does so again; the 10 s check would, only later */
+  if (r.autoEnd && !r.gmEnded && endsItself(r, tok)) return endAfter(combat, id);   /* 0.83.4: Auto ended it once and does so again; the 10 s check would, only later */
   await save(combat, id, { noteAt: Date.now(), note: joinNote(combat, id, pro(`${tok.name} has had {their} turn this round and it came round again: press Next Turn.`, P(tok, combat))) });   /* noteAt (0.83.4): newer than another monster's last note, so it is the one shown */
 }
 async function onTurnChange(combat, { tick = false } = {}) {
