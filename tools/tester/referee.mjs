@@ -23,7 +23,7 @@ const itemOf = (items, id) => items?.[id] ?? Object.values(items ?? {}).find(i =
 export const attackWithNoRoll = (S, rec) => S.step.do === "ability" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack") && !rolledItself(S, rec);
 /* a party member's reaction Strike in the same step isn't the monster's roll */
 /* an action with the attack trait that is a skill check (Escape, Trip, Shove): an attack all the same. The check after a hit (Grab, Knockdown) isn't one */
-const byCheck = (S, rec) => S.step.item === "escape" || S.step.do === "escape" || S.step.do === "ability" && S.step.mode !== "check" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack"), isAttack = (m, S, rec) => m?.type === "attack-roll" || m?.type === "skill-check" && byCheck(S, rec);
+const byCheck = (S, rec) => S.step.item === "escape" || S.step.do === "escape" || S.step.skill && S.step.check === "trip" || S.step.do === "ability" && S.step.mode !== "check" && !!itemOf(rec.items, S.step.item)?.traits?.includes("attack"), isAttack = (m, S, rec) => m?.type === "attack-roll" || m?.type === "skill-check" && byCheck(S, rec);
 const rolledItself = (S, rec) => S.events.some(e => e.k === "msg" && isAttack(rec.msgs[e.id], S, rec) && (!rec.me || !rec.msgs[e.id].token || rec.msgs[e.id].token === rec.me));
 const NUMBER = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4 };
 /** The Strikes a power's own text has it make ("makes one Fangs Strike and two Tail Strikes": 3). Only a plain sentence about the creature itself is read. */
@@ -151,7 +151,23 @@ export function judgeCase(rec) {
         if (!want.length) for (const w of ["grabbed", "restrained", "prone"]) if (has(T1, w) && !has(T0, w)) f(s.check === "trip" ? "C-4" : "C-3", "fault", `${m.outcome}, and the target is ${w}`, { want: "nothing" });
         if (m.outcome === "criticalFailure" && s.check === "trip" && !has(M1, "prone")) f("C-4", "fault", "a critically failed Knockdown leaves the monster standing", { want: "prone", got: M1.conds.map(k => k.slug).join() });
         if (m.outcome === "criticalSuccess" && s.check === "trip" && pool(T1) >= pool(T0)) f("C-4", "fault", "a critical Knockdown's 1d6 isn't done", { want: "less than " + pool(T0), got: pool(T1) });
-        const map = (m.mods ?? []).find(x => /map|multiple/.test(x[0] ?? "")); if (map) f("G-13", "fault", "a follow-up carries the multiple attack penalty", { got: JSON.stringify(map) }); } }
+        const map = (m.mods ?? []).find(x => /map|multiple/.test(x[0] ?? "")); if (map && !s.skill) f("G-13", "fault", "a follow-up carries the multiple attack penalty", { got: JSON.stringify(map) });
+        if (s.skill && !!map !== (s.variant ?? 0) > 0) f("G-13", "fault", map ? "a Trip with no attack before it carries the multiple attack penalty" : "a Trip after an attack is rolled without the multiple attack penalty", { want: `after ${s.variant ?? 0} attacks`, got: JSON.stringify(m.mods ?? []) }); } }
+
+    /* Demoralize by any monster trained in it (0.79.1; Player Core, Demoralize): frightened 1 or 2, never less than it had; mental, so the mindless feel nothing */
+    if (s.mode === "check" && s.check === "demoralize") { const m = msgs.find(x => x.type === "skill-check");
+      if (!m) { if (!S.stall) f("G-3", "fault", "a Demoralize with no check", { got: `${S.state}: ${S.note ?? ""}` }); }
+      else { const immune = (T0?.iwr?.immunities ?? []).some(i => ["mental", "emotion", "fear-effects", "auditory"].includes(i.type ?? i)), was = val(T0, "frightened") ?? 0, now = val(T1, "frightened") ?? 0, gives = immune ? 0 : { success: 1, criticalSuccess: 2 }[m.outcome] ?? 0;
+        if (now !== Math.max(was, gives)) f("C-4", "fault", `a Demoralize (${m.outcome}) leaves the wrong frightened`, { want: Math.max(was, gives), got: now });
+        if ((m.mods ?? []).some(x => /map|multiple/.test(x[0] ?? ""))) f("G-13", "fault", "a Demoralize carries the multiple attack penalty", { got: JSON.stringify(m.mods) }); } }
+
+    /* one check against a few (0.79.1: Goblin Song): the roll held against each one's own DC, and the effect of its result on each */
+    if (s.mode === "contest") { const R = S.claim?.rolled, m = msgs.find(x => x.type === "skill-check" || x.type === "check"), die = m?.rolls?.[0]?.dice?.[0]?.results?.[0] ?? null;
+      if (!R) { if (!S.stall) f("G-3", "fault", "one check against a few, and no roll", { got: `${S.state}: ${S.note ?? ""}` }); }
+      else for (const x of R.results ?? []) { const id = rec.labels?.[x.label], a = A[id], z = Z[id]; if (x.why || !a || !z || R.total == null) continue; const save = a.saves?.[s.against], dc = Number.isFinite(save) ? save + 10 : null;
+        if (dc != null && die != null) { let d = R.total >= dc + 10 ? 3 : R.total >= dc ? 2 : R.total <= dc - 10 ? 0 : 1; d = Math.max(0, Math.min(3, d + (die === 20 ? 1 : die === 1 ? -1 : 0))); if (d !== x.degree) f("C-1", "fault", "one check against a few: the wrong degree", { want: `${d} (${R.total} against DC ${dc}, die ${die})`, got: x.degree }); }
+        const all = Object.values(s.effects ?? {}).map(e => e.name), on = t => (t.effects ?? []).filter(e => !e.expired && all.includes(e.name)).map(e => e.name), full = s.effects?.[3]?.name, want = on(a).includes(full) ? full : s.effects?.[x.degree]?.name ?? null;
+        if (want ? !on(z).includes(want) : on(z).some(n => !on(a).includes(n))) f("C-4", "fault", "one check against a few: the wrong effect on one of them", { want: `${by(id)}: ${want ?? "nothing new"}`, got: on(z).join() || "nothing" }); } }
 
     /* doubled: one condition put on twice, one effect twice */
     const made = {}; for (const e of S.events) if (e.k === "item+" && !["persistent-damage", "off-guard", "immobilized"].includes(e.slug)) (made[`${e.token}|${e.slug}`] ??= []).push(e.id);
