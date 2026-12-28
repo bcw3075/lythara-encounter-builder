@@ -1214,14 +1214,22 @@ function checkSwallow(step, ab, t, { ctx, last, attacks, no }) {
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "swallow", target: step.target, targetName: name, rupture: S.rupture, flat: t.flat ?? 0, attack: true, mapCounts: true, variant: Math.min(attacks, 2), ...(t.held || t.maybeHeld ? {} : { needsHold: true }) } };
 }
 const TALK = ["say", "order"];
+/** A free follow-up left out because its Strike missed (0.79.0): never done, so it is nobody's last action. */
+export const leftOut = (step, rec) => step?.do === "ability" && !step.power && typeof rec?.dropped === "string";
+/** Is step i a follow-up that costs nothing (Improved Grab and its kin) whose Strike, just made, missed? Then it is lost at no cost, and what is left of
+    the plan needn't be thought of again (0.79.0). One that costs an action still asks: that action is free for something else. */
+export function lostFollowUp(steps = [], log = {}, i = 0) {
+  const s = steps?.[i]; if (s?.do !== "ability" || s.power || s.mode !== "check" || !s.needsHit || s.actions !== 0) return false;
+  const b = lastDone(steps, log, i); return b?.step?.do === "strike" && b.step.target === s.target && ((b.rec.attack && b.rec.attack.degree < 2) || b.rec.flat?.ok === false);
+}
 /** The last thing it did that is an action, out of the thinker's list of what is done: a word or an order in between is none. */
 export const acted = (done = []) => (done ?? []).findLast(d => !TALK.includes(d?.do)) ?? null;
 /** The same among a plan's steps before step i, with its record; null when there is none (`lastAction` then looks at what was done before the plan). */
-export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex(s => !TALK.includes(s?.do)); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
+export function lastDone(steps = [], log = {}, i = 0) { const k = (steps ?? []).slice(0, i).findLastIndex((s, n) => !TALK.includes(s?.do) && !leftOut(s, log?.[n])); return k < 0 ? null : { step: steps[k], rec: log?.[k] ?? {} }; }
 /** The action before the last one (0.76.0: a Rend needs two hits in a row), as `lastAction` reads them: among a plan's steps before step i, then in the
     thinker's list of what was done before the plan. */
 export function doneBefore(steps = [], log = {}, i = 0, done = []) {
-  const all = [...(done ?? []).filter(d => !TALK.includes(d?.do)).map(d => ({ done: d })), ...(steps ?? []).slice(0, i).map((step, k) => ({ step, rec: log?.[k] ?? {} })).filter(x => !TALK.includes(x.step?.do))];
+  const all = [...(done ?? []).filter(d => !TALK.includes(d?.do)).map(d => ({ done: d })), ...(steps ?? []).slice(0, i).map((step, k) => ({ step, rec: log?.[k] ?? {} })).filter(x => !TALK.includes(x.step?.do) && !leftOut(x.step, x.rec))];
   return all.at(-2) ?? null;
 }
 /** Its last action this turn before a plan, for an ability that needs it (Grab, Knockdown...): from the step just done with its record, or from the last
@@ -1312,6 +1320,7 @@ export function doneStep(step, rec = {}, forms = IT) {
 }
 function doneStepIt(step, rec = {}) {
   if (step.power) { const { power, ...rest } = step; return { ...(rec.dropped ? { do: step.do, ...(step.target ? { target: step.target } : {}), result: "not done: it no longer worked, and the action is spent" } : doneStepIt(rest, rec)), of: power.of }; }   /* 0.75.0: a part of a power */
+  if (leftOut(step, rec)) return { do: "ability", item: step.item, result: "not done: the Strike before it missed" };
   /* Hide and Sneak are secret rolls (Rhea, 2026-11-07, B): the thinker learns what it did, never whether it worked */
   if (step.do === "hide") return { do: "hide", result: rec.applied ? "hid (whether it worked is secret)" : rec.gm ? "card posted for the GM to apply" : "unknown" };
   if (step.do === "seek") return { do: "seek", aim: step.aim, result: rec.applied ? "searched: what {they} {perceives|perceive} now shows what {they} found" : rec.gm ? "card posted for the GM to apply" : "unknown" };
