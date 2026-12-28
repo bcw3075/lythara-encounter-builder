@@ -1222,10 +1222,11 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (!target) return no(straight);
   const t = ctx.targets[target]; if (!t) return no(`{they} {doesn't|don't} know of "${target}".`);
   const follow = after && last.target === target && last.hit !== false;
-  if (!follow) {
+  /* 0.83.0: a Grab that costs an action, at one it holds by a Grab already, keeps the hold with no check even straight after a hit: a check could only lose it */
+  if (!follow || (ab.followUp === "grapple" && t.held && !t.handHeld && ab.cost > 0)) {
     /* Grab's other use: keep hold of a creature it has grabbed or restrained, with no check (it lasts to the end of its next turn). `held` is true only for a
        grip this monster's own Grab made (the glue keeps them), so another creature's grip doesn't count and nothing is given away. */
-    if (ab.followUp === "grapple" && t.held) {
+    if (ab.followUp === "grapple" && t.held && !t.handHeld) {
       const reach = Math.max(0, ...(ctx.strikes ?? []).filter(s => !s.ranged && (s.effects ?? []).includes(ab.effect)).map(s => s.reach ?? 5));
       const d = distanceTo(t, reach); if (d > reach) return no(`${t.name ?? target} is ${d} ft away, out of reach to keep hold of.`);
       if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
