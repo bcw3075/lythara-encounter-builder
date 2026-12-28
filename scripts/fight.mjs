@@ -1308,6 +1308,10 @@ async function onTurnChange(combat, { tick = false } = {}) {
   if (cmd && outcomeOf(cmd.degree) === "gm" && !cmd.angel) return;
   if (!tok?.getFlag(ID, "run") || !runnable(tok)) { followTurn(combat).catch(e => console.warn(`${ID} | floor`, e)); return; }
   if ((partyMember(tok.actor) || playerChar(tok.actor)) && isDown(tok.actor)) return;   /* dying or unconscious: its turn (the recovery check) is the GM's, and every plan would be refused (0.18.0 review) */
+  if (delaying(combat, tok)) {   /* back in the order: the tracker's hourglass goes, one from an earlier round or set by hand too (0.84.1), or it would have no reaction from then on */
+    await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));
+    if (fightGone() || combat.combatant?.id !== combatant.id) return;
+  }
   /* 0.49.0 (cm-7): a monster that is down (dying, or knocked out at 0 HP: the Conditions Manager's dying rules and its recovery check) can't act:
      after its turn's start (the recovery check) the module passes the turn */
   if (monsterDown(tok.actor)) return passTurn(combat, combatant, tok, "down");
@@ -1327,7 +1331,6 @@ async function onTurnChange(combat, { tick = false } = {}) {
   const afterDelay = mine.some(r => r.delayed);
   starting.add(key);   /* before the first await (0.39.10): a second call during the flag's round trip found no key and made a second request */
   try { await holdFloor(tok, async () => {
-    if (afterDelay && combatant.flags?.[HUD]?.delayed && game.modules.get(HUD)?.active) await combatant.unsetFlag(HUD, "delayed").catch(e => console.warn(`${ID} | HUD delayed flag`, e));   /* back in the order: the tracker's hourglass goes */
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     const opened = await ensureScene(combat, tok);
@@ -7345,7 +7348,9 @@ export function applyDamageWrap(wrapped, args = {}, ...rest) {
 const usedReactions = (combat, tok) => { const r = turns(combat).reacted?.[tok.id], now = blocking.get(`${combat.id}|${tok.id}`) ?? 0;
   const u = !r ? {} : r.strike || r.blocks || r.others ? { strike: r.strike ?? 0, block: r.blocks ?? 0, other: r.others ?? 0 } : r.block ? { block: 1 } : { strike: 1 }; return now ? { ...u, block: (u.block ?? 0) + now } : u; };
 const extrasOf = actor => ["action", "feat"].flatMap(k => actor?.itemTypes?.[k] ?? []).map(i => extraReactions(i.system?.description?.value));
-const reactionLeft = (combat, tok, kind) => reactionFree(usedReactions(combat, tok), extrasOf(tok.actor), kind);
+/** Is it Delaying (PF2e HUD's hourglass, which runDelay sets too)? No reactions until it is back in the order (Player Core pg. 416, as reactorsFor asks for heroes). */
+const delaying = (combat, tok) => !!game.modules.get(HUD)?.active && !!combat.combatants.find(c => tidOf(c) === tok.id)?.flags?.[HUD]?.delayed;
+const reactionLeft = (combat, tok, kind) => !delaying(combat, tok) && reactionFree(usedReactions(combat, tok), extrasOf(tok.actor), kind);
 /** The record of one more reaction used this round. more: { block: why } or { request }; struck: the creature a Strike was at, in which turn, with what
     ({ by, on, item }), added to those before it. */
 const spentReaction = (combat, tok, kind, more, struck = null) => { const u = usedReactions(combat, tok), was = turns(combat).reacted?.[tok.id]?.struck ?? [];
@@ -7661,7 +7666,7 @@ async function runReaction(combat, id) {
   if (r.reaction.hand) return handApply(combat, id, tok);   /* 0.77.0 */
   if (tok && r.reaction.does === "save") return runOwnSave(combat, id, r, tok, target, end);
   if (tok && r.reaction.byHand) {   /* 0.75.0: a Step she makes; the reaction is spent */
-    const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : `${tok.name} has already used {their} reaction this round.`);
+    const cant = cantReact(tok.actor); if (cant || !reactionLeft(combat, tok, "other")) return end(cant ? pro(cant, P(tok, combat)) : (delaying(combat, tok) ? `${tok.name} is delaying, so {they} {has|have} no reaction until {their} turn.` : `${tok.name} has already used {their} reaction this round.`));
     const step = r.reaction.stepTo && await ensureScene(combat, tok) ? await scuttleTo(combat, tok).catch(() => null) : null;   /* worked out anew: others may have moved */
     if (!step && r.reaction.auto) return save(combat, id, { go: false, "reaction.auto": false, "reaction.stepTo": null });   /* no Step gains anything any more: hers to choose, nothing spent */
     await saveTurns(combat, { [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }), ...(step ? { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`requests.${id}.steps`]: [step] } : {}) });
@@ -7670,7 +7675,7 @@ async function runReaction(combat, id) {
     if (request(combat, id)?.state === "manual") return;
     return save(combat, id, { state: "done", pos: 1, note: joinNote(combat, id, went === "next" ? `${tok.name} Stepped (${r.reaction.byHand}).` : `The Step may not have finished: move ${tok.name} one square yourself if {they} didn't.`) }); }
   if (!tok || !target) return end("One of them is gone.");
-  const kind = r.reaction.falling || r.reaction.own ? "other" : "strike"; if (!reactionLeft(combat, tok, kind) || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
+  const kind = r.reaction.falling || r.reaction.own ? "other" : "strike"; if (!reactionLeft(combat, tok, kind) || turns(combat).rx?.[tok.id]) return end((delaying(combat, tok) ? `${tok.name} is delaying, so {they} {has|have} no reaction until {their} turn.` : `${tok.name} has already used {their} reaction this round.`));   /* `rx`: a party-side creature's box ticked since the offer (0.60.0, EB-47) */
   const falling = r.reaction.falling ?? null, rxName = falling ?? r.reaction.own ?? "Reactive Strike";   /* 0.52.0: a Strike as it falls is made at 0 HP, before it is destroyed */
   if (falling ? fallingCant(tok.actor) : isDown(tok.actor) || cantAct(tok.actor) || cantAttack(tok.actor) || ["stunned", "confused"].some(k => tok.actor.hasCondition?.(k))) return end(`${tok.name} can't react now.`);   /* stunned or confused since the offer too, as monsterReactors asks (0.60.0, EB-47) */
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
@@ -7709,7 +7714,7 @@ async function runReaction(combat, id) {
 async function runOwnSave(combat, id, r, tok, target, end) {
   if (!target) return end("One of them is gone.");
   if (isDown(tok.actor) || cantReact(tok.actor)) return end(`${tok.name} can't react now.`);
-  if (!reactionLeft(combat, tok, "other") || turns(combat).rx?.[tok.id]) return end(`${tok.name} has already used {their} reaction this round.`);
+  if (!reactionLeft(combat, tok, "other") || turns(combat).rx?.[tok.id]) return end((delaying(combat, tok) ? `${tok.name} is delaying, so {they} {has|have} no reaction until {their} turn.` : `${tok.name} has already used {their} reaction this round.`));
   if (!await ensureScene(combat, tok)) return save(combat, id, { go: false, note: cantOpen() });
   await saveTurns(combat, { [`requests.${id}.state`]: "running", [`requests.${id}.go`]: false, [`requests.${id}.since`]: clock(), [`reacted.${tok.id}`]: spentReaction(combat, tok, "other", { request: id }) });
   /* found live (2026-12-25): the Conditions Manager leaves every card of this page alone unless it says it is handed over, so a failed save left nobody Prone */
@@ -8239,7 +8244,7 @@ async function swallowerGone(combat, tok) {
 async function offerFalling(combat, c, t, f) {
   const scene = sceneOf(combat), t0 = turns(combat), a = t.actor;
   const note = async words => { const id = foundry.utils.randomID(8); await saveTurns(combat, { [`fell.${t.id}`]: whole({ round: combat.round, name: f.name, none: words }), [`requests.${id}`]: { state: "done", reaction: whole({ by: null, gate: "falling", sure: false, kind: "fell", falling: f.name, strike: null }), combatantId: c.id, tokenId: t.id, turnOf: combat.combatant?.id ?? null, round: combat.round, turn: combat.turn, at: Date.now(), since: clock(), log: {}, labels: {}, steps: [], pos: 0, tries: 0, note: words } }); };
-  if (!reactionLeft(combat, t, "other") || t0.rx?.[t.id]) return note(`${t.name} fell to 0 HP with ${f.name}, but ${pro("{their}", P(t, combat))} reaction was already spent this round.`);
+  if (!reactionLeft(combat, t, "other") || t0.rx?.[t.id]) return note(`${t.name} fell to 0 HP with ${f.name}, but ${pro(delaying(combat, t) ? "{they} {is|are} delaying, so {they} {has|have} no reaction" : "{their} reaction was already spent this round", P(t, combat))}.`);
   const cant = fallingCant(a); if (cant) return note(`${t.name} fell to 0 HP with ${f.name}, but ${pro("{they} {is|are}", P(t, combat))} ${cant} and can't strike.`);
   const strikes = strikesWithIds(a).filter(({ strike: s }) => !droppedWeapon(a, s)).map(({ id, strike: s }) => ({ id, name: s.label, ranged: !!s.item?.isRanged, reach: a.getReach?.({ action: "attack", weapon: s.item }) ?? 5, range: Number(s.item?.range?.increment ?? s.item?.system?.range?.increment ?? 0) || 0, mod: strikeMods((s.variants ?? []).map(v => v.label))[0] ?? 0 }));
   if (!strikes.length) return note(`${t.name} fell to 0 HP with ${f.name}, but has no Strike to make.`);
