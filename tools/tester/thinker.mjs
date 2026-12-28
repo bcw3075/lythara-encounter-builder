@@ -45,7 +45,7 @@ const INSIDE = /\bin the swarm['’]s space|\bin its space/i;
 /** Is this one in its own grip? Since 0.78.0 the packet names who holds whom; before that a Grabbed was anybody's. */
 export const gripped = (packet, f) => f.heldBy ? f.heldBy.includes("you") : (packet.schema ?? 0) < 27 && /grabbed|restrained/.test(JSON.stringify(f.conditions ?? []).toLowerCase());
 const HANDS = /^(?:attack|manipulate)$/;
-const GRIP = /(?:has|it has|creature) (?:a creature )?grabbed or restrained/i;
+const GRIP = /(?:has|it has|creature) (?:a creature )?grabbed or restrained|\bhave a creature grabbed\b/i;
 /** The moves worth trying first: [{ key, steps, cost }]. Each is legal as far as the packet tells. */
 export function options(packet) {
   const you = packet.you, left = you.actionsLeft ?? 0, out = [], add = (key, cost, steps) => { if (cost <= left) out.push({ key, cost, steps }); }, conds = JSON.stringify(you.conditions ?? []).toLowerCase(), held = mustStay(you);
@@ -65,7 +65,7 @@ export function options(packet) {
   if (swarm && !held && !/prone/.test(conds)) for (const f of foes.filter(f => f.d > 0).slice(0, 2)) for (const to of squaresBy(you, f, [], 0, you.speed ?? 25).slice(0, 2)) { add("swarm-onto", 1, [{ do: "stride", to }]);
     if (feetBetween({ square: to, size: you.size }, f) === 0) for (const a of (you.abilities ?? []).filter(a => inside(a) && a.kind === "action" && a.usesLeft !== 0 && !a.recharging)) add(`ability:${a.id}`, 1 + Number(a.cost), [{ do: "stride", to }, { do: "ability", item: a.id }]); }
   for (const a of you.abilities ?? []) {
-    if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging) continue; const c = Number(a.cost); if (inside(a) && foes[0]?.d !== 0) continue;
+    if (a.followUp || ["passive", "reaction"].includes(a.kind) || a.cost == null || a.usesLeft === 0 || a.recharging || /\bhiding in water\b/i.test(a.text ?? "")) continue; /* the board is dry */ const c = Number(a.cost); if (inside(a) && foes[0]?.d !== 0) continue;
     if (a.shield) { if (!/up already/.test(a.shield)) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id }]); continue; } if (a.medicine) continue;
     if (a.escape) { const by = (you.heldBy ?? []).find(l => others.some(o => o.label === l)) ?? (/grabbed|restrained/.test(conds) ? foes.find(f => f.d <= 10)?.label : null); if (by) add(`ability:${a.id}`, c, [{ do: "ability", item: a.id, target: by }]); continue; }
     if (a.runs) { const step = runsStep(a, { you, foes, others, melee, held: held || /prone/.test(conds) }); if (step) add(`ability:${a.id}`, c, [step]); continue; }
