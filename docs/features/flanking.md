@@ -1,7 +1,7 @@
 ---
 feature: flanking
 files: [scripts/flank.mjs]
-functions: [fight.mjs:flankFor]
+functions: [fight.mjs:flankFor, fight.mjs:clearOn]
 dependsOn: [packet, minds, memory, moves, brain]
 since: 0.44.0
 ---
@@ -57,4 +57,4 @@ Settled by Angel at build time, told to Rhea, hers to change:
 - Heights: a flier, a burrowed creature or one up a tree is left out on both sides.
 - Its back is judged from the squares right beside it only; a second foe with a long weapon could flank from further off.
 - Setting a flank up for an ally who hasn't moved yet is left to the thinker.
-- A thin wall line between a flank square and the foe is not looked at: the geometry is PF2e's own flanking test, which has no walls in it. Survey Sheet's encounter maps block whole squares, which the route already respects; on a hand-walled map a listed square can lie across a wall from the foe, and its back never reads "covered" from a wall line (only from blocked squares and allies).
+- Thin wall lines: since 0.79.0 a square with a solid wall (one that stops movement and sight, the test a Strike is checked with) between it and the foe is no flank square, a creature across such a wall isn't told it is flanking, and Goblin Scuttle's Step isn't taken to one (`clearOn`, the world's `clear`). Still not looked at: a wall between the ally and the foe, a foe whose reach crosses a wall in the danger fields and "flankedBy", and its back, which reads "covered" only from blocked squares and allies.

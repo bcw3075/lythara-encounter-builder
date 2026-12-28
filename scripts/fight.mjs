@@ -1131,6 +1131,8 @@ async function packetBody(combat, tok, turn, opts = {}) {
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
+/** No wall between two creatures ({ square, size }), by the test a Strike is checked with (0.79.0: a flank square could lie across a wall from the foe). */
+function clearOn(scene, tok) { let walls = null; return (a, b) => effectBetween(a.square, a.size, b.square, b.size, walls ??= solidWalls(scene, levelOf(tok))); }
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
     (its size, how far its weapon reaches, whether it is up and able to fight), a foe's reaction only once this monster has seen it used (a
     "reactive" line in its notebook, whatever its Mind makes of the rest of that notebook), and routes through the world as it knows it. Nothing
@@ -1151,7 +1153,7 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   const melee = (you.strikes ?? []).filter(s => !("range" in s)), speed = landSpeed(a), prone = !!a.hasCondition?.("prone");
   const me = { label: you.label, square: you.square, size: sizeOf(tok), reach: Math.max(0, ...melee.map(s => Number.isFinite(Number(s.reach)) ? Number(s.reach) : 5)), able: !!a.canAttack && !cantAttack(a) && fl(a).canFlank !== false, flankable: fl(a).flankable !== false, speed, actions: you.actionsLeft, canMove: !cantMove(a) && speed > 0 && !prone, canStep: speed >= 10 };   /* prone: it must Stand before any Stride or Step, so no square is promised (review 1) */
   const route = await mover(combat, tok, speed * 2, knownTo(combat, tok, others));
-  const world = { route: (from, to) => route(from, to), step: (from, to) => route(from, to, [], { step: true }), free: route.freeAt };
+  const world = { route: (from, to) => route(from, to), step: (from, to) => route(from, to, [], { step: true }), free: route.freeAt, clear: clearOn(scene, tok) };
   const v = flankView({ me, allies: friends, foes, use, world });
   return { ...v, use, mind: lineWords("mind", { pick: mindPick }) , discipline: lineWords("discipline", { pick: discipline }) };
 }
@@ -7336,7 +7338,7 @@ async function scuttleTo(combat, tok) {
   const foes = near.filter(t => a.isEnemyOf?.(t.actor) && reactorSees(combat, tok, t)).map(as), allies = near.filter(t => a.isAllyOf?.(t.actor)).map(as); if (!foes.length) return null;
   const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map();
   for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j], r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
-  const to = stepPick({ me: { square: here, size: sizeOf(tok), reach: meleeOf(a).reach, able: !cantAttack(a) }, allies, foes, squares: [...ways.values()].map(w => w.to) });
+  const to = stepPick({ me: { square: here, size: sizeOf(tok), reach: meleeOf(a).reach, able: !cantAttack(a) }, allies, foes, squares: [...ways.values()].map(w => w.to), clear: clearOn(scene, tok) });
   return to ? ways.get(to.join()) : null;
 }
 /* ---------- reactions with a Strike or a save of the one who set them off (0.76.0) ----------
