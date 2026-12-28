@@ -15,7 +15,10 @@ export const FACTS = [
   { id: "its own raised shield", each: (T, p) => T.start.tokens[T.who].shield?.raised ? [[true, /up already|raised/.test(words((p.you.abilities ?? []).find(a => a.id === "raise-a-shield")) + words(p.you.conditions)), ""]] : [] },
   { id: "how far each foe is", each: (T, p) => foes(T, p).map(({ p: x, t }) => { const m = T.start.tokens[T.who], d = feetBetween({ square: m.sq, size: SIZE[m.w] }, { square: t.sq, size: SIZE[t.w] }); return [true, x.distance === d, `${x.label}: ${x.distance}, really ${d}`]; }) },
   { id: "the best aim of an area", each: (T, p) => [...(p.you.abilities ?? []), ...(p.you.spells ?? [])].filter(a => a.area && (a.save || a.damage || a.baseDamage) && !a.recharging && a.usesLeft !== 0 && (p.perceived ?? []).some(x => x.distance <= reachOf(a))).map(a => [true, !!a.bestAims?.length, a.id]) },
-  { id: "that it is held", each: (T, p) => T.start.tokens[T.who].conds.some(c => ["grabbed", "restrained"].includes(c.slug)) ? [[true, /grabbed|restrained/.test(words(p.you.conditions)), ""]] : [] }
+  { id: "that it is held", each: (T, p) => T.start.tokens[T.who].conds.some(c => ["grabbed", "restrained"].includes(c.slug)) ? [[true, /grabbed|restrained/.test(words(p.you.conditions)), ""]] : [] },
+  /* "together" (0.82.0): a friend who fell is "gone", one still up is "struck"; and the flank named for the shared foe is one of the squares offered for it */
+  { id: "which friends at the shared foe have fallen", each: (T, p) => ["struck", "gone"].flatMap(k => (p.together?.[k] ?? []).map(l => { const t = T.start.tokens[T.subs?.[0]?.labels?.[l]]; return [!!t, (k === "gone") === (!!t?.dead || t?.hp <= 0), `${l} under ${k}`]; })) },
+  { id: "the shared foe's flank", each: (T, p) => { const l = (p.flank?.squares ?? []).filter(s => s.foe === p.together?.go); return l.length || p.together?.flank ? [[true, l.some(s => s.to.join() === p.together.flank?.join()), `${p.together.go}: ${p.together.flank}`]] : []; } }
 ];
 export function toldOf(recs) {
   const out = Object.fromEntries(FACTS.map(f => [f.id, { had: 0, told: 0, missed: [] }])); let packets = 0;
