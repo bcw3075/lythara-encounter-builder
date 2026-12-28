@@ -1718,7 +1718,7 @@ function describeStepIt(s) {
   if (s.do === "ability") {
     const flat = s.flat ? `, after a DC ${s.flat} flat check` : "";
     if (s.mode === "check" && s.skill) return `${s.itemName} at ${s.targetName}: one ${SKILL_WORDS[s.check]} DC${s.attack ? `, as attack ${(s.variant ?? 0) + 1}` : ""}${flat}; the module rolls it and applies the result.`;   /* 0.79.1 */
-    if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}.`;
+    if (s.mode === "check") return `${s.itemName} at ${s.targetName}: a ${CHECK_WORD[s.check]} check, no attack penalty${flat}${s.actions ? "" : " (free action)"}${s.miss === "strike" && s.actions ? "; if the Strike before it misses, that Strike once more instead" : ""}.`;
     if (s.mode === "save") return `${s.itemName} at ${s.targetName}: a ${saveName(s)}${flat}${rollsDamage(s) && !s.shares ? "" : s.cm ? ", then the Conditions Manager applies its result" : ", then you apply its effects"}.`;
     if (s.mode === "contest") return `${s.itemName} at ${listWords(s.targets)}: one ${s.check[0].toUpperCase()}${s.check.slice(1)} check against ${s.targets.length > 1 ? "each one's" : "their"} ${s.against[0].toUpperCase()}${s.against.slice(1)} DC; the module rolls it and puts its effect on.`;   /* 0.79.1 */
     if (s.mode === "hold") return `${s.itemName}: keeps hold of ${s.targetName}.`;
@@ -1901,17 +1901,18 @@ export function followUpOutcome(check, degree, { held = false, who = "The target
     if (degree >= 2) out.gm = `Move ${who} up to ${degree === 3 ? 10 : 5} ft closer to ${me}, staying within {their} reach (the module doesn't move a pulled creature).`;
     if (degree === 0) out.gm = `${who} can move ${me} up to 5 ft (as if they Repositioned {them}): apply what they choose.`;
   }
-  if (check === "feint" && degree !== 1) out.gm = degree ? `${who} is off-guard to ${me}'s ${degree === 3 ? "melee attacks until the end of {their} next turn" : "next melee attack this turn"}: keep that in mind, the Conditions Manager didn't take it.` : `${me} is off-guard to ${who}'s melee attacks until the end of {their} next turn: keep that in mind, the Conditions Manager didn't take it.`;   /* 0.81.0: only when it didn't put it on itself */
+  if (check === "feint" && degree !== 1) out.gm = degree ? `${who} is off-guard to ${me}'s ${degree === 3 ? "melee attacks until the end of {their} next turn" : "next melee attack this turn"}: keep that in mind, unless the Conditions Manager has put it on since.` : `${me} is off-guard to ${who}'s melee attacks until the end of {their} next turn: keep that in mind, unless the Conditions Manager has put it on since.`;   /* 0.81.0: only when it didn't put it on itself */
   if (check === "demoralize" && degree >= 2) { out.target.push("frightened"); out.value = degree === 3 ? 2 : 1; }   /* 0.79.1 */
   if (out.gm) out.gm = pro(out.gm, forms);   /* "its reach" and the like are the monster's (0.30.1) */
   return out;
 }
 /** What the Conditions Manager made of a Grapple's or a Feint's card (0.81.0), from the rows it writes on it: "grabbed", "restrained", "feint", "immune",
-    "none" when that result puts nothing on, or null when it wrote nothing or couldn't. */
-export function maneuverMade(rows) {
-  if (!Array.isArray(rows) || rows.some(r => ["error", "nodegree", "notarget"].includes(r.state))) return null;
-  if (rows.some(r => r.state === "immune")) return "immune";
-  return rows.find(r => ["grip", "regrip"].includes(r.state))?.what ?? (rows.some(r => /^feint-(crit|next)$/.test(r.state)) ? "feint" : "none");
+    "error" when it couldn't put it all on, "none" when a failure puts nothing on, or null when it doesn't say: then this module does it, or tells the GM. */
+export function maneuverMade(rows, degree = 1) {
+  if (!Array.isArray(rows)) return null;
+  if (rows.some(r => r.state === "error")) return "error"; if (rows.some(r => r.state === "immune")) return "immune";
+  const made = rows.find(r => ["grip", "regrip"].includes(r.state))?.what ?? (rows.some(r => /^feint-(crit|next|self)$/.test(r.state)) ? "feint" : null);
+  return made ?? (degree === 1 || (degree === 0 && rows.some(r => r.state === "choice")) ? "none" : null);
 }
 /** Which way a push sends a creature: from the middle of the one that pushed to its own, to the nearest of the eight ways. a, b: their squares; an, bn: their
     sizes. Null when both have one middle (one stands in the other's space). */

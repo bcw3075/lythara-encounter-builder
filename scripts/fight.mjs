@@ -714,25 +714,26 @@ const skillFacts = actor => { if (!actor.isOfType?.("npc")) return {}; const own
 const keepsResults = () => cmDoes("maneuvers");
 /** What it made of that card, which it reads on the active GM's page a moment after the roll: the grip or the off-guard it put on ("grabbed", "restrained",
     "feint"), "immune", "none" when that result puts nothing on, or null when it didn't answer in time. */
-async function resultVia(messageId, wait = 5000) {
+async function resultVia(messageId, degree, wait = 5000) {
   const read = () => game.messages.get(messageId)?.flags?.[CONDITIONS_MANAGER]?.maneuver?.rows;
   for (let t = 0; !read() && t < wait; t += 100) await sleep(100);
-  return maneuverMade(read());
+  return maneuverMade(read(), degree);
 }
 /** Push a creature straight back from the one that shoved it, a square at a time, as far as `feet` (0.81.0). It stops at a wall, another creature, deep water or
-    the map's edge; the feet it went. "Straight back" is the line between their middles, to the nearest of the eight ways. */
-async function pushBack(combat, tok, target, feet) {
+    the map's edge; the feet it went. `begin` writes down where to before it moves, so a reload never pushes twice. "Straight back" is the line between their middles, to the nearest of the eight ways. */
+async function pushBack(combat, tok, target, feet, begin = async () => {}) {
   const scene = sceneOf(combat), was = landed(target), n = sizeOf(target), from = squareOf(was, scene), way = pushWay(squareOf(landed(tok), scene), sizeOf(tok), from, n); if (!way || partsOf(target).length) return 0;
   const level = levelOf(target), { model } = await readMap(scene, { except: new Set([target.id]), level }), g = scene.grid.size, mid = ([x, y], a, b) => ({ x: scene.dimensions.sceneX + (x + a + .5) * g, y: scene.dimensions.sceneY + (y + b + .5) * g });
   const open = (a, b) => { for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (wallHit("move", mid(a, i, j), mid(b, i, j), level)) return false; return true; };
   let at = from, went = 0; for (const ways of pushSteps(way, feet)) { const to = ways.map(w => [at[0] + w[0], at[1] + w[1]]).find(p => model.fits(p[0], p[1], n) && open(at, p)); if (!to) break; at = to; went += 5; }
   if (!went) return 0;
-  for (const r of scene.regions ?? []) r.polygonTree;   /* Foundry's own teleport fails on a region nobody has looked at yet (foundry-traps) */
-  pushed.add(target.id);   /* being pushed is no move of its own: it sets off no reaction */
-  try { await watched(() => scene.updateEmbeddedDocuments("Token", [{ _id: target.id, x: was.x + (at[0] - from[0]) * g, y: was.y + (at[1] - from[1]) * g }], { teleport: true })); } finally { setTimeout(() => pushed.delete(target.id), 1500); }
-  return same(squareOf(landed(target), scene), at) ? went : 0;
+  scene.regions?.forEach(r => void r.polygonTree);   /* every floor, only so they are worked out: Foundry's own teleport fails on a region nobody has looked at yet (foundry-traps) */
+  const x = was.x + (at[0] - from[0]) * g, y = was.y + (at[1] - from[1]) * g, mark = `${x},${y}`; await begin({ to: at, went });
+  pushed.set(target.id, mark);   /* being pushed is no move of its own: it sets off no reaction. Only the move to that very place is one */
+  try { await watched(() => scene.updateEmbeddedDocuments("Token", [{ _id: target.id, x, y }], { teleport: true })); } finally { setTimeout(() => { if (pushed.get(target.id) === mark) pushed.delete(target.id); }, 1500); }
+  return same(squareOf(landed(target), scene), from) ? 0 : went;
 }
-const pushed = new Set();
+const pushed = new Map();
 /** Whether this monster has already tried to Demoralize that creature: it is immune to more for 10 minutes, whatever the result. Read from this fight's
     record, and from the immunity effect itself (the Conditions Manager's, after a roll by hand, or this module's: `awedEffect`). */
 const awedBy = (combat, tok, id) => !!turns(combat).awed?.[tok.id]?.[id] || (canvas.tokens?.get(id)?.actor?.itemTypes?.effect ?? []).some(e => e.slug === "demoralize-immunity" && e.system?.context?.origin?.actor === tok.actor?.uuid && !e.isExpired);
@@ -3719,9 +3720,9 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (step.mode === "swallow") { if (!(await swallowCheck(combat, id, i, step, tok, target, pending, record))) return "ask"; continue; }
         aimAt(target); await record({ started: true, held: isHeld(target.actor) });
         const handed = !!step.skill && ["grapple", "feint"].includes(step.check) && keepsResults(); if (handed) pending.handOver = "maneuvers";   /* 0.81.0 */
-        const res = await watched(() => game.pf2e.actions.get(step.check).use({ actors: [actor], target: target.object, event: clickWith("showCheckDialogs"), ...(step.skill && step.variant ? { multipleAttackPenalty: step.variant } : {}), ...(step.check === "demoralize" && !langsOf(target.actor).some(x => langsOf(actor).includes(x)) ? { rollOptions: ["action:demoralize:unintelligible"] } : {}) }));
+        let res; try { res = await watched(() => game.pf2e.actions.get(step.check).use({ actors: [actor], target: target.object, event: clickWith("showCheckDialogs"), ...(step.skill && step.variant ? { multipleAttackPenalty: step.variant } : {}), ...(step.check === "demoralize" && !langsOf(target.actor).some(x => langsOf(actor).includes(x)) ? { rollOptions: ["action:demoralize:unintelligible"] } : {}) })); } finally { if (handed) delete pending.handOver; }
         const got = (Array.isArray(res) ? res : []).find(x => x?.outcome in DEGREE); if (!got) return "ask";
-        await record({ check: { message: got.message?.id ?? null, degree: DEGREE[got.outcome], ...(handed ? { handed: true } : {}) } }); if (handed) delete pending.handOver;
+        await record({ check: { message: got.message?.id ?? null, degree: DEGREE[got.outcome], ...(handed ? { handed: true } : {}) } });
       } else if (now === "effects" && step.mode === "swallow") {
         await swallowed(combat, id, i, step, tok, target, ab);
       } else if (now === "effects") {
@@ -3729,11 +3730,15 @@ async function runAbility(combat, id, i, step, tok, target) {
         /* 0.49.0 (cm-7): with Angel's Conditions Manager on, a grab is its grip (it ends at the end of this monster's next turn, when it moves, or on an Escape) */
         const cm = cmApi(); let theirs = false;
         /* 0.81.0: a Shove or a Push that has room to is done here; what is in the way leaves the rest to the GM, as before */
-        let went = 0; if (step.check === "shove" && rec.check.degree >= 2) { const far = rec.check.degree === 3 ? 10 : 5; went = await pushBack(combat, tok, target, far).catch(e => { console.warn(`${ID} | push`, e); return 0; });
-          if (went) { o.gm = null; await addNote(combat, id, `${target.name} is pushed back ${went} ft${went < far ? ", and something is in the way of more" : ""}.`); } }
+        let went = 0; if (step.check === "shove" && rec.check.degree >= 2) { const far = rec.check.degree === 3 ? 10 : 5, stuck = ["grabbed", "restrained", "immobilized"].find(c => target.actor?.hasCondition?.(c));
+          /* held in place: the push must first beat what holds it (Player Core, immobilized), which is the GM's; so is a Push whose name lists its own distance */
+          if (stuck) await addNote(combat, id, `${target.name} is ${stuck}: the push moves them only if a check also beats what holds them (its DC, or the holder's Fortitude DC).`);
+          else if (rec.push) went = same(squareOf(landed(target), scene), rec.push.to) ? rec.push.went : 0;   /* a reload in the middle: pushed already, or the GM's */
+          else if (!/\d/.test(step.itemName ?? "")) went = await pushBack(combat, tok, target, far, push => record({ push })).catch(e => { console.warn(`${ID} | push`, e); return 0; });
+          if (went) { o.gm = null; await addNote(combat, id, `${target.name} is pushed back ${went} ft${went < far ? "; something is in the way of the other 5 (move them on by hand if it shouldn't stop them)" : ""}.`); } }
         /* 0.81.0: its own Grapple and Feint: the Conditions Manager reads the card, puts the result on and ends it on the right turn */
-        const kept = step.skill && ["grapple", "feint"].includes(step.check) && rec.check.handed && rec.check.message ? rec.check.degree === 1 ? "none" : await resultVia(rec.check.message) : null;
-        if (kept) { o = { ...o, target: ["grabbed", "restrained"].includes(kept) ? [kept] : [], self: [], gm: rec.check.degree === 0 && step.check === "grapple" ? o.gm : null }; if (kept === "immune") await addNote(combat, id, `${target.name} is immune, so ${step.itemName} does nothing.`); }
+        const kept = step.skill && ["grapple", "feint"].includes(step.check) && rec.check.handed && rec.check.message ? rec.check.degree === 1 && !rec.held ? "none" : await resultVia(rec.check.message, rec.check.degree) : null;
+        if (kept) { o = { ...o, target: ["grabbed", "restrained"].includes(kept) ? [kept] : [], self: [], gm: rec.check.degree === 0 && step.check === "grapple" ? o.gm : kept === "error" ? o.gm ?? putOnWords(step.check, rec.check.degree, step.target) : null }; if (kept === "immune") await addNote(combat, id, `${target.name} is immune, so ${step.itemName} does nothing.`); }
         const calm = step.check === "demoralize" && o.target.length ? immuneTo(target.actor, { system: { traits: { value: ["auditory", "emotion", "fear", "mental"] } } }) : null; if (calm) { o.target = []; await addNote(combat, id, `${target.name} is immune to ${calm}, so {their} threat does nothing.`.replace("{their}", pro("{their}", P(tok, combat)))); }
         for (const c of kept ? [] : o.target) { if (o.value) { const had = target.actor.getCondition?.(c); if (!had) await target.actor.increaseCondition(c, { value: o.value }); else if (had.value < o.value) await game.pf2e.ConditionManager.updateConditionValue(had.id, target.actor, o.value); continue; }   /* never added to one already there */ if (cm && step.check === "grapple" && (c === "grabbed" || c === "restrained")) { theirs = await gripVia(tok, target, c); continue; } if (!target.actor.hasCondition(c)) await target.actor.increaseCondition(c); }
         for (const c of o.self) if (!actor.hasCondition(c)) await actor.increaseCondition(c);
@@ -4562,8 +4567,10 @@ function followUpOwed(combat, step, tok, target, rec, o) {
   const ow = { it: step.itemName, by: tok, m: rec.check?.message, h: true }, deg = rec.check?.degree, scene = sceneOf(combat);
   if (deg >= 2 && (step.check === "shove" || step.check === "reposition")) { const [x, y] = squareOf(landed(target), scene); return { ...ow, s: step.check === "shove" ? "push" : "pull", to: target, n: deg === 3 ? 10 : 5, p: [x, y, feetBetween(landed(tok), landed(target), scene), ...squareOf(landed(tok), scene)] }; }
   if (deg === 0 && step.check === "grapple") return { ...ow, s: "choice", to: tok, w: target.name, n: rec.held ? 1 : 0, on: ["grabbed", "prone"] };
-  return { ...ow, s: "rule", to: step.check === "grapple" ? target : tok, w: followUpOutcome(step.check, deg, { held: !!rec.held, who: target.name, me: tok.name, forms: P(tok, combat) }).gm };
+  return { ...ow, s: "rule", to: step.check === "grapple" ? target : tok, w: followUpOutcome(step.check, deg, { held: !!rec.held, who: target.name, me: tok.name, forms: P(tok, combat) }).gm ?? putOnWords(step.check, deg, target.name) };
 }
+/** The GM's line when the Conditions Manager says it couldn't put a Grapple's result on (0.81.0). */
+const putOnWords = (check, degree, who) => check === "grapple" && degree >= 2 ? `The Grapple's hold couldn't be put on: make ${who} ${degree === 3 ? "restrained" : "grabbed"} by hand.` : null;
 /** Before a spell is cast (0.70.0): the caster's own flat checks (`castFlats`). PF2e rolls none, and the Conditions Manager leaves the runner's monsters
     to this module. "cast" when it may go on; "next" when one failed (the spell is lost: its actions and its slot or use are spent, and no card is
     posted). Since 0.73.0 a power owes the same two for its own traits (manipulate while grabbed, auditory while deafened): its action is spent and nothing is
@@ -5270,8 +5277,10 @@ async function runTurn(combat, requestId) {
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { faultIn("look again")(e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
       if (look.drop) { await save(combat, requestId, { log: { [i]: { dropped: look.drop } }, note: joinNote(combat, requestId, !step.power ? `${step.itemName} was left out: ${look.drop}. It costs no action.` : `${step.power.name}: the ${step.do === "strike" ? `Strike at ${step.targetName}` : WORD[step.do] ?? "rest"} wasn't done (${look.drop.replace(/[.]\s*$/, "")}). The action is spent.`) });
         if (step.power?.hidden) { const w = honestWords(tok, await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; })); if (w) await addNote(combat, requestId, w); } }   /* kept hidden only for that Strike */
-      if (look.swap) { step = look.swap.steps[0]; r.steps = [...r.steps.slice(0, i), ...look.swap.steps]; r.plan = { ...r.plan, steps: [...r.plan.steps.slice(0, i), ...look.swap.plan] };   /* 0.81.0: the Strike once more instead of the Grab that needed it to hit */
-        await save(combat, requestId, { steps: r.steps, plan: { steps: r.plan.steps } }); }
+      if (look.swap) {   /* 0.81.0: the Strike once more instead of the Grab that needed it to hit. Written first: `r` may be the flag's own object, and a change made there would be no change to save */
+        const steps = [...r.steps.slice(0, i), ...look.swap.steps], plan = [...r.plan.steps.slice(0, i), ...look.swap.plan];
+        await save(combat, requestId, { steps, plan: { steps: plan }, note: joinNote(combat, requestId, `The Strike missed, so instead of ${step.itemName} ${tok.name} Strikes once more, as planned.`) });
+        step = steps[i]; r.steps = steps; r.plan = { ...r.plan, steps: plan }; }
       if (look.gm) { await save(combat, requestId, { nbEdit: null }); return rethinkGm(combat, requestId, i, tok); }
       if (look.changes.length) return replan(combat, { ...request(combat, requestId), id: requestId }, i, look.changes, tok);   /* 0.54.0 (EB-4): a fresh copy, so a note added since `now` (the hiding words above) isn't lost */
       /* a Stride goes by the route just checked: the ground can change under a plan (a wall, someone it can't perceive) without the monster noticing */
@@ -7703,7 +7712,7 @@ export function onTokenMoved(doc, movement) {
   /* 0.76.0: whoever it has swallowed comes along, an undo and a floor change included; one that is carried makes no move of its own */
   if (!movement.pending?.waypoints?.length) bringInside(combat, doc);
   if (["undo", "config", "paste"].includes(movement.method) || insideAny(doc, combat)) return;
-  if (pushed.has(doc.id)) { looseGrips(combat, null, false, doc.id).catch(faultIn("grips")); return; }   /* 0.81.0: shoved by a monster: no move of its own */
+  if (pushed.has(doc.id) && pushed.get(doc.id) === `${doc._source?.x ?? doc.x},${doc._source?.y ?? doc.y}`) { looseGrips(combat, null, false, doc.id).catch(faultIn("grips")); return; }   /* 0.81.0: shoved by a monster: no move of its own */
   if (!movement.pending?.waypoints?.length && tidOf(combat.combatant) !== doc.id) looseGrips(combat, null, false, doc.id).catch(faultIn("grips"));   /* 0.78.0: pushed or dragged out of a tongue's reach; its own turn's moves are looked at when that turn ends */
   if (changedFloor(doc, movement)) { walks.delete(movement.chain?.[0]); stepCards.delete(doc.actor.id); strideCards.delete(doc.actor.id); return; }   /* stairs or a hand move to another floor: the walk to the stairs was its own move, and this one's squares mean nothing on the new floor (0.68.2) */
   const scene = sceneOf(combat), px = scene.grid.size, d = scene.dimensions, near = (doc.width ?? 1) < 1 ? Math.floor : Math.round, sq = w => [near((w.x - d.sceneX) / px), near((w.y - d.sceneY) / px)];   /* a Tiny token counts as the square holding its corner, as placeOf has it */
