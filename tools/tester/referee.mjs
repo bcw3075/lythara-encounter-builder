@@ -223,6 +223,8 @@ export function judgeCase(rec) {
       else if (lost !== sum) f("G-2", "fault", "the damage isn't what was rolled, less the reaction", { want: `${sum} by its card`, got: `${lost} lost by ${a.name}` });
       else if (lost > 0 && lost === want0 + venom && !("expect" in rec.case)) f("G-2", "unsure", "a reaction that lowers damage was used and nothing came off", { want: `less than ${want}`, got: lost });
       return; }
+    /* Interposing Earth (Rage of Elements pg. 95): a caster who is hit all the same takes 2 less (8 at 4th rank), and the barrier is gone. Held to that number, not only to its card */
+    if (S.asked?.some(x => /^Interposing Earth/i.test(x.pressed ?? "") && (x.text ?? "").includes(a.name))) { if (![2, 8].some(n => lost === Math.min(pool(a), Math.max(0, want0 - n) + venom)) && !keptUp(a, z, want)) f("G-2", "fault", "the damage isn't what was rolled, less the barrier of earth", { want: `2 less than ${want} (8 at 4th rank)`, got: `${lost} lost by ${a.name}` }); return; }
     if (Math.abs(lost - want) > slack && !keptUp(a, z, want)) f("G-2", "fault", `the damage isn't what was rolled${factor === 1 ? "" : ` (times ${factor})`}`, { want: `${want} of ${one}`, got: `${lost} lost by ${a.name}` });
   }
   function conditions(read, outcome, a, z, f, S, traits = []) {
