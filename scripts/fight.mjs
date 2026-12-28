@@ -10,6 +10,7 @@ import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronou
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
+import { togetherView } from "./together.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
 import { natureOf } from "./bands.mjs";
@@ -1149,13 +1150,27 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* 0.78.0 (TF-21): who has hold of whom, by names this monster has; a holder it doesn't know of isn't named */
   const heldFor = t => { const by = holdersNow(combat, t).map(h => h === tok.id ? "you" : nameable.has(h) ? labels[h] ?? null : null).filter(Boolean); return by.length ? { heldBy: by } : {}; };
   Object.assign(you, heldFor(tok));
-  const packet = packetOf({ you, flank: flank?.block ?? null, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+  const together = togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn });   /* 0.80.0 */
+  const packet = packetOf({ you, flank: flank?.block ?? null, together, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
 }
 /** No wall between two creatures ({ square, size }), by the test a Strike is checked with (0.79.0: a flank square could lie across a wall from the foe). */
 function clearOn(scene, tok) { let walls = null; return (a, b) => effectBetween(a.square, a.size, b.square, b.size, walls ??= solidWalls(scene, levelOf(tok))); }
+/** What this monster can see of its side's attack this round (0.80.0; together.mjs works it out): its allies who can fight, the foes it plainly sees, and who
+    still has a turn this round, only by labels it has. Nothing for a mindless creature or one with no Discipline (it shares nothing with its side), nor for a party member. */
+function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, discipline, turn = {} }) {
+  if (mindless || discipline === "none" || onParty(tok.actor)) return null;
+  const scene = sceneOf(combat), reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; }, held = x => ["paralyzed", "petrified", "restrained", "fleeing", "unconscious"].some(c => x.hasCondition?.(c)), speedOf = x => Math.max(...["land", "fly", "swim", "burrow"].map(k => Number(x.system.movement?.speeds?.[k]?.value) || 0)), stuck = x => ["grabbed", "immobilized"].some(c => x.hasCondition?.(c));   /* stuck: it fights where it stands, and comes to nobody */
+  const one = t => ({ label: labels[t.id], square: squareOf(t, scene), size: sizeOf(t), elev: elevUp(t), speed: stuck(t.actor) ? 0 : speedOf(t.actor), flies: flySpeedOf(t.actor) > 0, melee: (t.actor.system.actions ?? []).some(s => s.type === "strike" && s.item?.isMelee), reach: reachOf(t.actor) });
+  const list = combat.turns ?? [], fights = c => !c.isDefeated && c.initiative != null, inIt = new Set(list.filter(fights).map(tidOf));
+  const friends = allies.filter(t => labels[t.id] && inIt.has(t.id) && !t.hidden && !isBelow(t) && sameFloor(tok, t)).map(t => ({ ...one(t), able: !isDown(t.actor) && !held(t.actor) && !stoodDown(t) && !!t.actor.canAttack }));
+  const seen = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && sameFloor(tok, o.token) && !stoodDown(o.token)), foes = seen.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), elev: elevUp(o.token), down: isDown(o.token.actor) || isDeadNow(o.token.actor) }));
+  const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down)].map(x => x.label));
+  const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
+  return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+}
 /** The flanking part of a packet (0.44.0, F-10; flank.mjs does the working out): only creatures this monster knows of, each with what shows of it
     (its size, how far its weapon reaches, whether it is up and able to fight), a foe's reaction only once this monster has seen it used (a
     "reactive" line in its notebook, whatever its Mind makes of the rest of that notebook), and routes through the world as it knows it. Nothing

@@ -137,7 +137,7 @@ export function render(book, { rung = 3, since = 0, forms = IT } = {}) {   /* fo
   const usable = ranked.filter(g => canUse(g.kind, rung)), remembers = usable.slice(0, SEND_MAX), unused = [...ranked.filter(g => !canUse(g.kind, rung)), ...usable.slice(SEND_MAX)];
   /* allies' deeds since its last turn: the latest of each ally, oldest ally first */
   const deeds = new Map(); if (rung > 0) for (const [key, l] of live) if (l.k === "deed" && (l.at ?? 0) > since) { const d = deeds.get(l.a) ?? { keys: [], words: [] }; d.keys.push(key); d.words.push(l.w); deeds.set(l.a, d); }
-  const allies = [...deeds.entries()].slice(-DEEDS_MAX).map(([a, d]) => ({ text: pro(`${a}: ${d.words.slice(-2).join("; ")}.`, forms), keys: d.keys }));   /* "hit {them}" is the keeper */
+  const allies = [...deeds.entries()].slice(-DEEDS_MAX).map(([a, d]) => ({ text: pro(`${a}: ${d.words.slice(-3).join("; ")}.`, forms), keys: d.keys }));   /* "hit {them}" is the keeper */
   return { remembers, allies, unused, crossed };
 }
 /** One stored line in words, for a crossed-out line in the fold-out. */

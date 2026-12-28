@@ -1,0 +1,37 @@
+---
+feature: together
+files: [scripts/together.mjs]
+functions: [fight.mjs:togetherFor]
+dependsOn: [packet, minds, memory, brain, flanking]
+since: 0.80.0
+---
+Going in together: each turn the packet tells a monster which foe its side is on, who else can still come along this round, and when it would stand there alone, so a group stops walking in one at a time.
+
+## Decisions
+- **Why (0.80.0, the two goblin side by sides of 2026-12-28):** in all four fights the warriors went in one at a time and fell one at a time. The thinker had a Delay but was never told who still had a turn this round, nor which friend could reach the same foe, so it could not choose to wait or to join. In the second pair the third goblin left a foe a friend had just stabbed for a fresher one.
+- **Facts and one suggestion, the nature decides.** `together` never orders anything and no plan is refused over it. The prompt says a creature whose mind swarms, gangs up or hunts as a pack stays on `go` and doesn't run in alone; one that fights alone, guards a post or has an order goes on as that says. A creature's book entry reaches the thinker through its mind (minds.md), never through this file.
+- **Nothing for a mindless creature or one with no Discipline:** by the book it takes no counsel with the others. Skeletons and zombies play as before. A party member played by the module gets nothing either.
+- **Only what the monster can see:** foes it plainly sees (observed or concealed, not one pointed out to it), on its own floor; allies that aren't hidden. The turn order is given in labels it already has; a foe it doesn't know of isn't listed.
+- **A wait is named once a round, only as the turn begins, and never with a foe already in its reach,** so it can't talk a monster out of a fight it is in or make it wait for ever. `alone` is sent only with a `wait`: told it was alone with nobody to wait for, a pack creature would hang back round after round (the review of 0.80.0).
+- **An archer is nobody to wait for, and doesn't wait:** it does its work from where it stands.
+- **Friends at a foe out of its reach this turn draw it there** rather than to a nearer foe nobody is at, unless that one already has it in reach.
+- **The foe a friend has just gone for counts even when that friend has fallen since:** finishing it is the friend's work not wasted.
+- **As the crow flies:** who "can come" is two Strides and its reach, without walls. Flanking (flanking.md) already works out real routes; doing that for every ally would cost time each turn. A friend behind a wall can be counted as coming.
+
+## How it works
+- **`togetherFor`** (fight.mjs) gathers it for `buildPacket`: the monster, its allies in this fight (`able`: up, not held helpless, fleeing or yielded; a grabbed or immobilized one fights where it stands but comes to nobody), each with its best Speed, whether it flies and whether it has a melee attack; the foes; the combatants after it this round, those before it in the next; and its notebook's `alliesDid`.
+- **`togetherView`** (pure) scores each foe: reachable this turn first, then friends on it, friends who went for it, friends who act before the next foe (into the next round, too), the rest who can come; ties go to the nearest. `alone` means it can get there now and nobody of its side is or will be there before a foe acts. Up to a foe in the air only a flier comes.
+- **`struckBy`** reads attacks, casts and used powers in the allies' lines; "pointed out E2" is no attack.
+- In the packet it stands after `flank` (schema 28); the words for the thinker are "Going in together" in prompt.mjs (prompt 65).
+
+## Checks
+- (tg-1) {live} In PF2 Test on the runner: the packets of two or more goblins at the start of a fight hold `together` with the right turn order and foe, a skeleton's and a zombie's hold none.
+- (tg-2) {live} A plan that Delays after the ally `wait` names is taken, the monster comes back right after that ally, and its new packet names no `wait`.
+- (tg-3) {live} Two free fights of the goblins on Auto to the end: no refused plan, stall or error from it.
+- (tg-4) {live} A thinker's fight (paid, only on the coordinator's word): the warriors reach the same foe in the same round, or hold back together.
+
+## Traps
+- **A Delay changes the order:** `turns` is read fresh each time, from the monster's place in the tracker onward, so after a Delay it holds only those behind it now.
+
+## Open items
+- Real routes for who can come; one shared target a side keeps from turn to turn (today it is worked out anew each turn, and stays put because friends stand on it).
