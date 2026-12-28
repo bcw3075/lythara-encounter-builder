@@ -39,6 +39,8 @@ export const BOUTS = [
   { id: "raiders", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 10], ["Goblin Commando", 7, 7], ["Goblin War Chanter", 5, 7]], party: field, prefer: ["fear", "demoralize"] },
   { id: "skeletons", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Skeletal Champion", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "zombies", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 10], ["Zombie Brute", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
+  { id: "guards", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 6], ["Skeleton Guard", 8, 8], ["Skeleton Guard", 8, 10]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
+  { id: "shamblers", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 6], ["Zombie Shambler", 9, 8], ["Zombie Shambler", 9, 10]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "pack", monsters: [["Wolf", 8, 4], ["Wolf", 8, 7], ["Wolf", 8, 10]], party: field, prefer: ["tangle-vine", "earths-bile", "ignition"] },
   { id: "tunnels", monsters: [["Kobold Tunnelrunner", 8, 4], ["Kobold Tunnelrunner", 8, 7], ["Kobold Tunnelrunner", 8, 10]], party: field, prefer: ["needle-darts", "frostbite"] },
   { id: "robbers", monsters: [["Bandit", 8, 4], ["Bandit", 8, 7], ["Bandit", 8, 10]], party: field, prefer: ["fear", "demoralize", "frostbite"] }
