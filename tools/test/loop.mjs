@@ -991,6 +991,12 @@ for (const auto of [true, false]) { let looks = 0, dead = false; const asked = [
   n({ quickened: 1 }, even); const late = w.f.hasteOnly(actor, {}, [], w.combat); n({ quickened: 1 }, { quickened: true, slowed: 0 }); const had = w.f.hasteOnly(actor, {}, [], w.combat);
   n({ slowed: 1 }, even); w.combat.turn = 1; const other = w.f.actionsOf(actor, w.combat);
   check("lp-542b Haste cast on itself this turn gives no extra action to hold to; and on another's turn its own count is as it stands", late === false && had === true && other === 2, `${late} ${had} ${other}`); }
+{ const plan = { steps: [{ do: "demoralize", item: "demoralize", target: "E1" }] }, packet = { you: { abilities: [{ id: "demoralize" }] } };
+  const w = world({ auto: false, real: ["judgeNow"], requests: { r: { state: "submitted", plan, packet, tries: 0 } },
+    extra: { gather: async () => ({ actions: 1, targets: { E1: { name: "Hero", distance: 5 } }, abilities: [{ id: "demoralize", name: "Demoralize", kind: "action", cost: 1, skillMove: ST.skillMovesOf({ intimidation: 5 })[0] }] }),
+      tacticsFor: async () => [], closeIfMovedOn: async () => false, reject: async (c, id, reason) => ({ reason }) } });
+  const answer = await w.f.judgeNow(w.combat, "r"), step = w.req().plan.steps[0];
+  check("the runner reads a packet ability as an ability on the first try", answer?.state === "ready" && w.req().tries === 0 && step.do === "ability" && step.item === "demoralize" && step.target === "E1", answer?.reason); }
 /* 0.79.0: steps that undo each other are asked about once, with no try used up; the same plan again goes ahead */
 { const plan = { steps: [{ do: "drop-prone" }, { do: "stand" }], reason: "x" }, w = world({ auto: false, real: ["judgeNow", "nudge"], requests: { r: { state: "submitted", plan, tries: 0 } }, extra: { tacticsFor: async () => [], gather: async () => ({ actions: 2, me: { square: [0, 0], size: 1 }, targets: {}, strikes: [] }), addNote: async () => {}, closeIfMovedOn: async () => false } });
   const first = await w.f.judgeNow?.(w.combat, "r"), said = w.req().verdict; await w.combat.update({ [`flags.${ID}.turns.requests.r.plan`]: plan }); const again = await w.f.judgeNow?.(w.combat, "r");
