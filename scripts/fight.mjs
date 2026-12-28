@@ -3413,9 +3413,16 @@ async function carryInside(combat, doc) {
   if (Object.keys(seen).length) await saveTurns(combat, seen);
 }
 const originOf = item => !applySetting() && item?.uuid ? { flags: { pf2e: { origin: { uuid: item.uuid, type: item.type, sourceId: item.sourceId ?? null } } } } : {};
+/* 0.79.0: what its own Retch or self-effect did to it (a condition gone or come, temporary Hit Points) is no news to the look before its next step: it asked for a
+   new plan, and the answer cost a wait. Goes in one save with the step's record. was: `meNow` before the action; own: only these conditions are its doing. */
+const meNow = tok => situationOf({ me: { hp: hpNow(tok), conditions: conditionWords(tok.actor) } }).me;
+function ownDoing(combat, id, tok, was, own = null) {
+  const seen = request(combat, id)?.seen?.me, now = meNow(tok); if (!seen) return {};
+  return { seen: { me: { conditions: absorbOwn(seen.conditions ?? [], was.conditions, now.conditions, own), ...(own ? {} : { hp: (seen.hp ?? 0) + Math.max(0, now.hp - was.hp) }) } } };
+}
 async function runAbility(combat, id, i, step, tok, target) {
   const record = change => save(combat, id, { log: { [i]: change } }), get = () => request(combat, id).log?.[i] ?? {}, actor = tok.actor;
-  const ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
+  const began = meNow(tok), ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   for (let guard = 0; guard < 10; guard++) {
     const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
     if (now === "next" || now === "gm" || now === "ask") return now;
@@ -3433,7 +3440,9 @@ async function runAbility(combat, id, i, step, tok, target) {
         pending.handOver = step.mode;
         if (step.mode === "retch") {
           const card = waitFor(pending, "saving-throw"); await watched(() => cm.retch(actor, "sickened", { skipDialog: true })); const m = await card;
-          await record({ rolled: { message: m?.id ?? null, degree: DEGREE[m?.flags?.pf2e?.context?.outcome] ?? null } });
+          const degree = DEGREE[m?.flags?.pf2e?.context?.outcome] ?? null, sick = () => meNow(tok).conditions.find(c => c.startsWith("sickened")), had = began.conditions.find(c => c.startsWith("sickened"));
+          for (let t = 0; degree >= 2 && had && sick() === had && t < 5000; t += 100) await sleep(100);   /* 0.79.0: the Conditions Manager lowers it on the active GM's page, a moment after the card */
+          await save(combat, id, { log: { [i]: { rolled: { message: m?.id ?? null, degree } } }, ...ownDoing(combat, id, tok, began, ["sickened"]) });
         } else {
           const res = await watched(() => game.pf2e.actions.get("escape").use({ actors: [actor], target: target?.object, multipleAttackPenalty: step.variant ?? 0, event: clickWith("showCheckDialogs") }));
           const got = (Array.isArray(res) ? res : []).find(x => x?.outcome in DEGREE); if (!got) return "ask";
@@ -3528,12 +3537,12 @@ async function runAbility(combat, id, i, step, tok, target) {
           await record({ effectStarted: true }); const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, on = [];
           const only = step.only ?? null, near = [...(only && !only.self ? [] : [tok]), ...alliesOf(scene, tok).filter(a => a.actor && (!only || rallies(only, { traits: a.actor.system?.traits?.value, level: a.actor.level }, actor.level)) && !a.hidden && !isDeadNow(a.actor) && feetBetween(tok, a, scene) <= (step.range ?? 5))];
           for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, ownTurn: tidOf(combat.combatant) === tok.id, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
-          await record({ effected: true, effectOn: on }); continue; }
+          await save(combat, id, { log: { [i]: { effected: true, effectOn: on } }, ...ownDoing(combat, id, tok, began) }); continue; }
         const on = step.mode === "effect" ? target?.actor : actor; if (!on) return "ask";
         await record({ effectStarted: true });
         const put = await putEffect(on, step, { self: step.mode === "self", ownTurn: tidOf(combat.combatant) === tok.id, from: { tok, item: ab.item } });
         if (put === "missing" || put === "choice") { await save(combat, id, { log: { [i]: { effected: true } } }, owe(combat, id, i, { ...effectOwed(step, tok, step.mode === "effect" ? target : tok, get().posted?.message, put), h: true })); return "gm"; }
-        await record({ effected: true });
+        await save(combat, id, { log: { [i]: { effected: true } }, ...(step.mode === "self" ? ownDoing(combat, id, tok, began) : {}) });
       } else if (now === "selfcheck") {
         /* 0.50.0: the stance's own check, at the DC its card gives (PF2e works out "@self.level" and any adjustment on the card it posted) */
         await record({ checkStarted: true });
