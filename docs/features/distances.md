@@ -1,7 +1,7 @@
 ---
 feature: distances
 files: []
-functions: [fight.mjs:within, fight.mjs:squareOf, fight.mjs:placeOf, fight.mjs:offGrid, fight.mjs:sizeOf, fight.mjs:same, fight.mjs:heightOf, fight.mjs:nextDiagonalFt, turn.mjs:sizeRank, turn.mjs:same]
+functions: [fight.mjs:within, fight.mjs:squareOf, fight.mjs:placeOf, fight.mjs:offGrid, fight.mjs:spotOf, fight.mjs:sizeOf, fight.mjs:same, fight.mjs:heightOf, fight.mjs:nextDiagonalFt, turn.mjs:sizeRank, turn.mjs:same]
 dependsOn: []
 since: 0.10.0
 ---

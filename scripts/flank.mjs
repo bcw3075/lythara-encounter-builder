@@ -125,7 +125,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
     out.push(...pick);
   }
   const block = { habit: use.seeks ? "seeks" : "guards", ...(flankedBy.length ? { flankedBy } : {}), ...(use.seeks && flanking.length ? { flanking } : {}), ...(use.seeks && squares.length ? { squares } : {}), ...(out.length ? { out } : {}) };
-  return { block: told && Object.keys(block).length > 1 ? block : null, open: all.length, flanking: flanking.length };
+  return { block: told && Object.keys(block).length > 1 ? block : null, open: all.length, flanking: flanking.length, all };   /* all: every flank square, safest first (0.82.0: withFlank) */
 }
 /** Did a plan take one of the flank squares it was shown (its last move ends on one)? */
 export const tookFlank = (block, steps = []) => { const last = steps.filter(st => Array.isArray(st.to)).at(-1); return !!last && !!block?.squares?.some(s => sameSq(last.to, s.to)); };   /* where its last move ends (review 12) */

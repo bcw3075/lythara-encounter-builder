@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 68, packet schema 30 (0.82.0):** `gone` and `flank` in `together` ([together.md](together.md)), and that a step planned after a check goes ahead whether or not the check worked, so its "why" can't count on it. A longer passage on weighing a monster's way of fighting against the moment was written and left out: a blind replay of ten recorded turns showed no clear gain.
 - **Prompt 67 (0.81.0, packet schema unchanged):** the plan field `"miss": "strike"` on a Grab, Knockdown or Push that costs an action; Shove, Grapple and Feint named among what any trained monster can do; a pushed creature is moved when there is room.
 - **Prompt 66, packet schema 29 (0.80.1):** `together` tells who fights the foe (`on`) from who only has it in reach (`ready`).
 - **Prompt 65, packet schema 28 (0.80.0):** a "Going in together" section for the packet's `together` ([together.md](together.md)); the monster's own nature decides what it makes of it.
@@ -111,6 +112,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (br-5) {unit} A refused answer that opens a `{` and never closes it says it was cut off and to answer shorter; other text with no JSON is told to answer with the JSON alone.
 
 ## Traps
+- **A replay needs the thinker that plays (0.82.0):** a helper on a stronger model, with time to think, didn't make the mistakes seen in the fights, so it could show nothing about their mend. See the mistake happen with the old prompt first.
 - **The server clock restarts at every world launch, so a time stored on it can come true again by itself (0.23.0).** After a relaunch the light said "Angel is listening." with nobody listening, from about 63 s to 183 s into the launch: the time kept from the launch before (63465 ms) fell inside the new launch's two-minute window. "Ahead of now" only catches a kept time the new clock hasn't reached yet. Reproduced on 0.22.0 by setting the time 12 s ahead: off at once, on 14 s later with nobody asking. A time on that clock needs the launch beside it. Since 0.23.0 `brainLaunch` holds it; the first wait after the update writes it, and until then the light is off. If a page ever had no `lastPlayed` the launch reads as empty text on both sides and the light goes by the clock alone, as before. The window's own grey-out timer is set only while the light is on (0.23.0 review: it used to be set from the stored time alone).
 - **Only the runner counts tries** (`reject` in `judgeNow`): the submitter stores the plan as it came, so a GM's browser and the runner never both count one refusal.
 - **A plan Auto picks up at once comes back "running" or "done",** not "ready": `submitPlan`'s answer treats all three as accepted (0.3.9).
