@@ -336,6 +336,8 @@ function pick(i, x, y, left) {
   return b;
 }
 /** A power its nature wants to use first (natures/schema.mjs: "uses a power"), at one who fits: from where it stands (`me`), else, when it may move, at the end of one Stride toward them. It asks neither whether Strikes were worth more nor how many it catches: that is what "wants" means. Whether it does anything at all it does ask. True when written. */
+/** How far the named power reaches, in feet, when it is ready; 0 when it isn't, or it is one for its own side. */
+export function namedFar(i, name) { const c = st.card[i]; let far = 0; c.areas.forEach((a, k) => { if (same(a, name) && !a.needs && areaReady(i, k) && a.type !== "mend" && a.type !== "boon") far = Math.max(far, a.type === "one" ? a.range ?? c.reach : a.type === "burst" ? a.range + a.size : a.size); }); return far; }
 export function named(i, name, fits, move = true) {
   const c = st.card[i], { x, y, par, left } = me, ks = c.areas.flatMap((a, k) => same(a, name) && !a.needs && areaReady(i, k) && a.cost <= left ? [k] : []); if (!ks.length) return false; const shy = (u, v) => ks.some(k => c.areas[k].traits.includes("manipulate")) && avoids(i) && watched(i, u, v); if (shy(x, y)) return false;
   fillFoes(i); const look = (u, v, n) => { const p = pick(i, u, v, n), a = areaFrom(i, u, v, n, 1, weigh(i).areaFriends > 0, 72); return p ?? a; }; ONLY = { ks, fits };

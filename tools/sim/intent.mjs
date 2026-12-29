@@ -7,7 +7,7 @@
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
-import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
+import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, STANDS, SURRENDER, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
@@ -46,7 +46,14 @@ const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <=
 const intruder = (i, w) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
 
 /* a guard who is hurt in his place by somebody who isn't in it (POST): the bounds of his place give */
-function presses(i, w) { const p = w.post; p.own ??= p.feet; p.pressed ??= 0; if (st.card[i].mind === "mindless") return; if (!w.heldHurt) p.pressed = Math.max(0, p.pressed - 1); else if (!intruder(i, w)) p.pressed++; p.feet = p.own + Math.min(POST.most, POST.presses * p.pressed); }
+function presses(i, w) { const p = w.post, c = st.card[i]; p.own ??= p.feet; p.pressed ??= 0; p.feet = p.own; const none = w.heldHurt && !intruder(i, w);
+  /* how far from its place the nearest foe is that it knows of */
+  let near = 1e9; if (none) for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.away[j]) near = Math.min(near, gapFt(p.x, p.y, 1, st.x[j], st.y[j], st.sz[j]));
+  /* without a mind, or with an animal's, it can't weigh a ruse: whoever hurts it is an intruder to it, and its place reaches to them at once (POST.mindless feet at most); it minds them for POST.minds turns after the last hurt, then it is back to its own bounds */
+  if (c.mind === "mindless" || c.mind === "animal") { if (none && near <= POST.mindless) { p.pressed = POST.minds; p.far = near; } else if (!w.heldHurt) p.pressed = Math.max(0, p.pressed - 1); if (p.pressed > 0 && p.far) p.feet = Math.max(p.own, p.far); return; }
+  if (!w.heldHurt) p.pressed = Math.max(0, p.pressed - 1); else if (none) p.pressed++; p.feet = p.own + Math.min(POST.most, POST.presses * p.pressed);
+  /* one rush (a Stride and its reach) gets it to them: that costs it nothing, and it goes the first time */
+  if (none) { let rush = 1e9; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.away[j] && gap(i, j) <= c.speed * POST.rush + Math.max(5, reachOf(i))) rush = Math.min(rush, gapFt(p.x, p.y, 1, st.x[j], st.y[j], st.sz[j])); if (rush < 1e9) p.feet = Math.max(p.feet, rush); } }
 
 /** What has happened since it last looked: causes, into w.happened. They stay there until it has weighed its intent. */
 function notice(i, w) {
@@ -349,7 +356,11 @@ const canReach = (i, x, y) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && 
 /** The croaker: its powers in its nature's order, from behind its warriors; toward one who defied it, it walks up. */
 function croaks(i, w) {
   const c = st.card[i], W_ = weigh(i), hinder = w.intent === INTENT.HINDER, t = goesFor(i, w); if (t >= 0) w.aim = t; if (hinder && t >= 0 && !stuck(i) && me.left > 1 && gapTo(i, me.x, me.y, t) > W_.croakFeet) { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, t, W_.croakFeet); if (s >= 0) { putWay(i, s, 1); if (leg.used) { me.left--; me.x = leg.x; me.y = leg.y; me.par = leg.par; } } }
-  if (croak(i, w)) return; const how = c.nature.picks?.shoots ?? null; let which = 3, slim = -1;
+  if (croak(i, w)) return;
+  /* N9d: the power it wants to use first is ready and reaches less far than it stands off: it goes in to where that reaches, and doesn't stay where only its shots do (seen in the count: a scamp with a 15-foot breath cast its cantrip from 60 feet for whole fights). Not a timid one */
+  if (c.nature.written && !stuck(i) && me.left > 1 && temperOf(c) !== "timid") { let far = 0; for (const [name] of c.nature.fights.is.powers ?? []) if (!w.powered.includes(name) && (far = namedFar(i, name))) break;
+    if (far && foeGap(i, me.x, me.y) > far) { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, t, far); if (s > -1 && dist[s] > 0) { putWay(i, s, 1); if (leg.used) { w.goesIn = st.turns; me.left--; me.x = leg.x; me.y = leg.y; me.par = leg.par; if (croak(i, w)) return; } } } }
+  const how = c.nature.picks?.shoots ?? null; let which = 3, slim = -1;
   if (c.nature.written) { const has_ = afar(i), hand = f => { closeWeapon(i, w); return fight(i, w, f); };
     /* "until a foe is beside it": "as long as nobody stands next to it" */
     if (how === "until a foe is beside it") { if (foeGap(i, me.x, me.y) <= 5) { const f = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (f >= 0) { mark(i, "shoots"); return hand(f); } } else if (has_ === "now" && (slim = slight(i, w)) >= 0) return hand(slim); else if (has_ === "now" && nearestHit(i, me.x, me.y, 2) >= 0) { mark(i, "shoots"); which = 2; } }

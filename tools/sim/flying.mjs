@@ -131,7 +131,7 @@ function weighs(i, w) {
   if (st.z[i] && !stuck(i) && !st.nap[i] && plans(DO.YIELD)) { comeDown(i, st.x[i], st.y[i]); return void put(DO.YIELD); }   /* it lands to lay down its arms */
   if (st.prone[i] && st.pn > 1 && st.pk[0] === DO.STAND && st.left > 1 && !plans(DO.YIELD)) return void (st.pn = 1);   /* on its feet first; then it thinks again, of its wings too */
   if (st.nap[i] || stuck(i) || st.prone[i] || plans(DO.FLY) || plans(DO.LEAVE) || plans(DO.YIELD) || w?.intent === INTENT.YIELD) return;
-  const c = st.card[i], z0 = st.z[i], L = st.left, v = wing(i), x0 = st.x[i], y0 = st.y[i], intent = w?.intent ?? 0; if (has(i, C.FLEEING)) return void flit(i, w); if (st.holds[i] || st.pn && HOLDS_ON.has(st.pk[0])) return;
+  const c = st.card[i], z0 = st.z[i], L = st.left, v = wing(i), x0 = st.x[i], y0 = st.y[i], intent = w?.intent ?? 0; if (has(i, C.FLEEING)) return void flit(i, w); if (w?.goesIn === st.turns && !z0) return;   /* N9d: on its way in to use the power it wants first (intent.mjs: croaks): it keeps to that, low */ if (st.holds[i] || st.pn && HOLDS_ON.has(st.pk[0])) return;
   let any = false; for (let j = 0; j < st.n; j++) if (stands(i, j)) any = true; const lands = () => { if (z0) comeDown(i, x0, y0); };
   /* one that guards a place does it on the ground; when it shoots from there, right above it will do too */
   const home = intent === INTENT.GUARD && (st.will?.post || w.meal >= 0);
