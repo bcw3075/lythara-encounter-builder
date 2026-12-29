@@ -8,7 +8,7 @@ since: 0.25.0
 Fight memory: a notebook per monster for the fight (who hurt it, what it tried that failed, who heals and casts, what it worked out), its allies' deeds this round and its side's tally, the Remembers fold-out and the GM's own lines. Monster minds release 2 of 4.
 
 ## Decisions
-- **A hit taken back is forgotten (0.85.0).** When the GM undoes a hit's damage, rerolls a save into a failure, or deletes a hit's card, every notebook that noted it lets go of that one line: it isn't remembered, greyed or crossed out, it no longer frightens, steers a flank or counts for a leader's orders, and once the creature stands above 0 again the fall that hit caused no longer shakes anyone (deleting the card of one still at 0 changes nothing: it is down). Undone again (Reapply), hit and fall are back; after a reload of the runner's page in between, only the hit. Before, a monster went after the hero for a blow that never happened.
+- **A hit taken back is forgotten (0.85.0).** When the GM undoes a hit's damage, rerolls a save into a failure, or deletes a hit's card, every notebook that noted it lets go of that one line: it isn't remembered, greyed or crossed out, it no longer frightens, steers a flank or counts for a leader's orders, and once the creature stands above 0 again the fall that hit caused no longer shakes anyone (deleting the card of one still at 0 changes nothing: it is down). The fall goes when its hit points are back above 0, whatever raised them (PF2e marks the card first and gives the hit points back about 100 ms later: seen live). PF2e 8.7.2 has no Reapply: the GM presses Damage again, which is a new hit. Before, a monster went after the hero for a blow that never happened.
 - **Clearing the chat is not an undo (0.85.0, Angel's choice):** a clear-all, or more than five cards deleted within a moment (`FEW_CARDS`), takes nothing from anyone's memory.
 - **An ally's casting is a deed (0.69.0, F17):** "cast Breathe Fire on E1" is told to its friends; before, only Strikes, abilities and plain actions were.
 - **A spell seen cast asks again only while an attack is left (0.69.0, F10):** `mattersNow` in turn-loop.md.
@@ -94,8 +94,8 @@ So the rule the code follows: **a card is the event; an HP drop with no card for
 - (me-8) {live} The runner's page reloaded mid-fight: every notebook gets one gap line for the round and nothing else is lost.
 - (me-9) {live,shared:brain} The hello carries the current prompt version and packet schema (29 and 6 since 0.29.0) with the notebook section; a turn planned through `fight_wait` and `fight_plan` from a packet with a notebook is accepted and runs.
 - (un-1) {unit} With un-2: A line taken back is nowhere in what is remembered; it is the first to go over the cap, and a saved history no longer matches.
-- (lp-578) {unit} With lp-579 and lp-580: Damage undone and reapplied, the fall it caused, one card deleted against the chat cleared, a save rerolled into a failure.
-- (me-10) {live} A hero's hit on a goblin is undone from its damage card: the hero's line is gone from Remembers before its next turn, for the other goblins who saw it too; Reapply brings it back.
+- (lp-578) {unit} With lp-579 and lp-580: Damage undone, the hit points coming back a moment later and the fall going with them, one card deleted against the chat cleared, a save rerolled into a failure.
+- (me-10) {live} A hero's hit on a goblin is undone from its damage card: the hero's line is gone from Remembers before its next turn, for the other goblins who saw it too; the same with a killing blow: the goblin stands, nobody is shaken, and nothing of the fall is kept.
 
 ## Traps
 - **The HP update arrives before the damage-taken card,** and a card can come with no HP update at all (damage resisted to nothing, a shield taking all of it). Read the card; use the HP update only as the fallback after a wait.

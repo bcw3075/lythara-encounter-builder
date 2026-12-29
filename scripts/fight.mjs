@@ -8489,7 +8489,6 @@ export function onMemoryUpdate(message, change) {
 /** A hit taken back is forgotten (0.85.0): the lines a card wrote are marked undone (`u`) when its damage is reverted, or that one card is deleted (PF2e
     deletes the old card on a reroll too), and live again when an undo is itself undone. The mark is written by the runner in the notebooks' queue, so a line
     still on its way is there first; nothing is worked out from which cards a page happens to hold. */
-const fallsBack = new Map();
 function noteUndone(message, on = true, only = () => true) {
   const combat = fightOn(message.speaker?.scene); if (!combat) return;
   booked(async () => {
@@ -8497,11 +8496,6 @@ function noteUndone(message, on = true, only = () => true) {
     const change = {};
     for (const [id, book] of Object.entries(books(combat))) for (const [key, l] of Object.entries(book ?? {})) if (l?.c === message.id && !!l.u !== on && only(l)) change[`flags.${ID}.notebook.${id}.${key}.u`] = on ? true : null;
     if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
-    /* a fall its undo took back shook nobody, and nobody struck it down; the undo undone, it fell as it did, seen by those who saw it. Kept on this page only:
-       after a reload a Reapply brings back the notebooks' lines and not the fall */
-    const fell = sceneOf(combat)?.tokens.get(message.speaker?.token), tid = fell ? leadOf(fell).id : null, up = tid && (leadOf(fell).actor?.hitPoints?.value ?? 0) > 0, was = tid ? turns(combat).dropped?.[tid] : null;
-    if (on && was && up) { fallsBack.set(message.id, was); await saveTurns(combat, { [`dropped.${tid}`]: gone() }); }
-    else if (!on && tid && !up && !was && fallsBack.has(message.id)) await saveTurns(combat, { [`dropped.${tid}`]: whole(fallsBack.get(message.id)) });
   });
 }
 /* cards deleted one or a few at a time are taken back; the chat cleared (all of it, or many at once) is housekeeping, and the monsters keep what they noted */
@@ -8514,7 +8508,11 @@ export function onMemoryGone(message, options = {}) {
 /** An HP drop: if no damage-taken card comes for that creature, nobody knows what did it (HP typed by hand): "something hurt it, unsure what". */
 export function onMemoryHp(actor, change, options) {
   if (!isRunner() || options?.fromTroop || !foundry.utils.hasProperty(change ?? {}, "system.attributes.hp")) return;   /* fromTroop: PF2e passing one blow on to the troop's other tokens (0.67.2) */
-  const combat = startedFight(c => c.combatants.some(ofActor(actor))), tok = combat?.combatants.find(ofActor(actor))?.token; if (!tok || !keepsBook(tok)) return;
+  const combat = startedFight(c => c.combatants.some(ofActor(actor))), tok = combat?.combatants.find(ofActor(actor))?.token; if (!tok) return;
+  /* above 0 again, whatever raised it: its fall is over (0.85.0). A hit's Undo needs this: PF2e marks the card first and gives the hit points back a moment later */
+  const risen = () => (tok.actor?.hitPoints?.value ?? 0) > 0 && !!turns(combat).dropped?.[tok.id];
+  if (risen()) booked(async () => { if (game.combats.get(combat.id)?.started && risen()) await saveTurns(combat, { [`dropped.${tok.id}`]: gone() }); });
+  if (!keepsBook(tok)) return;
   /* how much: PF2e's own figure when the update carries one (a card's damage, and a linked actor's hand edit), else against the HP this page last
      saw for it (an unlinked token's hand edit carries none: seen live in 0.25.0's test) */
   const now = hpNow({ actor }), was = hpSeen.get(tok.id);   /* the actor that was hit: a troop's other tokens follow a moment later */ hpSeen.set(tok.id, now);
