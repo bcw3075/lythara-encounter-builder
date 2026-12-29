@@ -1071,7 +1071,7 @@ function abilityGate(ab, { ctx, last, facts = null, target = null }) {
 /** Why a step at someone who is down is turned down, with the others who are, so the next try doesn't name one of them. */
 function fallenWords(ctx, but = null) {
   const T = ctx.targets ?? {}, more = Object.keys(T).filter(l => l !== but && T[l].fallen), up = Object.keys(T).filter(l => !T[l].fallen && !T[l].dead && !T[l].swallowed);
-  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone still standing (${up.join(", ")}), or do something else.` : "nobody {they} {knows|know} of still stands, so do something else: move, keep watch, Seek, or leave."}`;
+  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone else {they} {knows|know} of (${up.join(", ")}), or do something else.` : "nobody {they} {knows|know} of still stands, so do something else: move, Seek, leave, or hand in one { \"do\": \"none\" } step."}`;
 }
 /** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
 const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
@@ -1235,6 +1235,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (ctx.cantAttack) return no(ctx.cantAttack);
   const word = CHECK_WORD[ab.followUp], after = last?.do === "strike" && (last.effects ?? []).includes(ab.effect);
   const target = step.target ?? (after ? last.target : null);
+  if (!step.target && ctx.targets[target]?.fallen && target !== ctx.confused?.target) return no(`${ctx.targets[target].name ?? target} is down. ${fallenWords(ctx, target)}`);   /* 0.86.0: the Strike that dropped them is the last thing done to them, a follow-up that names nobody included */
   const straight = `${ab.name} has to come straight after a Strike that lists ${ab.name} and hits ({their} last action must be that Strike)${ab.followUp === "grapple" ? ", or keep hold of a creature {they} already {has|have} grabbed or restrained (give that creature as the target)" : ""}.`;
   if (!target) return no(straight);
   const t = ctx.targets[target]; if (!t) return no(`{they} {doesn't|don't} know of "${target}".`);
