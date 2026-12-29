@@ -11,7 +11,11 @@ export const levelOf = seed => LEVELS[new Dice(Math.imul(seed, 0x2C1B3C6D) ^ 0x5
 /** Everything a line-up is drawn from, by party level: { 1: { pool, heroes }, ... }. */
 export const tables = (cards, heroesOf) => Object.fromEntries(LEVELS.map(l => [l, { pool: poolOf(cards, l), wide: poolOf(cards, l, -4, 4), heroes: heroesOf(l) }]));
 /** The line-up of a seed out of those tables, at the level asked for or its own. */
-export const setUp = (seed, cards, by, level = null, on = null) => { const t = by[level ?? levelOf(seed)]; return on ? withSetting(lineup(seed, cards, t.pool, t.heroes, on.ends ? t.wide : null), on) : lineup(seed, cards, t.pool, t.heroes); };
+export const setUp = (seed, cards, by, level = null, on = null) => { const t = by[level ?? levelOf(seed)]; return roofed(on ? withSetting(lineup(seed, cards, t.pool, t.heroes, on.ends ? t.wide : null), on) : lineup(seed, cards, t.pool, t.heroes)); };
+/** How high a place is, in feet, by its kind of map: one of the list, by the seed; none in it: open to the sky. A first guess. Only --flying (flying.mjs) makes anything of it */
+export const CEILING = { open: [], woods: [], pass: [], hedge: [], rooms: [10, 15] };
+/** Gives a set the ceiling of its place: squares, and never lower than its tallest creature stands. null: the open sky */
+export function roofed(set) { const list = CEILING[set.map.kind] ?? []; return { ...set, ceiling: list.length ? Math.max(list[own(set.seed, 0x2545F491, 0x4F6CDD1D).int(list.length)] / 5, ...set.cards.map(c => c.side)) : null }; }
 /** The same fight with its monsters under one Mind drawn from the seed (and the Discipline the module guesses for that Mind), not their own: so that what tells Minds apart is how they play and not which creatures have them. */
 const DISCIPLINE = { mindless: "none", animal: "pack", simple: "loose", cunning: "loose", tactician: "trained" }, other = new Map();
 export function shuffled(set) { const minds = Object.keys(DISCIPLINE), mind = minds[new Dice(Math.imul(set.seed, 0x3AD8025F) ^ 0x1F123BB5).int(minds.length)]; return { ...set, cards: set.cards.map(c => { if (c.role || c.mind === mind) return c; let by = other.get(c); if (!by) other.set(c, by = {}); return by[mind] ??= { ...c, mind, discipline: DISCIPLINE[mind] }; }) }; }

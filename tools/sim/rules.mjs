@@ -22,6 +22,25 @@ export const attackPenalty = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : 
 /** "Range and Range Increment": -2 for each increment past the first; nothing past the sixth (null). A plain maximum (inc 0) has no penalty. */
 export const rangePenalty = (feet, inc, max) => feet > max ? null : inc > 0 && feet > inc ? -2 * (Math.ceil(feet / inc) - 1) : 0;
 
+/* ---- FLIGHT (--flying). Every line here is FROM MEMORY, TO CONFIRM ON ARCHIVES OF NETHYS; each stands in this one place, so that it can be put right here (README, "Flying") ----
+   Heights are in squares of 5 feet: 0 is the ground, and a creature is as tall as its space is wide. */
+export const FLIGHT_RULES = {
+  up: 2,            /* "Fly": upward, straight or diagonally, is difficult ground: twice the movement */
+  down: 2,          /* ... straight down goes 10 feet for every 5 feet of movement */
+  fallShare: .5,    /* "Falling": bludgeoning damage, half the distance fallen (rounded down) */
+  fallFree: 5,      /* ... after more than so many feet; whoever takes any of it lands prone */
+  arrestDc: 15      /* "Arrest a Fall": a reaction of one with a fly Speed, Acrobatics; a success, and it comes down gently */
+};
+/** What a change of height adds to a Fly, in squares of its Speed. moved: how many squares it goes on the flat meanwhile; dz: squares up (over 0) or down. (The module's heightCost says the same in feet; flying.test.mjs holds the two together.) */
+export const climbCost = (moved, dz) => dz > 0 ? FLIGHT_RULES.up * dz - Math.min(dz, moved) : dz < 0 ? Math.ceil(Math.max(0, -dz - moved) / FLIGHT_RULES.down) : 0;
+/** Feet between two creatures at different heights (az, bz), as the module measures it (distanceBetween, scripts/move.mjs): the three distances in squares, the longest counted whole, half of the second and a quarter of the third more. */
+export function gapHigh(ax, ay, as, az, bx, by, bs, bz, reach = 0) {
+  if (az === bz) return gapFt(ax, ay, as, bx, by, bs, reach); const flat = bx < ax + as && bx + bs > ax && by < ay + as && by + bs > ay, dx = flat ? 0 : Math.max(bx - ax - as, ax - bx - bs, 0) + 1, dy = flat ? 0 : Math.max(by - ay - as, ay - by - bs, 0) + 1, dz = bz < az + as && bz + bs > az ? 0 : Math.max(bz - az - as, az - bz - bs, 0) + 1;
+  const lo = Math.min(dx, dy, dz), hi = Math.max(dx, dy, dz), mid = dx + dy + dz - lo - hi; return Math.max(0, Math.floor(lo * 1.75 + (mid - lo) * 1.5 + (hi - mid)) - (mid > 1 && reach === 10 ? 1 : 0)) * 5;
+}
+/** The damage of a fall from so many feet, before what the faller resists. */
+export const fallDamage = feet => feet > FLIGHT_RULES.fallFree ? Math.floor(feet * FLIGHT_RULES.fallShare) : 0;
+
 /** Feet between two creatures' spaces, "Distance on the Grid" ("Grid Movement": every second diagonal counts double). Whole numbers only and no
     objects, because it runs millions of times; test.mjs holds it against the module's `distanceBetween` (scripts/move.mjs), which should replace it if it
     ever takes plain numbers. reach 10 reaches two squares diagonally ("Reach"), which is the module's `reach` option too. */

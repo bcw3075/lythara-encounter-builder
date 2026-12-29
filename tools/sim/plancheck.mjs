@@ -15,14 +15,16 @@
 import { checkPlan, FOLLOW_UPS } from "../../scripts/turn.mjs";
 import { abilityArea, aimArea, caughtBy, effectBetween, savePower, squaresNear } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
-import { diagonalsIn, findRoute, findStep, routeWordsIt } from "../../scripts/move.mjs";
-import { AIM, AREAS, C, DO, DO_NAME, MAX, POOLS, STRIKES, canRaise, pace, caught, fleesFrom, gap, has, st, up } from "./engine.mjs";
+import { diagonalsIn, findRoute, findStep, flyWorld, routeWordsIt } from "../../scripts/move.mjs";
+import { AIM, AREAS, C, DO, DO_NAME, MAX, POOLS, STRIKES, canRaise, inHeight, pace, caught, fleesFrom, gap, has, st, up, wing } from "./engine.mjs";
 import { H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
 
 export const SPOIL = 50;
 let me = 0;
+/* --flying. The module's own `flyWorld` counts whoever stands in a square as in the way of a Fly at any height (move.mjs). Here only those are counted whose room the flyer would enter: on its way it is as high as the higher end of the Fly, in the squares it ends in as high as it ends. A DIFFERENCE for the module (README, "Flying"). z: how high the mover is, in squares */
+const up_ = { z: 0 }, over = (to, z0, z1) => ({ ...flyWorld(world), creature: (x, y) => { const n = st.sz[me], z = x >= to[0] && x < to[0] + n && y >= to[1] && y < to[1] + n ? z1 : Math.max(z0, z1); let r = null; for (let j = 0; j < st.n; j++) { if (j === me || st.dead[j] || st.x[j] > x || x >= st.x[j] + st.sz[j] || st.y[j] > y || y >= st.y[j] + st.sz[j] || st.z[j] >= z + n || z >= st.z[j] + (st.out[j] && z ? 0 : st.sz[j])) continue; if (st.side[j] !== st.side[me]) return "enemy"; r = "ally"; } return r; } });
 /* as the module sees a square (`mover` in fight.mjs): every creature in it counts, a fallen one too, and one foe makes it a foe's */
-const seen = q => { let r = null; for (const o of [st.occ[q], st.low[q], st.slip[q]]) if (o >= 0 && o !== me) { if (st.side[o] !== st.side[me]) return "enemy"; r = "ally"; } return r; };
+const seen = q => { let r = null; if (st.aloft) { const x = q % W, y = (q - x) / W, n = st.sz[me], on = j => st.x[j] <= x && x < st.x[j] + st.sz[j] && st.y[j] <= y && y < st.y[j] + st.sz[j]; for (let j = 0; j < st.n; j++) if (j !== me && st.z[j] && !st.dead[j] && on(j) && st.z[j] < up_.z + n && up_.z < st.z[j] + st.sz[j]) { if (st.side[j] !== st.side[me]) return "enemy"; r = "ally"; } } for (const o of [st.occ[q], st.low[q], st.slip[q]]) if (o >= 0 && o !== me) { if (st.side[o] !== st.side[me]) return "enemy"; r = "ally"; } return r; };
 const world = { cols: W, rows: H, shares: false, terrain: (x, y) => st.cells[y * W + x] === HARD ? 1 : 0, blocked: (x, y) => st.cells[y * W + x] >= TRUNK,
   creature: (x, y) => seen(y * W + x),
   wall: (a, b) => { if (!st.solid || a[0] === b[0] || a[1] === b[1]) return false; const n = st.sz[me]; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(a[1] + v) * W + b[0] + u] === SOLID || st.cells[(b[1] + v) * W + a[0] + u] === SOLID) return true; return false; } };
@@ -67,30 +69,31 @@ export function covers(aim, m) {
 
 /** A checker with its own tallies: check(i) looks at st's plan for creature i. share: check one plan in so many (1: all of them); spoilEvery: send bad plans too in one fight in so many. */
 export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
-  const out = { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }; let segs = [], segsFor = -1, spoilAt = 0;
+  const out = { plans: 0, checked: 0, accepted: 0, steps: {}, notBuilt: {}, refused: {}, spoiled: 0, spoiledTaken: {} }; let flights = [] /* from what height to what height each Fly of the plan goes that is no hover */, segs = [], segsFor = -1, spoilAt = 0;
   const note = (bag, key, sample) => { const r = bag[key] ??= { n: 0, seeds: [], sample }; r.n++; if (r.seeds.length < 3 && !r.seeds.includes(st.seed)) r.seeds.push(st.seed); };
-  const route = (from, to, before = [], { step = false, kind = "stride" } = {}) => {   /* as `mover` in fight.mjs answers, without Foundry's re-measuring */
-    const odd = (st.diag + before.reduce((n, r) => n + diagonalsIn(r), 0)) % 2 === 1, budget = 5 * pace(me), size = st.sz[me], r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, world);
+  const route = (from, to, before = [], { step = false, kind = "stride" } = {}) => { const fly = kind === "fly", goal = fly ? flights.shift() ?? [0, 0] : null; up_.z = 0;   /* as `mover` in fight.mjs answers, without Foundry's re-measuring */
+    const odd = (st.diag + before.reduce((n, r) => n + diagonalsIn(r), 0)) % 2 === 1, budget = 5 * (fly ? wing(me) : pace(me)), size = st.sz[me], r = step ? findStep({ from, to, size, odd }, world) : findRoute({ from, to, size, budget, odd }, fly ? over(to, ...goal) : world);
     return !r.ok && (r.why !== "far" || !r.route) ? { ok: false, reason: routeWordsIt(r, to, budget, kind) } : { ok: true, route: r.route, cost: r.cost };
   };
   const contextOf = i => {
     const c = st.card[i], f = fixedOf(c), targets = {}, allies = {};
-    for (let j = 0; j < st.n; j++) { const o = { name: st.card[j].name, square: [st.x[j], st.y[j]], size: st.sz[j], cat: st.card[j].size, elev: 0, ...(st.card[j].undead ? { undead: true } : {}), ...(st.card[j].construct ? { notLiving: true } : {}), ...(st.hold[j * MAX + i] ? { held: true } : {}), ...(st.hold[i * MAX + j] ? { holding: true } : {}) }; if (st.side[j] !== st.side[i]) targets[labelOf(j)] = st.dead[j] ? { ...o, dead: true } : o; else if (!st.dead[j]) allies[labelOf(j)] = { ...o, ally: true, ...(j === i ? { self: true } : {}) }; }
+    for (let j = 0; j < st.n; j++) { const o = { name: st.card[j].name, square: [st.x[j], st.y[j]], size: st.sz[j], cat: st.card[j].size, elev: 5 * st.z[j], depth: st.sz[j], ...(st.card[j].undead ? { undead: true } : {}), ...(st.card[j].construct ? { notLiving: true } : {}), ...(st.hold[j * MAX + i] ? { held: true } : {}), ...(st.hold[i * MAX + j] ? { holding: true } : {}) }; if (st.side[j] !== st.side[i]) targets[labelOf(j)] = st.dead[j] ? { ...o, dead: true } : o; else if (!st.dead[j]) allies[labelOf(j)] = { ...o, ally: true, ...(j === i ? { self: true } : {}) }; }
     const L = st.lastDo === DO.STRIKE && st.lastStrike >= 0 ? c.strikes[st.lastStrike] : null;
     return { actions: st.left, attacksBefore: st.attacks, strikes: f.reloads ? f.strikes.map(s => ({ ...s, unloaded: st.load[i * STRIKES + c.strikes.findIndex(q => q.id === s.id)] })) : f.strikes, targets, allies, allyLabels: Object.keys(allies), abilities: f.abilities.map(a => a.raiseShield ? { ...a, raiseShield: { ...a.raiseShield, raised: !canRaise(i) } } : a.areaAb ? { ...a, ...(st.areaAt[i * AREAS + Number(a.id.slice(5))] > st.round ? { rechargeRound: st.areaAt[i * AREAS + Number(a.id.slice(5))] } : {}) } : a), spells: f.spells.map(s => s.uses == null ? s : { ...s, ranks: [{ ...s.ranks[0], pool: `p${s.uses}`, left: st.uses[i * POOLS + s.uses] }] }), reach: Math.max(5, c.reach), saveRows: true,
       areaOf: (ab, step, m, t) => { const r = aimArea(ab.area, step, m, t); if (!r.ok) return r; const who = []; for (let j = 0; j < st.n; j++) if (!st.dead[j]) who.push({ id: j, square: j === i ? m.square : [st.x[j], st.y[j]], size: st.sz[j] });
-        const ids = caughtBy(r.aim, covers(r.aim, m), who, segs, i).filter(j => !isSpared(ab.spares, { ally: st.side[j] === st.side[i], self: j === i, undead: st.card[j].undead, notLiving: st.card[j].construct, traits: st.card[j].traits, name: st.card[j].name })); return { ok: true, aim: r.aim, ids, allies: ids.filter(j => st.side[j] === st.side[i]).map(labelOf), self: labelOf(i), known: ids.map(labelOf) }; },
-      me: { square: [st.x[i], st.y[i]], size: st.sz[i], elev: 0, cat: c.size }, speed: 5 * pace(i), flySpeed: 0, swimSpeed: 0, prone: !!st.prone[i], cantAct: null, cantMove: st.held[i] || has(i, C.IMMOBILIZED) ? "{they} can't move: {they} {is|are} held." : null, cantAttack: st.held[i] === 2 ? "{they} {is|are} restrained: {they} can't attack." : null, ...(st.held[i] ? { grabbed: true } : {}), ...(has(i, C.FLEEING) ? { fleeing: { from: fleesFrom(i) >= 0 && !st.dead[fleesFrom(i)] ? labelOf(fleesFrom(i)) : null } } : {}), round: st.round, mapSize: [W, H], fresh: st.left === st.budget && st.lastDo < 0,
+        const ids = caughtBy(r.aim, covers(r.aim, m), who, segs, i).filter(j => (!st.aloft || inHeight(i, r.aim, j, m.elev ?? 0)) && !isSpared(ab.spares, { ally: st.side[j] === st.side[i], self: j === i, undead: st.card[j].undead, notLiving: st.card[j].construct, traits: st.card[j].traits, name: st.card[j].name })); return { ok: true, aim: r.aim, ids, allies: ids.filter(j => st.side[j] === st.side[i]).map(labelOf), self: labelOf(i), known: ids.map(labelOf) }; },
+      me: { square: [st.x[i], st.y[i]], size: st.sz[i], elev: 5 * st.z[i], depth: st.sz[i], cat: c.size }, speed: 5 * pace(i), flySpeed: 5 * wing(i), flownBefore: st.flew[i] === 1, swimSpeed: 0, prone: !!st.prone[i], cantAct: null, cantMove: st.held[i] || has(i, C.IMMOBILIZED) ? "{they} can't move: {they} {is|are} held." : null, cantAttack: st.held[i] === 2 ? "{they} {is|are} restrained: {they} can't attack." : null, ...(st.held[i] ? { grabbed: true } : {}), ...(has(i, C.FLEEING) ? { fleeing: { from: fleesFrom(i) >= 0 && !st.dead[fleesFrom(i)] ? labelOf(fleesFrom(i)) : null } } : {}), round: st.round, mapSize: [W, H], fresh: st.left === st.budget && st.lastDo < 0,
       last: st.lastDo < 0 ? null : L ? { do: "strike", item: L.id, target: labelOf(st.lastTarget), effects: L.effects, reach: L.reach, ranged: L.ranged, hit: st.lastHit } : { do: ["strike", "stride", "step", "stand", "ability", "interact", "spell", "crawl"][st.lastDo] ?? "ability" },
       route, effect: st.solid ? (a, an, b, bn) => effectBetween(a, an, b, bn, segs) : () => true };
   };
   let missing = "";
   const planOf = i => {
-    const c = st.card[i], steps = [];
+    const c = st.card[i], steps = []; if (st.flying) for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.DIVE) { missing = "dive (Eagle Dive, Swoop and their like): the module lists them, and has no step that says which way they go"; return null; }
     for (let k = 0; k < st.pn; k++) { const a = st.pa[k], b = st.pb[k];
       switch (st.pk[k]) {
         case DO.STRIKE: if (c.strikes[a].spell) { steps.push({ do: "spell", item: c.strikes[a].spell.id, target: labelOf(b) }); break; } steps.push({ do: "strike", item: c.strikes[a].id, target: labelOf(b) }); break;
         case DO.STRIDE: steps.push({ do: "stride", to: [a, b] }); break;
+        case DO.FLY: { const s0 = st.ps[k], z0 = st.pathZ[s0], z1 = st.pathZ[s0 + st.pl[k] - 1], p = st.path[s0]; if (p !== b * W + a) flights.push([z0, z1]); steps.push({ do: "fly", to: [a, b], height: 5 * z1 }); break; }
         case DO.STEP: steps.push({ do: "step", to: [a, b] }); break;
         case DO.CRAWL: steps.push({ do: "crawl", to: [a, b] }); break;
         case DO.STAND: steps.push({ do: "stand" }); break;
@@ -105,7 +108,7 @@ export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
         case DO.RAISE: if (c.ward && !(c.shield && st.shHp[i] > c.shield.bt)) { steps.push({ do: "spell", item: "ward" }); break; } if (!c.shield) { missing = "parry with a weapon: the module has no such step"; return null; } steps.push({ do: "ability", item: "raise-a-shield" }); break;
         case DO.RETCH: steps.push({ do: "ability", item: "retch" }); break;
         case DO.ESCAPE: if (a < 0) { missing = "escape: held by an effect, not by a creature"; return null; } steps.push({ do: "ability", item: "escape", target: labelOf(a) }); break;
-        case DO.AREA: { const q = c.areas[a], p = [b % AIM, Math.floor(b / AIM)]; let x = st.x[i], y = st.y[i]; for (let z = 0; z < k; z++) if (st.pk[z] === DO.STRIDE || st.pk[z] === DO.STEP || st.pk[z] === DO.CRAWL) { x = st.pa[z]; y = st.pb[z]; }
+        case DO.AREA: { const q = c.areas[a], p = [b % AIM, Math.floor(b / AIM)]; let x = st.x[i], y = st.y[i]; for (let z = 0; z < k; z++) if (st.pk[z] === DO.STRIDE || st.pk[z] === DO.STEP || st.pk[z] === DO.CRAWL || st.pk[z] === DO.FLY) { x = st.pa[z]; y = st.pb[z]; }
           if (q.spell || q.type === "one") { const n = q.spell && fixedOf(c).spells.find(s => s.id === q.spell.id), aim = q.type === "one" || (q.type === "mend" || q.type === "boon") && !q.size ? { target: labelOf(b) } : q.type === "burst" ? { at: p } : q.type === "cone" || q.type === "line" ? { toward: p } : {}; steps.push({ do: q.spell ? "spell" : "ability", item: q.spell ? q.spell.id : `area-${a}`, ...aim, ...(n && n.minActions !== n.maxActions ? { actions: q.cost } : {}), ...(!aim.target && q.type !== "boon" && (q.type === "mend" ? caught(i, a, b, x, y).foes > 0 : friendIn(caught(i, a, b, x, y))) ? { deliberate: true } : {}) }); break; }
           steps.push({ do: "ability", item: `area-${a}`, ...(q.type === "burst" ? { at: p } : q.type === "emanation" ? {} : { toward: p }), ...(friendIn(caught(i, a, b, x, y)) ? { deliberate: true } : {}) }); break; }
         default: missing = `${DO_NAME[st.pk[k]]}: ${st.pk[k] === DO.HEAL ? "monsters have none" : st.pk[k] === DO.LEAVE || st.pk[k] === DO.YIELD ? "the module has it (flee, yield); this file doesn't build it yet" : "the module has no such step"}`; return null;
@@ -125,7 +128,7 @@ export function makeChecker({ share = 1, spoilEvery = SPOIL } = {}) {
   };
   let nth = 0;
   const check = i => {
-    out.plans++; if (share > 1 && nth++ % share) return; me = i;
+    out.plans++; if (share > 1 && nth++ % share) return; me = i; flights.length = 0;
     if (st.solid && segsFor !== st.seed) { segs = wallSegments(st.cells); segsFor = st.seed; } world.shares = st.card[i].size === "tiny";   /* as the module has it: a swarm bigger than Tiny may not go in */
     const steps = planOf(i); if (!steps) return note(out.notBuilt, missing, "");
     const ctx = contextOf(i); for (const s of steps) { const k = s.do === "interact" ? "reload" : s.do === "ability" ? /^area-/.test(s.item) ? "area power" : s.item : s.do; out.steps[k] = (out.steps[k] ?? 0) + 1; }

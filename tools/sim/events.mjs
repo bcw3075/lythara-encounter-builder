@@ -39,6 +39,8 @@ export const E = {
   AFTER: 33,   /* creature that has just got away: what it will do (AFTER_WORDS), 1 when the help it ran for is on its way now */
   BACK: 34     /* creature, square, 0 it arrives as the help somebody fetched, 1 it comes back, 2 it comes back with the help it fetched */,
   FINDS: 35    /* creature that has just come, a place in FINDS_WORDS: what it made of what it found, how it came (as BACK's third): its morale weighed on arrival. Its MORALE, with all the causes, comes right after, also when it stays */,
+  FLY: 37,     /* creature, square, feet up: a Fly has begun that is to end there (--flying) */
+  DROP: 38,    /* creature, feet, damage: it fell */
   FEAR: 36     /* creature, what it does out of fear (FEAR_WORDS), what it saw or felt that frightened it (bit k: FRIGHT_WORDS[k]): only with --natures (fear.mjs) */
 };
 export const FEAR_WORDS = ["backs away", "hangs back", "runs for help", "runs for the door", "shouts to keep them off", "freezes", "has had enough and means to go for good", "takes heart again", "fights on the harder"];

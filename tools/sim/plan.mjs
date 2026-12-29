@@ -15,8 +15,8 @@
                           The more of those alive they would have to leave lying, the worse it must look (loyal).
    So nobody walks off from a fight that hangs in the balance, nor from friends lying among the foes while staying gives them more. Once they fall back they keep to it when somebody has left; before that they turn and fight again if the chance to win is over turnsBack.
    A LULL: when no hero has struck at a foe for `patience` rounds, both sides are waiting for each other out of sight, or a lone shot is wearing them down: then they go in (P.quiet; party.mjs does it). */
-import { C, MAX, POOLS, atk, dist, flood, foeGap, gap, has, idle, pace, st, standable, stuck, up } from "./engine.mjs";
-import { gapFt } from "./rules.mjs";
+import { C, MAX, POOLS, atk, dist, flood, foeGap, gap, gapTo, has, idle, openSky, pace, st, standable, stuck, up } from "./engine.mjs";
+
 import { CELLS, W } from "./maps.mjs";
 
 let tables = null, may = true; const f64 = () => new Float64Array(MAX), i32 = () => new Int32Array(MAX);
@@ -55,7 +55,7 @@ export const lowSince = t => { if (up(t) && 2 * st.hp[t] >= st.mx[t]) low[t] = 0
 /** May hero i still take a shot at one who is running: one each, from where he stands. */
 /** Does it plainly run for help, and do they mind (stopsHelp)? Then it is no runner to let go: it stays a foe like the others, and stopping it is weighed against bringing down another. */
 export const fetching = t => heeds > 0 && goes[t] === 1 ? heeds : 0;
-export const running = t => !fetching(t) && (runs[t] === 1 && st.exits || has(t, C.FLEEING) > 0 && runs[t] === 1), shotLeft = (i, t) => !shotAt[t * MAX + i];
+export const running = t => !fetching(t) && (runs[t] === 1 && (st.exits || openSky() && st.z[t] > 0) || has(t, C.FLEEING) > 0 && runs[t] === 1), shotLeft = (i, t) => !shotAt[t * MAX + i];
 /** Is j strong enough to carry a friend? A Medium body is 6 Bulk: canLift in engine.mjs says the rest. */
 export const strong = j => 6 <= 5 + (st.card[j].str ?? 0);
 /** Whom the heroes may still aim at: up, and not yielded. */
@@ -108,7 +108,7 @@ const beside = new Float64Array(MAX), within = new Float64Array(MAX), does = f64
 export function look(i) { N = weights(i); level = st.card[i].level; me = i; for (let t = 0; t < st.n; t++) { beside[t] = within[t] = 0; if (!fair(t) || st.nap[t]) { does[t] = 0; continue; } does[t] = running(t) ? 0 : turnOf(t); for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j)) { const g = gap(j, t); if (g <= 5) beside[t]++; else if (g <= 30) within[t]++; } } }
 /** The damage hero j (or i, were he at (x, y)) is likely to take before his next turn, when these foes act: `when(t)` says whether t does. By the foe: beside him all of its turn, a Stride off three quarters, two Strides off a third; one that shoots or casts all of it from wherever. Shared out over those it could as well go for; the one it went for last draws it twice as much. */
 export function coming(j, x, y, when = null) {
-  let d = 0; for (let t = 0; t < st.n; t++) { if (!does[t] || when && !when(t)) continue; const g = gapFt(x, y, 1, st.x[t], st.y[t], st.sz[t]); let part, others; const here = beside[t] - (j !== me && gap(j, t) <= 5 && up(j) ? 1 : 0) + (j !== me && up(me) && gap(me, t) <= 5 ? 1 : 0), near = within[t];
+  let d = 0; for (let t = 0; t < st.n; t++) { if (!does[t] || when && !when(t)) continue; const g = gapTo(j, x, y, t); let part, others; const here = beside[t] - (j !== me && gap(j, t) <= 5 && up(j) ? 1 : 0) + (j !== me && up(me) && gap(me, t) <= 5 ? 1 : 0), near = within[t];
     if (g <= 5 || g <= 10 && st.sz[t] > 1) { part = 1; others = here; } else if (far(t) && g <= 120) { part = 1; others = here + near; } else if (g <= 35) { part = here ? .3 : .75; others = here ? 0 : near; } else if (g <= 65) { part = here || near ? .1 : .33; others = 0; } else continue;
     const drawn = aimed[t] === j ? 2 : 1; d += does[t] * part * drawn / (drawn + others); }
   return d;
@@ -119,7 +119,7 @@ export const falls = (hp, d) => d <= 0 ? 0 : hp <= 0 ? 1 : 1 / (1 + (hp / d) ** 
 /* ---- the way out ---- */
 /** The nearest way out that i can walk to: the flooded state it ends in, or -1, right after a flood of the whole map from (x, y). Past foes costs more. shun: squares not to walk on from (in reach of a Reactive Strike they have seen). */
 export function wayOut(i, x, y, par, shun = null) {
-  if (!st.exits) return -1; st.shun = shun; flood(i, x, y, par, 400); st.shun = null; let b = -1, w = 1e9; for (let q = 0; q < CELLS; q++) { if (!st.exitAt[q]) continue; const s = dist[q * 2] <= dist[q * 2 + 1] ? q * 2 : q * 2 + 1; if (dist[s] === 32767) continue; const u = q % W, v = (q - u) / W; if (!standable(i, u, v)) continue; let c = dist[s]; for (let t = 0; t < st.n; t++) if (fair(t) && gapFt(u, v, 1, st.x[t], st.y[t], st.sz[t]) <= 10) c += 6; if (c < w) { w = c; b = s; } }
+  if (!st.exits) return -1; st.shun = shun; flood(i, x, y, par, 400); st.shun = null; let b = -1, w = 1e9; for (let q = 0; q < CELLS; q++) { if (!st.exitAt[q]) continue; const s = dist[q * 2] <= dist[q * 2 + 1] ? q * 2 : q * 2 + 1; if (dist[s] === 32767) continue; const u = q % W, v = (q - u) / W; if (!standable(i, u, v)) continue; let c = dist[s]; for (let t = 0; t < st.n; t++) if (fair(t) && gapTo(i, u, v, t) <= 10) c += 6; if (c < w) { w = c; b = s; } }
   return b;
 }
 /** The chance they give hero j to get out, were all to go now: 0 with no way he can walk; else by the damage he is likely to take in the rounds it takes him: half a round where he stands (some foes act before he does), and each round more as at the edge he makes for. more: rounds more, for what he does first. */

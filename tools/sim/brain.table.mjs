@@ -386,6 +386,12 @@ export const TEMPERS = [
   { temper: "wild", is: c => c.mind === "animal" || c.mind === "simple" },
   { temper: "steady", is: () => true }
 ];
+/** FLYERS (--flying; flying.mjs). Every number a FIRST GUESS, set by what the words of the natures ask for and not by any count.
+    caution: how much of a blow it would take back counts against the damage it does, by temper; wants: more or less for what it wants; simple: times that for a Simple mind; hurt: more by the share of its health that is gone.
+    beside, near, far: how many blows it expects before its next turn from a foe it stands beside, from one a move off (strides: 25 feet), from one two moves off; shares: how much each friend on the ground takes off that.
+    picked, apart: how much more a blow is worth at the one its nature picks, and at one who stands apart from the others; own: at having its own ability for it; takes: a dive that ends in a grip; grabs: times that for flying off, for one that opens with a grab.
+    shooter: what being out of reach is worth to one that shoots, in blows; nearer: what coming nearer is worth when there is nobody to strike, in blows; low: from this much caution on it comes in high; waits: from how far off it means to swoop, as a share of its Speed; off: farther off than so many feet is no better; toss: a hundredth part either way; learns: so often an animal goes higher for having been hurt up there. */
+export const FLYING = { caution: { timid: .7, steady: .3, proud: .15, wild: .08 }, wants: { "a meal": .05, "to be left alone": .15, "its place kept": -.15, "its orders": -.08, feeding: -.1, sport: -.05 }, simple: .6, hurt: 1, beside: 1.6, near: 1, far: .4, strides: 25, shares: .6, picked: .5, apart: .4, own: 1.25, takes: 1.6, grabs: .5, shooter: .5, nearer: .5, low: .1, waits: .6, off: 30, toss: 20, learns: 3 };
 /* THE LADDERS OF A WRITTEN NATURE (--natures-all, step N8). A file under natures/all/ holds words only (natures/schema.mjs); here, and nowhere else, each word becomes the numbers of NATURE_ROWS and BAND_KINDS. EVERY NUMBER IS A FIRST GUESS, set beside what the ten hand-made rows
    above have for the same word; nothing was tuned on them, and no table file (--table) reaches them.
      pulls     by leaning, for the first place in `goesFor`, the second, and so on (the last for all after). `near` counts off for each move on the way; alone in the list it is all there is

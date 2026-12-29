@@ -23,6 +23,7 @@ Node 22, no packages. From the repo's top folder:
 - `--natures` (with `--packet`; `run.mjs`, `replay.mjs`, `duel.mjs`; `duel.mjs --natures-b` puts it in B only): each creature that has a written nature plays by it and holds one intent across its turns ("The natures", below). Every other creature plays as before but for one thing: it gives up by the table for its kind ("Morale", below). Every fight without the switch is as before.
 - `--mistakes` (with `--natures`; `run.mjs`, `replay.mjs`, `leaks.mjs`; `duel.mjs --mistakes-b` puts it in B only): creatures make named mistakes, each from a cause they could see ("Named mistakes", below). Every fight without the switch is as before.
 - `--bands` (with `--natures`; `run.mjs`, `replay.mjs`, `leaks.mjs`; `duel.mjs --bands-b` puts it in B only): a band's leader gives one order a round, and each member who heard it leans to it by its Discipline ("The band's shared focus", below). Every fight without the switch is as before.
+- `--flying` (`run.mjs`, `replay.mjs`, `duel.mjs`, `leaks.mjs`; `duel.mjs --flying-b` puts it in B only; meant for `--packet --natures`): those with wings fly ("Flying", below). **It is meant to be on**: it is a switch only so that earlier sums can be had again. Without it everybody walks and every fight is as before.
 - `--natures-all` (with `--natures`; `run.mjs`, `replay.mjs`, `duel.mjs`, `leaks.mjs`, and `helpcost.mjs`, where natures are always on): natures are read from `natures/all/`, or from the folder named after the switch (`--natures-all FOLDER`: drafts that don't belong in the repository), one JSON a creature ("Natures in files", below). One of the first ten without a file there keeps its hand-made form; everybody else without one plays by the defaults for its kind. Without the switch every sum is what it was.
 - `node tools/sim/natures/check.mjs FILE|FOLDER ...` tests drafts and says why each is refused; `node tools/sim/natures/ask.mjs --out DIR --all` writes the papers for an outside writer. Both need the data ("Natures in files", below).
 - `node tools/sim/bandcost.mjs --fights 20000` plays the same seeds (mistakes on, `--no-mistakes` without) with bands off and on: the orders by Discipline, the share of Strikes on one foe, flanks, and what it costs by Mind and by budget, with the luck.
@@ -94,7 +95,7 @@ Each number of each hero has its working beside it in `heroes.data.mjs`; `test.m
 - **The referee** keeps its own count of each store, the bonded item, flourishes and the Strikes an activity gives, and works out for itself whether a Sneak Attack had its reason (flanking by its own geometry). `test.mjs` plants a slot used twice, a font's Heal too many, a focus point from nowhere, an item drained twice and a Sneak Attack with no off-guard; each stops the fight.
 
 ## What is not played
-- Spells that are sustained, cast as a reaction, or that charm, hide, summon, build walls or change the ground (the commonest: Charm, Invisibility, Laughing Fit, Translocate, Darkness); reactions but the two above; confused, controlled, blinded, concealed, hidden and invisible; light, flying and swimming. Troops, objects that another creature controls, creatures that can't walk, and creatures with no Strike or bite the simulator can use are not put in fights; `cover.mjs` counts them.
+- Spells that are sustained, cast as a reaction, or that charm, hide, summon, build walls or change the ground (the commonest: Charm, Invisibility, Laughing Fit, Translocate, Darkness); reactions but the two above; confused, controlled, blinded, concealed, hidden and invisible; light, swimming, and flying unless `--flying`. Troops, objects that another creature controls, creatures that can't walk, and creatures with no Strike or bite the simulator can use are not put in fights; `cover.mjs` counts them.
 - **"Set aside"** is a verdict of its own, next to played, part and not: what is no fight power (Light, Detect Magic), takes minutes to cast, or has nothing to work on here (water, sunlight, falling). `cover.mjs` counts those apart, and they don't hold a creature back.
 - The 5-foot Stride of a critical Escape. Grapple, Shove and Disarm as actions of their own work in the engine, but no mind chooses them.
 - A few Strike traits (ranged trip, tethered and the like): the Strike is "part" and names them.
@@ -218,7 +219,7 @@ Discipline None hears nothing of its friends' deeds. **A Cunning creature no lon
 
 **What it knows besides**, because it did it itself: whom it holds, has Demoralized, frightened or named its prey, and whom its own kind's power spares for now. The module's packet has no field for that.
 
-**Left out of the packet here:** a flank block, best aims, a power's whole text (the brain works from the same facts); height, water, climbing, burrowing, Take Cover, stealth, gear but for a raised shield, bands and orders (unless `--bands`), speech, commands, barriers, `note` and `done` (the simulator has none of them).
+**Left out of the packet here:** a flank block, best aims, a power's whole text (the brain works from the same facts); height (unless `--flying`), water, climbing, burrowing, Take Cover, stealth, gear but for a raised shield, bands and orders (unless `--bands`), speech, commands, barriers, `note` and `done` (the simulator has none of them).
 
 ### The natures (`--natures`: `intent.mjs`, `intents.mjs`, `natures/first-ten.struct.mjs`)
 Ten creatures have a nature in words (`natures/first-ten.md`). `first-ten.struct.mjs` is the same as the brain reads it, field by field, each beside the sentence it came from, and `read` where the words had to be interpreted. The numbers are in `brain.table.mjs` (`NATURE_ROWS`); all are first guesses, but for the few whose comment names the fight (`seen.mjs`, seed) that changed them.
@@ -349,6 +350,37 @@ The rules are the module's own (`docs/features/bands.md`, `orders.md`, the Disci
 - **Told** as the events ORDER, HEARD, HEED, LEADER and KEPT. The play score doesn't blame a member for what it does on an order.
 - All numbers are first guesses.
 
+### Flying (`--flying`, step N9a: `flying.mjs`, `FLYING` in `brain.table.mjs`, `FLIGHT_RULES` in `rules.mjs`)
+Meant to be on. 166 of the 763 cards have a fly Speed (143 of them are fielded; the other 23 walk less than 10 feet or not at all and are still left out).
+
+**The rules. EVERY LINE IS FROM MEMORY, TO CONFIRM ON ARCHIVES OF NETHYS.** Each stands in one place:
+
+| Rule as played | Where |
+| --- | --- |
+| Fly, one action, up to the fly Speed. Up, straight or diagonally, costs double; straight down 10 feet for 5 feet of movement | `FLIGHT_RULES.up`, `.down`, `climbCost` (`rules.mjs`), `flown`, `soar` (`engine.mjs`) |
+| Whoever ends its turn in the air without a Fly in that turn falls; a Fly of 0 feet hovers | `gravity` (`engine.mjs`) |
+| Distance and reach count the height; a creature is as tall as its space is wide | `gapHigh` (`rules.mjs`), `gap`, `gapTo` (`engine.mjs`) |
+| Flying over somebody is allowed when high enough; leaving a square in a foe's reach sets off reactions as any move does | `clearAt`, `soar` (`engine.mjs`) |
+| A fall does half its distance in bludgeoning damage and lands prone; up to 5 feet does nothing | `FLIGHT_RULES.fallShare`, `.fallFree`, `fallDamage` (`rules.mjs`), `falls` (`engine.mjs`) |
+| Knocked prone, immobilized, restrained, unconscious or paralysed in the air: it falls | `gravity` (`engine.mjs`) |
+| Arrest a Fall, a reaction of one with a fly Speed: Acrobatics DC 15, a success lands it gently | `FLIGHT_RULES.arrestDc`, `falls` |
+| Grabbed in the air: it doesn't fall while what holds it stands or stays up | `gravity` |
+| Abilities with a blow in the Fly (Eagle Dive, Powerful Dive, Swoop, Fast Swoop, Flying Strafe), read from the card's own text | `readDive` (`powers.mjs`), `card.dives`, `DO.DIVE` |
+
+The list of unplayed powers still names those dives "not played", so that no older sum moves; with `--flying` they are played.
+
+**The place.** `CEILING` in `lineup.mjs`: rooms 10 or 15 feet by the seed, every other kind open sky. The open sky is played 60 feet high (`SKY`, `engine.mjs`). Over the edge of open ground a flyer may leave on any side. First guesses.
+
+**The mind** (`onWing`). A creature's ordinary mind thinks first; then its turn is weighed against what the wings open: land beside a foe and fight on; Fly, Strike, Fly out of reach; its own dive; go up and shoot; come nearer, high or low. Each is worth its damage, more at whom its nature picks and at one who stands apart, less the blows it lays itself open to by how much its temper and its want mind them. So the timid swoop, the wild land, and the mindless know no danger and come down in the thick of it. An animal takes every weapon for a short one until it was hurt up there. One that holds on to its prey sees first whether it has hit. One that guards a place stays on the ground, or right above it when it shoots. A Fly or a Strike ends no flyer's turn: it thinks again with what is left. Hurt, it leaves by air when that is no slower than running. Every number is a first guess.
+
+**The heroes** (`party.mjs`: `overhead`, `joins`; `apart` and `close` in `TABLE`, first guesses): they shoot or cast at what is out of reach. With nobody in reach, a sharp hero goes to his friends and waits with his shield up; an ordinary one runs about under it half the time. They have no Ready, and the fighter's build has no ranged weapon. One in the air under an open sky who runs counts as running even with no door (`plan.mjs`: `running`).
+
+**The referee** keeps its own count of heights: nobody in the air at the end of a turn without a Fly in it, nobody through the ceiling or in another's room, no blow past its reach in three dimensions, a fall's damage and prone.
+
+**The plan check: differences for the module.** (1) `flyWorld` (`scripts/move.mjs`) takes whoever stands in a square to be in the way of a Fly at any height; `plancheck.mjs` counts only those whose room the flyer enters. (2) The module picks its own route, the one with the fewest squares, and then counts the climb: a route of the same length with more squares in it climbs cheaper, so it refuses a few Flys as 5 feet too long. (3) It has no ceiling. (4) It has no step that says which way a dive goes: those plans count as "context not built".
+
+**Not played:** wind, Maneuver in Flight, cover in three dimensions, Tumble Through in the air, flanking by height, carrying off prey (Punishing Momentum, Wing Thrash, Savage).
+
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
 
@@ -452,6 +484,8 @@ From the second round against recorded fights, from memory (the rules site could
 38. **Hardness** comes off damage after immunities, weaknesses and resistances, once for each blow.
 39. **A critical hit breaks construct armor** only when some of its damage gets through the Hardness. The other reading: any critical hit that deals damage.
 
+**Flight** (`--flying`): every rule in the table under "Flying" is from memory and to be confirmed on Archives of Nethys.
+
 ## Settled against Foundry
 Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared with `compare.mjs`:
 
@@ -474,4 +508,4 @@ Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared 
 - A hero's own turn is recorded only at its start and end. Where a square in between would explain a card, it isn't judged.
 
 ## The files
-`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `packet.mjs` makes what a monster knows (`--packet`), `leaks.mjs` counts what it knew without it, `mistakes.mjs` plays the named mistakes (`--mistakes`), `errscore.mjs` counts them and `errcost.mjs` says what they cost (`mistakes.test.mjs` holds the tests), `bands.mjs` gives, carries and weighs a leader's orders (`--bands`), `bandscore.mjs` counts them and `bandcost.mjs` says what they cost (`bands.test.mjs` holds the tests), `natures/schema.mjs` is the form of a nature in a file, `natures/all.mjs` reads the folder, `natures/entry.mjs` reads an entry's text, `natures/check.mjs` tests drafts and `natures/ask.mjs` asks for them (`natures.test.mjs` holds the tests), `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, with `plan.mjs` and `hero.table.mjs` for their party plan (`plan.test.mjs` holds its tests), `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `fleescore.mjs` counts who ran, for what and what came of it (`fleeing.test.mjs` holds the tests), `fear.mjs` plays fear and `fearscore.mjs` counts it (`fear.test.mjs` holds the tests), `ways.test.mjs` tests the ways of kinds (N8h), `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.
+`cards.mjs` reads stat blocks, `powers.mjs` reads powers, riders, afflictions and auras from their text, `spells.mjs` reads spells, `rules.mjs` holds the rules' numbers, `engine.mjs` plays a fight, `maps.mjs` and `lineup.mjs` set one up from its seed, `packet.mjs` makes what a monster knows (`--packet`), `leaks.mjs` counts what it knew without it, `mistakes.mjs` plays the named mistakes (`--mistakes`), `errscore.mjs` counts them and `errcost.mjs` says what they cost (`mistakes.test.mjs` holds the tests), `bands.mjs` gives, carries and weighs a leader's orders (`--bands`), `bandscore.mjs` counts them and `bandcost.mjs` says what they cost (`bands.test.mjs` holds the tests), `natures/schema.mjs` is the form of a nature in a file, `natures/all.mjs` reads the folder, `natures/entry.mjs` reads an entry's text, `natures/check.mjs` tests drafts and `natures/ask.mjs` asks for them (`natures.test.mjs` holds the tests), `brains.mjs` chooses for the monsters by the numbers in `brain.table.mjs` and `party.mjs` for the heroes, whose builds are in `heroes.data.mjs`, with `plan.mjs` and `hero.table.mjs` for their party plan (`plan.test.mjs` holds its tests), `referee.mjs` stops a fight that breaks a rule, `plancheck.mjs` asks the module's `checkPlan`, `score.mjs` scores the play and `told.mjs` guesses the Minds, `fleescore.mjs` counts who ran, for what and what came of it (`fleeing.test.mjs` holds the tests), `fear.mjs` plays fear and `fearscore.mjs` counts it (`fear.test.mjs` holds the tests), `ways.test.mjs` tests the ways of kinds (N8h), `flying.mjs` is the mind of those with wings (`flying.test.mjs` holds the tests), `sum.mjs` adds results up, `procs.mjs` shares the work among processes, `duel.mjs` holds two tables against each other, `compare.mjs` holds the rules against a fight recorded in Foundry.

@@ -3,7 +3,7 @@
    rules.mjs; what a creature chooses is in brains.mjs; what must never happen is in referee.mjs. */
 import { oppositeSides } from "../../scripts/flank.mjs";   /* "Flanking": the module's own copy of PF2e's test */
 import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
-import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, dyingFrom, gapFt, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
+import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
 import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
 import { aimArea } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
@@ -14,8 +14,8 @@ export { AT, C, C_NAME };
 
 export const MAX = 24, STRIKES = 24, ROUNDS = 40, EFFECTS = 512, AREAS = 40, POOLS = 40;
 /* the kinds of step a mind can plan; a and b are a Strike's index and its target, a square, or a friend */
-export const DO = { STRIKE: 0, STRIDE: 1, STEP: 2, STAND: 3, KNOCKDOWN: 4, RELOAD: 5, HEAL: 6, CRAWL: 7, GRAB: 8, HOLD: 9, PUSH: 10, CONSTRICT: 11, TRIP: 12, GRAPPLE: 13, SHOVE: 14, ESCAPE: 15, DEMORALIZE: 16, RAISE: 17, RETCH: 18, AREA: 19, DISARM: 20, REGRIP: 21, PREY: 22, SURE: 23, CHARGE: 24, TRAMPLE: 25, FEINT: 26, LEAVE: 27, YIELD: 28, LIFT: 29 };
-export const DO_NAME = ["strike", "stride", "step", "stand", "knockdown", "reload", "heal", "crawl", "grab", "hold", "push", "constrict", "trip", "grapple", "shove", "escape", "demoralize", "raise", "retch", "area", "disarm", "regrip", "name its prey", "sure strike", "charge", "trample", "twin feint", "leave", "yield", "pick up a body"];
+export const DO = { STRIKE: 0, STRIDE: 1, STEP: 2, STAND: 3, KNOCKDOWN: 4, RELOAD: 5, HEAL: 6, CRAWL: 7, GRAB: 8, HOLD: 9, PUSH: 10, CONSTRICT: 11, TRIP: 12, GRAPPLE: 13, SHOVE: 14, ESCAPE: 15, DEMORALIZE: 16, RAISE: 17, RETCH: 18, AREA: 19, DISARM: 20, REGRIP: 21, PREY: 22, SURE: 23, CHARGE: 24, TRAMPLE: 25, FEINT: 26, LEAVE: 27, YIELD: 28, LIFT: 29, FLY: 30, DIVE: 31 };
+export const DO_NAME = ["strike", "stride", "step", "stand", "knockdown", "reload", "heal", "crawl", "grab", "hold", "push", "constrict", "trip", "grapple", "shove", "escape", "demoralize", "raise", "retch", "area", "disarm", "regrip", "name its prey", "sure strike", "charge", "trample", "twin feint", "leave", "yield", "pick up a body", "fly", "dive"];
 /* what is counted, for each Mind and each hero's role */
 export const COUNT = ["turns", "stride", "step", "stand", "first attack", "second attack", "third attack or later", "of those, ranged", "hits", "critical hits", "knockdown tried", "knockdown landed", "reload", "heal", "no action open", "actions unused", "actions unused with a foe in reach", "crawl", "grab tried", "grab landed", "hold kept", "push tried", "push landed", "constrict", "trip, grapple or shove", "of those, landed", "escape tried", "escaped", "demoralize", "foe frightened by it", "shield raised", "shield block", "reactive strike", "of those, hit", "retch", "area power", "foes caught by it", "action lost", "in a foe's aura", "slot spell", "font heal", "focus spell", "cantrip", "bonded item drained", "sneak attack", "nimble dodge", "sudden charge", "vicious swing", "intimidating strike", "swipe", "twin feint"];
 export const WHO = ["mindless", "animal", "simple", "cunning", "tactician", "front-liner", "healer", "caster", "skirmisher"];
@@ -35,6 +35,8 @@ export const st = {
   /* the plan being played: kind, a, b, and for a move where its squares are in `path` */
   /* what a monster thinks with under --packet (packet.mjs puts it there while it thinks): packet: it is on; acMore, saveMore: how much higher than its table's guess it takes a foe's AC and saves to be; seek: squares to look for a foe in when it perceives none (-1: wherever it can't see from here) */
   packet: false, acMore: null, saveMore: null, seek: null, will: null /* --natures: what it is about, its own fight memory (intent.mjs) */, mood: null /* --natures: the same for one without a written nature, whose morale is all that is kept (intent.mjs: breaks) */, band: null /* --bands: what it has in its head of its band (bands.mjs: viewOf) */,
+  /* --flying: flying: it is on. z: how high each is, in squares (0: on the ground, and without the switch everybody always). flew: it has used a Fly this round. aloft: how many are in the air. ceil: how high the place is, in squares. sky: movement a dive still gives. pathZ: the height at each square of `path` */
+  flying: false, z: i8(MAX), flew: i8(MAX), aloft: 0, ceil: 0, sky: 0, pathZ: i8(4 * CELLS),
   pn: 0, pk: i32(12), pa: i32(12), pb: i32(12), ps: i32(12), pl: i32(12), path: i16(4 * CELLS), pathN: 0,
   /* tier 2. cv: the value of each condition on each creature (condition * MAX + creature), the highest of the effects behind it; mx: its most HP now ("Drained" lowers it) */
   cv: i8(C_NAME.length * MAX), mx: i16(MAX), efN: 0, efWho: i8(EFFECTS), efKind: i8(EFFECTS), efVal: i8(EFFECTS), efSrc: i8(EFFECTS), efLeft: i16(EFFECTS), efAt: i8(EFFECTS), efDc: i8(EFFECTS), efEnd: i32(EFFECTS), efTag: i32(EFFECTS) /* what it hangs on: 0 nothing, 1 + a condition's number (it goes when that one goes), 100 + an affliction's number */,
@@ -85,12 +87,14 @@ export function fearsNow(i, act, causes) { log?.note(E.FEAR, i, act, causes); if
 export function sendsNow(i, j, heard) { say(`  ${nameOf(i)} sends ${nameOf(j)} for help${heard ? "" : ", but it doesn't hear that"}.`); }
 export function keptNow(i) { log?.note(E.KEPT, i, 0, 0); say(`  ${nameOf(i)} would give up, but its orders hold it.`); }
 export const idle = i => st.nap[i] === 1 || st.gave[i] === 1;
-export const gap = (i, j, reach = 0) => gapFt(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
+export const gap = (i, j, reach = 0) => st.z[i] !== st.z[j] ? gapHigh(st.x[i], st.y[i], st.sz[i], st.z[i], st.x[j], st.y[j], st.sz[j], st.z[j], reach) : gapFt(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
+/** The same were i at (x, y), at the height it has now (0 for everybody without --flying). */
+export const gapTo = (i, x, y, j, reach = 0) => st.z[i] !== st.z[j] ? gapHigh(x, y, st.sz[i], st.z[i], st.x[j], st.y[j], st.sz[j], st.z[j], reach) : gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
 
 /** Would i go for j? A foe that is up and hasn't yielded; a fallen one too while st.maul is set (the mind sets it at the start of each turn it thinks). */
 export const aims = (i, j) => st.side[j] !== st.side[i] && !st.dead[j] && !st.gave[j] && (st.maul === 1 || up(j));
 /** Feet from i, standing at (x, y), to the nearest foe that is up and hasn't yielded. */
-export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j]) { const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]); if (g < d) d = g; } return d; }
+export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j]) { const g = gapTo(i, x, y, j); if (g < d) d = g; } return d; }
 
 /* ---- the map ---- */
 /** "Line of Effect": is there a straight line from inside one creature's space to inside the other's that meets no wall? The module asks the same
@@ -127,8 +131,8 @@ export function coverOf(i, x, y, t) {
   const x0 = Math.max(0, Math.ceil(Math.min(px, qx)) - 1), x1 = Math.min(W - 1, Math.floor(Math.max(px, qx))), y0 = Math.max(0, Math.ceil(Math.min(py, qy)) - 1), y1 = Math.min(H - 1, Math.floor(Math.max(py, qy)));
   const long = Math.max(5, st.card[i].reach), least = gapFt(x, y, n, bx, by, m, long) <= long ? 1e-9 : -1e-9;
   for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) if (st.cells[v * W + u] >= TRUNK && inLine(px, py, qx, qy, u, v, 1) >= least) return 2;
-  let best = 0; if (!st.creatureCover) return 0;
-  for (let j = 0; j < st.n; j++) { if (j === i || j === t || !up(j)) continue; const s = st.sz[j], u = st.x[j], v = st.y[j];
+  let best = 0; if (!st.creatureCover || st.z[i] !== st.z[t] /* no cover worked out in height: whoever stands below isn't in the way */) return 0;
+  for (let j = 0; j < st.n; j++) { if (j === i || j === t || !up(j) || st.z[j] !== st.z[t]) continue; const s = st.sz[j], u = st.x[j], v = st.y[j];
     if (u < x + n && x < u + s && v < y + n && y < v + s || u < bx + m && bx < u + s && v < by + m && by < v + s) continue;
     if (inLine(px, py, qx, qy, u, v, s) > 1e-9) { if (st.rk[j] >= Math.max(st.rk[i], st.rk[t]) + 2) return 2; best = 1; } }
   return best;
@@ -143,22 +147,26 @@ function inLine(px, py, qx, qy, u, v, s) {
 /** Could creature i end a move at (x, y)? "Moving Through a Creature's Space": never in a square someone awake is in. "Prone and Incapacitated Creatures": it can share
     the space of one that is unconscious or dead, if that one is its size or smaller. (The dead hold no square here, whatever their size: for a bigger body that is the GM's choice.) */
 export function standable(i, x, y) {
-  const n = st.sz[i]; if (x < 0 || y < 0 || x + n > W || y + n > H) return false;
-  for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u; if (st.cells[q] >= TRUNK) return false; if (st.slips) { const z = st.slip[q]; if (st.sl[i]) { if (z >= 0 && z !== i) return false; continue; } if (z >= 0 && !over(i, z)) return false; } const o = st.occ[q], f = st.low[q]; if (o >= 0 && o !== i || f >= 0 && f !== i && st.rk[f] > st.rk[i]) return false; }
+  const n = st.sz[i]; if (x < 0 || y < 0 || x + n > W || y + n > H) return false; if (st.aloft || st.z[i]) { for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (st.cells[v * W + u] >= TRUNK) return false; if (!clearAt(i, x, y, st.z[i])) return false; if (st.z[i]) return true; }
+  for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u; if (st.cells[q] >= TRUNK) return false; if (st.slips || st.sl[i] /* up in the air it isn't counted among them */) { const z = st.slip[q]; if (st.sl[i]) { if (z >= 0 && z !== i) return false; continue; } if (z >= 0 && !over(i, z)) return false; } const o = st.occ[q], f = st.low[q]; if (o >= 0 && o !== i || f >= 0 && f !== i && st.rk[f] > st.rk[i]) return false; }
   return true;
 }
+/** Is the air clear for i at (x, y), z squares up: nobody who is in the air, or whom it would be above, takes up any of that room? (Two on the ground are `occ`'s to say.) */
+export function clearAt(i, x, y, z, most = 1e9) { const n = st.sz[i]; for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && (z || st.z[j]) && !(st.out[j] && !z) && st.x[j] < x + n && x < st.x[j] + st.sz[j] && st.y[j] < y + n && y < st.y[j] + st.sz[j] && st.z[j] < z + n && z < st.z[j] + st.sz[j]) return false; return true; }
 /** One square of a move: its cost in squares, or 0 when it can't be made. par: an odd number of diagonals taken so far this turn.
     "Grid Movement": 5 feet a square, every second diagonal 10, counted over the whole turn. "Difficult Terrain": 5 feet more for a square of it entered (a
     big creature pays for the worst square it enters). "Moving Through a Creature's Space": a friend's yes, and a foe's who has yielded ("a willing creature"); any other foe's no,
     but for a fallen one of its own size or smaller ("Prone and Incapacitated Creatures"; the module itself still counts every fallen one as in the way). A diagonal can't cut the corner of a solid wall (how this map's walls are defined: Foundry stops a token at a wall's corner). */
 export function stepCost(i, x, y, nx, ny, par) {
   const n = st.sz[i], diag = nx !== x && ny !== y; let hard = 0;
-  if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0;
+  if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0; if (st.z[i]) { for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) if (st.cells[v * W + u] >= TRUNK) return 0; return diag ? 1 + par : 1; } /* pushed in the air */ if (st.aloft && inAir(i, nx, ny)) return 0;
   for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) return 0; const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] && !st.gave[o] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
     if (c === HARD && (u < x || u >= x + n || v < y || v >= y + n)) hard = 1; }
   if (diag && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID) return 0;
   return (diag ? 1 + par : 1) + hard;
 }
+/* a foe low enough in the air to be in the way of one who walks there */
+const inAir = (i, x, y) => { const n = st.sz[i]; for (let j = 0; j < st.n; j++) if (st.z[j] && !st.dead[j] && st.side[j] !== st.side[i] && st.z[j] < n && st.x[j] < x + n && x < st.x[j] + st.sz[j] && st.y[j] < y + n && y < st.y[j] + st.sz[j]) return true; return false; };
 /* The cheapest way over the map (Dijkstra over square and parity, buckets by cost: no step costs more than 3). The module's `findRoute`
    (scripts/move.mjs) finds the same costs and is what the plan check uses; test.mjs holds the two together. This one exists for speed. */
 export const dist = i16(CELLS * 2); const prev = i16(CELLS * 2), bucket = [i32(CELLS * 16), i32(CELLS * 16), i32(CELLS * 16), i32(CELLS * 16)], fillN = i32(4);
@@ -168,8 +176,8 @@ export const GOAL = { NONE: 0, REACH: 1, RANGE: 2, FLANK: 3 };
     REACH: target t (or any foe that is up, t = -1) within `feet` of reach; RANGE: the same at a distance; FLANK: in reach and flanking it. While st.back is set, only places at least so many feet from every foe
     that is up will do. */
 export function flood(i, sx, sy, par, most, goal = GOAL.NONE, t = -1, feet = 5) {
-  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips, walls = st.solid;
-  const s0 = (sy * W + sx) * 2 + par; dist[s0] = 0; prev[s0] = -1; bucket[0][fillN[0]++] = s0; let open = 1;
+  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips && !st.aloft, walls = st.solid;
+  const s0 = (sy * W + sx) * 2 + par; dist[s0] = 0; prev[s0] = -1; if (st.z[i]) return goal && meets(i, sx, sy, goal, t, feet) ? s0 : -1; /* one in the air doesn't walk (flying.mjs moves it) */ bucket[0][fillN[0]++] = s0; let open = 1;
   for (let c = 0; open > 0 && c <= most; c++) { const b = bucket[c & 3], m = fillN[c & 3];
     for (let k = 0; k < m; k++) { const s = b[k]; open--; if (dist[s] !== c || dist[s ^ 1] < c) continue;   /* the same square cheaper with the other parity is never worse later: parity is worth one square at most */
       const q = s >> 1, p = s & 1, x = q % W, y = (q - x) / W;
@@ -188,7 +196,7 @@ function meets(i, x, y, goal, t, feet) {
   for (let j = 0; j < st.n; j++) if (aims(i, j) && (goal !== GOAL.FLANK || up(j)) && meetsOne(i, x, y, goal, j, feet)) return true;
   return false;
 }
-const meetsOne = (i, x, y, goal, t, feet) => gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t], goal === GOAL.RANGE ? 0 : feet) <= feet && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) && (goal !== GOAL.FLANK || flanks(i, x, y, t));
+const meetsOne = (i, x, y, goal, t, feet) => gapTo(i, x, y, t, goal === GOAL.RANGE ? 0 : feet) <= feet && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) && (goal !== GOAL.FLANK || flanks(i, x, y, t));
 /** "Flanking": i, standing at (x, y), and a friend who is up and has it in melee reach are on opposite sides of t. (That i itself reaches it is the caller's to know.) */
 export function flanks(i, x, y, t) {
   if (!st.card[t].flankable || st.card[t].denies >= st.card[i].level) return false;   /* "Deny Advantage": not off-guard to flankers of its own level or lower */
@@ -199,8 +207,16 @@ export function flanks(i, x, y, t) {
 
 /* ---- planning helpers for the minds ---- */
 export const clearPlan = () => { st.pn = 0; st.pathN = 0; };
+/** Squares of its fly Speed now, or 0: it has none, or the switch is off. */
+export const wing = i => { if (!st.flying || !st.card[i].fly) return 0; const v = st.cv[C.SPEED * MAX + i]; return Math.max(1, Math.floor((st.card[i].fly - v) / 5)); };
+/** How high i can get here: its head under the ceiling. */
+export const highest = i => Math.max(0, st.ceil - st.sz[i]);
+/** Is the sky open: can one leave over the edge of the map by air? */
+export const openSky = () => st.flying && st.ceil >= SKY;
+/** How high the open sky is played, in squares (60 feet): a FIRST GUESS. */
+export const SKY = 12;
 export function put(kind, a = 0, b = 0) { const k = st.pn++; st.pk[k] = kind; st.pa[k] = a; st.pb[k] = b; st.ps[k] = 0; st.pl[k] = 0; }
-export const costOf = (i, k) => st.pk[k] === DO.LEAVE ? (st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.CRAWL ? 0 : 1) : st.free > 0 && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) || st.pk[k] === DO.STRIKE && st.freeHit && (!st.freeHit.only || st.freeHit.only.includes(st.pa[k])) && (st.freeHit.on === undefined || st.freeHit.on === st.pb[k]) && st.card[i].strikes[st.pa[k]].cost === 1 ? 0 : st.pk[k] === DO.FEINT ? 2 : st.pk[k] === DO.CHARGE ? st.card[i].charges[st.pa[k]].cost : st.pk[k] === DO.TRAMPLE ? st.card[i].trample.cost : st.pk[k] === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : st.pk[k] === DO.HEAL ? 2 : st.pk[k] === DO.KNOCKDOWN || st.pk[k] === DO.GRAB || st.pk[k] === DO.PUSH ? (followed(st.card[i].strikes[st.pa[k]], st.pk[k]) === 2 ? 0 : 1) : st.pk[k] === DO.AREA ? st.card[i].areas[st.pa[k]]?.cost ?? 1 : st.pk[k] === DO.CONSTRICT ? st.card[i].constrict?.cost ?? 1 : 1;
+export const costOf = (i, k) => st.pk[k] === DO.FLY ? (st.sky > 0 ? 0 : 1) : st.pk[k] === DO.DIVE ? st.card[i].dives[st.pa[k]].cost : st.pk[k] === DO.LEAVE ? (st.lastDo === DO.FLY || st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.CRAWL ? 0 : 1) : st.free > 0 && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) || st.pk[k] === DO.STRIKE && st.freeHit && (!st.freeHit.only || st.freeHit.only.includes(st.pa[k])) && (st.freeHit.on === undefined || st.freeHit.on === st.pb[k]) && st.card[i].strikes[st.pa[k]].cost === 1 ? 0 : st.pk[k] === DO.FEINT ? 2 : st.pk[k] === DO.CHARGE ? st.card[i].charges[st.pa[k]].cost : st.pk[k] === DO.TRAMPLE ? st.card[i].trample.cost : st.pk[k] === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : st.pk[k] === DO.HEAL ? 2 : st.pk[k] === DO.KNOCKDOWN || st.pk[k] === DO.GRAB || st.pk[k] === DO.PUSH ? (followed(st.card[i].strikes[st.pa[k]], st.pk[k]) === 2 ? 0 : 1) : st.pk[k] === DO.AREA ? st.card[i].areas[st.pa[k]]?.cost ?? 1 : st.pk[k] === DO.CONSTRICT ? st.card[i].constrict?.cost ?? 1 : 1;
 /** Squares of its Speed now: a penalty to its Speeds never takes it under 5 feet. */
 export const pace = i => { const v = st.cv[C.SPEED * MAX + i]; return v ? Math.max(1, Math.floor((st.card[i].speed - v) / 5)) : st.card[i].squares; };
 const way = i16(CELLS * 2);
@@ -280,6 +296,13 @@ const WAYS = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -
 export const way8 = (dx, dy) => { const a = Math.abs(dx), b = Math.abs(dy), long = Math.max(a, b), diag = (a + b) ** 2 > 2 * long * long; return [diag || a > b ? Math.sign(dx) : 0, diag || b > a ? Math.sign(dy) : 0]; };
 const immuneKey = (t, i, k) => (st.card[i].areas[k].shared ? `${t}|${st.card[i].areas[k].name}` : (t * MAX + i) * AREAS + k);
 export const caughtIds = []; const meBox = { square: [0, 0], size: 1 }, got = { foes: 0, friends: 0, fallen: 0, immuneFriends: 0 };
+/* how much height lies between two, in half squares, as the areas below count the flat: to the middle of the nearer end */
+const rise = (az, as, bz, bs) => az === bz || bz < az + as && az < bz + bs ? 0 : 2 * Math.max(bz - az - as, az - bz - bs) + 1;
+/** Is j within an area's reach upward? The module's `caughtBy` is handed squares only. aim: the module's; z0: how high its maker is, in feet */
+export const inHeight = (i, aim, j, z0) => { const r = aim.size / 5 * 2, az = aim.type === "burst" ? burstAt(i, aim.origin[0], aim.origin[1]) : z0 / 5; return inVolume(aim, i, j, rise(az, aim.type === "burst" ? 1 : st.sz[i], st.z[j], st.sz[j]), r); };
+const inVolume = (aim, i, j, up2, r) => { if (up2 > r) return false; if (!up2) return true; const [ox, oy] = aim.origin, n = aim.type === "emanation" ? st.sz[i] : 0; for (let v = 0; v < st.sz[j]; v++) for (let u = 0; u < st.sz[j]; u++) { const cx = 2 * (st.x[j] + u) + 1 - 2 * ox, cy = 2 * (st.y[j] + v) + 1 - 2 * oy, dx = Math.max(0, Math.abs(cx) - n), dy = Math.max(0, Math.abs(cy) - n); if (dx * dx + dy * dy + up2 * up2 <= r * r) return true; } return false; };
+/* at what height a burst goes off: where the foe nearest to its middle is */
+function burstAt(i, cx, cy) { if (!st.aloft) return 0; let z = 0, d = 1e9; for (let t = 0; t < st.n; t++) if (st.side[t] !== st.side[i] && !st.dead[t]) { const g = Math.max(Math.abs(st.x[t] + st.sz[t] / 2 - cx), Math.abs(st.y[t] + st.sz[t] / 2 - cy)); if (g < d) { d = g; z = st.z[t]; } } return z; }
 /** Whom area power k of i, standing at (x, y), catches with this aim: { foes: standing foes it would do something to, friends: friends (itself too) it doesn't spare, fallen: foes on the floor }, and everyone in `caughtIds`.
     The aim is the module's own (`aimArea`). A square is in when its middle is, as Foundry places PF2e's templates, with line of effect to it from the area's start. */
 export function caught(i, k, aim, x, y) {
@@ -289,12 +312,13 @@ export function caught(i, k, aim, x, y) {
     add(aim); if (a.many > 1) for (let t = 0; t < st.n && caughtIds.length < a.many; t++) if (t !== aim && st.side[t] !== st.side[i] && up(t)) add(t); return got; }   /* "1 or 2 creatures": any further foes it can reach */
   meBox.square[0] = x; meBox.square[1] = y; meBox.size = st.sz[i]; const r = a.size ? aimArea(a, step, meBox) : { ok: true, aim: { from: [x + st.sz[i] / 2, y + st.sz[i] / 2] } }; if (!r.ok) return got; const m = r.aim, from = m.from, far = 2 * a.size / 5, s = st.sz[i], mx = 2 * x + s, my = 2 * y + s, [ux, uy] = a.type === "line" ? LINE[turnOf(m.rotation, 5)] : a.type === "cone" ? WAYS[turnOf(m.rotation, 45)] : [0, 0], most = Math.max(Math.abs(ux), Math.abs(uy));
   const ox = a.type === "burst" ? 2 * m.origin[0] : mx + ux * s, oy = a.type === "burst" ? 2 * m.origin[1] : my + uy * s;   /* where a burst or a cone starts */
-  for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === i && a.type !== "burst") continue; const tx = t === i ? x : st.x[t], ty = t === i ? y : st.y[t], n = st.sz[t]; let hit = false;
+  const az = a.type === "burst" ? burstAt(i, m.origin[0], m.origin[1]) : st.z[i], as = a.type === "burst" ? 1 : s;
+  for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === i && a.type !== "burst") continue; const up2 = st.aloft ? rise(az, as, st.z[t], st.sz[t]) ** 2 : 0; if (up2 > far * far) continue; const tx = t === i ? x : st.x[t], ty = t === i ? y : st.y[t], n = st.sz[t]; let hit = false;
     for (let q = 0; q < n * n && !hit; q++) { const cx = 2 * (tx + q % n) + 1, cy = 2 * (ty + Math.floor(q / n)) + 1; let inside;
-      if (a.type === "emanation") { const dx = Math.max(2 * x - cx, cx - 2 * (x + s), 0), dy = Math.max(2 * y - cy, cy - 2 * (y + s), 0); inside = dx * dx + dy * dy <= far * far; }
+      if (a.type === "emanation") { const dx = Math.max(2 * x - cx, cx - 2 * (x + s), 0), dy = Math.max(2 * y - cy, cy - 2 * (y + s), 0); inside = dx * dx + dy * dy + up2 <= far * far; }
       else if (a.type === "line") {   /* it starts where a ray from the middle leaves the space, s / 2 / (most / UNIT) along; both sides below are multiplied by 2 x UNIT x most */
         const l = ((cx - mx) * ux + (cy - my) * uy) * most, start = s * UNIT * UNIT; inside = l >= start && l <= start + far * UNIT * most && Math.abs((cy - my) * ux - (cx - mx) * uy) <= UNIT; }
-      else { const dx = cx - ox, dy = cy - oy; inside = dx * dx + dy * dy <= far * far && (a.type === "burst" || (ux && uy ? dx * ux >= 0 && dy * uy >= 0 : Math.abs(dx * uy - dy * ux) <= dx * ux + dy * uy)); }   /* a cone: 45 degrees to either side */
+      else { const dx = cx - ox, dy = cy - oy; inside = dx * dx + dy * dy + up2 <= far * far && (a.type === "burst" || (ux && uy ? dx * ux >= 0 && dy * uy >= 0 : Math.abs(dx * uy - dy * ux) <= dx * ux + dy * uy)); }   /* a cone: 45 degrees to either side */
       hit = inside && open(from[0], from[1], cx / 2, cy / 2); }
     if (!hit || isSpared(a.spares, { ally: st.side[t] === st.side[i], self: t === i, undead: st.card[t].undead, notLiving: st.card[t].construct, traits: st.card[t].traits, name: st.card[t].name })) continue;
     if (unmoved(t, i, k)) { if (st.side[t] === st.side[i]) got.immuneFriends++; continue; } caughtIds.push(t); if (st.side[t] === st.side[i]) got.friends++; else if (up(t)) got.foes++; else got.fallen++; }
@@ -303,12 +327,12 @@ export function caught(i, k, aim, x, y) {
 /** May i, standing at (x, y), use its one-target power k on t: in range (its reach when the text gives none), with line of effect, and what the power asks: that i holds it, or that i's last action was a Strike that hit it. */
 export function oneOk(i, k, t, x, y) {
   const a = st.card[i].areas[k]; if (st.dead[t] || t === i) return false; if (a.needs === "held" && !st.hold[t * MAX + i]) return false; if (a.needs === "hit" && !(st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && hitWith(a, st.card[i].strikes[st.lastStrike]))) return false;
-  const far = a.range ?? Math.max(5, st.card[i].reach); return gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t], a.range ? 0 : far) <= far && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
+  const far = a.range ?? Math.max(5, st.card[i].reach); return gapTo(i, x, y, t, a.range ? 0 : far) <= far && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
 }
 /** The same for a friend it heals or helps (itself too): alive, in range, of the kind the power is for, and not immune to it for now. */
 export function friendOk(i, k, t, x, y) {
   const a = st.card[i].areas[k], T = st.card[t]; if (st.dead[t] || st.side[t] !== st.side[i] && !a.all || a.type === "boon" && !up(t) || a.who === "undead" && !T.undead || a.who === "living" && (T.undead || T.construct) || a.type === "mend" && T.immune?.has("healing") || a.immune && (st.immune.get(immuneKey(t, i, k)) ?? 0) > st.round) return false; if (t === i) return true;
-  const far = a.size || a.range || 5; return gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t], a.size || a.range ? 0 : 5) <= far && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
+  const far = a.size || a.range || 5; return gapTo(i, x, y, t, a.size || a.range ? 0 : 5) <= far && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
 }
 /** Is this Strike the one a power like "The beast hit with a jaws Strike on its previous action" speaks of? */
 export const hitWith = (a, s) => !a.only || a.only.includes(s.k);
@@ -319,7 +343,7 @@ export const plainToSee = t => { const T = st.card[t]; return st.learnt[t] === 1
 export const open = (px, py, qx, qy) => !st.solid || clear(px, py, qx, qy, Math.max(0, Math.floor(Math.min(px, qx)) - 1), Math.max(0, Math.floor(Math.min(py, qy)) - 1), Math.min(W - 1, Math.floor(Math.max(px, qx))), Math.min(H - 1, Math.floor(Math.max(py, qy))));
 /** May a burst's corner be chosen: in range (as the module measures it: the nearest of the four squares round it) and with line of effect to it. */
 export function cornerOk(i, k, aim, x, y) {
-  const a = st.card[i].areas[k], cx = aim % AIM, cy = Math.floor(aim / AIM); if (cx > W || cy > H) return false; let d = 1e9; for (const [u, v] of [[cx - 1, cy - 1], [cx, cy - 1], [cx - 1, cy], [cx, cy]]) d = Math.min(d, gapFt(x, y, st.sz[i], u, v, 1));
+  const a = st.card[i].areas[k], cx = aim % AIM, cy = Math.floor(aim / AIM); if (cx > W || cy > H) return false; let d = 1e9; for (const [u, v] of [[cx - 1, cy - 1], [cx, cy - 1], [cx - 1, cy], [cx, cy]]) d = Math.min(d, gapHigh(x, y, st.sz[i], st.z[i], u, v, 1, st.aloft ? burstAt(i, cx, cy) : 0));
   const mx = x + st.sz[i] / 2, my = y + st.sz[i] / 2, l = Math.hypot(mx - cx, my - cy) || 1; return d <= a.range && open(mx, my, cx + (mx - cx) / l * 1e-3, cy + (my - cy) / l * 1e-3);
 }
 /* "Cover": standard cover gives +2 to Reflex saves against areas: something solid or a trunk between where the area starts and the middle of the creature */
@@ -330,7 +354,7 @@ function areaCover(ox, oy, t) { const qx = st.x[t] + st.sz[t] / 2, qy = st.y[t] 
 /** The numbers of one attack roll, in `atk`: the bonus with every penalty, and the target's AC. (x, y): where the attacker stands. */
 export const atk = { bonus: 0, ac: 0, pen: 0, range: 0, off: false, why: "", cover: 0, shield: 0, ill: 0 };
 export function attackNumbers(i, s, t, x, y, attacks, reacting = false) {
-  const feet = s.ranged ? gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) : 0;
+  const feet = s.ranged ? gapTo(i, x, y, t) : 0;
   atk.pen = attackPenalty(attacks, s.agile); atk.range = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? -99 : 0;
   atk.bonus = s.bonus + atk.pen + atk.range - (st.prone[i] ? 2 : 0) + has(i, C.HEARTENED) - (atk.ill = pen(i, s.attr === "str" ? C.ENFEEBLED : s.attr === "dex" ? C.CLUMSY : C.STUPEFIED));   /* "Prone": -2 to attack rolls */
   /* "Off-Guard": -2 AC, once however many reasons. "Prone" and "Unconscious" are off-guard to everyone; "Flanking" to the flankers' melee attacks only */
@@ -347,20 +371,20 @@ export function against(i, t, codes) {
 const inHard = t => { for (let v = 0; v < st.sz[t]; v++) for (let u = 0; u < st.sz[t]; u++) if (st.cells[(st.y[t] + v) * W + st.x[t] + u] === HARD) return true; return false; };
 /** Can this Strike be made at t from (x, y)? In reach ("Reach") or in range, with line of effect. */
 export function canHit(i, s, t, x, y) {
-  const d = gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t], s.ranged ? 0 : s.reach); return d <= (s.ranged ? s.max : s.reach) && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
+  const d = gapTo(i, x, y, t, s.ranged ? 0 : s.reach); return d <= (s.ranged ? s.max : s.reach) && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]);
 }
 const over = (i, j) => st.x[i] < st.x[j] + st.sz[j] && st.x[j] < st.x[i] + st.sz[i] && st.y[i] < st.y[j] + st.sz[j] && st.y[j] < st.y[i] + st.sz[i];
 /** Whether another living creature is in any of i's squares. */
-export function shared(i) { for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && !st.sl[j] && over(i, j)) return true; return false; }
+export function shared(i) { for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && !st.sl[j] && over(i, j) && !(st.z[j] >= st.z[i] + st.sz[i])) return true; return false; }
 /** "Prone and Incapacitated Creatures": a prone creature can't stand up while someone else is in its space. */
 export const canStand = i => st.prone[i] === 1 && !shared(i);
-function setSquares(i) { const n = st.sz[i], out = st.out[i]; if (st.sl[i]) { for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) st.slip[(st.y[i] + v) * W + st.x[i] + u] = i; return; } for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u;
+function setSquares(i) { if (st.z[i]) return; const n = st.sz[i], out = st.out[i]; if (st.sl[i]) { for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) st.slip[(st.y[i] + v) * W + st.x[i] + u] = i; return; } for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u;
   if (out) { if (st.low[q] < 0 || st.rk[st.low[q]] < st.rk[i]) st.low[q] = i; } else if (st.occ[q] < 0 || !st.prone[i]) st.occ[q] = i; } }
 /* i lets go of its squares; whoever else is in them holds them again */
-function clearSquares(i) { const n = st.sz[i]; if (st.sl[i]) { for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; if (st.slip[q] === i) st.slip[q] = -1; } return; } for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; st.occ[q] = -1; st.low[q] = -1; } for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && over(i, j)) setSquares(j); }
+function clearSquares(i) { if (st.z[i]) return; const n = st.sz[i]; if (st.sl[i]) { for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; if (st.slip[q] === i) st.slip[q] = -1; } return; } for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { const q = (st.y[i] + v) * W + st.x[i] + u; st.occ[q] = -1; st.low[q] = -1; } for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && over(i, j)) setSquares(j); }
 /* it fell or came round where it is */
 function settle(i) { clearSquares(i); setSquares(i); st.woke[i] = st.out[i] ? 0 : 1; }
-const die = i => { log?.note(E.DIE, i, last, 0); if (!st.side[i]) st.died++; if (st.nap[i]) { st.nap[i] = 0; record.roused(i); } if (st.gave[i]) resume(i, -1); parted(i); st.dead[i] = 1; st.out[i] = 1; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; clearSquares(i); say(`    ${nameOf(i)} ${st.side[i] ? "dies" : "dies (dying 4, or one massive blow)"}.`); };
+const die = i => { log?.note(E.DIE, i, last, 0); if (!st.side[i]) st.died++; if (st.nap[i]) { st.nap[i] = 0; record.roused(i); } if (st.gave[i]) resume(i, -1); parted(i); st.dead[i] = 1; st.out[i] = 1; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; if (st.z[i]) grounded(i); else clearSquares(i); say(`    ${nameOf(i)} ${st.side[i] ? "dies" : "dies (dying 4, or one massive blow)"}.`); };
 
 /** The weapon behind this Strike is still there (thrown weapons are counted, and one that is also swung is gone from the hand once thrown). */
 export const inHand = (i, s) => !(s.hand >= 0 && st.load[i * STRIKES + s.hand] > 0) && !(s.spell && left(i, s.cast) <= 0) && !(s.armed && st.grip[i] === 2) && (s.pool < 0 || st.stock[i * STRIKES + s.pool] !== 0);
@@ -400,7 +424,7 @@ export function mend(t, n) {
 }
 
 /** One attack roll and what it does: the Strike itself, or a Reactive Strike (reacting). n: attacks made this turn. Returns the degree of success. */
-function swing(i, s, b, n, reacting) { const had = doer; doer = i; st.noisy = true; const deg = blow(i, s, b, n, reacting); doer = had; return deg; }
+function swing(i, s, b, n, reacting) { if (st.aloft && !s.ranged) record.reaches3(st, i, b, s.reach); const had = doer; doer = i; st.noisy = true; const deg = blow(i, s, b, n, reacting); doer = had; return deg; }
 function blow(i, s, b, n, reacting) {
   const c = st.card[i]; attackNumbers(i, s, b, st.x[i], st.y[i], n, reacting); const off = atk.off, why = atk.why; if (st.card[b].dodge) dodge(i, b, n);
   let face = d20(i); if (!reacting && st.sure[i]) { const g = d20(i); say(`  ${nameOf(i)} strikes surely: ${face} and ${g}.`); face = Math.max(face, g); st.sure[i] = 0; } const total = face + atk.bonus, deg = degreeOf(total, atk.ac, face), crit = deg === 3; mem?.attack(i, b, deg); ours?.attack(i, b, deg, total, face);
@@ -456,7 +480,7 @@ function illsOn(t) {
 
 /* ---- auras ---- */
 /** Is creature t in a's emanation from b? By the middle of its squares, as any area here, with line of effect. */
-function within(b, a, t) { const s = st.sz[b], x = st.x[b], y = st.y[b], n = st.sz[t], far = 2 * a.size / 5; for (let q = 0; q < n * n; q++) { const cx = 2 * (st.x[t] + q % n) + 1, cy = 2 * (st.y[t] + Math.floor(q / n)) + 1, dx = Math.max(2 * x - cx, cx - 2 * (x + s), 0), dy = Math.max(2 * y - cy, cy - 2 * (y + s), 0); if (dx * dx + dy * dy <= far * far && open(x + s / 2, y + s / 2, cx / 2, cy / 2)) return true; } return false; }
+function within(b, a, t) { const s = st.sz[b], x = st.x[b], y = st.y[b], n = st.sz[t], far = 2 * a.size / 5; for (let q = 0; q < n * n; q++) { const cx = 2 * (st.x[t] + q % n) + 1, cy = 2 * (st.y[t] + Math.floor(q / n)) + 1, dx = Math.max(2 * x - cx, cx - 2 * (x + s), 0), dy = Math.max(2 * y - cy, cy - 2 * (y + s), 0); if (dx * dx + dy * dy + rise(st.z[b], s, st.z[t], n) ** 2 <= far * far && open(x + s / 2, y + s / 2, cx / 2, cy / 2)) return true; } return false; }
 /** Someone has moved: whoever came into an aura by it is asked for its save ("enters": also when the bearer brings the aura). quiet: only take note of who is in what. */
 function auraMove(m, quiet = false) {
   if (!st.auras) return; for (let b = 0; b < st.n; b++) { const list = st.card[b].auras; if (!list?.length || !up(b)) continue; for (let t = 0; t < st.n; t++) { if (st.side[t] === st.side[b] || st.dead[t] || m !== b && m !== t && !quiet) continue; let now = 0; for (let k = 0; k < list.length; k++) if (within(b, list[k], t)) now |= 1 << k; const was = st.inside[t * MAX + b]; st.inside[t * MAX + b] = now; if (quiet) continue; for (let k = 0; k < list.length; k++) if (now & ~was & 1 << k) auraOn(b, list[k], t); } }
@@ -473,7 +497,7 @@ function aurasOn(t) { for (let b = 0; b < st.n; b++) { const list = st.card[b].a
 const through = (s, m, iwr) => s.concussive ? Math.max(throughIwr(amt, mask, m, iwr, BIT.piercing), throughIwr(amt, mask, m, iwr, BIT.bludgeoning)) : throughIwr(amt, mask, m, iwr);
 /** "Splash": everyone within 5 feet of the target, friend or foe, and on a miss the target too. */
 function splash(i, s, b, itself) {
-  const x = st.x[b], y = st.y[b], n = st.sz[b], v = s.splash.map(once); for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === b && !itself || gapFt(x, y, n, st.x[t], st.y[t], st.sz[t]) > 5) continue; v.forEach((a, k) => { amt[k] = a; mask[k] = s.splash[k].mask; }); const d = soak(t, throughIwr(amt, mask, v.length, st.card[t].iwr)); if (!d) continue;
+  const x = st.x[b], y = st.y[b], n = st.sz[b], v = s.splash.map(once); for (let t = 0; t < st.n; t++) { if (st.dead[t] || t === b && !itself || gapHigh(x, y, n, st.z[b], st.x[t], st.y[t], st.sz[t], st.z[t]) > 5) continue; v.forEach((a, k) => { amt[k] = a; mask[k] = s.splash[k].mask; }); const d = soak(t, throughIwr(amt, mask, v.length, st.card[t].iwr)); if (!d) continue;
     say(`    ${d} splash damage: ${nameOf(t)} ${st.hp[t]} -> ${Math.max(0, st.hp[t] - d)} HP.`); hurt(t, d, false, st.order[st.cur], s.gentle); }
 }
 /** "Shield Block": the raised shield takes its Hardness off a physical blow; the shield and its bearer both take the rest. Its bearer blocks unless that would break the shield, and even then when it keeps it standing. */
@@ -560,7 +584,7 @@ const on = () => st.up[0] > st.quit[0] && (st.up[1] > st.quit[1] || due.some(d =
 export const onExit = i => { if (st.exits) for (let v = 0; v < st.sz[i]; v++) for (let u = 0; u < st.sz[i]; u++) if (st.exitAt[(st.y[i] + v) * W + st.x[i] + u]) return true; return false; };
 /* out of the fight, alive, with the HP it has; whom it carries goes with it. by: who carries it off, or -1 */
 function goAway(i, by) {
-  record.gone(st, i, by); if (up(i)) st.up[st.side[i]]--; const v = st.bears[i]; if (v >= 0) goAway(v, i); st.bears[i] = -1; st.borne[i] = -1; st.away[i] = 1; st.dead[i] = 1; st.out[i] = 1; st.dying[i] = 0; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; clearSquares(i);
+  record.gone(st, i, by); if (up(i)) st.up[st.side[i]]--; const v = st.bears[i]; if (v >= 0) goAway(v, i); st.bears[i] = -1; st.borne[i] = -1; st.away[i] = 1; st.dead[i] = 1; st.out[i] = 1; st.dying[i] = 0; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; if (st.z[i]) grounded(i); else clearSquares(i);
   log?.note(E.AWAY, i, by, 0); say(by < 0 ? `  ${nameOf(i)} gets away, with ${st.hp[i]} of ${st.mx[i]} HP.` : `  ${nameOf(i)} is carried off.`);
 }
 /* WHO IS OFF THE MAP AND MAY COME (the setting `help`; intent.mjs, FETCH and AFTER in brain.table.mjs). due: { i, at: the round, how: 0 fetched help, 1 back by itself, 2 back with the help, from }. Nothing here knows why anybody comes: the fight memory says it (`leaves`), so without it nobody does */
@@ -611,7 +635,7 @@ function lay(S) {
 function act(i, k) {
   const kind = st.pk[k], a = st.pa[k], b = st.pb[k], cost = costOf(i, k), c = st.card[i]; if (cost > st.left) return false;
   if (kind === DO.STRIKE) {
-    const s = c.strikes[a], also = s.swipe ? st.ps[k] - 1 : -1; if (s.flourish && st.flour || also >= 0 && !swipes(i, s, b, also)) return false; if (st.dead[b] || st.side[b] === st.side[i] || !inHand(i, s) || st.load[i * STRIKES + a] > 0 || !canHit(i, s, b, st.x[i], st.y[i])) return false;
+    const s = c.strikes[a], also = s.swipe ? st.ps[k] - 1 : -1, dive = !cost && st.freeHit?.dive || null; if (!cost && st.freeHit?.apart && st.lastTarget === b) return false; if (s.flourish && st.flour || also >= 0 && !swipes(i, s, b, also)) return false; if (st.dead[b] || st.side[b] === st.side[i] || !inHand(i, s) || st.load[i * STRIKES + a] > 0 || !canHit(i, s, b, st.x[i], st.y[i])) return false;
     const manip = !s.act && s.cost > 1 && (!s.spell || s.traits.includes("manipulate")); if (bars(i, true, s.act ? false : s.cost > 1)) return false; st.feint = 0; if (s.flourish) { record.flourish(i); st.flour = 1; }
     log?.note(E.AIM, i, b, 0); if (st.freeHit && !cost) { record.charged(i, 0); st.feint = st.freeHit.off ? 1 : 0; st.freeHit = st.freeHit.then ?? null; st.free = 0; } st.left -= cost; st.lastDo = kind; st.lastStrike = a; st.lastTarget = b; st.lastHit = false; const n = st.attacks; st.attacks += s.counts ?? 1; st.pen = attackPenalty(n, s.agile); if (s.reload) st.load[i * STRIKES + a] = s.reload; if (s.thrown && s.pool >= 0) st.stock[i * STRIKES + s.pool]--; if (s.spell) { spend(i, s.cast); mem?.cast(i, b, s); ours?.cast(i); } else if (s.ranged) ours?.shot(i); ours?.parting(i, b);
     if ((s.ranged || s.spell) && foils(i, manip, s.ranged, s.cost > 1) || !up(i)) return true; if (blurred(i)) return true; if (st.dead[b]) return true;
@@ -619,11 +643,11 @@ function act(i, k) {
     if (s.act) count(i, N[s.act]); const first = also >= 0 ? dice.mark() : null, deg = swing(i, s, b, n, false); st.feint = 0; if (c.role) st.mark[0] = b;
     /* "Swipe": one attack roll and one damage roll, held against both */
     if (also >= 0 && !st.dead[also]) { const end = dice.mark(); dice.back(first); if (swing(i, s, also, n, false) < 2 && deg >= 2) dice.back(end); }
-    st.lastHit = deg >= 2; if (deg >= 2) { count(i, N.hits); if (deg === 3) count(i, N.crits); }
+    st.lastHit = deg >= 2; if (dive?.takes && deg >= 2) seizes(i, a, b); if (deg >= 2) { count(i, N.hits); if (deg === 3) count(i, N.crits); }
     return true;
   }
   if (kind === DO.STRIDE || kind === DO.STEP || kind === DO.CRAWL) {
-    if (stuck(i) || kind === DO.STEP && pace(i) < 2) return false;   /* "Step": only with a Speed of 10 feet or more. "Immobilized", "Grabbed", "Restrained": no move actions */
+    if (st.z[i] || stuck(i) || kind === DO.STEP && pace(i) < 2) return false;   /* "Step": only with a Speed of 10 feet or more. "Immobilized", "Grabbed", "Restrained": no move actions */
     if (!!st.prone[i] !== (kind === DO.CRAWL)) return false;   /* "Prone": the only move actions are Crawl and Stand. "Crawl": 5 feet, still prone, and only when prone */
     const s0 = st.ps[k], m = st.pl[k], far = kind === DO.STRIDE ? pace(i) : 1; let cost_ = 0, par = st.diag, x = st.x[i], y = st.y[i];
     if (m < 2 || st.path[s0] !== y * W + x) return false;
@@ -639,13 +663,16 @@ function act(i, k) {
       if (!up(i) && !st.dead[i] && (st.x[i] !== lx || st.y[i] !== ly)) { clearSquares(i); st.x[i] = lx; st.y[i] = ly; setSquares(i); } return true; }
     clearSquares(i); st.x[i] = x; st.y[i] = y; setSquares(i); st.woke[i] = 0; if (log) for (let q = 1; q < m; q++) log.note(E.PASS, i, st.path[s0 + q], 0); return true;
   }
+  if (kind === DO.FLY) return soar(i, k, a, b, cost);
+  /* "Swoop", "Eagle Dive" and their like: a Fly with a blow in it. What it gives is kept as a charge's is: movement in `sky`, the blow in `freeHit` */
+  if (kind === DO.DIVE) { const q = c.dives[a]; if (!q || !wing(i) || st.prone[i] || stuck(i) || bars(i, true, false)) return false; st.left -= cost; record.charged(i, q.hits); st.sky = wing(i) * q.times; st.freeHit = { only: q.only, dive: q, ...(q.hits > 1 ? { then: { only: q.only, apart: true, dive: q } } : {}) }; st.lastDo = kind; mem?.deed(i, `used ${q.name}`); say(`  ${nameOf(i)} uses ${q.name}.`); return true; }
   if (kind === DO.STAND) { if (!canStand(i) || stuck(i)) return false; st.prone[i] = 0; st.woke[i] = 0; st.left--; st.lastDo = kind; count(i, N.stand); mem?.deed(i, "stood up"); say(`  ${nameOf(i)} Stands up.`); provoke(i, ON.MOVE); return true; }   /* "Move Actions That Trigger Reactions": one that leaves no square is answered once it is done */
   if (kind === DO.RELOAD) { const q = i * STRIKES + a; if (!(st.load[q] > 0) || bars(i, false, true)) return false; st.left--; st.lastDo = kind; if (foils(i, true, false, false)) return true; st.load[q]--; count(i, N.reload); say(`  ${nameOf(i)} reloads ${c.strikes[a].name}.`); return true; }
   /* "Strides and makes a Strike" as one activity: what it gives is kept until it is used or something else is done */
   if (kind === DO.CHARGE) { const q = c.charges[a]; if (!q || q.flourish && st.flour || !chargeReady(i, a) || st.prone[i] || stuck(i) || bars(i, true, false)) return false; st.left -= cost; record.charged(i, 1); st.free = q.moves; st.freeHit = q; if (q.flourish) { record.flourish(i); st.flour = 1; count(i, N.charge); } if (q.wait) { record.resting(i, q.name, st.round, null); rests(i, AREAS - 1 - a, q); } st.lastDo = kind; say(`  ${nameOf(i)} uses ${q.name}.`); return true; }
   if (kind === DO.TRAMPLE) { parted(i); return trample(i, a, b, cost); }
   /* THE THREE THE SETTINGS BRING; no mind chooses them yet. "Leave" is the module's `flee` (docs/features/fleeing.md): who stands on a way out at the end of a move of its own may go on out of the fight, nothing more to pay; who has stood there takes an action for it. It leaves its square, so it is answered like any move */
-  if (kind === DO.LEAVE) { if (!onExit(i) || stuck(i)) return false; st.left -= cost; st.lastDo = kind; provoke(i, ON.MOVE); if (up(i)) leave(i); return true; }
+  if (kind === DO.LEAVE) { if (!onExit(i) && !skyExit(i) || stuck(i)) return false; st.left -= cost; st.lastDo = kind; provoke(i, ON.MOVE); if (up(i)) leave(i); return true; }
   /* "Yield" (docs/features/speech.md): a monster's, once a fight, with an action left; it ends its turn */
   if (kind === DO.YIELD) { if (!st.side[i] || st.gaveOnce[i] || has(i, C.FLEEING)) return false; st.left = 0; st.lastDo = kind; if (st.holds[i]) for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i]) { record.freed(i, v); letGo(i, v); } st.gave[i] = st.gaveOnce[i] = 1; st.quit[st.side[i]]++; record.yielded(i); log?.note(E.YIELD, i, 0, 0); say(`  ${nameOf(i)} yields and stands down.`); return true; }
   /* an unconscious one is picked up: an Interact; "Bulk of Creatures" against what it can carry without being encumbered */
@@ -686,6 +713,53 @@ function act(i, k) {
   }
   return false;
 }
+/* ---- in the air (--flying) ---- */
+/** Does it stand at the edge of the map, in the air, under an open sky? Then the way out is the sky. */
+export const skyExit = i => openSky() && st.z[i] > 0 && (st.x[i] === 0 || st.y[i] === 0 || st.x[i] + st.sz[i] === W || st.y[i] + st.sz[i] === H);
+/* it is no longer in the air (dead, gone, down): its squares are not taken yet */
+function grounded(i) { if (st.z[i]) st.aloft--; st.z[i] = 0; }
+/** To the height z, its squares on the ground taken or given up. Exported for the tests. */
+export const lift = (i, z) => { if (!st.z[i] && z) { clearSquares(i); st.aloft++; } else if (st.z[i] && !z) st.aloft--; st.z[i] = z; };
+/** What a Fly along the way at path[s0], m places long, costs in squares of its Speed, or -1: it can't be flown. Nothing solid and no trunk may be in it at any height (trees and rock are taken to be higher than anybody flies here); a foe may be flown over or under where there is room between (no check of Tumble Through is played). fits: it must be able to stay where it ends */
+export function flown(i, s0, m) {
+  const n = st.sz[i]; let x = st.x[i], y = st.y[i], z = st.z[i], par = st.diag, flat = 0, moved = 0; const z0 = z; if (m < 1 || st.path[s0] !== y * W + x || st.pathZ[s0] !== z) return -1;
+  for (let q = 1; q < m; q++) { const p = st.path[s0 + q], nx = p % W, ny = Math.floor(p / W), nz = st.pathZ[s0 + q], go = Math.max(Math.abs(nx - x), Math.abs(ny - y)); if (go > 1 || nz < 0 || nz > highest(i) || nx + n > W || ny + n > H || Math.sign(nz - z) * Math.sign(st.pathZ[s0 + m - 1] - z0) < 0) return -1;
+    if (go) { const diag = nx !== x && ny !== y; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { if (st.cells[(ny + v) * W + nx + u] >= TRUNK) return -1; if (diag && st.solid && (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID)) return -1; } flat += diag ? 1 + par : 1; if (diag) par = 1 - par; moved++; }
+    for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && !st.out[j] && st.side[j] !== st.side[i] && !st.gave[j] && !st.sl[i] && inRoom(i, nx, ny, nz, j)) return -1; x = nx; y = ny; z = nz; }
+  flown.par = par; flown.moved = moved; return flat + climbCost(moved, z - z0);
+}
+const inRoom = (i, x, y, z, j) => { const n = st.sz[i], m = st.sz[j]; return st.x[j] < x + n && x < st.x[j] + m && st.y[j] < y + n && y < st.y[j] + m && st.z[j] < z + n && z < st.z[j] + m; };
+/** May i be at (x, y), z squares up, when its move is over: room in the air, or on the ground a square it can stand in? */
+export function rests3(i, x, y, z) { const was = st.z[i]; st.z[i] = z; const ok = standable(i, x, y); st.z[i] = was; return ok; }
+/* "Fly": the way is in `path` and `pathZ`; a way of one place is a hover (0 feet), which keeps it in the air */
+function soar(i, k, a, b, cost) {
+  const s0 = st.ps[k], m = st.pl[k], far = st.sky > 0 ? st.sky : wing(i); if (!wing(i) || st.prone[i] || stuck(i) || st.borne[i] >= 0) return false; const spent = flown(i, s0, m); if (spent < 0 || spent > far) return false;
+  const dive = st.sky > 0 ? st.freeHit?.dive : null; if (dive && (5 * flown.moved < dive.forward || 5 * (st.z[i] - st.pathZ[s0 + m - 1]) < dive.drops || dive.straight && !straight(s0, m))) return false;   /* what the entry asks of the way there */
+  const x = a, y = b, e = st.path[s0 + m - 1], z = st.pathZ[s0 + m - 1], z0 = st.z[i], moves = m > 1; if (e !== y * W + x || !rests3(i, x, y, z) || has(i, C.FLEEING) && moves && runsTo(i, x, y)) return false; const par = flown.par;
+  if (rec) say(`  ${nameOf(i)} ${!moves ? `hovers, ${5 * z0} ft up` : `Flies ${spent * 5} ft from ${spot(i)}${z0 ? `, ${5 * z0} ft up,` : ""} to [${x}, ${y}]${z ? `, ${5 * z} ft up` : z0 ? " and lands" : ""}`}.`);
+  st.diag = par; st.left -= cost; if (st.sky > 0) st.sky -= spent; st.lastDo = DO.FLY; st.flew[i] = 1; record.flies(st, i, s0, m, far); log?.note(E.FLY, i, y * W + x, 5 * z); if (moves) freeAll(i, false);
+  let lx = st.x[i], ly = st.y[i], lz = z0; const to = (u, v, w) => { clearSquares(i); if (st.z[i] !== w) lift(i, w); st.x[i] = u; st.y[i] = v; };
+  for (let q = 1; q < m; q++) { provoke(i, ON.MOVE); if (st.dead[i]) return true; if (st.prone[i] || stuck(i)) break;
+    const p = st.path[s0 + q], u = p % W, v = Math.floor(p / W); to(u, v, st.pathZ[s0 + q]); log?.note(E.PASS, i, p, 0); st.woke[i] = 0; if (standable(i, u, v)) { lx = u; ly = v; lz = st.z[i]; setSquares(i); if (st.auras) auraMove(i); } }
+  if (st.x[i] !== lx || st.y[i] !== ly || st.z[i] !== lz) { to(lx, ly, lz); setSquares(i); } return true;
+}
+/* does the way keep to a straight line, as near as squares can? */
+const straight = (s0, m) => { const p = st.path[s0], e = st.path[s0 + m - 1], x0 = p % W, y0 = (p - x0) / W, dx = e % W - x0, dy = Math.floor(e / W) - y0, l = Math.max(Math.abs(dx), Math.abs(dy)); for (let q = 1; q < m; q++) { const c = st.path[s0 + q], x = c % W - x0, y = Math.floor(c / W) - y0; if (Math.abs(x * dy - y * dx) > l) return false; } return true; };
+/* "Powerful Dive": "If the claw hits, as a free action, the wyvern can either automatically Grab the target or knock it Prone" */
+function seizes(i, a, b) { if (!up(b) || !canTrip(st.card[i].rank, st.card[b].rank)) return; if (canHold(i, b)) { say(`    ${nameOf(i)} has hold of ${nameOf(b)}.`); grab(i, a, b, 1); st.anew = true; } else if (!st.prone[b] && !st.card[b].immune?.has("prone")) { st.prone[b] = 1; say(`    ${nameOf(b)} falls prone.`); } }
+/** What holds nobody up any more comes down. ends: i's turn is over, and it falls when it has not used a Fly this round. "A grabbed flyer doesn't fall while it is held by one who stands or stays in the air itself." */
+export function gravity(i, ends = false) {
+  if (!st.aloft) return; for (let j = 0; j < st.n; j++) { if (!st.z[j] || st.dead[j]) continue; const held = st.held[j] === 1; if (st.prone[j] || st.out[j] || st.nap[j] || st.held[j] === 2 || !held && has(j, C.IMMOBILIZED) || has(j, C.PARALYZED) || ends && j === i && !st.flew[i] && !held || !wing(j)) falls(j); }
+}
+/** It falls. Exported for the tests. */
+export function falls(j) {
+  const feet = 5 * st.z[j]; let gently = false; say(`  ${nameOf(j)} falls ${feet} ft.`);
+  if (fallDamage(feet) && st.react[j] && !st.gave[j] && st.card[j].fly && up(j) && !st.nap[j] && !has(j, C.PARALYZED) && !has(j, C.STUNNED)) { record.reacted(j); st.react[j] = 0; const mod = st.card[j].acrobatics - pen(j, C.CLUMSY), f = d20(j), deg = degreeOf(f + mod, FLIGHT_RULES.arrestDc, f); gently = deg >= 2; say(`    It tries to Arrest the Fall: Acrobatics ${f} ${mod < 0 ? "-" : "+"} ${Math.abs(mod)} = ${f + mod} against DC ${FLIGHT_RULES.arrestDc}: ${gently ? "it comes down gently" : "no"}.`); }
+  /* straight down; where somebody is in the way, beside them (the GM's to say) */
+  st.aloft--; st.z[j] = 0; if (!standable(j, st.x[j], st.y[j])) { let b = -1, w = 1e9; for (let q = 0; q < CELLS; q++) { const u = q % W, v = (q - u) / W, d = (u - st.x[j]) ** 2 + (v - st.y[j]) ** 2; if (d < w && standable(j, u, v)) { w = d; b = q; } } if (b >= 0) { st.x[j] = b % W; st.y[j] = (b - st.x[j]) / W; } }
+  setSquares(j); freeAll(j, true); st.woke[j] = 0; const d = gently ? 0 : fallDamage(feet); let lost = 0; if (d) { amt[0] = d; mask[0] = BLUDGEON; lost = soak(j, throughIwr(amt, mask, 1, st.card[j].iwr)); }
+  record.fell(j, feet, gently, d); log?.note(E.DROP, j, feet, lost); log?.note(E.MOVE, j, st.y[j] * W + st.x[j], 0); if (lost) { if (!st.card[j].immune?.has("prone")) st.prone[j] = 1; say(`    ${lost} damage: ${nameOf(j)} ${st.hp[j]} -> ${Math.max(0, st.hp[j] - lost)} HP${st.prone[j] ? ", prone" : ""}.`); hurt(j, lost, false, st.order[st.cur]); } if (!st.dead[j] && st.auras) auraMove(j);
+}
 /* three spells that have no row of their own to be told by */
 const HEAL = { spell: true, name: "Heal", traits: ["healing", "vitality"] }, SURE = { spell: true, name: "Sure Strike", traits: [] }, WARD = { spell: true, name: "Shield", traits: ["force"] };
 /* what it does for its friends: healing, or a bonus for a while */
@@ -699,16 +773,16 @@ function bond(i, t, q) { let b = -1; for (let j = 0; j < st.n; j++) if (j !== t 
 function rests(i, slot, q) { const n = once(q.wait); st.areaAt[i * AREAS + slot] = st.round + n; record.resting(i, q.name, st.round, n); }
 const BASIC = [2, 1, .5, 0].map(mult => ({ mult, conds: [], prone: false, push: 0, pers: [] }));   /* "Basic Saving Throws" */
 /** "Swipe": two foes within reach and next to each other. */
-export const swipes = (i, s, b, c) => c !== b && st.side[c] !== st.side[i] && up(c) && canHit(i, s, c, st.x[i], st.y[i]) && gapFt(st.x[b], st.y[b], st.sz[b], st.x[c], st.y[c], st.sz[c]) <= 5;
+export const swipes = (i, s, b, c) => c !== b && st.side[c] !== st.side[i] && up(c) && canHit(i, s, c, st.x[i], st.y[i]) && gap(b, c) <= 5;
 export const chargeReady = (i, k) => st.areaAt[i * AREAS + AREAS - 1 - k] <= st.round;
 /** "Trample": a straight run of b squares (way a of the eight; the rule lets it turn, this doesn't) of at most twice its Speed, through foes of the listed size or smaller; each it goes over takes the damage once, basic Reflex. Whom it would go over is in `trod`; false when it can't run there. */
 export const trod = [];
 export function runs(i, a, b) {
-  const q = st.card[i].trample, [dx, dy] = WAYS[a], n = st.sz[i]; trod.length = 0; let x = st.x[i], y = st.y[i], par = st.diag, cost = 0; if (!q || b < 1) return false;
+  const q = st.card[i].trample, [dx, dy] = WAYS[a], n = st.sz[i]; trod.length = 0; if (st.z[i]) return false; let x = st.x[i], y = st.y[i], par = st.diag, cost = 0; if (!q || b < 1) return false;
   for (let z = 0; z < b; z++) { x += dx; y += dy; if (x < 0 || y < 0 || x + n > W || y + n > H) return false; let hard = 0; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const c = st.cells[v * W + u]; if (c >= TRUNK) return false; if (c === HARD) hard = 1; }
     if (dx && dy && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y - dy + v) * W + x + u] === SOLID || st.cells[(y + v) * W + x - dx + u] === SOLID) return false;
     cost += (dx && dy ? 1 + par : 1) + hard; if (dx && dy) par = 1 - par; if (cost > 2 * pace(i)) return false;
-    for (let t = 0; t < st.n; t++) if (t !== i && !st.dead[t] && st.side[t] !== st.side[i] && st.x[t] < x + n && x < st.x[t] + st.sz[t] && st.y[t] < y + n && y < st.y[t] + st.sz[t]) { if (st.rk[t] > q.most) return false; if (!trod.includes(t)) trod.push(t); } }
+    for (let t = 0; t < st.n; t++) if (t !== i && !st.dead[t] && !st.z[t] && st.side[t] !== st.side[i] && st.x[t] < x + n && x < st.x[t] + st.sz[t] && st.y[t] < y + n && y < st.y[t] + st.sz[t]) { if (st.rk[t] > q.most) return false; if (!trod.includes(t)) trod.push(t); } }
   return trod.length > 0 && standable(i, x, y);
 }
 function trample(i, a, b, cost) {
@@ -718,7 +792,7 @@ function trample(i, a, b, cost) {
   q.parts.forEach((p, z) => { rolled[z] = once(p); }); for (const t of who) { if (st.dead[t]) continue; if (up(t)) count(i, N.caught); const deg = suffer(i, t, q.parts, BASIC, "reflex", q.dc - pen(i), 0, [], once); if (deg >= 2) mem?.saved(i, t, q.name); if (deg < 2 && q.prone && !st.dead[t]) topple(i, t, { push: 0, prone: true }, 0, 0, 0); } return true;
 }
 /* a fleeing one's move may not end nearer to what it flees from */
-export const runsTo = (i, x, y) => { for (let e = 0; e < st.efN; e++) { const g = st.efSrc[e]; if (st.efWho[e] === i && st.efKind[e] === C.FLEEING && g >= 0 && !st.dead[g] && gapFt(x, y, st.sz[i], st.x[g], st.y[g], st.sz[g]) < gap(i, g)) return true; } return false; };
+export const runsTo = (i, x, y) => { for (let e = 0; e < st.efN; e++) { const g = st.efSrc[e]; if (st.efWho[e] === i && st.efKind[e] === C.FLEEING && g >= 0 && !st.dead[g] && gapTo(i, x, y, g) < gap(i, g)) return true; } return false; };
 export const fleesFrom = i => { for (let e = 0; e < st.efN; e++) if (st.efWho[e] === i && st.efKind[e] === C.FLEEING) return st.efSrc[e]; return -1; };
 export const escapeMod = i => { const c = st.card[i]; return Math.max(c.athletics - pen(i, C.ENFEEBLED), c.acrobatics - pen(i, C.CLUMSY), (c.unarmed ?? -99) - pen(i, C.ENFEEBLED)); };
 /** The DC to Escape what immobilizes i when nobody holds it, or 0. */
@@ -734,24 +808,24 @@ function foeInReach(i) { for (let j = 0; j < st.n; j++) if (st.side[j] !== st.si
 
 /* what comes after these hangs on how they went, so the mind is asked again */
 const heldFell = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && st.out[v] && !outThen[v]) return true; return false; };
-const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
+const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.FLY, DO.DIVE, DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
 function turn(i, think, check) {
-  const c = st.card[i]; st.attacks = 0; st.diag = 0; st.lastDo = -1; st.lastHit = false; st.sure[i] = 0; st.free = 0; st.freeHit = null; st.flour = st.feint = st.walked = 0; st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.turns++; count(i, N.turns); if (st.left <= 0) return null;
+  const c = st.card[i]; st.attacks = 0; st.diag = 0; st.lastDo = -1; st.lastHit = false; st.sure[i] = 0; st.free = 0; st.sky = 0; st.freeHit = null; st.flour = st.feint = st.walked = 0; st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.turns++; count(i, N.turns); if (st.left <= 0) return null;
   /* started with its weapon put away: drawing it is an Interact and comes before anything else. (The engine does it, not the mind: no mind knows of it yet) */
   if (st.sheath[i] && st.grip[i] === 2 && st.held[i] !== 2 && !has(i, C.FLEEING)) { st.sheath[i] = 0; st.left--; st.lastDo = DO.REGRIP; if (!foils(i, true, false, false)) { record.grip(i, 0); st.grip[i] = 0; say(`  ${nameOf(i)} draws its weapon.`); } else st.sheath[i] = 1; const bad = refereeState(st, i); if (bad) return bad; if (!on() || !up(i) || st.left <= 0) return null; }
   let asked = 0, did = 0, seenAttacks = 0;
   for (;;) {
-    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); st.anew = false; think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
+    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); st.anew = false; if (st.sky) { st.sky = 0; if (st.freeHit?.dive) st.freeHit = null; } think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
     let again = false;
     for (let k = 0; k < st.pn; k++) {
       const bad0 = refereeAct(st, i); if (bad0) return bad0;
       if ((st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB || st.pk[k] === DO.HOLD || st.pk[k] === DO.FEINT) && st.out[st.pb[k]] && !outThen[st.pb[k]] || st.pk[k] === DO.CONSTRICT && heldFell(i)) { again = true; break; }   /* its target fell since: whether to go on with the fallen is for the mind to say */
-      if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } if (st.quit[0] + st.quit[1]) { const wrong = refereeAim(st, i, k, st.pk[k] === DO.AREA && c.areas[st.pa[k]] ? foesIn(i, st.pa[k], st.pb[k]) : null); if (wrong) return wrong; } eye?.before(i, k); const from = st.y[i] * W + st.x[i], ok = act(i, k); if (ok) { if (st.hid[i] && st.pk[k] !== DO.STEP) { st.hid[i] = 0; record.shown(i); } if (st.bears[i] >= 0) { if (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) haul(i); else if (st.pk[k] === DO.CRAWL) parted(i); } if (log && !st.away[i] && st.y[i] * W + st.x[i] !== from) log.note(E.MOVE, i, st.y[i] * W + st.x[i], 0); } if (ok) eye?.after(i, k); if (!ok) { if (k === 0 && mem && st.side[i] === 1 && mem.stumbles(i)) { asked--; again = true; break; } if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
-      did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks += s.counts ?? 1; }
+      if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } if (st.sky && st.pk[k] !== DO.FLY && st.pk[k] !== DO.STRIKE) st.sky = 0; if (st.quit[0] + st.quit[1]) { const wrong = refereeAim(st, i, k, st.pk[k] === DO.AREA && c.areas[st.pa[k]] ? foesIn(i, st.pa[k], st.pb[k]) : null); if (wrong) return wrong; } eye?.before(i, k); const from = st.y[i] * W + st.x[i], ok = act(i, k); if (ok) { if (st.hid[i] && st.pk[k] !== DO.STEP) { st.hid[i] = 0; record.shown(i); } if (st.bears[i] >= 0) { if (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) haul(i); else if (st.pk[k] === DO.CRAWL) parted(i); } if (log && !st.away[i] && st.y[i] * W + st.x[i] !== from) log.note(E.MOVE, i, st.y[i] * W + st.x[i], 0); } if (ok) eye?.after(i, k); if (!ok) { if (k === 0 && mem && st.side[i] === 1 && mem.stumbles(i)) { asked--; again = true; break; } if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
+      if (st.flying) { gravity(i); if (st.dead[i]) { const bad = refereeState(st, i); return bad; } } did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks += s.counts ?? 1; }
       else if (st.pk[k] === DO.TRIP || st.pk[k] === DO.GRAPPLE || st.pk[k] === DO.SHOVE || st.pk[k] === DO.DISARM || st.pk[k] === DO.ESCAPE || st.pk[k] === DO.AREA && c.areas[st.pa[k]].traits.includes("attack")) { const want = [0, -5, -10][Math.min(2, seenAttacks)]; if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks++; }
       const bad = refereeState(st, i); if (bad) return bad;
       if (!on() || !up(i) || st.gave[i]) return null;
-      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE || c.build || st.anew /* a threat, or the way up to it: the rest of the turn is for the mind to say (brains.mjs: threatens) */)) { again = true; break; }
+      if (st.prone[i] && MOVES[st.pk[k]] || k === st.pn - 1 && (THINK_AGAIN.has(st.pk[k]) || st.pk[0] === DO.CHARGE || c.build || st.flying && wing(i) > 0 && (st.pk[k] === DO.FLY || st.pk[k] === DO.STAND || st.pk[k] === DO.STRIKE) /* come down, or gone up: what it does there is a turn of its own; and a blow struck: whether to hold on, strike on or be off */ || st.anew /* a threat, or the way up to it: the rest of the turn is for the mind to say (brains.mjs: threatens) */)) { again = true; break; }
     }
     if (!again || st.left <= 0) break;
   }
@@ -761,7 +835,7 @@ function turn(i, think, check) {
 
 const ails = i => { const o = []; for (let k = 0; k < C_NAME.length; k++) if (has(i, k)) o.push(VALUED_C.has(k) ? `${C_NAME[k]} ${has(i, k)}` : C_NAME[k]); if (st.held[i]) o.push(st.held[i] === 2 ? "restrained" : "grabbed"); for (const p of st.pers[i]) o.push(`persistent ${p.type}`); return o.length ? `, ${o.join(", ")}` : ""; };
 /** "Start Your Turn": the shield comes down, what lasts to this moment ends, a reaction and the actions come back. "Gaining and Losing Actions": stunned takes actions and counts down by as many; slowed takes its value; the two overlap (stunned 1 and slowed 2 cost two). */
-function wake(i) { tick(i, AT.OWN_START); if (st.auras) aurasOn(i); record.wake(i, st.card[i].actions);
+function wake(i) { st.flew[i] = 0; tick(i, AT.OWN_START); if (st.auras) aurasOn(i); record.wake(i, st.card[i].actions);
   st.raised[i] = 0; st.noEsc[i] = 0; const stun = Math.min(3, has(i, C.STUNNED)), slow = Math.max(has(i, C.SLOWED), 3 - st.card[i].actions); st.budget = st.left = has(i, C.PARALYZED) ? 0 : Math.max(0, 3 - Math.max(stun, slow)); if (stun) lower(i, C.STUNNED, stun); st.react[i] = 1;
 }
 /** What frightened can't fall below on i: in the aura of a foe whose text says so ("can't reduce its frightened condition below 1 as long as it is in the aura's emanation"). */
@@ -777,8 +851,8 @@ function rest(i) { record.rest(i, fearFloor(i));
     memory: the monsters' fight memory (packet.mjs), or null; party: what the heroes have seen (plan.mjs's `talk`), or null;
     watch: the event record (score.mjs), told: begin(set) before the first turn; turn(i) and end(i) round each turn of one who is up; before(i, k) and after(i, k) round step k of the plan (no after: it couldn't be made); answer(j, i): j's Reactive Strike at i; over(out) }; log: { begin(set), note(event, a, b, c), over(out) }, told of everything in events.mjs (score2.mjs). set.setting: ways out, a guarded square, a gap, a start (lineup.mjs), or none.
     Out: { won: "heroes" | "monsters" | "neither", rounds, turns, broke: null or why the referee stopped it, ranDry, fell and died (how often a hero dropped, how many died) }. */
-export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = true, watch = null, log: l = null, memory = null, party = null }) {
-  mem = memory; ours = party; burnt = null; log = l; doer = last = -1; rec = r; tally = counts; eye = watch; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover });
+export function playFight(set, { think, check = null, counts = null, rec: r = null, faces = null, damageFaces = null, rounds = ROUNDS, creatureCover = true, watch = null, log: l = null, memory = null, party = null, flying = false }) {
+  mem = memory; ours = party; burnt = null; log = l; doer = last = -1; rec = r; tally = counts; eye = watch; dice.reset(Math.imul(set.seed, 0x85EBCA6B) ^ 0x2545F491, faces, damageFaces); begin(set, { creatureCover, flying });
   let broke = null; const n = st.n; eye?.begin(set); log?.begin(set); mem?.begin(set); ours?.begin(set); if (helps) for (const i of helps.who) log?.note(E.ABSENT, i, 0, 0);
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
   const later = helps ? new Dice(Math.imul(set.seed, 0x6C8E9CF5) ^ 0x7F4A7C15) : null;   /* who may never come rolls on dice of its own, so that it moves nothing else */
@@ -787,16 +861,16 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   for (st.round = 1; st.round <= rounds && on() && !broke; st.round++) { say(`Round ${st.round}`); log?.note(E.ROUND, st.round, 0, 0); if (due.length) arrivals();
     for (st.cur = 0; st.cur < n && on() && !broke; st.cur++) { const i = st.order[st.cur]; record.turn(i); tick(i, AT.MAKER); if (st.dead[i]) continue;   /* a length counted by its maker's turns runs on though the maker is dead */
       if (st.dying[i]) { const f = d20(i), was = st.dying[i]; st.dying[i] = Math.min(DEAD_AT, recovery(was, f)); say(`  ${nameOf(i)} makes a recovery check: ${f} against DC ${10 + was}: dying ${was} -> ${st.dying[i]}.`); if (st.dying[i] >= DEAD_AT) { last = -1; die(i); continue; } if (!st.dying[i]) st.wounded[i]++; }   /* "Wounded": gained when dying ends */
-      mem?.turn(i); ours?.turn(i); wake(i); if (up(i)) st.acted[i] = 1;
+      mem?.turn(i); ours?.turn(i); wake(i); if (st.aloft) gravity(i); if (up(i)) st.acted[i] = 1;
       if (st.nap[i]) wakes(i); if (up(i) && idle(i)) say(`${nameOf(i)}${st.nap[i] ? " sleeps on" : " has yielded: its turn passes"}.`);
-      else if (up(i)) { log?.note(E.TURN, i, 0, 0); if (rec) say(`${nameOf(i)}'s turn (${st.hp[i]} of ${st.mx[i]} HP, at ${spot(i)}${st.prone[i] ? ", prone" : ""}${ails(i)}${st.budget === st.card[i].actions ? "" : `; ${st.budget} action${st.budget === 1 ? "" : "s"}`}).`);
+      else if (up(i)) { log?.note(E.TURN, i, 0, 0); if (rec) say(`${nameOf(i)}'s turn (${st.hp[i]} of ${st.mx[i]} HP, at ${spot(i)}${st.z[i] ? `, ${5 * st.z[i]} ft up` : ""}${st.prone[i] ? ", prone" : ""}${ails(i)}${st.budget === st.card[i].actions ? "" : `; ${st.budget} action${st.budget === 1 ? "" : "s"}`}).`);
         eye?.turn(i); broke = turn(i, think, check); eye?.end(i); log?.note(E.END, i, 0, 0); if (broke) { say(`REFEREE: ${broke}.`); break; } }
-      if (on() && !st.dead[i]) { rest(i); record.end(i, st.dead[i]); broke = refereeState(st, i); if (broke) say(`REFEREE: ${broke}.`); } } }
+      if (st.flying && !broke && !st.dead[i]) { gravity(i, true); record.lands(st, i); if (st.dead[i]) broke = refereeState(st, i); } if (on() && !st.dead[i]) { rest(i); if (st.aloft) gravity(i); record.end(i, st.dead[i]); broke = refereeState(st, i); if (broke) say(`REFEREE: ${broke}.`); } } }
   const won = broke ? "neither" : st.up[1] <= st.quit[1] ? "heroes" : st.up[0] <= st.quit[0] ? "monsters" : "neither";
   say(broke ? "The fight was stopped." : won === "neither" ? `No one had won after ${rounds} rounds.` : `The ${won} win in round ${st.round - 1}.${settled()}`); const out = { won, rounds: Math.min(st.round - 1, rounds), turns: st.turns, broke, ranDry: dice.ranDry, fell: st.fell, died: st.died }; eye?.over(out); log?.over(out); rec = null; tally = null; eye = null; log = null; return out;
 }
 /** Lays a line-up out in the state arrays. Exported for the tests, which look at one rule at a time. */
-export function begin(set, { creatureCover = true } = {}) { st.creatureCover = creatureCover;
+export function begin(set, { creatureCover = true, flying = false } = {}) { st.creatureCover = creatureCover; st.flying = flying; st.z.fill(0); st.flew.fill(0); st.aloft = st.sky = 0; st.ceil = flying ? set.ceiling ?? SKY : 0;
   const n = set.cards.length; if (n > MAX) throw new Error(`${n} creatures: ${MAX} at most`); record.clear(); record.loose = false;
   st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;

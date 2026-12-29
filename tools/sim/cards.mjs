@@ -13,7 +13,7 @@ import { SIDE_OF, SIZES, damageMask, readIwr } from "./rules.mjs";
 import { BUILDS } from "./heroes.data.mjs";
 import { readSpell, spellSlug } from "./spells.mjs";
 import { AT, C } from "./powers.mjs";
-import { asideOf, readArea, readAura, readCharge, readConstrict, readTrample, readIll, readOne, readRider, readVersus } from "./powers.mjs";
+import { asideOf, readArea, readAura, readCharge, readConstrict, readDive, readTrample, readIll, readOne, readRider, readVersus } from "./powers.mjs";
 import { reactiveLimit, extraReactions, limitStrikes } from "../../scripts/wording.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -148,6 +148,7 @@ function readPower(item, card) {
     card.reactiveOnly = l.only ?? []; if (l.unsure) return no(`it depends on more: ${l.unsure}`); if (bits.length) { p.verdict = "part"; p.why = `not played: ${bits.join(", ")}`; return p; } return yes("a melee Strike at a foe that moves, manipulates or shoots in its reach"); }
   if (s === "shield-block" && kind === "reaction") { card.block = true; if (/adjacent ally/i.test(text)) { p.verdict = "part"; p.why = "not played: blocking for an ally"; return p; } return yes("the raised shield takes its Hardness off a physical blow"); }
   if (s === "trample") { const q = readTrample(item); if (q) { card.trample = q; if (q.odd) { p.verdict = "part"; p.why = "not played: what its text adds"; return p; } return yes("a run in a straight line over foes, its Strike's damage, basic Reflex"); } }
+  if (kind === "action") { const q = readDive(name, text, p.cost); if (q) (card.dives ??= []).push(q); }
   if (kind === "action") { const q = readCharge(item); if (q) { card.charges.push(q.charge); p.verdict = q.verdict; p.why = q.why; q.charge.p = p; return p; } }
   if (s === "raise-a-shield") return yes("+2 AC, or what its shield gives, to its next turn");
   if (/^bravery$/.test(s) && /success on a Will save against a fear effect/i.test(text) && /reduce (?:its|the) value by 1/i.test(text)) { card.brave = true; return yes("frightened is 1 less, and a success against fear counts as critical"); }
@@ -308,6 +309,8 @@ function finish(card) {
   /* Strikes made with one weapon that is thrown share one count, kept by the first of them. `kept`: it is also swung */
   card.strikes.forEach((s, k) => { if (s.ranged && s.thrown) { const same = x => x === s || (s.link ? x.link === s.link : !x.link && !x.ranged && x.name === s.name), first = card.strikes.findIndex(same); if (card.strikes.some(x => !x.ranged && same(x))) s.kept = true; if (s.stock >= 0) for (const x of card.strikes) if (same(x)) { x.pool = first; x.stock = s.stock; } } });
   card.strikes.forEach((s, k) => { s.k = k; }); if (card.unarmed == null) card.unarmed = card.role ? null : Math.max(-9, ...card.strikes.filter(s => !s.ranged && !s.link && !s.spell).map(s => s.bonus));   /* a monster's Strikes made from no weapon item count as its unarmed attacks ("Escape") */
+  card.fly = Number(/^fly (\d+)/.exec((card.otherSpeeds ?? []).find(s => /^fly \d/.test(s)) ?? "")?.[1] ?? 0);   /* feet of its fly Speed, 0: none. Only --flying reads it, and the dives */
+  card.dives = (card.dives ?? []).flatMap(({ claw, ...q }) => { const only = card.strikes.flatMap((s, k) => !s.ranged && !s.spell && claw.some(w => s.name.toLowerCase().includes(w)) ? [k] : []); return only.length && card.fly ? [{ ...q, only }] : []; });
   card.squares = Math.floor(card.speed / 5); card.key = `${card.name}|${card.level}`;
   /* why this creature can't be put in a tier 1 fight, or null */
   card.unfit = card.immune?.has("object-immunities") ? "an object that another creature controls: its level doesn't say how strong it is" : card.traits.includes("troop") ? "a troop (it fills several spaces)" : !card.strikes.some(s => !s.spell) && !card.areas.some(a => !a.size && a.type === "emanation") ? "no Strike the simulator plays" : card.speed < 10 ? "land Speed under 10 feet (it swims or flies)" : null;

@@ -9,7 +9,7 @@
    The first that shows is the one of that turn; whatever it plans again in that turn it plans in the same way.
    "The wrong save" is another matter: it is no choice but ignorance, so whether it WAS the wrong one the mind can't know. `judged` asks the hero's real card, after the mind is done, for the record only.
    HONEST: `err`, the causes and the plans are worked out while `st` holds only what this creature knows (packet.mjs). */
-import { AIM, C, DO, areaReady, caught, caughtIds, gap, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
+import { AIM, C, DO, areaReady, caught, caughtIds, gap, gapTo, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
 import { arm, best, keep, lay, looks, me, nearestHit, reachOf, strikeOf, toss, used, watched, weigh, worthOf } from "./brains.mjs";
 import { CLOSE, MISTAKES, PACK, PRONE, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
@@ -76,7 +76,7 @@ const AT_B = new Set([DO.STRIKE, DO.TRIP, DO.GRAPPLE, DO.SHOVE, DO.DISARM]), MOV
 export function seen(i, t) {
   const c = st.card[i]; let aim = -1, x = st.x[i], y = st.y[i], steps = ""; for (let k = 0; k < st.pn; k++) { const kind = st.pk[k], a = st.pa[k], b = st.pb[k]; steps += `${kind} `; if (MOVES.has(kind)) { x = a; y = b; } if (aim !== -1) continue;
     if (AT_B.has(kind)) aim = b; else if (kind === DO.DEMORALIZE || kind === DO.PREY) aim = a; else if (kind === DO.AREA) { const T = c.areas[a].type; if (T === "one") aim = b; else if (T !== "mend" && T !== "boon") aim = MANY; } else if (kind === DO.TRAMPLE) aim = MANY; }
-  return { aim, steps, x, y, near: t < 0 ? 0 : gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) };
+  return { aim, steps, x, y, near: t < 0 ? 0 : gapTo(i, x, y, t) };
 }
 /* "steps or strikes past safety": it ends where the others outnumber its friends by more than they would after its plain turn (whom it strikes left out), or walks off under the eyes of one it has seen use Reactive Strike. (Seed 4: three round one who was nearly down, and a fourth ran in to finish him: nobody would call that overreaching. Nor one that only strikes from where it stands: seed 263) */
 function risk(i, p) { return Math.max(0, crowdAt(i, p.aim, p.x, p.y, st.sz[i])) + ((p.x !== st.x[i] || p.y !== st.y[i]) && (watched(i, st.x[i], st.y[i]) || watched(i, p.x, p.y)) ? 1 : 0); }
@@ -84,7 +84,7 @@ function risk(i, p) { return Math.max(0, crowdAt(i, p.aim, p.x, p.y, st.sz[i])) 
 const bares = (wrong, plain) => plain.steps.split(" ").includes(`${DO.RAISE}`) && !wrong.steps.split(" ").includes(`${DO.RAISE}`);
 /* does it look like the mistake, and unlike the plain turn? */
 function shows(i, r, t, plain, wrong) {
-  if (!wrong.steps || !(wrong.aim === t || wrong.aim === MANY || wrong.aim < 0 && wrong.near < gapFt(st.x[i], st.y[i], st.sz[i], st.x[t], st.y[t], st.sz[t]))) return false;
+  if (!wrong.steps || !(wrong.aim === t || wrong.aim === MANY || wrong.aim < 0 && wrong.near < gap(i, t))) return false;
   return r.key === "overreach" ? (wrong.x !== st.x[i] || wrong.y !== st.y[i]) && risk(i, wrong) > risk(i, plain) || bares(wrong, plain) : plain.aim !== t && !(plain.aim < 0 && plain.steps === wrong.steps && plain.near === wrong.near);
 }
 /* the mind lays a turn under a mistake */
