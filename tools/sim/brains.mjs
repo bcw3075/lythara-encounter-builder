@@ -33,7 +33,7 @@ import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedA
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { LADDERS, READS, SQUARES, THREATS, tableFrom } from "./brain.table.mjs";
+import { LADDERS, READS, SQUARES, THIRD, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { mark } from "./natures/marks.mjs";   /* which picks of a nature are played: counted, never read */
@@ -117,7 +117,7 @@ function filler(i, x, y, than = 0, earned = -1, t = -1) {
 const spare = (i, left, x, y) => { while (left > 0 && st.pn < 10 && filler(i, x, y)) left--; };
 /** Fills what is left of the turn with Strikes at t from (x, y), and with what follows from them. knock: 0 nothing, 1 only what is free, 2 all of it. Returns the actions still left. */
 function strikes(i, t, x, y, left, which, knock) {
-  const c = st.card[i], W_ = weigh(i), here = x === st.x[i] && y === st.y[i]; let attacks = st.attacks, down = st.prone[t] === 1 || !!st.card[t].immune?.has("prone"), squeezed = false; arm(i); anyShot = false;
+  const c = st.card[i], W_ = weigh(i); let here = x === st.x[i] && y === st.y[i], attacks = st.attacks, down = st.prone[t] === 1 || !!st.card[t].immune?.has("prone"), squeezed = false; arm(i); anyShot = false;
   const slip = here && knock === 2 ? slipping(i) : -1;
   /* it bit at the end of a charge, and thinks again only now: the Grab (or the Knockdown) its bite is listed with comes next, as after any other bite (N8h; only a creature with a nature: without one a fight is what it was) */
   if (st.will !== null && here && knock === 2 && left > 0 && st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && up(t)) { const k = st.lastStrike, s = c.strikes[k]; if (s.grab === 1 && !st.hold[t * MAX + i] && canHold(i, t) && canTrip(c.rank, st.card[t].rank)) { put(DO.GRAB, k, t); return left - 1; } if (s.knock === 1 && !down && canTrip(c.rank, st.card[t].rank)) { put(DO.KNOCKDOWN, k, t); left--; down = true; } }
@@ -125,10 +125,16 @@ function strikes(i, t, x, y, left, which, knock) {
     if (slip >= 0 && left === 1) { put(DO.HOLD, st.holdBy[slip * MAX + i], slip); left--; break; }
     if (here && c.constrict && st.holds[i] && !squeezed && (grip(i) >= 0 || W_.fallen > 1 || W_.fallen === 1 && !standing(i, x, y)) && attacks > 0 && left >= c.constrict.cost && st.lastDo !== DO.CONSTRICT) { squeezed = true; put(DO.CONSTRICT); left -= c.constrict.cost; continue; }
     if (attacks >= 2) {
-      const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, W_.third, may ? l : -1, t);
-      if (did) { left--; if (did === "push") break; continue; } }
+      /* N11b, a TRIAL (off unless the fight is begun with `thirds`), the owner's rule: "That 3rd action should almost never be used to make a 3rd attack until their + to hit is really good. The 3rd action is almost always a defence or utility action or one that doesn't have a penalty". weak: 0 no (or the rule is off), 1 yes */
+      const weak = st.thirds && c.mind !== "mindless" ? weakThird(i, t, x, y, attacks, left, which) : -1;
+      const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, weak === 1 ? 0 : W_.third, may ? l : -1, t);
+      if (did) { if (weak === 1) st.third[1]++; left--; if (did === "push") break; continue; }
+      if (weak === 1 && left === 1 && !st.holds[i] && !stuck(i) && better(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
+      if (weak >= 0) st.third[weak === 1 ? 0 : 3]++; }
     /* N11a, a TRIAL (off unless the fight is begun with `backs`): its third Strike would be at the full penalty; it Steps out of everybody's reach instead, so that whoever wants it must spend an action to come after it */
     if (st.backs && left === 1 && attacks >= 2 && !st.holds[i] && !stuck(i) && wiseOf(c) && backOff(i, x, y, here ? st.diag : leg.par)) { left--; x = leg.x; y = leg.y; st.backed++; break; }
+    /* N11b, the owner: "you can move at any point in your 3 actions ... Attack, move, attack". One Strike made, two actions left, and the last would be a weak Strike: a clever one (a hero too) Steps into a flank on its foe first, and strikes from there */
+    if (st.thirds && attacks === 1 && left === 2 && !(which & 2) && (c.role || wiseOf(c)) && !st.holds[i] && !stuck(i) && up(t) && flankStep(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; here = false; continue; }
     /* "Trip" with a weapon that has the trait, when a friend is at the same foe to use it, and it is likelier than not */
     if (attacks === 0 && !down && left >= 2 && here && W_.trips && !c.strikes.some(s => s.knock) && tripper(i, t) >= 0 && canTrip(c.rank, st.card[t].rank) && c.athletics >= W_.tripEdge + Math.max(0, c.level) && (st.will !== null && W_.tripsAlone > 0 || helped(i, t))) { mark(i, "ways", "trips them"); put(DO.TRIP, tripper(i, t), t); left--; attacks++; down = true; continue; }
     let k = best(i, t, x, y, attacks, left, which);
@@ -287,6 +293,26 @@ function backOff(i, x, y, par) {
   if (pace(i) < 2) return false; const reached = (u, v) => { let n = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) n++; } return n; }; if (!reached(x, y)) return false;
   let b = null, w = -1e9; for (let d = 0; d < 9; d++) { if (d === 4) continue; const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || reached(u, v)) continue; let pals = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && gapFt(u, v, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= 10) pals++; const g = pals + foeGap(i, u, v) / 100; if (g > w) { w = g; b = { x: u, y: v, par: u !== x && v !== y ? 1 - par : par }; } }
   if (!b) return false; put(DO.STEP, b.x, b.y); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = b.y * W + b.x; leg.par = b.par; leg.x = b.x; leg.y = b.y; return true;
+}
+/* N11b: is the Strike it would make now, at this attack penalty, a weak one: one that hits less than half the time (THIRD.good) against the AC it guesses (never the target's own)? 1 yes, 0 no, -1 no Strike is open */
+function weakThird(i, t, x, y, attacks, left, which) {
+  const k = best(i, t, x, y, attacks, left, which); if (k < 0) return -1; const s = st.card[i].strikes[k], feet = s.ranged ? gapTo(i, x, y, t) : 0, far = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? 0 : 0, w = weigh(i);
+  const need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0); return (21 - need) / 20 < THIRD.good ? 1 : 0;
+}
+/* N11b: a better square a Step away for its last action, in place of a weak Strike. One whose nature says it strikes and slips back (the sneaky and the cowardly, the owner's pick): out of every foe's reach, always. A clever one (a hero too), for a reason: out of a flank; into a flank on its foe; out of every reach when it is under half its health or two foes have it in reach, unless its blood is up or it charges in. Sets leg. */
+function better(i, t, x, y, par) {
+  const c = st.card[i], n = c.nature; if (n?.fights?.is.slipsBack) return backOff(i, x, y, par); if (!c.role && !wiseOf(c)) return false; let b = null;
+  if (flankedAt(i, x, y)) b = stepClear(i, t, x, y, par);
+  if (b) { leg.par = b.par; leg.x = b.x; leg.y = b.y; return true; } if (flankStep(i, t, x, y, par)) return true;
+  if (c.role || n?.picks?.temper === "wild" || n?.fights?.is.rush) return false; let reach = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) reach++; }
+  return (reach >= 2 || st.hp[i] * 2 < st.mx[i]) && backOff(i, x, y, par);
+}
+/* N11b: a Step from (x, y) to a square from which it reaches t and flanks t with a friend, when it doesn't flank t now; never into a flank on itself, nor into the reach of a Reactive Strike it has seen. Sets leg. */
+function flankStep(i, t, x, y, par) {
+  if (pace(i) < 2 || reaches(i, t, x, y) && flanks(i, x, y, t)) return false;
+  for (let d = 0; d < 9; d++) { if (d === 4) continue; const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || !reaches(i, t, u, v) || !flanks(i, u, v, t) || flankedAt(i, u, v) || watched(i, u, v) && !watched(i, x, y)) continue;
+    put(DO.STEP, u, v); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = v * W + u; leg.par = u !== x && v !== y ? 1 - par : par; leg.x = u; leg.y = v; return true; }
+  return false;
 }
 /* N10d: who is aware of flanking (the owner, with the Runner's thread: Intelligence -1 and up, and trained bands) */
 const wiseOf = c => SQUARES.wise.includes(c.mind) || SQUARES.drilled.includes(c.discipline);
