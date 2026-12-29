@@ -50,7 +50,7 @@ export function attach(B) {
     return { scene: s.id, party: party().map(a => [a.name, a.level, a.items.filter(i => i.system.actionType?.value === "reaction").map(i => i.name)]) };
   };
   /* a table's own sheets may stand in for the bench's (B.table): copies in this world, flagged real1, real2 ... in the order of the seats */
-  const real = () => game.actors.filter(a => /^real\d$/.test(a.getFlag(NS, "bench") ?? "")).sort((a, b) => a.getFlag(NS, "bench").localeCompare(b.getFlag(NS, "bench")));
+  const real = () => game.actors.filter(a => a.folder?.name === "Bench" && /^real\d$/.test(a.getFlag(NS, "bench") ?? "")).sort((a, b) => a.getFlag(NS, "bench").localeCompare(b.getFlag(NS, "bench")));
   const party = () => B.real ? real() : PARTY.map(([, r]) => game.actors.find(a => a.getFlag(NS, "bench") === r));
   /** Takes off what the tester itself made and this table has no use for; nothing else is ever deleted. `strict`: somebody else's token in the open stops the run. */
   const swept = B.swept = async strict => { const c = clearing(scene().tokens.contents, party().map(a => a?.id)); if (strict && c.stop) throw new Error(c.stop); if (c.gone.length) await scene().deleteEmbeddedDocuments("Token", c.gone); return c; };
