@@ -10,11 +10,14 @@ import { distanceBetween, footprintAt } from "./move.mjs";
     no Mind written (a party member Angel plays) counts as Cunning, as its notebook does.
     Out: null for a Mindless creature (it is told nothing), or { seeks, guesses }: seeks = it looks for flanks itself (a pack by instinct, a trained
     or drilled band by training, a cunning or trained mind by wit); every other thinking creature only guards its own back. guesses = it may count a
-    foe's reaction it has not seen yet, as a guess (a trained tactician, or a trained or drilled band: "smarter or better trained"). */
+    foe's reaction it has not seen yet, as a guess (a trained tactician, or a trained or drilled band: "smarter or better trained"). compares = it sets the
+    squares it could stand in side by side, where it stands now among them, and minds who could still walk round behind it (0.86.0; Rhea, 2026-12-29:
+    the clever and the drilled want a flank and avoid being flanked; an animal goes by instinct). */
 export function flankUse(mind = null, discipline = null) {
   if (mind === "mindless") return null;
   const m = mind ?? "cunning";
-  return { seeks: ["pack", "trained", "drilled"].includes(discipline) || ["cunning", "tactician"].includes(m), guesses: m === "tactician" || ["trained", "drilled"].includes(discipline) };
+  const drill = ["trained", "drilled"].includes(discipline), wit = ["cunning", "tactician"].includes(m);
+  return { seeks: discipline === "pack" || drill || wit, guesses: m === "tactician" || drill, compares: drill || wit };
 }
 
 const centre = c => [c.square[0] + c.size / 2, c.square[1] + c.size / 2];
@@ -69,6 +72,36 @@ export function provokedBy(me, route = [], foes = [], { guesses = false } = {}) 
   return { sure, maybe };
 }
 
+/** Feet one move is taken to be for a foe whose Speed it can't know: an ordinary walk (0.86.0; never read off a sheet). */
+export const WALK = 25;
+/** Which foes could close a flank on a creature standing at `square` with one move each (0.86.0): one that isn't down or held, whom it sees, that could walk
+    to a free square from which it reaches the creature with another foe, who reaches it there already, on the opposite side. Labels. Nothing for a
+    square where it is flanked as things stand, or that no foe reaches: there is no pair to close. Its own friends stand in the way, a foe's friends
+    are walked past, and difficult ground costs double.
+    world: { free(i, j) (nobody stands there, as far as this monster knows), rough(i, j)? → 0, 1, 2 or null, open(a, b, size)? (no wall stops a step) } */
+export function closersAt(me, square, foes = [], world = {}) {
+  if (me.flankable === false) return [];
+  const here = at(me, square), near = foes.filter(f => reaches(f, here)); if (!near.length || flankedAt(me, square, foes).length) return [];
+  const key = (i, j) => `${i},${j}`, mine = new Set(footprintAt(square, me.size).map(([i, j]) => key(i, j))), left = new Set(footprintAt(me.square, me.size).map(([i, j]) => key(i, j)));
+  const pals = new Set(foes.flatMap(f => footprintAt(f.square, f.size).map(([i, j]) => key(i, j))));
+  return foes.filter(g => g.seen && g.able && !g.stuck && g.reach > 0 && near.some(f => f !== g)).filter(g => {
+    const own = new Set(footprintAt(g.square, g.size).map(([i, j]) => key(i, j))), empty = (i, j) => (left.has(key(i, j)) || own.has(key(i, j)) || !!world.free?.(i, j));
+    const end = sq => footprintAt(sq, g.size).every(([i, j]) => !mine.has(key(i, j)) && empty(i, j)), pass = sq => footprintAt(sq, g.size).every(([i, j]) => !mine.has(key(i, j)) && (empty(i, j) || pals.has(key(i, j))));
+    const closes = sq => { const there = at(g, sq); return reaches(there, here) && near.some(f => f !== g && oppositeSides(there, f, here)); };
+    const best = new Map([[`${key(...g.square)}|0`, 0]]), todo = [[g.square, 0, 0]];
+    while (todo.length) {
+      todo.sort((a, b) => a[2] - b[2]); const [sq, odd, cost] = todo.shift(); if (cost > best.get(`${key(...sq)}|${odd}`)) continue;
+      if (!sameSq(sq, g.square) && closes(sq) && end(sq)) return true;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue;
+        const to = [sq[0] + dx, sq[1] + dy], slant = !!(dx && dy), rough = Math.max(0, ...footprintAt(to, g.size).map(([i, j]) => world.rough?.(i, j) ?? 0)), o = slant ? 1 - odd : odd;
+        const c = cost + 5 + (slant && odd ? 5 : 0) + rough * 5, k = `${key(...to)}|${o}`;
+        if (c > WALK || c >= (best.get(k) ?? Infinity) || !pass(to) || (world.open && !world.open(sq, to, g.size))) continue;
+        best.set(k, c); todo.push([to, o, c]); } }
+    return false;
+  }).map(g => g.label);
+}
+
+export const STEP_MAX = 2;
 export const FLANK_MAX = 4, OUT_MAX = 3, OUT_TRIES = 30, OUT_RADIUS = 4;
 /** The flanking part of a packet, or null when there is nothing to say.
     o: { me: { ...creature, flankable, speed, actions, canMove, canStep }, allies: [creature], foes: [{ ...creature, seen (observed or concealed: it
@@ -77,7 +110,9 @@ export const FLANK_MAX = 4, OUT_MAX = 3, OUT_TRIES = 30, OUT_RADIUS = 4;
          two creatures, 0.79.0) } }
     Out: { block (what the thinker is sent), open (how many flank squares there were, whether or not its mind is told of them: the card's line) }.
     block: { habit: "seeks" | "guards", flankedBy?: [labels], flanking?: [{ foe, with }], squares?: [{ to, foe, with, by, feet, reach?, flanked?,
-             provokes?, mayProvoke?, back?, allyNear }], out?: [{ to, by, feet, reach?, provokes?, mayProvoke?, back? }] } */
+             provokes?, mayProvoke?, canClose?, back?, allyNear, via? }], out?: [{ to, by, feet, reach?, provokes?, mayProvoke?, canClose?, back? }],
+             here?: { strikes?, reach?, canClose? }, steps?: [{ to, by, feet, strikes?, reach?, canClose?, back? }] } (here and steps: 0.86.0, only for a
+             mind that compares, when a foe reaches it and there is something to weigh) */
 export function flankView({ me, allies = [], foes = [], use = null, world }) {
   const clear = world.clear ?? (() => true), told = !!use; use = use ?? { seeks: false, guesses: false };   /* a Mindless creature is told nothing, but the card still says a flank was open */
   const speed = me.speed ?? 0, here = me.square, able = foes.filter(f => f.able);
@@ -87,13 +122,16 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
     if (!me.canMove) return null;
     if (me.canStep && Math.max(Math.abs(to[0] - here[0]), Math.abs(to[1] - here[1])) === 1) { const s = world.step(here, to); if (s?.ok && (s.cost ?? 5) <= 5) return { by: "step", feet: s.cost, route: s.route }; }   /* 0.54.0 (EB-10): a 10-ft diagonal is no Step; a Stride is offered instead */
     const r = world.route(here, to); if (!r?.ok || !(speed > 0)) return null;
-    return r.cost <= speed ? { by: "stride", feet: r.cost, route: r.route } : r.cost <= speed * 2 && (me.actions ?? 3) >= 2 ? { by: "two strides", feet: r.cost, route: r.route } : null;
+    return r.cost <= speed ? { by: "stride", feet: r.cost, route: r.route } : r.cost <= speed * 2 && (me.actions ?? 3) >= 2 ? twoStrides(r) : null;
   };
+  /* 0.86.0: two Strides need a square between them that it can stop on, within one Speed of both ends; the thinker is told which ("via") */
+  const twoStrides = r => { const half = r.within ? r.within(speed) : undefined; return half === undefined ? { by: "two strides", feet: r.cost, route: r.route } : half && r.cost - half.cost <= speed ? { by: "two strides", feet: r.cost, route: r.route, via: half.square } : null; };
+  const closing = new Map(), closers = to => { const k = `${to[0]},${to[1]}`; if (!closing.has(k)) closing.set(k, use.compares ? closersAt(me, to, foes, world) : []); return closing.get(k); };
   const danger = (to, m, skip = null) => {
     const there = at(me, to), reach = able.filter(f => f.label !== skip && reaches(f, there)).map(f => f.label), fl = flankedAt(me, to, able), p = m.by === "step" ? { sure: [], maybe: [] } : provokedBy(me, m.route, able, use), back = backAt(me, to, able, world.free);
-    return { ...(reach.length ? { reach } : {}), ...(fl.length ? { flanked: true } : {}), ...(p.sure.length ? { provokes: p.sure } : {}), ...(p.maybe.length ? { mayProvoke: p.maybe } : {}), ...(back === "covered" ? { back: "covered" } : {}) };
+    return { ...(reach.length ? { reach } : {}), ...(fl.length ? { flanked: true } : {}), ...(p.sure.length ? { provokes: p.sure } : {}), ...(p.maybe.length ? { mayProvoke: p.maybe } : {}), ...(closers(to).length ? { canClose: closers(to) } : {}), ...(back === "covered" ? { back: "covered" } : {}) };
   };
-  const weight = s => (s.flanked ? 3 : 0) + (s.reach?.length ?? 0) + 2 * (s.provokes?.length ?? 0) + (s.mayProvoke?.length ?? 0) + (s.by === "two strides" ? 1 : 0) - (s.back ? 0.5 : 0) - (s.outOfReach ? 1 : 0);   /* outOfReach: the flanked foe can't hit it there (0.77.1) */
+  const weight = s => (s.flanked ? 3 : 0) + (s.reach?.length ?? 0) + 2 * (s.provokes?.length ?? 0) + (s.mayProvoke?.length ?? 0) + (s.canClose ? 0.5 : 0) + (s.by === "two strides" ? 1 : 0) - (s.back ? 0.5 : 0) - (s.outOfReach ? 1 : 0);   /* outOfReach: the flanked foe can't hit it there (0.77.1) */
   /* flanking: for each foe it sees and each ally that has that foe in reach, the squares from which its own melee reach covers the foe and the
      foe stands between the two */
   const flanking = [], spots = new Map();
@@ -107,7 +145,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
         if (!reaches(there, f) || !oppositeSides(there, a, f) || !clear(there, f)) continue;   /* across a wall no Strike reaches it, so it is no flank square (0.79.0) */
         const m = moveTo(to); if (!m) continue;
         const near = Math.min(...allies.map(al => distanceBetween(box(there), box(al))));
-        spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...danger(to, m, f.label), ...(f.able && !reaches(f, there) ? { outOfReach: true } : {}), allyNear: near }); } } }
+        spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...(m.via ? { via: m.via } : {}), ...danger(to, m, f.label), ...(f.able && !reaches(f, there) ? { outOfReach: true } : {}), allyNear: near }); } } }
   const already = new Set(flanking.map(x => x.foe)), all = [...spots.values()].filter(s => !already.has(s.foe)).sort((p, q) => weight(p) - weight(q) || p.feet - q.feet), squares = all.slice(0, FLANK_MAX);
   /* its own back: who flanks it now, and where it could go to be out of it (a Step first, then a short Stride), least threatened first */
   const flankedBy = flankedAt(me, here, able), out = [];
@@ -124,7 +162,19 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
     const pick = [...steps.slice(0, OUT_MAX - 1), ...strides.slice(0, 1)]; pick.push(...[...steps.slice(OUT_MAX - 1), ...strides.slice(1)].sort(rank).slice(0, OUT_MAX - pick.length));
     out.push(...pick);
   }
-  const block = { habit: use.seeks ? "seeks" : "guards", ...(flankedBy.length ? { flankedBy } : {}), ...(use.seeks && flanking.length ? { flanking } : {}), ...(use.seeks && squares.length ? { squares } : {}), ...(out.length ? { out } : {}) };
+  /* where it stands against a single Step (0.86.0): only squares from which it can still strike somebody it can strike now, and only those that spare it
+     something (one foe less that reaches it, or nobody who could close a flank); one it is told of as a flank square isn't told twice */
+  const hits = sq => me.able && me.reach > 0 ? foes.filter(f => f.seen && f.flankable !== false && reaches(at(me, sq), f) && clear(at(me, sq), f)).map(f => f.label) : [];
+  const steps = [], mine = hits(here), nowReach = able.filter(f => reaches(f, me)).map(f => f.label), nowClose = flankedBy.length ? [] : closers(here), told2 = new Set(squares.map(s => s.to.join()));
+  if (use.compares && !flankedBy.length && !flanking.length && nowReach.length && me.canMove && me.canStep) {
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy) continue; const to = [here[0] + dx, here[1] + dy]; if (told2.has(to.join())) continue;
+      const strikes = hits(to); if (mine.length && !strikes.some(l => mine.includes(l))) continue;
+      const m = moveTo(to); if (m?.by !== "step") continue; const d = danger(to, m); if (d.flanked) continue;
+      const fewer = (d.reach?.length ?? 0) < nowReach.length, safer = nowClose.length > 0 && !d.canClose; if (!fewer && !safer || (d.reach?.length ?? 0) > nowReach.length || (d.canClose && !nowClose.length)) continue;
+      steps.push({ to, by: m.by, feet: m.feet, ...(strikes.length ? { strikes } : {}), ...d }); }
+    steps.sort((p, q) => weight(p) - weight(q) || (q.strikes?.length ?? 0) - (p.strikes?.length ?? 0) || p.feet - q.feet); steps.splice(STEP_MAX); }
+  const stay = use.compares && nowReach.length && (nowClose.length || steps.length || flankedBy.length && out.length) ? { ...(mine.length ? { strikes: mine } : {}), reach: nowReach, ...(nowClose.length ? { canClose: nowClose } : {}) } : null;
+  const block = { habit: use.seeks ? "seeks" : "guards", ...(flankedBy.length ? { flankedBy } : {}), ...(use.seeks && flanking.length ? { flanking } : {}), ...(use.seeks && squares.length ? { squares } : {}), ...(out.length ? { out } : {}), ...(stay ? { here: stay } : {}), ...(steps.length ? { steps } : {}) };
   return { block: told && Object.keys(block).length > 1 ? block : null, open: all.length, flanking: flanking.length, all };   /* all: every flank square, safest first (0.82.0: withFlank) */
 }
 /** Did a plan take one of the flank squares it was shown (its last move ends on one)? */
