@@ -156,8 +156,9 @@ function nearer(i, t, x, y, feet) {
 }
 /** Shoots at t from (x, y). Beyond the first range increment of the shot it would take it first makes one move nearer when that brings it within it and leaves two attacks, or when the shots left are worth more from there. */
 function shoot(i, t, x, y, left) {
-  arm(i); anyShot = true; const k = best(i, t, x, y, st.attacks, left, 2); anyShot = false; const s = k < 0 ? null : st.card[i].strikes[k];
-  if (s?.inc && left > 1 && gapTo(i, x, y, t) > s.inc) { const now = runOf(i, t, x, y, left, 2), pn = st.pn, pathN = st.pathN, par = leg.par;
+  arm(i); anyShot = true; const k = best(i, t, x, y, st.attacks, left, 2); anyShot = false; const s = k < 0 ? null : st.card[i].strikes[k]; let moved = false;
+  if (st.squares && left === 3 && !st.holds[i] && !stuck(i) && perch(i, t, x, y)) { x = leg.x; y = leg.y; left--; moved = true; }   /* N10c, a trial: a better place to shoot from, one Stride off, for its third and worst shot */
+  if (!moved && s?.inc && left > 1 && gapTo(i, x, y, t) > s.inc) { const now = runOf(i, t, x, y, left, 2), pn = st.pn, pathN = st.pathN, par = leg.par;
     if (nearer(i, t, x, y, s.inc)) { const then = runOf(i, t, leg.x, leg.y, left - 1, 2); if (leg.there && run.n >= weigh(i).shotsLeft || then > now) { x = leg.x; y = leg.y; left--; } else { st.pn = pn; st.pathN = pathN; leg.par = par; } } }
   strikes(i, t, x, y, left, 2, 0);
 }
@@ -227,6 +228,7 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
   if (team && !near) { leg.used = 0; leg.x = x; leg.y = y; if (to >= 0 && !back) putWay(i, to, 1); else advance(i, back); return spare(i, left - leg.used, leg.x, leg.y); }
   if (wait && to >= 0 && !near && friendsComing(i)) {   /* nothing to gain by arriving now: up to 30 feet from the nearest foe (less for the slow, who couldn't Strike from there next turn), and no nearer */
     const keep = Math.min(W_.keepOff, W_.keepMoves * c.speed + reach); if (foeGap(i, x, y) > keep) { putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) return spare(i, left - leg.used, leg.x, leg.y); } }
+  if (st.squares && to >= 0 && !near && steps < 99 && !team && !st.holds[i] && !back) { if (halt(i, t, x, y, par, left, to, most, reach)) return spare(i, left - leg.used, leg.x, leg.y); find(); }
   /* alone: no farther than leaves it two moves for the turn in which it Strikes; the actions over go to what `spare` knows, or to waiting */
   if (wait && to >= 0 && !near && steps < 99 && steps - W_.arriveWith < left && alone(i)) { leg.used = 0; leg.x = x; leg.y = y; if (steps > W_.arriveWith) putWay(i, to, steps - W_.arriveWith); return spare(i, left - leg.used, leg.x, leg.y); }
   if (to < 0) { to = closest(i, x, y);
@@ -246,6 +248,28 @@ function compare(i, t, x, y, par, room, steps, was, known) {
   let l = pick(known); if (!l.some(e => e.s === was) && known) l = pick(null); const old = l.find(e => e.s === was); if (!old) return -1; l.sort((a, b) => b.score - a.score || a.s - b.s);
   let best = old; for (const e of l) { if (e.score < old.score + SQUARES.margin) break; if (e === old || movesTo(i, e.s) <= steps) { best = e; break; } }
   if (st.sqLog) st.sqLog.push({ i, t, from: [x, y], squares: l.slice(0, 12).map(({ s, ...e }) => e), old: { u: old.u, v: old.v, score: old.score }, pick: { u: best.u, v: best.v, score: best.score }, turn: st.turns }); return best.s;
+}
+/* N10b, a trial: it can reach nobody this turn. Of the squares it can get to, the best to end on (SQUARES), unless that is where it would have ended anyway or beats that by less than the margin. True: the way there is laid (leg) */
+function halt(i, t, x, y, par, left, to, most, reach) {
+  const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return false; const pn = st.pn, pathN = st.pathN; putWay(i, to, left); const ox = leg.x, oy = leg.y, used = leg.used; st.pn = pn; st.pathN = pathN; if (!used) return false;
+  let f = t; if (f < 0) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j] && gap(i, j) < d) { d = gap(i, j); f = j; } } if (f < 0) return false;
+  flood(i, x, y, par, most * left); const l = [];
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > most * left) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v)) continue; const g = gapTo(i, u, v, f), next = g <= c.speed + reach ? 1 : g <= 2 * c.speed + reach ? .5 : 0, inReach = [], inStride = []; let shots = 0;
+    for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach, d = r ? gapTo(i, u, v, j, r) : 1e9; if (d <= r) inReach.push(j); else if (d <= SQUARES.stride + r) inStride.push(j); if (st.card[j].strikes.some(z => z.ranged) && d > r && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
+    l.push({ s, u, v, next, inReach, inStride, shots, gap: g, score: k * (SQUARES.next * next - SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.far * g / 5 }); }
+  const old = l.find(e => e.u === ox && e.v === oy); if (!old) return false; l.sort((a, b) => b.score - a.score || a.s - b.s); let best = old; for (const e of l) { if (e.score < old.score + SQUARES.margin) break; if (e.u === ox && e.v === oy) break; if (movesTo(i, e.s) <= left) { best = e; break; } }
+  if (st.sqLog) st.sqLog.push({ kind: "stop", i, t: f, from: [x, y], left, n: l.length, old: (({ s, ...e }) => e)(old), pick: (({ s, ...e }) => e)(best), turn: st.turns }); if (best === old) return false;
+  putWay(i, best.s, left); return leg.used > 0;
+}
+/* N10c, a trial: the shooter's square. Of the squares one Stride off from which it can still shoot t, the best to shoot from (SQUARES: who reaches it there, who gets to it with one Stride, who has a line on it and whether there is cover), when that beats where it stands by `perch`: the move costs it its third shot. True: the way is laid (leg) */
+function perch(i, t, x, y) {
+  const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return false; const at = (u, v, walk) => { const inReach = [], inStride = []; let shots = 0;
+    for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach, d = r ? gapTo(i, u, v, j, r) : 1e9; if (d <= r) inReach.push(j); else if (d <= SQUARES.stride + r) inStride.push(j); if (st.card[j].strikes.some(z => z.ranged) && d > r && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
+    return { u, v, inReach, inStride, shots, walk, score: k * (-SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.walk * walk }; };
+  const old = at(x, y, 0); if (old.score > -SQUARES.perch) return false; const par = leg.par; flood(i, x, y, st.diag, pace(i)); let best = null, bs = -1;
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const e = at(u, v, dist[s]); if (!best || e.score > best.score) { best = e; bs = s; } }
+  const go = !!best && best.score >= old.score + SQUARES.perch; if (st.sqLog) st.sqLog.push({ kind: "shot", i, t, from: [x, y], old, pick: go ? best : old, turn: st.turns }); if (!go) { leg.par = par; return false; }
+  const pn = st.pn, pathN = st.pathN; putWay(i, bs, 1); if (!leg.used || !leg.there) { st.pn = pn; st.pathN = pathN; leg.par = par; return false; } return true;
 }
 const grip = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && up(v)) return v; return -1; };
 const alone = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) return false; return true; };

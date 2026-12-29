@@ -383,8 +383,11 @@ export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, str
 /* N10a, A TRIAL (the switch `squares` of playFight; off: nothing of it runs). Before it walks up to somebody, one with the mind for it (minds) compares every square it could strike that foe from for the same number of moves, and takes the best when that beats the nearest by `margin`:
      flank    it flanks its foe there            exposed   for each OTHER foe on its feet whose reach covers the square
      shots    for each foe with something to shoot that has a clear line to the square; half when the square gives cover        walk   for each square of the way (the nearest wins a tie)
-   Every number is a first guess; the trial is there to find which of them are worth counting. */
-export const SQUARES = { minds: { mindless: 0, animal: 0, simple: .5, cunning: 1, tactician: 1 }, flank: 1.5, exposed: 1, shots: .4, walk: .02, margin: .25 };
+   Every number is a first guess; the trial is there to find which of them are worth counting.
+   N10b, WHERE IT STOPS when it can reach nobody this turn (brains.mjs: halt): every square it can get to, weighed:
+     next     it could Stride and Strike its foe from there next turn (half: with two Strides)      exposed   for each foe whose reach covers it; `charge` for each who gets there with one Stride (`stride` feet: what it takes a hero's to be) and still Strikes
+     shots    as above      far   for each square still between it and its foe */
+export const SQUARES = { minds: { mindless: 0, animal: 0, simple: .5, cunning: 1, tactician: 1 }, flank: 1.5, exposed: 1, shots: .4, walk: .02, margin: .25, next: 1, charge: .6, stride: 25, far: .03, perch: .5 /* N10c: a shooter moves to a better square to shoot from only for this much: the Stride costs it its third shot */ };
 export const ANSWERS = { balks: 1, mad: { over: .3, one: 30 } /* N9e, first guesses: frightened this far beyond what it bears, one in so many loses its head and charges, bow or no bow */, scatters: c => c.mind === "animal" && !!c.nature,
   grit: [
     { why: "it charges in", by: .35, is: c => !!c.nature?.fights?.is.rush }, { why: "it shoots only when it can reach nobody", by: .15, is: c => c.nature?.picks?.shoots === "only when it can reach nobody" }, { why: "of a kind that stands its ground", by: .2, is: ARRIVES.bears[0].is },
