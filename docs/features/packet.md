@@ -8,6 +8,7 @@ since: 0.10.0
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **`you.strikes[].third: "weak"` (0.86.0)** says a third Strike with it would seldom hit. It tells nothing of any hero's AC: only the party's level goes into it (`turn-loop.md`).
 - **Squares compared (0.86.0, schema 32):** `flank` may carry `here`, `steps`, `canClose` and `via` ([flanking.md](flanking.md)).
 - **What has just shaken it (0.85.0, schema 31):** `shaken`, after `together`: friends cut down in its sight, hard blows, its fear, whether it stands alone, and what steadies it; left out when nothing has ([fear.md](fear.md)).
 - **Its side's attack this round (0.80.0, schema 28):** `together`, after `flank`: which foe friends are on, who only has it in reach (`ready`, schema 29, 0.80.1), who went for it and no longer fights (`gone`) and a square that flanks it (`flank`, both schema 30, 0.82.0) and who still acts; left out for a creature that shares nothing ([together.md](together.md)).

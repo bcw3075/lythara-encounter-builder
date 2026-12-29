@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 70 on the last action and the order of a turn (0.86.0):** a third Strike marked `third: "weak"` is given up for something better or excused with `swing`; a move may come first, between two Strikes or last. Why, and Rhea's words: `turn-loop.md`.
 - **The one asked about gets the question, not the old turn (0.85.0):** a listener that starts afresh is given only the newest event of a request (`firstEvent`).
 - **Who to heal first is named (0.85.0):** the ask about a hurt friend names the one most at risk by the same health word the healer reads (`healthRisk`), nearest first when two are equal, and says how many more are hurt.
 - **Prompt 70, packet schema 32 (0.86.0):** `here`, `steps`, `canClose` and `via` in `flank` ([flanking.md](flanking.md)); a Cunning creature wants a flank and doesn't want to be flanked.
