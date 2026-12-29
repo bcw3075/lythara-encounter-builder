@@ -212,6 +212,8 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
   /* a foe that has shown Reactive Strike has it in reach: a Step out first, or it stays and fights whom it can */
   if (to >= 0 && dist[to] > 1 && avoids(i) && left > 1 && watched(i, x, y)) { const x0 = x, y0 = y, par0 = par, pn = st.pn, pathN = st.pathN, q = stepOut(i, x, y, par, to); if (q) { x = q.x; y = q.y; par = q.par; left--; find(); }
     if (!q || steps >= left) { const f = nearestHit(i, x0, y0, 1); if (f >= 0) { if (q) { st.pn = pn; st.pathN = pathN; left++; x = x0; y = y0; leg.par = par0; } return void strikes(i, f, x, y, left, 1, knock); } } }
+  /* N10f, a trial: one aware of flanking begins its turn flanked, with a foe in reach and all its actions: a Step to where it isn't, for its third and worst blow. With fewer actions the blow is worth more, and it stays */
+  if (st.squares && to >= 0 && steps === 0 && left >= SQUARES.stepWith && !st.holds[i] && !team && wiseOf(c) && flankedAt(i, x, y)) { const q = stepClear(i, t, x, y, par); if (q) { x = q.x; y = q.y; par = q.par; left--; find(); flank = false; } }
   let flanking = false;
   if (flank && steps < left + (st.attacks > 1 ? 1 : 0) && helped(i)) {
     /* squares it may walk for a flank: as many Strides as it takes anyway; from where it stands, a Step */
@@ -270,6 +272,13 @@ function perch(i, t, x, y) {
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const e = at(u, v, dist[s]); if (!best || e.score > best.score) { best = e; bs = s; } }
   const go = !!best && best.score >= old.score + SQUARES.perch; if (st.sqLog) st.sqLog.push({ kind: "shot", i, t, from: [x, y], old, pick: go ? best : old, turn: st.turns }); if (!go) { leg.par = par; return false; }
   const pn = st.pn, pathN = st.pathN; putWay(i, bs, 1); if (!leg.used || !leg.there) { st.pn = pn; st.pathN = pathN; leg.par = par; return false; } return true;
+}
+/* N10f: the Step out of a flank. Of the squares a Step away where it isn't flanked and still has a foe in reach: the one with its own foe in reach, the fewest others, its back covered. Lays the Step, or null */
+function stepClear(i, t, x, y, par) {
+  if (pace(i) < 2) return null; let b = null, w = -1e9; for (let d = 0; d < 9; d++) { if (d === 4) continue; const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || watched(i, u, v) || flankedAt(i, u, v)) continue; const own = t >= 0 && reaches(i, t, u, v); if (!own && nearestHit(i, u, v, 1) < 0) continue;
+    let exposed = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) exposed++; } const g = (own ? 1 : 0) - SQUARES.exposed * exposed - (backOpen(i, u, v, SQUARES.stride) ? SQUARES.back : 0) + (flanks(i, u, v, own ? t : nearestHit(i, u, v, 1)) ? SQUARES.flank : 0); if (g > w) { w = g; b = { x: u, y: v, par: u !== x && v !== y ? 1 - par : par }; } }
+  if (st.sqLog) st.sqLog.push({ kind: "step", i, t, from: [x, y], old: { u: x, v: y }, pick: b ? { u: b.x, v: b.y } : { u: x, v: y }, turn: st.turns });
+  if (b) { put(DO.STEP, b.x, b.y); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = b.y * W + b.x; leg.par = b.par; } return b;
 }
 /* N10d: who is aware of flanking (the owner, with the Runner's thread: Intelligence -1 and up, and trained bands) */
 const wiseOf = c => SQUARES.wise.includes(c.mind) || SQUARES.drilled.includes(c.discipline);
