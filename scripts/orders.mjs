@@ -121,7 +121,7 @@ export function ordersForPacket({ standing = {}, wordsOf = () => "", unseen = []
 /* ---------- the leader falls (R3-2, acted on by the module since 0.28.0) ---------- */
 /** Who hurt a creature last, as its own notebook has it: the label of the last sure "hurt" line, or null. */
 export function lastHurtBy(book = {}, isEnemy = l => /^E\d{1,3}$/.test(l)) {
-  const lines = Object.entries(book ?? {}).filter(([, l]) => l && l.k === "hurt" && !l.x && /^[EM]\d{1,3}$/.test(String(l.a ?? "")) && isEnemy(String(l.a)))   /* an enemy's label only: a blow from its own side isn't avenged on an ally (review 14) */.sort((a, b) => a[0] < b[0] ? -1 : 1);
+  const lines = Object.entries(book ?? {}).filter(([, l]) => l && l.k === "hurt" && !l.x && !l.u && /^[EM]\d{1,3}$/.test(String(l.a ?? "")) && isEnemy(String(l.a)))   /* an enemy's label only: a blow from its own side isn't avenged on an ally (review 14) */.sort((a, b) => a[0] < b[0] ? -1 : 1);
   return lines.length ? lines.at(-1)[1].a : null;
 }
 /** Who struck the leader down (0.28.0 live test). First the creature whose blow took it to 0 hit points: the runner notes that from the blow's

@@ -42,7 +42,7 @@ function balancedEnd(t, from) {
 const safe = v => { try { return String(v); } catch { return "?"; } };
 /** A plan as it arrives (an object or JSON text), reduced to the fields the module reads. Anything else is dropped; a wrong shape is refused with a
     reason a person can read. Legality (actions, reach, what it perceives) is turn.mjs's checkPlan, after this. */
-export function cleanPlan(raw, { more = 0 } = {}) {   /* more: steps that are parts of one power, over the limit (0.75.0, the GM's Change) */
+export function cleanPlan(raw, { more = 0, packet } = {}) {   /* more: steps that are parts of one power, over the limit (0.75.0, the GM's Change) */
   let p = raw, p0 = "";
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
@@ -50,10 +50,15 @@ export function cleanPlan(raw, { more = 0 } = {}) {   /* more: steps that are pa
   if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
   if (p.steps.length > MAX_STEPS + more) return bad(`A plan has at most ${MAX_STEPS} steps.`);
   const steps = [];
-  for (const [n, s] of p.steps.entries()) {
+  for (let [n, s] of p.steps.entries()) {
     const at = `Step ${n + 1}`;
     if (!s || typeof s !== "object") return bad(`${at} isn't a step.`);
-    if (!STEP_KINDS.includes(s.do)) return bad(`${at}: "${text(safe(s.do ?? ""), 30)}" isn't a kind of step.`);
+    if (!STEP_KINDS.includes(s.do)) {
+      /* The thinker sometimes puts the ability's id in "do". Only this turn's packet can say which ids count. */
+      const abilities = packet?.you?.abilities;
+      if (typeof s.do !== "string" || ("item" in s && s.item !== s.do) || !Array.isArray(abilities) || !abilities.some(a => a?.id === s.do)) return bad(`${at}: "${text(safe(s.do ?? ""), 30)}" isn't a kind of step.`);
+      s = { ...s, do: "ability", item: s.do };
+    }
     const out = { do: s.do };
     if (s.item != null) { if (typeof s.item !== "string" || !ITEM.test(s.item)) return bad(`${at}: "${text(safe(s.item), 30)}" isn't an id.`); out.item = s.item; }
     if (s.target != null) { if (typeof s.target !== "string" || !(LABEL.test(s.target) || (s.do === "strike" && SLAB.test(s.target)))) return bad(`${at}: "${text(safe(s.target), 30)}" isn't a label like E1${s.do === "strike" ? " or B1" : ""}.`); out.target = s.target; }   /* an earth barrier's label, for a Strike only (0.35.0, found live) */
@@ -109,8 +114,8 @@ export function cleanPlan(raw, { more = 0 } = {}) {   /* more: steps that are pa
   const noFlank = text(p.noFlank, 160) || null;
   /* 0.66.0 (the Darkmoon Vale game of 2026-12-12: a healer struck while a friend was low, a caster boss swung his axe with rank-4 spells left and
      stayed flanked): why the plan doesn't heal, cast, or step out of a flank when its packet says it could, shown on the GM's card */
-  const noHeal = text(p.noHeal, 160) || null, noSpell = text(p.noSpell, 160) || null, stay = text(p.stay, 160) || null;
-  return { ok: true, plan: { schema: PLAN_SCHEMA, reason: text(p.reason, 300), steps, ...(unused ? { unused } : {}), ...(noFlank ? { noFlank } : {}), ...(noHeal ? { noHeal } : {}), ...(noSpell ? { noSpell } : {}), ...(stay ? { stay } : {}), ...(ground ? { ground } : {}), ...(walls ? { walls } : {}) } };
+  const noHeal = text(p.noHeal, 160) || null, noSpell = text(p.noSpell, 160) || null, stay = text(p.stay, 160) || null, swing = text(p.swing, 160) || null;   /* swing: why it takes a weak third Strike (0.86.0) */
+  return { ok: true, plan: { schema: PLAN_SCHEMA, reason: text(p.reason, 300), steps, ...(unused ? { unused } : {}), ...(noFlank ? { noFlank } : {}), ...(noHeal ? { noHeal } : {}), ...(noSpell ? { noSpell } : {}), ...(stay ? { stay } : {}), ...(swing ? { swing } : {}), ...(ground ? { ground } : {}), ...(walls ? { walls } : {}) } };
 }
 export const MAX_SOIL_AREAS = 24;
 /** The ground judgment a plan may carry (0.16.0; Rhea, 2026-11-08: on a map the module can't read, Angel judges the soil in play): { soil: "all" } (the

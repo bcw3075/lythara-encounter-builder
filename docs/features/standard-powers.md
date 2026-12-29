@@ -1,15 +1,17 @@
 ---
 feature: standard-powers
 files: [scripts/standard.mjs]
-functions: [fight.mjs:handsOnFoes, fight.mjs:skillFacts, fight.mjs:awedBy, fight.mjs:awedEffect, turn.mjs:checkSkillMove, fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:holdAfterMiss, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone, fight.mjs:pushBack, fight.mjs:resultVia, fight.mjs:keepsResults, fight.mjs:putOnWords, fight.mjs:gripNew, turn.mjs:maneuverMade, turn.mjs:pushWay, turn.mjs:pushFeet, turn.mjs:handReach, turn.mjs:pushSteps]
+functions: [fight.mjs:notAtOf, turn.mjs:alsoOff, fight.mjs:handsOnFoes, fight.mjs:skillFacts, fight.mjs:awedBy, fight.mjs:awedEffect, turn.mjs:checkSkillMove, fight.mjs:standardPowers, fight.mjs:swallowedBy, fight.mjs:insideOf, fight.mjs:fullOf, fight.mjs:swallowCheck, fight.mjs:holdAfterMiss, fight.mjs:swallowed, fight.mjs:insideAt, fight.mjs:gripGone, fight.mjs:bringInside, fight.mjs:carryInside, fight.mjs:swallowerFell, fight.mjs:insideAny, fight.mjs:outOf, fight.mjs:onSpatOut, fight.mjs:endOfRun, fight.mjs:runTrample, fight.mjs:trampleDamage, turn.mjs:checkRend, turn.mjs:checkTrample, turn.mjs:checkSwallow, turn.mjs:doneBefore, fight.mjs:switchOf, fight.mjs:afterUse, fight.mjs:setAura, fight.mjs:endAuras, fight.mjs:startAuras, fight.mjs:stillUnder, fight.mjs:swallowerGone, fight.mjs:pushBack, fight.mjs:resultVia, fight.mjs:keepsResults, fight.mjs:putOnWords, fight.mjs:gripNew, turn.mjs:maneuverMade, turn.mjs:pushWay, turn.mjs:pushFeet, turn.mjs:handReach, turn.mjs:pushSteps]
 dependsOn: [abilities, areas, moves, strike-damage, turn-loop]
 since: 0.76.0
 ---
 Rend, Swallow Whole and Trample, done as the rules say instead of handed to the GM as a card; and auras PF2e keeps behind a switch, turned on by the action that starts them.
 
 ## Decisions
+- **Titan Wrestler (0.85.0):** a creature with that feat may Trip, Grapple, Shove and Disarm a foe up to two sizes larger, three when legendary in Athletics (Player Core), and its Grab, Knockdown and Push go by the same limit. The packet says the limit where it isn't the usual one size. Until then the check refused what the rules allow.
 - **Any monster trained in it can Trip and Demoralize (0.79.1).** Until then a monster's plan could only Strike, move and use what its stat block names, so a goblin commando with a horsechopper couldn't trip anyone and nobody could taunt; the blind judges of the first goblin fight with written natures missed exactly that ("no taunts, no mischief", three Strikes from a standstill). Only what the stat block lists as a skill: a Trip needs a weapon that trips, or a hand free on a creature that uses weapons (a beast's trip is its own Knockdown); a mindless creature trips only with a tripping weapon and never threatens.
 - **Trip takes the multiple attack penalty and counts toward it;** a Demoralize is no attack. One Demoralize a fight at each foe, whatever the result (the rules' 10 minutes).
+- **The thinker is told whom a power can't work on any more (0.86.0).** The rule "once a fight at each foe" was in the packet, but not who had been tried, though the plan check knew. In the first paid fight on this build a goblin commando named two such heroes in a row and lost its turn. Now a Demoralize, and a check against a few (Goblin Song), carry "notAt": the labels the check would refuse. A refusal names the others too.
 - **Shove, Grapple and Feint too (0.81.0),** by the same rule: only a skill the stat block lists. A Shove or a Grapple needs a hand free on a creature that uses weapons, or a weapon with that trait (a beast's grapple is its own Grab); a Feint needs a mind, a melee Strike and a foe in melee reach. Shove and Grapple take the multiple attack penalty and count toward it; a Feint is no attack.
 - **A pushed creature is moved by the module (0.81.0; before, the GM did it).** Straight back from the one that pushed it, 5 feet, or 10 on a critical success, a square at a time (10 feet on a diagonal is one square diagonally and one straight). It stops at a wall, another creature, deep water or the map's edge, and the note says how far it went; when it can't move at all, is a troop, is grabbed, restrained or immobilized (the push must first beat what holds it), or the Push lists a distance of its own, the GM is told as before. Where it goes is written down first (`log.push`), so a reload never pushes twice. Being pushed is no move of its own, so it sets off no reaction. The same is done for a Push after a Strike.
 - **A Grapple's hold and a Feint's off-guard are the Conditions Manager's to put on and to end (0.81.0):** both last until a certain turn, and a Feint's off-guard counts for one attacker only, which PF2e's plain condition can't say. The module stamps the card and reads back what was made of it. An older Conditions Manager without that job: no Feint is offered, and a Grapple's grip is put on as a Grab's is.
@@ -52,6 +54,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (sk-2) {unit} A Strike, a Trip from the weapon's reach as the second attack, a Demoralize as no attack.
 - (sk-3) {unit} A Trip counts toward the penalty of the Strike after it.
 - (sk-4) {unit} Refused with the reason: out of reach, prone already, too big, a friend, nobody named, no hand free, tried before, too far, twice in one plan.
+- (sk-24) {unit} sk-9 and sk-10: "notAt" names whom a Demoralize or a song can't work on; a refusal names the others.
 - (sk-5) {unit} A Demoralize's results.
 - (sk-6) {unit} Both steps in words.
 - (sk-7) {unit} A tripping weapon counts only in hand.
@@ -76,6 +79,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (std-d) {live,player} Trample through two characters: one damage roll, a Save row for each, HP by degree. Does Toolbelt give several rows for one card?
 - (std-e) {live} Case au-F1: a grothlut's first turn with an enemy in sight: "moaning" is on, the saves are asked; gone with the fight.
 - (std-f) {live} Starry Presence: on with the action, off as its next turn starts.
+- (u-660) {unit} With u-661 and u-662: Titan Wrestler's limits for each move, for a follow-up, and in the words the thinker reads.
 
 ## Traps
 - A Grapple has two paths: a Grab the Runner settles, and its own Grapple, whose card the Conditions Manager settles. A rule mended on one must be tried on the other (0.83.1).

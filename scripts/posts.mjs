@@ -36,7 +36,7 @@ const windowScore = (d, [lo, hi]) => d < lo ? Math.max(-1, 1 - (lo - d) / Math.m
 const plain = s => String(s ?? "").toLowerCase().replace(/^the /, "").trim();
 /* what a room may be called: its name, that name without what stands in brackets, and what the brackets say it is ("the main room (kitchen and hearth)") */
 const COMPASS = /^(north|south|east|west)([- ](east|west))?( \d+)?$/;
-const callings = name => { const full = plain(name), [, main, more] = /^(.*?)\s*\((.*)\)$/.exec(full) ?? [null, full, ""]; return [...new Set([full, main, ...more.split(/ and |, /).filter(w => w && !COMPASS.test(w))])]; };
+const callings = name => { const full = plain(name), [, main, more] = /^(.*?)\s*\((.*)\)$/.exec(full) ?? [null, full, ""]; return [...new Set([full, main, ...(main === "threshing barn" ? ["barn"] : []), ...more.split(/ and |, /).filter(w => w && !COMPASS.test(w))])]; };   /* a farm's barn by its plain name too (Map Generator 0.21.0 calls it the threshing barn) */
 /** The room a text names ("asleep in the wine cellar"), the longest name first, or null; one it only passes ("past the smithy", "outside the barn") is not
     named. loose: the text is only a room's name as somebody typed it, so "kitchen" finds "the lower kitchen" too. */
 export function roomNamed(b, text, { loose = false } = {}) {

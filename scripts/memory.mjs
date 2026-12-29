@@ -50,9 +50,9 @@ export function spellWords({ traits = [], area = null, attack = false, save = nu
      { kind: "attack", actor, target, degree (0..3) }      { kind: "saved", actor, target, item }
      { kind: "reactive" | "block", actor }      { kind: "deed", actor, target?, pre, post?, hasTarget }      { kind: "gap" }
    `witnesses`: [{ id, isActor, isTarget, actorIs: "self" | "ally" | "enemy" | null, targetIs: same, actor: { state, label }, target: { state, label }, knows: [slugs of its own spells] }]
-   where `state` is how the witness perceived that creature when the effect landed. Out: [{ id, line }]. Lines carry `r` (round) and `at` from `stamp`. */
+   where `state` is how the witness perceived that creature when the effect landed. Out: [{ id, line }]. Lines carry `r` (round) and `at` from `stamp`, and `c`, the id of the card that told of it (0.85.0). */
 export function witnessLines(event, witnesses = [], stamp = {}) {
-  const out = [], put = (w, line) => { out.push({ id: w.id, line: { ...line, r: stamp.round ?? 0, at: stamp.at ?? 0 } }); };
+  const out = [], put = (w, line) => { out.push({ id: w.id, line: { ...line, r: stamp.round ?? 0, at: stamp.at ?? 0, ...(stamp.card ? { c: stamp.card } : {}) } }); };
   const sees = p => p?.state === "observed" || p?.state === "concealed" || p?.state === "ally" || p?.state === "self", senses = p => sees(p) || p?.state === "hidden";
   for (const w of witnesses) {
     const a = w.actor ?? {}, t = w.target ?? {}, who = whoWords(a.state, a.label);
@@ -90,7 +90,8 @@ export const deedLine = (label, doneWords, stamp = {}) => ({ k: "deed", a: label
 export const gmLine = (text, stamp = {}) => ({ k: "gm", by: "gm", text: String(text ?? "").replace(/\s+/g, " ").trim().slice(0, GM_LINE_MAX), r: stamp.round ?? 0, at: stamp.at ?? 0 });
 
 const times = n => n === 1 ? "once" : n === 2 ? "twice" : `${n} times`;
-const sorted = book => Object.entries(book ?? {}).filter(([, l]) => l && typeof l === "object" && KINDS.includes(l.k)).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
+/* `u`: what the line tells of was taken back (its damage undone, its card deleted; 0.85.0), so for the monster it never happened; `undone` brings those too, for the cap */
+const sorted = (book, undone = false) => Object.entries(book ?? {}).filter(([, l]) => l && typeof l === "object" && KINDS.includes(l.k) && (undone || !l.u)).sort((x, y) => x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0);
 
 /** A notebook as words, for the packet and the fold-out. In: the stored lines; `rung` (0..4); `since`: the time of its last turn (deeds older than
     that aren't "this round"). Out: { remembers: [{ text, keys, kind, by }], allies: [{ text, keys }], unused: [{ text, keys, kind }], crossed: [..] }.
@@ -162,8 +163,8 @@ export function forPacket(book, { rung = 3, since = 0, side = null, shares = tru
 /** Which stored lines to drop when a notebook is over its cap: old deeds first, then the oldest unsure lines, then the oldest scratches, then the
     oldest of the rest; a GM's line and a crossed-out line of hers never. Out: keys. */
 export function evict(book, max = STORE_MAX, since = 0) {
-  const all = sorted(book), over = all.length - max; if (over <= 0) return [];
-  const rank = ([, l]) => l.k === "gm" || l.x ? 99 :   /* a crossed-out line is hers too: never dropped (0.60.0, EB-51) */
+  const all = sorted(book, true), over = all.length - max; if (over <= 0) return [];
+  const rank = ([, l]) => l.k === "gm" || l.x ? 99 : l.u ? -1 :   /* a crossed-out line is hers too: never dropped (0.60.0, EB-51) */
     l.k === "deed" ? ((l.at ?? 0) > since ? 3 : 0) : l.sure === 0 ? 1 : l.k === "hurt" && (l.s ?? 1) === 1 ? 2 : l.k === "gap" ? 2 : 4;
   return all.map((e, i) => ({ key: e[0], rank: rank(e), i })).filter(x => x.rank < 99).sort((x, y) => x.rank - y.rank || x.i - y.i).slice(0, over).map(x => x.key);
 }
@@ -175,4 +176,4 @@ export function rethinkFor(book, { rung = 3, after = 0 } = {}) {
 }
 
 /** The whole notebooks flag as a short signature, so the history can tell whether what it saved still matches. */
-export function bookPrint(books) { let n = 0, x = 0, last = ""; for (const b of Object.values(books ?? {})) for (const [k, l] of Object.entries(b ?? {})) { if (!l) continue; n++; if (l.x) { for (let i = 0; i < k.length; i++) x = (x * 31 + k.charCodeAt(i)) | 0; } if (k > last) last = k; } return `${n}.${x}.${last}`; }
+export function bookPrint(books) { let n = 0, x = 0, last = ""; for (const b of Object.values(books ?? {})) for (const [k, l] of Object.entries(b ?? {})) { if (!l) continue; n++; if (l.x || l.u) { if (l.u) x = (x * 31 + 7) | 0; for (let i = 0; i < k.length; i++) x = (x * 31 + k.charCodeAt(i)) | 0; } if (k > last) last = k; } return `${n}.${x}.${last}`; }

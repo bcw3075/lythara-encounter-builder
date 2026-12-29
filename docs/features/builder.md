@@ -8,6 +8,8 @@ since: 0.10.0
 Building an encounter from a brief: read the map, place monsters, treasure and journal notes, the Build Encounter window.
 
 ## Decisions
+- **A creature dragged out of the module's own Actors folder is kept (0.85.0):** it is the last build's actor, and clearing that build deleted it, so the new build stopped half way with nothing on the map. `sources` lists every creature any brief is built from; Clear leaves those in the sidebar as the GM's own.
+- **GM notes are only taken from a scene when its brief or its minds change (0.85.0):** trying another layout while the room choice waited put the notes back to their old text (`updateScene` in main.mjs).
 - **"Build this?" keeps its labels inside its buttons (0.69.0, F13):** they wrap, two a row.
 - **Trunk outlines are not listed as walls (0.69.0, F1):** `wallsIn` leaves out a one-way piece lying wholly inside squares the ground rows already show as blocked. A forest sent 100 to 130 of them with every monster's turn.
 - **Round 2 (0.68.1, R-EB-3).** One way to reach Angel: the box and Send to Angel under it; the foot's "Ask Angel", which only scrolled to that box, is gone. Every field is a Foundry form row, label left and field right, so Name and Mood have a row each. The moods start with a capital. In the Preview question Cancel is first and Place it last and filled. The window's icon and its tool are a hammer; the dragon is the group's alone.
@@ -166,6 +168,8 @@ Record every id below in the release's change record when this feature, or a fea
 - (bu-8) {live} A build from a brief with the same creature in three rows and a hidden ranged row at a camp: the tokens are numbered 1 to 3, the lookout stands within 10 squares of the camp, its token is flagged `startHidden` with initiative on Stealth, and holds its shortbow (`carryType` held) with its dogslicer worn.
 - (bu-15) {live} A scene whose brief still says level 1 (no `partyLevelSet`) with the level 5 party active: the window opens on 5; type 3: the note shows, a reopen keeps 3; type 5: the note goes.
 - (bu-16) {unit} `carriesTreasure` and a swim-only creature's start: a pond, no water, a pond too small, the only water right by the party.
+- (bu-17) {live} Build one goblin, drag that goblin from the "Encounter Builder" folder into the creature list, build again: it stands on the map and is still in the sidebar.
+- (bu-18) {live} Edit a GM note, press Try another layout with the room choice on: the note keeps the new text.
 
 ## Traps
 - `scene.tokens` and the like are collections: `.map` and `.filter` work, `.flatMap` doesn't. Use `.contents`.

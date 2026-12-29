@@ -3,7 +3,7 @@
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import { needsUnmet } from "./needs.mjs";
 import { expandParts, partFeet } from "./parts.mjs";
-import { nameHolds, rendUnmet } from "./standard.mjs";
+import { sizeWords, nameHolds, rendUnmet } from "./standard.mjs";
 import { confusedBar, fleeBar } from "./forced.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, entered, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { areaName, isSpace, placeable } from "./area.mjs";
@@ -300,10 +300,13 @@ function checkPlanIt(plan, ctx) {
     /* burrowed (0.16.0): earth stands between it and everything (no line of effect, Rules ID 2382), so it can only Burrow (on, or up), Delay or do nothing */
     if (below && !["burrow", "delay", "none"].includes(step.do)) return { ok: false, reason: `${at}: {they} {is|are} burrowed under the ground, where {they} can't reach, see or affect anything above. A Burrow with "up": true brings {them} to the surface first (1 action).` };
     /* 0.52.0 (the 2026-12-05 game review, finding 3): a Strike or Point Out aimed at a creature already dead or destroyed does
-       nothing; an away character's Needle Darts went at a destroyed guardian. A dying creature isn't dead and stays a target. An ability is
+       nothing; an away character's Needle Darts went at a destroyed guardian. A dying creature isn't dead (for a monster it is no target either: next lines). An ability is
        left alone: some are made for a corpse (Consume Flesh; review 10). */
     const dead = typeof step.target === "string" && ["strike", "point-out"].includes(step.do) ? ctx.targets?.[step.target] : null;   /* a spell: checkSpell, after its own words for Heal, Harm and buffs */
     if (dead?.dead) return { ok: false, reason: `${at}: ${dead.name ?? step.target} is already dead or destroyed: a step aimed at them would do nothing. Aim at a creature still in the fight.` };
+    /* 0.86.0 (Rhea, 2026-12-29): no monster picks someone who is down for a Strike, a spell or a power. A confused one goes where the dice send it; getting loose is no attack */
+    if (["strike", "spell", "ability", "sustain"].includes(step.do) && !(step.do === "ability" && step.item === "escape")) { const low = [step.target, ...(Array.isArray(step.targets) ? step.targets : []), ...(Array.isArray(step.over) ? step.over : [])].find(l => typeof l === "string" && ctx.targets?.[l]?.fallen && l !== ctx.confused?.target);
+      if (low) return { ok: false, reason: `${at}: ${ctx.targets[low].name ?? low} is down. ${fallenWords(ctx, low)}` }; }
     if (!ctx.cantAct) { const no = forced(step); if (no) return { ok: false, reason: `${at}: ${no}` }; }
     /* Sustain (0.46.0): 1 action, once a round for each spell it is sustaining; an area spell whose Sustain repeats it is aimed again, with no slot spent */
     if (step.do === "sustain") {
@@ -811,6 +814,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     /* 0.46.1 (self-run playtest: Bless and Courageous Anthem were refused for catching the caster's own side): a spell for "you and allies" that does no
        harm (no damage, no save, no attack) is meant to catch them */
     const forFriends = ((/\ball(y|ies)\b/i.test(sp.targetText ?? "") && !/\b(non-?|not |enem)/i.test(sp.targetText ?? "")) || (!sp.targetText && /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) && !sp.damaging && !sp.save && !sp.attack;   /* review 8: "non-allies", "enemy or ally" aren't for friends; live retest: Courageous Anthem has no target line, only "You and all allies in the area" in its text */
+    if (onlyFallen(ctx, r.known) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
     /* Heal or Harm with 3 actions (0.47.0, P-2): it heals its friends of the kind it heals (itself too) and hurts every creature of the other kind,
        friend or foe, so only a friend it would hurt is refused */
     if (vArea) { const bad = r.allies.filter(l => l !== r.self && kindOf(ctx.allies?.[l]) === vital.hurts);
@@ -843,7 +847,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   /* 0.73.0: an area's save is the Conditions Manager's too once it answers powers (`cmPowers`), and a result's own share of the damage is applied */
   const own = (mode === "save" || mode === "area") && !vPick?.overlay && !vMode && !vArea ? saveParts(sp.reads?.() ?? null, { basic: !!sp.save?.basic, damaging: !!sp.damaging, damages: 1, lasting: !!sp.lastingDamage }) : {};
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
-    ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
+    ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2), ...(!sp.touch && sp.range > 5 ? { ranged: true } : {}) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
     ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : mode === "card" && area && sp.later === "only" ? { later: "only" } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
@@ -1022,6 +1026,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
     if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
     else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
   }
+  if (onlyFallen(ctx, r.known) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
   if (isSpace(A.area) && !r.known.length && !r.allies.length) return no(`${ab.name} hurts only those in {their} own space, and nobody {they} {knows|know} of is there: move into a foe's space first.`);   /* 0.78.0 */
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
@@ -1063,6 +1068,18 @@ function abilityGate(ab, { ctx, last, facts = null, target = null }) {
   const why = needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last });
   return why ? `${ab.name} needs this: "${ab.needs.text}". But ${why}.` : null;
 }
+/** Why a step at someone who is down is turned down, with the others who are, so the next try doesn't name one of them. */
+function fallenWords(ctx, but = null) {
+  const T = ctx.targets ?? {}, more = Object.keys(T).filter(l => l !== but && T[l].fallen), up = Object.keys(T).filter(l => !T[l].fallen && !T[l].dead && !T[l].swallowed);
+  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone still standing (${up.join(", ")}), or do something else.` : "nobody {they} {knows|know} of still stands, so do something else: move, keep watch, Seek, or leave."}`;
+}
+/** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
+const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
+/** The rest a refusal must name (0.86.0): the others the same power can't work on either, so the next try doesn't run into them one by one. */
+function alsoOff(ctx, but, off) {
+  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && !ctx.targets[l].dead && off(l));
+  return more.length ? ` Nor on ${more.join(", ")}.` : "";
+}
 /** One skill check against a few enemies at once (0.79.1: Goblin Song): "targets", or one "target". */
 function checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords, no }) {
   const C = ab.contest, list = [...new Set([...(step.targets ?? []), ...(step.target ? [step.target] : [])])], key = `contest:${ab.id}`;
@@ -1073,7 +1090,7 @@ function checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords,
     const t = ctx.targets[l]; if (!t) return no(ctx.allies?.[l] ? `"${l}" is on {their} side: ${ab.name} is for creatures {they} {fights|fight}.` : `{they} {doesn't|don't} know of "${l}".`);
     const name = t.name ?? l, off = ctx.contestOff?.(ab.id, l) ?? null;
     if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
-    if (off) return no(off === "immune" ? `${name} is immune to ${ab.name} for now: leave them out.` : `${ab.name}'s full effect is on ${name} already: leave them out.`);
+    if (off) return no(`${off === "immune" ? `${name} is immune to ${ab.name} for now: leave them out.` : `${ab.name}'s full effect is on ${name} already: leave them out.`}${alsoOff(ctx, l, x => ctx.contestOff?.(ab.id, x))}`);
     const d = distanceTo(t, null); if (d > C.range) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${C.range} feet.`);
     if (walled(t)) return no(wallWords({ name }));
   }
@@ -1087,7 +1104,7 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
   if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
   const done = { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: M.slug, skill: true, target: step.target, targetName: name, flat: t.flat ?? 0 }, key = `${M.slug}:${step.target}`;
   if (M.slug === "demoralize") {
-    if (channeled?.has?.(key) || ctx.awed?.(step.target)) return no(`{they} {has|have} tried to Demoralize ${name} already: it can't work on them again this fight.`);
+    if (channeled?.has?.(key) || ctx.awed?.(step.target)) return no(`{they} {has|have} tried to Demoralize ${name} already: it can't work on them again this fight.${alsoOff(ctx, step.target, l => ctx.awed?.(l) || channeled?.has?.(`demoralize:${l}`))}`);
     const d = distanceTo(t, null); if (d > M.range) return no(`${name} is ${d} ft away, beyond Demoralize's ${M.range} feet.`);
     return { ok: true, step: done, gives: key };
   }
@@ -1107,7 +1124,7 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
   if (M.slug === "grapple" && t.heldNew) return no(`{they} {has|have} hold of ${name} already, until the end of {their} next turn.`);
   const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name }));
-  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${ab.name} ${name}.` : `${name} is more than one size larger than {them}, too big to ${ab.name}.`);
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + (M.sizes ?? 1)) return no(t.flat >= 11 ? `{they} can't ${ab.name} ${name}.` : `${name} is more than ${sizeWords(M.sizes)} larger than {them}, too big to ${ab.name}.`);
   return { ok: true, step: { ...done, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
 }
 /** The check each of these rolls, for the step's line (0.79.1, 0.81.0). */
@@ -1239,7 +1256,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (last.ranged) return no(`${ab.name} needs the creature within reach, and {their} last Strike was ranged.`);
   const d = distanceTo(t, last.reach ?? 5); if (d > (last.reach ?? 5)) return no(`${t.name ?? target} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
-  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + (ab.sizes ?? 1)) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than ${sizeWords(ab.sizes)} larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null, ...(step.miss ? { miss: step.miss } : {}) } };
 }
 /** A Rend step (0.76.0): after two of the Strikes it names, in a row, that hit one enemy. The Strike's damage again, as a hit's, with no roll to hit. */
@@ -2129,8 +2146,21 @@ export const settleFrom = (stamp, entered, s = SETTLE) => stamp != null && enter
 export const healsStep = s => (s?.do === "spell" && (s.mode === "heal" || (s.mode === "area" && !!s.vital?.mends))) || (s?.do === "ability" && ["medicine", "drink", "selfheal"].includes(s.mode));   /* review 5: no trait test (Heal at an undead foe has the healing trait; checked steps carry no traits) */
 /** Steps that undo each other with nothing between (0.79.0), as the ask to the thinker, or "": moves that end where they began, Drop Prone then Stand, and Take Cover then leaving
     the square it was taken in (or Standing, when being prone was the cover). Never a refusal: now and then it is meant. A Sneak is left out (it can lose a foe and come back). Pure. */
-export function wastedAsk(steps = []) {
+export function wastedAsk(steps = [], { strikes = [], actions = null } = {}) {
   const goes = s => isMove(s) && s.do !== "sneak" && !s.power && Array.isArray(s.from) && Array.isArray(s.to), out = [];
+  /* 0.85.0: a setup nothing uses: a Feint with no melee attack on that foe after it (what it gives is this monster's alone), a reload of a weapon it then lets go of or
+     has no shots for. Off-guard is 2 off AC against melee: a ranged spell or blast gains nothing, nor does a check against a Fortitude or Reflex DC (Trip, Grapple, Shove, Escape, Swallow Whole). One Interact of a longer reload is no waste (the rest comes next turn), nor is a last action spent loading. A plan that must end where it does with
+     actions left (a Seek, a door, an Escape: the rest is planned after it) isn't judged on what it hasn't come to yet. */
+  const end = steps.at(-1), arm = id => strikes.find(s => s.id === id), more = !!end && (end.do === "seek" || !!end.door || end.mode === "escape") && actions != null && spentBy(steps).actions < actions;
+  const melee = x => x.do === "strike" ? !arm(x.item)?.ranged : !x.ranged && x.melee !== false && !x.check && !["escape", "swallow"].includes(x.mode) && (x.attack || (x.do === "spell" && x.mode === "attack"));
+  if (!more) for (const [i, s] of steps.entries()) {
+    const later = steps.slice(i + 1);
+    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && melee(x))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
+    const w = s.do === "interact" && s.reload ? arm(s.reload) : null; if (!w || later.some(x => x.do === "strike" && x.item === w.id)) continue;
+    const shots = steps.filter(x => x.do === "strike" && (arm(x.item)?.stack ?? x.item) === (w.stack ?? w.id)).length;
+    if (w.weapon && later.some(x => x.do === "release" && x.item === w.weapon)) out.push(`reloads ${w.name} only to let go of it`);
+    else if (w.shotsLeft != null && shots >= w.shotsLeft) out.push(`reloads ${w.name} with no shots left for it`);
+  }
   for (let i = 0; i < steps.length; i++) {
     const a = steps[i], b = steps[i + 1]; if (!b) break;
     if (a.do === "drop-prone" && b.do === "stand") out.push("Drops Prone and Stands straight up again");
@@ -2141,17 +2171,22 @@ export function wastedAsk(steps = []) {
   }
   return out.length ? `The plan wastes actions: it ${listWords(out)}. Use them another way, or hand the same plan in again if that is meant.` : "";
 }
+/** A third Strike that would seldom hit (0.86.0, Rhea, 2026-12-29: "That 3rd action should almost never be used to make a 3rd attack until there + to hit is
+    really good"): its number, the penalty in it, against what a hero of the party's level usually has for AC (16 + 1.3 a level, never the target's own,
+    which no monster knows): weak unless an 11 on the die would hit. false when the party's level isn't known. */
+export const weakThird = (mod, level) => Number.isFinite(mod) && Number.isFinite(level) && mod + 11 < Math.round(16 + 1.3 * level);
 /** The asks for a plan, [{ key (the plan's word that answers it), ask }], in the thinker's words (labels and spell names only). info: { rung (memory.mjs RUNGS index), steps (checked), plan (cleaned),
     hurt: [{ label, word, self }] friends (itself too) at half their HP or less, or down and not dead, that it knows of; healers: [names] what it could heal
     with now (spells with a slot or use left, Battle Medicine it can use, potions; a self-heal only when it is hurt itself); spells: [{ name, rank, left }]
     harmful spells with a slot or use left of rank 2 or more (actions: the fewest it casts with); slotIds: the ids of every spell it casts from a slot, a use or
     focus points (one of those cast answers the spell ask; a cantrip doesn't); foes: how many foes it perceives; flankedBy: [labels]; out: whether a square
-    out was offered (no square out, no ask); actions: what it has left for this plan; healedBefore, castBefore: done earlier this turn (a re-plan). */
-export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], slotIds = [], foes = 0, flankedBy = [], out = false, actions = 3, healedBefore = false, castBefore = false } = {}) {
+    out was offered (no square out, no ask); actions: what it has left for this plan; healedBefore, castBefore: done earlier this turn (a re-plan);
+    weak: { name, mod } the plan's third Strike when it is a weak one (0.86.0). */
+export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], slotIds = [], foes = 0, flankedBy = [], out = false, actions = 3, healedBefore = false, castBefore = false, weak = null } = {}) {
   const asks = [];
   if (rung < 2 || !(actions > 0)) return asks;   /* a Mindless or Animal creature isn't asked to think like this; nor one with no actions */
   if (hurt.length && healers.length && !healedBefore && !plan.noHeal && !steps.some(healsStep)) {
-    const h = hurt[0], state = h.word ? `"${h.word}"` : "badly hurt", more = hurt.length > 1 ? ` (and ${hurt.length - 1} more of {their} side)` : "";
+    const h = hurt[0], state = h.word ? `"${h.word}"` : "badly hurt", more = hurt.length > 1 ? ` and most at risk (${hurt.length - 1} more of {their} side ${hurt.length === 2 ? "is" : "are"} hurt too)` : "";   /* the first is the one most at risk (0.85.0) */
     asks.push({ key: "noHeal", ask: `${h.self ? "{They} {is|are}" : `${h.label} is`} ${state}${more}, and {they} can heal (${listWords(healers.slice(0, 4))}), but the plan heals nobody. Heal first, or, if something else really is better this turn, add "noHeal" to the plan: a few words saying why.` });
   }
   /* a cantrip doesn't answer it (review 6: a boss casting a cantrip with its rank-4 slots unspent); any slot or focus spell does, a buff or defence too.
@@ -2162,5 +2197,6 @@ export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healer
     asks.push({ key: "noSpell", ask: `{They} {has|have} spells left (${listWords(best)}) and the plan casts none. Weigh the best of them against the Strikes, or, if the Strikes really are better this turn, add "noSpell" to the plan: a few words saying why.` });
   }
   if (rung >= 3 && flankedBy.length && out && !plan.stay && !steps.some(isMove)) asks.push({ key: "stay", ask: `{They} {is|are} flanked by ${listWords(flankedBy)} (off-guard to their melee attacks) and the plan stays put. "flank.out" lists squares out. Move out of the flank, or, if staying really is better, add "stay" to the plan: a few words saying why.` });
+  if (weak && !plan.swing) asks.push({ key: "swing", ask: `The plan spends an action on a third Strike (${weak.name}, at ${weak.mod < 0 ? weak.mod : `+${weak.mod}`}) that would seldom hit. Use that action for defence, for a better square, or for something with no attack penalty, whatever fits {them}, or, if the swing really is better, add "swing" to the plan: a few words saying why.` });
   return asks;
 }
