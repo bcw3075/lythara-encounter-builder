@@ -3050,11 +3050,11 @@ async function runStride(combat, id, i, step, tok) {
   /* a Burrow stops one square short of where it would come up into an unseen creature (only the last square: a Large one's footprints overlap along the
      route), or, coming up where it is, doesn't move at all; either way it stays below (0.16.0 review) */
   const route = dig ? (surfaceTaken ? step.route.slice(0, -1) : step.route) : cutShort(step.route, sizeOf(tok), (a, b) => taken.has(`${a},${b}`), standingIn(combat, tok));
-  const blocked = !dig && route.length < step.route.length;   /* said on the GM's card (0.86.0); the thinker is told only where it stands */
+  const blocked = !dig && route.length < step.route.length ? `Somebody ${pro("{they} {doesn't|don't}", P(tok, combat))} know about is in the way there.` : null;   /* said on the GM's card (0.86.0); the thinker is told only where it stands */
   const below = dig ? (surfaceTaken ? true : !!step.below) : null;
   /* a Fly that stops short ends at the height it had reached there; a hover (Fly 0 ft) moves nothing and is recorded as flown */
   const height = fly ? heightWhenCut(up(), step.height, route.length - 1, route.length !== step.route.length) : null;
-  if (route.length < 2 && !(fly && height !== up()) && !(dig && below !== isBelow(tok))) { await finish({ started: true, ...swum, moved: { to: squareOf(tok, scene), cost: 0 } }); return "next"; }   /* a hover, treading water, or cut short at once */
+  if (route.length < 2 && !(fly && height !== up()) && !(dig && below !== isBelow(tok))) { await finish({ started: true, ...swum, moved: { to: squareOf(tok, scene), cost: 0 } }, blocked); return "next"; }   /* a hover, treading water, or cut short at once */
   const px = scene.grid.size, d = scene.dimensions, action = moveAction(tok, step.do), at = ([x, y]) => ({ x: d.sceneX + x * px, y: d.sceneY + y * px });
   /* a Burrow: down on its own square first, along the route at -5 ft, and up at the end; hidden before it goes down, shown again once it is up */
   const ground = baseOf(tok), deep = ground - BURROW_DEPTH, here0 = route[0] ?? squareOf(tok, scene);
@@ -3113,7 +3113,7 @@ async function runStride(combat, id, i, step, tok) {
   if (!held && from < waypoints.length) { const ga = await goAll(waypoints.slice(from)); if (ga === "gone") { await finish({ moved: { to: squareOf(tok, scene), cost: charged?.cost ?? null } }); return "gone"; } }
   const cost = inParts && step.cost != null && same(squareOf(tok, scene), step.to) ? step.cost : charged?.cost ?? null;
   const there = !fly && !dig && route[walked] && same(route[walked], squareOf(tok, scene)) ? { k: walked } : {};
-  await finish({ moved: { to: squareOf(tok, scene), cost, ...there } }, blocked && !held ? `Somebody ${pro("{they} {doesn't|don't}", P(tok, combat))} know about is in the way there.` : null);
+  await finish({ moved: { to: squareOf(tok, scene), cost, ...there } }, held ? null : blocked);
   if (dig && surfaceTaken) await addNote(combat, id, `${tok.name} couldn't come up at square ${step.to[0]}, ${step.to[1]}: something is there. {They} {stays|stay} below ground.`);
   if (fly && tok.getFlag(ID, "climbing")) await setClimbing(tok, null).catch(e => console.warn(`${ID} | climbing`, e));   /* it flew off its tree: not holding on any more */
   return "next";

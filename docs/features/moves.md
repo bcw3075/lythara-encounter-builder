@@ -105,7 +105,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (mv-dv1) {live,shared:brain} A Stride 5 ft past Speed through `api.fight.checkPlan`: the reason ends "The farthest {they} can get that way is [x, y] (N ft)." with a square that a second check accepts.
 - (mv-dv2) {live,shared:card-ui} A Stride planned across difficult terrain (a region with a walk cost of 2): the card's step reads "reduced to N ft by difficult terrain" with N the squares crossed by the 5-10 count; a Stride on open ground has no such words.
 
-- (mv-bd) {unit} Bodies in a one-square corridor, by who lies there and how big (mv-bd0 to mv-bd9); a creature only pointed out gives away neither its square, its size nor that it has fallen (mv-bd10 to mv-bd12); a Stride turned Step keeps its mark for Haste (mv-bd13).
+- (mv-bd) {unit} Bodies in a one-square corridor, by who lies there and how big (mv-bd0 to mv-bd9); a creature only pointed out gives away neither its square, its size nor that it has fallen (mv-bd10 to mv-bd12); a Stride turned Step keeps its mark for Haste (mv-bd13); stopped on its first square, a Fly too, it stays where it was and the card says why (mv-bd14).
 - (mv-bl) {live} A dead token in a one-square doorway, and a hero who is down: a Stride through is accepted and really made; a Medium monster ends on the body, a Small one is refused that square.
 - (mv-sw1) {unit} A Large swarm Strides, Steps and flies onto a creature on its feet and goes past it; a Large animal can't.
 - (mv-sw2) {unit} A foe it didn't know of doesn't cut a swarm's move short; the square stays taken for others.
