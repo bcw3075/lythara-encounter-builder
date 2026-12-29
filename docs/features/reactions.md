@@ -244,7 +244,7 @@ Player reactions during a monster's turn: Reactive Strike, Shield Block, Reactiv
 - (r-84) {unit} The words, the GM's Done and the wait it ends (lp-527, hd-10).
 - (r-85) {live,player} Test Player presses React on a Reactive Strike and closes the browser: Monster Turns says so within a moment, Done there lets the turn go on; the same again with the player coming back first: the Done window is theirs again.
 - (lp-575) {unit} Unticked while it waited: it doesn't go, a press runs it.
-- (r-86) {live} The game is paused, a Reactive Strike on Auto comes up, Auto is unticked and the pause lifted: nothing is struck until Do it.
+- (r-86) {live} The game is paused, a Reactive Strike on Auto comes up (a real drag of more than 15 feet: a script's move is never sure), Auto is unticked and the pause lifted: nothing is struck until Do it.
 
 ## Traps
 - **A question with no default button still readies its first one** (0.68.0, seen live 2026-12-22): Foundry's DialogV2 puts the keyboard on it, so an Enter meant for the chat spent the reaction. Every window that opens by itself is drawn by `renderUnready` (`ui/frame.mjs`), which hands the keyboard back to where it was; one question alone did the same harm, and so did "then press Done".

@@ -843,7 +843,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   /* 0.73.0: an area's save is the Conditions Manager's too once it answers powers (`cmPowers`), and a result's own share of the damage is applied */
   const own = (mode === "save" || mode === "area") && !vPick?.overlay && !vMode && !vArea ? saveParts(sp.reads?.() ?? null, { basic: !!sp.save?.basic, damaging: !!sp.damaging, damages: 1, lasting: !!sp.lastingDamage }) : {};
   const out = { do: "spell", item: sp.id, itemName: sp.name, ...(sp.entryId ? { entryId: sp.entryId, spellId: sp.spellId } : {}), rank: at_.rank, actions, mode, ...(t ? { target: tLabel, targetName: t.name ?? tLabel, flat: sp.area ? 0 : t.flat ?? 0 } : {}),
-    ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
+    ...(isAttack ? { attack: true, mapCounts: true, variant: Math.min(attacks, 2), ...(!sp.touch && sp.range > 5 ? { ranged: true } : {}) } : {}), ...(area ? { area, ...(sp.lasting && !vArea && mode !== "buff" ? { lasting: true } : {}) } : sp.area ? { area: { ...sp.area } } : {}),
     ...((mode === "save" || mode === "area") && vSave ? { save: vSave.stat, basic: !!vSave.basic } : {}), ...((mode === "save" && ctx.cmSaves && !vPick?.overlay) || (mode === "area" && ctx.cmSaves && ctx.cmPowers && own.cm) ? { cm: true } : {}), ...(own.shares ? { shares: own.shares } : {}), ...(mode === "area" && sp.later ? { later: true } : mode === "card" && area && sp.later === "only" ? { later: "only" } : {}), damaging: !!sp.damaging || (!!vital && (vMode === "save" || (!!vArea && mode === "area"))), ...(sp.critText ? { critText: true } : {}),
     ...(missiles ? { missiles } : {}), ...(vPick?.overlay ? { overlay: vPick.overlay } : {}),
     /* 0.47.0: a hurting variant is cast as itself (its card has its save); the 3-action area knows whom it heals and whom it hurts */
@@ -2132,12 +2132,13 @@ export const healsStep = s => (s?.do === "spell" && (s.mode === "heal" || (s.mod
 export function wastedAsk(steps = [], { strikes = [], actions = null } = {}) {
   const goes = s => isMove(s) && s.do !== "sneak" && !s.power && Array.isArray(s.from) && Array.isArray(s.to), out = [];
   /* 0.85.0: a setup nothing uses: a Feint with no melee attack on that foe after it (what it gives is this monster's alone), a reload of a weapon it then lets go of or
-     has no shots for. One Interact of a longer reload is no waste (the rest comes next turn), nor is a last action spent loading. A plan that must end where it does with
+     has no shots for. Off-guard is 2 off AC against melee: a ranged spell or blast gains nothing, nor does a check against a Fortitude or Reflex DC (Trip, Grapple, Shove, Escape, Swallow Whole). One Interact of a longer reload is no waste (the rest comes next turn), nor is a last action spent loading. A plan that must end where it does with
      actions left (a Seek, a door, an Escape: the rest is planned after it) isn't judged on what it hasn't come to yet. */
   const end = steps.at(-1), arm = id => strikes.find(s => s.id === id), more = !!end && (end.do === "seek" || !!end.door || end.mode === "escape") && actions != null && spentBy(steps).actions < actions;
+  const melee = x => x.do === "strike" ? !arm(x.item)?.ranged : !x.ranged && x.melee !== false && !x.check && !["escape", "swallow"].includes(x.mode) && (x.attack || (x.do === "spell" && x.mode === "attack"));
   if (!more) for (const [i, s] of steps.entries()) {
     const later = steps.slice(i + 1);
-    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && (x.do === "strike" ? !arm(x.item)?.ranged : x.attack || (x.do === "spell" && x.mode === "attack")))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
+    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && melee(x))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
     const w = s.do === "interact" && s.reload ? arm(s.reload) : null; if (!w || later.some(x => x.do === "strike" && x.item === w.id)) continue;
     const shots = steps.filter(x => x.do === "strike" && (arm(x.item)?.stack ?? x.item) === (w.stack ?? w.id)).length;
     if (w.weapon && later.some(x => x.do === "release" && x.item === w.weapon)) out.push(`reloads ${w.name} only to let go of it`);

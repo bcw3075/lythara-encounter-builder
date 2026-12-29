@@ -2302,6 +2302,8 @@ async function nudge(combat, requestId, reason) {
 /* The reason goes back to the thinker once, as a retry event. A second refusal goes to the GM. */
 async function reject(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };   /* her Play it myself stands (0.33.1, review) */
+  /* 0.85.0: unticked while the plan was being checked: the turn is hers, so nobody is asked to think again (each ask is paid) */
+  { const own = request(combat, requestId), tok = sceneOf(combat)?.tokens.get(own?.tokenId) ?? null; if (own && tok && !tok.getFlag(ID, "run") && !own.reaction) { await save(combat, requestId, { state: "manual", steps: null, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; } }
   const tries = (request(combat, requestId).tries ?? 0) + 1, last = tries >= MAX_TRIES, at = `requests.${requestId}`;
   /* 0.65.0 (the Darkmoon Vale game, item 5: a beetle's two plans were refused for squares it couldn't stand on, and the GM took the turn): the first
      time a turn's plans are both refused, Angel is asked again by itself (as the card's Ask Angel again would), told why; only a second pair of
@@ -8432,12 +8434,12 @@ function noteDropped(combat, tok, striker, amount = 0, fromHp = amount) {
   booked(async () => {
     const was = turns(combat).dropped?.[id] ?? null;
     if (!down) { if (was) await saveTurns(combat, { [`dropped.${id}`]: gone() }); return; }
-    if (was && !(amount > 0)) return;   /* a blow on the body that takes nothing off it: who struck it down stays who did (0.85.0) */
+    if (was && !(fromHp > 0)) return;   /* a blow on the body that takes nothing off it, or temporary hit points only: who struck it down stays who did (0.85.0) */
     let list = []; if (onFightScene(combat)) { await packetsDone(); list = witnessList(combat, striker, tok).list; }
     const by = striker && list.some(w => w.id !== striker.id && w.targetIs === "ally" && SEES.includes(w.actor?.state)) ? striker.id : null, tokens = sceneOf(combat).tokens;
     const saw = Object.fromEntries(list.filter(w => ["ally", "enemy"].includes(w.targetIs) && SEES.includes(w.target?.state)).map(w => [w.id, { ft: tokenFeet(tokens.get(w.id), tok, sceneOf(combat)), ...(w.targetIs === "enemy" ? { foe: true } : {}) }]));
     const band = bandOf(sceneOf(combat), tok), lead = band && leaderOf(sceneOf(combat), band, combat).tok?.id === id ? band.key : null;
-    const fall = !(amount > 0) ? {} : { at, saw, ...(one ? { one: true } : {}), ...(lead ? { lead } : {}) };
+    const fall = !(fromHp > 0) ? {} : { at, saw, ...(one ? { one: true } : {}), ...(lead ? { lead } : {}) };
     await saveTurns(combat, { [`dropped.${id}`]: whole({ by, round: combat.round, ...fall }) });
   });
 }

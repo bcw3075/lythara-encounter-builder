@@ -11,7 +11,7 @@ A monster's turn: the runner, turn requests on the Combat flag, plan legality (`
 - **An area left at Next Turn owes its damage for everyone it caught (0.85.0).** Nobody's damage is rolled before the last save is in, so those who had already saved took nothing and no line said so; "Yours to do" now names each one still alive.
 - **No second turn for a monster taken out of the fight and put back in (0.85.0)** in the round it had already acted; ticking Angel again still asks for one, and one that Delayed still gets its turn.
 - **Two GMs who press End turn together end one turn (0.85.0),** never the next creature's too.
-- **A wasted setup is asked about once a turn (0.85.0, `wastedAsk`):** a Feint with no later melee attack on that foe, a reload that is then let go of or has no shots left. Loading as one of two Interacts, or with a spare action, is fine; a plan that stops at a Seek, a door or an Escape with actions left isn't judged. One question, never a refusal, and none again when it thinks anew in the same turn.
+- **A wasted setup is asked about once a turn (0.85.0, `wastedAsk`):** a Feint with no later melee attack on that foe (a ranged spell or blast, a Trip, a Grapple or an Escape gains nothing from it), a reload that is then let go of or has no shots left. Loading as one of two Interacts, or with a spare action, is fine; a plan that stops at a Seek, a door or an Escape with actions left isn't judged. One question, never a refusal, and none again when it thinks anew in the same turn.
 - **No question goes out for a turn that is the GM's (0.85.0):** unticked, or the turn moved on, while its plan was being checked.
 - **A monster planned again before its first step that then Delays comes back (0.79.0, the second review):** the first request was `done` and not `delayed`, so nothing was asked for when its place came round and the fight stood still. A request that was `replanned` no longer counts as the turn's own.
 - **Its pace is read once, just before the packet (0.79.0, the second review):** between the turn's start and the packet another effect could land, and the plan was asked for with one number of actions and held to another. The packet, what is watched and the saved request use the one reading (`pacing`).
@@ -224,7 +224,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (tl-calm2) {unit} One deletion with our saves landing on top, every real turn change still looks (also nested, or after an error), no tracker or a locked one changes nothing.
 - (tl-22) {live} A monster and a hero with Raise a Shield up: at the turn it runs out the effect goes on every page and no red "does not exist" shows; an effect timed by the world clock still ends when time is moved on.
 - (wa-1) {unit} With wa-2 and wa-3: Which Feints and reloads are asked about, and which plans aren't judged.
-- (lp-574) {unit} With lp-576, lp-577 and lp-581 to lp-583: Area damage after Next Turn, put back in the fight, two GMs, unticked while checked, asked once a turn, a fresh listener gets the question.
+- (lp-574) {unit} With lp-576, lp-577 and lp-581 to lp-584: Area damage after Next Turn, put back in the fight, two GMs, unticked while checked, asked once a turn, a fresh listener gets the question.
 - (tl-23) {live} An area is cast at three heroes, two save and Next Turn is pressed: "Yours to do" names all three.
 - (tl-24) {live} A monster that has acted is removed from the tracker and added again in the same round: no second turn, and the note says to press Next Turn.
 
