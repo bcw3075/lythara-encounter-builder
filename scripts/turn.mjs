@@ -2154,13 +2154,18 @@ export function wastedAsk(steps = [], { strikes = [], actions = null } = {}) {
   }
   return out.length ? `The plan wastes actions: it ${listWords(out)}. Use them another way, or hand the same plan in again if that is meant.` : "";
 }
+/** A third Strike that would seldom hit (0.86.0, Rhea, 2026-12-29: "That 3rd action should almost never be used to make a 3rd attack until there + to hit is
+    really good"): its number, the penalty in it, against what a hero of the party's level usually has for AC (16 + 1.3 a level, never the target's own,
+    which no monster knows): weak unless an 11 on the die would hit. false when the party's level isn't known. */
+export const weakThird = (mod, level) => Number.isFinite(mod) && Number.isFinite(level) && mod + 11 < Math.round(16 + 1.3 * level);
 /** The asks for a plan, [{ key (the plan's word that answers it), ask }], in the thinker's words (labels and spell names only). info: { rung (memory.mjs RUNGS index), steps (checked), plan (cleaned),
     hurt: [{ label, word, self }] friends (itself too) at half their HP or less, or down and not dead, that it knows of; healers: [names] what it could heal
     with now (spells with a slot or use left, Battle Medicine it can use, potions; a self-heal only when it is hurt itself); spells: [{ name, rank, left }]
     harmful spells with a slot or use left of rank 2 or more (actions: the fewest it casts with); slotIds: the ids of every spell it casts from a slot, a use or
     focus points (one of those cast answers the spell ask; a cantrip doesn't); foes: how many foes it perceives; flankedBy: [labels]; out: whether a square
-    out was offered (no square out, no ask); actions: what it has left for this plan; healedBefore, castBefore: done earlier this turn (a re-plan). */
-export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], slotIds = [], foes = 0, flankedBy = [], out = false, actions = 3, healedBefore = false, castBefore = false } = {}) {
+    out was offered (no square out, no ask); actions: what it has left for this plan; healedBefore, castBefore: done earlier this turn (a re-plan);
+    weak: { name, mod } the plan's third Strike when it is a weak one (0.86.0). */
+export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], slotIds = [], foes = 0, flankedBy = [], out = false, actions = 3, healedBefore = false, castBefore = false, weak = null } = {}) {
   const asks = [];
   if (rung < 2 || !(actions > 0)) return asks;   /* a Mindless or Animal creature isn't asked to think like this; nor one with no actions */
   if (hurt.length && healers.length && !healedBefore && !plan.noHeal && !steps.some(healsStep)) {
@@ -2175,5 +2180,6 @@ export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healer
     asks.push({ key: "noSpell", ask: `{They} {has|have} spells left (${listWords(best)}) and the plan casts none. Weigh the best of them against the Strikes, or, if the Strikes really are better this turn, add "noSpell" to the plan: a few words saying why.` });
   }
   if (rung >= 3 && flankedBy.length && out && !plan.stay && !steps.some(isMove)) asks.push({ key: "stay", ask: `{They} {is|are} flanked by ${listWords(flankedBy)} (off-guard to their melee attacks) and the plan stays put. "flank.out" lists squares out. Move out of the flank, or, if staying really is better, add "stay" to the plan: a few words saying why.` });
+  if (weak && !plan.swing) asks.push({ key: "swing", ask: `The plan spends an action on a third Strike (${weak.name}, at ${weak.mod < 0 ? weak.mod : `+${weak.mod}`}) that would seldom hit. Use that action for defence, for a better square, or for something with no attack penalty, whatever fits {them}, or, if the swing really is better, add "swing" to the plan: a few words saying why.` });
   return asks;
 }

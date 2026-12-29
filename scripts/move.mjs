@@ -134,9 +134,11 @@ export function findStep({ from, to, size = 1, odd = false }, w) {
 }
 
 /** Where a move along `route` really stops: before the first place whose footprint holds a creature in `unknown(i, j)`, one the mover didn't know was
-    there. Rules: moving into an undetected creature's space ends the move. Returns the route up to there (at least its first square). */
-export function cutShort(route = [], size = 1, unknown = () => false) {
-  for (let k = 1; k < route.length; k++) if (footprintAt(route[k], size).some(([i, j]) => unknown(i, j))) return route.slice(0, k);
+    there. Rules: moving into an undetected creature's space ends the move, and no move ends in a space somebody else has: a stop on a friend it was only
+    passing (`taken(i, j)`) goes back to the last square on the way that it can stand on (0.86.0). Returns the route up to there (at least its first square). */
+export function cutShort(route = [], size = 1, unknown = () => false, taken = () => false) {
+  const on = (sq, held) => footprintAt(sq, size).some(([i, j]) => held(i, j));
+  for (let k = 1; k < route.length; k++) if (on(route[k], unknown)) { let end = k; while (end > 1 && on(route[end - 1], taken)) end--; return route.slice(0, end); }
   return route;
 }
 
