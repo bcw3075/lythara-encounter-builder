@@ -29,7 +29,7 @@
    Flanks: of the ways to get at a foe it takes one that flanks when that costs no action more, in moves as they are really laid, and leaves the Strike; standing in reach already, it Steps into a flank while that leaves it two Strikes, or in place of a third
    Strike at -10. Otherwise nothing better is open to it, and it takes that third Strike. They don't think of cover.
    A plan never says a target's real AC: the minds guess it from their own level. */
-import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
@@ -240,10 +240,10 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
 }
 /* N10a, a trial: the squares it could strike t (or anybody, t < 0) from for as many moves as the nearest takes, each weighed (SQUARES); the best, or the nearest (`was`) unless another beats it by the margin. Leaves the flood that holds the way there. -1: nothing to compare */
 function compare(i, t, x, y, par, room, steps, was, known) {
-  const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return -1; const pick = shun => { st.shun = shun; flood(i, x, y, par, room); st.shun = null; const l = [];
+  const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0, wise = wiseOf(c); if (!k) return -1; const pick = shun => { st.shun = shun; flood(i, x, y, par, room); st.shun = null; const l = [];
     for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > room) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !(t >= 0 ? reaches(i, t, u, v) : nearestHit(i, u, v, 1) >= 0)) continue; const f = t >= 0 ? t : nearestHit(i, u, v, 1); let exposed = 0, shots = 0;
       for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || j === f || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) exposed++; else if (st.card[j].strikes.some(z => z.ranged) && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
-      const flank = flanks(i, u, v, f) ? 1 : 0; l.push({ s, u, v, flank, exposed, shots, walk: dist[s], score: k * (SQUARES.flank * flank - SQUARES.exposed * exposed - SQUARES.shots * shots) - SQUARES.walk * dist[s] }); }
+      const flank = flanks(i, u, v, f) ? 1 : 0, flanked = wise && exposed > 0 && flankedAt(i, u, v) ? 1 : 0, back = wise && !flanked && backOpen(i, u, v, SQUARES.stride) ? 1 : 0; l.push({ s, u, v, flank, flanked, back, exposed, shots, walk: dist[s], score: k * (SQUARES.flank * flank - SQUARES.flanked * flanked - SQUARES.back * back - SQUARES.exposed * exposed - SQUARES.shots * shots) - SQUARES.walk * dist[s] }); }
     return l; };
   let l = pick(known); if (!l.some(e => e.s === was) && known) l = pick(null); const old = l.find(e => e.s === was); if (!old) return -1; l.sort((a, b) => b.score - a.score || a.s - b.s);
   let best = old; for (const e of l) { if (e.score < old.score + SQUARES.margin) break; if (e === old || movesTo(i, e.s) <= steps) { best = e; break; } }
@@ -256,7 +256,7 @@ function halt(i, t, x, y, par, left, to, most, reach) {
   flood(i, x, y, par, most * left); const l = [];
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > most * left) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v)) continue; const g = gapTo(i, u, v, f), next = g <= c.speed + reach ? 1 : g <= 2 * c.speed + reach ? .5 : 0, inReach = [], inStride = []; let shots = 0;
     for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach, d = r ? gapTo(i, u, v, j, r) : 1e9; if (d <= r) inReach.push(j); else if (d <= SQUARES.stride + r) inStride.push(j); if (st.card[j].strikes.some(z => z.ranged) && d > r && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
-    l.push({ s, u, v, next, inReach, inStride, shots, gap: g, score: k * (SQUARES.next * next - SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.far * g / 5 }); }
+    const flanked = wiseOf(c) && inReach.length > 1 && flankedAt(i, u, v) ? 1 : 0, back = wiseOf(c) && !flanked && inReach.length > 0 && backOpen(i, u, v, SQUARES.stride) ? 1 : 0; l.push({ s, u, v, next, inReach, inStride, flanked, back, shots, gap: g, score: k * (SQUARES.next * next - SQUARES.flanked * flanked - SQUARES.back * back - SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.far * g / 5 }); }
   const old = l.find(e => e.u === ox && e.v === oy); if (!old) return false; l.sort((a, b) => b.score - a.score || a.s - b.s); let best = old; for (const e of l) { if (e.score < old.score + SQUARES.margin) break; if (e.u === ox && e.v === oy) break; if (movesTo(i, e.s) <= left) { best = e; break; } }
   if (st.sqLog) st.sqLog.push({ kind: "stop", i, t: f, from: [x, y], left, n: l.length, old: (({ s, ...e }) => e)(old), pick: (({ s, ...e }) => e)(best), turn: st.turns }); if (best === old) return false;
   putWay(i, best.s, left); return leg.used > 0;
@@ -265,12 +265,14 @@ function halt(i, t, x, y, par, left, to, most, reach) {
 function perch(i, t, x, y) {
   const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return false; const at = (u, v, walk) => { const inReach = [], inStride = []; let shots = 0;
     for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach, d = r ? gapTo(i, u, v, j, r) : 1e9; if (d <= r) inReach.push(j); else if (d <= SQUARES.stride + r) inStride.push(j); if (st.card[j].strikes.some(z => z.ranged) && d > r && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
-    return { u, v, inReach, inStride, shots, walk, score: k * (-SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.walk * walk }; };
+    const flanked = wiseOf(c) && inReach.length > 1 && flankedAt(i, u, v) ? 1 : 0; return { u, v, inReach, inStride, flanked, shots, walk, score: k * (-SQUARES.flanked * flanked - SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots) - SQUARES.walk * walk }; };
   const old = at(x, y, 0); if (old.score > -SQUARES.perch) return false; const par = leg.par; flood(i, x, y, st.diag, pace(i)); let best = null, bs = -1;
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const e = at(u, v, dist[s]); if (!best || e.score > best.score) { best = e; bs = s; } }
   const go = !!best && best.score >= old.score + SQUARES.perch; if (st.sqLog) st.sqLog.push({ kind: "shot", i, t, from: [x, y], old, pick: go ? best : old, turn: st.turns }); if (!go) { leg.par = par; return false; }
   const pn = st.pn, pathN = st.pathN; putWay(i, bs, 1); if (!leg.used || !leg.there) { st.pn = pn; st.pathN = pathN; leg.par = par; return false; } return true;
 }
+/* N10d: who is aware of flanking (the owner, with the Runner's thread: Intelligence -1 and up, and trained bands) */
+const wiseOf = c => SQUARES.wise.includes(c.mind) || SQUARES.drilled.includes(c.discipline);
 const grip = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && up(v)) return v; return -1; };
 const alone = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) return false; return true; };
 /* the squares i would be in reach of such a foe in (`watched`), or null when no foe is one */

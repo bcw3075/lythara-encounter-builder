@@ -198,6 +198,19 @@ function meets(i, x, y, goal, t, feet) {
   return false;
 }
 const meetsOne = (i, x, y, goal, t, feet) => gapTo(i, x, y, t, goal === GOAL.RANGE ? 0 : feet) <= feet && loe(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) && (goal !== GOAL.FLANK || flanks(i, x, y, t));
+/** N10d, the trial squares: would i, standing at (x, y), be flanked: do two foes who are up, each with that square in melee reach, stand on opposite sides of it? (On the ground; where they stand now.) */
+export function flankedAt(i, x, y) {
+  if (!st.card[i].flankable) return false; const l = []; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || idle(j) || st.z[j] !== st.z[i]) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) l.push(j); }
+  for (let a = 0; a < l.length; a++) for (let b = a + 1; b < l.length; b++) { const j = l[a], k = l[b]; if (st.card[i].denies >= Math.max(st.card[j].level, st.card[k].level)) continue; A.square[0] = st.x[j]; A.square[1] = st.y[j]; A.size = st.sz[j]; B.square[0] = st.x[k]; B.square[1] = st.y[k]; B.size = st.sz[k]; M.square[0] = x; M.square[1] = y; M.size = st.sz[i]; if (oppositeSides(A, B, M)) return true; }
+  return false;
+}
+/** N10e, the trial squares: standing at (x, y), is its back open: is there a free square about it that is on the far side from a foe who has it in reach, and another foe on its feet within `feet` who could step there? (The module's `backAt`, with "somebody is near enough to use it".) */
+export function backOpen(i, x, y, feet) {
+  if (!st.card[i].flankable) return false; const n = st.sz[i]; let near = 0; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j] && st.card[j].reach && gapTo(i, x, y, j) <= feet + st.card[j].reach) near++; if (near < 2) return false;
+  for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || idle(j) || st.z[j] !== st.z[i]) continue; const r = st.card[j].reach; if (!r || gapTo(i, x, y, j, r) > r) continue; A.square[0] = st.x[j]; A.square[1] = st.y[j]; A.size = st.sz[j]; M.square[0] = x; M.square[1] = y; M.size = n; B.size = 1;
+    for (let u = x - 1; u <= x + n; u++) for (let v = y - 1; v <= y + n; v++) { if (u >= x && u < x + n && v >= y && v < y + n || u < 0 || v < 0 || u >= W || v >= H || st.cells[v * W + u] >= TRUNK || st.occ[v * W + u] >= 0 && st.occ[v * W + u] !== i) continue; B.square[0] = u; B.square[1] = v; if (oppositeSides(A, B, M)) return true; } }
+  return false;
+}
 /** "Flanking": i, standing at (x, y), and a friend who is up and has it in melee reach are on opposite sides of t. (That i itself reaches it is the caller's to know.) */
 export function flanks(i, x, y, t) {
   if (!st.card[t].flankable || st.card[t].denies >= st.card[i].level) return false;   /* "Deny Advantage": not off-guard to flankers of its own level or lower */
