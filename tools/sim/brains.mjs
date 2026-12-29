@@ -127,6 +127,8 @@ function strikes(i, t, x, y, left, which, knock) {
     if (attacks >= 2) {
       const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, W_.third, may ? l : -1, t);
       if (did) { left--; if (did === "push") break; continue; } }
+    /* N11a, a TRIAL (off unless the fight is begun with `backs`): its third Strike would be at the full penalty; it Steps out of everybody's reach instead, so that whoever wants it must spend an action to come after it */
+    if (st.backs && left === 1 && attacks >= 2 && !st.holds[i] && !stuck(i) && wiseOf(c) && backOff(i, x, y, here ? st.diag : leg.par)) { left--; x = leg.x; y = leg.y; st.backed++; break; }
     /* "Trip" with a weapon that has the trait, when a friend is at the same foe to use it, and it is likelier than not */
     if (attacks === 0 && !down && left >= 2 && here && W_.trips && !c.strikes.some(s => s.knock) && tripper(i, t) >= 0 && canTrip(c.rank, st.card[t].rank) && c.athletics >= W_.tripEdge + Math.max(0, c.level) && (st.will !== null && W_.tripsAlone > 0 || helped(i, t))) { mark(i, "ways", "trips them"); put(DO.TRIP, tripper(i, t), t); left--; attacks++; down = true; continue; }
     let k = best(i, t, x, y, attacks, left, which);
@@ -279,6 +281,12 @@ function stepClear(i, t, x, y, par) {
     let exposed = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) exposed++; } const g = (own ? 1 : 0) - SQUARES.exposed * exposed - (backOpen(i, u, v, SQUARES.stride) ? SQUARES.back : 0) + (flanks(i, u, v, own ? t : nearestHit(i, u, v, 1)) ? SQUARES.flank : 0); if (g > w) { w = g; b = { x: u, y: v, par: u !== x && v !== y ? 1 - par : par }; } }
   if (st.sqLog) st.sqLog.push({ kind: "step", i, t, from: [x, y], old: { u: x, v: y }, pick: b ? { u: b.x, v: b.y } : { u: x, v: y }, turn: st.turns });
   if (b) { put(DO.STEP, b.x, b.y); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = b.y * W + b.x; leg.par = b.par; } return b;
+}
+/* N11a: a Step from (x, y) to a square no foe on its feet has in melee reach, when one has (x, y) in reach now; of several the one with most friends within 10 feet, then the farthest from the foes. Sets leg. */
+function backOff(i, x, y, par) {
+  if (pace(i) < 2) return false; const reached = (u, v) => { let n = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) n++; } return n; }; if (!reached(x, y)) return false;
+  let b = null, w = -1e9; for (let d = 0; d < 9; d++) { if (d === 4) continue; const u = x + d % 3 - 1, v = y + Math.floor(d / 3) - 1; if (stepCost(i, x, y, u, v, par) !== 1 || !standable(i, u, v) || reached(u, v)) continue; let pals = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && gapFt(u, v, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= 10) pals++; const g = pals + foeGap(i, u, v) / 100; if (g > w) { w = g; b = { x: u, y: v, par: u !== x && v !== y ? 1 - par : par }; } }
+  if (!b) return false; put(DO.STEP, b.x, b.y); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = y * W + x; st.path[st.pathN++] = b.y * W + b.x; leg.par = b.par; leg.x = b.x; leg.y = b.y; return true;
 }
 /* N10d: who is aware of flanking (the owner, with the Runner's thread: Intelligence -1 and up, and trained bands) */
 const wiseOf = c => SQUARES.wise.includes(c.mind) || SQUARES.drilled.includes(c.discipline);
