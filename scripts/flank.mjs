@@ -169,10 +169,11 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
         const m = moveTo(to); if (!m) continue;
         const near = Math.min(...allies.map(al => distanceBetween(box(there), box(al))));
         spots.set(k, { to, foe: f.label, with: a.label, by: m.by, feet: m.feet, ...(m.via !== undefined ? { via: m.via } : {}), ...danger(to, m, f.label), ...(f.able && !reaches(f, there) ? { outOfReach: true } : {}), allyNear: near }); } } }
-  const already = new Set(flanking.map(x => x.foe)), sorted = [...spots.values()].filter(s => !already.has(s.foe)).sort((p, q) => weight(p) - weight(q) || p.feet - q.feet), all = [], first = new Set();
+  const already = new Set(flanking.map(x => x.foe)), sorted = [...spots.values()].filter(s => !already.has(s.foe)).sort((p, q) => weight(p) - weight(q) || p.feet - q.feet), walked = [], rest = [], first = new Set();
   /* only those it will be told of are walked through: the first four, and the first for each foe (withFlank takes that one) */
-  for (const s of sorted) { const ok = all.length < FLANK_MAX || !first.has(s.foe) ? viaFor(s) : s; if (ok) { all.push(ok); first.add(s.foe); } }
-  const squares = all.sort((p, q) => weight(p) - weight(q) || p.feet - q.feet).slice(0, FLANK_MAX);
+  for (const s of sorted) { if (walked.length >= FLANK_MAX && first.has(s.foe)) { rest.push(s); continue; } const ok = viaFor(s); if (ok) { walked.push(ok); first.add(s.foe); } }
+  /* a square not walked through is never told of, however the others weigh once they are (its feet and warnings are of the way first found) */
+  const squares = walked.sort((p, q) => weight(p) - weight(q) || p.feet - q.feet).slice(0, FLANK_MAX), all = [...walked, ...rest];
   /* its own back: who flanks it now, and where it could go to be out of it (a Step first, then a short Stride), least threatened first */
   const flankedBy = flankedAt(me, here, able), out = [];
   if (flankedBy.length && me.canMove) {

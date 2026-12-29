@@ -348,6 +348,8 @@ function checkPlanIt(plan, ctx) {
       const now = { ...ab, usesLeft: ab.id in uses ? uses[ab.id] : ab.usesLeft, usedNow: usedNow.has(ab.id) }, facts = () => needFacts(step.target);
       const r = ab.trample ? checkTrample(step, now, { ctx, last, at, here, elev: hereElev, prone, tree, routes, facts }) : checkAbility(step, now, { ctx, last, at, attacks, distanceTo, channeled: gives, here, elev: hereElev, walled, wallWords, facts });
       if (!r.ok) return r;
+      /* 0.86.0: a power that names nobody goes on at whom the last Strike hit (Grab, Knockdown, Push, Constrict, Rend, Swallow Whole): not when that Strike dropped them */
+      { const l = step.target ? null : r.step.target; if (l && ctx.targets?.[l]?.fallen && l !== ctx.confused?.target && step.item !== "escape") return { ok: false, reason: `${at}: ${ctx.targets[l].name ?? l} is down. ${fallenWords(ctx, l)}` }; }
       if (r.gives) gives.add(r.gives);   /* 0.46.0: an effect it puts on itself earlier in the plan (Channel Elements before a blast, a stance once) */
       /* Grab's hold takes an action even for Improved Grab (Monster Core: it still needs an action to extend the duration); a blast its 1 or 2 */
       const cost = r.step.mode === "hold" ? 1 : r.cost ?? abilityCost(ab);
@@ -1070,8 +1072,8 @@ function abilityGate(ab, { ctx, last, facts = null, target = null }) {
 }
 /** Why a step at someone who is down is turned down, with the others who are, so the next try doesn't name one of them. */
 function fallenWords(ctx, but = null) {
-  const T = ctx.targets ?? {}, more = Object.keys(T).filter(l => l !== but && T[l].fallen), up = Object.keys(T).filter(l => !T[l].fallen && !T[l].dead && !T[l].swallowed);
-  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone else {they} {knows|know} of (${up.join(", ")}), or do something else.` : "nobody {they} {knows|know} of still stands, so do something else: move, Seek, leave, or hand in one { \"do\": \"none\" } step."}`;
+  const T = ctx.targets ?? {}, more = Object.keys(T).filter(l => l !== but && T[l].fallen), far = Object.keys(T).some(l => T[l].unseen), up = Object.keys(T).filter(l => !T[l].fallen && !T[l].dead && !T[l].swallowed && !T[l].unseen);   /* unseen: never listed, or one gone from the list would tell of a death out of sight */
+  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone else {they} {knows|know} of (${up.join(", ")}), or do something else.` : `${far ? "nobody {they} {sees|see} still stands" : "nobody {they} {knows|know} of still stands"}, so do something else: move, Seek, leave, or hand in one { "do": "none" } step.`}`;
 }
 /** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
 const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
@@ -1235,7 +1237,6 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (ctx.cantAttack) return no(ctx.cantAttack);
   const word = CHECK_WORD[ab.followUp], after = last?.do === "strike" && (last.effects ?? []).includes(ab.effect);
   const target = step.target ?? (after ? last.target : null);
-  if (!step.target && ctx.targets[target]?.fallen && target !== ctx.confused?.target) return no(`${ctx.targets[target].name ?? target} is down. ${fallenWords(ctx, target)}`);   /* 0.86.0: the Strike that dropped them is the last thing done to them, a follow-up that names nobody included */
   const straight = `${ab.name} has to come straight after a Strike that lists ${ab.name} and hits ({their} last action must be that Strike)${ab.followUp === "grapple" ? ", or keep hold of a creature {they} already {has|have} grabbed or restrained (give that creature as the target)" : ""}.`;
   if (!target) return no(straight);
   const t = ctx.targets[target]; if (!t) return no(`{they} {doesn't|don't} know of "${target}".`);
@@ -1432,7 +1433,7 @@ function doneStepIt(step, rec = {}) {
   if (step.do === "swim") { const got = rec.moved?.to; return { do: "swim", to: step.to, result: rec.swim && rec.swim.degree < 2 ? `no progress ({they} failed {their} Athletics check to Swim${rec.swim.degree === 0 ? " badly" : ""})` : !got && !rec.swum ? "unknown" : !got || same(got, step.to) ? (same(step.from ?? step.to, step.to) ? "trod water" : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
   if (step.do === "fly") { const got = rec.moved?.to, at = rec.moved?.elev; return { do: "fly", to: step.to, height: step.height, result: !got ? "unknown" : same(got, step.to) && (at == null || at === step.height) ? "arrived" : `stopped at [${got[0]}, ${got[1]}]${at != null ? `, ${at} ft up` : ""}` }; }
   if (step.do === "burrow") { const got = rec.moved?.to, b = rec.moved?.below; return { do: "burrow", to: step.to, ...(step.below ? {} : { up: true }), result: !got ? "unknown" : same(got, step.to) && (b == null || b === step.below) ? (step.below ? "arrived, below ground" : "arrived, at the surface") : `stopped at [${got[0]}, ${got[1]}]${b == null ? "" : b ? ", below ground" : ", at the surface"}` }; }
-  if (isMove(step)) { const got = rec.moved?.to; return { do: step.do, to: step.to, result: !got ? "unknown" : same(got, step.to) ? (step.do === "flee" ? "reached the map's edge" : step.wanted ? `arrived, one square short of [${step.wanted[0]}, ${step.wanted[1]}]: that was further than {their} Speed` : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
+  if (isMove(step)) { const got = rec.moved?.to; return { do: step.do, to: step.to, ...(step.fromStride ? { fromStride: true } : {}), result: !got ? "unknown" : same(got, step.to) ? (step.do === "flee" ? "reached the map's edge" : step.wanted ? `arrived, one square short of [${step.wanted[0]}, ${step.wanted[1]}]: that was further than {their} Speed` : "arrived") : `stopped at [${got[0]}, ${got[1]}]` }; }
   if (Object.hasOwn(POSTURES, step.do)) return { do: step.do, result: rec.changed || rec.stood ? (step.do === "stand" ? "stood" : "dropped") : "unknown" };
   if (step.do === "take-cover") return { do: "take-cover", result: rec.covered ? "took cover" : "unknown" };
   if (step.do === "climb") return { do: "climb", height: step.height, result: climbResultIt(step, rec) };
