@@ -47,7 +47,7 @@ export function cleanPlan(raw, { more = 0, packet } = {}) {   /* more: steps tha
   if (typeof p === "string") { p = parseLoose(p); if (p === undefined) return bad(((p0 = String(raw)).match(/\{/g) ?? []).length > (p0.match(/\}/g) ?? []).length ? "The plan isn't valid JSON: it stops part way, as if cut off. Answer with the JSON alone, and keep \"reason\" and each \"why\" short." : "The plan isn't valid JSON. Answer with the JSON alone."); }
   if (!p || typeof p !== "object" || Array.isArray(p)) return bad("A plan is an object with a list of steps.");
   if (p.schema != null && p.schema !== PLAN_SCHEMA) return bad(`This module reads plan schema ${PLAN_SCHEMA}, not ${text(safe(p.schema), 10)}.`);
-  if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps.");
+  if (!Array.isArray(p.steps) || !p.steps.length) return bad("The plan has no steps. To do nothing, hand in one step: { \"do\": \"none\" }.");
   if (p.steps.length > MAX_STEPS + more) return bad(`A plan has at most ${MAX_STEPS} steps.`);
   const steps = [];
   for (let [n, s] of p.steps.entries()) {
