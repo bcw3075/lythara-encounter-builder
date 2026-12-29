@@ -203,6 +203,32 @@ export const HUNTS = { winning: 3, holds: .6, rows: [
   { why: "it came for a meal", by: .6, is: c => ["a meal", "feeding"].includes(c.nature?.picks?.wants ?? c.nature?.wants?.is) }, { why: "it only wants to be left alone", by: .4, is: c => c.nature?.picks?.wants === "to be left alone" }, { why: "timid", by: .3, is: (c, temper) => temper === "timid" }, { why: "small beside its foes", by: .3, is: c => ["tiny", "sm"].includes(c.size) },
   { why: "its blood is up", by: -.4, is: c => c.nature?.picks?.temper === "wild" }, { why: "it charges in", by: -.3, is: c => !!c.nature?.fights?.is.rush }, { why: "it fights on past its wounds (Ferocity)", by: -.4, is: c => c.powers?.some(p => p.name === "Ferocity") }, { why: "it keeps its place, or its orders", by: -.4, is: c => ["its place kept", "its orders"].includes(c.nature?.picks?.wants) }
 ] };
+/* WHO IS NO FIGHTER BY TRADE (N9b; people only: humanoid, with a language). Added up from what the card and the nature say; from `at` on it counts as one, and the sum is how much. EVERY NUMBER IS A FIRST GUESS. */
+export const NO_FIGHTER = { at: .5, rows: [
+  { why: "one of the people by trade, and of no rank in arms (level 0 or less)", by: .5, is: c => c.source === "pathfinder-npc-core" && c.level <= 0 }, { why: "... of little rank (level 1)", by: .2, is: c => c.source === "pathfinder-npc-core" && c.level === 1 },
+  { why: "it is better at its trade than in a fight (its own \"... Specialist\")", by: .3, is: c => c.powers?.some(p => /\bSpecialist$/.test(p.name)) }, { why: "it wants to be left alone", by: .2, is: c => c.nature?.picks?.wants === "to be left alone" }, { why: "timid", by: .2, is: c => c.nature?.picks?.temper === "timid" },
+  { why: "it is there on orders, or for sport", by: -.1, is: c => ["its orders", "sport"].includes(c.nature?.picks?.wants) }, { why: "its blood is up", by: -.3, is: c => c.nature?.picks?.temper === "wild" }, { why: "it charges in", by: -.3, is: c => !!c.nature?.fights?.is.rush },
+  { why: "it has a fighter's reactions or tricks", by: -.3, is: c => !!c.reactive?.length || c.powers?.some(p => /^(Reactive Strike|Sneak Attack|Sudden Charge|Shield Block)$/.test(p.name)) }, { why: "a zealot", by: -1, is: c => !!c.creed?.fanatic }, { why: "of a kind that stands its ground", by: -.3, is: c => ARRIVES.bears[0].is({ ...c, discipline: "none" }) }
+] };
+const trades = new WeakMap();
+/** How little of a fighter it is: 0 for whoever is one, else the sum of NO_FIGHTER's rows. */
+export function noFighter(c) { let v = trades.get(c); if (v === undefined) { v = c.role || !c.traits.includes("humanoid") || !c.langs?.length || c.mind === "mindless" || c.mind === "animal" ? 0 : NO_FIGHTER.rows.reduce((n, r) => n + (r.is(c) ? r.by : 0), 0); trades.set(c, v = v + 1e-9 >= NO_FIGHTER.at ? v : 0); } return v; }
+/* WHAT A LIFE IS WORTH TO A PERSON (N9b; intent.mjs: hadEnough). As HUNTS for a hunter's hide: at FLIGHT.never of its health or less, one who can speak for itself weighs what it is there for against its life, and goes though its side isn't losing yet; what weighs on it anyway and the rows that fit, added up; at 1 it goes. Only where its nature is silent on giving up or names its own wounds. EVERY NUMBER IS A FIRST GUESS. */
+export const LIVES = { winning: 3, rows: [
+  { why: "no fighter by trade", by: .6, is: c => noFighter(c) > 0 }, { why: "it came for money, or for what it can carry off", by: .4, is: c => c.nature?.picks?.wants === "loot or trophies" }, { why: "it wants to be left alone", by: .4, is: c => c.nature?.picks?.wants === "to be left alone" }, { why: "timid", by: .3, is: (c, temper) => temper === "timid" },
+  { why: "its blood is up", by: -.4, is: c => c.nature?.picks?.temper === "wild" }, { why: "proud", by: -.2, is: (c, temper) => temper === "proud" }, { why: "it charges in", by: -.3, is: c => !!c.nature?.fights?.is.rush }, { why: "it keeps its place, or its orders", by: -.3, is: c => ["its place kept", "its orders"].includes(c.nature?.picks?.wants) }, { why: "of a kind that stands its ground", by: -.6, is: c => ARRIVES.bears[0].is({ ...c, discipline: "none" }) }
+] };
+/* MERCY WITH THE DOOR STILL OPEN (N9b; intent.mjs: pleads). One who gives up and has words for it (ASKS) runs, or lays down its arms where it stands: what speaks for asking is added up; at 1 it asks. Not one who runs to fetch others. EVERY NUMBER IS A FIRST GUESS.
+     beside  for each foe next to it, two at most        far  for each move to the way out after the first, four at most        spent  at FLIGHT.late of its health or less        last  none of its own still fights that it knows of */
+export const PLEADS = { beside: .3, far: .1, spent: .2, last: .15, rows: [
+  { why: "no fighter by trade", by: .3, is: c => noFighter(c) > 0 }, { why: "its own nature says it yields", by: .5, is: c => c.nature?.cornered?.is === "yields" }, { why: "whoever was trained knows what terms are", by: .2, is: c => ["trained", "drilled"].includes(c.discipline) },
+  { why: "it fights on when cornered", by: -.7, is: c => !!c.nature?.cornered && c.nature.cornered.is !== "yields" }, { why: "proud", by: -.2, is: (c, temper) => temper === "proud" }, { why: "its blood is up", by: -.3, is: (c, temper) => temper === "wild" }, { why: "timid: it bolts", by: -.1, is: (c, temper) => temper === "timid" },
+  { why: "of a kind that stands its ground", by: -.4, is: c => ARRIVES.bears[0].is({ ...c, discipline: "none" }) }, { why: "of a kind inclined to run", by: -.4, is: c => ARRIVES.bears[1].is(c) }
+] };
+/* NO HERO (N9b; intent.mjs: lags). One who is no fighter lets others go first: how little of a fighter it is, and for each of its side who stands nearer to the foe (two at most) `front`; less for its own kind about it (`crowd`, three at most: a mob has courage), for a blow it took (`stung`), for foes who look beaten (`beaten`, when all do) and for each turn it has hung back already (`waited`), and as each was born, `nerve` either way. From `at` on it stays where it is and throws or shoots what it has. Nobody within `near` feet. EVERY NUMBER IS A FIRST GUESS. */
+export const LAGS = { at: 1.1, front: .25, fronts: 2, crowd: .15, crowds: 3, stung: .3, beaten: .4, waited: .1, nerve: .25, near: 15 };
+/* A POST UNDER FIRE (N9b; intent.mjs: presses). Hurt in its turn with nobody inside its place, a guard with a mind of its own minds the bounds less: so many feet more for each such turn, `most` in all; a quiet turn takes one back. EVERY NUMBER IS A FIRST GUESS. */
+export const POST = { presses: 10, most: 50 };
 /** What a nature may name as reason enough at any health: [the word in `givesUp.early`, the pick of schema.mjs (alsoGivesUp) that says it in a file]. */
 export const OWN_WORDS = { "half its side is gone": "half its side", "its leader falls": "its leader", "nothing it tries works": "nothing works", "its prize slips free": "its prize" };
 /* RUNNING FOR HELP (intent.mjs: fetches): "if they are running for help that's totally different". It is no morale: the creature may be whole. Every number is a FIRST GUESS.
@@ -342,6 +368,7 @@ export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, str
     { kind: "a swarm", by: 0, is: c => c.nature && c.traits.includes("swarm") /* none of it sees a friend fall (N8i) */ },
     { kind: "off at the first hard blow", by: 1.5, is: c => c.nature?.picks?.givesUp === "at the first hard blow" },
     { kind: "easily frightened off", by: 1.4, is: (c, temper) => temper === "timid" },
+    { kind: "no fighter by trade", by: 1.2, is: c => noFighter(c) > 0 },
     { kind: "hunts in a pack", by: .4, is: c => c.discipline === "pack" /* a pack leaves when the pack is losing, not from one death */ },
     { kind: "brave only in numbers", by: 1.2, is: c => c.nature?.givesUp.early?.includes("half its side") || c.nature?.picks?.givesUp === "when half its side is gone" },
     { kind: "under orders", by: .4, is: c => ["trained", "drilled"].includes(c.discipline) },
@@ -357,7 +384,7 @@ export const ANSWERS = { balks: 1, scatters: c => c.mind === "animal" && !!c.nat
   grit: [
     { why: "it charges in", by: .35, is: c => !!c.nature?.fights?.is.rush }, { why: "it shoots only when it can reach nobody", by: .15, is: c => c.nature?.picks?.shoots === "only when it can reach nobody" }, { why: "of a kind that stands its ground", by: .2, is: ARRIVES.bears[0].is },
     { why: "proud", by: .2, is: (c, temper) => temper === "proud" }, { why: "wild", by: .1, is: (c, temper) => temper === "wild" },
-    { why: "timid", by: -.5, is: (c, temper) => temper === "timid" }, { why: "brave only in numbers", by: -.3, is: c => c.nature?.picks?.givesUp === "when half its side is gone" || !!c.nature?.givesUp.early?.includes("half its side") }, { why: "off at the first hard blow", by: -1, is: c => c.nature?.picks?.givesUp === "at the first hard blow" }, { why: "of a kind inclined to run", by: -.3, is: ARRIVES.bears[1].is }
+    { why: "no fighter by trade", by: -.3, is: c => noFighter(c) > 0 }, { why: "timid", by: -.5, is: (c, temper) => temper === "timid" }, { why: "brave only in numbers", by: -.3, is: c => c.nature?.picks?.givesUp === "when half its side is gone" || !!c.nature?.givesUp.early?.includes("half its side") }, { why: "off at the first hard blow", by: -1, is: c => c.nature?.picks?.givesUp === "at the first hard blow" }, { why: "of a kind inclined to run", by: -.3, is: ARRIVES.bears[1].is }
   ],
   shots: [
     { why: "a weapon made for shooting", by: .5, is: c => c.strikes.some(s => s.ranged && !s.thrown && !s.spell) }, { why: "only something to throw", by: -.25, is: c => !c.strikes.some(s => s.ranged && !s.thrown) }, { why: "nothing to fight with hand to hand", by: 1, is: c => !c.strikes.some(s => !s.ranged && !s.spell) },

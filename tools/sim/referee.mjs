@@ -86,13 +86,13 @@ export const record = {
 };
 let cards = null; const spares = (who, k) => !!cards?.[who]?.immune?.has(C_NAME[k]);
 const live = () => { if (book.timed.length) book.timed = book.timed.filter(e => e.link !== undefined ? book.own[e.link * MAX + e.who] > 0 || book.timed.some(o => o !== e && o.who === e.who && o.k === e.link) || book.ills.some(q => q.who === e.who && q.ill.stages[q.stage - 1].conds.some(c => c.k === e.link && c.v > 0)) /* sickened by a disease as well: still sickened, still slowed (seed 535 with --party-plan) */ : (e.at === AT.MAKER ? book.begun[e.src] : e.at === AT.OWN_END ? book.ended[e.who] : book.begun[e.who]) < e.until); return book.timed; };
-/* "Flanking", worked out here a second time: some friend who is up and has it in melee reach stands so that a line from the middle of one's space to the middle of the other's goes in and out of the target's space by opposite sides or corners */
-function flankedBy(st, i, t) {
-  if (!st.card[t].flankable) return false; const x0 = st.x[t], y0 = st.y[t], x1 = x0 + st.sz[t], y1 = y0 + st.sz[t], ax = st.x[i] + st.sz[i] / 2, ay = st.y[i] + st.sz[i] / 2, e = 1e-6;
-  for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || st.dead[j] || st.out[j] || book.nap[j] || book.gave[j] || !st.card[j].reach) continue; const dx = st.x[j] + st.sz[j] / 2 - ax, dy = st.y[j] + st.sz[j] / 2 - ay; let a = 0, b = 1, no = false;
-    for (const [p, d, lo, hi] of [[ax, dx, x0, x1], [ay, dy, y0, y1]]) { if (!d) { if (p < lo - e || p > hi + e) no = true; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
-    if (no || a > b + e) continue; const near = (p, q) => Math.abs(p - q) < e, px = ax + a * dx, py = ay + a * dy, qx = ax + b * dx, qy = ay + b * dy;
-    if (near(px, x0) && near(qx, x1) || near(px, x1) && near(qx, x0) || near(py, y0) && near(qy, y1) || near(py, y1) && near(qy, y0)) return true; }
+/* "Flanking", worked out here a second time: some friend who is up and has it in melee reach stands so that a line from the middle of one's space to the middle of the other's goes in and out of the target's space by opposite sides or corners, up and down as well */
+export function flankedBy(st, i, t) {
+  if (!st.card[t].flankable) return false; const x0 = st.x[t], y0 = st.y[t], x1 = x0 + st.sz[t], y1 = y0 + st.sz[t], z0 = st.z[t], z1 = z0 + st.sz[t], level = j => st.z[i] === z0 && st.z[j] === z0, az = st.z[i] + st.sz[i] / 2, ax = st.x[i] + st.sz[i] / 2, ay = st.y[i] + st.sz[i] / 2, e = 1e-6;
+  for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || st.dead[j] || st.out[j] || book.nap[j] || book.gave[j] || !st.card[j].reach) continue; const dx = st.x[j] + st.sz[j] / 2 - ax, dy = st.y[j] + st.sz[j] / 2 - ay, dz = level(j) ? 0 : st.z[j] + st.sz[j] / 2 - az; let a = 0, b = 1, no = false;
+    for (const [p, d, lo, hi] of [[ax, dx, x0, x1], [ay, dy, y0, y1], ...(level(j) ? [] : [[az, dz, z0, z1]])]) { if (!d) { if (p < lo - e || p > hi + e) no = true; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
+    if (no || a > b + e) continue; const near = (p, q) => Math.abs(p - q) < e, px = ax + a * dx, py = ay + a * dy, qx = ax + b * dx, qy = ay + b * dy, pz = az + a * dz, qz = az + b * dz;
+    if (near(px, x0) && near(qx, x1) || near(px, x1) && near(qx, x0) || near(py, y0) && near(qy, y1) || near(py, y1) && near(qy, y0) || !level(j) && (near(pz, z0) && near(qz, z1) || near(pz, z1) && near(qz, z0))) return true; }
   return false;
 }
 const want = i8(KINDS * MAX), seen = i8(KINDS * MAX);

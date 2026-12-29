@@ -350,22 +350,39 @@ The rules are the module's own (`docs/features/bands.md`, `orders.md`, the Disci
 - **Told** as the events ORDER, HEARD, HEED, LEADER and KEPT. The play score doesn't blame a member for what it does on an order.
 - All numbers are first guesses.
 
-### Flying (`--flying`, step N9a: `flying.mjs`, `FLYING` in `brain.table.mjs`, `FLIGHT_RULES` in `rules.mjs`)
+### People who are no soldiers (`--packet --natures`, step N9b: `NO_FIGHTER`, `LIVES`, `PLEADS`, `LAGS`, `POST` in `brain.table.mjs`)
+Weighings, no rule for any one creature; every number is a first guess.
+
+- **Who is no fighter by trade** (`noFighter`): added up from the card and the nature (low level, a "... Specialist", left alone, timid; against it orders, a fighter's reactions, a charge, a zealot, a kind that stands its ground). Such a one is shaken more by a friend's fall and answers with less grit.
+- **What a life is worth** (`LIVES`, `hadEnough`): at 30% health or less (`FLIGHT.never`) a person weighs what they are there for against their life, as a hunting animal weighs its meal (`HUNTS`). A side that is winning keeps them. The rule for when a frightened one may leave above 30% is left as it was.
+- **Mercy with the door open** (`PLEADS`, `pleads`): one who gives up runs or lays down its arms, by who stands beside it, how far the way out is, how badly it is hurt, whether it is the last, and its nature. Never one who runs for help.
+- **No hero** (`LAGS`, `lags`): one who is no fighter lets others go first, and throws what it has; a crowd of its own, a blow or a beaten foe brings it on.
+- **A post under fire** (`POST`, `presses`): a guard shot at from outside its place goes farther from it with every such turn, and back when it is quiet; while it waits it uses the actions it has on foes in sight. The mindless keep their bounds.
+
+### Flying (`--flying`, steps N9a and N9b: `flying.mjs`, `FLYING` in `brain.table.mjs`, `FLIGHT_RULES` in `rules.mjs`)
 Meant to be on. 166 of the 763 cards have a fly Speed (143 of them are fielded; the other 23 walk less than 10 feet or not at all and are still left out).
 
-**The rules. EVERY LINE IS FROM MEMORY, TO CONFIRM ON ARCHIVES OF NETHYS.** Each stands in one place:
+**The rules**, each marked by what it rests on. Each stands in one place:
 
-| Rule as played | Where |
-| --- | --- |
-| Fly, one action, up to the fly Speed. Up, straight or diagonally, costs double; straight down 10 feet for 5 feet of movement | `FLIGHT_RULES.up`, `.down`, `climbCost` (`rules.mjs`), `flown`, `soar` (`engine.mjs`) |
-| Whoever ends its turn in the air without a Fly in that turn falls; a Fly of 0 feet hovers | `gravity` (`engine.mjs`) |
-| Distance and reach count the height; a creature is as tall as its space is wide | `gapHigh` (`rules.mjs`), `gap`, `gapTo` (`engine.mjs`) |
-| Flying over somebody is allowed when high enough; leaving a square in a foe's reach sets off reactions as any move does | `clearAt`, `soar` (`engine.mjs`) |
-| A fall does half its distance in bludgeoning damage and lands prone; up to 5 feet does nothing | `FLIGHT_RULES.fallShare`, `.fallFree`, `fallDamage` (`rules.mjs`), `falls` (`engine.mjs`) |
-| Knocked prone, immobilized, restrained, unconscious or paralysed in the air: it falls | `gravity` (`engine.mjs`) |
-| Arrest a Fall, a reaction of one with a fly Speed: Acrobatics DC 15, a success lands it gently | `FLIGHT_RULES.arrestDc`, `falls` |
-| Grabbed in the air: it doesn't fall while what holds it stands or stays up | `gravity` |
-| Abilities with a blow in the Fly (Eagle Dive, Powerful Dive, Swoop, Fast Swoop, Flying Strafe), read from the card's own text | `readDive` (`powers.mjs`), `card.dives`, `DO.DIVE` |
+| Rule as played | Rests on | Where |
+| --- | --- | --- |
+| Fly: one action with the move trait, up to the fly Speed | confirmed on Archives of Nethys 2026-12-28 | `flown`, `soar` (`engine.mjs`) |
+| Up, straight or diagonally, is difficult terrain: 5 feet more for each square | confirmed on Archives of Nethys 2026-12-28 | `FLIGHT_RULES.up`, `climbCost` (`rules.mjs`) |
+| Straight down: 10 feet for 5 feet of movement | confirmed on Archives of Nethys 2026-12-28 | `FLIGHT_RULES.down`, `climbCost` |
+| Every second diagonal of a turn counts 10 feet, slanting up or down as on the ground (N9b; until then a slant in height counted as a straight square) | confirmed on Archives of Nethys 2026-12-28 | `climbCost`, `flown`, `kept`, `price` (`flying.mjs`) |
+| Whoever ends its turn in the air without a Fly in that turn falls; a Fly of 0 feet hovers | confirmed on Archives of Nethys 2026-12-28 | `gravity` (`engine.mjs`) |
+| Flying down to the ground does no falling damage | confirmed on Archives of Nethys 2026-12-28 | `soar` |
+| A fall of more than 5 feet does half its distance in bludgeoning damage; prone if it took any damage | confirmed on Archives of Nethys 2026-12-28 | `FLIGHT_RULES.fallShare`, `.fallFree`, `fallDamage` (`rules.mjs`), `falls` (`engine.mjs`) |
+| Flanking counts all directions, above and below too (N9b; until then only the ground plan counted) | confirmed on Archives of Nethys 2026-12-28 | `oppositeHigh` (`rules.mjs`), `flanks` (`engine.mjs`) |
+| A fly Speed allows Arrest a Fall | confirmed on Archives of Nethys 2026-12-28 | `falls` |
+| Arrest a Fall: a reaction, Acrobatics DC 15; a success lands it gently, anything less and it falls | from memory | `FLIGHT_RULES.arrestDc`, `falls` |
+| Distance and reach count the height; a creature is as tall as its space is wide | from memory | `gapHigh` (`rules.mjs`), `gap`, `gapTo` (`engine.mjs`) |
+| Flying over somebody is allowed when high enough; leaving a square in a foe's reach sets off reactions as any move does | from memory | `clearAt`, `soar` (`engine.mjs`) |
+| Knocked prone, immobilized, restrained, unconscious or paralysed in the air: it falls | from memory | `gravity` (`engine.mjs`) |
+| Grabbed in the air: it doesn't fall while what holds it stands or stays up | from memory | `gravity` |
+| Abilities with a blow in the Fly (Eagle Dive, Powerful Dive, Swoop, Fast Swoop, Flying Strafe), read from the card's own text | the card's text | `readDive` (`powers.mjs`), `card.dives`, `DO.DIVE` |
+
+**Still to look up**, as exact questions: (1) May a creature on the ground Strike one in the air whenever the height is within its reach, and how tall is a creature of each size? (2) Does a flyer that is Tripped fall at once, and do Trip, Grapple and Shove work on it as on the ground? (3) Does a Fly out of, or through, a reach set off Reactive Strike as a Stride does, also when the reach is only crossed overhead? (4) Arrest a Fall: is the DC 15 whatever the height, and what do a critical success, a failure and a critical failure do? (5) Does a grabbed flyer have to Fly to stay up, does it fall when it can't, and does a restrained, immobilized, paralysed or unconscious one fall at once or at the end of its turn? (6) Does falling onto somebody hurt both?
 
 The list of unplayed powers still names those dives "not played", so that no older sum moves; with `--flying` they are played.
 
@@ -377,9 +394,9 @@ The list of unplayed powers still names those dives "not played", so that no old
 
 **The referee** keeps its own count of heights: nobody in the air at the end of a turn without a Fly in it, nobody through the ceiling or in another's room, no blow past its reach in three dimensions, a fall's damage and prone.
 
-**The plan check: differences for the module.** (1) `flyWorld` (`scripts/move.mjs`) takes whoever stands in a square to be in the way of a Fly at any height; `plancheck.mjs` counts only those whose room the flyer enters. (2) The module picks its own route, the one with the fewest squares, and then counts the climb: a route of the same length with more squares in it climbs cheaper, so it refuses a few Flys as 5 feet too long. (3) It has no ceiling. (4) It has no step that says which way a dive goes: those plans count as "context not built".
+**The plan check: differences for the module.** (1) `flyWorld` (`scripts/move.mjs`) takes whoever stands in a square to be in the way of a Fly at any height; `plancheck.mjs` counts only those whose room the flyer enters. (2) The module picks its own route, the one with the fewest squares, and then counts the climb: a route of the same length with more squares in it climbs cheaper, so it refuses a few Flys as 5 feet too long. (3) It has no ceiling. (4) It has no step that says which way a dive goes: those plans count as "context not built". (5) Its `heightCost` doesn't count a slant in height as a diagonal, so it gives such a Fly 5 feet too much now and then.
 
-**Not played:** wind, Maneuver in Flight, cover in three dimensions, Tumble Through in the air, flanking by height, carrying off prey (Punishing Momentum, Wing Thrash, Savage).
+**Not played:** wind, Maneuver in Flight, cover in three dimensions, Tumble Through in the air, carrying off prey (Punishing Momentum, Wing Thrash, Savage).
 
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
@@ -484,7 +501,7 @@ From the second round against recorded fights, from memory (the rules site could
 38. **Hardness** comes off damage after immunities, weaknesses and resistances, once for each blow.
 39. **A critical hit breaks construct armor** only when some of its damage gets through the Hardness. The other reading: any critical hit that deals damage.
 
-**Flight** (`--flying`): every rule in the table under "Flying" is from memory and to be confirmed on Archives of Nethys.
+**Flight** (`--flying`): the lines marked "from memory" in the table under "Flying", and the questions below it.
 
 ## Settled against Foundry
 Seen in eight recorded fights (PF2e 8.7.2, with PF2e Visioner 8.15.7), compared with `compare.mjs`:

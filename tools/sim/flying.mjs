@@ -25,20 +25,24 @@ const foe = (i, j) => st.side[i] !== st.side[j], stands = (i, j) => foe(i, j) &&
 export const wings = i => st.flying && st.side[i] === 1 && wing(i) > 0;
 
 /* ---- the ways through the air ---- */
-const sweepOf = () => ({ cost: new Int16Array(CELLS * 2), prev: new Int16Array(CELLS * 2), hops: new Int16Array(CELLS * 2) }), HERE = sweepOf(), THERE = sweepOf(), MOST = 80, bucket = Array.from({ length: MOST + 3 }, () => []);
+const sweepOf = () => ({ cost: new Int16Array(CELLS * 2), prev: new Int16Array(CELLS * 2), hops: new Int16Array(CELLS * 2), par: 0 }), HERE = sweepOf(), THERE = sweepOf(), MOST = 80, bucket = Array.from({ length: MOST + 3 }, () => []);
 const holds = (n, x, y, wall) => { if (x < 0 || y < 0 || x + n > W || y + n > H) return false; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (st.cells[v * W + u] >= wall) return false; return true; };
 /* what every square costs from (x, y) by air, on the flat: only rock and trunks are in the way, and foes when it goes low */
 function sweep(i, S, x, y, par, most, low) {
-  const n = st.sz[i], { cost, prev, hops } = S; cost.fill(32767); for (let k = 0; k <= MOST + 2; k++) bucket[k].length = 0; const s0 = (y * W + x) * 2 + par; cost[s0] = 0; prev[s0] = -1; hops[s0] = 0; bucket[0].push(s0); most = Math.min(most, MOST);
+  const n = st.sz[i], { cost, prev, hops } = S; S.par = par; cost.fill(32767); for (let k = 0; k <= MOST + 2; k++) bucket[k].length = 0; const s0 = (y * W + x) * 2 + par; cost[s0] = 0; prev[s0] = -1; hops[s0] = 0; bucket[0].push(s0); most = Math.min(most, MOST);
   const met = (u, v) => { for (let j = 0; j < st.n; j++) if (stands(i, j) && !st.sl[i] && st.z[j] < 2 && st.x[j] < u + n && u < st.x[j] + st.sz[j] && st.y[j] < v + n && v < st.y[j] + st.sz[j]) return true; return false; };
   for (let c = 0; c <= most; c++) for (let k = 0; k < bucket[c].length; k++) { const s = bucket[c][k]; if (cost[s] !== c) continue; const q = s >> 1, p = s & 1, a = q % W, b = (q - a) / W;
     for (let dy = -1; dy < 2; dy++) for (let dx = -1; dx < 2; dx++) { if (!dx && !dy) continue; const u = a + dx, v = b + dy, diag = dx && dy, d = c + (diag ? 1 + p : 1); if (d > most) continue; if (u < 0 || v < 0) continue; const to = (v * W + u) * 2 + (diag ? 1 - p : p); if (u >= W || v >= H || cost[to] <= d || !holds(n, u, v, TRUNK)) continue;
       if (diag && st.solid) { let shut = false; for (let e = 0; e < n && !shut; e++) for (let f = 0; f < n; f++) if (st.cells[(b + e) * W + u + f] === SOLID || st.cells[(v + e) * W + a + f] === SOLID) { shut = true; break; } if (shut) continue; }
       if (low && met(u, v)) continue; cost[to] = d; prev[to] = s; hops[to] = S.hops[s] + 1; bucket[d].push(to); } }
 }
+/* the diagonals behind it at state s, those from before the way began among them: what the way cost over its squares is every second one of them, and the state says whether there is an odd one */
+const slants = (S, s) => 2 * (S.cost[s] - S.hops[s]) + (s & 1), kept = S => ({ cost: S.cost.slice(), prev: S.prev.slice(), hops: S.hops.slice(), par: S.par });
 /* the cheaper of the two ways to a square, counting the height; and what it costs */
 const far = { s: -1, all: 1e9 };
-function cheapest(S, q, dz) { far.s = -1; far.all = 1e9; for (const s of [q * 2, q * 2 + 1]) if (S.cost[s] < 32767) { const a = S.cost[s] + climbCost(S.hops[s], dz); if (a < far.all) { far.all = a; far.s = s; } } return far; }
+function cheapest(S, q, dz) { far.s = -1; far.all = 1e9; for (const s of [q * 2, q * 2 + 1]) if (S.cost[s] < 32767) { const a = S.cost[s] + climbCost(S.hops[s], dz, slants(S, s) - S.par, S.par); if (a < far.all) { far.all = a; far.s = s; } } return far; }
+/* the odd diagonal behind it when it has come to state s, dz squares higher */
+const after = (S, s, dz) => { climbCost(S.hops[s], dz, slants(S, s) - S.par, S.par); return climbCost.par; };
 /* one Fly along so many squares from place k of the way to place e, up or down to z: it climbs as it sets out and comes down as it arrives */
 function leg(way, k, e, z0, z) {
   const c = way[e] >> 1; put(DO.FLY, c % W, Math.floor(c / W)); const p = st.pn - 1, n = Math.max(1, e - k); st.ps[p] = st.pathN; const note = (s, h) => { st.path[st.pathN] = s >> 1; st.pathZ[st.pathN++] = h; }; note(way[k], z0);
@@ -47,11 +51,12 @@ function leg(way, k, e, z0, z) {
 /** Writes the way to state s of S, from z0 to z1, in as many Flys as it takes and `most` at the most, each of `far` squares; between them it goes as high as `cruise`. Returns how many it took; there: it arrives. */
 const laid = { n: 0, there: false, x: 0, y: 0, z: 0, par: 0 };
 function fly(i, S, s, z0, z1, each, most, cruise) {
-  const way = []; for (let q = s; q >= 0; q = S.prev[q]) way.push(q); way.reverse(); const m = way.length - 1, cost = k => S.cost[way[k]]; let k = 0, z = z0; laid.n = 0; laid.there = false;
-  while (laid.n < most) { if (cost(m) - cost(k) + climbCost(m - k, z1 - z) <= each) { leg(way, k, m, z, z1); k = m; z = z1; laid.n++; laid.there = true; break; }
-    let e = -1, h = z; for (let q = m; q >= k && e < 0; q--) { if (cost(q) - cost(k) > each) continue; const c = way[q] >> 1; for (const t of new Set([Math.max(z, cruise), z])) if ((q > k || t > z) && cost(q) - cost(k) + climbCost(q - k, t - z) <= each && rests3(i, c % W, Math.floor(c / W), t)) { e = q; h = t; break; } }
-    if (e < 0) break; leg(way, k, e, z, h); k = e; z = h; laid.n++; }
-  const c = way[k] >> 1; laid.x = c % W; laid.y = Math.floor(c / W); laid.z = z; laid.par = way[k] & 1; return laid.n;
+  const way = []; for (let q = s; q >= 0; q = S.prev[q]) way.push(q); way.reverse(); const m = way.length - 1; let k = 0, z = z0, par = plans(DO.FLY) ? laid.par : S.par; laid.n = 0; laid.there = false;
+  const price = (e, h) => { const n = e - k, d = slants(S, way[e]) - slants(S, way[k]); return n + (d + par >> 1) + climbCost(n, h - z, d, par); };   /* of one Fly from where it is now; climbCost.par: the odd diagonal after it */
+  while (laid.n < most) { if (price(m, z1) <= each) { par = climbCost.par; leg(way, k, m, z, z1); k = m; z = z1; laid.n++; laid.there = true; break; }
+    let e = -1, h = z; for (let q = Math.min(m, k + each); q >= k && e < 0; q--) { const c = way[q] >> 1; for (const t of new Set([Math.max(z, cruise), z])) if ((q > k || t > z) && price(q, t) <= each && rests3(i, c % W, Math.floor(c / W), t)) { e = q; h = t; break; } }
+    if (e < 0) break; price(e, h); par = climbCost.par; leg(way, k, e, z, h); k = e; z = h; laid.n++; }
+  const c = way[k] >> 1; laid.x = c % W; laid.y = Math.floor(c / W); laid.z = z; laid.par = par; return laid.n;
 }
 /* would the engine let it fly so? The plan's Flys are measured with the engine's own rule, one after the other */
 function holdsGood(i) {
@@ -102,7 +107,7 @@ const harm = (i, t, b, left) => left <= 0 ? 0 : at(i, b.z, () => { let v = runOf
 const stabs = (i, d, t, b) => at(i, b.z, () => { arm(i); const was = st.will?.only; let k = -1, v = 0; for (const s of d.only) if (canHit(i, st.card[i].strikes[s], t, b.x, b.y) && st.card[i].strikes[s].avg > v) { v = st.card[i].strikes[s].avg; k = s; } void was; return k; });
 /* a straight way, for a dive that asks for one: as states of its own small sweep, or null */
 function line(i, x0, y0, x1, y1, S) {
-  const l = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); if (!l) return null; S.cost.fill(32767); let x = x0, y = y0, p = st.diag, c = 0, s = (y0 * W + x0) * 2 + p; S.cost[s] = 0; S.prev[s] = -1; S.hops[s] = 0;
+  const l = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)); if (!l) return null; S.par = st.diag; S.cost.fill(32767); let x = x0, y = y0, p = st.diag, c = 0, s = (y0 * W + x0) * 2 + p; S.cost[s] = 0; S.prev[s] = -1; S.hops[s] = 0;
   for (let q = 1; q <= l; q++) { const u = Math.round(x0 + (x1 - x0) * q / l), v = Math.round(y0 + (y1 - y0) * q / l), diag = u !== x && v !== y; if (!holds(st.sz[i], u, v, TRUNK)) return null; c += diag ? 1 + p : 1; if (diag) p = 1 - p; const to = (v * W + u) * 2 + p; S.cost[to] = c; S.prev[to] = s; S.hops[to] = q; s = to; x = u; y = v; } return s;
 }
 
@@ -156,7 +161,7 @@ function weighs(i, w) {
     if (!swoops) continue;
     /* in, a blow, and out */
     const b_ = here ?? (L > 2 ? spot(i, HERE, t, z0, true, v * (L - 2)) ?? spot(i, HERE, t, z0, false, v * (L - 2)) : null), n = here ? 0 : b_ ? Math.max(1, Math.ceil(b_.all / v)) : 9;
-    if (b_ && L - n >= 2) { sweep(i, THERE, b_.x, b_.y, b_.s < 0 ? st.diag : b_.s & 1, v, b_.z < 2); const r = refuge(i, THERE, b_.z, zc, v); if (r) { const d = harm(i, t, b_, L - n - 1), out = { ...r, way: { cost: THERE.cost.slice(), prev: THERE.prev.slice(), hops: THERE.hops.slice() } }; if (d > 0) put_((d * lean(t) - care * exposed(i, r.x, r.y, r.z)) * grabs, "swoops", () => { if (!here) { fly(i, HERE, b_.s, z0, b_.z, v, L - 2, z0); if (!laid.there) return void (st.pn = 0); } at(i, b_.z, () => { me.x = b_.x; me.y = b_.y; me.left = L - n - 1; strikesOnly(i, t, L - n - 1, 1); }); if (grabs === 1) /* the one that holds on sees first whether it has hit */ fly(i, out.way, out.s, b_.z, out.z, v, 1, zc); }, t); } }
+    if (b_ && L - n >= 2) { sweep(i, THERE, b_.x, b_.y, b_.s < 0 ? st.diag : after(HERE, b_.s, b_.z - z0), v, b_.z < 2); const r = refuge(i, THERE, b_.z, zc, v); if (r) { const d = harm(i, t, b_, L - n - 1), out = { ...r, way: kept(THERE) }; if (d > 0) put_((d * lean(t) - care * exposed(i, r.x, r.y, r.z)) * grabs, "swoops", () => { if (!here) { fly(i, HERE, b_.s, z0, b_.z, v, L - 2, z0); if (!laid.there) return void (st.pn = 0); } at(i, b_.z, () => { me.x = b_.x; me.y = b_.y; me.left = L - n - 1; strikesOnly(i, t, L - n - 1, 1); }); if (grabs === 1) /* the one that holds on sees first whether it has hit */ fly(i, out.way, out.s, b_.z, out.z, v, 1, zc); }, t); } }
     dive(i, w, t, { put_, lean, care, v, L, z0, x0, y0, zc, grabs });
   }
   if (does <= 0 && !found.some(f => f.score > 0 && (f.kind === "swoops" || f.kind === "dives" || f.kind === "lands" && !(high && care > FLYING.low)))) comes(i, w, targets, { put_, care, v, L, z0, x0, y0, zc, high });
@@ -165,16 +170,16 @@ function weighs(i, w) {
 /* the abilities with a blow in the Fly */
 function dive(i, w, t, { put_, lean, care, v, L, z0, x0, y0, zc, grabs }) {
   const c = st.card[i]; for (let a = 0; a < c.dives.length; a++) { const d = c.dives[a]; if (d.cost > L) continue; const most = v * d.times;
-    if (d.through) { const b = spot(i, HERE, t, z0, true, most) ?? spot(i, HERE, t, z0, false, most), k = b ? stabs(i, d, t, b) : -1; if (k < 0) continue; const s = c.strikes[k], rest = Math.max(most - b.all, 0); sweep(i, THERE, b.x, b.y, b.s & 1, Math.max(rest, L > d.cost ? v : 0), b.z < 2); const r = refuge(i, THERE, b.z, zc, rest) ?? (L > d.cost ? refuge(i, THERE, b.z, zc, v) : null), extra = r && r.all > rest, way = r && { cost: THERE.cost.slice(), prev: THERE.prev.slice(), hops: THERE.hops.slice() };
+    if (d.through) { const b = spot(i, HERE, t, z0, true, most) ?? spot(i, HERE, t, z0, false, most), k = b ? stabs(i, d, t, b) : -1; if (k < 0) continue; const s = c.strikes[k], rest = Math.max(most - b.all, 0); sweep(i, THERE, b.x, b.y, after(HERE, b.s, b.z - z0), Math.max(rest, L > d.cost ? v : 0), b.z < 2); const r = refuge(i, THERE, b.z, zc, rest) ?? (L > d.cost ? refuge(i, THERE, b.z, zc, v) : null), extra = r && r.all > rest, way = r && kept(THERE);
       const other = d.hits > 1 ? st.card.findIndex((_, j) => j !== t && j < st.n && stands(i, j) && at(i, b.z, () => canHit(i, s, j, b.x, b.y))) : -1, h = one(i, k, t, b) + (other >= 0 ? .8 * one(i, k, other, b) : 0), end = r ?? b;
       /* what is left of the turn: from the ground beside it, more blows; from the air, nothing */
       put_((h * lean(t) * FLYING.own - care * exposed(i, end.x, end.y, end.z)) * (r ? grabs : 1), "dives", () => { put(DO.DIVE, a); fly(i, HERE, b.s, z0, b.z, most, 1, z0); if (!laid.there) return void (st.pn = 0); put(DO.STRIKE, k, t); if (other >= 0) put(DO.STRIKE, k, other); if (r) { if (extra && rest > 0) return void (st.pn = 0); fly(i, way, r.s, b.z, r.z, extra ? v : rest, 1, zc); } }, t); continue; }
     /* down on it out of the height, and it ends there. From the ground it would have to climb first */
     const drop = Math.max(d.drops / 5, 1), climbs = z0 < drop, h0 = climbs ? Math.min(highest(i), Math.floor(v / 2), drop + 1) : z0; if (h0 < drop || climbs && L <= d.cost || climbs && !rests3(i, x0, y0, h0)) continue; let b = null, way = null;
-    if (d.straight) { const n = st.sz[i], m = st.sz[t]; for (let y = st.y[t] - n; y <= st.y[t] + m; y++) for (let x = st.x[t] - n; x <= st.x[t] + m; x++) { if (x < 0 || y < 0 || x + n > W || y + n > H || !rests3(i, x, y, 0) || !at(i, 0, () => bitesAt(i, t, x, y))) continue; const s = line(i, x0, y0, x, y, THERE); if (s === null || THERE.cost[s] + climbCost(THERE.hops[s], -h0) > most || b && THERE.cost[s] >= b.all) continue; b = { s, x, y, z: 0, all: THERE.cost[s] }; way = { cost: THERE.cost.slice(), prev: THERE.prev.slice(), hops: THERE.hops.slice() }; } }
-    else { sweep(i, THERE, x0, y0, st.diag, most, h0 < 2); b = spot(i, THERE, t, h0, false, most); way = b && { cost: THERE.cost.slice(), prev: THERE.prev.slice(), hops: THERE.hops.slice() }; } if (!b || 5 * way.hops[b.s] < d.forward) continue;
-    const k = stabs(i, d, t, b), left = L - d.cost - (climbs ? 1 : 0); if (k < 0) continue; let r = null, out = null; if (left > 0 && !d.takes) { sweep(i, THERE, b.x, b.y, b.s & 1, v, true); r = refuge(i, THERE, 0, zc, v); out = r && { cost: THERE.cost.slice(), prev: THERE.prev.slice(), hops: THERE.hops.slice() }; } const end = r ?? b, h = one(i, k, t, b) * (d.takes ? FLYING.takes : 1);
-    put_(h * lean(t) * FLYING.own - care * exposed(i, end.x, end.y, end.z), "dives", () => { if (climbs) { const s = (y0 * W + x0) * 2 + st.diag; leg([s], 0, 0, z0, h0); } put(DO.DIVE, a); fly(i, way, b.s, h0, 0, most, 1, h0); if (!laid.there) return void (st.pn = 0); put(DO.STRIKE, k, t); if (r) fly(i, out, r.s, 0, r.z, v, 1, zc); }, t); }
+    if (d.straight) { const n = st.sz[i], m = st.sz[t]; for (let y = st.y[t] - n; y <= st.y[t] + m; y++) for (let x = st.x[t] - n; x <= st.x[t] + m; x++) { if (x < 0 || y < 0 || x + n > W || y + n > H || !rests3(i, x, y, 0) || !at(i, 0, () => bitesAt(i, t, x, y))) continue; const s = line(i, x0, y0, x, y, THERE); if (s === null || THERE.cost[s] + climbCost(THERE.hops[s], -h0, slants(THERE, s) - THERE.par, THERE.par) > most || b && THERE.cost[s] >= b.all) continue; b = { s, x, y, z: 0, all: THERE.cost[s] }; way = kept(THERE); } }
+    else { sweep(i, THERE, x0, y0, st.diag, most, h0 < 2); b = spot(i, THERE, t, h0, false, most); way = b && kept(THERE); } if (!b || 5 * way.hops[b.s] < d.forward) continue;
+    const k = stabs(i, d, t, b), left = L - d.cost - (climbs ? 1 : 0); if (k < 0) continue; let r = null, out = null; if (left > 0 && !d.takes) { sweep(i, THERE, b.x, b.y, after(way, b.s, -h0), v, true); r = refuge(i, THERE, 0, zc, v); out = r && kept(THERE); } const end = r ?? b, h = one(i, k, t, b) * (d.takes ? FLYING.takes : 1);
+    put_(h * lean(t) * FLYING.own - care * exposed(i, end.x, end.y, end.z), "dives", () => { if (climbs) { const s = (y0 * W + x0) * 2 + st.diag; leg([s], 0, 0, z0, h0); laid.par = st.diag; } put(DO.DIVE, a); fly(i, way, b.s, h0, 0, most, 1, h0); if (!laid.there) return void (st.pn = 0); put(DO.STRIKE, k, t); if (r) fly(i, out, r.s, 0, r.z, v, 1, zc); }, t); }
 }
 /* one Strike's worth from there */
 const one = (i, k, t, b) => { const w = st.will, was = w?.only, s = st.card[i].strikes[k]; if (!w) return at(i, b.z, () => runOf(i, t, b.x, b.y, 1, 1)); w.only = q => q === s; try { return at(i, b.z, () => runOf(i, t, b.x, b.y, 1, 1)); } finally { w.only = was; } };

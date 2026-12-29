@@ -22,17 +22,29 @@ export const attackPenalty = (n, agile) => n <= 0 ? 0 : n === 1 ? (agile ? -4 : 
 /** "Range and Range Increment": -2 for each increment past the first; nothing past the sixth (null). A plain maximum (inc 0) has no penalty. */
 export const rangePenalty = (feet, inc, max) => feet > max ? null : inc > 0 && feet > inc ? -2 * (Math.ceil(feet / inc) - 1) : 0;
 
-/* ---- FLIGHT (--flying). Every line here is FROM MEMORY, TO CONFIRM ON ARCHIVES OF NETHYS; each stands in this one place, so that it can be put right here (README, "Flying") ----
+/* ---- FLIGHT (--flying). Each stands in this one place, so that it can be put right here. BOOK: confirmed on Archives of Nethys 2026-12-28; MEMORY: still to look up (README, "Flying") ----
    Heights are in squares of 5 feet: 0 is the ground, and a creature is as tall as its space is wide. */
 export const FLIGHT_RULES = {
-  up: 2,            /* "Fly": upward, straight or diagonally, is difficult ground: twice the movement */
-  down: 2,          /* ... straight down goes 10 feet for every 5 feet of movement */
-  fallShare: .5,    /* "Falling": bludgeoning damage, half the distance fallen (rounded down) */
-  fallFree: 5,      /* ... after more than so many feet; whoever takes any of it lands prone */
-  arrestDc: 15      /* "Arrest a Fall": a reaction of one with a fly Speed, Acrobatics; a success, and it comes down gently */
+  up: 2,            /* BOOK "Fly": moving upward, straight or diagonally, is moving through difficult terrain: 5 feet more for each square up */
+  down: 2,          /* BOOK ... straight down goes 10 feet for every 5 feet of movement */
+  fallShare: .5,    /* BOOK "Falling": bludgeoning damage, half the distance fallen (rounded down) */
+  fallFree: 5,      /* BOOK ... after more than so many feet; whoever takes any damage lands prone */
+  arrestDc: 15      /* MEMORY "Arrest a Fall": a reaction of one with a fly Speed (that much is BOOK), Acrobatics; a success, and it comes down gently */
 };
-/** What a change of height adds to a Fly, in squares of its Speed. moved: how many squares it goes on the flat meanwhile; dz: squares up (over 0) or down. (The module's heightCost says the same in feet; flying.test.mjs holds the two together.) */
-export const climbCost = (moved, dz) => dz > 0 ? FLIGHT_RULES.up * dz - Math.min(dz, moved) : dz < 0 ? Math.ceil(Math.max(0, -dz - moved) / FLIGHT_RULES.down) : 0;
+/** What a change of height adds to a Fly, in squares of its Speed. moved: how many squares it goes on the flat meanwhile; dz: squares up (over 0) or down; slant: how many of the flat ones are diagonals; par: 1 with an odd number of diagonals behind it this turn.
+    BOOK "Three dimensions": a square up or down and along is a diagonal, and every second diagonal is 10 feet, as on the ground. It changes height first where its way is slanting anyway: that makes no more diagonals. climbCost.par: the odd diagonal after it. (The module's heightCost leaves those diagonals out.) */
+export function climbCost(moved, dz, slant = 0, par = 0) {
+  const steep = Math.abs(dz), along = Math.min(moved, steep), free = Math.min(slant, along), base = slant + par >> 1; let s = along - free;
+  if (dz > 0) { climbCost.par = slant + par + s & 1; return FLIGHT_RULES.up * (steep - along) + (FLIGHT_RULES.up - 1) * along + (slant + par + s >> 1) - base; }
+  /* down: as many of its squares slantwise as is cheapest, the rest straight down */
+  let best = 1e9, b = 0; for (; s >= 0; s--) { const c = (slant + par + s >> 1) - base + Math.ceil((steep - free - s) / FLIGHT_RULES.down); if (c < best) { best = c; b = s; } } climbCost.par = slant + par + b & 1; return best;
+}
+/** BOOK "Flanking works in all directions": does the line from the middle of space a to the middle of space b go in and out of the target's by opposite sides or corners, height counted? Each: x, y, side, height, in squares; as tall as it is wide. */
+export function oppositeHigh(ax, ay, as, az, bx, by, bs, bz, x, y, s, z) {
+  const p = [ax + as / 2, ay + as / 2, az + as / 2], d = [bx + bs / 2 - p[0], by + bs / 2 - p[1], bz + bs / 2 - p[2]], lo = [x, y, z], near = (u, v) => Math.abs(u - v) < 1e-6; let a = 0, b = 1;
+  for (let k = 0; k < 3; k++) { if (!d[k]) { if (p[k] < lo[k] - 1e-6 || p[k] > lo[k] + s + 1e-6) return false; continue; } const u = (lo[k] - p[k]) / d[k], v = (lo[k] + s - p[k]) / d[k]; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); }
+  if (a > b + 1e-6) return false; for (let k = 0; k < 3; k++) { const u = p[k] + a * d[k], v = p[k] + b * d[k]; if (near(u, lo[k]) && near(v, lo[k] + s) || near(u, lo[k] + s) && near(v, lo[k])) return true; } return false;
+}
 /** Feet between two creatures at different heights (az, bz), as the module measures it (distanceBetween, scripts/move.mjs): the three distances in squares, the longest counted whole, half of the second and a quarter of the third more. */
 export function gapHigh(ax, ay, as, az, bx, by, bs, bz, reach = 0) {
   if (az === bz) return gapFt(ax, ay, as, bx, by, bs, reach); const flat = bx < ax + as && bx + bs > ax && by < ay + as && by + bs > ay, dx = flat ? 0 : Math.max(bx - ax - as, ax - bx - bs, 0) + 1, dy = flat ? 0 : Math.max(by - ay - as, ay - by - bs, 0) + 1, dz = bz < az + as && bz + bs > az ? 0 : Math.max(bz - az - as, az - bz - bs, 0) + 1;

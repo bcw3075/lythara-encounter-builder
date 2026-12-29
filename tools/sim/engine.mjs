@@ -3,7 +3,7 @@
    rules.mjs; what a creature chooses is in brains.mjs; what must never happen is in referee.mjs. */
 import { oppositeSides } from "../../scripts/flank.mjs";   /* "Flanking": the module's own copy of PF2e's test */
 import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
-import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
+import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, oppositeHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
 import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
 import { aimArea } from "../../scripts/area.mjs";
 import { isSpared } from "../../scripts/wording.mjs";
@@ -201,7 +201,7 @@ const meetsOne = (i, x, y, goal, t, feet) => gapTo(i, x, y, t, goal === GOAL.RAN
 export function flanks(i, x, y, t) {
   if (!st.card[t].flankable || st.card[t].denies >= st.card[i].level) return false;   /* "Deny Advantage": not off-guard to flankers of its own level or lower */
   for (let j = 0; j < st.n; j++) { if (j === i || st.side[j] !== st.side[i] || !up(j) || idle(j) || !st.card[j].reach || gap(j, t, st.card[j].reach) > st.card[j].reach || !loe(st.x[j], st.y[j], st.sz[j], st.x[t], st.y[t], st.sz[t])) continue;
-    A.square[0] = x; A.square[1] = y; A.size = st.sz[i]; B.square[0] = st.x[j]; B.square[1] = st.y[j]; B.size = st.sz[j]; M.square[0] = st.x[t]; M.square[1] = st.y[t]; M.size = st.sz[t]; if (oppositeSides(A, B, M)) return true; }
+    A.square[0] = x; A.square[1] = y; A.size = st.sz[i]; B.square[0] = st.x[j]; B.square[1] = st.y[j]; B.size = st.sz[j]; M.square[0] = st.x[t]; M.square[1] = st.y[t]; M.size = st.sz[t]; if (st.z[i] === st.z[t] && st.z[j] === st.z[t] ? oppositeSides(A, B, M) : oppositeHigh(x, y, st.sz[i], st.z[i], st.x[j], st.y[j], st.sz[j], st.z[j], st.x[t], st.y[t], st.sz[t], st.z[t])) return true; }
   return false;
 }
 
@@ -722,11 +722,11 @@ function grounded(i) { if (st.z[i]) st.aloft--; st.z[i] = 0; }
 export const lift = (i, z) => { if (!st.z[i] && z) { clearSquares(i); st.aloft++; } else if (st.z[i] && !z) st.aloft--; st.z[i] = z; };
 /** What a Fly along the way at path[s0], m places long, costs in squares of its Speed, or -1: it can't be flown. Nothing solid and no trunk may be in it at any height (trees and rock are taken to be higher than anybody flies here); a foe may be flown over or under where there is room between (no check of Tumble Through is played). fits: it must be able to stay where it ends */
 export function flown(i, s0, m) {
-  const n = st.sz[i]; let x = st.x[i], y = st.y[i], z = st.z[i], par = st.diag, flat = 0, moved = 0; const z0 = z; if (m < 1 || st.path[s0] !== y * W + x || st.pathZ[s0] !== z) return -1;
+  const n = st.sz[i]; let x = st.x[i], y = st.y[i], z = st.z[i], par = st.diag, flat = 0, moved = 0, slant = 0; const z0 = z; if (m < 1 || st.path[s0] !== y * W + x || st.pathZ[s0] !== z) return -1;
   for (let q = 1; q < m; q++) { const p = st.path[s0 + q], nx = p % W, ny = Math.floor(p / W), nz = st.pathZ[s0 + q], go = Math.max(Math.abs(nx - x), Math.abs(ny - y)); if (go > 1 || nz < 0 || nz > highest(i) || nx + n > W || ny + n > H || Math.sign(nz - z) * Math.sign(st.pathZ[s0 + m - 1] - z0) < 0) return -1;
-    if (go) { const diag = nx !== x && ny !== y; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { if (st.cells[(ny + v) * W + nx + u] >= TRUNK) return -1; if (diag && st.solid && (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID)) return -1; } flat += diag ? 1 + par : 1; if (diag) par = 1 - par; moved++; }
+    if (go) { const diag = nx !== x && ny !== y; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { if (st.cells[(ny + v) * W + nx + u] >= TRUNK) return -1; if (diag && st.solid && (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID)) return -1; } flat += diag ? 1 + par : 1; if (diag) { par = 1 - par; slant++; } moved++; }
     for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && !st.out[j] && st.side[j] !== st.side[i] && !st.gave[j] && !st.sl[i] && inRoom(i, nx, ny, nz, j)) return -1; x = nx; y = ny; z = nz; }
-  flown.par = par; flown.moved = moved; return flat + climbCost(moved, z - z0);
+  const more = climbCost(moved, z - z0, slant, st.diag); flown.par = climbCost.par; flown.moved = moved; return flat + more;
 }
 const inRoom = (i, x, y, z, j) => { const n = st.sz[i], m = st.sz[j]; return st.x[j] < x + n && x < st.x[j] + m && st.y[j] < y + n && y < st.y[j] + m && st.z[j] < z + n && z < st.z[j] + m; };
 /** May i be at (x, y), z squares up, when its move is over: room in the air, or on the ground a square it can stand in? */
