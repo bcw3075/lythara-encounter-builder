@@ -1003,7 +1003,7 @@ function aimsFor(combat, tok, area, { range = null, touch = false, spares = null
   fixed.aims ??= new Map(); if (fixed.aims.has(key)) return fixed.aims.get(key)?.map(x => ({ ...x })) ?? null;
   const target = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token) && !(o.looks && isDeadNow(o.token.actor)));
   const fallen = new Set(target.filter(o => o.looks && !o.pointed && fallenNow(o.token.actor)).map(o => o.id));
-  const foes = target.filter(o => !fallen.has(o.id)).map(o => ({ id: o.id, square: o.square, size: sizeOf(o.token) }));
+  const foes = target.filter(o => !fallen.has(o.id)).map(o => ({ id: o.id, square: o.square, size: o.pointed ? 1 : sizeOf(o.token) }));
   if (!foes.length) { fixed.aims.set(key, null); return null; }
   const friends = new Set([tok, ...alliesOf(scene, tok)].filter(t => !sparedBy(spares, tok, t)).map(t => t.id)), foeLabel = new Map(target.map(o => [o.id, labels[o.id]]));
   const walls = fixed.walls ?? solidWalls(scene, levelOf(tok)), tried = [];
@@ -1020,10 +1020,10 @@ function aimsFor(combat, tok, area, { range = null, touch = false, spares = null
   fixed.aims.set(key, out); return out.map(x => ({ ...x }));
 }
 /** The creatures an area is tested against, with each foe known only by Point Out where the monster believes it stands (0.66.1, EB-64): its believed
-    square and height, never its token's (review 6: built from the belief, so one that has really died or gone below ground is still there for it). */
+    square and height, one square of it, never its token's own (its size isn't known to the monster, 0.86.0) (review 6: built from the belief, so one that has really died or gone below ground is still there for it). */
 function believedCreatures(creatures, pointed) {
   const ids = new Set(pointed.map(o => o.id));
-  return [...creatures.filter(c => !ids.has(c.id)), ...pointed.map(o => { const elev = Number(o.height) || 0, size = sizeOf(o.token); return { id: o.id, square: o.square, size, elev, top: elev + (Number(o.token.depth) || size) * 5 }; })];
+  return [...creatures.filter(c => !ids.has(c.id)), ...pointed.map(o => { const elev = Number(o.height) || 0; return { id: o.id, square: o.square, size: 1, elev, top: elev + 5 }; })];
 }
 /** Out of the fight but not dead (0.66.1, EB-63): dying, or at 0 HP. An unconscious creature with Hit Points (asleep) is not. */
 const fallenNow = actor => !!actor && !isDeadNow(actor) && ((actor.hitPoints?.value ?? 1) <= 0 || !!actor.hasCondition?.("dying"));
@@ -1733,7 +1733,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)), ...reloadOf(actor, combat, tok, { id, strike: a }) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {};
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token) && !swallowedBy(combat, tok, o.token), ...(swallowedBy(combat, tok, o.token) ? { swallowed: true } : {}), ...(gripNew(combat, tok, o.token) ? { heldNew: true } : {}), ...(turns(combat).grips?.[tok.id]?.[tokenId]?.hand ? { handHeld: true } : {}), ...(!swallowedBy(combat, tok, o.token) && maybeHeld(combat, tok, o.token) ? { maybeHeld: true } : {}), ...(holders.has(tokenId) ? { holding: true } : {}), ...(o.state !== "hidden" && o.token.actor?.hasCondition?.("prone") ? { prone: true } : {}) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0, size: 1, depth: 1 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3), and one square of it: a refused Strike says how far off it is, which would tell its size (0.86.0) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token) && !swallowedBy(combat, tok, o.token), ...(swallowedBy(combat, tok, o.token) ? { swallowed: true } : {}), ...(gripNew(combat, tok, o.token) ? { heldNew: true } : {}), ...(turns(combat).grips?.[tok.id]?.[tokenId]?.hand ? { handHeld: true } : {}), ...(!swallowedBy(combat, tok, o.token) && maybeHeld(combat, tok, o.token) ? { maybeHeld: true } : {}), ...(holders.has(tokenId) ? { holding: true } : {}), ...(o.state !== "hidden" && o.token.actor?.hasCondition?.("prone") ? { prone: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
   const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersNear(combat, tok)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
@@ -2081,8 +2081,8 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
   const who = new Map(), sizes = new Map(), spare = new Set(), swarm = isSwarm(tok);   /* who stays true for a swarm too: freeAt is about where others can stand */
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const ally = !!t.actor.isAllyOf?.(tok.actor), body = bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on */
-    const told = known?.at?.get(leadOf(t).id), spot = told ?? squareOf(t, scene), wide = told ? 1 : sizeOf(t);   /* where it believes it is (0.86.0) */
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const told = known?.at?.get(leadOf(t).id), ally = !!t.actor.isAllyOf?.(tok.actor), body = told ? null : bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on. Of one only pointed out it can't know that it is down, nor how big (0.86.0) */
+    const spot = told ?? squareOf(t, scene), wide = told ? 1 : sizeOf(t);   /* where it believes it is (0.86.0) */
     if (body && ally && !isDeadNow(t.actor)) for (const [i, j] of footprintAt(spot, wide)) spare.add(`${i},${j}`);   /* a Trample still goes round a friend who is down */
     if (body === "share") continue;
     for (const [i, j] of footprintAt(spot, wide)) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, ally && !isDeadNow(t.actor) ? Infinity : told ? SIZE_ORDER.indexOf("med") : SIZE_ORDER.indexOf(t.actor.size))); } }
@@ -2224,10 +2224,12 @@ async function judgeNow(combat, requestId) {
   /* 0.66.0 (the Darkmoon Vale game of 2026-12-12): a healer that heals nobody while a friend is low, a caster that casts nothing with spells left, a
      tactician that stays flanked: part of the same one ask */
   const mayAsk = !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged, tokT = sceneOf(combat).tokens.get(r.tokenId);
-  const tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
   const forms = tokT ? P(tokT, combat) : IT;
   /* once a turn: a new plan in the middle of it is a request of its own and isn't asked again */
   const askedBefore = r.combatantId && r.round != null && Object.entries(turns(combat).requests ?? {}).some(([id, x]) => id !== requestId && x?.nudged && !x.reaction && x.combatantId === r.combatantId && x.round === r.round);
+  /* the third swing is asked about once a turn too (0.86.0, the last outside read): a target that falls is a new plan, and each ask is paid thinking */
+  const swings = list => askedBefore && !clean.plan.swing ? list.filter(t => t.key !== "swing") : list;
+  const tactics = !r.reaction && tokT?.actor ? swings(await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; })) : [];
   const wasted = r.reaction || askedBefore ? "" : wastedAsk(c.steps, facts ?? {});   /* 0.79.0: steps that undo each other, in the same one ask; 0.85.0: a setup nothing uses */
   if ((askSpare || flankWhy || wasted || tactics.length) && mayAsk) {
     /* 0.85.0: unticked, or the turn over, while the plan was being checked: no question goes out for a turn that is hers or gone (each one is paid thinking) */
@@ -2239,7 +2241,7 @@ async function judgeNow(combat, requestId) {
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
   /* 0.66.0 live test: only for an ask that stands without the plan's excuse (a Heal cast with a "noSpell" given anyway said "Casts nothing") */
   const standing = Object.keys(TACTIC_NOTES).some(k => clean.plan[k]) && !r.reaction && tokT?.actor
-    ? new Set((await tacticsFor(combat, r, tokT, Object.fromEntries(Object.entries(clean.plan).filter(([k]) => !(k in TACTIC_NOTES))), c.steps, c.actions, requestId).catch(() => [])).map(t => t.key)) : new Set(tactics.map(t => t.key));
+    ? new Set(swings(await tacticsFor(combat, r, tokT, Object.fromEntries(Object.entries(clean.plan).filter(([k]) => !(k in TACTIC_NOTES))), c.steps, c.actions, requestId).catch(() => [])).map(t => t.key)) : new Set(tactics.map(t => t.key));
   /* 0.66.1 (EB-61): a turn the GM directed in her own words was never asked, so the card says nothing about it (the reason was hers) */
   const gmAsked = (r.why ?? []).some(w => w?.who === "gm");
   for (const [k, words] of Object.entries(TACTIC_NOTES)) { if (!standing.has(k) || r.reaction || (gmAsked && !clean.plan[k])) continue; const why = clean.plan[k] ? String(clean.plan[k]).replace(/\.+$/, "") : "Angel gave no reason"; await addNote(combat, requestId, `${words}: ${why}.`); }
@@ -3047,7 +3049,7 @@ async function runStride(combat, id, i, step, tok) {
   const surfaceTaken = dig && !step.below && [...(endKeys ?? [])].some(k => taken.has(k));
   /* a Burrow stops one square short of where it would come up into an unseen creature (only the last square: a Large one's footprints overlap along the
      route), or, coming up where it is, doesn't move at all; either way it stays below (0.16.0 review) */
-  const route = dig ? (surfaceTaken ? step.route.slice(0, -1) : step.route) : cutShort(step.route, sizeOf(tok), (a, b) => taken.has(`${a},${b}`), fly ? undefined : standingIn(combat, tok));
+  const route = dig ? (surfaceTaken ? step.route.slice(0, -1) : step.route) : cutShort(step.route, sizeOf(tok), (a, b) => taken.has(`${a},${b}`), standingIn(combat, tok));
   const blocked = !dig && route.length < step.route.length;   /* said on the GM's card (0.86.0); the thinker is told only where it stands */
   const below = dig ? (surfaceTaken ? true : !!step.below) : null;
   /* a Fly that stops short ends at the height it had reached there; a hover (Fly 0 ft) moves nothing and is recorded as flown */
@@ -5431,7 +5433,8 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
       /* the ground changing under it can also make its Step a Stride, or the other way (0.86.0): the old kind would skip a reaction, or ask for one wrongly */
       const paces = ["step", "stride"], turned = paces.includes(step.do) && paces.includes(look.next?.do) && look.next.do !== step.do;
       if (isMove(step) && (turned || look.next?.do === step.do && (JSON.stringify(look.next.route) !== JSON.stringify(step.route) || ["step", "stride"].includes(step.do) && look.next.cost !== step.cost))) {
-        step = { ...step, do: look.next.do, to: look.next.to ?? step.to, route: look.next.route, cost: look.next.cost, ...(look.next.wanted ? { wanted: look.next.wanted } : {}) };   /* `to` too: a way grown longer may have been cut short just now (0.69.0) */ r.steps[i] = step; await save(combat, requestId, { steps: r.steps });
+        const { fromStride: _was, ...kept } = step;   /* a Stride grown short enough to be a Step is still the Stride action Haste pays for; one grown long again is a plain Stride */
+        step = { ...kept, do: look.next.do, to: look.next.to ?? step.to, route: look.next.route, cost: look.next.cost, ...(look.next.fromStride ? { fromStride: true } : {}), ...(look.next.wanted ? { wanted: look.next.wanted } : {}) };   /* `to` too: a way grown longer may have been cut short just now (0.69.0) */ r.steps[i] = step; await save(combat, requestId, { steps: r.steps });
       }
       /* an ability as it checks out now: a Grab whose Strike missed may still keep hold of a creature it has grabbed */
       if (step.power && step.do === "strike" && look.next?.do === "strike" && (look.next.flat !== step.flat || look.next.variant !== step.variant)) { step = look.next; r.steps[i] = step; await save(combat, requestId, { steps: r.steps }); }   /* after the move it may see its target better or worse */
