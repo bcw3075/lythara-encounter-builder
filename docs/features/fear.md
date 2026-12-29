@@ -3,12 +3,12 @@ feature: fear
 files: [scripts/fear.mjs]
 functions: [fight.mjs:shakenFor]
 dependsOn: [packet, minds, memory, orders, brain]
-since: 0.84.0
+since: 0.85.0
 ---
 What has just shaken a monster: the packet tells it which friend was cut down in its sight since its last turn, how hard it was hit, whether it stands alone, and what steadies it, so a creature that is no hero may hang back for a turn.
 
 ## Decisions
-- **Why (0.84.0):** by the book a goblin minds seeing its friend die. The thinker saw who was down but never that it had happened just now and beside it, so monsters fought on as if nothing had. The facts come from the fight simulator's work on fear, where most of a goblin band still fights on after a friend falls, and a part of it hangs back or backs off.
+- **Why (0.85.0):** by the book a goblin minds seeing its friend die. The thinker saw who was down but never that it had happened just now and beside it, so monsters fought on as if nothing had. The facts come from the fight simulator's work on fear, where most of a goblin band still fights on after a friend falls, and a part of it hangs back or backs off.
 - **Facts of this moment, never an order and no score.** The packet doesn't say "you are afraid" or how much; the creature's mind and words weigh it. A thinker takes a nature's way of fighting as a recipe, so these stand beside it as what is true now.
 - **It passes.** Everything is counted from the start of its last turn, so what shook it once is gone a turn later unless something new happened.
 - **Leaving for good stays with `givesUp`** (minds.md). Being shaken costs a turn's boldness, not the fight.
@@ -16,7 +16,7 @@ What has just shaken a monster: the packet tells it which friend was cut down in
 - **One with no Discipline hears nothing about its friends** (memory.md: it keeps what happened to itself), only its own hard blows, its own fear and the foes about it.
 - **Only what it saw:** who saw a creature go down is written at that moment, by the same test as the notebook's lines. A friend that fell unseen isn't told of here.
 - **A hard blow is the notebook's "badly" (30% of its full hit points at once).** A critical hit isn't named by itself: one that hurts is a hard blow, and one that scratches frightens nobody.
-- **`alone` never comes by itself, and only for one that began the fight with others.** It lasts, where the rest passes: a last survivor told every turn that it is alone would hang back for ever (the review of 0.84.0).
+- **`alone` never comes by itself, and only for one that began the fight with others.** It lasts, where the rest passes: a last survivor told every turn that it is alone would hang back for ever (the review of 0.85.0).
 - **Most of a band fights on,** and the prompt says so: every goblin who saw the same fall gets the same line and each is thought for by itself, so without it a whole band could falter together, round after round.
 - **The sides count as they are now, and only friends who are in the fight stand with it.**
 - **What steadies it is sent only beside something that shook it;** a foe's own wounds are already in `perceived`.

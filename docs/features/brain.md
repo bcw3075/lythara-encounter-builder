@@ -8,7 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
-- **Prompt 69, packet schema 31 (0.84.0):** a "What has just shaken it" section for the packet's `shaken` ([fear.md](fear.md)): facts, no order, and giving up stays with `givesUp`.
+- **Prompt 69, packet schema 31 (0.85.0):** a "What has just shaken it" section for the packet's `shaken` ([fear.md](fear.md)): facts, no order, and giving up stays with `givesUp`.
 - **Prompt 68, packet schema 30 (0.82.0):** `gone` and `flank` in `together` ([together.md](together.md)), and that a step planned after a check goes ahead whether or not the check worked, so its "why" can't count on it. A longer passage on weighing a monster's way of fighting against the moment was written and left out: a blind replay of ten recorded turns showed no clear gain.
 - **Prompt 67 (0.81.0, packet schema unchanged):** the plan field `"miss": "strike"` on a Grab, Knockdown or Push that costs an action; Shove, Grapple and Feint named among what any trained monster can do; a pushed creature is moved when there is room.
 - **Prompt 66, packet schema 29 (0.80.1):** `together` tells who fights the foe (`on`) from who only has it in reach (`ready`).
@@ -46,7 +46,7 @@ The brain interface: events with a cursor and a generation, plans handed in from
 - **Prompt 48 (0.50.0):** how to count a Stride's feet, with the 6-down-2-across example, and to use the farthest square a too-long move's refusal names. Packet schema unchanged (19).
 
 ## How it works
-- **0.84.0, an ability named as the kind of step:** `{ "do": "demoralize", "item": "demoralize" }` is read as `"do": "ability"` when the word is exactly an ability's id in that monster's own packet and `item` is absent or the same (`cleanPlan`'s `packet`). 2 of 20 answers on 2026-12-28 were misshapen, each costing a second try. Anything else is refused as before; a target is never guessed.
+- **0.85.0, an ability named as the kind of step:** `{ "do": "demoralize", "item": "demoralize" }` is read as `"do": "ability"` when the word is exactly an ability's id in that monster's own packet and `item` is absent or the same (`cleanPlan`'s `packet`). 2 of 20 answers on 2026-12-28 were misshapen, each costing a second try. Anything else is refused as before; a target is never guessed.
 - **0.56.0 (code review EB-27, EB-45):** `parseLoose` reads the first balanced object at the top level (a plan followed by prose with a brace in it, or by a second object, is read; a cut-off plan still reads as cut off); `cleanPlan` never throws on an object with no prototype (`safe`); `pickEvent` skips a null event; events written on one page get rising `seq`s (`lastSeq`), never two the same; a late give-up from the thinker the turn was handed away from is ignored (`reportFailure` checks `offRoute`).
 - **Prompt 37 (0.41.0):** the mind's `started` line (packet schema 11), a sleeper that never gets a turn to plan, waking an ally with an Interact, and the look weighing how each monster started (`docs/features/starts.md`).
 - **A party member's own profile (0.45.0, prompt version 39, packet schema 13, `docs/features/party-minds.md`):** a party member Angel plays whose page in the Party section has lines carries `mind.profile: "party"` with that page's lines; the hello's paragraph after `you.side` says how to read them (a learned line ends "(seen in N fights)").

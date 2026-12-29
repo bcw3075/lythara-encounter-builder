@@ -3477,7 +3477,7 @@ await group("0.80.0", async () => {
   const t = (await import("../../scripts/prompt.mjs")).promptText({}); check("together 11 the thinker is told what the lines mean, and that its nature decides", /Going in together \("together"/.test(t) && /its own nature, never a rule for all/.test(t) && /never keeps a monster out of the fight/.test(t));
   check("together 12 the thinker is told what a fallen friend and a flank on its own foe mean, and that a step after a check goes ahead either way", /"gone": allies who went for it since then/.test(t) && /"flank": the square of "flank.squares"/.test(t) && /goes ahead whether that check worked or not/.test(t));
 });
-await group("0.84.0", async () => {
+await group("0.85.0", async () => {
   const { bearsFear, shakenView: S } = await import("../../scripts/fear.mjs"), Pc = await import("../../scripts/perceive.mjs"), J = JSON.stringify, f = (label, ft, more = {}) => ({ label, ft, ...more });
   check("fear 1 nothing shook it: nothing is said, whoever stands near", S({ friends: [f("M2", 5)], foes: [f("E1", 5)] }) === null && S() === null);
   const saw = S({ falls: [f("M2", 5, { one: true }), f("M3", 40, { leader: true }), f(null, 10)], friends: [f("M4", 30), f("M5", 35)], foes: [f("E1", 5), f("E2", 60)] });

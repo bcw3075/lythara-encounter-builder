@@ -1,4 +1,4 @@
-/* What has just shaken a creature (0.84.0): facts of this moment beside its nature, so one that is no hero can hang back for a turn when a friend is cut down
+/* What has just shaken a creature (0.85.0): facts of this moment beside its nature, so one that is no hero can hang back for a turn when a friend is cut down
    beside it. Until then the thinker saw who was down, never that it had happened just now, in its sight. Pure: no Foundry here; fight.mjs `shakenFor` gathers
    what it saw. It gives facts only; whether they frighten a creature, and what it does then, is its own nature's business (prompt.mjs). */
 

@@ -123,7 +123,8 @@ Hooks.on("updateScene", (scene, change) => { if (!foundry.utils.hasProperty(chan
   /* P-1 (0.39.11): a Monster Minds write before any build is taken in the same way, never loaded whole: loading wiped the window's unsaved rows */
   const app = apps.get(scene.id), fromMinds = foundry.utils.hasProperty(change, `flags.${ID}.mindsWrite`);
   if (app?.rendered && !fromMinds && foundry.utils.hasProperty(change, `flags.${ID}.brief`) && scene.getFlag(ID, "build")) app.heard(scene.getFlag(ID, "brief"));   /* offered when the button is pressed again */
-  if (app?.rendered && (scene.getFlag(ID, "build") || fromMinds)) { app.takeMinds(scene.getFlag(ID, "brief")); app.render(); } });
+  /* 0.85.0 (ER 36/08): only a write of the brief brings minds in; the ask for Angel's room, written at each Preview, took back every note not built yet */
+  if (app?.rendered && (scene.getFlag(ID, "build") || fromMinds)) { if (fromMinds || foundry.utils.hasProperty(change, `flags.${ID}.brief`)) app.takeMinds(scene.getFlag(ID, "brief")); app.render(); } });
 Hooks.on("updateScene", (scene, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}.brief`) && !foundry.utils.hasProperty(change, `flags.${ID}.mindsWrite`) && !scene.getFlag(ID, "build")) { const app = apps.get(scene.id); if (app?.rendered) { app.loadBrief(); app.render(); } } });
 /* the party landing beside a hidden monster is worth a word; nothing moves on its own */
 Hooks.on("createToken", (tok, opts, userId) => { if (game.users.activeGM?.id !== game.user.id || !tok.parent?.getFlag(ID, "build") || !tok.isOwner) return; if (!game.actors.party?.members.some(m => m.id === tok.actorId)) return; setTimeout(() => { for (const w of nextToParty(tok.parent)) ui.notifications.warn(w); }, 200); });

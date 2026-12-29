@@ -310,7 +310,7 @@ async function placeNow(prep) {
   for (const c of brief.creatures) if (!(await fromUuid(c.uuid).catch(() => null))) missing.push(c.name || c.uuid);
   for (const l of treasure.lines) if (l.kind !== "coins" && !(await fromUuid(l.uuid).catch(() => null))) missing.push(l.name || l.uuid);
   if (missing.length) throw new Error(`Nothing was changed: ${[...new Set(missing)].join(", ")} can't be found any more (deleted since Preview?). Preview again.`);
-  await canvasSettled(scene); await clear(scene, { quiet: true }); await clearPreview(scene);
+  await canvasSettled(scene); await clear(scene, { quiet: true, brief }); await clearPreview(scene);
   const buildId = foundry.utils.randomID(8), flag = { [ID]: { built: buildId } }, actorFolder = await folderFor("Actor");
   /* the build's id first (0.33.1, review): cut off half way, Clear still finds and removes what was made; the full record replaces it at the end */
   await scene.update({ [`flags.${ID}.build`]: { id: buildId, partial: true, at: Date.now() } });
@@ -384,7 +384,10 @@ export async function build(scene, brief, opts = {}) { return place(await prepar
 
 /* ---------- Rebuild, Clear, Re-place ---------- */
 /** Delete what the current build made, by id. Hand-placed things and Survey Sheet's documents have no such flag and stay. */
-export async function clear(scene, { quiet = false } = {}) {
+/** 0.85.0 (ER 36/01): the creatures of the Actors sidebar a brief is built from: one dragged into Build out of this module's own folder is a build's actor, and
+    clearing that build deleted it, so the new build stopped half way with nothing on the map. brief: one not saved on its scene yet. */
+const sources = brief => new Set([brief, ...game.scenes.map(s => s.getFlag(ID, "brief"))].flatMap(b => Object.values(b?.creatures ?? {})).map(c => c?.uuid).filter(Boolean));
+export async function clear(scene, { quiet = false, brief = null } = {}) {
   gmOnly();
   const b = scene.getFlag(ID, "build"); if (!b) { if (!quiet) ui.notifications.info("This map has no build to clear."); return { removed: 0 }; }
   const of = doc => doc.getFlag(ID, "built") === b.id; let removed = 0;
@@ -394,7 +397,8 @@ export async function clear(scene, { quiet = false } = {}) {
   if (entry) await entry.delete();
   /* a build's actors go too, unless a token someone placed by hand still uses one */
   const inUse = id => game.scenes.some(s => s.tokens.some(t => t.actorId === id));
-  const dropped = game.actors.filter(a => of(a) && !inUse(a.id)).map(a => a.id); if (dropped.length) await Actor.deleteDocuments(dropped);
+  const named = sources(brief), kept = game.actors.filter(a => of(a) && named.has(a.uuid)); for (const a of kept) await a.update({ [`flags.${ID}.built`]: gone() });   /* the GM's own from here on */
+  const dropped = game.actors.filter(a => of(a) && !named.has(a.uuid) && !inUse(a.id)).map(a => a.id); if (dropped.length) await Actor.deleteDocuments(dropped);
   const l = foundry.utils.deepClone(ledger()); delete l.builds[b.id]; await game.settings.set(ID, "treasure", l);
   await scene.update({ [`flags.${ID}.build`]: gone() });
   return { removed, actors: dropped.length };
