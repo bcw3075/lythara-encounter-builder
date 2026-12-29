@@ -1215,7 +1215,7 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const seen = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && sameFloor(tok, o.token) && !stoodDown(o.token)), foes = seen.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), elev: elevUp(o.token), down: isDown(o.token.actor) || isDeadNow(o.token.actor), inside: swallowedBy(combat, tok, o.token) }));
   const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down && !f.inside)].map(x => x.label));
   const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
-  return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+  return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], open: clearOn(scene, tok), fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
