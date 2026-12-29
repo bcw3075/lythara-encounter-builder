@@ -72,6 +72,11 @@ export function healthEntries(data, defaultList = "") {
   const n = 100 / (e - 1), entries = []; for (let i = 1; i < e; i++) entries.push({ label: t[i], marker: Math.max(Math.floor((i - 1) * n), 1) });
   return { dead: t[0], full: t[e], entries };
 }
+/** How much at risk a creature is by its health word alone (0.85.0): 0 Down, then the list's words from the worst up; one the list doesn't hold comes last. */
+export function healthRisk(word, words) {
+  if (word === "Down") return 0;
+  const i = [...(words?.entries ?? [])].sort((a, b) => a.marker - b.marker).findIndex(e => e.label === word); return i < 0 ? 99 : i + 1;
+}
 export function healthWord({ value = 0, max = 0, temp = 0 } = {}, words, { dead = true } = {}) {
   if (max <= 0) return null;
   /* at 0 HP but not dead (dying or unconscious): "Down" (Rhea, 2026-11-07), where PF2e HUD's list would say its word for 0 HP ("Dead") */

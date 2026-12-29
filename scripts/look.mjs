@@ -94,7 +94,7 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 export function escapeLines(book, { rung = 3, nameOf = () => null } = {}) {
   const groups = new Map(), enemy = l => typeof l === "string" && /^[A-Z]\d{1,3}$/.test(l);   /* 0.56.0 (EB-49): any label; `nameOf` names only the party's side, by the token, so a party member first labelled "M" isn't dropped */
   for (const [, l] of Object.entries(book ?? {}).sort((a, b) => a[0] < b[0] ? -1 : 1)) {
-    if (!l || typeof l !== "object" || l.x || l.sure === 0) continue;
+    if (!l || typeof l !== "object" || l.x || l.u || l.sure === 0) continue;
     const kind = l.k === "hurt" ? (l.s === 3 && !l.p ? "hard" : null) : l.k, who = ["heal", "cast", "block", "reactive", "hard"].includes(kind) ? l.a : l.t;   /* who did it, or whom it was done to */
     if (!kind || !["heal", "cast", "block", "reactive", "weak", "resist", "immune", "hard"].includes(kind) || !enemy(who)) continue;
     if (!canUse(kind === "hard" ? "hurt" : kind, rung)) continue;

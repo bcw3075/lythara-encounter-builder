@@ -5,7 +5,7 @@ import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
 import { contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
-import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
+import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords } from "./minds.mjs";
@@ -1224,7 +1224,7 @@ function shakenFor(combat, tok, { others, allies, labels, nameable, minded, band
   const scene = sceneOf(combat), since = deedsSince(combat, tok.id), out = t => !t.actor || isDown(t.actor) || isDeadNow(t.actor), band = bandOf(scene, tok)?.key ?? null, inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf));   /* a guard in the next room who isn't in the fight stands with nobody */
   const falls = Object.entries(turns(combat).dropped ?? {}).filter(([id, d]) => d?.saw?.[tok.id] && (d.at ?? 0) > since && id !== tok.id).map(([id, d]) => ({ t: scene.tokens.get(id) ?? null, id, d })).filter(x => !x.t || out(x.t))
     .map(({ t, id, d }) => ({ label: nameable.has(id) ? labels[id] ?? null : null, ft: d.saw[tok.id].ft, foe: t?.actor ? !t.actor.isAllyOf?.(a) : !!d.saw[tok.id].foe, one: !!d.one, leader: !!band && d.lead === band }));   /* the sides as they are now: one that changed sides counts its friends anew */
-  const blows = Object.values(books(combat)[tok.id] ?? {}).filter(l => l?.k === "hurt" && !l.x && (l.s ?? 1) === 3 && (l.at ?? 0) > since).map(l => l.p ? `persistent ${l.p} damage` : l.a ? pro(l.a, P(tok, combat)) : "something");
+  const blows = Object.values(books(combat)[tok.id] ?? {}).filter(l => l?.k === "hurt" && !l.x && !l.u && (l.s ?? 1) === 3 && (l.at ?? 0) > since).map(l => l.p ? `persistent ${l.p} damage` : l.a ? pro(l.a, P(tok, combat)) : "something");
   const able = t => !out(t) && !stoodDown(t) && !["fleeing", "paralyzed", "petrified", "unconscious"].some(c => t.actor.hasCondition?.(c)), row = t => ({ label: labels[t.id] ?? null, ft: tokenFeet(tok, t, scene) });
   const friends = allies.filter(t => inIt.has(t.id) && !t.hidden && !isBelow(t) && sameFloor(tok, t) && able(t)).map(row), foes = others.filter(o => SEES.includes(o.state) && !o.pointed && sameFloor(tok, o.token) && able(o.token) && !swallowedBy(combat, tok, o.token)).map(o => row(o.token));
   return shakenView({ falls, blows, frightened: a.getCondition?.("frightened")?.value ?? 0, friends, foes, leader: banded.band?.leader ?? null, shares: discipline !== "none", came: sideOf(combat, tok).started > 1 });
@@ -1242,7 +1242,7 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   const foes = others.filter(o => canTarget(o.state) && labels[o.id] && flat(o.token) && !stoodDown(o.token) && !swallowedBy(combat, tok, o.token)).map(o => { const x = o.token.actor, seen = SEES.includes(o.state) && !o.pointed;
     /* a foe it only hears (hidden, or pointed out) shows nothing: an ordinary reach, able, and no guess from a weapon it can't see (review 4) */
     return { label: labels[o.id], square: o.square, size: sizeOf(o.token), reach: seen ? reachOf(x) : 5, able: !seen || (!isDown(x) && !held(x)), seen, flankable: !(seen && isDeadNow(x)),   /* 0.66.0 live test: no square to flank a foe already dead */
-      seenReact: Object.values(books(combat)[tok.id] ?? {}).some(l => l && !l.x && l.k === "reactive" && l.a === labels[o.id]),
+      seenReact: Object.values(books(combat)[tok.id] ?? {}).some(l => l && !l.x && !l.u && l.k === "reactive" && l.a === labels[o.id]),
       looksMartial: !seen ? false : x.isOfType?.("character") ? x.itemTypes.weapon.some(w => w.isEquipped && (w.handsHeld ?? 0) > 0 && !w.isRanged) : (x.itemTypes?.melee ?? []).some(m => !m.isRanged) }; });
   const friends = allies.filter(t => labels[t.id] && flat(t) && !t.hidden && !stoodDown(t)).map(t => ({ label: labels[t.id], square: squareOf(t, scene), size: sizeOf(t), reach: reachOf(t.actor), able: !isDown(t.actor) && !held(t.actor) && !!t.actor.canAttack && fl(t.actor).canFlank !== false }));
   if (!foes.length) return null;
@@ -2192,7 +2192,7 @@ async function judgeNow(combat, requestId) {
     try { const n = await applyWalls(sceneOf(combat), clean.plan.walls, levelOf(tok)); await addNote(combat, requestId, `Angel judged this map's walls: ${clean.plan.walls.stone === "all" ? "all stone" : n ? `stone in ${n} area${n === 1 ? "" : "s"}` : "none of them stone"} (a GM-only "Stone walls (Angel)" region: reshape or delete it with the region tools; doors are never stone).`); }
     catch (e) { faultIn("walls")(e); await addNote(combat, requestId, `I couldn't mark the walls Angel judged (${e.message}); every wall stops it until you draw a region named "Stone walls".`); }
   }
-  const c = checkPlan(clean.plan, await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps), clip: true }));
+  const facts = await gather(combat, r, undefined, { moves: hasMove(clean.plan.steps), spells: hasSpell(clean.plan.steps), clip: true }), c = checkPlan(clean.plan, facts);
   if (!c.ok) return reject(combat, requestId, c.reason);
   /* 0.69.0 (F9): a Stride that was one square too long is kept as it goes, so the looks to come and the GM's Change start from the same square; the step's own row says it */
   if (c.expanded) clean.plan.steps = c.expanded;   /* 0.75.0: a Pounce is kept as its Stride and its Strike, so each runs, is looked at and resumes by itself */
@@ -2207,8 +2207,15 @@ async function judgeNow(combat, requestId) {
   const mayAsk = !(r.why ?? []).some(w => w?.who === "gm") && !request(combat, requestId).nudged, tokT = sceneOf(combat).tokens.get(r.tokenId);
   const tactics = !r.reaction && tokT?.actor ? await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; }) : [];
   const forms = tokT ? P(tokT, combat) : IT;
-  const wasted = r.reaction ? "" : wastedAsk(c.steps);   /* 0.79.0: steps that undo each other, in the same one ask */
-  if ((askSpare || flankWhy || wasted || tactics.length) && mayAsk) return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
+  /* once a turn: a new plan in the middle of it is a request of its own and isn't asked again */
+  const askedBefore = r.combatantId && r.round != null && Object.entries(turns(combat).requests ?? {}).some(([id, x]) => id !== requestId && x?.nudged && !x.reaction && x.combatantId === r.combatantId && x.round === r.round);
+  const wasted = r.reaction || askedBefore ? "" : wastedAsk(c.steps, facts ?? {});   /* 0.79.0: steps that undo each other, in the same one ask; 0.85.0: a setup nothing uses */
+  if ((askSpare || flankWhy || wasted || tactics.length) && mayAsk) {
+    /* 0.85.0: unticked, or the turn over, while the plan was being checked: no question goes out for a turn that is hers or gone (each one is paid thinking) */
+    if (tok && !tok.getFlag(ID, "run") && !r.reaction && request(combat, requestId)?.state !== "manual") { await save(combat, requestId, { state: "manual", plan: whole(clean.plan), steps: c.steps, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; }
+    if (await closeIfMovedOn(combat, requestId)) return { state: "gone", reason: "That turn has moved on." };
+    return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
+  }
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
   /* 0.66.0 live test: only for an ask that stands without the plan's excuse (a Heal cast with a "noSpell" given anyway said "Casts nothing") */
@@ -2261,7 +2268,9 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3, requestId = 
     else if (x.consumable) ways.push({ name: x.name, id: x.id, can: t => { const b = beingFlags(t.actor); return !b.notLiving && !(b.undead && x.consumable.vitality) && !t.actor?.hasCondition?.("sickened") && touch(t); } });
     else if (x.selfHeal) ways.push({ name: x.name, id: x.id, can: t => t === tok && (Number(x.cost) || 1) <= actions });
   }
-  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && ways.some(w => w.can(t))).sort((x, y) => gap(x) - gap(y));
+  let hw = null; try { hw = healthWords(); } catch { hw = null; }   /* PF2e HUD off: only Down counts, then the nearest */
+  const atRisk = t => healthRisk(wordsFor(t.actor), hw);
+  const friends = [tok, ...knownAllies(scene, tok)].filter(t => t.actor && labels[t.id] && low(t) && !stoodDown(t) && ways.some(w => w.can(t))).sort((x, y) => atRisk(x) - atRisk(y) || gap(x) - gap(y));   /* 0.85.0: the worst off first, by the same health word the healer reads, then the nearest */
   const hurt = friends.map(t => ({ label: labels[t.id], word: wordsFor(t.actor), self: t === tok }));
   /* review 3: the ways named are the ones that can mend the friend the ask names first */
   const healers = friends.length ? ways.filter(w => w.can(friends[0])).map(w => w.name) : [], healerIds = new Set(ways.map(w => w.id));
@@ -2370,6 +2379,8 @@ function firstEvent(cursor, thinker = "chat") {
   const reqOf = e => request(game.combats.get(e.combatId), e.requestId), api = brainListening("api"), chat = brainListening("chat"), now = clock();
   const mine = e => { const c = game.combats.get(e.combatId), r = reqOf(e); if (!c || !live(e, r)) return false;
     if (["turn", "retry", "replan"].includes(e.kind) && !r.reaction && currentRequest(c)?.id !== e.requestId) return false;
+    /* 0.85.0: an ask that spends no try leaves the event before it live too, so a listener that starts afresh was given the turn without the question: only the newest counts */
+    if (["turn", "retry", "replan"].includes(e.kind) && eventsOf(c).some(x => x.requestId === e.requestId && x.seq > e.seq && ["turn", "retry", "replan"].includes(x.kind))) return false;
     return whoGets({ route: fightRoute(c), kind: e.kind, api, chat, handedOff: !!r.handedOff, held: r.thinker ?? null, now }) === thinker; };
   /* the fight-start look (0.33.0) comes after every waiting turn, and to each thinker once (`lookEvent`), not by the cursor */
   const ev = pickEvent(fights().flatMap(eventsOf).filter(e => e.kind !== "look"), cursor, mine); if (!ev) return lookEvent(thinker, api, chat, now);
@@ -8387,10 +8398,10 @@ function witnessList(combat, actorTok, targetTok) {
   return { list, fresh };
 }
 /** Something happened: every creature that perceived it gets its lines. Runner only; off the fight's map the notebooks get a gap line instead. */
-function noteEvent(combat, event, actorTok = null, targetTok = null) {
+function noteEvent(combat, event, actorTok = null, targetTok = null, card = null) {
   if (!isRunner() || !combat?.started) return;
   if (!onFightScene(combat)) { noteGap(combat); return; }
-  booked(async () => { await packetsDone(); const { list, fresh } = witnessList(combat, actorTok, targetTok); await writeLines(combat, witnessLines(event, list, { round: combat.round, at: Date.now() }), fresh); });
+  booked(async () => { await packetsDone(); const { list, fresh } = witnessList(combat, actorTok, targetTok); await writeLines(combat, witnessLines(event, list, { round: combat.round, at: Date.now(), card }), fresh); });
 }
 /* a gap line once a round at most, from this page */
 const gapAt = new Map();
@@ -8447,30 +8458,54 @@ export function onMemoryCard(message) {
     noteDropped(combat, speaker, applied?.isHealing ? null : actor, applied?.isHealing ? 0 : amount, took(HP_PATHS.slice(0, 1)));
     /* struck after it yielded (0.29.0, R3-7): only an enemy's blow ends it, never healing, lasting damage or a card that names nobody */
     if (yieldOf(speaker) && breaksYield({ healing: !!applied?.isHealing, lasting, enemy: !!actor?.actor && !!speaker.actor.isEnemyOf?.(actor.actor) })) endYield(combat, speaker, "struck", actor.id).catch(e => console.warn(`${ID} | yield`, e));
-    if (applied?.isHealing) { if (actor) noteEvent(combat, { kind: "heal" }, actor, speaker); return; }
+    if (applied?.isHealing) { if (actor) noteEvent(combat, { kind: "heal" }, actor, speaker, message.id); return; }
     let kind = null; if (lasting) { try { kind = fromUuidSync(origin.uuid)?.system?.persistent?.damageType ?? "lasting"; } catch { kind = "lasting"; } }
-    noteEvent(combat, { kind: "damage", amount, max: hp.max ?? 0, iwr, actor: !!actor, ...(kind ? { persistent: kind } : {}) }, actor, speaker);
-    if (applied?.shield) noteEvent(combat, { kind: "block" }, speaker, actor);   /* a shield took part of it */
+    noteEvent(combat, { kind: "damage", amount, max: hp.max ?? 0, iwr, actor: !!actor, ...(kind ? { persistent: kind } : {}) }, actor, speaker, message.id);
+    if (applied?.shield) noteEvent(combat, { kind: "block" }, speaker, actor, message.id);   /* a shield took part of it */
     return;
   }
   if (ctx.type === "spell-cast" || (f.casting && !ctx.type)) {
     if (!speaker) return; let item = message.item ?? null; if (!item && f.origin?.uuid) { try { item = fromUuidSync(f.origin.uuid); } catch { item = null; } }
-    noteEvent(combat, { kind: "cast", slug: item?.slug ?? null, words: spellWords({ traits: [...(item?.system?.traits?.value ?? [])], area: item?.system?.area ?? null, attack: !!item?.isAttack, save: item?.system?.defense?.save?.statistic ?? null }) }, speaker, null);
+    noteEvent(combat, { kind: "cast", slug: item?.slug ?? null, words: spellWords({ traits: [...(item?.system?.traits?.value ?? [])], area: item?.system?.area ?? null, attack: !!item?.isAttack, save: item?.system?.defense?.save?.statistic ?? null }) }, speaker, null, message.id);
     return;
   }
   if (ctx.type === "attack-roll" && ctx.target?.token && ctx.outcome in DEGREE) {
     const actor = lead(scene.tokens.get(ctx.token ?? message.speaker?.token)) ?? speaker, target = lead(tokenByUuid(scene, ctx.target.token));
-    if (actor && target && (keepsBook(actor) || combat.combatants.some(c => c.token && keepsBook(c.token) && c.token.actor?.isAllyOf?.(actor.actor)))) noteEvent(combat, { kind: "attack", degree: DEGREE[ctx.outcome] }, actor, target);
+    if (actor && target && (keepsBook(actor) || combat.combatants.some(c => c.token && keepsBook(c.token) && c.token.actor?.isAllyOf?.(actor.actor)))) noteEvent(combat, { kind: "attack", degree: DEGREE[ctx.outcome] }, actor, target, message.id);
   }
 }
 /** A save rolled on Toolbelt's row leaves no card: it arrives as a flag on the spell's or the damage card. A creature that saved against a
     monster's own magic is something that monster tried that failed. */
 export function onMemoryUpdate(message, change) {
   if (!isRunner()) return;
+  const back = change?.flags?.pf2e?.appliedDamage?.isReverted; if (typeof back === "boolean") noteUndone(message, back);
   const variants = change?.flags?.[TOOLBELT]?.targetHelper?.saveVariants; if (!variants || typeof variants !== "object") return;
   const combat = fightOn(message.speaker?.scene), from = sceneOf(combat)?.tokens.get(message.speaker?.token), caster = from ? leadOf(from) : null; if (!caster || !keepsBook(caster)) return;
   for (const v of Object.values(variants)) for (const [tid, sv] of Object.entries(v?.saves ?? {})) { const target = sceneOf(combat).tokens.get(tid);
-    if (target && (sv?.success === "success" || sv?.success === "criticalSuccess")) noteEvent(combat, { kind: "saved", item: message.item?.name ?? null }, caster, target); }
+    if (target && (sv?.success === "success" || sv?.success === "criticalSuccess")) noteEvent(combat, { kind: "saved", item: message.item?.name ?? null }, caster, target, message.id);
+    else if (target && ["failure", "criticalFailure"].includes(sv?.success)) noteUndone(message, true, l => l.k === "saved" && l.t === turns(combat).labels?.[tid]); }   /* rerolled into a failure (0.85.0) */
+}
+/** A hit taken back is forgotten (0.85.0): the lines a card wrote are marked undone (`u`) when its damage is reverted, or that one card is deleted (PF2e
+    deletes the old card on a reroll too), and live again when an undo is itself undone. The mark is written by the runner in the notebooks' queue, so a line
+    still on its way is there first; nothing is worked out from which cards a page happens to hold. */
+function noteUndone(message, on = true, only = () => true) {
+  const combat = fightOn(message.speaker?.scene); if (!combat) return;
+  booked(async () => {
+    if (!game.combats.has(combat.id)) return;
+    const change = {};
+    for (const [id, book] of Object.entries(books(combat))) for (const [key, l] of Object.entries(book ?? {})) if (l?.c === message.id && !!l.u !== on && only(l)) change[`flags.${ID}.notebook.${id}.${key}.u`] = on ? true : null;
+    if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
+    /* a fall its undo took back shook nobody, and nobody struck it down */
+    const fell = sceneOf(combat)?.tokens.get(message.speaker?.token), tid = fell ? leadOf(fell).id : null;
+    if (on && tid && turns(combat).dropped?.[tid] && (leadOf(fell).actor?.hitPoints?.value ?? 0) > 0) await saveTurns(combat, { [`dropped.${tid}`]: gone() });
+  });
+}
+/* cards deleted one or a few at a time are taken back; the chat cleared (all of it, or many at once) is housekeeping, and the monsters keep what they noted */
+const FEW_CARDS = 5, goneCards = new Map(); let goneTimer = null;
+export function onMemoryGone(message, options = {}) {
+  if (!isRunner() || options?.deleteAll || !fightOn(message.speaker?.scene)) return;
+  goneCards.set(message.id, message); clearTimeout(goneTimer);
+  goneTimer = setTimeout(() => { const list = [...goneCards.values()]; goneCards.clear(); if (list.length <= FEW_CARDS) for (const m of list) noteUndone(m); }, 300);
 }
 /** An HP drop: if no damage-taken card comes for that creature, nobody knows what did it (HP typed by hand): "something hurt it, unsure what". */
 export function onMemoryHp(actor, change, options) {

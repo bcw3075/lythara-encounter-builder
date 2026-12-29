@@ -2129,8 +2129,20 @@ export const settleFrom = (stamp, entered, s = SETTLE) => stamp != null && enter
 export const healsStep = s => (s?.do === "spell" && (s.mode === "heal" || (s.mode === "area" && !!s.vital?.mends))) || (s?.do === "ability" && ["medicine", "drink", "selfheal"].includes(s.mode));   /* review 5: no trait test (Heal at an undead foe has the healing trait; checked steps carry no traits) */
 /** Steps that undo each other with nothing between (0.79.0), as the ask to the thinker, or "": moves that end where they began, Drop Prone then Stand, and Take Cover then leaving
     the square it was taken in (or Standing, when being prone was the cover). Never a refusal: now and then it is meant. A Sneak is left out (it can lose a foe and come back). Pure. */
-export function wastedAsk(steps = []) {
+export function wastedAsk(steps = [], { strikes = [], actions = null } = {}) {
   const goes = s => isMove(s) && s.do !== "sneak" && !s.power && Array.isArray(s.from) && Array.isArray(s.to), out = [];
+  /* 0.85.0: a setup nothing uses: a Feint with no melee attack on that foe after it (what it gives is this monster's alone), a reload of a weapon it then lets go of or
+     has no shots for. One Interact of a longer reload is no waste (the rest comes next turn), nor is a last action spent loading. A plan that must end where it does with
+     actions left (a Seek, a door, an Escape: the rest is planned after it) isn't judged on what it hasn't come to yet. */
+  const end = steps.at(-1), arm = id => strikes.find(s => s.id === id), more = !!end && (end.do === "seek" || !!end.door || end.mode === "escape") && actions != null && spentBy(steps).actions < actions;
+  if (!more) for (const [i, s] of steps.entries()) {
+    const later = steps.slice(i + 1);
+    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && (x.do === "strike" ? !arm(x.item)?.ranged : x.attack || x.do === "spell"))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
+    const w = s.do === "interact" && s.reload ? arm(s.reload) : null; if (!w || later.some(x => x.do === "strike" && x.item === w.id)) continue;
+    const shots = steps.filter(x => x.do === "strike" && (arm(x.item)?.stack ?? x.item) === (w.stack ?? w.id)).length;
+    if (w.weapon && later.some(x => x.do === "release" && x.item === w.weapon)) out.push(`reloads ${w.name} only to let go of it`);
+    else if (w.shotsLeft != null && shots >= w.shotsLeft) out.push(`reloads ${w.name} with no shots left for it`);
+  }
   for (let i = 0; i < steps.length; i++) {
     const a = steps[i], b = steps[i + 1]; if (!b) break;
     if (a.do === "drop-prone" && b.do === "stand") out.push("Drops Prone and Stands straight up again");
@@ -2151,7 +2163,7 @@ export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healer
   const asks = [];
   if (rung < 2 || !(actions > 0)) return asks;   /* a Mindless or Animal creature isn't asked to think like this; nor one with no actions */
   if (hurt.length && healers.length && !healedBefore && !plan.noHeal && !steps.some(healsStep)) {
-    const h = hurt[0], state = h.word ? `"${h.word}"` : "badly hurt", more = hurt.length > 1 ? ` (and ${hurt.length - 1} more of {their} side)` : "";
+    const h = hurt[0], state = h.word ? `"${h.word}"` : "badly hurt", more = hurt.length > 1 ? ` and most at risk (${hurt.length - 1} more of {their} side ${hurt.length === 2 ? "is" : "are"} hurt too)` : "";   /* the first is the one most at risk (0.85.0) */
     asks.push({ key: "noHeal", ask: `${h.self ? "{They} {is|are}" : `${h.label} is`} ${state}${more}, and {they} can heal (${listWords(healers.slice(0, 4))}), but the plan heals nobody. Heal first, or, if something else really is better this turn, add "noHeal" to the plan: a few words saying why.` });
   }
   /* a cantrip doesn't answer it (review 6: a boss casting a cantrip with its rank-4 slots unspent); any slot or focus spell does, a buff or defence too.

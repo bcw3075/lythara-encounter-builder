@@ -1025,4 +1025,28 @@ for (const auto of [true, false]) { let looks = 0, dead = false; const asked = [
     const route = await w.f.mover?.(w.combat, w.tok, 25), r = route?.([0, 0], to, [], o); return r?.ok ? r.cost : r?.reason; };
   const got = [await way([], true, [4, 0]), await way(["blinded"], true, [4, 0]), await way(["blinded"], false, [4, 0]), await way(["blinded"], true, [1, 0], { step: true, kind: "step" }), await way([], true, [1, 0], { step: true, kind: "step" })];
   check("lp-544 blinded, four squares with one of mud cost 40 ft instead of 25 and there is no Step; a creature that never had sight pays nothing more", got[0] === 25 && got[1] === 40 && got[2] === 25 && /blinded, so all ground is difficult/.test(got[3]) && got[4] === 5, JSON.stringify(got)); }
+/* 0.85.0: a hit taken back is forgotten, by the card that told of it */
+{ const M = await import(pathToFileURL(path.join(DIR, "memory.mjs"))), n = NAMES.length; NAMES.push("bookQueue", "booked", "books", "noteUndone", "onMemoryUpdate", "FEW_CARDS", "onMemoryGone");
+  const line = (c, more = {}) => ({ k: "hurt", a: "E1", s: 2, r: 1, at: 1, c, ...more }), raw = { tm: { a: line("A"), b: line("B"), mine: { k: "gm", text: "x" }, s: { k: "saved", t: "E1", c: "S" }, s2: { k: "saved", t: "E2", c: "S" } }, tp: { a: line("A") } };
+  const w = world({ extra: { ...M, TOOLBELT: "pf2e-toolbelt", fightOn: () => w.combat, leadOf: t => t, keepsBook: () => true, noteEvent: () => {}, gone: () => null, turns: () => w.data, saveTurns: async (c, ch) => { Object.assign(w.data, ch); } } }); NAMES.length = n;
+  w.combat.getFlag = () => raw; w.combat.update = async ch => { await sleep(2); for (const [k, v] of Object.entries(ch)) { const [, , , id, key, f] = k.split("."); raw[id][key][f] = v; } };
+  const card = id => ({ id, speaker: { token: "tm" }, flags: {} }), undone = () => Object.entries(raw).flatMap(([id, b]) => Object.entries(b).filter(([, l]) => l.u).map(([k]) => `${id}.${k}`)).join(), rev = on => ({ flags: { pf2e: { appliedDamage: { isReverted: on } } } });
+  Object.assign(w.data, { labels: { tp: "E1", tq: "E2" }, dropped: { tm: { by: "tp" } } });
+  w.f.onMemoryUpdate(card("A"), rev(true)); await sleep(40); const first = undone(), fell = w.data["dropped.tm"];
+  w.f.onMemoryUpdate(card("A"), rev(false)); await sleep(40);
+  check("lp-578 a hit's damage undone: everyone who noted it forgets that one hit, and the fall it caused; undone again, it is back", first === "tm.a,tp.a" && fell === null && undone() === "", `${first} | ${undone()}`);
+  w.f.onMemoryGone(card("B"), {}); await sleep(400); const one = undone(); raw.tm.b.u = null;
+  w.f.onMemoryGone(card("B"), { deleteAll: true }); for (const x of ["A", "B", "C", "D", "E", "F"]) w.f.onMemoryGone(card(x), {}); await sleep(400);
+  check("lp-579 one card deleted is taken back; the chat cleared, or many cards at once, takes nothing", one === "tm.b" && undone() === "", `${one} | ${undone()}`);
+  w.given.sceneOf = () => ({ tokens: new Map([["tm", w.tok], ["tp", { id: "tp" }], ["tq", { id: "tq" }]]) });
+  w.f.onMemoryUpdate(card("S"), { flags: { "pf2e-toolbelt": { targetHelper: { saveVariants: { null: { saves: { tp: { success: "failure" } } } } } } } }); await sleep(40);
+  check("lp-580 a save rerolled into a failure is no longer one it shrugged off, for that creature only", undone() === "tm.s", undone()); }
+/* 0.85.0: the ask about a setup nothing uses, and nobody asked once the GM has the turn */
+{ const RT = await import(pathToFileURL(path.join(DIR, "route.mjs"))), plan = { steps: [{ do: "drop-prone" }, { do: "stand" }], reason: "x" }, make = (o = {}) => { const w = world({ auto: false, real: ["judgeNow", "nudge"], requests: { r: { state: "submitted", plan, tries: 0, combatantId: "m", tokenId: "tm", round: 1 }, ...o.requests }, extra: { tacticsFor: async () => [], gather: async () => { o.during?.(w); return { actions: 2, me: { square: [0, 0], size: 1 }, targets: {}, strikes: [] }; }, addNote: async () => {}, closeIfMovedOn: async () => false } });
+    w.given.sceneOf = () => ({ tokens: new Map([["tm", w.tok]]) }); return w; };
+  const un = make({ during: w => { w.flags.run = false; } }), a = await un.f.judgeNow(un.combat, "r"); check("lp-581 Angel unticked while a plan is checked: no question goes out, the turn is the GM's", a?.state === "manual" && un.req().state === "manual" && !un.req().nudged, JSON.stringify(a));
+  const re = make({ requests: { old: { state: "done", nudged: true, combatantId: "m", tokenId: "tm", round: 1 } } }), b = await re.f.judgeNow(re.combat, "r"); check("lp-582 a new plan in the middle of a turn already asked about isn't asked about waste again", b?.state === "ready", JSON.stringify(b));
+  const n = NAMES.length; NAMES.push("firstEvent", "eventsOf"); const ev = (seq, kind) => ({ seq, kind, requestId: "r", tries: 0 });
+  const w = world({ requests: { r: { state: "requested", combatantId: "m", tokenId: "tm", round: 1, tries: 0, packet: { you: {} }, verdict: "why" } }, turns: { events: { 1: ev(1, "turn"), 2: ev(2, "retry") } }, extra: { ...RT, live: () => true, brainListening: () => true, fightRoute: () => "api", currentRequest: () => ({ id: "r" }), whoGets: () => "api", modelOf: () => null, lookEvent: () => null, eventOut: e => e } }); NAMES.length = n;
+  const got = w.f.firstEvent(0, "api"); check("lp-583 a listener that starts afresh gets the question, not the turn it was asked about", got?.seq === 2, JSON.stringify(got)); }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { console.log(`turn loop: ${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0); }
