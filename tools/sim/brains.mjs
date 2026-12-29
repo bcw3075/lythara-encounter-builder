@@ -29,7 +29,7 @@
    Flanks: of the ways to get at a foe it takes one that flanks when that costs no action more, in moves as they are really laid, and leaves the Strike; standing in reach already, it Steps into a flank while that leaves it two Strikes, or in place of a third
    Strike at -10. Otherwise nothing better is open to it, and it takes that third Strike. They don't think of cover.
    A plan never says a target's real AC: the minds guess it from their own level. */
-import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
@@ -129,6 +129,7 @@ function strikes(i, t, x, y, left, which, knock) {
       const weak = st.thirds && c.mind !== "mindless" ? weakThird(i, t, x, y, attacks, left, which) : -1;
       const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, weak === 1 ? 0 : W_.third, may ? l : -1, t);
       if (did) { if (weak === 1) st.third[1]++; left--; if (did === "push") break; continue; }
+      if (weak === 1 && left === 1 && which & 2 && !st.holds[i] && c.strikes[best(i, t, x, y, attacks, left, which)].ranged && shelter(i, t, x, y, here ? st.diag : leg.par, here)) { st.third[2]++; left--; if (st.pk[st.pn - 1] !== DO.COVER) { x = leg.x; y = leg.y; } break; }
       if (weak === 1 && left === 1 && !st.holds[i] && !stuck(i) && better(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
       if (weak >= 0) st.third[weak === 1 ? 0 : 3]++; }
     /* N11a, a TRIAL (off unless the fight is begun with `backs`): its third Strike would be at the full penalty; it Steps out of everybody's reach instead, so that whoever wants it must spend an action to come after it */
@@ -306,6 +307,15 @@ function better(i, t, x, y, par) {
   if (b) { leg.par = b.par; leg.x = b.x; leg.y = b.y; return true; } if (flankStep(i, t, x, y, par)) return true;
   if (c.role || n?.picks?.temper === "wild" || n?.fights?.is.rush) return false; let reach = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) reach++; }
   return (reach >= 2 || st.hp[i] * 2 < st.mx[i]) && backOff(i, x, y, par);
+}
+/* N11c: a shooter's last action in place of a weak shot. A foe has it in reach: a Step out of every reach. It stands in cover from somebody: Take Cover. Else one Stride to the square from which it can still shoot t, no foe reaches it, and it has cover from the most foes (more than here); the nearest of several. Sets leg when it moves. */
+function shelter(i, t, x, y, par, here) {
+  let reach = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) reach++; }
+  if (reach) return !stuck(i) && backOff(i, x, y, par); const now = sheltered(i, x, y); if (now && here && !st.took[i]) { put(DO.COVER); return true; } if (stuck(i) || st.prone[i]) return false;
+  const p0 = leg.par; flood(i, x, y, par, pace(i)); let b = -1, w = now, d = 0;
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || watched(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const n = sheltered(i, u, v); if (n < w || n === w && (b < 0 || dist[s] >= d)) continue;
+    let hit = false; for (let j = 0; j < st.n && !hit; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) hit = true; } if (hit) continue; b = s; w = n; d = dist[s]; }
+  if (b < 0) { leg.par = p0; return false; } const pn = st.pn, pathN = st.pathN; putWay(i, b, 1); if (!leg.used || !leg.there) { st.pn = pn; st.pathN = pathN; leg.par = p0; return false; } return true;
 }
 /* N11b: a Step from (x, y) to a square from which it reaches t and flanks t with a friend, when it doesn't flank t now; never into a flank on itself, nor into the reach of a Reactive Strike it has seen. Sets leg. */
 function flankStep(i, t, x, y, par) {
