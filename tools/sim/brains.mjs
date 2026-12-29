@@ -29,11 +29,11 @@
    Flanks: of the ways to get at a foe it takes one that flanks when that costs no action more, in moves as they are really laid, and leaves the Strike; standing in reach already, it Steps into a flank while that leaves it two Strikes, or in place of a third
    Strike at -10. Otherwise nothing better is open to it, and it takes that third Strike. They don't think of cover.
    A plan never says a target's real AC: the minds guess it from their own level. */
-import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, W } from "./maps.mjs";
-import { LADDERS, READS, THREATS, tableFrom } from "./brain.table.mjs";
+import { LADDERS, READS, SQUARES, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { mark } from "./natures/marks.mjs";   /* which picks of a nature are played: counted, never read */
@@ -219,6 +219,7 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
     /* only with a Strike left once it is there, and (but for the skirmisher) for no move more; a Step in place of a third Strike is the one exception. `to` is looked for again, because this search has written over its way */
     if (f >= 0) { const n = movesTo(i, f); if (n < left && (dash || n <= Math.max(1, steps)) || steps === 0 && left === 1 && n === 1) { to = f; steps = n; flanking = true; } } if (!flanking) find();
   }
+  if (st.squares && to >= 0 && steps > 0 && steps < left && !st.holds[i] && !team) { const b = compare(i, t, x, y, par, most * steps, steps, to, known); if (b >= 0) { to = b; flanking = flanking || t >= 0 && flanks(i, (b >> 1) % W, ((b >> 1) - (b >> 1) % W) / W, t); } }
   const near = to >= 0 && (steps < left || flanking);
   /* with both kinds of Strike: shooting from here (or one move nearer) against walking in, by the damage each expects; as good: it shoots */
   if (shots && far && (!near || steps > 0 && !st.holds[i])) { const f = nearestHit(i, x, y, 2);
@@ -234,6 +235,17 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
     putWay(i, to, left); if (!leg.used) { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, knock); else spare(i, left, x, y); return; }   /* the way is there but friends stand all along it: whoever is in reach will do */
     left -= leg.used; x = leg.x; y = leg.y; if (!left) return; if (!leg.there) return spare(i, left, x, y); }
   if (t < 0 || !reaches(i, t, x, y)) t = flanking ? flanked(i, x, y) : nearestHit(i, x, y, 1); if (t >= 0) strikes(i, t, x, y, left, 1, knock); else spare(i, left, x, y);
+}
+/* N10a, a trial: the squares it could strike t (or anybody, t < 0) from for as many moves as the nearest takes, each weighed (SQUARES); the best, or the nearest (`was`) unless another beats it by the margin. Leaves the flood that holds the way there. -1: nothing to compare */
+function compare(i, t, x, y, par, room, steps, was, known) {
+  const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return -1; const pick = shun => { st.shun = shun; flood(i, x, y, par, room); st.shun = null; const l = [];
+    for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > room) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !(t >= 0 ? reaches(i, t, u, v) : nearestHit(i, u, v, 1) >= 0)) continue; const f = t >= 0 ? t : nearestHit(i, u, v, 1); let exposed = 0, shots = 0;
+      for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || j === f || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) exposed++; else if (st.card[j].strikes.some(z => z.ranged) && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
+      const flank = flanks(i, u, v, f) ? 1 : 0; l.push({ s, u, v, flank, exposed, shots, walk: dist[s], score: k * (SQUARES.flank * flank - SQUARES.exposed * exposed - SQUARES.shots * shots) - SQUARES.walk * dist[s] }); }
+    return l; };
+  let l = pick(known); if (!l.some(e => e.s === was) && known) l = pick(null); const old = l.find(e => e.s === was); if (!old) return -1; l.sort((a, b) => b.score - a.score || a.s - b.s);
+  let best = old; for (const e of l) { if (e.score < old.score + SQUARES.margin) break; if (e === old || movesTo(i, e.s) <= steps) { best = e; break; } }
+  if (st.sqLog) st.sqLog.push({ i, t, from: [x, y], squares: l.slice(0, 12).map(({ s, ...e }) => e), old: { u: old.u, v: old.v, score: old.score }, pick: { u: best.u, v: best.v, score: best.score }, turn: st.turns }); return best.s;
 }
 const grip = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && up(v)) return v; return -1; };
 const alone = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) return false; return true; };
