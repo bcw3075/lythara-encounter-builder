@@ -300,10 +300,13 @@ function checkPlanIt(plan, ctx) {
     /* burrowed (0.16.0): earth stands between it and everything (no line of effect, Rules ID 2382), so it can only Burrow (on, or up), Delay or do nothing */
     if (below && !["burrow", "delay", "none"].includes(step.do)) return { ok: false, reason: `${at}: {they} {is|are} burrowed under the ground, where {they} can't reach, see or affect anything above. A Burrow with "up": true brings {them} to the surface first (1 action).` };
     /* 0.52.0 (the 2026-12-05 game review, finding 3): a Strike or Point Out aimed at a creature already dead or destroyed does
-       nothing; an away character's Needle Darts went at a destroyed guardian. A dying creature isn't dead and stays a target. An ability is
+       nothing; an away character's Needle Darts went at a destroyed guardian. A dying creature isn't dead (for a monster it is no target either: next lines). An ability is
        left alone: some are made for a corpse (Consume Flesh; review 10). */
     const dead = typeof step.target === "string" && ["strike", "point-out"].includes(step.do) ? ctx.targets?.[step.target] : null;   /* a spell: checkSpell, after its own words for Heal, Harm and buffs */
     if (dead?.dead) return { ok: false, reason: `${at}: ${dead.name ?? step.target} is already dead or destroyed: a step aimed at them would do nothing. Aim at a creature still in the fight.` };
+    /* 0.86.0 (Rhea, 2026-12-29): no monster picks someone who is down for a Strike, a spell or a power. A confused one goes where the dice send it; getting loose is no attack */
+    if (["strike", "spell", "ability", "sustain"].includes(step.do) && !(step.do === "ability" && step.item === "escape")) { const low = [step.target, ...(Array.isArray(step.targets) ? step.targets : []), ...(Array.isArray(step.over) ? step.over : [])].find(l => typeof l === "string" && ctx.targets?.[l]?.fallen && l !== ctx.confused?.target);
+      if (low) return { ok: false, reason: `${at}: ${ctx.targets[low].name ?? low} is down. ${fallenWords(ctx, low)}` }; }
     if (!ctx.cantAct) { const no = forced(step); if (no) return { ok: false, reason: `${at}: ${no}` }; }
     /* Sustain (0.46.0): 1 action, once a round for each spell it is sustaining; an area spell whose Sustain repeats it is aimed again, with no slot spent */
     if (step.do === "sustain") {
@@ -811,6 +814,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     /* 0.46.1 (self-run playtest: Bless and Courageous Anthem were refused for catching the caster's own side): a spell for "you and allies" that does no
        harm (no damage, no save, no attack) is meant to catch them */
     const forFriends = ((/\ball(y|ies)\b/i.test(sp.targetText ?? "") && !/\b(non-?|not |enem)/i.test(sp.targetText ?? "")) || (!sp.targetText && /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) && !sp.damaging && !sp.save && !sp.attack;   /* review 8: "non-allies", "enemy or ally" aren't for friends; live retest: Courageous Anthem has no target line, only "You and all allies in the area" in its text */
+    if (onlyFallen(ctx, r.known) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
     /* Heal or Harm with 3 actions (0.47.0, P-2): it heals its friends of the kind it heals (itself too) and hurts every creature of the other kind,
        friend or foe, so only a friend it would hurt is refused */
     if (vArea) { const bad = r.allies.filter(l => l !== r.self && kindOf(ctx.allies?.[l]) === vital.hurts);
@@ -1022,6 +1026,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
     if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
     else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
   }
+  if (onlyFallen(ctx, r.known) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
   if (isSpace(A.area) && !r.known.length && !r.allies.length) return no(`${ab.name} hurts only those in {their} own space, and nobody {they} {knows|know} of is there: move into a foe's space first.`);   /* 0.78.0 */
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
@@ -1063,6 +1068,18 @@ function abilityGate(ab, { ctx, last, facts = null, target = null }) {
   const why = needsUnmet(ab.needs, { ...facts?.(), target: t, last: last?.do === "strike" ? { ...last, living: !(ctx.targets?.[last.target]?.undead || ctx.targets?.[last.target]?.notLiving) } : last });
   return why ? `${ab.name} needs this: "${ab.needs.text}". But ${why}.` : null;
 }
+/** Why a step at someone who is down is turned down, with the others who are, so the next try doesn't name one of them. */
+function fallenWords(ctx, but = null) {
+  const T = ctx.targets ?? {}, more = Object.keys(T).filter(l => l !== but && T[l].fallen), up = Object.keys(T).filter(l => !T[l].fallen && !T[l].dead && !T[l].swallowed);
+  return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone still standing (${up.join(", ")}), or do something else.` : "nobody {they} {knows|know} of still stands, so do something else: move, keep watch, Seek, or leave."}`;
+}
+/** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
+const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
+/** The rest a refusal must name (0.86.0): the others the same power can't work on either, so the next try doesn't run into them one by one. */
+function alsoOff(ctx, but, off) {
+  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && !ctx.targets[l].dead && off(l));
+  return more.length ? ` Nor on ${more.join(", ")}.` : "";
+}
 /** One skill check against a few enemies at once (0.79.1: Goblin Song): "targets", or one "target". */
 function checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords, no }) {
   const C = ab.contest, list = [...new Set([...(step.targets ?? []), ...(step.target ? [step.target] : [])])], key = `contest:${ab.id}`;
@@ -1073,7 +1090,7 @@ function checkContest(step, ab, { ctx, distanceTo, channeled, walled, wallWords,
     const t = ctx.targets[l]; if (!t) return no(ctx.allies?.[l] ? `"${l}" is on {their} side: ${ab.name} is for creatures {they} {fights|fight}.` : `{they} {doesn't|don't} know of "${l}".`);
     const name = t.name ?? l, off = ctx.contestOff?.(ab.id, l) ?? null;
     if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
-    if (off) return no(off === "immune" ? `${name} is immune to ${ab.name} for now: leave them out.` : `${ab.name}'s full effect is on ${name} already: leave them out.`);
+    if (off) return no(`${off === "immune" ? `${name} is immune to ${ab.name} for now: leave them out.` : `${ab.name}'s full effect is on ${name} already: leave them out.`}${alsoOff(ctx, l, x => ctx.contestOff?.(ab.id, x))}`);
     const d = distanceTo(t, null); if (d > C.range) return no(`${name} is ${d} ft away, beyond ${ab.name}'s ${C.range} feet.`);
     if (walled(t)) return no(wallWords({ name }));
   }
@@ -1087,7 +1104,7 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
   if (t.dead) return no(`${name} is dead, so ${ab.name} would be wasted.`);
   const done = { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: M.slug, skill: true, target: step.target, targetName: name, flat: t.flat ?? 0 }, key = `${M.slug}:${step.target}`;
   if (M.slug === "demoralize") {
-    if (channeled?.has?.(key) || ctx.awed?.(step.target)) return no(`{they} {has|have} tried to Demoralize ${name} already: it can't work on them again this fight.`);
+    if (channeled?.has?.(key) || ctx.awed?.(step.target)) return no(`{they} {has|have} tried to Demoralize ${name} already: it can't work on them again this fight.${alsoOff(ctx, step.target, l => ctx.awed?.(l) || channeled?.has?.(`demoralize:${l}`))}`);
     const d = distanceTo(t, null); if (d > M.range) return no(`${name} is ${d} ft away, beyond Demoralize's ${M.range} feet.`);
     return { ok: true, step: done, gives: key };
   }
