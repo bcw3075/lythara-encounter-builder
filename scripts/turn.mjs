@@ -3,7 +3,7 @@
    Draw, Release, Interact, abilities, spells and Sustain, Hide, Sneak, Seek, Point Out, flee, Delay, speech, orders and Command an Animal. */
 import { needsUnmet } from "./needs.mjs";
 import { expandParts, partFeet } from "./parts.mjs";
-import { nameHolds, rendUnmet } from "./standard.mjs";
+import { sizeWords, nameHolds, rendUnmet } from "./standard.mjs";
 import { confusedBar, fleeBar } from "./forced.mjs";
 import {FT, burrowVertical, climbDistance, distanceBetween, entered, headingOf, heightCost, swimDistance } from "./move.mjs";
 import { areaName, isSpace, placeable } from "./area.mjs";
@@ -1107,7 +1107,7 @@ function checkSkillMove(step, ab, t, { ctx, attacks, distanceTo, channeled, wall
   if (M.slug === "grapple" && t.heldNew) return no(`{they} {has|have} hold of ${name} already, until the end of {their} next turn.`);
   const d = distanceTo(t, reach); if (d > reach) return no(`${name} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name }));
-  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${ab.name} ${name}.` : `${name} is more than one size larger than {them}, too big to ${ab.name}.`);
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + (M.sizes ?? 1)) return no(t.flat >= 11 ? `{they} can't ${ab.name} ${name}.` : `${name} is more than ${sizeWords(M.sizes)} larger than {them}, too big to ${ab.name}.`);
   return { ok: true, step: { ...done, attack: true, mapCounts: true, variant: Math.min(attacks, 2) } };
 }
 /** The check each of these rolls, for the step's line (0.79.1, 0.81.0). */
@@ -1239,7 +1239,7 @@ function checkAbility(step, ab, { ctx, last, at, attacks, distanceTo, channeled 
   if (last.ranged) return no(`${ab.name} needs the creature within reach, and {their} last Strike was ranged.`);
   const d = distanceTo(t, last.reach ?? 5); if (d > (last.reach ?? 5)) return no(`${t.name ?? target} is ${d} ft away, out of reach for ${ab.name}.`);
   if (walled(t)) return no(wallWords({ name: t.name ?? target }));   /* 0.55.0 (EB-9) */
-  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + 1) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than one size larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
+  if (sizeRank(t.cat) >= 0 && sizeRank(ctx.me?.cat) >= 0 && sizeRank(t.cat) > sizeRank(ctx.me.cat) + (ab.sizes ?? 1)) return no(t.flat >= 11 ? `{they} can't ${word} ${t.name ?? target}.` : `${t.name ?? target} is more than ${sizeWords(ab.sizes)} larger than {them}, too big to ${word}.`);   /* a hidden creature's size isn't the monster's to know */
   return { ok: true, step: { do: "ability", item: ab.id, itemName: ab.name, mode: "check", check: ab.followUp, target, targetName: t.name ?? target, flat: t.flat ?? 0, attack: true, needsHit: last.hit == null, ...(step.miss ? { miss: step.miss } : {}) } };
 }
 /** A Rend step (0.76.0): after two of the Strikes it names, in a row, that hit one enemy. The Strike's damage again, as a hit's, with no roll to hit. */

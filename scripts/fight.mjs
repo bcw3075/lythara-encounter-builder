@@ -508,7 +508,9 @@ function abilityList(actor, began = null) {
     if (cmDoes("escape") && ["grabbed", "restrained", "immobilized"].some(c => actor.hasCondition?.(c))) list.push({ item: null, id: "escape", name: "Escape", kind: "action", cost: 1, traits: [], usesLeft: null, followUp: null, effect: null, escape: true });
   }
   /* 0.79.1: Trip and Demoralize, for any monster trained in them (a power of its own by that name goes first) */
-  for (const m of skillMovesOf(skillFacts(actor))) if (!list.some(a => a.id === m.slug)) list.push({ item: null, id: m.slug, name: m.name, kind: "action", cost: 1, traits: m.traits, usesLeft: null, followUp: null, effect: null, skillMove: m });
+  const skills = skillFacts(actor);
+  if (skills.sizes > 1) for (const a of list) if (a.followUp) a.sizes = skills.sizes;
+  for (const m of skillMovesOf(skills)) if (!list.some(a => a.id === m.slug)) list.push({ item: null, id: m.slug, name: m.name, kind: "action", cost: 1, traits: m.traits, usesLeft: null, followUp: null, effect: null, skillMove: m });
   return list;
 }
 /** Rend, Swallow Whole and Trample (0.76.0), read off the creature's own line (standard.mjs): the ability gets `rend`, `swallow` or `trample`, and its
@@ -709,9 +711,13 @@ async function blastDo(actor, step, work) {
 }
 /** What `skillMovesOf` asks of a creature (0.79.1): only a monster's, from its own stat block: the skills it lists, whether it has a mind, whether it uses
     weapons (so has hands), its weapons that trip, shove or grapple with their reach, and whether the Conditions Manager is there to keep a Feint's off-guard. */
-const skillFacts = actor => { if (!actor.isOfType?.("npc")) return {}; const own = actor._source?.system?.skills ?? actor.system?.skills ?? {}, mod = k => own[k]?.base != null ? Number(actor.skills?.[k]?.mod ?? own[k].base) : null, traits = [...(actor.system?.traits?.value ?? [])], reach = Number(actor.getReach?.({ action: "interact" }));
+const skillFacts = actor => {
+  const titan = actor.rollOptions?.all?.["feat:titan-wrestler"] || ["feat", "action"].some(k => actor.itemTypes?.[k]?.some(i => (i.slug ?? i.system?.slug) === "titan-wrestler"));
+  const sizes = !titan ? 1 : Number(actor.skills?.athletics?.rank ?? actor.system?.skills?.athletics?.rank) === 4 ? 3 : 2;
+  if (!actor.isOfType?.("npc")) return { sizes };
+  const own = actor._source?.system?.skills ?? actor.system?.skills ?? {}, mod = k => own[k]?.base != null ? Number(actor.skills?.[k]?.mod ?? own[k].base) : null, traits = [...(actor.system?.traits?.value ?? [])], reach = Number(actor.getReach?.({ action: "interact" }));
   const melee = strikesWithIds(actor).filter(({ strike: a }) => !a.item?.isRanged && !droppedWeapon(actor, a)), using = trait => melee.filter(({ strike: a }) => (a.item?.system?.traits?.value ?? []).includes(trait)).map(({ id, strike: a }) => { const far = Number(actor.getReach?.({ action: "attack", weapon: a.item })); return { id, reach: Number.isFinite(far) ? far : 5 }; }), tripping = using("trip");
-  return { athletics: mod("athletics"), intimidation: mod("intimidation"), deception: mod("deception"), melee: melee.length > 0, feints: keepsResults(), shoveWith: using("shove"), grappleWith: using("grapple"), mindless: traits.includes("mindless"), hands: (actor.itemTypes?.weapon ?? []).length > 0 && heldItems(actor).reduce((n, h) => n + h.hands, 0) < 2, reach: handReach(reach, actor.size), tripReach: tripping.length ? Math.max(...tripping.map(x => x.reach)) : null, tripWith: tripping }; };
+  return { sizes, athletics: mod("athletics"), intimidation: mod("intimidation"), deception: mod("deception"), melee: melee.length > 0, feints: keepsResults(), shoveWith: using("shove"), grappleWith: using("grapple"), mindless: traits.includes("mindless"), hands: (actor.itemTypes?.weapon ?? []).length > 0 && heldItems(actor).reduce((n, h) => n + h.hands, 0) < 2, reach: handReach(reach, actor.size), tripReach: tripping.length ? Math.max(...tripping.map(x => x.reach)) : null, tripWith: tripping }; };
 /** Does the Conditions Manager take the card of a monster's own Feint or Grapple (0.81.0)? It keeps an off-guard that is only one creature's, and lets go of
     a grip. An older one doesn't: then no Feint is offered, and a Grapple's grip is put on here (`gripVia`). */
 const keepsResults = () => cmDoes("maneuvers");
@@ -761,7 +767,7 @@ function abilitiesOf(actor, began = null, foes = 0) {
     ...(a.contest ? { does: `one ${a.contest.check} check by whoever uses it against the ${a.contest.against} DC of up to ${a.contest.count} enemies within ${a.contest.range} feet ("targets": a list of their labels, with no "target"); the module rolls it and puts the result on each${a.contest.immune ? ". One it critically fails against can't be affected again this fight" : ""}` } : {}),   /* 0.79.1 */
     ...(a.swallow ? { does: pro(`an Athletics check (it takes and counts toward the multiple attack penalty) against the Reflex DC of a creature {they} {holds|hold} in {their} jaws ("target", ${a.swallow.size} or smaller): on a success it is swallowed (grabbed, slowed 1, holding its breath) and takes the damage, again at the end of each of its turns. {Their} jaws are free again, and {they} can't attack it while it is inside`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {}), ...(cardOnly(a) && !a.parts ? { gm: true } : {}),   /* 0.75.0 */
     ...(a.parts ? { runs: partsWords(a.parts, { speeds: speedsFor(actor), strikes: strikesWithIds(actor).map(({ strike }) => ({ name: String(strike.label ?? strike.item?.name ?? ""), ranged: !!strike.item?.isRanged })) }) } : {}),   /* 0.75.0 */
-    ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits` } : {}),
+    ...(a.followUp ? { followUp: `${CHECK_WORD[a.followUp]} check, right after a Strike that lists ${a.effect} and hits${a.sizes ? ` (Titan Wrestler: at most ${a.sizes === 3 ? "three" : "two"} sizes larger)` : ""}` } : {}),
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
     ...(a.selfHeal ? { heals: `itself only: it regains ${a.selfHeal.formula} HP (no "target"); the module rolls and applies it. Any requirement in its text is yours to meet` } : {}),
     ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfCheck ? ` if its ${a.selfCheck[0].toUpperCase()}${a.selfCheck.slice(1)} check succeeds (the module rolls it)` : ""}${a.selfBlocked ? ": its check critically failed, so it can't be used again for 1 minute" : ""}${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
