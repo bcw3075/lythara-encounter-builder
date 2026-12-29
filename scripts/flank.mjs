@@ -138,12 +138,15 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
      square can have another count of diagonals), and a friend may stand on the one the cheapest way names. So the likeliest others are tried, nearest to the
      straight way first, before the flank is given up. */
   const viaFor = s => { if (s.by !== "two strides" || !world.leg) return s;
-    const good = v => { const one = world.leg(here, v, []), two = one?.ok && one.cost <= speed ? world.leg(v, s.to, [one.route]) : null; return !!two?.ok && two.cost <= speed; };
-    if (s.via && good(s.via)) return s;
+    const good = v => { const one = world.leg(here, v, []), two = one?.ok && one.cost <= speed ? world.leg(v, s.to, [one.route]) : null; return two?.ok && two.cost <= speed ? { via: v, feet: one.cost + two.cost, route: [...(one.route ?? []), ...(two.route ?? []).slice(1)] } : null; };
+    /* what it is told of the way is of the two Strides it will make, not of the way first found (0.86.0, the last outside read): the feet, and who may strike at it leaving */
+    const told = g => { const { provokes: _p, mayProvoke: _m, ...rest } = s; const p = g.route.length > 1 ? provokedBy(me, g.route, able, use) : { sure: [], maybe: [] }; return { ...rest, via: g.via, feet: g.feet, ...(p.sure.length ? { provokes: p.sure } : {}), ...(p.maybe.length ? { mayProvoke: p.maybe } : {}) }; };
+    const first = s.via ? good(s.via) : null; if (first) return told(first);
     const n = Math.floor(speed / 5), far = (p, q) => { const dx = Math.abs(p[0] - q[0]), dy = Math.abs(p[1] - q[1]); return Math.max(dx, dy) + Math.min(dx, dy) / 2; }, cand = [];
     for (let dy = -n; dy <= n; dy++) for (let dx = -n; dx <= n; dx++) { const v = [here[0] + dx, here[1] + dy]; if (sameSq(v, here) || sameSq(v, s.to) || (s.via && sameSq(v, s.via)) || far(here, v) > n + .5 || far(v, s.to) > n + .5) continue;
       if (footprintAt(v, me.size).every(([i, j]) => world.free(i, j) || footprintAt(here, me.size).some(([a, b]) => a === i && b === j))) cand.push([v, far(here, v) + far(v, s.to), Math.abs(far(here, v) - far(v, s.to))]); }
-    const via = cand.sort((p, q) => p[1] - q[1] || p[2] - q[2]).slice(0, VIA_TRIES).find(([v]) => good(v))?.[0]; return via ? { ...s, via } : null; };
+    for (const [v] of cand.sort((p, q) => p[1] - q[1] || p[2] - q[2]).slice(0, VIA_TRIES)) { const g = good(v); if (g) return told(g); }
+    return null; };
   const closing = new Map(), closers = to => { const k = `${to[0]},${to[1]}`; if (!closing.has(k)) closing.set(k, use.compares ? closersAt(me, to, foes, world) : []); return closing.get(k); };
   /* for one that shoots or casts: the foes it has seen strike at such a thing, who reach it there (0.86.0; an archer stayed beside one and shot) */
   const drawsAt = there => use.compares && me.shoots ? able.filter(f => f.seenReact && reaches(f, there)).map(f => f.label) : [];
@@ -169,7 +172,7 @@ export function flankView({ me, allies = [], foes = [], use = null, world }) {
   const already = new Set(flanking.map(x => x.foe)), sorted = [...spots.values()].filter(s => !already.has(s.foe)).sort((p, q) => weight(p) - weight(q) || p.feet - q.feet), all = [], first = new Set();
   /* only those it will be told of are walked through: the first four, and the first for each foe (withFlank takes that one) */
   for (const s of sorted) { const ok = all.length < FLANK_MAX || !first.has(s.foe) ? viaFor(s) : s; if (ok) { all.push(ok); first.add(s.foe); } }
-  const squares = all.slice(0, FLANK_MAX);
+  const squares = all.sort((p, q) => weight(p) - weight(q) || p.feet - q.feet).slice(0, FLANK_MAX);
   /* its own back: who flanks it now, and where it could go to be out of it (a Step first, then a short Stride), least threatened first */
   const flankedBy = flankedAt(me, here, able), out = [];
   if (flankedBy.length && me.canMove) {
