@@ -8432,11 +8432,12 @@ function noteDropped(combat, tok, striker, amount = 0, fromHp = amount) {
   booked(async () => {
     const was = turns(combat).dropped?.[id] ?? null;
     if (!down) { if (was) await saveTurns(combat, { [`dropped.${id}`]: gone() }); return; }
+    if (was && !(amount > 0)) return;   /* a blow on the body that takes nothing off it: who struck it down stays who did (0.85.0) */
     let list = []; if (onFightScene(combat)) { await packetsDone(); list = witnessList(combat, striker, tok).list; }
     const by = striker && list.some(w => w.id !== striker.id && w.targetIs === "ally" && SEES.includes(w.actor?.state)) ? striker.id : null, tokens = sceneOf(combat).tokens;
     const saw = Object.fromEntries(list.filter(w => ["ally", "enemy"].includes(w.targetIs) && SEES.includes(w.target?.state)).map(w => [w.id, { ft: tokenFeet(tokens.get(w.id), tok, sceneOf(combat)), ...(w.targetIs === "enemy" ? { foe: true } : {}) }]));
     const band = bandOf(sceneOf(combat), tok), lead = band && leaderOf(sceneOf(combat), band, combat).tok?.id === id ? band.key : null;
-    const { by: _by, round: _round, ...before } = was ?? {}, fall = !(amount > 0) ? before : { at, saw, ...(one ? { one: true } : {}), ...(lead ? { lead } : {}) };
+    const fall = !(amount > 0) ? {} : { at, saw, ...(one ? { one: true } : {}), ...(lead ? { lead } : {}) };
     await saveTurns(combat, { [`dropped.${id}`]: whole({ by, round: combat.round, ...fall }) });
   });
 }
@@ -8488,6 +8489,7 @@ export function onMemoryUpdate(message, change) {
 /** A hit taken back is forgotten (0.85.0): the lines a card wrote are marked undone (`u`) when its damage is reverted, or that one card is deleted (PF2e
     deletes the old card on a reroll too), and live again when an undo is itself undone. The mark is written by the runner in the notebooks' queue, so a line
     still on its way is there first; nothing is worked out from which cards a page happens to hold. */
+const fallsBack = new Map();
 function noteUndone(message, on = true, only = () => true) {
   const combat = fightOn(message.speaker?.scene); if (!combat) return;
   booked(async () => {
@@ -8495,9 +8497,11 @@ function noteUndone(message, on = true, only = () => true) {
     const change = {};
     for (const [id, book] of Object.entries(books(combat))) for (const [key, l] of Object.entries(book ?? {})) if (l?.c === message.id && !!l.u !== on && only(l)) change[`flags.${ID}.notebook.${id}.${key}.u`] = on ? true : null;
     if (Object.keys(change).length) await combat.update(change, { render: false, [ID]: { quiet: true } });
-    /* a fall its undo took back shook nobody, and nobody struck it down */
-    const fell = sceneOf(combat)?.tokens.get(message.speaker?.token), tid = fell ? leadOf(fell).id : null;
-    if (on && tid && turns(combat).dropped?.[tid] && (leadOf(fell).actor?.hitPoints?.value ?? 0) > 0) await saveTurns(combat, { [`dropped.${tid}`]: gone() });
+    /* a fall its undo took back shook nobody, and nobody struck it down; the undo undone, it fell as it did, seen by those who saw it. Kept on this page only:
+       after a reload a Reapply brings back the notebooks' lines and not the fall */
+    const fell = sceneOf(combat)?.tokens.get(message.speaker?.token), tid = fell ? leadOf(fell).id : null, up = tid && (leadOf(fell).actor?.hitPoints?.value ?? 0) > 0, was = tid ? turns(combat).dropped?.[tid] : null;
+    if (on && was && up) { fallsBack.set(message.id, was); await saveTurns(combat, { [`dropped.${tid}`]: gone() }); }
+    else if (!on && tid && !up && !was && fallsBack.has(message.id)) await saveTurns(combat, { [`dropped.${tid}`]: whole(fallsBack.get(message.id)) });
   });
 }
 /* cards deleted one or a few at a time are taken back; the chat cleared (all of it, or many at once) is housekeeping, and the monsters keep what they noted */

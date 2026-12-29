@@ -386,7 +386,7 @@ export async function build(scene, brief, opts = {}) { return place(await prepar
 /** Delete what the current build made, by id. Hand-placed things and Survey Sheet's documents have no such flag and stay. */
 /** 0.85.0 (ER 36/01): the creatures of the Actors sidebar a brief is built from: one dragged into Build out of this module's own folder is a build's actor, and
     clearing that build deleted it, so the new build stopped half way with nothing on the map. brief: one not saved on its scene yet. */
-const sources = brief => new Set([brief, ...game.scenes.map(s => s.getFlag(ID, "brief"))].flatMap(b => Object.values(b?.creatures ?? {})).map(c => c?.uuid).filter(Boolean));
+const sources = brief => new Set([brief, ...game.scenes.map(s => [s.getFlag(ID, "brief"), s.getFlag(ID, "build")?.brief]).flat()].flatMap(b => Object.values(b?.creatures ?? {})).map(c => c?.uuid).filter(Boolean));
 export async function clear(scene, { quiet = false, brief = null } = {}) {
   gmOnly();
   const b = scene.getFlag(ID, "build"); if (!b) { if (!quiet) ui.notifications.info("This map has no build to clear."); return { removed: 0 }; }

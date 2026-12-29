@@ -2137,7 +2137,7 @@ export function wastedAsk(steps = [], { strikes = [], actions = null } = {}) {
   const end = steps.at(-1), arm = id => strikes.find(s => s.id === id), more = !!end && (end.do === "seek" || !!end.door || end.mode === "escape") && actions != null && spentBy(steps).actions < actions;
   if (!more) for (const [i, s] of steps.entries()) {
     const later = steps.slice(i + 1);
-    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && (x.do === "strike" ? !arm(x.item)?.ranged : x.attack || x.do === "spell"))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
+    if (s.check === "feint" && s.target && !later.some(x => x.target === s.target && (x.do === "strike" ? !arm(x.item)?.ranged : x.attack || (x.do === "spell" && x.mode === "attack")))) out.push(`Feints at ${s.target} but makes no melee attack on ${s.target} after it`);
     const w = s.do === "interact" && s.reload ? arm(s.reload) : null; if (!w || later.some(x => x.do === "strike" && x.item === w.id)) continue;
     const shots = steps.filter(x => x.do === "strike" && (arm(x.item)?.stack ?? x.item) === (w.stack ?? w.id)).length;
     if (w.weapon && later.some(x => x.do === "release" && x.item === w.weapon)) out.push(`reloads ${w.name} only to let go of it`);
