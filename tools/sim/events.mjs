@@ -43,7 +43,7 @@ export const E = {
   DROP: 38,    /* creature, feet, damage: it fell */
   FEAR: 36     /* creature, what it does out of fear (FEAR_WORDS), what it saw or felt that frightened it (bit k: FRIGHT_WORDS[k]): only with --natures (fear.mjs) */
 };
-export const FEAR_WORDS = ["backs away", "hangs back", "runs for help", "runs for the door", "shouts to keep them off", "freezes", "has had enough and means to go for good", "takes heart again", "fights on the harder"];
+export const FEAR_WORDS = ["backs away", "hangs back", "runs for help", "runs for the door", "shouts to keep them off", "freezes", "has had enough and means to go for good", "takes heart again", "fights on the harder", "loses its head and charges"];
 export const FRIGHT = { FELL: 0, BESIDE: 1, BLOW: 2, CHIEF: 3, STRUCK: 4, CRIT: 5, COWED: 6, ALONE: 7 }, FRIGHT_WORDS = ["a friend fell in its sight", "a friend fell close by", "one blow did it", "that was the one they looked to, or their biggest", "one blow hurt it badly", "a blow landed perfectly on it", "it is frightened of them already", "it stands alone among several of them"];
 export const FINDS_WORDS = ["joins", "attacks", "turns back", "yields"];   /* joins: of its side somebody who didn't come with it still fights, as far as it perceives; attacks: nobody does */
 export { CAUSE_WORDS, INTENT_WORDS } from "./intents.mjs";

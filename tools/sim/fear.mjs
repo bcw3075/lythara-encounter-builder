@@ -17,8 +17,8 @@ import { bound } from "./bands.mjs";
 import { Dice } from "./rules.mjs";
 
 /** What it does (E.FEAR). LEAVES: it had 30% of its health or less and goes for good, the fright being what tipped it; HEART: the fright is over. */
-export const ACT = { BACK: 0, HANGS: 1, HELP: 2, DOOR: 3, SHOUT: 4, FREEZE: 5, LEAVES: 6, HEART: 7, HARDER: 8 };
-export const newFear = () => ({ turn: -1 /* the turn it was weighed in */, sum: 0, raw: 0, bits: 0 /* FRIGHT_WORDS */, by: -1 /* who gave it the worst of it */, run: 0 /* turns running it has given way */, act: -1, at: -1 /* ... this one, in this turn */, ran: -1 /* the last turn it did */, over: 0 /* how far that goes beyond 1 */, one: false /* it was the sight of one blow beside it, and it is whole itself */, pals: -1, tell: [] /* [act, causes] still to be told (packet.mjs) */ });
+export const ACT = { BACK: 0, HANGS: 1, HELP: 2, DOOR: 3, SHOUT: 4, FREEZE: 5, LEAVES: 6, HEART: 7, HARDER: 8, MAD: 9 /* N9e: fight or flight */ };
+export const newFear = () => ({ turn: -1 /* the turn it was weighed in */, sum: 0, raw: 0, bits: 0 /* FRIGHT_WORDS */, by: -1 /* who gave it the worst of it */, run: 0 /* turns running it has given way */, act: -1, at: -1 /* ... this one, in this turn */, ran: -1 /* the last turn it did */, over: 0 /* how far that goes beyond 1 */, mad: false /* N9e: fear has turned it the other way: it charges, and nothing frightens it any more in this fight */, one: false /* it was the sight of one blow beside it, and it is whole itself */, pals: -1, tell: [] /* [act, causes] still to be told (packet.mjs) */ });
 const KIND = new WeakMap();
 /** Its row in FEAR.kinds: how much all this counts for it. 0: never. */
 export function quailsOf(c) { let k = KIND.get(c); if (!k) KIND.set(c, k = firm(c) || c.construct ? { kind: "never", by: 0 } : FEAR.kinds.find(r => r.is(c, temperOf(c)))); return k; }
@@ -48,6 +48,8 @@ const SUITS = new WeakMap(), suits = c => { let k = SUITS.get(c); if (!k) { cons
 export const gritOf = c => suits(c).grit, skirmishes = c => suits(c).shots > 0;
 /* it answers a fright by fighting on the harder: as long as that doesn't go beyond what its kind has the heart for. One with a cry of its own ready lets that out first */
 const bears = (i, w) => { const c = st.card[i], g = gritOf(c) * st.hp[i] / st.mx[i]; return g > 0 && w.fear.over < g && !c.areas.some((a, k) => a.type === "emanation" && a.res[1]?.conds.some(q => q.k === C.FRIGHTENED) && areaReady(i, k)); };
+/* N9e. FIGHT OR FLIGHT. The owner: "Sometimes you might just have a goblin so scared that it goes crazy and just charges, though that's not a normal thing." Only one whose fright goes well beyond what it can bear (ANSWERS.mad.over), and of those one in ANSWERS.mad.one, by the seed, the creature and its turn: no die of the fight moves. From then on it charges (intent.mjs: INTENT.DOWN) and nothing frightens it again; what it does when it is beaten (FLIGHT) stays as it is */
+const snaps = (i, w) => w.fear.over >= ANSWERS.mad.over && new Dice(Math.imul(st.seed + 7, 0x2545F491) ^ Math.imul(i + 3, 0x27D4EB2F) ^ Math.imul(w.turns + 1, 0x165667B1)).int(ANSWERS.mad.one) === 0;
 const anyInRush = i => { for (let j = 0; j < st.n; j++) if (standing(i, j) && inRush(i, j)) return true; return false; };
 
 const farShot = i => st.card[i].strikes.some(s => s.ranged);
@@ -75,12 +77,12 @@ function ownShout(i) { const c = st.card[i]; if (!["wild", "proud"].includes(tem
      6 it gives ground, toward its friends
      7 nothing of that: cornered, or nothing to do from here: it freezes */
 export function quails(i, w) {
-  const F = w.fear, again = F.at === st.turns; if (again && F.act === ACT.HARDER) return false;
+  const F = w.fear, again = F.at === st.turns; if (F.mad || again && F.act === ACT.HARDER) return false;
   if (!again && F.act === ACT.DOOR && F.ran === w.turns - 1 && !st.nap[i]) { const off = slipsOff(i, w); if (off !== null) { F.act = off ? ACT.LEAVES : ACT.HARDER; F.tell.push([F.act, F.bits]); F.at = st.turns; return off; } }   /* it came to the door for fear: it goes, or turns to fight; it doesn't stand there */
   if (!again) { if (!open_(i, w) || !shaken(i, w)) { if (F.ran === w.turns - 1 && F.act >= 0 && F.act !== ACT.HEART && F.act !== ACT.HARDER) { F.act = ACT.HEART; F.tell.push([ACT.HEART, 0]); } F.run = 0; return false; } F.at = st.turns; F.run++; F.ran = w.turns; F.act = -1; }
   const does = a => { if (F.act !== a) { F.act = a; F.tell.push([a, F.bits]); } return true; };
   if (again) { if (F.act === ACT.FREEZE || F.act === ACT.HANGS || F.act === ACT.DOOR || !start(i, st.left)) return true; if (st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.STRIKE) { if (skirmishes(st.card[i]) || !anyInRush(i)) shoots(i); return true; } }   /* asked again in the same turn: it stays with it */
-  else { if (runsForHelp(i, w, quailsOf(st.card[i]).by >= FEAR.calls)) return does(ACT.HELP); if (bears(i, w)) { F.run = 0; does(ACT.HARDER); return false; } if (F.one && !ANSWERS.scatters(st.card[i]) && foeGap(i, st.x[i], st.y[i]) <= 5) return does(ACT.FREEZE); if (!start(i, st.left)) { return st.pn > 0 ? does(ACT.HANGS) : does(ACT.FREEZE); } }
+  else { if (runsForHelp(i, w, quailsOf(st.card[i]).by >= FEAR.calls)) return does(ACT.HELP); if (bears(i, w)) { F.run = 0; does(ACT.HARDER); return false; } if (snaps(i, w)) { F.mad = true; F.run = 0; does(ACT.MAD); return false; } if (F.one && !ANSWERS.scatters(st.card[i]) && foeGap(i, st.x[i], st.y[i]) <= 5) return does(ACT.FREEZE); if (!start(i, st.left)) { return st.pn > 0 ? does(ACT.HANGS) : does(ACT.FREEZE); } }
   let act = -1; const own = !again && me.x === st.x[i] && me.y === st.y[i] && ownShout(i); if (own) { does(ACT.SHOUT); return true; /* it thinks again after it, and gives ground with what is left */ } const t = again ? -1 : shoutAt(i); if (t >= 0 && me.x === st.x[i] && me.y === st.y[i] && me.left > 0) { put(DO.DEMORALIZE, t); me.left--; act = ACT.SHOUT; }
   const feet = foeGap(i, me.x, me.y), shy = !skirmishes(st.card[i]) && me.left > 0 && anyInRush(i); let to;   /* shy: it could get at somebody, and shooting instead isn't its way of being afraid (ANSWERS.shots) */
   if (!shy && (me.left > 0 && nearestHit(i, me.x, me.y, 2) >= 0 || me.left > 1 && st.card[i].strikes.some(s => s.ranged && !s.spell))) { to = feet < FEAR.keep && me.left > 1 ? away(i, 1, true) : -1; if (to >= 0 && goes(i, to, 1)) { shoots(i); return does(act < 0 ? ACT.BACK : act); } if (feet > 10 && shoots(i)) return does(act < 0 ? ACT.HANGS : act); }

@@ -180,6 +180,7 @@ export function runsForHelp(i, w, easily = false) {
 /** The nearest way out it knows of, from where it is in this plan (`me`), as a flooded state, or -1. */
 export const doorOf = (i, w) => { const f = w.forHelp; w.forHelp = false; const s = wayOut(i, w, me.x, me.y, me.par); w.forHelp = f; return s; };
 /** Fear has taken it to the door (AT_DOOR). True: nothing holds it here, and it goes; false: it stays in the fight; null: it isn't at the door. */
+const MAD = new Set([INTENT.NONE, INTENT.DOWN, INTENT.SHOOT, INTENT.HINDER, INTENT.LINE]);
 export function slipsOff(i, w) {
   if (stuck(i)) return null; const f = w.forHelp; w.forHelp = false; const at = !!w.exits?.size && out(i, w, st.x[i], st.y[i]); w.forHelp = f; if (!at) return null;
   const c = st.card[i], D = AT_DOOR, own = w.pals, balance = weighSides(i, w).balance, wants = c.nature?.picks?.wants ?? c.nature?.wants.is, goes = D.fright * Math.min(1, w.fear.sum) + (own ? 0 : D.alone) + D.hurt * (1 - st.hp[i] / st.mx[i]) + D.odds * balance, holds = D.friend * Math.min(D.friends, own) + (w.boss >= 0 && w.bossUp ? D.leader : 0) + (w.post || ["its place kept", "its orders"].includes(wants) ? D.place : 0) + D.kind * (standsTo(c) - 1) + D.whole * Math.max(0, st.hp[i] / st.mx[i] - FLIGHT.never);
@@ -327,7 +328,7 @@ function slight(i, w) {
 /** "Charging straight in, a javelin on the way": out of a rush's reach it runs, and with its last action throws one when somebody is in range. */
 function chargeIn(i, w, t) {
   if (t >= 0 && err.t < 0 && !inRush(i, t)) { const n = goesFor(i, w, j => inRush(i, j)); if (n >= 0) t = n; }   /* "javelins only when nobody can be reached": whom it would rather have is too far for this turn, but another isn't (seen.mjs, kin, seed 1: it threw at the fighter from beside him) */
-  mark(i, "ways", "charges in"); const { x, y, par, left } = me, s = t < 0 ? -1 : flood(i, x, y, par, FAR, GOAL.REACH, t, reachOf(i)); if (s < 0 || left < 2 || movesTo(i, s) < left) return fight(i, w, t); w.aim = t; putWay(i, s, left - 1); if (!leg.used) return fight(i, w, t); arm(i); const u = leg.x, v = leg.y, n = left - leg.used, by = nearestHit(i, u, v, 1), f = by >= 0 ? by : nearestHit(i, u, v, 2), k = f < 0 ? -1 : best(i, f, u, v, st.attacks, n, by >= 0 ? 1 : 2);   /* someone within its reach where the run ends: no javelin at that one (seen.mjs, kin, seed 200) */
+  if (st.card[i].nature.fights.is.rush) mark(i, "ways", "charges in"); const { x, y, par, left } = me, s = t < 0 ? -1 : flood(i, x, y, par, FAR, GOAL.REACH, t, reachOf(i)); if (s < 0 || left < 2 || movesTo(i, s) < left) return fight(i, w, t); w.aim = t; putWay(i, s, left - 1); if (!leg.used) return fight(i, w, t); arm(i); const u = leg.x, v = leg.y, n = left - leg.used, by = nearestHit(i, u, v, 1), f = by >= 0 ? by : nearestHit(i, u, v, 2), k = f < 0 ? -1 : best(i, f, u, v, st.attacks, n, by >= 0 ? 1 : 2);   /* someone within its reach where the run ends: no javelin at that one (seen.mjs, kin, seed 200) */
   if (k >= 0) { put(DO.STRIKE, k, f); return; } clearTo(i, w, t, s);
 }
 /** "It uses the hook to Trip, then Strikes the one it tripped", also when it has to walk up first: the first of two blows or more at the end of its way becomes the Trip (`strikes` plans one only from where it stands). */
@@ -433,7 +434,8 @@ export function act(i) {
   if (quails(i, w)) return;
   if (stuck(i) && w.intent !== INTENT.LURK) { if (w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER) { if (st.held[i] !== 2) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = st.left; if (croak(i, w)) return; } } const f = nearestHit(i, st.x[i], st.y[i], 1); if (f >= 0) w.aim = f; return void heldFast(i); }
   if (w.intent === INTENT.LURK) return void DOES[INTENT.LURK](i, w);
-  if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN; if (ABOUT_IT.has(w.intent) && threatens(i, () => goesFor(i, w))) return;   /* a threat first, when that is worth more than the blow it costs (THREATS) */
+  if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN; if (w.fear.mad && MAD.has(w.intent)) { closeWeapon(i, w); if (st.card[i].strikes.some(s => !s.ranged && !s.spell)) w.only = s => !s.ranged && !s.spell; return void chargeIn(i, w, goesFor(i, w)); }   /* N9e: it has lost its head (fear.mjs): whatever it was about, it runs at them */
+  if (ABOUT_IT.has(w.intent) && threatens(i, () => goesFor(i, w))) return;   /* a threat first, when that is worth more than the blow it costs (THREATS) */
   /* it perceives nobody who stands: what its nature does then */
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { mark(i, "lost"); if (st.card[i].nature.lost.is === "follows" || w.harmed) search(i);   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }

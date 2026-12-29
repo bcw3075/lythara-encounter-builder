@@ -380,7 +380,7 @@ export const FEAR = { fell: .3, near: 10, beside: .25, blow: .25, chief: .3, str
      grit      how far beyond its measure (1, as in `shaken`) a fright must go before this one does anything else than fight on the harder: the sum, times the share of its health it still has. So one that charges in gives way late, sooner when it is hurt, and never "never"
      shots     over 0, backing off and shooting is its way of being afraid; else it throws or shoots, afraid, only when it could get at nobody this turn, and otherwise presses on, gives ground or stands off, for one turn and no more (`balks`)
      scatters  a friend cut down whole at its side: a person stands rooted, whoever fits here gives ground, if there is any to give */
-export const ANSWERS = { balks: 1, scatters: c => c.mind === "animal" && !!c.nature,
+export const ANSWERS = { balks: 1, mad: { over: .3, one: 30 } /* N9e, first guesses: frightened this far beyond what it bears, one in so many loses its head and charges, bow or no bow */, scatters: c => c.mind === "animal" && !!c.nature,
   grit: [
     { why: "it charges in", by: .35, is: c => !!c.nature?.fights?.is.rush }, { why: "it shoots only when it can reach nobody", by: .15, is: c => c.nature?.picks?.shoots === "only when it can reach nobody" }, { why: "of a kind that stands its ground", by: .2, is: ARRIVES.bears[0].is },
     { why: "proud", by: .2, is: (c, temper) => temper === "proud" }, { why: "wild", by: .1, is: (c, temper) => temper === "wild" },
