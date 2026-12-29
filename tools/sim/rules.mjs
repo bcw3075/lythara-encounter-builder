@@ -29,7 +29,9 @@ export const FLIGHT_RULES = {
   down: 2,          /* BOOK ... straight down goes 10 feet for every 5 feet of movement */
   fallShare: .5,    /* BOOK "Falling": bludgeoning damage, half the distance fallen (rounded down) */
   fallFree: 5,      /* BOOK ... after more than so many feet; whoever takes any damage lands prone */
-  arrestDc: 15      /* MEMORY "Arrest a Fall": a reaction of one with a fly Speed (that much is BOOK), Acrobatics; a success, and it comes down gently */
+  arrestDc: 15,     /* BOOK (page summary, 2026-12-28) "Arrest a Fall": trigger: it falls; needs a fly Speed; Acrobatics, DC typically 15; a success: no damage from the fall. No other result is listed */
+  landDc: 15,       /* BOOK (page summary) "Falling on a Creature": the one landed on makes a Reflex save against this */
+  landShare: [1, .5, .25, 0]   /* BOOK ... of the falling damage the faller took: critical failure all, failure half, success a quarter, critical success none */
 };
 /** What a change of height adds to a Fly, in squares of its Speed. moved: how many squares it goes on the flat meanwhile; dz: squares up (over 0) or down; slant: how many of the flat ones are diagonals; par: 1 with an odd number of diagonals behind it this turn.
     BOOK "Three dimensions": a square up or down and along is a diagonal, and every second diagonal is 10 feet, as on the ground. It changes height first where its way is slanting anyway: that makes no more diagonals. climbCost.par: the odd diagonal after it. (The module's heightCost leaves those diagonals out.) */

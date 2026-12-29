@@ -40,6 +40,8 @@ export const record = {
   /** A melee Strike: does it reach, height and all? Worked out here from the space between the two */
   reaches3(st, i, t, feet) { if (!st.z || st.z[i] === st.z[t]) return; const far = (a, n, b, m) => Math.max(0, b - a - n + 1, a - b - m + 1), up = far(st.z[i], st.sz[i], st.z[t], st.sz[t]); if (up * 5 > feet || Math.max(far(st.x[i], st.sz[i], st.x[t], st.sz[t]), far(st.y[i], st.sz[i], st.y[t], st.sz[t])) * 5 > feet) book.bad ??= "a melee Strike went beyond its reach in height"; },
   /** Somebody fell so many feet: what it should have taken is half of them, unless it came down gently or fell no more than 5 */
+  /** One who fell landed on somebody: that one's share is all, half, a quarter or none of what the faller took */
+  landed(took, share) { if (![took, Math.floor(took / 2), Math.floor(took / 4), 0].includes(share)) book.bad ??= "one landed on took the wrong share of a fall"; },
   fell(who, feet, gently, d) { if (d !== (gently || feet <= 5 ? 0 : Math.floor(feet / 2))) book.bad ??= "a fall did the wrong damage"; else book.fell.push({ who, d, gently }); },
   /** i's turn is over: is it still in the air without a Fly? */
   lands(st, i) { if (st.z?.[i] && !st.dead[i] && !book.flew[i] && !st.held[i]) book.bad ??= "one is in the air at the end of its turn that used no Fly"; },

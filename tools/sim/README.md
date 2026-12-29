@@ -359,7 +359,7 @@ Weighings, no rule for any one creature; every number is a first guess.
 - **No hero** (`LAGS`, `lags`): one who is no fighter lets others go first, and throws what it has; a crowd of its own, a blow or a beaten foe brings it on.
 - **A post under fire** (`POST`, `presses`): a guard shot at from outside its place goes farther from it with every such turn, and back when it is quiet; while it waits it uses the actions it has on foes in sight. The mindless keep their bounds.
 
-### Flying (`--flying`, steps N9a and N9b: `flying.mjs`, `FLYING` in `brain.table.mjs`, `FLIGHT_RULES` in `rules.mjs`)
+### Flying (`--flying`, steps N9a to N9c: `flying.mjs`, `FLYING` in `brain.table.mjs`, `FLIGHT_RULES` in `rules.mjs`)
 Meant to be on. 166 of the 763 cards have a fly Speed (143 of them are fielded; the other 23 walk less than 10 feet or not at all and are still left out).
 
 **The rules**, each marked by what it rests on. Each stands in one place:
@@ -375,14 +375,17 @@ Meant to be on. 166 of the 763 cards have a fly Speed (143 of them are fielded; 
 | A fall of more than 5 feet does half its distance in bludgeoning damage; prone if it took any damage | confirmed on Archives of Nethys 2026-12-28 | `FLIGHT_RULES.fallShare`, `.fallFree`, `fallDamage` (`rules.mjs`), `falls` (`engine.mjs`) |
 | Flanking counts all directions, above and below too (N9b; until then only the ground plan counted) | confirmed on Archives of Nethys 2026-12-28 | `oppositeHigh` (`rules.mjs`), `flanks` (`engine.mjs`) |
 | A fly Speed allows Arrest a Fall | confirmed on Archives of Nethys 2026-12-28 | `falls` |
-| Arrest a Fall: a reaction, Acrobatics DC 15; a success lands it gently, anything less and it falls | from memory | `FLIGHT_RULES.arrestDc`, `falls` |
-| Distance and reach count the height; a creature is as tall as its space is wide | from memory | `gapHigh` (`rules.mjs`), `gap`, `gapTo` (`engine.mjs`) |
-| Flying over somebody is allowed when high enough; leaving a square in a foe's reach sets off reactions as any move does | from memory | `clearAt`, `soar` (`engine.mjs`) |
-| Knocked prone, immobilized, restrained, unconscious or paralysed in the air: it falls | from memory | `gravity` (`engine.mjs`) |
-| Grabbed in the air: it doesn't fall while what holds it stands or stays up | from memory | `gravity` |
+| Arrest a Fall: a reaction when it falls, Acrobatics, DC typically 15; a success and the fall does no damage (no other result is listed; anything less falls as usual here) | page summary on Archives of Nethys 2026-12-28 | `FLIGHT_RULES.arrestDc`, `falls` |
+| Distance and reach count the height; a creature is as tall as its space is wide (the book says so of a Large one, 10 feet; for the other sizes it gives no height: a reading). Each Strike reaches as far as its card says, upward as along | page summary 2026-12-28 for Large; the rest a reading | `gapHigh` (`rules.mjs`), `gap`, `gapTo` (`engine.mjs`) |
+| Leaving a square in a foe's reach sets off reactions as any move action does; a Fly that leaves no square (hovering) is answered once it is done (N9c; until then a hover was never answered) | page summary 2026-12-28 | `soar`, `provoke` (`engine.mjs`) |
+| Flying over somebody is allowed when high enough | from memory | `clearAt` (`engine.mjs`) |
+| Knocked prone in the air (a Trip does it; Trip, Grapple and Shove work on a flyer as on anybody): it falls at once | page summary 2026-12-28 ("Prone") | `gravity` (`engine.mjs`) |
+| Unconscious in the air: it falls at once | an inference (unconscious knocks prone) | `gravity` |
+| Grabbed, restrained, immobilized or paralysed in the air: it can't Fly, so it falls when its own turn ends; whoever holds it keeps its hold if the fall takes it no further off (N9c; until then the grabbed were held up and the others fell at once) | an inference (immobilized bars move actions; "Fly": in the air at turn's end without a Fly) | `gravity`, `falls` |
+| Falling onto somebody: that one makes a DC 15 Reflex save: critical success nothing, success a quarter of the falling damage the faller took, failure half, critical failure all; the faller comes to lie beside it (N9c) | page summary 2026-12-28 | `FLIGHT_RULES.landDc`, `.landShare`, `falls` |
 | Abilities with a blow in the Fly (Eagle Dive, Powerful Dive, Swoop, Fast Swoop, Flying Strafe), read from the card's own text | the card's text | `readDive` (`powers.mjs`), `card.dives`, `DO.DIVE` |
 
-**Still to look up**, as exact questions: (1) May a creature on the ground Strike one in the air whenever the height is within its reach, and how tall is a creature of each size? (2) Does a flyer that is Tripped fall at once, and do Trip, Grapple and Shove work on it as on the ground? (3) Does a Fly out of, or through, a reach set off Reactive Strike as a Stride does, also when the reach is only crossed overhead? (4) Arrest a Fall: is the DC 15 whatever the height, and what do a critical success, a failure and a critical failure do? (5) Does a grabbed flyer have to Fly to stay up, does it fall when it can't, and does a restrained, immobilized, paralysed or unconscious one fall at once or at the end of its turn? (6) Does falling onto somebody hurt both?
+**Still to look up:** the text of "3D Movement" (not read); whether a creature other than a Large one has a height in the rules; whether the two inferences above are how the book means it. The six questions of N9b were answered on 2026-12-28 from page summaries, not the full text.
 
 The list of unplayed powers still names those dives "not played", so that no older sum moves; with `--flying` they are played.
 
