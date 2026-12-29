@@ -10,6 +10,7 @@ The brain interface: events with a cursor and a generation, plans handed in from
 ## Decisions
 - **The one asked about gets the question, not the old turn (0.85.0):** a listener that starts afresh is given only the newest event of a request (`firstEvent`).
 - **Who to heal first is named (0.85.0):** the ask about a hurt friend names the one most at risk by the same health word the healer reads (`healthRisk`), nearest first when two are equal, and says how many more are hurt.
+- **Prompt 70, packet schema 32 (0.86.0):** `here`, `steps`, `canClose` and `via` in `flank` ([flanking.md](flanking.md)); a Cunning creature wants a flank and doesn't want to be flanked.
 - **Prompt 69, packet schema 31 (0.85.0):** a "What has just shaken it" section for the packet's `shaken` ([fear.md](fear.md)): facts, no order, and giving up stays with `givesUp`.
 - **Prompt 68, packet schema 30 (0.82.0):** `gone` and `flank` in `together` ([together.md](together.md)), and that a step planned after a check goes ahead whether or not the check worked, so its "why" can't count on it. A longer passage on weighing a monster's way of fighting against the moment was written and left out: a blind replay of ten recorded turns showed no clear gain.
 - **Prompt 67 (0.81.0, packet schema unchanged):** the plan field `"miss": "strike"` on a Grab, Knockdown or Push that costs an action; Shove, Grapple and Feint named among what any trained monster can do; a pushed creature is moved when there is room.
