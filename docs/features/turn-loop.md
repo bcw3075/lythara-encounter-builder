@@ -8,6 +8,11 @@ since: 0.10.0
 A monster's turn: the runner, turn requests on the Combat flag, plan legality (`checkPlan`), one action at a time, re-plans, stalls, Auto, Next step.
 
 ## Decisions
+- **An area left at Next Turn owes its damage for everyone it caught (0.85.0).** Nobody's damage is rolled before the last save is in, so those who had already saved took nothing and no line said so; "Yours to do" now names each one still alive.
+- **No second turn for a monster taken out of the fight and put back in (0.85.0)** in the round it had already acted; ticking Angel again still asks for one, and one that Delayed still gets its turn.
+- **Two GMs who press End turn together end one turn (0.85.0),** never the next creature's too.
+- **A wasted setup is asked about once a turn (0.85.0, `wastedAsk`):** a Feint with no later melee attack on that foe, a reload that is then let go of or has no shots left. Loading as one of two Interacts, or with a spare action, is fine; a plan that stops at a Seek, a door or an Escape with actions left isn't judged. One question, never a refusal, and none again when it thinks anew in the same turn.
+- **No question goes out for a turn that is the GM's (0.85.0):** unticked, or the turn moved on, while its plan was being checked.
 - **A monster planned again before its first step that then Delays comes back (0.79.0, the second review):** the first request was `done` and not `delayed`, so nothing was asked for when its place came round and the fight stood still. A request that was `replanned` no longer counts as the turn's own.
 - **Its pace is read once, just before the packet (0.79.0, the second review):** between the turn's start and the packet another effect could land, and the plan was asked for with one number of actions and held to another. The packet, what is watched and the saved request use the one reading (`pacing`).
 - **A quiet save doesn't work out every sheet again (0.78.1, ER-3; measured in PF2 Test 2026-12-27).** Four wolves and a hero, 23 turns of two Strikes: about 25 saves of the fight's record a turn, 70 to 100 ms each, which was nearly all of the runner's own time. PF2e's `EncounterPF2e#_onUpdate` calls `resetActors` at every change to a fight, so each save made every page prepare every combatant's actor again. `calm.mjs` skips that part when a change holds nothing but this module's own flags: 86 ms became 33 with five creatures, on the runner's page; the GM's and the players' pages do the same work, so they stutter less too. Anything else in the change (a turn, a round, initiative, another module's flag) leaves PF2e as it is. **The record's size isn't what slows a fight:** at 96 KB in round 6 a turn took as long as at 15 KB in round 1.
@@ -218,6 +223,10 @@ Record every id below in the release's change record when this feature, or a fea
 - (tl-21) {unit} An uncaught error stops the turn with the words and Do it goes on; a deleted fight and a turn taken over are left alone; a passed turn is tried again (lp-528 to lp-530).
 - (tl-calm2) {unit} One deletion with our saves landing on top, every real turn change still looks (also nested, or after an error), no tracker or a locked one changes nothing.
 - (tl-22) {live} A monster and a hero with Raise a Shield up: at the turn it runs out the effect goes on every page and no red "does not exist" shows; an effect timed by the world clock still ends when time is moved on.
+- (wa-1) {unit} With wa-2 and wa-3: Which Feints and reloads are asked about, and which plans aren't judged.
+- (lp-574) {unit} With lp-576, lp-577 and lp-581 to lp-583: Area damage after Next Turn, put back in the fight, two GMs, unticked while checked, asked once a turn, a fresh listener gets the question.
+- (tl-23) {live} An area is cast at three heroes, two save and Next Turn is pressed: "Yours to do" names all three.
+- (tl-24) {live} A monster that has acted is removed from the tracker and added again in the same round: no second turn, and the note says to press Next Turn.
 
 ## Traps
 - **Test trap: a step that waits on the GM's card looks hung** (0.57.0 live test): with the player away, a party reaction row (Test Hero's Blazing Spirit on a hit) goes to the GM's card and the step waits for React, Pass or Continue, with no countdown. The question is on the request (`requests[id].react`), not on the turns flag: read it there before calling a turn stuck, and press Continue on Monster Turns as Angel.

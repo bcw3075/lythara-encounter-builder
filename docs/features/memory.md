@@ -1,13 +1,15 @@
 ---
 feature: memory
 files: [scripts/memory.mjs]
-functions: [fight.mjs:senser, fight.mjs:books, fight.mjs:keepsBook, fight.mjs:awake, fight.mjs:deedsSince, fight.mjs:markTurn, fight.mjs:sideOf, fight.mjs:booked, fight.mjs:writeLines, fight.mjs:witnessList, fight.mjs:noteEvent, fight.mjs:noteGap, fight.mjs:fightOn, fight.mjs:tokenByUuid, fight.mjs:onMemoryCard, fight.mjs:onMemoryUpdate, fight.mjs:onMemoryHp, fight.mjs:noteReactionAnswers, fight.mjs:noteDeed, fight.mjs:notebookOf, fight.mjs:bookPeople, fight.mjs:previewRemember, fight.mjs:touchTurn, fight.mjs:rememberAdd, fight.mjs:rememberCross, fight.mjs:rethinkGm, fight.mjs:runRemember, fight.mjs:packetsDone, fight.mjs:canRethink, fight.mjs:hpBaseline]
+functions: [fight.mjs:senser, fight.mjs:books, fight.mjs:keepsBook, fight.mjs:awake, fight.mjs:deedsSince, fight.mjs:markTurn, fight.mjs:sideOf, fight.mjs:booked, fight.mjs:writeLines, fight.mjs:witnessList, fight.mjs:noteEvent, fight.mjs:noteUndone, fight.mjs:onMemoryGone, fight.mjs:noteGap, fight.mjs:fightOn, fight.mjs:tokenByUuid, fight.mjs:onMemoryCard, fight.mjs:onMemoryUpdate, fight.mjs:onMemoryHp, fight.mjs:noteReactionAnswers, fight.mjs:noteDeed, fight.mjs:notebookOf, fight.mjs:bookPeople, fight.mjs:previewRemember, fight.mjs:touchTurn, fight.mjs:rememberAdd, fight.mjs:rememberCross, fight.mjs:rethinkGm, fight.mjs:runRemember, fight.mjs:packetsDone, fight.mjs:canRethink, fight.mjs:hpBaseline]
 dependsOn: [packet, minds, brain, turn-loop, reactions]
 since: 0.25.0
 ---
 Fight memory: a notebook per monster for the fight (who hurt it, what it tried that failed, who heals and casts, what it worked out), its allies' deeds this round and its side's tally, the Remembers fold-out and the GM's own lines. Monster minds release 2 of 4.
 
 ## Decisions
+- **A hit taken back is forgotten (0.85.0).** When the GM undoes a hit's damage, rerolls a save into a failure, or deletes a hit's card, every notebook that noted it lets go of that one line: it isn't remembered, greyed or crossed out, it no longer frightens, steers a flank or counts for a leader's orders, and a fall that hit caused no longer shakes anyone. Undone again (Reapply), it is back. Before, a monster went after the hero for a blow that never happened.
+- **Clearing the chat is not an undo (0.85.0, Angel's choice):** a clear-all, or more than five cards deleted within a moment (`FEW_CARDS`), takes nothing from anyone's memory.
 - **An ally's casting is a deed (0.69.0, F17):** "cast Breathe Fire on E1" is told to its friends; before, only Strikes, abilities and plain actions were.
 - **A spell seen cast asks again only while an attack is left (0.69.0, F10):** `mattersNow` in turn-loop.md.
 - **What a card is called is what the reader is fed (0.67.2, EB-105, EB-106).** Damage notes were read from PF2e's slugs in the tests but its cards show labels ("Cold Iron", "Physical (except silver)"), so `damageWord` reads the labels and leaves out what is no kind of damage. A troop writes one notebook, its lead's, whichever of its tokens was hit or struck, and a blow PF2e passes on to its other tokens is noted once.
@@ -52,6 +54,7 @@ What was done in the test world, as the test player and as a GM by real clicks o
 So the rule the code follows: **a card is the event; an HP drop with no card for that creature within a short wait is "something hurt it, unsure what"**. Sizes seen: a small monster's packet is about 3,900 characters (its own sheet 1,800, the ground map 950, what it perceives 850); the notebook's part is capped well under a quarter of that (below).
 
 ## How it works
+- **Undone lines (0.85.0):** each line keeps the id of the card that told of it (`c`). `noteUndone` marks the lines of that card `u: true` (never deletes them), called by `onMemoryUpdate` (PF2e's `appliedDamage.isReverted`, a rerolled save) and `onMemoryGone` (a deleted card, gathered for 300 ms). Everything that reads a notebook skips `u`; `bookPrint` counts it. Lines written before 0.85.0 carry no card and can't be taken back.
 - **`senser` and a troop (0.67.0, EB-85):** the distance to another creature is from the nearest of the troop's tokens. Another troop is listed once, by its one standing token (`leadOf`, 0.67.1, EB-87).
 - **0.56.0 (code review EB-28):** "strikes at anyone who moves away or lowers their guard within reach" and "magic of a kind not known": no "it" for a creature in the notebook's words.
 - **An ally's line holds its last three deeds (0.80.0, two before):** three is a whole turn; a friend's failed Demoralize had been cut off, so the next goblin tried it again on another foe.
@@ -90,6 +93,9 @@ So the rule the code follows: **a card is the event; an HP drop with no card for
 - (me-7) {live,shared:history} History: "Remembered" under a plan, "What they remember now" at the end, Save to journal carries both, "changed since saved" after a cross-out; a fight with no monster turn saves its notebooks.
 - (me-8) {live} The runner's page reloaded mid-fight: every notebook gets one gap line for the round and nothing else is lost.
 - (me-9) {live,shared:brain} The hello carries the current prompt version and packet schema (29 and 6 since 0.29.0) with the notebook section; a turn planned through `fight_wait` and `fight_plan` from a packet with a notebook is accepted and runs.
+- (un-1) {unit} With un-2: A line taken back is nowhere in what is remembered; it is the first to go over the cap, and a saved history no longer matches.
+- (lp-578) {unit} With lp-579 and lp-580: Damage undone and reapplied, the fall it caused, one card deleted against the chat cleared, a save rerolled into a failure.
+- (me-10) {live} A hero's hit on a goblin is undone from its damage card: the hero's line is gone from Remembers before its next turn, for the other goblins who saw it too; Reapply brings it back.
 
 ## Traps
 - **The HP update arrives before the damage-taken card,** and a card can come with no HP update at all (damage resisted to nothing, a shield taking all of it). Read the card; use the HP update only as the fallback after a wait.
@@ -102,6 +108,7 @@ So the rule the code follows: **a card is the event; an HP drop with no card for
 - **An NPC's HP value can't be raised past its max in the same update that raises the max** on an unlinked token (seen: max went to 80, the value stayed): set the max, then the value.
 
 ## Open items
+- Damage given back by typing hit points, or by a heal, isn't an undo: the module can't tell it from healing.
 - A monster waiting for its first plan of a turn (`requested`) isn't asked again when she edits its notebook: the packet has gone out. Her edit is in its next packet.
 - Damage with no origin on its card and no step running (a fall the module applies, a GM's own damage roll) is "something hurt it, unsure what".
 - A shield that takes all of a hit leaves nothing but the card's words; the block is known only through the module's own reaction question, so a blocked hit by a monster the GM plays writes no "blocks with a shield".

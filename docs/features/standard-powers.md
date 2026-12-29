@@ -8,6 +8,7 @@ since: 0.76.0
 Rend, Swallow Whole and Trample, done as the rules say instead of handed to the GM as a card; and auras PF2e keeps behind a switch, turned on by the action that starts them.
 
 ## Decisions
+- **Titan Wrestler (0.85.0):** a creature with that feat may Trip, Grapple, Shove and Disarm a foe up to two sizes larger, three when legendary in Athletics (Player Core), and its Grab, Knockdown and Push go by the same limit. The packet says the limit where it isn't the usual one size. Until then the check refused what the rules allow.
 - **Any monster trained in it can Trip and Demoralize (0.79.1).** Until then a monster's plan could only Strike, move and use what its stat block names, so a goblin commando with a horsechopper couldn't trip anyone and nobody could taunt; the blind judges of the first goblin fight with written natures missed exactly that ("no taunts, no mischief", three Strikes from a standstill). Only what the stat block lists as a skill: a Trip needs a weapon that trips, or a hand free on a creature that uses weapons (a beast's trip is its own Knockdown); a mindless creature trips only with a tripping weapon and never threatens.
 - **Trip takes the multiple attack penalty and counts toward it;** a Demoralize is no attack. One Demoralize a fight at each foe, whatever the result (the rules' 10 minutes).
 - **Shove, Grapple and Feint too (0.81.0),** by the same rule: only a skill the stat block lists. A Shove or a Grapple needs a hand free on a creature that uses weapons, or a weapon with that trait (a beast's grapple is its own Grab); a Feint needs a mind, a melee Strike and a foe in melee reach. Shove and Grapple take the multiple attack penalty and count toward it; a Feint is no attack.
@@ -76,6 +77,7 @@ Rend, Swallow Whole and Trample, done as the rules say instead of handed to the 
 - (std-d) {live,player} Trample through two characters: one damage roll, a Save row for each, HP by degree. Does Toolbelt give several rows for one card?
 - (std-e) {live} Case au-F1: a grothlut's first turn with an enemy in sight: "moaning" is on, the saves are asked; gone with the fight.
 - (std-f) {live} Starry Presence: on with the action, off as its next turn starts.
+- (u-660) {unit} With u-661 and u-662: Titan Wrestler's limits for each move, for a follow-up, and in the words the thinker reads.
 
 ## Traps
 - A Grapple has two paths: a Grab the Runner settles, and its own Grapple, whose card the Conditions Manager settles. A rule mended on one must be tried on the other (0.83.1).
