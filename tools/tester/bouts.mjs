@@ -181,6 +181,7 @@ export function attachBouts(B, H) {
       const keep = () => Object.assign(T, { ms: Date.now() - T.at, state: q?.state ?? "gone", by: plain(q?.by), plan: plain(q?.plan), verdict: q?.verdict ?? null, triesUsed: tries }), stop = why => { keep(); return Object.assign(new Error(`the API stopped: ${why}`), { api: true }); };
       const none = async why => { keep(); T.gaveUp = why; turn.idle = "no plan was taken"; await H.giveUp(r.id).catch(() => {}); return null; };
       for (;;) { stopped(); await tend(); q = H.latest(who); if (H.now() !== who || !q) { keep(); T.end = "the turn moved on"; return null; } if (q.id !== r.id) { keep(); return q; }
+        if (q.nudged && !T.nudge && q.refused?.[0]) T.nudge = { why: q.refused[0].reason ?? null, plan: plain(q.refused[0].plan) };   /* the Runner's question that uses up no try */
         if ((q.tries ?? 0) > tries) { tries = q.tries; end = Date.now() + 180000; T.refused.push({ why: q.verdict ?? null, plan: plain(q.plan) }); }
         const waiting = ["requested", "submitted"].includes(q.state); if (!waiting) { keep(); return q; }
         if (q.gaveUp || q.state === "requested" && tries >= 2) return none(q.verdict ?? "its plans were refused"); if (Date.now() > until) return none("out of time");
