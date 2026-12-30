@@ -15,5 +15,5 @@ export function boardsFrom(folder) {
 /** The map of a fight on board b in its scene: the squares, the wall lines, the cover, and where each side starts. */
 export function boardMap(b, scene) {
   const W = b.w, cells = new Uint8Array(W * b.h); b.cells.forEach((row, y) => { for (let x = 0; x < W; x++) cells[y * W + x] = +row[x]; });
-  return { kind: "place", w: b.w, h: b.h, board: b.name, what: b.kind, scene: scene.id, reason: scene.reason, cells, solid: true, heroes: scene.heroes, monsters: scene.monsters, segs: b.segs, covers: b.covers, rooms: b.rooms, lights: b.lights, doors: b.doors, ...(b.blaze ? { blaze: b.blaze, fuel: b.fuel } : {}), ...(b.wet ? { wet: b.wet } : {}), dark: !!b.dark, daylight: b.daylight ?? [] };
+  return { kind: "place", w: b.w, h: b.h, board: b.name, what: b.kind, scene: scene.id, reason: scene.reason, cells, solid: true, heroes: scene.heroes, monsters: scene.monsters, segs: b.segs, covers: b.covers, rooms: b.rooms, lights: b.lights, doors: b.doors, ...(b.blaze ? { blaze: b.blaze, fuel: b.fuel } : {}), ...(b.wet ? { wet: b.wet } : {}), ...(b.height ? { height: b.height } : {}), dark: !!b.dark, daylight: b.daylight ?? [] };
 }

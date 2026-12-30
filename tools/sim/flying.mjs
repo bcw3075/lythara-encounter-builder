@@ -10,7 +10,7 @@
    So Fly-Strike-Fly (one Strike, safe) against landing for two or three isn't settled here: it comes out one way for the timid, another for the wild or the hungry, and another again when it is hurt or has friends down there. The mindless know nothing of danger: they never swoop, they come down in the thick of it.
    WHAT IT KNOWS. Everything here is read from the creature's own copy of the fight (packet.mjs). How high is out of reach: a thinking one sees how long its foes' weapons are; an animal takes every foe for one with a short reach, until it has been hurt up there (`reached` in its fight memory).
    Up in the air nothing holds itself up: whatever is planned, a turn that ends in the air without a Fly gets a hover (a Fly of 0 feet) as its last action, in place of what it had there. */
-import { AIM, C, DO, areaReady, canHit, caught, caughtIds, clearPlan, costOf, fleesFrom, flown, gap, gapTo, has, highest, inHand, openSky, put, rests3, runsTo, st, stuck, up, wing } from "./engine.mjs";
+import { AIM, C, DO, areaReady, canHit, caught, caughtIds, clearPlan, costOf, fleesFrom, flown, gap, gapTo, has, highest, inHand, openSky, put, rests3, runsTo, st, soars, stuck, up, wing } from "./engine.mjs";
 import { arm, gainOf, keep, lay, me, runOf, strikeOf, toss, weigh, worthOf } from "./brains.mjs";
 import { FLYING } from "./brain.table.mjs";
 import { ACT } from "./fear.mjs";
@@ -22,7 +22,7 @@ import { climbCost, gapFt } from "./rules.mjs";
 
 const foe = (i, j) => st.side[i] !== st.side[j], stands = (i, j) => foe(i, j) && !st.dead[j] && up(j) && !st.gave[j];
 /** Does this creature think of its wings: has it any it can use now, and is it none of the heroes? */
-export const wings = i => st.flying && st.side[i] === 1 && wing(i) > 0;
+export const wings = i => st.flying && st.side[i] === 1 && soars(i) && wing(i) > 0;
 
 /* ---- the ways through the air ---- */
 const sweepOf = () => ({ cost: new Int16Array(MAXCELLS * 2), prev: new Int16Array(MAXCELLS * 2), hops: new Int16Array(MAXCELLS * 2), par: 0 }), HERE = sweepOf(), THERE = sweepOf(), MOST = 80, bucket = Array.from({ length: MOST + 3 }, () => []);
@@ -65,24 +65,24 @@ function holdsGood(i) {
   st.x[i] = on.x; st.y[i] = on.y; st.z[i] = on.z; st.diag = on.par; return ok;
 }
 /* the same creature, were it so high */
-const at = (i, z, f) => { const was = st.z[i]; st.z[i] = z; try { return f(); } finally { st.z[i] = was; } };
+export const at = (i, z, f) => { const was = st.z[i]; st.z[i] = z; try { return f(); } finally { st.z[i] = was; } };
 
 /* ---- how high is out of reach ---- */
 /** So many squares up nobody who stands below reaches it. reach: how far its foes' weapons go, in feet, as they show. An animal knows nothing of long weapons until it was hurt up there (w.reached: how often) */
 export function clearOf(c, reach, w) { const most = Math.max(5, ...reach); return (c.mind === "animal" || c.mind === "mindless" ? 5 + (w?.reached ? Math.max(5, most - 5) + 5 * (Math.min(FLYING.learns, w.reached) - 1) : 0) : most) / 5 + 1; }
-const clear = (i, w) => { const r = []; let tall = 1; for (let j = 0; j < st.n; j++) if (stands(i, j)) { r.push(st.card[j].reach); tall = Math.max(tall, st.sz[j]); } return clearOf(st.card[i], r, w) + tall - 1; };
+export const clear = (i, w) => { const r = []; let tall = 1; for (let j = 0; j < st.n; j++) if (stands(i, j)) { r.push(st.card[j].reach); tall = Math.max(tall, st.sz[j]); } return clearOf(st.card[i], r, w) + tall - 1; };
 /** The blows it lays itself open to at (x, y), z up, until its next turn: of each foe who could reach it there, on foot or not at all. A foe who has others of its side to strike at strikes at them too */
-function exposed(i, x, y, z) {
+export function exposed(i, x, y, z) {
   const W_ = weigh(i); let v = 0, mates = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && !st.dead[j] && up(j) && !st.z[j]) mates++;
   for (let j = 0; j < st.n; j++) { if (!stands(i, j)) continue; const r = st.card[j].reach || 5, h = z <= st.z[j] ? 0 : z - st.z[j] - st.sz[j] + 1; if (5 * h > r) continue; const g = gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]); v += g <= r ? FLYING.beside : g <= r + FLYING.strides ? FLYING.near : g <= r + 2 * FLYING.strides ? FLYING.far : 0; }
   return v * strikeOf(W_, st.card[i].level) / (1 + FLYING.shares * mates);
 }
 /* how much a creature of its nature minds being struck back at, in its own damage: 0 not at all */
-function cautionOf(i, w) {
+export function cautionOf(i, w) {
   const c = st.card[i]; if (c.mind === "mindless" || w?.intent === INTENT.STAND) return 0; const wants = c.nature?.picks?.wants ?? c.nature?.wants.is; let v = FLYING.caution[temperOf(c)] + (FLYING.wants[wants] ?? 0); if (c.mind === "simple") v *= FLYING.simple; return Math.max(0, v) * (1 + FLYING.hurt * (1 - st.hp[i] / st.mx[i]));
 }
 /** Does nobody of its side stand by it (10 feet)? */
-const apart = (i, j) => { for (let k = 0; k < st.n; k++) if (k !== j && stands(i, k) && gap(j, k) <= 10) return false; return true; };
+export const apart = (i, j) => { for (let k = 0; k < st.n; k++) if (k !== j && stands(i, k) && gap(j, k) <= 10) return false; return true; };
 
 /* ---- places ---- */
 /* where it could stand or hang to strike t: the cheapest, and of two as cheap the one fewer foes reach. air: hanging in the air, as high as its reach lets it; else on the ground */

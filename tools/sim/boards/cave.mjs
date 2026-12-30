@@ -27,7 +27,7 @@ export function caveBoard(d) {
     for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = y * W + x; if (p.type === "rock") cell[q] = SOLID; else if (p.type === "gap") cell[q] = BOUND; /* a gorge, a pit, deep water: nobody stands there, everybody sees and shoots across, and it hides nobody */ else if (cell[q] === SOLID) continue; else cell[q] = p.type === "pillar" ? TRUNK : HARD; }
     if (p.type === "crates") covers.push([p.x, p.y, w, h]); }
   const count = v => cell.reduce((n, c) => n + (c === v ? 1 : 0), 0);
-  return { name: d.name, kind: d.kind, from: "laid by hand", w: W, h: H, ...(burns ? { blaze, fuel } : {}), ...(wet ? { wet } : {}), dark: d.dark !== false /* a cave is dark but for its fires and the daylight outside */, daylight: d.open ?? [], covers, lights, doors: [], segs: [], cut: null, pieces: d.pieces ?? [],
+  return { name: d.name, kind: d.kind, from: "laid by hand", w: W, h: H, ...(burns ? { blaze, fuel } : {}), ...(wet ? { wet } : {}), ...(d.height ? { height: d.height } : {}), dark: d.dark !== false /* a cave is dark but for its fires and the daylight outside */, daylight: d.open ?? [], covers, lights, doors: [], segs: [], cut: null, pieces: d.pieces ?? [],
     rooms: d.chambers.map(c => ({ id: c.id, purpose: c.use, x: Math.floor(c.cx - c.rx), y: Math.floor(c.cy - c.ry), w: Math.ceil(2 * c.rx), h: Math.ceil(2 * c.ry) })),
     cells: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => cell[y * W + x]).join("")), counts: { inside: count(OPEN) + count(HARD), walls: 0, cover: covers.length, slow: count(HARD), doors: 0, lights: lights.length, shut: 0 }, scenes: [] };
 }
