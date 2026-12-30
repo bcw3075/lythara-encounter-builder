@@ -13,17 +13,21 @@ const down = o => /^(dead|down)$/i.test(String(o.healthWord ?? "")) || (o.condit
 /** What one blow is worth against another's: the first, the second and (never used here) the third, by its attack modifiers. */
 const chance = mod => Math.min(.95, Math.max(.05, (21 - 17 + (mod ?? 0)) / 20));
 
+/** Shaken, but not so that it changes what it does (the packet's `shaken`): one friend down and no leader, at least two still about, no hard blow on itself, no
+    more than a touch of fear. How many of its own are still about is what decides (Rhea, 2026-12-29); anything more is the thinker's. */
+const steady = s => !s.hardBlowsFrom?.length && !s.alone && (s.frightened ?? 0) <= 1 && (s.fell ?? []).length <= 1 && !(s.fell ?? []).some(x => x.leader) && (s.standing?.allies ?? 0) >= 2;
 /** Why this turn is not one for the matrix, or null. o: { packet, kind (slug), lines (its mind's lines with where each came from), route } */
 export function hardWhy({ packet: p, kind = "", lines = {} } = {}) {
   const y = p?.you; if (!y) return "no packet";
   if (!Object.hasOwn(TAUGHT, kind)) return "a creature it hasn't been taught";
   if (Object.values(lines).some(l => l && WRITTEN.includes(l.from))) return "somebody wrote its mind";
   if (Object.keys(p.band ?? {}).some(k => k !== "leader")) return "its band has a plan or a way of its own";
-  if (p.orders || p.bandNow || p.command || p.shaken) return p.shaken ? "something has just shaken it" : "orders";
+  if (p.orders || p.bandNow || p.command) return "orders";
+  if (p.shaken && !steady(p.shaken)) return "something has just shaken it";
   if (p.note || p.done?.length || p.why?.length || y.actionsLeft !== 3 || y.attacksMade) return "in the middle of a turn";
   if (y.spells) return "it casts";
   if ((y.abilities ?? []).some(a => a.kind !== "reaction" && !PLAIN.has(a.id))) return "a power of its own";
-  if (y.conditions?.length || y.heldBy || y.risks || y.swallowed) return "something is wrong with it";
+  if ((y.conditions ?? []).some(c => c !== "frightened 1") || y.heldBy || y.risks || y.swallowed) return "something is wrong with it";
   const [hp, max] = String(y.hp ?? "").split("/").map(Number); if (!(hp * 2 > max)) return "it is badly hurt";
   if (p.memory?.length || p.perceived.some(o => o.state !== "observed" || o.alliesLost || o.height || o.below || o.yielded)) return "a foe it can't see plainly";
   if ((p.allies ?? []).some(a => has(a, "dying", "unconscious") || a.healthWord === "Down" || a.yielded || a.heldBy)) return "a friend in trouble";
