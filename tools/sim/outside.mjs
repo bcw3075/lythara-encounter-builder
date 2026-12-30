@@ -85,9 +85,11 @@ function mind(i) {
   rec.push(`  [from outside: ${line}]`);
 }
 
+/* the packet numbers its foes in the order they are first met, which need not be the record's order: whom it means is asked of the packet's own names */
+const labelled = l => { for (let j = 0; j < st.n; j++) if (knows.labelOf(j) === l) return j; return -1; };
 let gearNow = null; const knows = flag("packet") ? knowing(mind, { natures, mistakes: flag("mistakes"), bands: flag("bands") }) : null;
 try {
-  const r = playFight(set, { ...(set.scenario ? { squares: true, thirds: true } : {}), think: knows ? i => { if (st.side[i]) { gearNow = {}; for (const o of knows.packet(i).perceived) gearNow[who(o.label)] = o.gear ?? []; } return knows.think(i); } : mind, memory: knows?.memory ?? null, check: null, rec, creatureCover: true, flying: flag("flying") });
+  const r = playFight(set, { ...(set.scenario ? { squares: true, thirds: true } : {}), think: knows ? i => { if (st.side[i]) { gearNow = {}; for (const o of knows.packet(i).perceived) gearNow[labelled(o.label)] = o.gear ?? []; } return knows.think(i); } : mind, memory: knows?.memory ?? null, check: null, rec, creatureCover: true, flying: flag("flying") });
   if (flag("all")) console.log(told(rec).join("\n")); else console.log(told(rec.slice(-40)).join("\n"));
   console.log(r.broke ? `\nTHE REFEREE STOPPED THE FIGHT: ${r.broke}. If the last line of the moves caused it, take it away (--undo) and say another.` : `\nTHE FIGHT IS OVER after ${lines.length} lines from outside.`); if (r.broke) process.exitCode = 2;
 } catch (e) { if (!(e instanceof Asked)) throw e; }
