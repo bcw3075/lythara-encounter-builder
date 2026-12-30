@@ -68,7 +68,7 @@ const toss = (i, n, what) => new Dice(Math.imul(st.seed, 0x1B873593) ^ Math.imul
 /** What a Strike is worth at a foe `feet` away: its average damage by the chance to hit, a critical hit counted twice. AC is a guess (acBase, acLevel), under --packet made higher by what it remembers of missing this one (acMore). */
 function worth(i, s, feet, attacks, t) {
   const far = s.ranged ? rangePenalty(feet, s.inc, s.max) : 0; if (far === null) return -1;
-  const w = weigh(i), need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0), hit = Math.min(.95, Math.max(.05, (21 - need) / 20)), crit = Math.min(.95, Math.max(.05, (11 - need) / 20));
+  const w = weigh(i), need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) + (st.walks && st.raised[t] ? 2 : 0) /* R5a, in a real place: a raised shield shows, and is worth 2 */ - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0), hit = Math.min(.95, Math.max(.05, (21 - need) / 20)), crit = Math.min(.95, Math.max(.05, (11 - need) / 20));
   return s.avg * (hit + crit) / s.cost;
 }
 /** Would it use this Strike, with `left` of the weapon still there (-1: no limit)? The last one of a weapon it also fights with hand to hand is never thrown away, nor one whose number the data doesn't give. */
@@ -135,6 +135,8 @@ function strikes(i, t, x, y, left, which, knock) {
       if (did) { if (weak === 1) st.third[1]++; left--; if (did === "push") break; continue; }
       if (weak === 1 && left === 1 && which & 2 && !st.holds[i] && c.strikes[best(i, t, x, y, attacks, left, which)].ranged && shelter(i, t, x, y, here ? st.diag : leg.par, here)) { st.third[2]++; left--; if (st.pk[st.pn - 1] !== DO.COVER) { x = leg.x; y = leg.y; } break; }
       if (weak === 1 && left === 1 && !st.holds[i] && !stuck(i) && better(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
+      /* R5b, in a real place: nothing better was found for a weak last blow hand to hand. One with a mind (not a beast) Steps out of their reach rather than swing at -8 or -10 */
+      if (st.walks && weak === 1 && left === 1 && !(which & 2) && c.mind !== "animal" && !st.holds[i] && !stuck(i) && backOff(i, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
       if (weak >= 0) st.third[weak === 1 ? 0 : 3]++; }
     /* N11a, a TRIAL (off unless the fight is begun with `backs`): its third Strike would be at the full penalty; it Steps out of everybody's reach instead, so that whoever wants it must spend an action to come after it */
     if (st.backs && left === 1 && attacks >= 2 && !st.holds[i] && !stuck(i) && wiseOf(c) && backOff(i, x, y, here ? st.diag : leg.par)) { left--; x = leg.x; y = leg.y; st.backed++; break; }
@@ -177,7 +179,10 @@ function shoot(i, t, x, y, left) {
 }
 /** The foe it can hit from (x, y) with a melee (1) or ranged (2) Strike and that is nearest (as near: one that stands before one that lies), or -1. */
 function nearestHit(i, x, y, which) {
-  if (err.t >= 0 && canStrike(i, err.t, x, y, which)) return err.t; let b = -1, d = 1e9; for (let j = 0; j < st.n; j++) { if (!aims(i, j)) continue; const g = gapTo(i, x, y, j) + (up(j) ? 0 : 1); if (g >= d) continue;
+  if (err.t >= 0 && canStrike(i, err.t, x, y, which)) return err.t; let b = -1, d = 1e9;
+  /* R5c, in a real place, for a shot by one with a mind: not simply the nearest (the one in front, behind the shield). The one its nature is after, when it can be shot from here; else the one a shot is worth most at (range, a raised shield, what it remembers of missing), the nearer of equals */
+  if (st.walks && which === 2 && !st.card[i].role && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal") { const aim = st.will?.aim ?? -1; if (aim >= 0 && st.side[aim] !== st.side[i] && !st.gave[aim] && canStrike(i, aim, x, y, 2)) return aim; let v = 0;
+    for (let j = 0; j < st.n; j++) { if (!aims(i, j) || !up(j)) continue; const g = gapTo(i, x, y, j); let w = 0; for (const s of st.card[i].strikes) if (s.ranged && ready(i, s) && inHand(i, s) && canHit(i, s, j, x, y)) w = Math.max(w, worth(i, s, g, st.attacks, j)); if (w > v + 1e-9 || w > 0 && Math.abs(w - v) <= 1e-9 && g < d) { v = w; b = j; d = g; } } if (b >= 0) return b; d = 1e9; } for (let j = 0; j < st.n; j++) { if (!aims(i, j)) continue; const g = gapTo(i, x, y, j) + (up(j) ? 0 : 1); if (g >= d) continue;
     for (const s of st.card[i].strikes) if (which & (s.ranged ? 2 : 1) && ready(i, s) && inHand(i, s) && (s.ranged || !s.spell) && canHit(i, s, j, x, y)) { b = j; d = g; break; } }
   return b;
 }
@@ -304,7 +309,7 @@ function backOff(i, x, y, par) {
 /* N11b: is the Strike it would make now, at this attack penalty, a weak one: one that hits less than half the time (THIRD.good) against the AC it guesses (never the target's own)? 1 yes, 0 no, -1 no Strike is open */
 function weakThird(i, t, x, y, attacks, left, which) {
   const k = best(i, t, x, y, attacks, left, which); if (k < 0) return -1; const s = st.card[i].strikes[k], feet = s.ranged ? gapTo(i, x, y, t) : 0, far = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? 0 : 0, w = weigh(i);
-  const need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0); return (21 - need) / 20 < THIRD.good ? 1 : 0;
+  const need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) + (st.walks && st.raised[t] ? 2 : 0) - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0); return (21 - need) / 20 < THIRD.good ? 1 : 0;
 }
 /* N11b: a better square a Step away for its last action, in place of a weak Strike. One whose nature says it strikes and slips back (the sneaky and the cowardly, the owner's pick): out of every foe's reach, always. A clever one (a hero too), for a reason: out of a flank; into a flank on its foe; out of every reach when it is under half its health or two foes have it in reach, unless its blood is up or it charges in. Sets leg. */
 function better(i, t, x, y, par) {
