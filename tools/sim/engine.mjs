@@ -2,7 +2,7 @@
    used again for every fight, so a fast run makes next to no garbage; a recording (`rec`) is written only when asked for. The rules' numbers are in
    rules.mjs; what a creature chooses is in brains.mjs; what must never happen is in referee.mjs. */
 import { oppositeSides } from "../../scripts/flank.mjs";   /* "Flanking": the module's own copy of PF2e's test */
-import { CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W, resize } from "./maps.mjs";
+import { BOUND, CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W, resize } from "./maps.mjs";
 import { SHOT, barsOf, cut, through as runsThrough } from "./boards/geometry.mjs";
 import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, oppositeHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
 import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
@@ -51,8 +51,8 @@ export const st = {
   /* the heroes' own. flour: a flourish was used this turn. feint: the Strike being made is the second of a Twin Feint. drained: the bonded item is spent for the day. saw: how a creature's saves have come out so far (creature * 3 + save), all a player at the table knows of them. learnt: it was seen to be immune to something */
   flour: 0, feint: 0, walked: 0 /* a hero has gone its one Stride toward the foes this turn (party.mjs) */, drained: i8(MAX), saw: i8(MAX * 3), learnt: i8(MAX),
   /* the fight's setting (lineup.mjs). exitAt: squares from which one can leave the fight (exits: there are any). away: it has left; to everyone else it is as good as gone, so it is `dead` too, but it didn't die. gave: it has yielded and stands down (quit: how many of a side);
-     gaveOnce: one yield a fight. nap: asleep, so it is up to be seen and struck but can do nothing. sheath: its weapon is still put away. hid: hidden until it acts. noisy: a fight can be heard. bears: whom it carries, or -1; borne: who carries it */
-  anew: false, exits: false, exitAt: new Uint8Array(MAXCELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
+     gaveOnce: one yield a fight. nap: asleep, so it is up to be seen and struck but can do nothing. sheath: its weapon is still put away. hid: hidden until it acts. crept: what its Stealth for initiative came to, spied: a hero has found it since, vain: a hero's turns of finding nobody (all in a scenario only: see `unseen`). noisy: a fight can be heard. bears: whom it carries, or -1; borne: who carries it */
+  anew: false, exits: false, exitAt: new Uint8Array(MAXCELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), crept: new Int16Array(MAX), spied: i8(MAX), vain: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
@@ -148,7 +148,7 @@ export function coverOf(i, x, y, t) {
   const n = st.sz[i], m = st.sz[t], bx = st.x[t], by = st.y[t], px = x + n / 2, py = y + n / 2, qx = bx + m / 2, qy = by + m / 2;
   const x0 = Math.max(0, Math.ceil(Math.min(px, qx)) - 1), x1 = Math.min(W - 1, Math.floor(Math.max(px, qx))), y0 = Math.max(0, Math.ceil(Math.min(py, qy)) - 1), y1 = Math.min(H - 1, Math.floor(Math.max(py, qy)));
   const long = Math.max(5, st.card[i].reach), least = gapFt(x, y, n, bx, by, m, long) <= long ? 1e-9 : -1e-9;
-  for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) if (st.cells[v * W + u] >= TRUNK && inLine(px, py, qx, qy, u, v, 1) >= least) return 2;
+  for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) if (st.cells[v * W + u] >= TRUNK && st.cells[v * W + u] !== BOUND && inLine(px, py, qx, qy, u, v, 1) >= least) return 2;
   if (st.covers !== null && behind(px, py, qx, qy)) return 2;
   let best = 0; if (!st.creatureCover || st.z[i] !== st.z[t] /* no cover worked out in height: whoever stands below isn't in the way */) return 0;
   for (let j = 0; j < st.n; j++) { if (j === i || j === t || !up(j) || st.z[j] !== st.z[t]) continue; const s = st.sz[j], u = st.x[j], v = st.y[j];
@@ -861,16 +861,28 @@ function foeInReach(i) { for (let j = 0; j < st.n; j++) if (st.side[j] !== st.si
 /* what comes after these hangs on how they went, so the mind is asked again */
 const heldFell = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && st.out[v] && !outThen[v]) return true; return false; };
 const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.FLY, DO.DIVE, DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
+/* IN A SCENARIO: who lies hidden is not known to the heroes. "Avoid Notice" (Player Core pg. 438): the Stealth check for initiative also decides whether the enemies notice, by their Perception DCs, whatever their own initiative. Until 2026-12-30 a hero who came first walked up to a hidden archer and struck.
+   A hero who knows of no foe spends up to two actions on Seek (Perception against each Stealth DC within 30 feet; whom one finds, all know) and then waits. One who knows of some goes for those: the others are kept from the mind while it plans. Simpler than the rules: no square guessed at, no cone or burst chosen, found is seen. */
+const unseen = (i, j) => st.hid[j] === 1 && !st.spied[j] && st.side[j] !== st.side[i] && up(j) && st.crept[j] >= 10 + st.card[i].perception;
+const knowsOne = i => { for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j] && !unseen(i, j)) return true; return false; };
+function seeks(i, most = 2) { for (let n = 0; n < most && st.left > 0 && !knowsOne(i); n++) { st.left--; const f = d20(i), v = f + st.card[i].perception; let found = ""; for (let j = 0; j < st.n; j++) if (unseen(i, j) && gap(i, j) <= 30 && v >= 10 + (st.card[j].stealth ?? st.card[j].perception)) { st.spied[j] = 1; found += `${found ? ", " : ""}${nameOf(j)}`; } say(`  ${nameOf(i)} Seeks: rolls ${f} + ${st.card[i].perception} = ${v}: ${found ? `finds ${found}` : "finds nobody"}.`); } }
+/* its way leads through a square where one it doesn't know of lies: it has found that one, and thinks again before it goes */
+function bumps(i, k) { let hit = false; for (let j = 0; j < st.n; j++) if (unseen(i, j)) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] && !hit; q++) { const u = st.path[q] % W, v = (st.path[q] - u) / W; if (u >= st.x[j] && u < st.x[j] + st.sz[j] && v >= st.y[j] && v < st.y[j] + st.sz[j]) { st.spied[j] = 1; hit = true; say(`  ${nameOf(i)} all but walks into ${nameOf(j)}, who lay hidden.`); } } return hit; }
+/* nobody found where they stand: from the second such turn on a hero searches the place, one Seek and then on toward where nobody has looked. The engine leads it to the nearest one still hidden, up to 25 ft short of it: heroes who go through a place room by room do come there, and the log says no more than that it searches on. Without this a whole party stood on guard for forty rounds under a ruin with one spider left in it (2026-12-30) */
+function searchOn(i) { let t = -1; for (let j = 0; j < st.n; j++) if (unseen(i, j) && !st.gave[j] && (t < 0 || gap(i, j) < gap(i, t))) t = j; if (t < 0 || gap(i, t) <= 25 || stuck(i) || st.prone[i] && !canStand(i)) return; const to = flood(i, st.x[i], st.y[i], 0, 400, GOAL.REACH, t, 25); if (to < 0) return; const low = canStand(i); if (low) put(DO.STAND); if (st.left > (low ? 1 : 0)) putWay(i, to, st.left - (low ? 1 : 0)); }
+function veiled(i, think) { const kept = []; for (let j = 0; j < st.n; j++) if (unseen(i, j) && !st.gave[j]) { st.gave[j] = 1; kept.push(j); } try { think(i); } finally { for (const j of kept) st.gave[j] = 0; } }
 function turn(i, think, check) {
   const c = st.card[i]; st.attacks = 0; st.diag = 0; st.lastDo = -1; st.lastHit = false; st.sure[i] = 0; st.free = 0; st.sky = 0; st.freeHit = null; st.flour = st.feint = st.walked = 0; st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.turns++; count(i, N.turns); if (st.left <= 0) return null;
   /* started with its weapon put away: drawing it is an Interact and comes before anything else. (The engine does it, not the mind: no mind knows of it yet) */
   if (st.sheath[i] && st.grip[i] === 2 && st.held[i] !== 2 && !has(i, C.FLEEING)) { st.sheath[i] = 0; st.left--; st.lastDo = DO.REGRIP; if (!foils(i, true, false, false)) { record.grip(i, 0); st.grip[i] = 0; say(`  ${nameOf(i)} draws its weapon.`); } else st.sheath[i] = 1; const bad = refereeState(st, i); if (bad) return bad; if (!on() || !up(i) || st.left <= 0) return null; }
+  const lurkers = st.walks && !st.side[i] && !st.nap[i]; let search = false; if (lurkers && !knowsOne(i)) { seeks(i, st.vain[i] ? 1 : 2); if (!knowsOne(i)) { search = st.vain[i] > 0; st.vain[i] = 1; if (!search) { say(`  ${nameOf(i)} waits, on guard.`); return null; } say(`  ${nameOf(i)} searches on.`); } }
   let asked = 0, did = 0, seenAttacks = 0;
   for (;;) {
-    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); st.anew = false; if (st.sky) { st.sky = 0; if (st.freeHit?.dive) st.freeHit = null; } think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
+    if (++asked > 8) return "the mind was asked more than eight times in one turn"; clearPlan(); st.anew = false; if (st.sky) { st.sky = 0; if (st.freeHit?.dive) st.freeHit = null; } if (search) { search = false; searchOn(i); } else if (lurkers && !knowsOne(i)) break; else if (lurkers) veiled(i, think); else think(i); outThen.set(st.out); if (!st.pn) break; if (check && st.side[i] === 1) check(i);
     let again = false;
     for (let k = 0; k < st.pn; k++) {
       const bad0 = refereeAct(st, i); if (bad0) return bad0;
+      if (lurkers && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) && bumps(i, k)) { again = true; break; }
       if ((st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB || st.pk[k] === DO.HOLD || st.pk[k] === DO.FEINT) && st.out[st.pb[k]] && !outThen[st.pb[k]] || st.pk[k] === DO.CONSTRICT && heldFell(i)) { again = true; break; }   /* its target fell since: whether to go on with the fallen is for the mind to say */
       if (st.freeHit && !IN_CHARGE.has(st.pk[k])) { st.free = 0; st.freeHit = null; } if (st.sky && st.pk[k] !== DO.FLY && st.pk[k] !== DO.STRIKE) st.sky = 0; if (st.quit[0] + st.quit[1]) { const wrong = refereeAim(st, i, k, st.pk[k] === DO.AREA && c.areas[st.pa[k]] ? foesIn(i, st.pa[k], st.pb[k]) : null); if (wrong) return wrong; } eye?.before(i, k); const from = st.y[i] * W + st.x[i], ok = act(i, k); if (ok) { if (st.took[i] && !KEEPS_COVER.has(st.pk[k])) st.took[i] = 0; if (st.hid[i] && st.pk[k] !== DO.STEP) { st.hid[i] = 0; record.shown(i); } if (st.bears[i] >= 0) { if (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) haul(i); else if (st.pk[k] === DO.CRAWL) parted(i); } if (log && !st.away[i] && st.y[i] * W + st.x[i] !== from) log.note(E.MOVE, i, st.y[i] * W + st.x[i], 0); } if (ok) eye?.after(i, k); if (!ok) { if (k === 0 && mem && st.side[i] === 1 && mem.stumbles(i)) { asked--; again = true; break; } if (k === 0) return `the mind chose a ${DO_NAME[st.pk[0]]} the rules don't allow`; again = true; break; }
       if (st.flying) { gravity(i); if (st.dead[i]) { const bad = refereeState(st, i); return bad; } } did++; if (st.pk[k] === DO.STRIKE) { const s = c.strikes[st.pa[k]], want = seenAttacks === 0 ? 0 : seenAttacks === 1 ? (s.agile ? -4 : -5) : (s.agile ? -8 : -10); if (st.pen !== want) return `attack ${seenAttacks + 1} took a penalty of ${st.pen}, not ${want}`; seenAttacks += s.counts ?? 1; }
@@ -909,6 +921,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   /* "Roll Initiative": Perception; on a tie the foes of the player characters go first */
   const later = helps ? new Dice(Math.imul(set.seed, 0x6C8E9CF5) ^ 0x7F4A7C15) : null;   /* who may never come rolls on dice of its own, so that it moves nothing else */
   const init = set.cards.map((c, i) => { const f = later && beyond(set, i) ? later.d20() : d20(i), mod = st.hid[i] ? c.stealth ?? c.perception : c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
+  for (let i = 0; i < n; i++) { st.crept[i] = init[i]; st.spied[i] = 0; st.vain[i] = 0; }
   const seq = init.map((_, i) => i).sort((a, b) => init[b] - init[a] || st.side[b] - st.side[a] || a - b); for (let k = 0; k < n; k++) st.order[k] = seq[k];
   for (st.round = 1; st.round <= rounds && on() && !broke; st.round++) { say(`Round ${st.round}`); log?.note(E.ROUND, st.round, 0, 0); if (due.length) arrivals();
     for (st.cur = 0; st.cur < n && on() && !broke; st.cur++) { const i = st.order[st.cur]; record.turn(i); tick(i, AT.MAKER); if (st.dead[i]) continue;   /* a length counted by its maker's turns runs on though the maker is dead */

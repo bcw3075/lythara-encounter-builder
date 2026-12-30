@@ -11,7 +11,7 @@ import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named,
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
-import { CELLS, TRUNK, W } from "./maps.mjs";
+import { BOUND, CELLS, TRUNK, W } from "./maps.mjs";
 import { err, errs, gloats, temperOf } from "./mistakes.mjs";
 import { bound, calledBack, callsBack, heed, holding, sentOff } from "./bands.mjs";   /* --bands: the order it has heard */
 import { frighten, newFear, quails } from "./fear.mjs";
@@ -288,7 +288,7 @@ const onIt = (i, j) => { let n = j === st.mark[st.side[i]] ? 1 : 0; for (let k =
 
 /* ---- what it does under each intent ---- */
 /** For the rest of this plan nothing beyond so many feet of (x, y) can be stood on: the bounds of a post or a meal. The mind's own picture of the ground is changed, not the ground. */
-function fence(i, x, y, feet) { for (let q = 0; q < CELLS; q++) if (st.cells[q] < TRUNK) { const u = q % W, v = (q - u) / W; if (gapFt(u, v, 1, x, y, 1) > feet && !(u >= st.x[i] && u < st.x[i] + st.sz[i] && v >= st.y[i] && v < st.y[i] + st.sz[i])) st.cells[q] = TRUNK; } }
+function fence(i, x, y, feet) { st.unfenced = st.cells.slice(0, CELLS); for (let q = 0; q < CELLS; q++) if (st.cells[q] < TRUNK) { const u = q % W, v = (q - u) / W; if (gapFt(u, v, 1, x, y, 1) > feet && !(u >= st.x[i] && u < st.x[i] + st.sz[i] && v >= st.y[i] && v < st.y[i] + st.sz[i])) st.cells[q] = st.walks ? BOUND : TRUNK; } }   /* until 2026-12-30 the bounds were trunks to it, and it saw cover everywhere */
 /* as today: every kind of turn it could take is looked for and scored; the intent has said whom it is for and how */
 function fight(i, w, want, more = {}) { const W_ = weigh(i); if (want >= 0) w.aim = want; w.how = { want, shots: W_.shoots > 0, flank: W_.flanks > 0, knock: W_.followUps, wait: W_.waits > 0 && W_.together > 0, ...more }; pickTurn(i); }
 /** It goes to one who lies there and goes on with it. (The stand-in for feeding: the engine has no such action, so it bites on.) */
@@ -315,7 +315,8 @@ function overMeal(i, w) {
 }
 /** Its post, once something has set it off (WHEN: "its place is entered or it is attacked"): "it shoots anyone not next to it and uses the scimitar on anyone next to it" (the owner), those inside its place first. Out of its place it goes back. */
 function atPost(i, w) {
-  mark(i, "wants"); mark(i, "post"); if (!anyUp(i)) mark(i, "lost", "goes back"); const p = w.post; if (gapFt(p.x, p.y, 1, me.x, me.y, st.sz[i]) > p.feet) { goTo(i, p.hx, p.hy, 0); if (!me.left) return; const f = nearestHit(i, me.x, me.y, 2); if (f >= 0) { w.aim = f; strikes(i, f, me.x, me.y, me.left, 2, 0); } return; }
+  mark(i, "wants"); mark(i, "post"); if (!anyUp(i)) mark(i, "lost", "goes back"); const p = w.post; if (p.next) { if (p.next[0] === me.x && p.next[1] === me.y) { p.x = p.hx = me.x; p.y = p.hy = me.y; mark(i, "post"); } p.next = null; }   /* it drew back to cover last turn (brains.mjs: drawBack): that is where it stands now */
+  if (gapFt(p.x, p.y, 1, me.x, me.y, st.sz[i]) > p.feet) { goTo(i, p.hx, p.hy, 0); if (!me.left) return; const f = nearestHit(i, me.x, me.y, 2); if (f >= 0) { w.aim = f; strikes(i, f, me.x, me.y, me.left, 2, 0); } return; }
   if (st.card[i].nature.written && croak(i, w, false)) return;   /* the power it wants to use first, from where it stands */
   const near = nearestHit(i, me.x, me.y, 1); if (near >= 0) { w.aim = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (w.aim < 0) w.aim = near; const arm_ = st.card[i].nature.fights.is.beside; if (arm_ && st.grip[i] !== 2) mark(i, "ways", "close weapon"); if (arm_ && st.grip[i] !== 2) w.only = s => s.ranged || s.name === arm_; return void strikes(i, w.aim, me.x, me.y, me.left, 1, 1); }
   fence(i, p.x, p.y, p.feet); const mine = goesFor(i, w, j => inPlace(j, p.x, p.y, p.feet)), his = mine < 0 && st.card[i].nature.written ? goesFor(i, w, j => canShoot(i, j)) : -1 /* nobody in its place: of those outside too it shoots at whom it picks */, f = mine >= 0 && canShoot(i, mine) ? mine : his >= 0 ? his : nearestHit(i, me.x, me.y, 2); if (mine >= 0 && st.card[i].nature.picks?.shoots === "only when it can reach nobody" && inRush(i, mine)) { mark(i, "shoots"); return fight(i, w, mine); } if (f >= 0) { if (st.card[i].nature.picks) mark(i, "shoots"); w.aim = f; return void shoot(i, f, me.x, me.y, me.left); }

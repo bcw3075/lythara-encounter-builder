@@ -135,7 +135,8 @@ function strikes(i, t, x, y, left, which, knock) {
       const weak = st.thirds && c.mind !== "mindless" ? weakThird(i, t, x, y, attacks, left, which) : -1;
       const l = st.lastStrike, may = st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && knock === 2 && c.strikes[l].push === 1 && up(t) && canTrip(c.rank, st.card[t].rank), did = filler(i, x, y, weak === 1 ? 0 : W_.third, may ? l : -1, t);
       if (did) { if (weak === 1) st.third[1]++; left--; if (did === "push") break; continue; }
-      if (weak === 1 && left === 1 && which & 2 && !st.holds[i] && c.strikes[best(i, t, x, y, attacks, left, which)].ranged && shelter(i, t, x, y, here ? st.diag : leg.par, here)) { st.third[2]++; left--; if (st.pk[st.pn - 1] !== DO.COVER) { x = leg.x; y = leg.y; } break; }
+      if (weak === 1 && left === 1 && which & 2 && !st.holds[i] && (c.strikes[best(i, t, x, y, attacks, left, which)]?.ranged ?? true) && shelter(i, t, x, y, here ? st.diag : leg.par, here)) { st.third[2]++; left--; if (st.pk[st.pn - 1] !== DO.COVER) { x = leg.x; y = leg.y; } break; }
+      if (weak === 1 && left === 1 && which & 2 && !st.holds[i] && drawBack(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
       if (weak === 1 && left === 1 && !st.holds[i] && !stuck(i) && better(i, t, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
       /* R5b, in a real place: nothing better was found for a weak last blow hand to hand. One with a mind (not a beast) Steps out of their reach rather than swing at -8 or -10 */
       if (st.walks && weak === 1 && left === 1 && !(which & 2) && c.mind !== "animal" && !st.holds[i] && !stuck(i) && backOff(i, x, y, here ? st.diag : leg.par)) { st.third[2]++; left--; x = leg.x; y = leg.y; break; }
@@ -312,7 +313,8 @@ function backOff(i, x, y, par) {
 }
 /* N11b: is the Strike it would make now, at this attack penalty, a weak one: one that hits less than half the time (THIRD.good) against the AC it guesses (never the target's own)? 1 yes, 0 no, -1 no Strike is open */
 function weakThird(i, t, x, y, attacks, left, which) {
-  const k = best(i, t, x, y, attacks, left, which); if (k < 0) return -1; const s = st.card[i].strikes[k], feet = s.ranged ? gapTo(i, x, y, t) : 0, far = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? 0 : 0, w = weigh(i);
+  let k = best(i, t, x, y, attacks, left, which); if (k < 0 && st.walks && which & 2) { const was = anyShot; anyShot = true; k = best(i, t, x, y, attacks, left, which); anyShot = was; }   /* a shot so poor that it is only taken for want of a better one is the weakest of all (2026-12-30: until then it slipped past this rule, and the far lookout shot three times every turn) */
+  if (k < 0) return -1; const s = st.card[i].strikes[k], feet = s.ranged ? gapTo(i, x, y, t) : 0, far = s.ranged ? rangePenalty(feet, s.inc, s.max) ?? 0 : 0, w = weigh(i);
   const need = w.acBase + w.acLevel * Math.max(0, st.card[i].level) + (st.acMore === null ? 0 : st.acMore[t]) + hard(i, t) - s.bonus - far + (s.volley && feet <= s.volley ? 2 : 0) - attackPenalty(attacks, s.agile) + (st.prone[i] ? 2 : 0); return (21 - need) / 20 < (attacks >= 2 ? THIRD.good : POOR) ? 1 : 0;
 }
 /* A TRIAL, OFF (env SIM_POOR turns it on): measured 2026-12-30 in the goblin camp, it made the goblins no more dangerous (20.5% to 17.8% of fights won, inside the luck). In a real place the same holds for a SECOND Strike that will hardly ever land (under POOR, a FIRST GUESS; 2026-12-30: in the goblin camp 31 of 59 goblin Strikes were at a penalty and 4 of them hit): something better instead, as for a weak third. Not a hero, not the mindless. */
@@ -326,13 +328,24 @@ function better(i, t, x, y, par) {
   return (reach >= 2 || st.hp[i] * 2 < st.mx[i]) && backOff(i, x, y, par);
 }
 /* N11c: a shooter's last action in place of a weak shot. A foe has it in reach: a Step out of every reach. It stands in cover from somebody: Take Cover. Else one Stride to the square from which it can still shoot t, no foe reaches it, and it has cover from the most foes (more than here); the nearest of several. Sets leg when it moves. */
+const planned = kind => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === kind) return true; return false; };   /* the cover it took last turn is over once this turn's shots are made: it has to be taken again (2026-12-30: until then every archer who stayed put wasted each second last action on a shot at -10) */
 function shelter(i, t, x, y, par, here) {
   let reach = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) reach++; }
-  if (reach) return !stuck(i) && backOff(i, x, y, par); const now = sheltered(i, x, y); if (now && here && !st.took[i]) { put(DO.COVER); return true; } if (stuck(i) || st.prone[i]) return false;
+  if (reach) return !stuck(i) && backOff(i, x, y, par); const now = sheltered(i, x, y); if (now && here && (!st.took[i] || planned(DO.STRIKE))) { put(DO.COVER); return true; } if (stuck(i) || st.prone[i]) return false;
   const p0 = leg.par; flood(i, x, y, par, pace(i)); let b = -1, w = now, d = 0;
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || watched(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const n = sheltered(i, u, v); if (n < w || n === w && (b < 0 || dist[s] >= d)) continue;
     let hit = false; for (let j = 0; j < st.n && !hit; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach; if (r && gapTo(i, u, v, j, r) <= r) hit = true; } if (hit) continue; b = s; w = n; d = dist[s]; }
   if (b < 0) { leg.par = p0; return false; } const pn = st.pn, pathN = st.pathN; putWay(i, b, 1); if (!leg.used || !leg.there) { st.pn = pn; st.pathN = pathN; leg.par = p0; return false; } return true;
+}
+/* One that keeps a post, in a real place, with a weak shot left and no cover where it stands (2026-12-30: such lookouts shot a third time in two turns of three). Calm, it moves its post to cover within DRAWN feet of it from which it can still shoot t.
+   Badly hurt, afraid or without its leader it gives the spot up: a Stride to where it is no nearer the foes and has cover from more of them, or a friend within 15 feet it hadn't. The post goes with it once it stands there (intent.mjs: atPost). Its bounds are lifted for the search. Sets leg. */
+const DRAWN = 15;   /* a FIRST GUESS: the next tree */
+function drawBack(i, t, x, y, par) {
+  const w = st.will, p = w?.post; if (!st.walks || !p || !st.unfenced || stuck(i) || st.prone[i] || process.env.SIM_STAYS || nearestHit(i, x, y, 1) >= 0) return false; const pals = (u, v) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && !st.gave[j] && gapFt(u, v, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= 15) n++; return n; };
+  const shaken = st.hp[i] * 2 <= st.mx[i] || has(i, C.FRIGHTENED) || w.boss >= 0 && !w.bossUp, fenced = st.cells.slice(0, CELLS); st.cells.set(st.unfenced); const p0 = leg.par, now = sheltered(i, x, y), own = pals(x, y), g0 = foeGap(i, x, y); flood(i, x, y, par, pace(i)); let b = -1, best = 0;
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || watched(i, u, v)) continue; const more = sheltered(i, u, v) - now, near = Math.min(1, pals(u, v)) - Math.min(1, own), g = foeGap(i, u, v);
+    if (shaken ? g < g0 || more < 0 || more + near <= 0 : more <= 0 || g < g0 - 5 || gapFt(p.hx, p.hy, 1, u, v, 1) > DRAWN || !canStrike(i, t, u, v, 2)) continue; const e = more + (shaken ? 2 * near : 0) - dist[s] / 100; if (b < 0 || e > best) { b = s; best = e; } }
+  let went = false; if (b >= 0) { const pn = st.pn, pathN = st.pathN; putWay(i, b, 1); went = leg.used > 0 && leg.there; if (went) p.next = [leg.x, leg.y]; else { st.pn = pn; st.pathN = pathN; } } if (!went) leg.par = p0; st.cells.set(fenced); return went;
 }
 /* N11b: a Step from (x, y) to a square from which it reaches t and flanks t with a friend, when it doesn't flank t now; never into a flank on itself, nor into the reach of a Reactive Strike it has seen. Sets leg. */
 function flankStep(i, t, x, y, par) {
@@ -561,7 +574,7 @@ function onFoot(i) { mindOf(i); if (st.walks && !process.env.SIM_NO_REVIEW /* fo
    what its blows expect (worth: damage an action), 2 for any other act, less 1.5 for each action it does nothing with, less the danger where the turn ends.
    Danger: the foes that would be at it there (beside it 1, within a Stride of it a half), shared out among itself and the friends within 15 feet, times how much of it one of them takes in a turn (a guess by his level against its own Hit Points), times what a turn of its own is worth. A kind that rushes in counts it at 0.4; one afraid at 1.5.
    The others: shoot from where it stands; strike whoever is in reach from where it stands; go toward them but stop a Stride short, and shoot or ready itself with what is left (not one that holds a post). The mind's own turn stays unless another beats it by `margin`. All FIRST GUESSES, Angel's. */
-export const TURN = { other: 1.3, idle: 1, near: 30, pals: 15, bold: .4, afraid: 1.5, margin: .65, dared: .6, aim: 1.3 };   /* other, idle, margin: in blows of its own (`top`), so they grow with it */
+export const TURN = { other: 1.3, cover: .3, idle: 1, near: 30, pals: 15, bold: .4, afraid: 1.5, margin: .65, dared: .6, aim: 1.3 };   /* other, idle, margin: in blows of its own (`top`), so they grow with it. cover: Take Cover, two more AC, about a fifth fewer hits: far less than a blow. Counted as any other act (1.3) it kept archers from moving to a better shot (2026-12-30: 7 fights in 100) */
 const kept = { pn: 0, pathN: 0, k: new Int32Array(60), path: new Int16Array(4 * MAXCELLS) };
 const keepPlan = () => { kept.pn = st.pn; kept.pathN = st.pathN; for (let k = 0; k < st.pn; k++) { kept.k[5 * k] = st.pk[k]; kept.k[5 * k + 1] = st.pa[k]; kept.k[5 * k + 2] = st.pb[k]; kept.k[5 * k + 3] = st.ps[k]; kept.k[5 * k + 4] = st.pl[k]; } kept.path.set(st.path.subarray(0, st.pathN)); };
 const layKept = () => { st.pn = kept.pn; st.pathN = kept.pathN; for (let k = 0; k < kept.pn; k++) { st.pk[k] = kept.k[5 * k]; st.pa[k] = kept.k[5 * k + 1]; st.pb[k] = kept.k[5 * k + 2]; st.ps[k] = kept.k[5 * k + 3]; st.pl[k] = kept.k[5 * k + 4]; } st.path.set(kept.path.subarray(0, kept.pathN)); };
@@ -570,7 +583,7 @@ function turnWorth(i, x0, y0) {
   for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
   for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.STRIDE || d === DO.STEP ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
     if ((d === DO.STRIDE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if (d === DO.STRIDE && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
-    if (d === DO.STRIDE || d === DO.STEP) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += TURN.other * top; }
+    if (d === DO.STRIDE || d === DO.STEP) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : TURN.other) * top; }
   v -= TURN.idle * top * Math.max(0, st.left - cost);
   let foes = 0, pals = 0, lvl = 0; for (let j = 0; j < st.n; j++) { if (j === i || !up(j) || st.gave[j]) continue; if (st.side[j] !== st.side[i]) { const g = gapTo(i, x, y, j); if (g <= 2 * TURN.near) { foes += g <= 5 ? 1 : g <= TURN.near ? .5 : .25; lvl = Math.max(lvl, st.card[j].level); } } else if (gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= TURN.pals) pals++; }
   const w = st.will, bold = c.nature?.fights?.is?.rush ? TURN.bold : has(i, C.FRIGHTENED) ? TURN.afraid : 1;
@@ -586,7 +599,9 @@ function review(i) {
   for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; if (d !== DO.STRIDE && d !== DO.STEP && d !== DO.STRIKE && d !== DO.RAISE && d !== DO.COVER && d !== DO.DEMORALIZE && d !== DO.RELOAD) return; }   /* a power, a hold, a charge: the mind's own business */
   if (st.anew || err.row !== null) return;   /* a turn it means to think on again, or a mistake it is making on purpose: not weighed */
   const x = st.x[i], y = st.y[i], left = st.left, par = st.diag; let bestV = turnWorth(i, x, y), got = false; bestV += TURN.margin * turnWorth.top; keepPlan();
-  const tryIt = lay => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn) return; const v = turnWorth(i, x, y); if (v > bestV) { bestV = v; got = true; keepPlan(); } };
+  /* what its own entry says outweighs the count: one that shoots "only when it can reach nobody" and has laid a blow hand to hand this turn doesn't stand off with a sling instead, however much safer (2026-12-30: bandits in a roadside ambush never came out of the brush) */
+  const blow = () => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIKE && !c.strikes[st.pa[k]].ranged) return true; return false; }, closes = c.nature?.picks?.shoots === "only when it can reach nobody" && blow();
+  const tryIt = lay => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn || closes && !blow()) return; const v = turnWorth(i, x, y); if (v > bestV) { bestV = v; got = true; keepPlan(); } };
   tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
   tryIt(() => { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); });
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
