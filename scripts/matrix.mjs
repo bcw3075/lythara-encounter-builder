@@ -37,6 +37,8 @@ export function hardWhy({ packet: p, kind = "", lines = {} } = {}) {
   return null;
 }
 
+/** A turn on which nothing has reached it (0.87.0): no foe noticed now or before, no noise, no call, no order, nobody asking, no friend lying there, no wound. It goes on with what it was doing. */
+export const quietTurn = p => !!p?.hears?.quiet && !p.perceived?.length && !(p.allies ?? []).some(a => a.healthWord === "Down" || a.healthWord === "Dead" || has(a, "dying", "unconscious")) && !(([hp, max]) => hp < max)(String(p.you?.hp ?? "").split("/").map(Number)) && !p.memory?.length && !p.orders?.heard?.length && !p.command && !p.bandNow && !p.shaken && !p.note && !p.done?.length && !p.why?.length && !p.you?.conditions?.length && !p.you?.heldBy;
 /** The turn: { plan, target, gap } or { hard: why }. more: { risk(healthWord) (1 worst off, up to the unhurt; 99 not known), away: single Steps
     [{ to, reach: [labels that reach it there], flanked, keepsFlank }], reachNow: [labels that reach it where it stands], strikes: [labels its own reach takes in from there] } */
 export function matrixTurn(o = {}) {
@@ -85,6 +87,6 @@ export function matrixTurn(o = {}) {
   /* what the card and the History say: labels, like the thinker's own reasons */
   function words(t) {
     const f = t.f.label, bits = [held.has(f) ? "already flanked" : has(t.f, "prone") ? "on the ground" : t.f.heldBy?.length ? "held fast" : "", tg.go === f && tg.on?.length ? "the one the others are on" : ""].filter(Boolean).join(" and "), end = t.steps.at(-1);
-    const tail = end.do === "step" ? `, then ${clear ? "slip{s|} out of reach" : "step{s|} back, where fewer can reach {them}"}` : end.item === "demoralize" ? `, then taunt{s|} ${end.target}` : "";
+    const tail = end.do === "step" ? `, then ${clear ? "{slips|slip} out of reach" : "{steps|step} back, where fewer can reach {them}"}` : end.item === "demoralize" ? `, then {taunts|taunt} ${end.target}` : "";
     return t.how === "flank" ? `{They} {gets|get} behind ${f} to flank with ${t.s.with} and {strikes|strike}.` : t.how === "trip" ? `{They} {goes|go} for ${f}${bits ? `, ${bits}` : ""}: off their feet first, then a Strike${tail}.` : `{They} {strikes|strike} ${f}${bits ? `, ${bits}` : ""}${tail}.`; }
 }
