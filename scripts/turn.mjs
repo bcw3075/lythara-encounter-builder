@@ -816,7 +816,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     /* 0.46.1 (self-run playtest: Bless and Courageous Anthem were refused for catching the caster's own side): a spell for "you and allies" that does no
        harm (no damage, no save, no attack) is meant to catch them */
     const forFriends = ((/\ball(y|ies)\b/i.test(sp.targetText ?? "") && !/\b(non-?|not |enem)/i.test(sp.targetText ?? "")) || (!sp.targetText && /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) && !sp.damaging && !sp.save && !sp.attack;   /* review 8: "non-allies", "enemy or ally" aren't for friends; live retest: Courageous Anthem has no target line, only "You and all allies in the area" in its text */
-    if (onlyFallen(ctx, r.known) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
+    if (onlyFallen(ctx, r.known) && !r.known.includes(ctx.confused?.target) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
     /* Heal or Harm with 3 actions (0.47.0, P-2): it heals its friends of the kind it heals (itself too) and hurts every creature of the other kind,
        friend or foe, so only a friend it would hurt is refused */
     if (vArea) { const bad = r.allies.filter(l => l !== r.self && kindOf(ctx.allies?.[l]) === vital.hurts);
@@ -1028,7 +1028,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
     if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
     else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
   }
-  if (onlyFallen(ctx, r.known) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
+  if (onlyFallen(ctx, r.known) && !r.known.includes(ctx.confused?.target) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
   if (isSpace(A.area) && !r.known.length && !r.allies.length) return no(`${ab.name} hurts only those in {their} own space, and nobody {they} {knows|know} of is there: move into a foe's space first.`);   /* 0.78.0 */
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
@@ -1076,10 +1076,10 @@ function fallenWords(ctx, but = null) {
   return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone else {they} {knows|know} of (${up.join(", ")}), or do something else.` : `${far ? "nobody {they} {sees|see} still stands" : "nobody {they} {knows|know} of still stands"}, so do something else: move, Seek, leave, or hand in one { "do": "none" } step.`}`;
 }
 /** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
-const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
+const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && (ctx.targets[x].unseen || !ctx.targets[x].dead)); return l.length > 0 && l.every(x => !ctx.targets[x].unseen && ctx.targets[x].fallen); };
 /** The rest a refusal must name (0.86.0): the others the same power can't work on either, so the next try doesn't run into them one by one. */
 function alsoOff(ctx, but, off) {
-  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && !ctx.targets[l].dead && off(l));
+  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && (ctx.targets[l].unseen || !ctx.targets[l].dead) && off(l));
   return more.length ? ` Nor on ${more.join(", ")}.` : "";
 }
 /** One skill check against a few enemies at once (0.79.1: Goblin Song): "targets", or one "target". */

@@ -41,7 +41,7 @@ const callings = name => { const full = plain(name), [, main, more] = /^(.*?)\s*
     named. loose: the text is only a room's name as somebody typed it, so "kitchen" finds "the lower kitchen" too. */
 export function roomNamed(b, text, { loose = false } = {}) {
   const t = plain(text).replace(/[’]/g, "'"); if (!t) return null; const esc = w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), rooms = b.rooms.filter(r => r.name && !/^room \d+$/.test(r.name) && r.name !== "outside");
-  const hits = rooms.flatMap(r => callings(r.name).filter(w => new RegExp(`(?<!\\b(past|pass(?:es|ed|ing)?(?: by| through)?|(?:walk|go|ride|march)(?:s|es|ing)? by|in front|leav(?:es|ing)|round|around|outside|near|behind|beyond|towards?|from)( of)? (the )?)(?<![a-z])${esc(w)}(?![a-z])`).test(t)).map(w => [r, w])).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
+  const hits = rooms.flatMap(r => callings(r.name).filter(w => new RegExp(`(?<!\\b(past|pass(?:es|ed|ing)?(?: by| through)?|(?:walk|go|ride|march)(?:s|es|ing)? by|in front|leav(?:es|ing)|round|around|outside|near|behind|beyond|towards?|from)( of)? (the )?)(?<![a-z])${w === "barn" ? "(?<!threshing )" : ""}${esc(w)}(?![a-z])`).test(t)).map(w => [r, w])).sort((a, c) => c[1].length - a[1].length || a[0].n - c[0].n);
   return hits[0]?.[0] ?? (loose ? rooms.find(r => new RegExp(`(?<![a-z])${esc(t)}(?![a-z])`).test(plain(r.name))) : null) ?? null;
 }
 /** The piece of furniture (or the well in the yard) a word names, on a place the Map Generator built: { room, at: [x, y] }, or null. */

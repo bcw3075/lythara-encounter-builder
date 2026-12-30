@@ -8,7 +8,7 @@ import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSp
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
-import { lineWords } from "./minds.mjs";
+import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
 import { togetherView, withFlank } from "./together.mjs";
 import { bearsFear, shakenView } from "./fear.mjs";
@@ -32,6 +32,7 @@ import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionEx
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
+import { matrixTurn } from "./matrix.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
 import { DEAF_FLAT, canCommand, commandForPacket, commandInForce, commandSpent, commandTag, commandWords, degreeOf, outcomeOf, resultWords } from "./command.mjs";
@@ -1212,7 +1213,13 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const packet = packetOf({ you, flank: flankBlock, together, shaken, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
-  return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
+  return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
+}
+/** An easy turn played by the module's own rules (0.87.0, matrix.mjs), or null: the setting is off, or the turn is one to think about. */
+function easyTurn(actor, packet, lines, now, forms) {
+  try { if (!game.settings.get(ID, "easyTurns") || !now || onParty(actor)) return null; const hw = healthWords();
+    const m = matrixTurn({ packet, kind: slugOf(kindFacts(actor)?.kindName), lines, risk: w => w === hw.full ? hw.entries.length + 1 : healthRisk(w, hw), away: now.away, reachNow: now.reach, strikes: now.strikes }); return m.plan ? { ...m.plan, reason: pro(m.plan.reason, forms) } : null; }
+  catch (e) { console.warn(`${ID} | matrix`, e); return null; }   /* any fault here: the turn is thought through as ever */
 }
 /** No wall between two creatures ({ square, size }), by the test a Strike is checked with (0.79.0: a flank square could lie across a wall from the foe). */
 function clearOn(scene, tok) { let walls = null; return (a, b) => effectBetween(a.square, a.size, b.square, b.size, walls ??= solidWalls(scene, levelOf(tok))); }
@@ -1383,8 +1390,9 @@ async function onTurnChange(combat, { tick = false } = {}) {
       if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
       base.pace = paceNow(tok.actor); pacing.set(combatant.id, base.pace);   /* read once, here: the packet, `seen` and the saved request all go by it */
       let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { faultIn("packet")(e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
+      const easy = fightRoute(combat) === "off" ? null : built.easy;   /* 0.87.0: an easy turn needs no thinking: its plan is saved with it and checked like any other */
       if (fightGone() || !isRunner()) return true;   /* 0.59.0 (u-210, seen live): a fight deleted while the packet was built: no request write to a gone fight; nor from a page that stopped being the runner meanwhile (review) */
-      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
+      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, ...(easy ? { state: "submitted", plan: easy, by: { ...cleanMeta({ by: "matrix" }), at: Date.now() } } : {}) }, ...(easy ? {} : eventChange("turn", id, 0)), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
       return false; }).finally(() => pacing.delete(combatant.id));
     if (failed) return;
     if (!fightGone() && !tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
@@ -2166,7 +2174,8 @@ export async function submitPlan(combat, requestId, plan, meta = {}) {
   }
   if (r.state !== "requested" && r.state !== "ready") throw new Error(`That turn is ${r.state}.`);
   if ((r.pos ?? 0) > 0) throw new Error("That turn is under way: its first steps are done, so a new plan can't replace them.");   /* between Next steps */
-  const who = cleanMeta(meta); if (stale(brainNow(routeOfMeta(meta)), who.generation)) return { state: r.state, ignored: true, reason: SUPERSEDED };
+  const who = cleanMeta(meta); if (who.by === "matrix") who.by = "gm";   /* only this module's own plans are the matrix's */
+  if (stale(brainNow(routeOfMeta(meta)), who.generation)) return { state: r.state, ignored: true, reason: SUPERSEDED };
   const off = offRoute(combat, r, meta); if (off) return { state: r.state, ignored: true, reason: off };
   if (isRunner() && (running.has(requestId) || judging.has(requestId))) throw new Error("That turn's plan is already being checked or run, so a new plan can't replace it.");   /* 0.59.0 (EB-45): between reading the steps and writing "running"; after the superseded and off-route answers (review) */
   if (JSON.stringify(plan ?? null).length > PLAN_BYTES) return { state: r.state, reason: "That plan is far too long to be a plan." };
@@ -2196,6 +2205,7 @@ export async function judge(combat, requestId) {
     /* 0.58.0 (EB-54): an error after the plan was saved (as "ready", or closed as gone) tells the caller what was saved, not "requested" */
     try { const now = request(combat, requestId); if (now?.state === "gone") return { state: "gone", reason: "That turn has moved on." }; if (now && now.state !== "submitted") return answer(now); }
     catch (e2) { console.error(`${ID} | judge`, e2); }
+    if (byMatrix(combat, requestId) && request(combat, requestId)?.state === "submitted") return await reject(combat, requestId, "it couldn't be checked");   /* which stops at an unticked monster first */
     /* shown as a second refusal is: "Couldn't do" on the card with Play it myself (review of 0.33.1: a manual turn's note isn't on the card) */
     if (request(combat, requestId)?.state === "submitted") await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: "Couldn't do: I couldn't check Angel's plan (an error; the GM's console has it). Play the turn yourself." }).catch(() => {});   /* 0.55.0 (EBS-19): an error's words can quote data, so they stay in the console */
     return { state: "requested", reason: "The plan couldn't be checked (an error; the GM's console has it).", triesLeft: 0 };
@@ -2336,15 +2346,25 @@ const spareNote = (n, why) => { const r = String(why || "").trim().replace(/\.+$
 /** Asked once to use its spare actions (0.39.11): like a refusal, but no try is used up, so a plan is never handed to the GM for it. */
 async function nudge(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };
+  if (byMatrix(combat, requestId)) return toThinker(combat, requestId, reason);
   const tries = request(combat, requestId).tries ?? 0, at = `requests.${requestId}`;
   await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.nudged`]: true, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.refused.0`]: { reason, plan: cleanPlan(request(combat, requestId).plan, { packet: request(combat, requestId).packet }).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...eventChange("retry", requestId, tries) });
   return { state: "requested", reason, triesLeft: Math.max(0, MAX_TRIES - tries) };
+}
+/** Is the plan being checked the module's own (0.87.0)? If anything at all is said against it, the turn wasn't an easy one: it goes out to the thinker as a
+    fresh turn, with nothing used up and nothing of that plan left on it. */
+const byMatrix = (combat, id) => request(combat, id)?.by?.by === "matrix";
+async function toThinker(combat, requestId, why) {
+  const at = `requests.${requestId}`; console.log(`${ID} | not an easy turn after all`, why);
+  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.plan`]: null, [`${at}.steps`]: null, [`${at}.by`]: null, [`${at}.verdict`]: null, [`${at}.notEasy`]: text(why, 200), ...eventChange("turn", requestId, 0) });
+  return { state: "requested", reason: why, triesLeft: MAX_TRIES };
 }
 /* The reason goes back to the thinker once, as a retry event. A second refusal goes to the GM. */
 async function reject(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };   /* her Play it myself stands (0.33.1, review) */
   /* 0.85.0: unticked while the plan was being checked: the turn is hers, so nobody is asked to think again (each ask is paid) */
   { const own = request(combat, requestId), tok = sceneOf(combat)?.tokens.get(own?.tokenId) ?? null; if (own && tok && !tok.getFlag(ID, "run") && !own.reaction) { await save(combat, requestId, { state: "manual", steps: null, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; } }
+  if (byMatrix(combat, requestId)) return toThinker(combat, requestId, reason);
   const tries = (request(combat, requestId).tries ?? 0) + 1, last = tries >= MAX_TRIES, at = `requests.${requestId}`;
   /* 0.65.0 (the Darkmoon Vale game, item 5: a beetle's two plans were refused for squares it couldn't stand on, and the GM took the turn): the first
      time a turn's plans are both refused, Angel is asked again by itself (as the card's Ask Angel again would), told why; only a second pair of
