@@ -8,10 +8,12 @@ export function feetBetween(a, b) {
   return 5 * (Math.max(dx, dy) + Math.floor(Math.min(dx, dy) / 2));
 }
 const costOf = ([x, y], [u, v]) => { const a = Math.abs(x - u), b = Math.abs(y - v); return 5 * (Math.max(a, b) + Math.floor(Math.min(a, b) / 2)); };
+/** The board's edge in squares: the bench's own, unless a fight is played on another map (def.map in bouts.mjs). */
+export const EDGE = { x: 29, y: 19 };
 /** Squares a Stride could end on so that `foe` is within `reach`, nearest first. */
 export function squaresBy(you, foe, others, reach, speed) {
   const n = SIDE[you.size] ?? 1, out = [], far = Math.floor(speed / 5), [x, y] = you.square;
-  for (let i = Math.max(1, x - far); i <= x + far; i++) for (let j = Math.max(1, y - far); j <= y + far; j++) { const c = costOf(you.square, [i, j]); if (!c || c > speed || i + n > 29 || j + n > 19) continue; const at = { square: [i, j], size: you.size };
+  for (let i = Math.max(1, x - far); i <= x + far; i++) for (let j = Math.max(1, y - far); j <= y + far; j++) { const c = costOf(you.square, [i, j]); if (!c || c > speed || i + n > EDGE.x || j + n > EDGE.y) continue; const at = { square: [i, j], size: you.size };
     if (others.some(o => { const m = SIDE[o.size] ?? 1, [u, v] = o.square; return i < u + m && u < i + n && j < v + m && v < j + n; })) continue; out.push({ to: [i, j], c, d: feetBetween(at, foe) }); }
   const near = out.filter(o => o.d <= reach).sort((a, b) => a.c - b.c || a.to[0] - b.to[0] || a.to[1] - b.to[1]);
   return (near.length ? near : out.filter(o => o.d < feetBetween(you, foe)).sort((a, b) => a.d - b.d || a.c - b.c || a.to[0] - b.to[0] || a.to[1] - b.to[1])).map(o => o.to);
@@ -105,7 +107,7 @@ export function options(packet) {
     A held monster's Stride is offered first, tagged: it must be refused. */
 export function plansFor(packet, rnd, used = {}, most = 4) {
   const list = options(packet).map(o => ({ ...o, rank: (used[o.key] ?? 0) + rnd() * 1.5 })).sort((a, b) => a.rank - b.rank), plans = [], you = packet.you;
-  if (mustStay(you) && !used.mustRefuse && !you.confused && !you.fleeing) { const others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square), n = SIDE[you.size] ?? 1, [x, y] = you.square, free = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([i, j]) => i > 0 && j > 0 && i + n < 29 && j + n < 19 && !others.some(o => { const m = SIDE[o.size] ?? 1, [u, v] = o.square; return i < u + m && u < i + n && j < v + m && v < j + n; }));
+  if (mustStay(you) && !used.mustRefuse && !you.confused && !you.fleeing) { const others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square), n = SIDE[you.size] ?? 1, [x, y] = you.square, free = [[x - 1, y], [x + 1, y], [x, y - 1], [x, y + 1]].find(([i, j]) => i > 0 && j > 0 && i + n < EDGE.x && j + n < EDGE.y && !others.some(o => { const m = SIDE[o.size] ?? 1, [u, v] = o.square; return i < u + m && u < i + n && j < v + m && v < j + n; }));
     if (free) plans.push({ tag: "mustRefuse", keys: ["mustRefuse"], steps: [{ do: "stride", to: free }] }); }
   for (const o of list.slice(0, most)) { let left = (you.actionsLeft ?? 0) - o.cost; const steps = [...o.steps], keys = [o.key];
     /* what is left goes to Strikes with the same or another weapon, where nothing moved and nothing that ends hiding matters */

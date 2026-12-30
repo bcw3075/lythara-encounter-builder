@@ -20,10 +20,10 @@ export function guard() {
 }
 
 /** A creature moved as its player moves it: dragged along, so the module and the other mods see a real move and not a script's. */
-export async function walk(id, to) {
+export async function walk(id, to, via = []) {
   if (game.paused) throw new Error("the game is paused");
   const t = canvas.tokens.get(id)?.document; if (!t) throw new Error("not on this page's map");
-  return t.move([{ x: to.x, y: to.y, elevation: t.elevation, action: "walk" }], { method: "dragging" });
+  return t.move([...via, to].map(q => ({ x: q.x, y: q.y, elevation: t.elevation, action: "walk" })), { method: "dragging" });
 }
 /** A chat card's own button, pressed. `card`: a message's id. Answers false when the card has no such button. */
 export async function pressCard(card, label, wait = 3000) {
@@ -103,7 +103,7 @@ export function start({ ref = "" } = {}) {
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
     /* drawn as itself: a hidden creature is only an outline there (Foundry's detectionFilter), which is right: its square is known */
-    sees: ({ ids }) => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })),
+    sees: async ({ ids, by = null }) => { if (by) { canvas.tokens.get(by)?.control({ releaseOthers: true }); await sleep(400); } return Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })); },
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, keep ? {} : { hits: false }, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
@@ -125,7 +125,7 @@ export function start({ ref = "" } = {}) {
       for (let k = 0; k < 30; k++) { const m = game.messages.contents.find(m => !seen.has(m.id) && m.speaker?.token === who); if (m) return { card: m.id }; if (kind === "shield") break; await sleep(100); } return { card: null }; },
     /* a button of a card, by its action's name: PF2e's own damage and variant buttons */
     cardButton: async ({ card, action, nth = 0, link = null }) => { const find = () => document.querySelectorAll(`[data-message-id="${card}"] ${link ?? `[data-action="${action}"]`}`)[nth]; for (let t = 0; t < 3000 && !find(); t += 100) await sleep(100); const b = find(); if (!b) throw new Error(`the card has no ${action} button`); b.click(); return true; },
-    walk: ({ id, to }) => walk(id, to),
+    walk: ({ id, to, via }) => walk(id, to, via),
     /* the die is drawn before the next card is pressed, or the two would swap faces */
     pressCard: async ({ card, label, q }) => { B.q = q ?? {}; B.stage = null; const done = await pressCard(card, label); for (let k = 0; done && k < 40 && B.q["*"]?.length; k++) await sleep(100); return done; },
     waiting: () => !!document.querySelector(".leb-rx"), reload: () => { setTimeout(() => location.reload(), 600); return true; },
