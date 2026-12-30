@@ -8,7 +8,7 @@
 import { pullOf } from "./layers.mjs";
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
-import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
+import { tripPays, afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
@@ -360,7 +360,7 @@ function chargeIn(i, w, t) {
 /** "It uses the hook to Trip, then Strikes the one it tripped", also when it has to walk up first: the first of two blows or more at the end of its way becomes the Trip (`strikes` plans one only from where it stands). */
 function hook(i) {
   const c = st.card[i], W_ = weigh(i); let k = pn0; while (k < st.pn && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP)) k++; if (k === pn0 || k + 1 >= st.pn || st.attacks || st.pk[k] !== DO.STRIKE || st.pk[k + 1] !== DO.STRIKE) return;
-  const s = c.strikes[st.pa[k]], t = st.pb[k]; if (s.ranged || !s.traits.includes("trip") || !up(t) || st.prone[t] || st.card[t].immune?.has("prone") || !canTrip(c.rank, st.card[t].rank) || c.athletics < W_.tripEdge + Math.max(0, c.level)) return; mark(i, "ways", "trips them"); st.pk[k] = DO.TRIP;
+  const s = c.strikes[st.pa[k]], t = st.pb[k]; if (s.ranged || !s.traits.includes("trip") || !up(t) || !tripPays(i, t) || st.prone[t] || st.card[t].immune?.has("prone") || !canTrip(c.rank, st.card[t].rank) || c.athletics < W_.tripEdge + Math.max(0, c.level)) return; mark(i, "ways", "trips them"); st.pk[k] = DO.TRIP;
 }
 function clearTo(i, w, t) { const { x, y, par, left } = me; st.pn = pn0; st.pathN = pathN0; const s = flood(i, x, y, par, FAR, GOAL.REACH, t, reachOf(i)); putWay(i, s, left); }
 let pn0 = 0, pathN0 = 0;
@@ -475,7 +475,7 @@ export function act(i) {
   if (stuck(i) && w.intent !== INTENT.LURK) { if (w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER) { if (st.held[i] !== 2) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = st.left; if (croak(i, w)) return; } } const f = nearestHit(i, st.x[i], st.y[i], 1); if (f >= 0) w.aim = f; return void heldFast(i); }
   if (w.intent === INTENT.LURK) return void DOES[INTENT.LURK](i, w);
   if (!start(i, st.left)) return; pn0 = st.pn; pathN0 = st.pathN; if (w.fear.mad && MAD.has(w.intent)) { closeWeapon(i, w); if (st.card[i].strikes.some(s => !s.ranged && !s.spell)) w.only = s => !s.ranged && !s.spell; return void chargeIn(i, w, goesFor(i, w)); }   /* N9e: it has lost its head (fear.mjs): whatever it was about, it runs at them */
-  if (ABOUT_IT.has(w.intent) && threatens(i, () => goesFor(i, w))) return;   /* a threat first, when that is worth more than the blow it costs (THREATS) */
+  if (ABOUT_IT.has(w.intent) && threatens(i, () => st.walks && st.band?.given?.target && st.band.t >= 0 && up(st.band.t) ? st.band.t : goesFor(i, w))) return;   /* a threat first, when that is worth more than the blow it costs (THREATS) */
   /* it perceives nobody who stands: what its nature does then */
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { mark(i, "lost"); if (st.card[i].nature.lost.is === "follows" || w.harmed || st.seek.heard && st.card[i].mind !== "mindless") search(i);   /* or it hears the fight and has seen nobody yet: whoever has a mind of its own goes to see (one at a post is not here: it guards) */   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }

@@ -9,12 +9,13 @@
      No plan is written, so nothing binds before the first order. Only the leader knows of a guarded square, and must say "hold" aloud; "fall back" means off the map (no rally spot).
    NOT PLAYED: a kind's own job, "protect", "yield", the GM's box and her calls.
    HONEST: `commands` and `heed` run while `st` holds only what this creature knows (packet.mjs); `st.band` holds its own standing orders, whom it follows and, for the leader, who follows it. An order is data: a label, a square, or the call. */
-import { C, has, gap, open, st, stuck, up } from "./engine.mjs";
+import { C, DO, has, gap, open, st, stuck, up } from "./engine.mjs";
 import { grip, hard, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
 import { BANDS, bandKind, FLIGHT, HOLD, KEEPS, LEADS, RETREAT, over } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
 import { err, seen, temperOf } from "./mistakes.mjs";
 import { pullOf, shrugs } from "./layers.mjs";
+import { quailsOf } from "./fear.mjs";
 import { SEE, firm, goTo, knowsWay, reachesHelp, turning } from "./intent.mjs";
 import { mark } from "./natures/marks.mjs";
 import { gapFt } from "./rules.mjs";
@@ -79,7 +80,7 @@ const foe = (i, j) => st.side[j] !== st.side[i], fair = (i, j) => foe(i, j) && u
 /** Its order of this round, into b.given, and into its own ears ("The leader keeps its own orders like any hearer"). Only one that changes something: "repeating the plan is not an order". labelOf: what it calls a foe it perceives. */
 export function commands(i) {
   const b = st.band; if (!b.may || b.asked === st.turns) return; b.asked = st.turns; b.may = false; const w = st.will ?? st.mood; if (w && (w.intent === INTENT.FLEE || w.intent === INTENT.YIELD || w.intent === INTENT.FETCH) || has(i, C.FLEEING)) return; if ((b.send = sends(i, b, w)) >= 0) return; const o = wants(i, b, w), s = b.m.standing.goal?.o; if (!o || s && s.part === o.part && s.target === o.target && !s.at === !o.at) return;
-  b.t = o.target ? o.id : -1; delete o.id; /* an order is a label */ b.given = o; b.m.standing = applyHeard(b.m.standing, o, st.round); b.done = false;
+  b.t = o.target ? o.id : -1; delete o.id; /* an order is a label */ b.given = o; b.m.said = st.turns; b.m.standing = applyHeard(b.m.standing, o, st.round); b.done = false;
 }
 /* WHOM IT SENDS FOR HELP, when the fight is turning (FETCH) and it is one that knows when to call them back (LEADS: retreats): of its own whom it sees standing, its freest: the one with the fewest foes beside it, and of those the nearest to the way there. Nobody twice: who didn't go when told had its reasons. -1: nobody */
 /** Does a leader of this Mind know when a fight is lost (LEADS)? */
@@ -106,6 +107,7 @@ function wants(i, b, w) {
   if (lost && knowsWay(i, w)) { w.calledFor ??= []; const low = [i, ...own].filter(k => (k === i ? st.hp[i] / st.mx[i] : looks(i, k)) <= FLIGHT.never + 1e-9 && !w.calledFor.includes(k)); if (low.length) { w.calledFor.push(...low); return { part: "fallBack" }; } }
   if (b.guard && L.holds && !b.broken && !s?.at && !keepsPlace(i, foes, side)) b.broken = true;   /* settled once: it doesn't change its mind about that */
   if (b.guard && L.holds && !b.broken) { const [x, y] = b.guard, near = j => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= HOLD.near || [i, ...own].some(k => gap(k, j) <= HOLD.near); let come = [i, ...own].some(k => st.hp[k] < st.mx[k]); for (let j = 0; j < st.n && !come; j++) if (fair(i, j) && near(j)) come = true; if (!come) return { part: "objective", at: b.guard }; b.broken = true; }
+  if (st.walks && w?.dread?.length && quailsOf(st.card[i]).by && !process.env.SIM_LOOSE_LEADS) { let n = -1, g = 11; for (let j = 0; j < st.n; j++) if (fair(i, j) && gap(i, j) < g) { g = gap(i, j); n = j; } return n < 0 ? null : { part: "objective", target: b.name(n), id: n }; }   /* a shaken leader calls them onto the one at its own throat, or says nothing */
   let t = -1, v = -1e9; for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let far = 0, on = 0; for (const k of [i, ...own]) { const g = gap(k, j); far += Math.min(4, g / 25); if (k !== i && g <= 5) on++; } const l = looks(i, j), r = st.card[j].role, z = -L.near * far / (own.length + 1) + (l < .5 ? L.hurt : l < 1 ? L.hurt / 4 : 0) + L.on * Math.min(3, on) + (r === "caster" || r === "healer" ? L.soft : 0) + (j === b.t ? L.same : 0) + (w && w.hurts.length && w.hurts.at(-1).by === j ? L.stung : 0) + (st.walks && r === "healer" && !process.env.SIM_NO_MENDER ? MENDER : 0) - .5 * hard(i, j) + (st.walks ? pullOf(i, j, SEE) : 0) /* its people's way of choosing (layers.mjs) */ /* R5a: a leader doesn't call everyone onto the raised shield with a softer one as near */; if (z > v) { v = z; t = j; } }
   return t < 0 ? null : { part: "objective", target: b.name(t), id: t };
 }
@@ -127,10 +129,10 @@ const ABOUT = new Set([INTENT.DOWN, INTENT.SHOOT, INTENT.HINDER, INTENT.LINE, IN
 /** A member's turn. go: how its mind lays its turn from where it is (`me`). It lays its own first; only when that goes elsewhere does it lay the ordered one, and its Discipline says what it gives up for it, in its own usual blows of the damage it expects (as a mistake's `pull` is reckoned). */
 export function heed(i, w, go) {
   const b = st.band, m = b.m, s = m.standing.goal, replay = () => m.how !== FOLLOWS ? go() : s?.o.at ? holdAt(i, s.o.at) : b.t >= 0 && up(b.t) ? at(b.t, go) : go();
-  if (err.row !== null) return err.blind && m.turn === st.turns ? replay() : go();   /* a mistake's own turn; one that would only throw at the nearest throws at the one it was told */
+  if (err.row !== null) return err.blind && m.turn === st.turns ? replay() : st.walks && m.said === st.turns && s?.o.target && b.t >= 0 && up(b.t) && !process.env.SIM_LOOSE_LEADS ? at(b.t, go) : go();   /* in a real place a leader whose order is still in the air goes for the one it named, mistake or not: two blind readers took the other thing for a machine's (2026-12-30) */   /* a mistake's own turn; one that would only throw at the nearest throws at the one it was told */
   if (m.turn === st.turns) return replay(); m.turn = st.turns; m.how = m.why = -1; m.own = null; if (!s || s.o.part === "fallBack" || b.t >= 0 && b.done) return go(); const o = s.o, row = rowOf(i, b), c = st.card[i];
   if (o.target && (b.t < 0 || !up(b.t))) { out(b, CANT, UNSEEN); return go(); }
-  const fears = row.fears !== undefined && b.above, g = st.holds[i] ? grip(i) : -1, own = b.given !== null /* it has only just said it itself, and means it (seed 29) */, gives = own ? null : fears ? row.fears : row.gives, why = g >= 0 && g !== b.t ? HOLDS : over(sayOf(i), "about", "order") && (c.nature && !ABOUT.has(w.intent) || w && w.intent === INTENT.STAND) ? OWN : own ? -1 : st.walks && shrugs(i) ? OWN : row.lasts && st.round - s.r >= row.lasts ? TIRED : row.hurt && 1 - st.hp[i] / st.mx[i] >= row.hurt ? HURT : gives !== null && !fears && c.nature && w.stung >= 0 && w.stung !== b.t && up(w.stung) && weigh(i).pStung > 0 ? STUNG : -1;
+  const fears = row.fears !== undefined && b.above, g = st.holds[i] ? grip(i) : -1, own = b.given !== null || st.walks && m.said === st.turns && !process.env.SIM_LOOSE_LEADS /* it has only just said it itself, and means it (seed 29) */, gives = own ? null : fears ? row.fears : row.gives, why = g >= 0 && g !== b.t ? HOLDS : over(sayOf(i), "about", "order") && (c.nature && !ABOUT.has(w.intent) || w && w.intent === INTENT.STAND) ? OWN : own ? -1 : st.walks && shrugs(i) ? OWN : row.lasts && st.round - s.r >= row.lasts ? TIRED : row.hurt && 1 - st.hp[i] / st.mx[i] >= row.hurt ? HURT : gives !== null && !fears && c.nature && w.stung >= 0 && w.stung !== b.t && up(w.stung) && weigh(i).pStung > 0 ? STUNG : -1;
   const from = { ...me }, was = w ? { ...w } : null, cells = st.cells.slice(), done = { ...used }, bare = keep(), again = () => { Object.assign(me, from); if (w) Object.assign(w, was); st.cells.set(cells); Object.assign(used, done); lay(bare); };
   go(); const mine = keep(), after = w ? { ...w } : null, stay = (how, y) => { out(b, how, y); if (how === AGREES) return; again(); lay(mine); if (w) Object.assign(w, after); };
   const x = seen(i, b.t); if (o.target && x.aim === b.t) return out(b, AGREES); if (why >= 0) return out(b, IGNORES, why);
@@ -151,6 +153,7 @@ export const holding = () => st.band !== null && !!st.band.m.standing.goal?.o.at
 /** Its turn is thought out: what came of the order, where `heed` was never asked, and where a mistake went off instead. True when there is something to tell, once a turn. */
 export function reckon(i, w) {
   const b = st.band, m = b.m, s = m.standing.goal; if (m.told === st.turns) return false; m.told = st.turns; if (!s || s.o.target && b.done) return false;
+  if (st.walks && m.turn !== st.turns && st.pn === 1 && st.pk[0] === DO.DEMORALIZE && st.left > 1 && !process.env.SIM_LOOSE_LEADS) { m.told = -1; return false; }   /* only a threat so far: the order is weighed when it thinks again. (It used to count as "held fast", and the whole turn forgot the order.) */
   if (m.turn !== st.turns) { m.turn = st.turns; out(b, CANT, FAST); if (s.o.part === "fallBack") { if (w && w.intent === INTENT.FLEE) out(b, m.called ? FOLLOWS : AGREES); else if (!w) out(b, IGNORES, NEVER); } else if (w && (w.intent === INTENT.FLEE || w.intent === INTENT.YIELD)) { out(b, IGNORES, QUITS); m.standing = { jobs: {} }; if (b.given) { b.given = null; return false; } /* a leader that gives up says nothing on its way out (seeds 122, 317) */ /* that ends it: told once, and never again bound by it */ } else if (!stuck(i) && !has(i, C.FLEEING)) { if (s.o.target && (b.t < 0 || !up(b.t))) out(b, CANT, UNSEEN); else if (c_(w)) out(b, IGNORES, OWN); } }
   return m.how >= 0;
 }

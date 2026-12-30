@@ -16,7 +16,7 @@ export const TAGS = {
   humanoid: {}, human: {},
   /* Monster Core, "Goblin" (MonsterFamilies 422): "impetuous and vicious creatures who delight in wreaking havoc", "revel in playing malicious tricks on taller humanoids", "they fearlessly attack larger creatures"; Ancestries 4: they "live in the moment", bond closely with allies.
      So: a crowd round whoever is easy, in and out, a trick where a blow would do; brave while they are many, gone when they aren't */
-  goblin: { fill: { temper: "wild", givesUp: "when badly hurt and most of its side is gone", cornered: "yields", leader: "obeys while it suits" }, ways: ["strikes and slips back"],
+  goblin: { fill: { temper: "wild", givesUp: "when badly hurt", cornered: "yields", leader: "obeys while it suits" }, ways: ["strikes and slips back"],
     pull: (i, j, see) => 1.5 * see.apart(i, j) + 1 * (see.looks(i, j) < 1) + .8 * Math.min(3, see.onIt(i, j)) - .5 * see.hard(i, j),
     danger: i => mood(i) > 0 ? .5 : mood(i) < 0 ? 1.8 : 1, pays: { "squeeze past": 2, "in and out": 2 }, offers: ["in and out"], opening: 1 },
   /* Monster Core, "Orc" (MonsterFamilies 454): "orcs revel in testing their strength against worthy foes"; Ancestries 19: pain "borne with stoicism", scars are signs of victories, "dying in glorious combat" before a mundane death, blunt honesty; Bestiary, family 80: "might makes right".
