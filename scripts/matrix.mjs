@@ -87,6 +87,6 @@ export function matrixTurn(o = {}) {
   /* what the card and the History say: labels, like the thinker's own reasons */
   function words(t) {
     const f = t.f.label, bits = [held.has(f) ? "already flanked" : has(t.f, "prone") ? "on the ground" : t.f.heldBy?.length ? "held fast" : "", tg.go === f && tg.on?.length ? "the one the others are on" : ""].filter(Boolean).join(" and "), end = t.steps.at(-1);
-    const tail = end.do === "step" ? `, then ${clear ? "slip{s|} out of reach" : "step{s|} back, where fewer can reach {them}"}` : end.item === "demoralize" ? `, then taunt{s|} ${end.target}` : "";
+    const tail = end.do === "step" ? `, then ${clear ? "{slips|slip} out of reach" : "{steps|step} back, where fewer can reach {them}"}` : end.item === "demoralize" ? `, then {taunts|taunt} ${end.target}` : "";
     return t.how === "flank" ? `{They} {gets|get} behind ${f} to flank with ${t.s.with} and {strikes|strike}.` : t.how === "trip" ? `{They} {goes|go} for ${f}${bits ? `, ${bits}` : ""}: off their feet first, then a Strike${tail}.` : `{They} {strikes|strike} ${f}${bits ? `, ${bits}` : ""}${tail}.`; }
 }

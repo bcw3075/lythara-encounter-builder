@@ -24,16 +24,16 @@ const near = ft => Math.max(10, Math.round(ft / 10) * 10);
 
 /** The packet's `hears`, or null when it has a foe to deal with (it perceives one), or can't hear.
     o: { square, perceives (any foe), deaf, sounds: [{ square, ft, muffled, quiet, old (nothing from there since its last turn) }] (`noises` with their places), friends: [{ label, square, ft, seen
-    (it has noticed a foe, and had a turn since), out (down or gone), shares }], shares (it minds its friends at all), post (what the encounter's notes say its side was doing before the fight, already through the name gate) }. */
-export function hearsView({ square, perceives = false, deaf = false, sounds = [], friends = [], shares = true, post = "" } = {}) {
+    (it has noticed a foe, and had a turn since), out (down or gone), shares }], shares (it minds its friends at all) }. */
+export function hearsView({ square, perceives = false, deaf = false, sounds = [], friends = [], shares = true } = {}) {
   if (perceives || deaf) return null;
   const reaches = (x, far) => x.ft <= Math.min(far, x.muffled ? x.quiet ? 0 : EAR.muffled : far), feet = (a, b) => Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1])) * 5;
   const up = friends.filter(f => !f.out), heard = sounds.filter(x => reaches(x, x.quiet ? EAR.quiet : EAR.fight)).sort((a, b) => !!a.old - !!b.old || a.ft - b.ft);
   const called = shares ? up.filter(f => f.seen && f.shares !== false && reaches(f, EAR.shout)).sort((a, b) => a.ft - b.ft) : [];
-  const was = post ? { before: post } : {}; if (!heard.length && !called.length) return { quiet: true, ...was };
+  if (!heard.length && !called.length) return { quiet: true };
   const out = {};
   if (heard.length) { const n = heard[0], there = shares ? up.filter(f => feet(n.square, f.square) <= EAR.beside).map(f => f.label) : [], nearer = shares ? up.filter(f => !there.includes(f.label) && feet(n.square, f.square) < n.ft).length : 0;
     out.fight = { way: wayTo(square, n.square), about: near(n.ft), ...(n.muffled ? { muffled: true } : {}), ...(n.old ? { nowSilent: true } : {}), ...(nearer ? { alliesNearer: nearer } : {}), ...(there.length ? { friendsInIt: there } : {}) }; }
   if (called.length) out.alarm = called.slice(0, 3).map(f => ({ by: f.label, way: wayTo(square, f.square), about: near(f.ft) }));
-  return { ...out, ...was };
+  return out;
 }

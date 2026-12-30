@@ -1136,6 +1136,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
   const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])), !!opts.dry)), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null, handsOnFoes(combat, tok)) };
+  const before = onParty(a) ? "" : beforeFight(scene, tok); if (before) you.before = before;   /* 0.88.0: its post */
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
@@ -1240,6 +1241,8 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
   return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], open: clearOn(scene, tok), fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
 }
+/** What the encounter's notes say its side was doing before the fight ("doing" in the brief), for a monster placed by that encounter; nothing when a name in it can't go to the thinker. */
+function beforeFight(scene, tok) { const text = builtRef(scene, tok) ? String(briefOf(scene)?.doing ?? "") : ""; if (!text) return ""; const g = noteForThinker(text, partyPeople(scene, () => null)); return g.unknown.length || g.ambiguous.length ? "" : g.text.slice(0, 400); }
 /** A friend it can neither see nor hear breathe: farther off than a quiet blow is heard, with a wall that stops sight between, or on another floor. */
 const outOfSight = (tok, x, scene, level) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sight", tok.object.center, x.object.center, level)));
 /** What this monster hears of a fight it perceives no foe of (0.88.0; hear.mjs words it): where the noise is, by the nearest foe still up, whether a wall that
@@ -1250,8 +1253,7 @@ function hearsFor(combat, tok, { others, allies, labels, shares }) {
   const row = x => ({ square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), muffled: !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)) });
   const since = deedsSince(combat, tok.id), sounds = noisesOf(combat).map(n => ({ ...n, tok: scene.tokens.get(n.id) })).filter(n => n.tok && n.id !== tok.id).map(n => ({ ...row(n.tok), quiet: n.quiet, old: n.at < since }));
   const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), label: labels[x.id], out: out(x), seen: Object.keys(t.memory?.[x.id] ?? {}).length > 0 && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
-  const g = builtRef(scene, tok) ? noteForThinker(String(briefOf(scene)?.doing ?? ""), partyPeople(scene, () => null)) : null, post = g && !g.unknown.length && !g.ambiguous.length ? g.text.slice(0, 400) : "";
-  return hearsView({ post, square: squareOf(tok, scene), perceives: others.some(o => canTarget(o.state) && !isDown(o.token.actor)), deaf: conds.includes("deafened"), sounds, friends, shares });
+  return hearsView({ square: squareOf(tok, scene), perceives: others.some(o => canTarget(o.state) && !isDown(o.token.actor)), deaf: conds.includes("deafened"), sounds, friends, shares });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */

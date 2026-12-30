@@ -1,0 +1,39 @@
+---
+feature: hearing
+files: [scripts/hear.mjs]
+functions: [fight.mjs:hearsFor, fight.mjs:noisesOf, fight.mjs:beforeFight, fight.mjs:outOfSight]
+dependsOn: [packet, starts, bands, brain, matrix]
+since: 0.88.0
+---
+What a monster hears of a fight it can't see, what it was posted to do, and what it can't know: a smart plan by the players pays off, a plain charge brings the camp.
+
+## Decisions
+- **Why (0.88.0):** with no wall that stops sound, every monster on a map knew the square of every foe from its first turn, however far; behind such a wall it was told nothing at all. Rhea, 2026-12-29, on heroes at a camp: "a smart plan comes into play. Like a distraction to pull some away, or perhaps sneaking up and stealthing a kill. Or waiting until some patrol goes out and ambushing them. If you just charge in you better have a plan."
+- **Hearing alone gives a square to 60 feet** (`EAR.square`). Farther off the foe is unnoticed, or undetected when the monster has known it before. The rules give no number; all of `EAR` is Angel's first guess: a fight carries 150 feet, a shout 200, either 60 through a wall that stops sound, a quiet kill 30 and through no such wall.
+- **A quiet kill:** the victim fell to at most two weapon attacks, had no turn in between, and never struck or cast in this fight. A spell is always loud (it is spoken). Anyone who survives a blow cries out.
+- **A shout is a friend's own turn:** an ally up and about who has noticed a foe calls out; one lying in wait doesn't. So one killed before its turn warns nobody.
+- **A friend out of sight is only where it should be** (`outOfSight`): one with no foe before it isn't told that such a friend is down, not in the list of allies, the count of its side, or the word about its leader.
+- **Only the nearest go and look at a mere noise;** `alliesNearer` lets each one, thought for by itself, know whether that is it. A real fight, or a friend calling, is another thing, and then each reacts by its post and its kind.
+- **Its post reaches the thinker** (`you.before`): the brief's "doing" went to nobody. In the fight simulator a watch that isn't told its post walks out in front of its own barricade.
+- **A turn nothing has reached is played for free** (`quietTurn`, matrix.md) when easy turns are on: it goes on with what it was doing.
+- **Facts for the thinker, no coded rule;** the simulator tried "gather, then go in" and it didn't help, so the words speak of using their ground instead.
+- **Not for the party's side,** and `hears` only for one that perceives no foe that is up.
+
+## How it works
+- `sense` passes every reading through **`earshot`** (pure), so the packet, the checks and the memory agree.
+- **`noisesOf`** (fight.mjs) reads the fight's attack and spell cards; **`noises`** (pure) says where and how loud. The place is where the one aimed at stands now, or the maker for a noise aimed at nobody.
+- **`hearsFor`** gathers sounds and friends; **`hearsView`** (pure) words them: `quiet`, or `fight` (`way`, `about`, `muffled`, `nowSilent`, `alliesNearer`, `friendsInIt`) and `alarm`. No foe, no square, no count.
+- **`noiseReaches`** (starts.md) uses the same for a sleeper.
+
+## Checks
+- (he-1) {live} A plain charge: monsters within 150 feet of the blows are told the way and the friends in it, farther ones only a shout.
+- (he-2) {live} A quiet kill out of everyone's sight and more than 30 feet from them: every other monster's packet says quiet, with nothing about the dead one.
+- (he-3) {live} A noise off to one side: the nearest two have `alliesNearer` under 2, the others 2 or more.
+- (he-4) {live} A patrol gone from the map and fought elsewhere: the camp's packets say quiet.
+- (he-5) {live} A thinker's plans for these packets read right by kind: the watch holds, the near ones go, not all of them come.
+
+## Traps
+- **A blow the GM applies with no card makes no noise.** Neither does a distraction only told in words: the GM can write it as a note to the monsters it should draw.
+
+## Open items
+- Straight distance, not the way sound travels round corners. Dead bodies found later. A leader killed out of sight still changes the band's plan.
