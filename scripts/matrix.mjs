@@ -37,8 +37,8 @@ export function hardWhy({ packet: p, kind = "", lines = {} } = {}) {
   return null;
 }
 
-/** A turn on which nothing has reached it (0.88.0): no foe noticed now or before, no noise, no call, no order, nobody asking. It goes on with what it was doing. */
-export const quietTurn = p => !!p?.hears?.quiet && !p.memory?.length && !p.orders?.heard?.length && !p.command && !p.bandNow && !p.shaken && !p.note && !p.done?.length && !p.why?.length && !p.you?.conditions?.length && !p.you?.heldBy;
+/** A turn on which nothing has reached it (0.88.0): no foe noticed now or before, no noise, no call, no order, nobody asking, no friend lying there, no wound. It goes on with what it was doing. */
+export const quietTurn = p => !!p?.hears?.quiet && !p.perceived?.length && !(p.allies ?? []).some(a => a.healthWord === "Down" || a.healthWord === "Dead" || has(a, "dying", "unconscious")) && !(([hp, max]) => hp < max)(String(p.you?.hp ?? "").split("/").map(Number)) && !p.memory?.length && !p.orders?.heard?.length && !p.command && !p.bandNow && !p.shaken && !p.note && !p.done?.length && !p.why?.length && !p.you?.conditions?.length && !p.you?.heldBy;
 /** The turn: { plan, target, gap } or { hard: why }. more: { risk(healthWord) (1 worst off, up to the unhurt; 99 not known), away: single Steps
     [{ to, reach: [labels that reach it there], flanked, keepsFlank }], reachNow: [labels that reach it where it stands], strikes: [labels its own reach takes in from there] } */
 export function matrixTurn(o = {}) {

@@ -1191,7 +1191,8 @@ async function packetBody(combat, tok, turn, opts = {}) {
      (the band knows at once: Rhea, R3-10). A creature with no Discipline shares nothing: no band, and nothing of what the others did or how its
      side stands. The leader is named only by a label this monster already has (a GM-hidden ally stays unnamed). */
   /* 0.88.0: one with no foe before it knows of a friend beyond its sight and hearing only where it should be, not that it has been struck down there */
-  const unaware = new Set(onParty(a) || others.some(o => canTarget(o.state)) ? [] : allies.filter(x => outOfSight(tok, x, scene, lv)).map(x => x.id));
+  const foeUp = others.some(o => canTarget(o.state) && !isDown(o.token.actor)), knows = senser(combat, tok);
+  const unaware = new Set(onParty(a) || foeUp ? [] : allies.filter(x => outOfSight(tok, x, scene, lv, knows)).map(x => x.id));
   const discipline = minded.assembled.lines.discipline?.pick ?? "loose", banded = onParty(a) ? { band: null, bandNow: null, held: [] } : bandPacket(scene, tok, combat, { labelOf: id => nameable.has(id) ? labels[id] ?? null : null, fallen: x => unaware.has(x.id) ? null : fellWord(x), discipline });
   const notebook = forPacket(books(combat)[tok.id], { rung: rungOf(minded.mind?.pick?.mind), since: deedsSince(combat, tok.id), side: sideOf(combat, tok, unaware), shares: onParty(a) || discipline !== "none", forms: P(tok, combat) });
   /* orders (0.28.0): what it has heard from its leader, whom it was told of and hasn't perceived, and for a leader whether it may give one */
@@ -1214,7 +1215,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   Object.assign(you, heldFor(tok));
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
-  let hears = null; try { hears = hearsFor(combat, tok, { others, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.88.0 */
+  let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.88.0 */
   const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
@@ -1244,16 +1245,18 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
 /** What the encounter's notes say its side was doing before the fight ("doing" in the brief), for a monster placed by that encounter; nothing when a name in it can't go to the thinker. */
 function beforeFight(scene, tok) { const text = builtRef(scene, tok) ? String(briefOf(scene)?.doing ?? "") : ""; if (!text) return ""; const g = noteForThinker(text, partyPeople(scene, () => null)); return g.unknown.length || g.ambiguous.length ? "" : g.text.slice(0, 400); }
 /** A friend it can neither see nor hear breathe: farther off than a quiet blow is heard, with a wall that stops sight between, or on another floor. */
-const outOfSight = (tok, x, scene, level) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sight", tok.object.center, x.object.center, level)));
+const outOfSight = (tok, x, scene, level, knows) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !SEES.includes(knows(x).state) || !!(tok.object && x.object && wallHit("sight", tok.object.center, x.object.center, level)));
 /** What this monster hears of a fight it perceives no foe of (0.88.0; hear.mjs words it): where the noise is, by the nearest foe still up, whether a wall that
     stops sound lies between, and which friends have noticed somebody on a turn of theirs (they call out, unless they lie in wait). Nothing for a party member. */
-function hearsFor(combat, tok, { others, allies, labels, shares }) {
+function hearsFor(combat, tok, { foeUp, unaware = new Set(), allies, labels, shares }) {
   const a = tok.actor, conds = conditionsOn(a); if (onParty(a) || isBelow(tok) || !combat.started) return null;
   const scene = sceneOf(combat), level = levelOf(tok), t = turns(combat), inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf)), out = x => !x.actor || isDown(x.actor) || isDeadNow(x.actor) || stoodDown(x) || !!x.actor.hasCondition?.("unconscious");
   const row = x => ({ square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), muffled: !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)) });
-  const since = deedsSince(combat, tok.id), sounds = noisesOf(combat).map(n => ({ ...n, tok: scene.tokens.get(n.id) })).filter(n => n.tok && n.id !== tok.id).map(n => ({ ...row(n.tok), quiet: n.quiet, old: n.at < since }));
-  const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), label: labels[x.id], out: out(x), seen: Object.keys(t.memory?.[x.id] ?? {}).length > 0 && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
-  return hearsView({ square: squareOf(tok, scene), perceives: others.some(o => canTarget(o.state) && !isDown(o.token.actor)), deaf: conds.includes("deafened"), sounds, friends, shares });
+  const since = deedsSince(combat, tok.id), all = noisesOf(combat), old = n => n.at < since, late = n => old(n) && !(n.spot?.round >= combat.round - 2);
+  const sounds = all.filter(n => n.id !== tok.id).map(n => ({ at: noiseSpot(tok, n, scene, level), n })).filter(x => x.at).map(({ at, n }) => ({ ...at, quiet: n.quiet, n: n.n, old: old(n), spent: late(n) }));
+  const blow = all.find(n => n.id === tok.id && n.by && n.by !== tok.id && !old(n)), from = blow ? scene.tokens.get(blow.by) : null, struck = from?.actor?.isEnemyOf?.(a) ? squareOf(from, scene) : null;
+  const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), id: x.id, label: labels[x.id], out: out(x), unknown: unaware.has(x.id), seen: Object.values(t.memory?.[x.id] ?? {}).some(m => (m?.round ?? 0) >= combat.round - 1) && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
+  return hearsView({ id: tok.id, square: squareOf(tok, scene), perceives: foeUp, deaf: conds.includes("deafened"), struck, sounds, friends, shares });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
@@ -4401,14 +4404,26 @@ const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` :
 function noisesOf(combat) {
   const since = combat._stats?.createdTime ?? 0, scene = sceneOf(combat), here = new Set(combat.combatants.contents.map(c => tidOf(c))), t = turns(combat);
   const cards = game.messages.contents.filter(m => (m.timestamp ?? 0) >= since && here.has(m.speaker?.token)).map(m => { const f = m.flags?.pf2e ?? {}, hit = ["attack-roll", "spell-attack-roll"].includes(f.context?.type), spell = f.origin?.type === "spell";
-    return hit || spell ? { at: m.timestamp ?? 0, by: m.speaker.token, target: tokenByUuid(scene, f.context?.target?.token)?.id ?? null, spell } : null; }).filter(Boolean);
+    return hit || spell ? { card: m.id, at: m.timestamp ?? 0, by: m.speaker.token, target: tokenByUuid(scene, f.context?.target?.token)?.id ?? null, spell } : null; }).filter(Boolean);
   const fell = Object.fromEntries(scene.tokens.contents.filter(x => here.has(x.id) && x.actor && (isDown(x.actor) || isDeadNow(x.actor))).map(x => [x.id, t.dropped?.[x.id]?.at ?? Infinity]));
-  return noises(cards, { fell, turnsOf: id => t.nbTurn?.[id] ?? [] });
+  return noises(cards, { fell, turnsOf: id => t.nbTurn?.[id] ?? [] }).map(n => ({ ...n, spot: noiseAt.get(n.card) }));
+}
+/** Where each noise was made, by its card (this page's own memory; after a reload the one it was aimed at stands in): a hero who slips away afterwards doesn't take it along. */
+const noiseAt = new Map();
+function keepNoise(message, combat, scene, spell) {
+  const f = message.flags?.pf2e ?? {}, x = leadOf(tokenByUuid(scene, f.context?.target?.token) ?? scene.tokens.get(message.speaker?.token)); if (!x || !(spell || /attack-roll$/.test(f.context?.type ?? ""))) return;
+  const p = placeOf(x, scene); if (noiseAt.size > 400) noiseAt.delete(noiseAt.keys().next().value);
+  noiseAt.set(message.id, { round: combat.round, square: squareOf(x, scene), at: { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(x) }, center: x.object ? { x: x.object.center.x, y: x.object.center.y } : null });
+}
+/** A noise as it reaches this creature: its square, how far, and whether a wall or a floor muffles it. */
+function noiseSpot(tok, n, scene, level) {
+  const x = scene.tokens.get(n.id), s = n.spot; if (!x && !s) return null; const p = placeOf(tok, scene), center = s?.center ?? x?.object?.center;
+  return { square: s?.square ?? squareOf(x, scene), ft: s ? distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(tok) }, s.at, {}) : tokenFeet(tok, x, scene), muffled: (!!x && !sameFloor(tok, x)) || !!(tok.object && center && wallHit("sound", tok.object.center, center, level)) };
 }
 /** Has any of it reached this sleeper, asleep where it lies? */
 function noiseReaches(combat, tok) {
   const scene = sceneOf(combat), level = levelOf(tok);
-  return noisesOf(combat).some(n => { const x = scene.tokens.get(n.id); if (!x) return false; const ft = tokenFeet(tok, x, scene), shut = !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)); return ft <= (n.quiet ? shut ? 0 : EAR.quiet : shut ? EAR.muffled : EAR.fight); });
+  return noisesOf(combat).some(n => { const at = noiseSpot(tok, n, scene, level); if (!at) return false; const { ft, muffled: shut } = at; return ft <= (n.quiet ? shut ? 0 : EAR.quiet : shut ? EAR.muffled : EAR.fight); });
 }
 /** A sleeping monster's turn begins (Unconscious, Player Core: "At the start of your turn, you automatically attempt a Perception check against the
     noise's DC ... waking up if you succeed. If creatures are attempting to stay quiet around you, this Perception check uses their Stealth DCs"). Rolled
@@ -8544,6 +8559,7 @@ export function onMemoryCard(message) {
   if (!isRunner()) return;
   const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, combat = fightOn(message.speaker?.scene); if (!combat) return;
   const scene = sceneOf(combat), lead = t => t ? leadOf(t) : null, speaker = lead(scene.tokens.get(message.speaker?.token));   /* a troop's card can speak from any of its tokens; the notebook and the fight know its one (0.67.2) */
+  try { keepNoise(message, combat, scene, f.origin?.type === "spell"); } catch (e) { console.warn(`${ID} | noise`, e); }   /* 0.88.0 */
   if (ctx.type === "damage-taken") {
     if (!speaker?.actor) return; cardAt.set(speaker.id, performance.now());
     const applied = f.appliedDamage ?? null, origin = f.origin ?? null, lasting = origin?.type === "condition";
