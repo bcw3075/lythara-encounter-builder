@@ -31,8 +31,9 @@
    A plan never says a target's real AC: the minds guess it from their own level. */
 import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
-import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
-import { modulesOf } from "./modules.mjs";
+import { ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { MODULE, modulesOf } from "./modules.mjs";
+import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, MAXCELLS, W } from "./maps.mjs";
@@ -587,9 +588,10 @@ const layKept = () => { st.pn = kept.pn; st.pathN = kept.pathN; for (let k = 0; 
 function turnWorth(i, x0, y0) {
   const c = st.card[i]; let x = x0, y = y0, v = 0, cost = 0, attacks = st.attacks, top = 0, dared = false;
   for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
-  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
+  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.RELOAD && c.runLoads && k && (st.pk[k - 1] === DO.STRIDE || st.pk[k - 1] === DO.STEP) ? 0 : d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
     if ((d === DO.STRIDE || d === DO.TUMBLE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if ((d === DO.STRIDE || d === DO.TUMBLE) && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
-    if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : TURN.other) * top; }
+    if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : d === DO.GUARD ? 0 : TURN.other) * top; }
+  if (c.formation && ranksAt(i, x, y) >= 2) v += MODULE.ranks * top;   /* "Formation" */
   v -= TURN.idle * top * Math.max(0, st.left - cost);
   let foes = 0, pals = 0, lvl = 0; for (let j = 0; j < st.n; j++) { if (j === i || !up(j) || st.gave[j]) continue; if (st.side[j] !== st.side[i]) { const g = gapTo(i, x, y, j); if (g <= 2 * TURN.near) { foes += g <= 5 ? 1 : g <= TURN.near ? .5 : .25; lvl = Math.max(lvl, st.card[j].level); } } else if (gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= TURN.pals) pals++; }
   const w = st.will, bold = dangerOf(i, c.nature?.fights?.is?.rush ? TURN.bold : has(i, C.FRIGHTENED) ? TURN.afraid : 1);
@@ -597,22 +599,24 @@ function turnWorth(i, x0, y0) {
   turnWorth.top = top; return v - bold * foes / (1 + pals) * takes;
 }
 function review(i) {
-  const c = st.card[i], w = st.will ?? { intent: -1, post: null }; if (c.role || c.build || c.mind === "mindless" || c.mind === "animal" || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
+  const c = st.card[i], w = st.will ?? { intent: -1, post: null }; if (c.role || c.build || c.mind === "mindless" || c.mind === "animal" && !gifted(c) || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
   /* R8: whatever it is about, flight too: it doesn't Stride off from beside one it has seen strike at whoever does. A Step out first, and then it thinks again */
   if (st.left >= 2 && st.pn && st.pk[0] === DO.STRIDE && !c.nature?.fights?.is?.rush && watched(i, st.x[i], st.y[i])) { let k = 0; while (k + 1 < st.pn && (st.pk[k + 1] === DO.STRIDE || st.pk[k + 1] === DO.STEP)) k++; const to = (st.pb[k] * W + st.pa[k]) << 1; keepPlan(); st.pn = 0; st.pathN = 0; if (stepOut(i, st.x[i], st.y[i], st.diag, to)) { st.anew = true; return; } layKept(); }
   if (has(i, C.FLEEING)) return;
-  if (w.intent === INTENT.FLEE || w.intent === INTENT.FETCH || w.intent === INTENT.YIELD) return; const posted = w.intent === INTENT.LURK; if (posted && (!w.post || st.hp[i] >= st.mx[i])) return;   /* R8: one that keeps a post and waits there goes on waiting, until it is hurt: then it at least strikes or shoots back from where it stands */
+  if (w.intent === INTENT.FLEE || w.intent === INTENT.FETCH || w.intent === INTENT.YIELD) return; const posted = w.intent === INTENT.LURK; if (posted && (!w.post || st.hp[i] >= st.mx[i]) && !c.strikes.some(s => s.web) /* a web is thrown from where it waits */) return;   /* R8: one that keeps a post and waits there goes on waiting, until it is hurt: then it at least strikes or shoots back from where it stands */
   for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; if (d !== DO.STRIDE && d !== DO.STEP && d !== DO.STRIKE && d !== DO.RAISE && d !== DO.COVER && d !== DO.DEMORALIZE && d !== DO.RELOAD) return; }   /* a power, a hold, a charge: the mind's own business */
   if (st.anew || err.row !== null) return;   /* a turn it means to think on again, or a mistake it is making on purpose: not weighed */
   const x = st.x[i], y = st.y[i], left = st.left, par = st.diag; let bestV = turnWorth(i, x, y), got = false; bestV += TURN.margin * turnWorth.top; keepPlan();
   /* what its own entry says outweighs the count: one that shoots "only when it can reach nobody" and has laid a blow hand to hand this turn doesn't stand off with a sling instead, however much safer (2026-12-30: bandits in a roadside ambush never came out of the brush) */
   const blow = () => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIKE && !c.strikes[st.pa[k]].ranged) return true; return false; }, closes = c.nature?.picks?.shoots === "only when it can reach nobody" && blow();
   let tell = null; const tryIt = (lay, pay = 0, sure = 1, says = null) => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn || closes && !blow() && !says) return; let v = turnWorth(i, x, y); v = (v + pay * turnWorth.top) * (v > 0 ? sure : 1); if (v > bestV) { bestV = v; got = true; tell = says; keepPlan(); } };
+  if (c.mind !== "animal") {   /* a beast weighs only what its own abilities are for */
   tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
   tryIt(() => { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); });
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
   if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
-  if (!posted && !w.post) for (const m of modulesOf(c)) if (m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched });   /* the mind modules' turns (modules.mjs) */
+  }
+  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
   layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;
 }
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */

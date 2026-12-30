@@ -1,0 +1,39 @@
+/* A MONSTER'S OWN ABILITIES (2026-12-30, the owner: "there should be something that helps that monster use the abilities that it has"). The heroes' class features have their table in cards.mjs (TRAINED); this is the monsters'. Each entry: what the ability does to the card (`give`), and what it is FOR (`purpose`), so a turn can be laid that sets it up (the turns themselves: modules.mjs, "ABILITY TURNS").
+   Read from the ability's own text in PF2e's data, never from memory. On with SIM_LAYERS=1; SIM_NO_ABILITY=name,name takes some out, SIM_NO_ABILITIES all. */
+import { AT, C } from "./powers.mjs";
+
+const off = new Set((process.env.SIM_NO_ABILITY ?? "").split(",").filter(Boolean).map(s => s.toLowerCase())), none = !process.env.SIM_LAYERS || !!process.env.SIM_NO_ABILITIES;
+const nothing = () => ({ mult: 0, conds: [], prone: false, push: 0, pers: [] }), onHit = (name, when, res, more = {}) => ({ name, when, save: null, parts: [], res: [0, 1, 2, 3].map(d => ({ ...nothing(), ...res(d) })), dc: 0, traits: [], immune: 0, immuneTo: [], ...more });
+const forNow = { n: 0, d: 1, flat: 1 };
+
+export const OWN = {
+  /* "gives themself and all orc allies within 60 feet a +1 status bonus to attack and damage rolls until the start of the orc commander's next turn" */
+  "battle cry": { purpose: "opener for the band", give(c) { c.areas.push({ size: 60, range: null, dc: 0, parts: [], res: null, wait: null, immune: 0, immuneTo: [], shared: false, foesOnly: false, spares: null, traits: ["auditory"], name: "Battle Cry", html: "", cap: 0, many: 1, type: "boon", cost: 1, kin: "orc", conds: [{ k: C.HEARTENED, v: 1, rounds: forNow, at: AT.MAKER }, { k: C.STRONGER, v: 1, rounds: forNow, at: AT.MAKER }], pool: null }); } },
+  /* "When the ruffian deals damage on a critical hit, the target is Frightened 1, and the ruffian can push the target up to 10 feet." It pushes with its last action only: earlier it wants him in reach */
+  "brutal beating": { purpose: "breaks his nerve", give(c) { for (const s of c.strikes) (s.riders ??= []).push(onHit("Brutal Beating", "crit", () => ({ conds: [{ k: C.FRIGHTENED, v: 1, rounds: null, at: AT.MAKER }], push: 10, may: true }))); } },
+  /* "Requirements The ruffian has one hand free. Effect The ruffian makes a melee Strike while keeping one hand free. If this Strike hits, the ruffian Grabs the target using their free hand." */
+  "combat grab": { purpose: "control", give(c) { for (const s of c.strikes.filter(s => !s.ranged && !s.spell && s.armed && !s.traits.some(t => /^two-hand/.test(t) || t === "two-handed"))) c.strikes.push({ ...s, name: `Combat Grab (${s.name})`, slug: `${s.slug}-combat-grab`, act: "grab", effects: [...s.effects, "improved-grab"], grab: 2, riders: s.riders ? [...s.riders] : undefined }); } },
+  /* "A creature hit by the hunting spider's web Strike is Immobilized and stuck to the nearest surface until it Escapes" (DC 17 on its sheet) */
+  "web trap": { purpose: "control from afar", give(c, npc) { const item = npc.items.find(i => i.type === "melee" && (i.system.attackEffects?.value ?? []).includes("web-trap")), dc = Number(/escape dc=(\d+)/i.exec(npc.items.find(i => /^web trap$/i.test(i.name))?.system.description?.value ?? "")?.[1]); if (!item || !dc || c.strikes.some(s => s.web)) return; const base = c.strikes[0], inc = item.system.range?.increment ?? 30;
+    c.strikes.push({ ...base, name: item.name, slug: "web", web: true, bonus: item.system.bonus.value, traits: [], agile: false, parts: [{ n: 0, d: 1, flat: 0, type: "untyped", mask: 1 }], deadlyN: 0, deadlyD: 0, fatal: 0, effects: ["web-trap"], attr: "dex", avg: 0, ranged: true, reach: 0, inc, max: item.system.range?.max ?? inc * 6, grab: 0, knock: 0, push: 0, pers: [], splash: [], alt: [], riders: [onHit("Web Trap", "hit", d => d > 1 ? {} : { conds: [{ k: C.IMMOBILIZED, v: 1, rounds: { n: 0, d: 1, flat: 100 }, at: AT.MAKER, esc: true }] }, { dc })] }); } },
+  /* "Trigger A creature ends its movement adjacent to the viper. Effect The viper Strides up to 10 feet. It must end its movement in a location that isn't within 5 feet of a foe. This movement doesn't trigger reactions." */
+  "slink": { purpose: "slips away", give(c) { c.slinks = 10; } },
+  /* "When it's adjacent to at least two other allies, [it] gains a +1 circumstance bonus to AC and saving throws. This bonus increases to +2 to Reflex saves against area effects" (the +2 isn't played) */
+  "formation": { purpose: "stands in line", give(c) { c.formation = 1; } },
+  /* "The first time the archer hits with a crossbow attack in a round, it deals 1d8 extra precision damage" */
+  "crossbow precision": { purpose: "first shot", give(c) { const only = c.strikes.flatMap((s, k) => s.ranged && /crossbow/i.test(s.name) ? [k] : []); if (only.length) c.versus.push({ to: null, n: 1, d: 8, flat: 0, prec: true, type: null, once: true, with: "crossbow", only }); } },
+  /* "Their targets don't benefit from lesser cover, and they reduce the AC bonus from standard cover by 2" */
+  "perfect aim": { purpose: "shoots past cover", give(c) { c.aimed = true; } },
+  /* "The archer Strides, Steps, or Sneaks, then Interacts to reload", one action */
+  "running reload": { purpose: "shoots on the move", give(c) { c.runLoads = true; } },
+  /* "The bodyguard grants an adjacent ally a +2 circumstance bonus to AC. This lasts until the start of the bodyguard's next turn or until the ally is no longer adjacent" */
+  "bodyguard's defense": { purpose: "protects a friend", give(c) { c.guards = 2; } },
+  /* "Trigger A creature attacks the subject of bodyguard's defense. Effect The bodyguard makes a Strike against the triggering creature." */
+  "bodyguard's reprisal": { purpose: "protects a friend", give(c) { c.reprises = true; } },
+};
+/** Gives a monster's card what its own abilities are worth. */
+export function grant(card, npc) {
+  if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap") for (const q of card.powers) if (q.kind === "strike" && q.name === "Web") { q.verdict = "played"; q.why = ""; } }
+}
+/** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
+export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web));

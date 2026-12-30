@@ -18,7 +18,7 @@ export const TAGS = {
      So: a crowd round whoever is easy, in and out, a trick where a blow would do; brave while they are many, gone when they aren't */
   goblin: { fill: { temper: "wild", givesUp: "when badly hurt", cornered: "yields", leader: "obeys while it suits" }, ways: ["strikes and slips back"],
     pull: (i, j, see) => 1.5 * see.apart(i, j) + 1 * (see.looks(i, j) < 1) + .8 * Math.min(3, see.onIt(i, j)) - .5 * see.hard(i, j),
-    danger: i => mood(i) > 0 ? .5 : mood(i) < 0 ? 1.8 : 1, pays: { "squeeze past": 2, "in and out": 2 }, offers: ["in and out"], opening: 1 },
+    danger: i => mood(i) > 0 ? .5 : mood(i) < 0 ? 1.8 : 1, pays: { "squeeze past": 2, "in and out": 2 }, offers: ["in and out", "gang up"], opening: 1 },
   /* Monster Core, "Orc" (MonsterFamilies 454): "orcs revel in testing their strength against worthy foes"; Ancestries 19: pain "borne with stoicism", scars are signs of victories, "dying in glorious combat" before a mundane death, blunt honesty; Bestiary, family 80: "might makes right".
      So: it picks the strongest and stays on that one, face to face, says so, answers whoever hurt it, and doesn't give ground */
   orc: { fill: { temper: "proud", givesUp: "only when alone and badly hurt", cornered: "never yields", leader: "obeys a stronger one grudgingly" },

@@ -13,6 +13,7 @@ import { SIDE_OF, SIZES, damageMask, readIwr } from "./rules.mjs";
 import { BUILDS } from "./heroes.data.mjs";
 import { readSpell, spellSlug } from "./spells.mjs";
 import { AT, C } from "./powers.mjs";
+import { grant } from "./abilities.mjs";
 import { asideOf, readArea, readAura, readCharge, readConstrict, readDive, readTrample, readIll, readOne, readRider, readVersus } from "./powers.mjs";
 import { reactiveLimit, extraReactions, limitStrikes } from "../../scripts/wording.mjs";
 
@@ -242,7 +243,7 @@ export function cardOf(npc, source = null) {
   for (const kind of ["regeneration", "fast healing", "void healing"]) { const note = String(s.attributes.hp.details ?? ""); if (new RegExp(kind, "i").test(note) && !card.powers.some(p => new RegExp(kind, "i").test(p.name))) card.powers.push({ name: kind[0].toUpperCase() + kind.slice(1), kind: "passive", cost: null, verdict: "not", why: `beside its HP: ${note}` }); }
   if (card.iwr.left.length) card.powers.push({ name: "Some immunities, weaknesses or resistances", kind: "passive", cost: null, verdict: "not", why: card.iwr.left.join(", ") });
   if (s.attributes.hardness && !card.crust) card.powers.push({ name: "Hardness", kind: "passive", cost: null, verdict: "not", why: "no rule here reads it" });
-  return finish(card);
+  grant(card, npc); return finish(card);
 }
 /* ---- the heroes ---- */
 /* what a weapon group's critical hit adds ("Critical Specialization Effects"): a sword leaves the target off-guard to the start of the wielder's next turn, a knife deals 1d6 persistent bleed and the weapon's item bonus */
