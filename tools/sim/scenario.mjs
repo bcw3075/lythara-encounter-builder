@@ -3,7 +3,7 @@
    (on watch at a post, asleep, off duty), which way out the monsters have, and what they guard. Each file also says, before anything is run, which tactic
    it is there to show and what good play looks like: readers judge the turns against that.
    The files (*.scenario.json) are not in this repository: they sit with the boards. One file is
-   { id, shows, good: [..], tuning: true | false (false: kept out of the tuning, only looked at), level, party: { size, at: [x, y, w, h] | { in } },
+   { id, shows, good: [..], tuning: true | false (false: kept out of the tuning, only looked at), level, party: { size, at: [x, y, w, h] | { in }, cork: { at: [x, y], behind: [x, y, w, h] } (may be left out: the front-liner stands in that opening and stays, the others keep to the ground behind) },
      board: "name of a board in the boards folder"   or   cave: { what boards/cave.mjs takes },
      groups: [{ id, what, in: "chamber or room" | at: [x, y, w, h], cast: [["Creature's name", least, most]], start: "alert" | "asleep" | "unaware" | "hidden", post: true | false }],
      exit: [x, y, w, h] | null (the monsters' way off the board), guard: { what: "den" | "hoard" | "doorway", at: [x, y] } | null }
@@ -47,11 +47,11 @@ export function scenarioSet(seed, cards, by, on) {
     /* one wider than a square (a swarm, an ogre): its top left square, with its whole block on the group's ground and free */
     const has = new Set(l.map(([x, y]) => y * b.w + x)), fits = ([x, y]) => { for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (!has.has(v * b.w + u) || taken.has(v * b.w + u)) return false; return true; }, ok = l.filter(fits); if (!ok.length) throw new Error(`scenario ${sc.id}: no room for one ${n} squares wide.`); const p = ok[d.int(ok.length)]; for (let v = p[1]; v < p[1] + n; v++) for (let u = p[0]; u < p[0] + n; u++) taken.add(v * b.w + u); return p; };
   resize(b.w, b.h); const pick = t.heroes.map((_, k) => k); while (pick.length > sc.party.size) pick.pop();
-  for (const k of pick) { who.push(t.heroes[k]); index.push(-1); at.push(stand(sc.partyAt)); starts.push("alert"); posts.push(false); groupOf.push(null); }
+  for (const k of pick) { who.push(t.heroes[k]); index.push(-1); at.push(sc.party.cork && t.heroes[k].role === "front-liner" ? sc.party.cork.at : stand(sc.partyAt)); starts.push("alert"); posts.push(false); groupOf.push(null); }
   let xp = 0; for (const g of sc.groups) for (const [name, least, most] of g.cast) { const k = cards.findIndex(c => c.name === name); if (k < 0) throw new Error(`scenario ${sc.id}: no creature called ${name}.`); 
     const n = least + d.int(most - least + 1); for (let j = 0; j < n; j++) { who.push(g.hand ? { ...cards[k], shield: null } : cards[k]); index.push(k); at.push(stand(g.squares, cards[k].side ?? 1)); starts.push(g.start); posts.push(typeof g.post === "number" ? g.post : !!g.post); groupOf.push(g.id); xp += XP[cards[k].level - sc.level] ?? 0; } }
   const size = pick.length, low = [60, 80, 120, 160].map((v, k) => v + [20, 20, 30, 40][k] * (size - 4)), threat = xp < low[0] ? "trivial" : xp < low[1] ? "low" : xp < low[2] ? "moderate" : xp < low[3] ? "severe" : "extreme";
   const map = { ...boardMap(b, { id: "home", reason: sc.shows, heroes: [0, 0, 0, 0], monsters: [0, 0, 0, 0] }), scenario: sc.id, ...(on.daylit ? { dark: false } : {}), groups: sc.groups.map(g => ({ id: g.id, what: g.what, start: g.start })) };
   const guard = sc.guard ? { what: sc.guard.what, at: sc.guard.at[1] * b.w + sc.guard.at[0], leader: -1 } : null, exit = sc.exitAt ? { sides: [], at: sc.exitAt } : null;
-  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts, ...(sc.noise ? { noise: sc.noise[1] * b.w + sc.noise[0] } : {}), hears: !on.deaf, gathers: !on.deaf && (!on.loose || !!on.hold), holds: !!on.hold } };
+  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { ...(sc.party.cork ? { cork: sc.party.cork } : {}), exit, guard, gap: null, start: "alert", starts, posts, ...(sc.noise ? { noise: sc.noise[1] * b.w + sc.noise[0] } : {}), hears: !on.deaf, gathers: !on.deaf && (!on.loose || !!on.hold), holds: !!on.hold } };
 }

@@ -36,7 +36,7 @@ import { MODULE, modulesOf } from "./modules.mjs";
 import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
-import { CELLS, MAXCELLS, W } from "./maps.mjs";
+import { BOUND, CELLS, H, MAXCELLS, TRUNK, W } from "./maps.mjs";
 import { LADDERS, READS, SQUARES, THIRD, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
@@ -233,7 +233,7 @@ function helped(i, on = -1) { for (let j = 0; j < st.n; j++) if (j !== i && st.s
 function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = false, team = false, back = 0, wait = false } = {}) {
   const c = st.card[i], W_ = weigh(i), reach = reachOf(i), far = farOf(i), most = pace(i); if (reach < 0) return shooter(i, far);
   if (st.holds[i]) { const v = grip(i); if (v >= 0) { want = v; flank = false; } }   /* it stays with whom it holds */
-  let { x, y, left, par } = me, t = -1, to = -1, steps = 99; const known = W_.keepsClear && avoids(i) ? dreaded(i) : null;
+  let { x, y, left, par } = me, t = -1, to = -1, steps = 99; const known = W_.keepsClear && avoids(i) ? dreaded(i) : bladed(i);
   /* steps: how many moves the way takes as they are really laid. A tactician looks for a way that sets off no known Reactive Strike first */
   const find = () => { st.back = back; t = to = -1; if (want >= 0 && up(want)) { if (known) { st.shun = known; to = flood(i, x, y, par, FAR, GOAL.REACH, want, reach); st.shun = null; if (to >= 0 && movesTo(i, to) >= left) to = -1; } if (to < 0) to = flood(i, x, y, par, FAR, GOAL.REACH, want, reach); if (to >= 0) t = want; } if (to < 0) to = flood(i, x, y, par, FAR, GOAL.REACH, -1, reach); st.back = 0; steps = to < 0 ? 99 : movesTo(i, to); };
   find();
@@ -367,6 +367,9 @@ const grip = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && u
 const alone = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) return false; return true; };
 /* the squares i would be in reach of such a foe in (`watched`), or null when no foe is one */
 const fear = new Uint8Array(MAXCELLS);
+/* a pack hunter, layers on (the owner, 2026-12-30: "doesn't the fighter still just cut down the wolf that ran in?"): it can't know who strikes at what runs by, but it sees who stands there in heavy gear; it goes round him, in and out, when there is a way it can still walk. Not when he is the one it is after: the way there ends beside him all the same */
+const shy = new Uint8Array(MAXCELLS), LAYERS = !!process.env.SIM_LAYERS && !process.env.SIM_BOLD_PACK;
+export function bladed(i) { const c = st.card[i]; if (!LAYERS || !c.pack || c.mind !== "animal") return null; let any = false; shy.fill(0, 0, CELLS); for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.card[j].wears !== "mail" && !st.raised[j]) continue; any = true; for (let v = Math.max(0, st.y[j] - 1); v <= Math.min(H - 1, st.y[j] + 1); v++) for (let u = Math.max(0, st.x[j] - 1); u <= Math.min(W - 1, st.x[j] + 1); u++) shy[v * W + u] = 1; } return any ? shy : null; }
 function dreaded(i) { let any = false; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && st.seen[j] && st.react[j] && up(j)) any = true; if (!any) return null; for (let q = 0; q < CELLS; q++) fear[q] = watched(i, q % W, Math.floor(q / W)) ? 1 : 0; return fear; }
 /* a friend is up, and none has a foe in reach yet */
 function friendsComing(i) { let any = false; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) { any = true; if (foeGap(j, st.x[j], st.y[j]) <= Math.max(5, st.card[j].reach)) return false; } return any; }
@@ -381,7 +384,7 @@ function stepOut(i, x, y, par, to = -1) {
 const pulls = [];
 /** Whom a Cunning monster or a Trained tactician goes for (the file's head says how), or -1 for the nearest. */
 function choose(i) {
-  const W_ = weigh(i), share = W_.sharePull * W_.plan, reach = reachOf(i), most = pace(i), known = W_.keepsClear && avoids(i) ? dreaded(i) : null; if (reach < 0) return -1; let b = -1, w = -1e9; pulls.length = 0; const wary = watched(i, me.x, me.y) ? 1 : 0;
+  const W_ = weigh(i), share = W_.sharePull * W_.plan, reach = reachOf(i), most = pace(i), known = W_.keepsClear && avoids(i) ? dreaded(i) : bladed(i); if (reach < 0) return -1; let b = -1, w = -1e9; pulls.length = 0; const wary = watched(i, me.x, me.y) ? 1 : 0;
   for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j)) continue; let n = 0, safe = true;   /* safe: it gets there without leaving a square in reach of a known Reactive Strike (but by the Step out it begins with) */
     if (!reaches(i, j, me.x, me.y)) { const way = () => { const s = flood(i, me.x, me.y, me.par, most * (me.left - 1), GOAL.REACH, j, reach); return s < 0 ? 99 : movesTo(i, s) + wary; }; if (known) { st.shun = known; n = way(); st.shun = null; safe = n < me.left; } if (!known || !safe) n = way(); if (n >= me.left) continue; }
     const part = looks(i, j), v = (part < W_.half ? W_.halfPull : part < 1 ? W_.hurtPull : 0) + ((j === st.mark[st.side[i]] ? share : 0) + (safe && (st.card[j].role === "caster" || st.card[j].role === "healer") ? W_.softPull : 0)) - W_.walkPull * n; if (W_.tossFoe) pulls.push([v, j]); if (v > w) { w = v; b = j; } }
@@ -574,8 +577,10 @@ function tramples(i) {
   if (!w) return false; if (w < W_.trampleFoes) { let all = 0; for (let f = 1; f <= 20; f++) all += [2, 1, .5, 0][degreeOf(f + W_.saveBase + W_.saveLevel * Math.max(0, c.level), q.dc, f)]; if (all / 20 * meanOf(q.parts) <= W_.powerEdge * strikesFor(i, me.x, me.y, me.par, q.cost)) return false; } put(DO.TRAMPLE, d, b); return true;
 }
 const rareSure = c => c.sure.pool != null;
+/* heroes who hold an opening (a scenario's party.cork): ground off their place can't be stood on while they think. The front-liner has the opening, the others what lies behind it */
+function corked(i) { const all = st.cells.slice(0, CELLS), { at, behind: [bx, by, bw, bh] } = st.cork, front = st.card[i].role === "front-liner"; for (let q = 0; q < CELLS; q++) if (st.cells[q] < TRUNK) { const u = q % W, v = (q - u) / W; if (u === st.x[i] && v === st.y[i] || (front ? u === at[0] && v === at[1] : u >= bx && u < bx + bw && v >= by && v < by + bh)) continue; st.cells[q] = BOUND; } try { onFoot(i); } finally { st.cells.set(all); } }
 /** The mind of creature i, whoever it is: writes st's plan. */
-export function think(i) { if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
+export function think(i) { if (st.cork && st.card[i].role) return corked(i); if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
 function onFoot(i) { mindOf(i); if (st.walks && !process.env.SIM_NO_REVIEW /* for places.test.mjs: the check must be seen to fail without it */) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
 /* R7, in a real place: THE WHOLE TURN WEIGHED. The mind above lays a turn by its rules, one branch at a time, and no branch asks what the turn as a whole comes to: so one runs three moves into four foes with no blow left, another arrives with a loaded crossbow and stops. Here one with a mind (not a beast, not the mindless, not a hero) lays a few other whole turns beside that one and takes the one that comes to most:
    what its blows expect (worth: damage an action), 2 for any other act, less 1.5 for each action it does nothing with, less the danger where the turn ends.
@@ -616,7 +621,7 @@ function review(i) {
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
   if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
   }
-  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
+  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { bladed, strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
   layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;
 }
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */

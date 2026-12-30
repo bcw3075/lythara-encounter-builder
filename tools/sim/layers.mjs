@@ -33,7 +33,7 @@ export const TAGS = {
      So: it picks the strongest and stays on that one, face to face, says so, answers whoever hurt it, and doesn't give ground */
   orc: { fill: { temper: "proud", givesUp: "only when alone and badly hurt", cornered: "never yields", leader: "obeys a stronger one grudgingly" },
     pull: (i, j, see) => 2.2 * see.hard(i, j) + 2 * (j === see.aim(i)) + 2 * (j === see.stung(i)),
-    danger: i => 2 * st.hp[i] < st.mx[i] ? 0 : .15, offers: ["face to face"] }
+    danger: i => 2 * st.hp[i] < st.mx[i] ? 0 : .15, offers: ["face to face", "go to them"] }
 };
 const ON = !!process.env.SIM_LAYERS, NONE = [], memo = new Map();
 /** The entries of a card, the broad ones first. */
