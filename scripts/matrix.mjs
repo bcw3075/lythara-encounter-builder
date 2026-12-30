@@ -66,6 +66,10 @@ export function matrixTurn(o = {}) {
   list.sort((a, b) => b.v - a.v); const top = list[0], next = list.find(x => x.f !== top.f), gap = next ? (top.v - next.v) / top.v : 1;
   if (top.none) return { hard: "nothing good for its last action" };
   if (gap < .08) return { hard: "two foes about as good" };
+  /* judged blind on fresh turns (docs/features/matrix.md): the plans that read least like a goblin's ran from its friends' fight, or from a foe at its throat, for a better angle on somebody else */
+  if (top.how === "flank" && !top.f.heldBy?.length) {
+    if (tg.on?.length && tg.go !== top.f.label) return { hard: "its friends are on somebody else" };
+    if (top.s.by !== "step" && foes.some(f => f !== top.f && f.distance <= 5)) return { hard: "it would leave a foe beside it" }; }
   return { target: top.f.label, gap, how: top.how, plan: { steps: top.steps, reason: words(top), ...(top.how !== "flank" && p.flank?.squares?.length && !held.has(top.f.label) ? { noFlank: p.flank.squares.some(s => s.foe === top.f.label) ? "striking from here leaves an action for something else" : "a better foe is already in reach" } : {}) } };
 
   function strike(f) { return { do: "strike", item: blade.id, target: f.label }; }
