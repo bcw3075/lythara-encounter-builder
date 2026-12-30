@@ -121,7 +121,7 @@ export function contestOf(html) {
     const value = (m[3].toLowerCase() === "penalty" ? "-" : "+") + Math.abs(Number(m[1].replace(/[–−]/g, "-")));
     const stats = /\bto (?:their )?([A-Za-z ]+?) for\b/.exec(base)?.[1].replace(/ (?:checks?|saves?|saving throws?)\b/gi, "");
     const what = stats && /^(?:[A-Z][a-z]+|AC)(?: and (?:[A-Z][a-z]+|AC))*$/.test(stats) && !/\b(?:rolls?|modifiers?)\b/i.test(stats) ? `to ${stats}` : m[2];
-    const time = duration(line);
+    const time = duration(line) ?? duration(base);   /* "As critical success" gives no time of its own (0.87.0) */
     return `${value} ${what}${time ? ` for ${time}` : ""}`;
   };
   const time = duration(missed), outcomes = { 3: summary(full), 2: summary(short), 1: "no effect", 0: immune ? time ? `immune for ${time}` : "immune" : "no effect" };
