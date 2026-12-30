@@ -50,6 +50,10 @@ export const attacksRolled = (S, rec) => S.events.filter(e => { const m = e.k ==
 /** Attacks a step made that no roll of its own shows: a power with the attack trait, or the Strikes of a power the GM plays from its card. All of them count for the next one's penalty. */
 /** An attack spell lost to a hero's Counterspell never rolls, but the attack action was used, so it counts (Player Core pg. 402: "the second time you use an attack action during your turn"). */
 export const lostToCounter = (S, rec) => S.step.do === "spell" && !!S.step.attack && S.events.some(e => e.k === "msg" && /\bCounterspell on\b.*\bThe spell is lost\b/s.test(rec.msgs[e.id]?.text ?? "")) && !attacksRolled(S, rec);
+/** A turn the Runner's own matrix plays begins at once (0.87.0), so its first steps can be over, or their card already posted, before the watching starts. Those steps
+    aren't judged, but their attacks still count for the next one's penalty. `steps` is what was watched, `all` the whole plan. Answers what can be judged and how many attacks went unseen. */
+export const lateStart = (steps, all) => { const first = steps[0]; if (!first) return { steps, missed: 0 }; const posted = first.claim?.attack?.message ?? first.claim?.check?.message, half = !!posted && !first.events.some(e => e.k === "msg" && e.id === posted);
+  const from = first.i + (half ? 1 : 0); return { steps: half ? steps.slice(1) : steps, missed: (all ?? []).slice(0, from).filter(s => s.do === "strike" || s.attack).length }; };
 export const attacksUnrolled = (S, rec) => { if (lostToCounter(S, rec)) return 1; if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.told ?? itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
 /** Inside a monster nobody else sees it, and since 0.76.0 no packet but the swallower's tells of it (PF2e's own effect says so). */
 export const swallowed = t => (t.effects ?? []).some(e => /engulf[ -]and[ -]swallow[ -]whole/i.test(e.name ?? ""));

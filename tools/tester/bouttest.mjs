@@ -4,7 +4,7 @@ import { clearing, condsOf, grip, mix, seeded } from "./rules.mjs";
 import { comesBack, outOfWave, endsAtZero, ridersOf, vineEnds, cantBe, costOf, fearHeld, handedOver, judgeBout, judgeEdge, feintsEnd, strikesAgain, judgePower, venomEdge } from "./ledger.mjs";
 import { bookOf, reportOf } from "./report.mjs";
 import { POWERS } from "./powers.mjs";
-import { attacksUnrolled, attackWithNoRoll, fallen, oddWords, strikesTold, swallowed, textOf } from "./referee.mjs";
+import { attacksUnrolled, attackWithNoRoll, fallen, lateStart, oddWords, strikesTold, swallowed, textOf } from "./referee.mjs";
 import { inVersion } from "./rounds.mjs";
 import { planter } from "./plants.mjs";
 import { toldOf } from "./told.mjs";
@@ -122,6 +122,11 @@ export function boutTests(check) {
     const card = { ...S, state: "done", step: { do: "ability", item: "frenzy", mode: "card" }, claim: { posted: { message: "m" } } }, was = sub.steps; sub.steps = [card]; const none = ow({}), has = ow({ k: { r: "R", i: 1 } }); sub.steps = [{ ...card, claim: { ...card.claim, aura: "on" } }]; const aura = ow({}); sub.steps = was;
     check("owed: a power left on its card without its line, and an aura needs none", none && !has && !aura, [none, has, aura]);
     check("owed: a step handed back without its record", ow({ k: { r: "R", i: 0 } }) && ow({}) && !ow({ k: { r: "R", i: 1 } }) && !ow(null)); }
+
+  /* a matrix turn's first step can be over before the watching starts (0.87.0, both seen live) */
+  { const st = (i, message, seen = true) => ({ i, step: { do: "strike" }, claim: { attack: { message } }, events: seen ? [{ k: "msg", id: message }] : [] }), k = { do: "strike" }, trip = { do: "ability", attack: true }, shout = { do: "ability" }, step = { do: "step" }, go = (l, all) => { const r = lateStart(l, all); return `${r.steps.map(S => S.i)}|${r.missed}`; };
+    check("late: a Trip over before the watching counts as an attack", go([st(1, "a"), st(2, "b")], [trip, k, shout]) === "1,2|1"); check("late: a first Strike whose card was already there isn't judged, and counts", go([st(0, "a", false), st(1, "b"), { i: 2, step, events: [] }], [k, k, step]) === "1,2|1");
+    check("late: a Stride or a Demoralize missed counts for nothing", go([st(1, "a")], [step, k]) === "1|0" && go([st(1, "a")], [shout, k]) === "1|0"); check("late: seen from the start, nothing changes", go([st(0, "a"), st(1, "b")], [k, k]) === "0,1|0" && go([], [k]) === "|0"); }
 
   /* the first review's high findings, one test each */
   const at = (o = {}) => { const A = T("A", { name: "Ogre", perception: 10 }), B = T("B", { ac: 18, ...o.B }), S = i => ({ i, step: { do: "strike", item: "club", target: "E1" }, before: { round: 2, tokens: { A, B } }, after: { round: 2, tokens: { A, B } }, events: [{ k: "msg", id: `m${i}` }], state: "done", note: null, dice: {}, asked: [] }), m = (dc, mod) => ({ type: "attack-roll", token: "A", target: "B", dc, dcSlug: "armor", outcome: "failure", item: "club", text: "", options: o.options ?? [], mods: [], rolls: [{ total: 3 + mod, dice: [{ faces: 20, results: [3] }] }] });

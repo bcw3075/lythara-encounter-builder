@@ -2,7 +2,7 @@
    page. One seed fixes the plans, the party's choices and the dice. It does and records; ledger.mjs judges. H: what host.mjs shares. */
 import { PAID_MOST, alwaysSlowed, faceFor, mapOf, mix, seeded } from "./rules.mjs";
 import { degreesFor, feetBetween, plansFor, squaresBy } from "./thinker.mjs";
-import { attacksRolled, attacksUnrolled } from "./referee.mjs";
+import { attacksRolled, attacksUnrolled, lateStart } from "./referee.mjs";
 import { addLooked, judgeBout, judgePower, outOfWave, slim, cantBe } from "./ledger.mjs";
 import { POWERS } from "./powers.mjs";
 import { reportOf } from "./report.mjs";
@@ -137,7 +137,7 @@ export function attachBouts(B, H) {
       const m = (missed.get(c.card) ?? 0) + 1; missed.set(c.card, m); if (m < 3) { pressed.delete(c.card); continue; } (rec.rig ??= []).push("the stand-in found no Save button on a save's card on the player's page"); if (edge) edge.rig = true; else unanswered = true; } return n; }
     async function settle(ms) { stopped(); await H.quiet(ms); stopped(); for (let n = 0; n < 6 && await tend(); n++) await H.quiet(1200); }
 
-    function madeBefore(turn) { return turn.subs.flatMap(s => s.steps.map(S => attacksRolled(S, s) + attacksUnrolled(S, s))).reduce((a, b) => a + b, 0); }
+    function madeBefore(turn) { return turn.subs.reduce((n, s) => n + (s.missed ?? 0), 0) + turn.subs.flatMap(s => s.steps.map(S => attacksRolled(S, s) + attacksUnrolled(S, s))).reduce((a, b) => a + b, 0); }
     /** One accepted plan, pressed to its end and timed. */
     async function press1(turn, sub, who, sly) { turn.subs.push(sub); await H.runSteps(sub, who, P[0]); await sly; delete sub.case.tend; delete sub.case.playerSave; for (const S of sub.steps) { S.ms = S.after.t - S.before.t; noted(turn, sub, S, who); } }
     /** Its time, and who is left to the GM by it. */
@@ -174,7 +174,7 @@ export function attachBouts(B, H) {
       M0.steps = plain(q.steps); if (!auto) { turn.idle = "a matrix turn is only followed on Auto"; return; }
       const sub = H.subRecord(sub0, q, who, { id: `turn ${turn.n}`, board: "bout", free: true, steps: plain(q.steps ?? r.plan?.steps ?? []), want: (q.steps ?? []).map(() => null), pre: {}, tend: () => tend(), calm: 900, playerSave: true, attacksBefore: madeBefore(turn) }); sub.answer = { state: "ready" };
       (turn.autoPlans ??= []).push(sub.case.steps); turn.autoItems ??= Object.fromEntries(Object.entries(sub0.items ?? {}).filter(([, i]) => i.bonus != null).map(([id, i]) => [id, { name: i.name, bonus: i.bonus, traits: i.traits }]));
-      const saves = {}; let next = null; try { next = await watch(turn, r, who, saves, fol); } finally { await told(turn, sub, who, fol, saves); }
+      const saves = {}; let next = null; try { next = await watch(turn, r, who, saves, fol); } finally { await told(turn, sub, who, fol, saves); const L = lateStart(sub.steps, M0.steps); if (L.missed || L.steps.length < sub.steps.length) { M0.late = sub.steps.length - L.steps.length + (sub.steps[0]?.i ?? 0); sub.steps = L.steps; sub.missed = L.missed; sub.case.attacksBefore += L.missed; } }
       M0.end = H.latest(who)?.id === r.id ? H.latest(who).state : "asked again"; return next ?? undefined;
     }
 
