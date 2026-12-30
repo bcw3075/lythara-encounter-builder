@@ -136,6 +136,8 @@ export function refereeAim(st, i, k, inArea) { if (st.card[i].noQuarter) return 
 /* "Prone and Incapacitated Creatures": two may be in one square only when one of them lies where it fell (unconscious, or awake again and not yet up or away) and is the
    other's size or smaller */
 const lies = (st, k) => st.out[k] === 1 || (st.woke[k] === 1 && st.prone[k] === 1), mayShare = (st, a, b) => lies(st, a) && st.rk[a] <= st.rk[b] || lies(st, b) && st.rk[b] <= st.rk[a];
+/* a Large swarm in a narrow place (the owner's ruling, 2026-12-30: it pours through a one-square passage; only with SIM_LAYERS): some of its block may be wall, if what is left is one piece: a square, or squares side by side. Counted here on its own, not with the engine's own check */
+const poured = (st, k, n, x, y) => { if (!process.env.SIM_LAYERS || n !== 2 || !(st.card[k].traits ?? []).includes("swarm") || st.z[k]) return false; const open = [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]].filter(([u, v]) => st.cells[v * W + u] <= HARD); return open.length === 1 || open.length === 3 || open.length === 2 && (open[0][0] === open[1][0] || open[0][1] === open[1][1]); };
 /** After an action: is the whole state still possible? */
 export function refereeState(st, i) {
   if (st.left < 0 || st.left > st.budget) return `more actions than it has (${st.budget - st.left} of ${st.budget})`;
@@ -154,7 +156,7 @@ export function refereeState(st, i) {
     if (!st.out[k]) { if (st.side[k]) up1++; else up0++; }
     if (x < 0 || y < 0 || x + n > W || y + n > H) return "a creature is off the map";
     if (st.z?.[k]) { if (!st.card[k].fly || !st.flying) return "one is in the air that can't fly"; if (st.z[k] < 0 || st.z[k] + n > Math.max(st.ceil, n)) return "one flies through the ceiling"; if (st.prone[k] || st.out[k]) return "one lies in the air"; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (st.cells[v * W + u] > HARD) return "a creature hangs in something solid"; for (let j = 0; j < st.n; j++) if (j !== k && !st.dead[j] && !st.out[j] && st.x[j] < x + n && x < st.x[j] + st.sz[j] && st.y[j] < y + n && y < st.y[j] + st.sz[j] && st.z[j] < st.z[k] + n && st.z[k] < st.z[j] + st.sz[j]) return "two creatures share a place in the air"; continue; }
-    for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u, h = st.sl?.[k] ? st.slip[q] : st.occ[q] >= 0 ? st.occ[q] : st.low[q]; if (st.cells[q] > HARD) return "a creature stands in something solid"; if (h === k) { if (!st.sl?.[k]) own++; } else if (st.sl?.[k]) return h < 0 ? "a square is held by no one" : "two creatures share a square"; else if (h < 0) return "a square is held by no one"; else if (!mayShare(st, k, h)) return "two creatures share a square"; }
+    for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u, h = st.sl?.[k] ? st.slip[q] : st.occ[q] >= 0 ? st.occ[q] : st.low[q]; if (st.cells[q] > HARD && !poured(st, k, n, x, y)) return "a creature stands in something solid"; if (h === k) { if (!st.sl?.[k]) own++; } else if (st.sl?.[k]) return h < 0 ? "a square is held by no one" : "two creatures share a square"; else if (h < 0) return "a square is held by no one"; else if (!mayShare(st, k, h)) return "two creatures share a square"; }
   }
   if (up0 !== st.up[0] || up1 !== st.up[1]) return "the count of who is up is wrong";
   let held = 0; for (let q = 0; q < W * H; q++) if (st.occ[q] >= 0 || st.low[q] >= 0) held++;

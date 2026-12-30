@@ -449,15 +449,15 @@ const ABOUT_IT = new Set([INTENT.DOWN, INTENT.HINDER]);
 /* A PACK ANIMAL KEEPS WITH ITS PACK (only where a scenario's creatures hear: st.seek.heard is set at all). A timid or wary animal that hunts in a pack does not run at a knot of foes alone:
    when the one it goes for stands with another foe within LEASH feet, and none of its own side that is up is within LEASH feet of that foe or of itself, it makes for its nearest friend
    and comes on with it. A bold one, one already hurt by them, or one with nobody left, goes in. LEASH is a FIRST GUESS. */
-const LEASH = 30;
+const LEASH = 30, LAYERS = !!process.env.SIM_LAYERS;   /* LAYERS: its pack is its own kind, not whatever else fights on its side (rats ran past the heroes to a spider in its web, 2026-12-30); and a swarm is a pack by itself */
 /* THE KILL GROUND (packet.mjs: ground; a scenario's setting `holds`, a TRIAL): until it has stood on the square its band gave it, it goes there, whoever it sees, and shoots from where it gets to with what the walk leaves it. Once there it is its own creature again. */
 function fallsBack(i, w) {
   const q = st.stand ?? -1; if (q < 0 || w.stood || st.card[i].mind === "mindless" || stuck(i)) return false; const x0 = q % W, y0 = (q - x0) / W, there = () => gapFt(me.x, me.y, st.sz[i], x0, y0, 1) <= 5; if (there()) { w.stood = true; return false; }
   if (!goTo(i, x0, y0, 0)) { w.stood = true; return false; } if (there()) w.stood = true; if (me.left) { const t = goesFor(i, w, j => canShoot(i, j)); if (t >= 0) me.left = strikesOnly(i, t, me.left, 2); spare(i, me.left, me.x, me.y); } return true;
 }
 function packWaits(i, w) {
-  const c = st.card[i]; if (st.seek?.heard === undefined || c.mind !== "animal" || c.discipline !== "pack" || w.harmed || w.intent !== INTENT.DOWN && w.intent !== INTENT.SEIZE) return false; const t = goesFor(i, w); if (t < 0) return false;
-  let others = 0, near = -1, far = Infinity; for (let j = 0; j < st.n; j++) { if (j === i || st.dead[j] || !up(j)) continue; if (foe(i, j)) { if (j !== t && gap(j, t) <= LEASH) others++; continue; } if (st.gave[j]) continue; const g = Math.min(gap(j, t), gap(j, i)); if (g <= LEASH) return false; if (gap(j, i) < far) { far = gap(j, i); near = j; } }
+  const c = st.card[i]; if (st.seek?.heard === undefined || c.mind !== "animal" || c.discipline !== "pack" || LAYERS && (c.traits ?? []).includes("swarm") || w.harmed || w.intent !== INTENT.DOWN && w.intent !== INTENT.SEIZE) return false; const t = goesFor(i, w); if (t < 0) return false;
+  let others = 0, near = -1, far = Infinity; for (let j = 0; j < st.n; j++) { if (j === i || st.dead[j] || !up(j)) continue; if (foe(i, j)) { if (j !== t && gap(j, t) <= LEASH) others++; continue; } if (st.gave[j] || LAYERS && !(st.card[j].name === c.name || c.pack && st.card[j].pack)) continue; const g = Math.min(gap(j, t), gap(j, i)); if (g <= LEASH) return false; if (gap(j, i) < far) { far = gap(j, i); near = j; } }
   if (!others || near < 0) return false; mark(i, "wants"); if (goTo(i, st.x[near], st.y[near], 1)) spare(i, me.left, me.x, me.y); return true;
 }
 function lags(i, w) {

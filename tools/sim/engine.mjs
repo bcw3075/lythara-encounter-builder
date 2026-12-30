@@ -169,9 +169,14 @@ function inLine(px, py, qx, qy, u, v, s) {
 }
 /** Could creature i end a move at (x, y)? "Moving Through a Creature's Space": never in a square someone awake is in. "Prone and Incapacitated Creatures": it can share
     the space of one that is unconscious or dead, if that one is its size or smaller. (The dead hold no square here, whatever their size: for a bigger body that is the GM's choice.) */
+/* A SWARM POURS (a trial, SIM_LAYERS; THE OWNER'S RULING, 2026-12-30: no rule was found that says it either way; GM Core 334: "most swarms, the individual creatures that make up that mass are Tiny"). A mass of tiny things goes where one of them fits: of its square block some may be wall, as long as what is left hangs together and touches what it covered before. Drawn walls between squares (segs) still stop it */
+const POURS = !!process.env.SIM_LAYERS, pours = i => POURS && st.sz[i] === 2 && st.card[i].slips && !st.z[i] && (st.card[i].traits ?? []).includes("swarm");
+const shows = (x, y) => { let m = 0; for (let k = 0; k < 4; k++) if (st.cells[(y + (k >> 1)) * W + x + (k & 1)] < TRUNK) m |= 1 << k; return m === 6 || m === 9 ? 0 : m; };   /* two squares corner to corner don't hang together */
+function flows(x, y, nx, ny) { const a = shows(x, y), b = shows(nx, ny); if (!a || !b) return false; for (let k = 0; k < 4; k++) if (a & 1 << k) for (let l = 0; l < 4; l++) if (b & 1 << l && Math.abs(x + (k & 1) - nx - (l & 1)) + Math.abs(y + (k >> 1) - ny - (l >> 1)) <= 1) return true; return false; }
 export function standable(i, x, y) {
   const n = st.sz[i]; if (x < 0 || y < 0 || x + n > W || y + n > H) return false; if (st.aloft || st.z[i]) { for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (st.cells[v * W + u] >= TRUNK) return false; if (!clearAt(i, x, y, st.z[i])) return false; if (st.z[i]) return true; }
-  for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u; if (st.cells[q] >= TRUNK) return false; if (st.slips || st.sl[i] /* up in the air it isn't counted among them */) { const z = st.slip[q]; if (st.sl[i]) { if (z >= 0 && z !== i) return false; continue; } if (z >= 0 && !over(i, z)) return false; } const o = st.occ[q], f = st.low[q]; if (o >= 0 && o !== i || f >= 0 && f !== i && st.rk[f] > st.rk[i]) return false; }
+  const pour = pours(i); if (pour && !shows(x, y)) return false;
+  for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const q = v * W + u; if (st.cells[q] >= TRUNK) { if (pour) continue; return false; } if (st.slips || st.sl[i] /* up in the air it isn't counted among them */) { const z = st.slip[q]; if (st.sl[i]) { if (z >= 0 && z !== i) return false; continue; } if (z >= 0 && !over(i, z)) return false; } const o = st.occ[q], f = st.low[q]; if (o >= 0 && o !== i || f >= 0 && f !== i && st.rk[f] > st.rk[i]) return false; }
   return true;
 }
 /** Is the air clear for i at (x, y), z squares up: nobody who is in the air, or whom it would be above, takes up any of that room? (Two on the ground are `occ`'s to say.) */
@@ -183,9 +188,10 @@ export function clearAt(i, x, y, z, most = 1e9) { const n = st.sz[i]; for (let j
 export function stepCost(i, x, y, nx, ny, par) {
   const n = st.sz[i], diag = nx !== x && ny !== y; let hard = 0;
   if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0; if (st.bar !== null && barred(x, y, nx, ny, n)) return 0; if (st.z[i]) { for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) if (st.cells[v * W + u] >= TRUNK) return 0; return diag ? 1 + par : 1; } /* pushed in the air */ if (st.aloft && inAir(i, nx, ny)) return 0;
-  for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) return 0; const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] && !st.gave[o] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
+  const pour = pours(i); if (pour && !flows(x, y, nx, ny)) return 0;
+  for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) { if (pour) continue; return 0; } const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] && !st.gave[o] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
     if (c === HARD && (u < x || u >= x + n || v < y || v >= y + n)) hard = 1; }
-  if (diag && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID) return 0;
+  if (diag && st.solid && !pour) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID) return 0;
   return (diag ? 1 + par : 1) + hard;
 }
 /* a foe low enough in the air to be in the way of one who walks there */
@@ -361,7 +367,7 @@ export function caught(i, k, aim, x, y) {
       else if (a.type === "line") {   /* it starts where a ray from the middle leaves the space, s / 2 / (most / UNIT) along; both sides below are multiplied by 2 x UNIT x most */
         const l = ((cx - mx) * ux + (cy - my) * uy) * most, start = s * UNIT * UNIT; inside = l >= start && l <= start + far * UNIT * most && Math.abs((cy - my) * ux - (cx - mx) * uy) <= UNIT; }
       else { const dx = cx - ox, dy = cy - oy; inside = dx * dx + dy * dy + up2 <= far * far && (a.type === "burst" || (ux && uy ? dx * ux >= 0 && dy * uy >= 0 : Math.abs(dx * uy - dy * ux) <= dx * ux + dy * uy)); }   /* a cone: 45 degrees to either side */
-      hit = inside && open(from[0], from[1], cx / 2, cy / 2); }
+      hit = inside && (open(from[0], from[1], cx / 2, cy / 2) || POURS && !a.size && a.type === "emanation" && pours(i)); }   /* a swarm squeezed in a passage: its middle lies on the wall's edge, but it bites whoever stands in its space */
     if (!hit || isSpared(a.spares, { ally: st.side[t] === st.side[i], self: t === i, undead: st.card[t].undead, notLiving: st.card[t].construct, traits: st.card[t].traits, name: st.card[t].name })) continue;
     if (unmoved(t, i, k)) { if (st.side[t] === st.side[i]) got.immuneFriends++; continue; } caughtIds.push(t); if (st.side[t] === st.side[i]) got.friends++; else if (up(t)) got.foes++; else got.fallen++; }
   return got;

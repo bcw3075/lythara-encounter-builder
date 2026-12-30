@@ -14,6 +14,16 @@ export const mood = i => { let all = 0; for (let j = 0; j < st.n; j++) if (st.si
 
 export const TAGS = {
   humanoid: {}, human: {},
+  /* Player Core 452 (Traits 531): "relatively low intelligence", no speech. It hunts or defends itself and saves its skin: where its own entry is silent it leaves when badly hurt, and in a corner it bites */
+  animal: { fill: { givesUp: "when badly hurt", cornered: "makes a last stand" } },
+  /* no tag of its own: known by "Pack Attack". Monster Core, "Wolf" (MonsterFamilies 485): they "prefer to attack the weakest or most vulnerable prey they can find"; round them first (modules.mjs: ring), then in on whoever stands apart or a packmate is already at, and a bite and away while the pack isn't there yet */
+  "pack hunter": { is: c => !!c.pack && c.mind === "animal", pull: (i, j, see) => 1.5 * see.apart(i, j) + 1 * Math.min(2, see.onIt(i, j)), offers: ["in and out"] },
+  /* Player Core 462 (Traits 722): dead already, moved by void energy. It fears nothing for itself and has no terms to offer; one with a mind and other habits says so in its own entry */
+  undead: { fill: { temper: "steady", givesUp: "never", cornered: "never yields" } },
+  /* Player Core 454 (Traits 563), Monster Core, "Animated Object" (MonsterFamilies 360): made for a task, many "serve as guardians" */
+  construct: { fill: { temper: "steady", givesUp: "never", cornered: "never yields" } },
+  /* the rules say how these fight, and the engine holds it: no mind, no lesson, no plan; over whoever it covers; whatever moves nearest */
+  mindless: {}, swarm: {}, ooze: {}, skeleton: {}, zombie: {}, ghoul: {},
   /* Monster Core, "Goblin" (MonsterFamilies 422): "impetuous and vicious creatures who delight in wreaking havoc", "revel in playing malicious tricks on taller humanoids", "they fearlessly attack larger creatures"; Ancestries 4: they "live in the moment", bond closely with allies.
      So: a crowd round whoever is easy, in and out, a trick where a blow would do; brave while they are many, gone when they aren't */
   goblin: { fill: { temper: "wild", givesUp: "when badly hurt", cornered: "yields", leader: "obeys while it suits" }, ways: ["strikes and slips back"],
@@ -27,7 +37,7 @@ export const TAGS = {
 };
 const ON = !!process.env.SIM_LAYERS, NONE = [], memo = new Map();
 /** The entries of a card, the broad ones first. */
-export const layersOf = c => { if (!ON) return NONE; let l = memo.get(c); if (!l) memo.set(c, l = Object.keys(TAGS).filter(t => (c.traits ?? NONE).includes(t)).map(t => TAGS[t])); return l; };
+export const layersOf = c => { if (!ON) return NONE; let l = memo.get(c); if (!l) memo.set(c, l = Object.keys(TAGS).filter(t => TAGS[t].is ? TAGS[t].is(c) : (c.traits ?? NONE).includes(t)).map(t => TAGS[t])); return l; };
 /** The picks of a nature with its silent lines answered: how many were, in `filled`. */
 export function answered(card, p, SILENT) { const l = layersOf(card); if (!l.length) return p; const o = { ...p }, had = new Set(Object.keys(p).filter(k => p[k] !== SILENT && p[k] !== undefined)); for (const e of l) { for (const [k, v] of Object.entries(e.fill ?? {})) if (!had.has(k)) o[k] = v; for (const w of e.ways ?? []) if (!(o.ways ?? []).some(x => x.is === w)) o.ways = [...o.ways ?? [], { is: w }]; } return o; }
 export const pullOf = (i, j, see) => { let v = 0; for (const e of layersOf(st.card[i])) if (e.pull) v += e.pull(i, j, see); return v; };
