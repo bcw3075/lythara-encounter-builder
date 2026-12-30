@@ -6,12 +6,13 @@ import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll
 import { weakThird, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
-import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
+import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
 import { togetherView, withFlank } from "./together.mjs";
 import { bearsFear, shakenView } from "./fear.mjs";
+import { EAR, earshot, hearsView, noises } from "./hear.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
 import { natureOf } from "./bands.mjs";
@@ -32,7 +33,7 @@ import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionEx
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
-import { matrixTurn } from "./matrix.mjs";
+import { matrixTurn, quietTurn } from "./matrix.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
 import { DEAF_FLAT, canCommand, commandForPacket, commandInForce, commandSpent, commandTag, commandWords, degreeOf, outcomeOf, resultWords } from "./command.mjs";
@@ -293,7 +294,7 @@ function senser(combat, tok, memory = {}) {
     looking at. */
 const wallHit = (type, a, b, level = null) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type, ...(level ? { level } : {}) });
 /** Every creature against this monster, with how it stands to each. Needs the fight on this page's canvas. */
-function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(one); }   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
+function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(t => onParty(tok.actor) ? one(t) : earshot(one(t), !!memory[t.id])); }   /* 0.88.0: hearing alone tells no square from far off */   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
 const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthStatusData"), game.i18n.localize("pf2e-hud.health-status.default"));
 /* dead: core's Dead status, or a monster at 0 HP that isn't dying or unconscious (PF2e's NPCs die at 0); anyone else at 0 HP is "Down" */
 const isDeadNow = actor => !!actor.statuses?.has?.("dead") || (actor.type === "npc" && (actor.hitPoints?.value ?? 1) <= 0 && !actor.hasCondition?.("dying") && !actor.hasCondition?.("unconscious"));
@@ -1188,8 +1189,10 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* its band (0.26.0): by its Discipline, the band's nature, who leads and the plan written at build, and once the leader has fallen, that it has
      (the band knows at once: Rhea, R3-10). A creature with no Discipline shares nothing: no band, and nothing of what the others did or how its
      side stands. The leader is named only by a label this monster already has (a GM-hidden ally stays unnamed). */
-  const discipline = minded.assembled.lines.discipline?.pick ?? "loose", banded = onParty(a) ? { band: null, bandNow: null, held: [] } : bandPacket(scene, tok, combat, { labelOf: id => nameable.has(id) ? labels[id] ?? null : null, fallen: fellWord, discipline });
-  const notebook = forPacket(books(combat)[tok.id], { rung: rungOf(minded.mind?.pick?.mind), since: deedsSince(combat, tok.id), side: sideOf(combat, tok), shares: onParty(a) || discipline !== "none", forms: P(tok, combat) });
+  /* 0.88.0: one with no foe before it knows of a friend beyond its sight and hearing only where it should be, not that it has been struck down there */
+  const unaware = new Set(onParty(a) || others.some(o => canTarget(o.state)) ? [] : allies.filter(x => outOfSight(tok, x, scene, lv)).map(x => x.id));
+  const discipline = minded.assembled.lines.discipline?.pick ?? "loose", banded = onParty(a) ? { band: null, bandNow: null, held: [] } : bandPacket(scene, tok, combat, { labelOf: id => nameable.has(id) ? labels[id] ?? null : null, fallen: x => unaware.has(x.id) ? null : fellWord(x), discipline });
+  const notebook = forPacket(books(combat)[tok.id], { rung: rungOf(minded.mind?.pick?.mind), since: deedsSince(combat, tok.id), side: sideOf(combat, tok, unaware), shares: onParty(a) || discipline !== "none", forms: P(tok, combat) });
   /* orders (0.28.0): what it has heard from its leader, whom it was told of and hasn't perceived, and for a leader whether it may give one */
   const orders = onParty(a) ? null : ordersBlock(combat, tok, { labels, nameable, memory, discipline });
   /* speech (0.29.0): whether it may say its sentence to the party this round and whether it may yield; and who around it has given itself up */
@@ -1210,14 +1213,15 @@ async function packetBody(combat, tok, turn, opts = {}) {
   Object.assign(you, heldFor(tok));
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
-  const packet = packetOf({ you, flank: flankBlock, together, shaken, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
-    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
+  let hears = null; try { hears = hearsFor(combat, tok, { others, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.88.0 */
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+    allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
 }
 /** An easy turn played by the module's own rules (0.87.0, matrix.mjs), or null: the setting is off, or the turn is one to think about. */
 function easyTurn(actor, packet, lines, now, forms) {
-  try { if (!game.settings.get(ID, "easyTurns") || !now || onParty(actor)) return null; const hw = healthWords();
+  try { if (!game.settings.get(ID, "easyTurns") || onParty(actor)) return null; if (quietTurn(packet)) return { steps: [{ do: "none" }], reason: pro("{They} {has|have} seen and heard nothing, so {they} {goes|go} on with what {they} {was|were} doing.", forms) }; if (!now) return null; const hw = healthWords();
     const m = matrixTurn({ packet, kind: slugOf(kindFacts(actor)?.kindName), lines, risk: w => w === hw.full ? hw.entries.length + 1 : healthRisk(w, hw), away: now.away, reachNow: now.reach, strikes: now.strikes }); return m.plan ? { ...m.plan, reason: pro(m.plan.reason, forms) } : null; }
   catch (e) { console.warn(`${ID} | matrix`, e); return null; }   /* any fault here: the turn is thought through as ever */
 }
@@ -1235,6 +1239,19 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down && !f.inside)].map(x => x.label));
   const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
   return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], open: clearOn(scene, tok), fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+}
+/** A friend it can neither see nor hear breathe: farther off than a quiet blow is heard, with a wall that stops sight between, or on another floor. */
+const outOfSight = (tok, x, scene, level) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sight", tok.object.center, x.object.center, level)));
+/** What this monster hears of a fight it perceives no foe of (0.88.0; hear.mjs words it): where the noise is, by the nearest foe still up, whether a wall that
+    stops sound lies between, and which friends have noticed somebody on a turn of theirs (they call out, unless they lie in wait). Nothing for a party member. */
+function hearsFor(combat, tok, { others, allies, labels, shares }) {
+  const a = tok.actor, conds = conditionsOn(a); if (onParty(a) || isBelow(tok) || !combat.started) return null;
+  const scene = sceneOf(combat), level = levelOf(tok), t = turns(combat), inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf)), out = x => !x.actor || isDown(x.actor) || isDeadNow(x.actor) || stoodDown(x) || !!x.actor.hasCondition?.("unconscious");
+  const row = x => ({ square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), muffled: !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)) });
+  const since = deedsSince(combat, tok.id), sounds = noisesOf(combat).map(n => ({ ...n, tok: scene.tokens.get(n.id) })).filter(n => n.tok && n.id !== tok.id).map(n => ({ ...row(n.tok), quiet: n.quiet, old: n.at < since }));
+  const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), label: labels[x.id], out: out(x), seen: Object.keys(t.memory?.[x.id] ?? {}).length > 0 && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
+  const g = builtRef(scene, tok) ? noteForThinker(String(briefOf(scene)?.doing ?? ""), partyPeople(scene, () => null)) : null, post = g && !g.unknown.length && !g.ambiguous.length ? g.text.slice(0, 400) : "";
+  return hearsView({ post, square: squareOf(tok, scene), perceives: others.some(o => canTarget(o.state) && !isDown(o.token.actor)), deaf: conds.includes("deafened"), sounds, friends, shares });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
@@ -4378,10 +4395,18 @@ function passesStill(combat, tok, why) { return why === "command" ? commandPasse
     one isn't asked either (it has no turn to take). */
 export function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (!!actor.hasCondition?.("dying") || (actor.hitPoints?.value ?? 1) <= 0); }
 const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` : "no Perception check";
-/** A fight has made noise once an attack, damage or a spell has been rolled since it was made. */
-function fightNoisy(combat) {
-  const since = combat._stats?.createdTime ?? 0, here = new Set(combat.combatants.contents.map(c => tidOf(c)));   /* only this fight's creatures (review 6) */
-  return game.messages.contents.some(m => (m.timestamp ?? 0) >= since && here.has(m.speaker?.token) && (["attack-roll", "spell-attack-roll", "damage-roll", "saving-throw"].includes(m.flags?.pf2e?.context?.type) || m.flags?.pf2e?.origin?.type === "spell"));
+/** Where this fight has made noise, and how loud (0.88.0; hear.mjs `noises`): each attack and each spell cast by one of its creatures, at the place of whoever it was aimed at. */
+function noisesOf(combat) {
+  const since = combat._stats?.createdTime ?? 0, scene = sceneOf(combat), here = new Set(combat.combatants.contents.map(c => tidOf(c))), t = turns(combat);
+  const cards = game.messages.contents.filter(m => (m.timestamp ?? 0) >= since && here.has(m.speaker?.token)).map(m => { const f = m.flags?.pf2e ?? {}, hit = ["attack-roll", "spell-attack-roll"].includes(f.context?.type), spell = f.origin?.type === "spell";
+    return hit || spell ? { at: m.timestamp ?? 0, by: m.speaker.token, target: tokenByUuid(scene, f.context?.target?.token)?.id ?? null, spell } : null; }).filter(Boolean);
+  const fell = Object.fromEntries(scene.tokens.contents.filter(x => here.has(x.id) && x.actor && (isDown(x.actor) || isDeadNow(x.actor))).map(x => [x.id, t.dropped?.[x.id]?.at ?? Infinity]));
+  return noises(cards, { fell, turnsOf: id => t.nbTurn?.[id] ?? [] });
+}
+/** Has any of it reached this sleeper, asleep where it lies? */
+function noiseReaches(combat, tok) {
+  const scene = sceneOf(combat), level = levelOf(tok);
+  return noisesOf(combat).some(n => { const x = scene.tokens.get(n.id); if (!x) return false; const ft = tokenFeet(tok, x, scene), shut = !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)); return ft <= (n.quiet ? shut ? 0 : EAR.quiet : shut ? EAR.muffled : EAR.fight); });
 }
 /** A sleeping monster's turn begins (Unconscious, Player Core: "At the start of your turn, you automatically attempt a Perception check against the
     noise's DC ... waking up if you succeed. If creatures are attempting to stay quiet around you, this Perception check uses their Stealth DCs"). Rolled
@@ -4392,7 +4417,7 @@ async function wakeAtTurn(combat, combatant, tok) {
   waking.add(key);
   try {
     const scene = sceneOf(combat), foes = combat.combatants.contents.map(c => scene?.tokens.get(tidOf(c))).filter(t => t?.actor && t.id !== tok.id && !t.actor.isAllyOf?.(tok.actor) && !isDeadNow(t.actor));
-    const { dc, why } = noiseDC({ noisy: fightNoisy(combat), loudDC: Number(game.settings.get(ID, "wakeNoiseDC")) || 10, quietDCs: foes.map(t => t.actor.skills?.stealth?.dc?.value ?? null) });
+    const { dc, why } = noiseDC({ noisy: noiseReaches(combat, tok), loudDC: Number(game.settings.get(ID, "wakeNoiseDC")) || 10, quietDCs: foes.map(t => t.actor.skills?.stealth?.dc?.value ?? null) });
     let total = null, woke = false;
     /* public (no whispered cards); PF2e's degree of success, so a natural 1 or 20 counts as for any check (review 4) */
     try { const roll = await tok.actor.perception.roll({ dc: { value: dc }, skipDialog: true, rollMode: "publicroll", extraRollOptions: ["action:wake"], label: "Waking up" }); total = roll?.total ?? null; const deg = roll?.degreeOfSuccess ?? roll?.options?.degreeOfSuccess; woke = Number.isInteger(deg) ? deg >= 2 : Number.isFinite(total) && total >= dc; }
@@ -8421,12 +8446,12 @@ const awake = tok => !!tok?.actor && !tok.getFlag(ID, "escaped") && !isDeadNow(t
 const deedsSince = (combat, tokenId) => { const m = turns(combat).nbTurn?.[tokenId] ?? [0, 0]; return tidOf(combat.combatant) === tokenId ? (m[0] ?? 0) : (m[1] ?? 0); };
 async function markTurn(combat) { hpBaseline(combat); const id = tidOf(combat.combatant); if (!id || !combat.started) return; const was = turns(combat).nbTurn?.[id] ?? [0, 0]; await saveTurns(combat, { [`nbTurn.${id}`]: [was[1] ?? 0, Date.now()], handled: handledNow(combat), ...turnMark(combat) }); }   /* handled: `missedTurns` */
 /** Its side's tally: itself and its allies in this fight, counted as standing, down, or fled (an escaped monster no longer in the tracker). */
-function sideOf(combat, tok) {
+function sideOf(combat, tok, unaware = new Set()) {
   /* a GM-hidden ally isn't counted (it never reaches the thinker; a burrowed one is there), and one asleep isn't down: the builder puts Unconscious on a monster built asleep
      (0.33.1, review, as fallenWord has it) */
   const mine = t => t.id === tok.id || (!!t.actor?.isAllyOf?.(tok.actor) && (!t.hidden || isBelow(t))), inFight = combat.combatants.filter(c => c.token && mine(c.token));
   const fled = (sceneOf(combat)?.tokens.contents ?? []).filter(t => (t.id === tok.id || !!t.actor?.isAllyOf?.(tok.actor)) && isLead(t) && t.getFlag(ID, "escaped")?.combat === combat.id && !inFight.some(c => tidOf(c) === t.id)).length;
-  const isOut = c => c.defeated || fallenWord(c.token) === "down" || isDeadNow(c.token.actor), down = inFight.filter(isOut).length;
+  const isOut = c => !unaware.has(tidOf(c)) && (c.defeated || fallenWord(c.token) === "down" || isDeadNow(c.token.actor)), down = inFight.filter(isOut).length;
   /* yielded (0.29.0): standing down in the tracker, or a prisoner out of it */
   const prisoners = (sceneOf(combat)?.tokens.contents ?? []).filter(t => mine(t) && prisonerOf(t)?.combat === combat.id && !inFight.some(c => tidOf(c) === t.id)).length, yielding = inFight.filter(c => !isOut(c) && !!yieldOf(c.token)).length;
   return { started: inFight.length + fled + prisoners, standing: inFight.length - down - yielding, down, fled, yielded: yielding + prisoners };

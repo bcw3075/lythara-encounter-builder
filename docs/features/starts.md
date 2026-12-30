@@ -1,7 +1,7 @@
 ---
 feature: starts
 files: [scripts/start.mjs]
-functions: [fight.mjs:startOf, fight.mjs:startsAtStart, fight.mjs:setStart, fight.mjs:passesStill, fight.mjs:wakeLine, fight.mjs:fightNoisy, fight.mjs:wakeAtTurn, fight.mjs:wakeOnHarm]
+functions: [fight.mjs:startOf, fight.mjs:startsAtStart, fight.mjs:setStart, fight.mjs:passesStill, fight.mjs:wakeLine, fight.mjs:noiseReaches, fight.mjs:wakeAtTurn, fight.mjs:wakeOnHarm]
 dependsOn: [builder, minds, turn-loop, packet]
 since: 0.41.0
 ---
