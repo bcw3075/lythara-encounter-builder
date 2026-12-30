@@ -552,7 +552,7 @@ function tramples(i) {
 const rareSure = c => c.sure.pool != null;
 /** The mind of creature i, whoever it is: writes st's plan. */
 export function think(i) { if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
-function onFoot(i) { mindOf(i); if (st.walks) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
+function onFoot(i) { mindOf(i); if (st.walks && !process.env.SIM_NO_REVIEW /* for places.test.mjs: the check must be seen to fail without it */) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
 /* R7, in a real place: THE WHOLE TURN WEIGHED. The mind above lays a turn by its rules, one branch at a time, and no branch asks what the turn as a whole comes to: so one runs three moves into four foes with no blow left, another arrives with a loaded crossbow and stops. Here one with a mind (not a beast, not the mindless, not a hero) lays a few other whole turns beside that one and takes the one that comes to most:
    what its blows expect (worth: damage an action), 2 for any other act, less 1.5 for each action it does nothing with, less the danger where the turn ends.
    Danger: the foes that would be at it there (beside it 1, within a Stride of it a half), shared out among itself and the friends within 15 feet, times how much of it one of them takes in a turn (a guess by his level against its own Hit Points), times what a turn of its own is worth. A kind that rushes in counts it at 0.4; one afraid at 1.5.
@@ -574,7 +574,7 @@ function turnWorth(i, x0, y0) {
   return v - bold * foes / (1 + pals) * takes;
 }
 function review(i) {
-  const c = st.card[i], w = st.will; if (w === null || c.role || c.build || c.mind === "mindless" || c.mind === "animal" || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
+  const c = st.card[i], w = st.will ?? { intent: -1, post: null }; if (c.role || c.build || c.mind === "mindless" || c.mind === "animal" || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
   /* R8: whatever it is about, flight too: it doesn't Stride off from beside one it has seen strike at whoever does. A Step out first, and then it thinks again */
   if (st.left >= 2 && st.pn && st.pk[0] === DO.STRIDE && watched(i, st.x[i], st.y[i])) { keepPlan(); st.pn = 0; st.pathN = 0; if (stepOut(i, st.x[i], st.y[i], me.par)) { st.anew = true; return; } layKept(); }
   if (has(i, C.FLEEING)) return;
