@@ -422,6 +422,15 @@ const lyingBy = i => { const p = st.card[i].nature.picks.fallen; if (p === "leav
 /* the ways of fighting in which it stands before its foe and may threaten first */
 const ABOUT_IT = new Set([INTENT.DOWN, INTENT.HINDER]);
 /** One who is no fighter lets the others go first (LAGS), and throws or shoots what it has from where it stands. */
+/* A PACK ANIMAL KEEPS WITH ITS PACK (only where a scenario's creatures hear: st.seek.heard is set at all). A timid or wary animal that hunts in a pack does not run at a knot of foes alone:
+   when the one it goes for stands with another foe within LEASH feet, and none of its own side that is up is within LEASH feet of that foe or of itself, it makes for its nearest friend
+   and comes on with it. A bold one, one already hurt by them, or one with nobody left, goes in. LEASH is a FIRST GUESS. */
+const LEASH = 30;
+function packWaits(i, w) {
+  const c = st.card[i]; if (st.seek?.heard === undefined || c.mind !== "animal" || c.discipline !== "pack" || w.harmed || w.intent !== INTENT.DOWN && w.intent !== INTENT.SEIZE) return false; const t = goesFor(i, w); if (t < 0) return false;
+  let others = 0, near = -1, far = Infinity; for (let j = 0; j < st.n; j++) { if (j === i || st.dead[j] || !up(j)) continue; if (foe(i, j)) { if (j !== t && gap(j, t) <= LEASH) others++; continue; } if (st.gave[j]) continue; const g = Math.min(gap(j, t), gap(j, i)); if (g <= LEASH) return false; if (gap(j, i) < far) { far = gap(j, i); near = j; } }
+  if (!others || near < 0) return false; mark(i, "wants"); if (goTo(i, st.x[near], st.y[near], 1)) spare(i, me.left, me.x, me.y); return true;
+}
 function lags(i, w) {
   const c = st.card[i], less = noFighter(c); if (!less || w.intent !== INTENT.DOWN && w.intent !== INTENT.SHOOT) return false; const g = foeGap(i, me.x, me.y); if (g <= LAGS.near || g > 1e8) return false; let front = 0, crowd = 0, foes = 0, beaten = 0;
   for (let j = 0; j < st.n; j++) { if (j === i || st.dead[j]) continue; if (foe(i, j)) { if (up(j)) { foes++; beaten += beat(looks(i, j)); } else { foes++; beaten++; } continue; } if (!up(j) || st.gave[j]) continue; if (foeGap(j, st.x[j], st.y[j]) < g) front++; if (st.card[j].name === c.name && gap(i, j) <= 10) crowd++; }
@@ -441,5 +450,5 @@ export function act(i) {
   /* it perceives nobody who stands: what its nature does then */
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { mark(i, "lost"); if (st.card[i].nature.lost.is === "follows" || w.harmed || st.seek.heard && st.card[i].mind !== "mindless") search(i);   /* or it hears the fight and has seen nobody yet: whoever has a mind of its own goes to see (one at a post is not here: it guards) */   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }
-  if (st.card[i].nature.written) lyingBy(i); const own = () => { if (w.letsGo && w.intent !== INTENT.GUARD) { mark(i, "wants"); return spare(i, me.left, me.x, me.y); } if (lags(i, w)) return; shielded(i, () => DOES[w.intent]?.(i, w)); if (st.card[i].nature.written && st.card[i].nature.fights.is.trips) hook(i); }, go = st.band === null ? own : () => heed(i, w, own); if (w.mk !== null) return errs(i, w, go); go();
+  if (st.card[i].nature.written) lyingBy(i); const own = () => { if (w.letsGo && w.intent !== INTENT.GUARD) { mark(i, "wants"); return spare(i, me.left, me.x, me.y); } if (packWaits(i, w) || lags(i, w)) return; shielded(i, () => DOES[w.intent]?.(i, w)); if (st.card[i].nature.written && st.card[i].nature.fights.is.trips) hook(i); }, go = st.band === null ? own : () => heed(i, w, own); if (w.mk !== null) return errs(i, w, go); go();
 }
