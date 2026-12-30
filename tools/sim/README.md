@@ -401,6 +401,29 @@ The list of unplayed powers still names those dives "not played", so that no old
 
 **Not played:** wind, Maneuver in Flight, cover in three dimensions, Tumble Through in the air, carrying off prey (Punishing Momentum, Wing Thrash, Savage).
 
+### Guards, short powers and the frightened charge (`--natures`, steps N9d and N9e)
+
+- A guard without a mind, or with an animal's, that is hurt from outside the ground it keeps goes at whoever hurts it (N9d; before, it stood and died there). A creature whose nature wants a short-ranged power first goes in to use it instead of hanging back like an archer.
+- Now and then a frightened creature turns the other way and charges ("fight or flight", the owner, 2026-12-29): rarely, about one fight in 57 in 12,000 (N9e). The check at the door already weighs how many friends still stand, so it stayed.
+
+### Trials: squares, backing off, the third action, Take Cover (fight options of `playFight` and `begin`, no command-line switch; all off by default, and off every sum is what it was)
+
+Three options tried ways of making a turn LOOK right. None of them changes who wins by more than luck; they are judged by what is seen in a turn and how often (the owner: the goal is that "the monsters are real creatures").
+
+| Option | Steps | What it does | Where |
+|---|---|---|---|
+| `squares` | N10a to N10f | Compares the squares it could strike or shoot from: who else reaches each, shots at it, its back open, a flank on its foe or on itself (the wits for flanking: cunning, tactician, trained and drilled bands). A creature aware of flanking that starts its turn flanked with three actions Steps out. In 12,000 fights the square changes in 1 fight of 5 to 7. | `SQUARES` in `brain.table.mjs`; `compare`, `halt`, `perch`, `stepClear` in `brains.mjs` |
+| `backs` | N11a | After two Strikes, with one action left, one with the wits for it Steps out of every foe's reach instead of a third Strike. Shown in 1 fight of 5; wrong for a brute whose blood is up. Superseded by `thirds`, kept for comparison. | `backOff` |
+| `thirds` | N11b, N11c | The owner's rule: a third Strike is almost never made unless it is likely to hit (at least half the time by the planner's own guess at AC, `THIRD.good`; agreed with the module's rule for its thinker). Every mind but the mindless. A weak one gives way to: any open filler (Raise a Shield, Demoralize, a push); for a shooter a Step out of reach, Take Cover where it stands in standard cover, or one Stride to shelter it can still shoot from; for one whose nature says **"strikes and slips back"** a Step out of every reach; for a clever one (a hero too) a Step out of a flank or into one, or away when under half its health or with two foes on it, unless its blood is up or it charges in. After one Strike with two actions left, a clever one Steps into a flank and strikes from there. When nothing fits, it swings. | `weakThird`, `better`, `flankStep`, `shelter` in `brains.mjs`; tests in `thirds.test.mjs` |
+
+**Take Cover** (`DO.COVER`, only under `thirds`; Player Core p. 418, read on Archives of Nethys 2026-12-29: https://2e.aonprd.com/Actions.aspx?ID=2307). Built: with standard cover it gives greater cover, +4 to AC against whoever it has that cover from and to Reflex saves against areas, until it moves, acts in any way but Take Cover, Raise a Shield, a reload, retching or Demoralize (stricter than the rule's "an attack action"), or goes down. Not built: the +2 beside a feature without cover, prone (greater cover against ranged attacks), the Stealth bonus.
+
+**The nature line "strikes and slips back"** is in the schema (`natures/schema.mjs`, a way of fighting), and NO nature carries it yet: it has to be set from each creature's entry by a drafter and a second reader, like every other line.
+
+**In 2,000 fights with `thirds` on** (everything else on): monsters' third Strikes 949 to about 640; third shots by cunning and tactician minds 219 to 99, their third blows 361 to about 200; Take Cover 82 times. Still made, about 810: by heroes (their classes' own third actions aren't here), animals, the mindless, and whoever has nothing else open.
+
+**Not tested** (`thirds.test.mjs` says so too): the Steps out of and into a flank, the clever one's Step away, the Stride to shelter, heroes under the rule, `backs`, and all of `squares`.
+
 ### The heroes' minds (`party.mjs`)
 Every move open to a hero is weighed in one coin, damage: what it deals on the average, or what it is worth in damage dealt or spared. The hero tries the places it could act from (where it stands, a Step, one or two Strides), adds up the best use of the actions left at each, takes off for danger, and plays the best sum; when that is played out, or something falls or fails, it thinks again. The numbers are the `TABLE` at the top of the file:
 
