@@ -48,7 +48,9 @@ export const provokedStrikes = (S, rec) => { const l = S.events.map(e => e.k ===
 /** The attack rolls the acting creature itself made in a step: a power may make two, and an Escape is an attack too (Player Core pg. 416), as a skill check. */
 export const attacksRolled = (S, rec) => S.events.filter(e => { const m = e.k === "msg" ? rec.msgs[e.id] : null; return m && (m.type === "spell-attack-roll" || isAttack(m, S, rec)) && !rec.party?.includes(m.token) && (!rec.me || !m.token || m.token === rec.me) && !provokedStrikes(S, rec).includes(m); }).length;
 /** Attacks a step made that no roll of its own shows: a power with the attack trait, or the Strikes of a power the GM plays from its card. All of them count for the next one's penalty. */
-export const attacksUnrolled = (S, rec) => { if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.told ?? itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
+/** An attack spell lost to a hero's Counterspell never rolls, but the attack action was used, so it counts (Player Core pg. 402: "the second time you use an attack action during your turn"). */
+export const lostToCounter = (S, rec) => S.step.do === "spell" && !!S.step.attack && S.events.some(e => e.k === "msg" && /\bCounterspell on\b.*\bThe spell is lost\b/s.test(rec.msgs[e.id]?.text ?? "")) && !attacksRolled(S, rec);
+export const attacksUnrolled = (S, rec) => { if (lostToCounter(S, rec)) return 1; if (S.step.do !== "ability" || rolledItself(S, rec)) return 0; const told = S.step.mode === "card" ? strikesTold(itemOf(rec.items, S.step.item)?.told ?? itemOf(rec.items, S.step.item)?.html) : 0; return told || (attackWithNoRoll(S, rec) ? 1 : 0); };
 /** Inside a monster nobody else sees it, and since 0.76.0 no packet but the swallower's tells of it (PF2e's own effect says so). */
 export const swallowed = t => (t.effects ?? []).some(e => /engulf[ -]and[ -]swallow[ -]whole/i.test(e.name ?? ""));
 export function judgeCase(rec) {
