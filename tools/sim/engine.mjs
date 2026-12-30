@@ -649,9 +649,9 @@ function settled() { let a = 0, y = 0; for (let k = 0; k < st.n; k++) { a += st.
 function lay(S) {
   for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
   due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i, !helps.xp);
-  if (!S?.start || S.start === "alert") return;
-  for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i]; if (S.start === "hidden") { st.hid[i] = 1; record.hides(i); continue; }
-    if (c.strikes.some(s => s.armed)) { st.sheath[i] = 1; st.grip[i] = 2; record.grip(i, 2); } if (S.start === "asleep" && !c.undead && !c.construct && !c.immune?.has("unconscious") && !c.immune?.has("sleep")) { st.nap[i] = 1; record.sleeps(i); if (!c.immune?.has("prone")) st.prone[i] = 1; } }
+  if ((!S?.start || S.start === "alert") && !S?.starts) return;
+  for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i], how = S.starts?.[i] ?? S.start;   /* a scenario says it for each creature: one group on watch, another asleep */ if (how === "alert") continue; if (how === "hidden") { st.hid[i] = 1; record.hides(i); continue; }
+    if (c.strikes.some(s => s.armed)) { st.sheath[i] = 1; st.grip[i] = 2; record.grip(i, 2); } if (how === "asleep" && !c.undead && !c.construct && !c.immune?.has("unconscious") && !c.immune?.has("sleep")) { st.nap[i] = 1; record.sleeps(i); if (!c.immune?.has("prone")) st.prone[i] = 1; } }
 }
 
 /** Plays step k of the plan. Returns true, or false when it can't be made as things stand (the mind is asked again). Nothing is spent then. */

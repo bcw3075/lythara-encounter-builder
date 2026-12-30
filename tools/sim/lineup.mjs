@@ -2,6 +2,7 @@
 import { Dice } from "./rules.mjs";
 import { CELLS, GAPS, H, HARD, KINDS, W, makeGap, makeMap, openEdge, resize } from "./maps.mjs";
 import { boardsFrom, boardMap } from "./boards/load.mjs";
+import { scenarioSet } from "./scenario.mjs";
 
 /** The party levels there are heroes for (heroes.data.mjs). */
 export const LEVELS = [1, 3, 5];
@@ -12,7 +13,7 @@ export const levelOf = seed => LEVELS[new Dice(Math.imul(seed, 0x2C1B3C6D) ^ 0x5
 /** Everything a line-up is drawn from, by party level: { 1: { pool, heroes }, ... }. */
 export const tables = (cards, heroesOf) => Object.fromEntries(LEVELS.map(l => [l, { pool: poolOf(cards, l), wide: poolOf(cards, l, -4, 4), heroes: heroesOf(l) }]));
 /** The line-up of a seed out of those tables, at the level asked for or its own. */
-export const setUp = (seed, cards, by, level = null, on = null) => { const t = by[level ?? levelOf(seed)]; return roofed(on ? withSetting(lineup(seed, cards, t.pool, t.heroes, on.ends ? t.wide : null), on) : lineup(seed, cards, t.pool, t.heroes)); };
+export const setUp = (seed, cards, by, level = null, on = null) => { if (on?.scenarios) return roofed(scenarioSet(seed, cards, by, on)); /* a prepared encounter (scenario.mjs): its own party level, foes and places */ const t = by[level ?? levelOf(seed)]; return roofed(on ? withSetting(lineup(seed, cards, t.pool, t.heroes, on.ends ? t.wide : null), on) : lineup(seed, cards, t.pool, t.heroes)); };
 /** How high a place is, in feet, by its kind of map: one of the list, by the seed; none in it: open to the sky. A first guess. Only --flying (flying.mjs) makes anything of it */
 export const CEILING = { open: [], woods: [], pass: [], hedge: [], rooms: [10, 15] };
 /** Gives a set the ceiling of its place: squares, and never lower than its tallest creature stands. null: the open sky */
