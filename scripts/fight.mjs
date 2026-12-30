@@ -2236,14 +2236,15 @@ async function judgeNow(combat, requestId) {
   /* once a turn: a new plan in the middle of it is a request of its own and isn't asked again */
   const askedBefore = r.combatantId && r.round != null && Object.entries(turns(combat).requests ?? {}).some(([id, x]) => id !== requestId && x?.nudged && !x.reaction && x.combatantId === r.combatantId && x.round === r.round);
   /* the third swing is asked about once a turn too (0.86.0, the last outside read): a target that falls is a new plan, and each ask is paid thinking */
-  const swings = list => askedBefore && !clean.plan.swing ? list.filter(t => t.key !== "swing") : list;
+  const noSwing = list => list.filter(t => t.key !== "swing"), swings = list => askedBefore && !clean.plan.swing ? noSwing(list) : list;
   const tactics = !r.reaction && tokT?.actor ? swings(await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; })) : [];
+  const toAsk = askedBefore ? noSwing(tactics) : tactics;   /* 0.86.1: a "swing" is asked about too, so the once a turn holds for it as well */
   const wasted = r.reaction || askedBefore ? "" : wastedAsk(c.steps, facts ?? {});   /* 0.79.0: steps that undo each other, in the same one ask; 0.85.0: a setup nothing uses */
-  if ((askSpare || flankWhy || wasted || tactics.length) && mayAsk) {
+  if ((askSpare || flankWhy || wasted || toAsk.length) && mayAsk) {
     /* 0.85.0: unticked, or the turn over, while the plan was being checked: no question goes out for a turn that is hers or gone (each one is paid thinking) */
     if (tok && !tok.getFlag(ID, "run") && !r.reaction && request(combat, requestId)?.state !== "manual") { await save(combat, requestId, { state: "manual", plan: whole(clean.plan), steps: c.steps, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; }
     if (await closeIfMovedOn(combat, requestId)) return { state: "gone", reason: "That turn has moved on." };
-    return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
+    return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...toAsk.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   }
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
@@ -2317,11 +2318,16 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3, requestId = 
   return tacticsAsks({ rung, steps, plan: answered, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
     healedBefore: done.some(d => healerIds.has(d.item)), castBefore: done.some(d => d.do === "spell" && slotIds.includes(d.item)), weak: weakOf(r, steps) });
 }
-/** The plan's third Strike of the turn when its packet calls it weak (0.86.0): { name, mod }, or null. Never for a confused creature, who must attack. */
+/** The plan's third Strike of the turn when its packet calls it weak (0.86.0): { name, mod, free }, or null. Never for a confused creature, who must attack.
+    free (0.86.1): nothing in its packet keeps it where it is: not held or rooted, a Speed of its own, no Grapple this turn (a hold from
+    the turn before ends with this one anyway, unless it Grapples again). */
 const weakOf = (r, steps) => {
   if (r.packet?.you?.confused) return null;
   const s = steps.find(x => x.do === "strike" && x.variant === 2 && !x.power), own = s ? (r.packet?.you?.strikes ?? []).find(x => x.id === s.item) : null;
-  return own?.third === "weak" ? { name: own.name, mod: own.mod?.[2] } : null;
+  if (own?.third !== "weak") return null;
+  const you = r.packet.you, stuck = (you.conditions ?? []).some(c => /^(grabbed|restrained|immobilized|paralyzed|petrified)\b/i.test(String(c)));
+  const holds = [...steps, ...(r.done ?? [])].some(x => x.check === "grapple" || /^(grapple|grab|improved-grab)$/.test(x.item ?? ""));
+  return { name: own.name, mod: own.mod?.[2], free: !stuck && !holds && you.speed !== 0 };
 };
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
 const spareAsk = (n, of, flees = false, blind = false) => flees ? `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions, and a fleeing creature spends every one on getting away. Move farther off with the ${n === 1 ? "last one" : `last ${n}`} (or Stand, Escape, open a door in the way), or, if there is nowhere to go, add "unused" to the plan: a few words saying why.` : `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions. Use the ${n === 1 ? "last one" : `last ${n}`} (a reload, ${blind ? "" : "a Step to a better square, "}Take Cover, a Seek, a Strike that has a fair chance, anything that helps), or, if keeping ${n === 1 ? "it" : "them"} is really better, add "unused" to the plan: a few words saying why.`;
