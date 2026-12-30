@@ -1,6 +1,7 @@
 /* One seed's fight before it starts: who fights whom and where. The budget is the published one ("Encounter Budget", "Creature XP and Role"). */
 import { Dice } from "./rules.mjs";
 import { CELLS, GAPS, H, HARD, KINDS, W, makeGap, makeMap, openEdge } from "./maps.mjs";
+import { boardsFrom, boardMap } from "./boards/load.mjs";
 
 /** The party levels there are heroes for (heroes.data.mjs). */
 export const LEVELS = [1, 3, 5];
@@ -91,7 +92,7 @@ export const xpOf = (c, level) => XP[c.level - level];
 export const NEARBY = { share: 1 / 3, rounds: { "next room": 1, "a short way off": 2 }, rooms: ["next room", "next room", "a short way off", null, null, null], open: ["next room", "a short way off", "a short way off", null, null, null] };
 const edgeOf = (exit, side) => exit.at.filter(q => side === "west" ? q % W === 0 : side === "east" ? q % W === W - 1 : side === "north" ? q < W : q >= CELLS - W);
 /** Is this ground of the monsters' own? */
-export const theirPlace = (map, guard, start) => map.kind === "rooms" || !!guard || start === "asleep" || start === "unaware";
+export const theirPlace = (map, guard, start) => map.kind === "rooms" || map.kind === "place" && map.scene === "home" || !!guard || start === "asleep" || start === "unaware";
 /** { near, rounds, side, at: squares, who: creatures, xp: what they add to the encounter's, added: the cards themselves } or null: nobody. */
 function others({ seed, cards, level, xp }, exit, guard, map, start) {
   const foes = cards.filter(c => !c.role), d = own(seed, 0x5F356495, 0x1B56C4E9), near = NEARBY[map.kind === "rooms" ? "rooms" : "open"][d.int(6)]; if (!near || !exit?.sides.includes("east") || foes.length < 2 || !theirPlace(map, guard, start)) return null;
@@ -110,9 +111,12 @@ function reserveOld({ seed, cards, level, xp }, exit, guard) {
 /** The same fight in its setting. set.setting: { exit: { sides, at: squares } or null, guard: { what: "den" | "hoard" | "doorway", at: square, leader: a creature or -1 } or null, gap: [x0, y0, x1, y1] or null, start: one of STARTS, and with `help` asked for: help: what `others` gives, or null }. Whoever is near by stands at the end of the cards, and starts off the map; index holds only those of the encounter. */
 export function withSetting(set, on) {
   const { seed, cards } = set, most = Math.max(...cards.map(c => c.side)); let { map, at } = set, exit = null, guard = null, start = "alert"; map = { ...map, cells: map.cells.slice() };
-  if (on.gap) { const d = own(seed, 0x1B873593, 0x6A09E667); if (!d.int(4) && most <= 2) { map = makeGap(GAPS[d.int(GAPS.length)], d, most); at = place(seed, cards, set.index, map, d); } }   /* one fight in four, but none with a creature that couldn't get through */
+  /* `boards` (a folder of real places, boards/): the fight happens in one of them, in one of its scenes, when nobody is wider than a square (a door is one square wide).
+     Dice of its own, so the rest of the seed stays what it was. A real place takes no dice-made gap. */
+  let placed = false; if (on.boards) { const d = own(seed, 0x7F4A7C15, 0x2B5C1D3F), list = boardsFrom(on.boards), b = list[d.int(list.length)], scene = b.scenes[d.int(b.scenes.length)]; if (most <= 1) { map = boardMap(b, scene); at = place(seed, cards, set.index, map, d); placed = true; } }
+  if (on.gap && !placed) { const d = own(seed, 0x1B873593, 0x6A09E667); if (!d.int(4) && most <= 2) { map = makeGap(GAPS[d.int(GAPS.length)], d, most); at = place(seed, cards, set.index, map, d); } }   /* one fight in four, but none with a creature that couldn't get through */
   /* three in four have a way out: behind the monsters, behind the heroes (so that the monsters are cut off from it), or on every side */
-  if (on.exit) { const d = own(seed, 0x3C6EF35F, 0x5BE0CD19), k = d.int(4); if (k < 3) { const sides = [["east"], ["west"], map.kind === "rooms" ? ["west", "east"] : ["west", "east", "north", "south"]][k]; exit = { sides, at: openEdge(map, sides, d, most) }; } }
+  if (on.exit) { const d = own(seed, 0x3C6EF35F, 0x5BE0CD19), k = d.int(4); if (k < 3) { const sides = placed ? ["west", "east", "north", "south"] /* a real place: any open edge of the board is a way off it */ : [["east"], ["west"], map.kind === "rooms" ? ["west", "east"] : ["west", "east", "north", "south"]][k]; exit = { sides, at: openEdge(map, sides, d, most) }; } }
   /* two in five have something to guard */
   if (on.guard) { const d = own(seed, 0x27220A95, 0x1F83D9AB); if (d.int(5) < 2) { const what = map.gap && d.int(2) ? "doorway" : ["den", "hoard"][d.int(2)], [x0, y0, x1, y1] = map.monsters; let q; if (what === "doorway") q = map.gap[1] * W + map.gap[2]; else do q = (y0 + d.int(y1 - y0 + 1)) * W + x0 + d.int(x1 - x0 + 1); while (map.cells[q] > HARD);
     guard = { what, at: q, leader: d.int(2) && cards.filter(c => !c.role).length > 1 ? leaderOf(cards) : -1 }; } }

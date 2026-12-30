@@ -43,7 +43,7 @@ export function newBand(set) {
 /** One who was off the map and comes in as help: one more of the side, and of the band when it follows a leader. It looks to whoever leads now. */
 export function joins(B, j) { B.size++; if (B.mem[j] || !PLANNED.includes(st.card[j].discipline)) return; B.ids.push(j); B.mem[j] = fresh(st.card[j]); B.mem[j].follows = B.leader; }
 /** The leader sends one of its own for help. Does that one hear it (the module's rule for an order)? It is the leader's one order of the round. */
-export function send(B, i, j) { B.last = st.round; const mid = k => [st.x[k] + st.sz[k] / 2, st.y[k] + st.sz[k] / 2], h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: !st.solid || open(...mid(i), ...mid(j)) }, lang: orderLanguage(st.card[i].langs, [st.card[j].langs]) }); if (h.hears) B.mem[j].sent = true; return h.hears; }
+export function send(B, i, j) { B.last = st.round; const mid = k => [st.x[k] + st.sz[k] / 2, st.y[k] + st.sz[k] / 2], h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: open(...mid(i), ...mid(j)) }, lang: orderLanguage(st.card[i].langs, [st.card[j].langs]) }); if (h.hears) B.mem[j].sent = true; return h.hears; }
 /* "Next in line takes over" or "Falls apart": by the nature, else by the Discipline, of most of those who still stand */
 function pickOf(B) { let firm = 0, all = 0; for (const j of B.ids) if (j !== B.leader && stands(j)) { all++; mark(j, "leaderFalls"); if ((bandKind(st.card[j])?.falls ?? BANDS[B.mem[j].discipline].falls) === "next") firm++; } return firm && 2 * firm >= all ? "next" : "apart"; }
 const stateOf = j => st.away[j] ? "fled" : st.dead[j] ? "dead" : st.gave[j] ? "yielded" : "down";
@@ -69,7 +69,7 @@ export function packetParts(B, i, labelOf, idOf, sees) {
 /** The leader has said it: who hears it, by the module's rule. A wall between the two stops the sound, as it does for hearing a foe (packet.mjs). */
 export function carry(B, i, order) {
   B.last = st.round; B.given = order; const c = st.card[i], rest = B.ids.filter(j => j !== i), lang = orderLanguage(c.langs, rest.filter(stands).map(j => st.card[j].langs)), mid = j => [st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2];
-  B.heard = rest.map(j => { const h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: !st.solid || open(...mid(i), ...mid(j)) }, lang }); if (h.hears) catchUp(B, j, () => true); /* another gives the orders: then the one before has fallen */ if (h.hears) B.mem[j].standing = applyHeard(B.mem[j].standing, order, st.round); return [j, h.hears ? 0 : HEAR_WHY.indexOf(h.why)]; });
+  B.heard = rest.map(j => { const h = hearing({ member: { fallen: !up(j), yielded: !!st.gave[j], discipline: B.mem[j].discipline, asleep: !!st.nap[j], langs: st.card[j].langs, path: open(...mid(i), ...mid(j)) }, lang }); if (h.hears) catchUp(B, j, () => true); /* another gives the orders: then the one before has fallen */ if (h.hears) B.mem[j].standing = applyHeard(B.mem[j].standing, order, st.round); return [j, h.hears ? 0 : HEAR_WHY.indexOf(h.why)]; });
 }
 export { partOf, orderWords };
 

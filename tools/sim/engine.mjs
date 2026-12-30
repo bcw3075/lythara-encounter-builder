@@ -3,6 +3,7 @@
    rules.mjs; what a creature chooses is in brains.mjs; what must never happen is in referee.mjs. */
 import { oppositeSides } from "../../scripts/flank.mjs";   /* "Flanking": the module's own copy of PF2e's test */
 import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
+import { SHOT, barsOf, cut, through as runsThrough } from "./boards/geometry.mjs";
 import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, oppositeHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
 import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
 import { aimArea } from "../../scripts/area.mjs";
@@ -27,7 +28,7 @@ export const AIM = 32;
 const i8 = n => new Int8Array(n), i16 = n => new Int16Array(n), i32 = n => new Int32Array(n);
 /** The fight's state. One fight at a time in a process. */
 export const st = {
-  creatureCover: true, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(CELLS), solid: false, occ: i8(CELLS), low: i8(CELLS), slip: i8(CELLS) /* the Tiny one or the swarm in a square: it may share one with anybody but another such */, sl: i8(MAX), slips: 0, free: 0, freeHit: null /* what a charge still gives: moves, and a Strike */, focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
+  creatureCover: true, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(CELLS), solid: false, segs: null, bar: null, covers: null /* a real place (boards/): wall lines on the edges between squares, the steps they bar, the pieces that give cover */, occ: i8(CELLS), low: i8(CELLS), slip: i8(CELLS) /* the Tiny one or the swarm in a square: it may share one with anybody but another such */, sl: i8(MAX), slips: 0, free: 0, freeHit: null /* what a charge still gives: moves, and a Strike */, focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
   /* occ: who is awake in a square; low: the biggest one lying unconscious in it (the dead hold no square). woke: came round where it fell and has not left that square or stood up */
   side: i8(MAX), rk: i8(MAX), woke: i8(MAX), hp: i16(MAX), x: i16(MAX), y: i16(MAX), sz: i8(MAX), dying: i8(MAX), wounded: i8(MAX), prone: i8(MAX), out: i8(MAX), dead: i8(MAX), heals: i8(MAX), who: i8(MAX), load: i8(MAX * STRIKES), stock: i8(MAX * STRIKES) /* thrown weapons left, by the Strike that holds the count; -1: no limit */, order: i32(MAX), cur: 0,
   /* the turn being played */
@@ -103,8 +104,8 @@ export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if
     squares, so each checks the other. Trunks don't stop it. */
 const POINTS = [.5, .5, .2, .2, .8, .2, .2, .8, .8, .8];
 export function loe(ax, ay, as, bx, by, bs) {
-  if (!st.solid) return true;
-  const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax + as, bx + bs) - 1, y1 = Math.max(ay + as, by + bs) - 1; let any = false;
+  if (!st.solid && st.segs === null) return true;
+  const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax + as, bx + bs) - 1, y1 = Math.max(ay + as, by + bs) - 1; let any = st.segs !== null;
   for (let y = y0; y <= y1 && !any; y++) for (let x = x0; x <= x1; x++) if (st.cells[y * W + x] === SOLID) { any = true; break; }
   if (!any) return true;
   if (clear(ax + as / 2, ay + as / 2, bx + bs / 2, by + bs / 2, x0, y0, x1, y1)) return true;
@@ -113,7 +114,7 @@ export function loe(ax, ay, as, bx, by, bs) {
   return false;
 }
 function clear(px, py, qx, qy, x0, y0, x1, y1) {
-  const dx = qx - px, dy = qy - py;
+  const dx = qx - px, dy = qy - py; if (st.segs !== null && cut(st.segs, px, py, qx, qy, SHOT)) return false;   /* a real place: a wall line on the edge between two squares stops it too */
   for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) { if (st.cells[y * W + x] !== SOLID) continue;
     /* does the line touch this square? (the slab test; its edge counts, so a line can't slip along the seam between two walls) */
     let t0 = 0, t1 = 1;
@@ -135,12 +136,17 @@ export function coverOf(i, x, y, t) {
   const x0 = Math.max(0, Math.ceil(Math.min(px, qx)) - 1), x1 = Math.min(W - 1, Math.floor(Math.max(px, qx))), y0 = Math.max(0, Math.ceil(Math.min(py, qy)) - 1), y1 = Math.min(H - 1, Math.floor(Math.max(py, qy)));
   const long = Math.max(5, st.card[i].reach), least = gapFt(x, y, n, bx, by, m, long) <= long ? 1e-9 : -1e-9;
   for (let v = y0; v <= y1; v++) for (let u = x0; u <= x1; u++) if (st.cells[v * W + u] >= TRUNK && inLine(px, py, qx, qy, u, v, 1) >= least) return 2;
+  if (st.covers !== null && behind(px, py, qx, qy)) return 2;
   let best = 0; if (!st.creatureCover || st.z[i] !== st.z[t] /* no cover worked out in height: whoever stands below isn't in the way */) return 0;
   for (let j = 0; j < st.n; j++) { if (j === i || j === t || !up(j) || st.z[j] !== st.z[t]) continue; const s = st.sz[j], u = st.x[j], v = st.y[j];
     if (u < x + n && x < u + s && v < y + n && y < v + s || u < bx + m && bx < u + s && v < by + m && by < v + s) continue;
     if (inLine(px, py, qx, qy, u, v, s) > 1e-9) { if (st.rk[j] >= Math.max(st.rk[i], st.rk[t]) + 2) return 2; best = 1; } }
   return best;
 }
+/* a real place: the line runs through the inside of a piece that gives standard cover (a table, a bar, casks, a tall cupboard), and the one who strikes isn't standing in it */
+function behind(px, py, qx, qy) { for (const c of st.covers) { if (px > c[0] && px < c[0] + c[2] && py > c[1] && py < c[1] + c[3]) continue; if (runsThrough(px, py, qx, qy, c[0], c[1], c[2], c[3]) > 1e-9) return true; } return false; }
+/** a real place: is the step of i, n squares wide, from (x, y) to the neighbour (nx, ny) barred by a wall line? */
+export function barred(x, y, nx, ny, n) { const dx = nx - x, dy = ny - y; let d = 0; while (DX[d] !== dx || DY[d] !== dy) d++; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.bar[(y + v) * W + x + u] & 1 << d) return true; return false; }
 /* how much of the line lies in the square block at (u, v), s wide: over 0 inside it, 0 a mere touch, under 0 not at all. A line that only runs along an edge is a touch. */
 function inLine(px, py, qx, qy, u, v, s) {
   let t0 = 0, t1 = 1, edge = false; const dx = qx - px, dy = qy - py;
@@ -163,7 +169,7 @@ export function clearAt(i, x, y, z, most = 1e9) { const n = st.sz[i]; for (let j
     but for a fallen one of its own size or smaller ("Prone and Incapacitated Creatures"; the module itself still counts every fallen one as in the way). A diagonal can't cut the corner of a solid wall (how this map's walls are defined: Foundry stops a token at a wall's corner). */
 export function stepCost(i, x, y, nx, ny, par) {
   const n = st.sz[i], diag = nx !== x && ny !== y; let hard = 0;
-  if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0; if (st.z[i]) { for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) if (st.cells[v * W + u] >= TRUNK) return 0; return diag ? 1 + par : 1; } /* pushed in the air */ if (st.aloft && inAir(i, nx, ny)) return 0;
+  if (nx < 0 || ny < 0 || nx + n > W || ny + n > H) return 0; if (st.bar !== null && barred(x, y, nx, ny, n)) return 0; if (st.z[i]) { for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) if (st.cells[v * W + u] >= TRUNK) return 0; return diag ? 1 + par : 1; } /* pushed in the air */ if (st.aloft && inAir(i, nx, ny)) return 0;
   for (let v = ny; v < ny + n; v++) for (let u = nx; u < nx + n; u++) { const q = v * W + u, c = st.cells[q]; if (c >= TRUNK) return 0; const o = st.sl[i] ? -1 : st.occ[q], f = st.sl[i] ? -1 : st.low[q]; if (st.slips && !st.sl[i] && st.slip[q] >= 0 && st.side[st.slip[q]] !== st.side[i] && !over(i, st.slip[q])) return 0; if (o >= 0 && o !== i && st.side[o] !== st.side[i] && !st.gave[o] || f >= 0 && f !== i && st.side[f] !== st.side[i] && st.rk[f] > st.rk[i]) return 0;
     if (c === HARD && (u < x || u >= x + n || v < y || v >= y + n)) hard = 1; }
   if (diag && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID) return 0;
@@ -180,14 +186,14 @@ export const GOAL = { NONE: 0, REACH: 1, RANGE: 2, FLANK: 3 };
     REACH: target t (or any foe that is up, t = -1) within `feet` of reach; RANGE: the same at a distance; FLANK: in reach and flanking it. While st.back is set, only places at least so many feet from every foe
     that is up will do. */
 export function flood(i, sx, sy, par, most, goal = GOAL.NONE, t = -1, feet = 5) {
-  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips && !st.aloft, walls = st.solid;
+  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave, bar } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips && !st.aloft, walls = st.solid;
   const s0 = (sy * W + sx) * 2 + par; dist[s0] = 0; prev[s0] = -1; if (st.z[i]) return goal && meets(i, sx, sy, goal, t, feet) ? s0 : -1; /* one in the air doesn't walk (flying.mjs moves it) */ bucket[0][fillN[0]++] = s0; let open = 1;
   for (let c = 0; open > 0 && c <= most; c++) { const b = bucket[c & 3], m = fillN[c & 3];
     for (let k = 0; k < m; k++) { const s = b[k]; open--; if (dist[s] !== c || dist[s ^ 1] < c) continue;   /* the same square cheaper with the other parity is never worse later: parity is worth one square at most */
       const q = s >> 1, p = s & 1, x = q % W, y = (q - x) / W;
       if (goal && meets(i, x, y, goal, t, feet) && standable(i, x, y) && (!st.back || foeGap(i, x, y) >= st.back)) return s; if (shun !== null && c > 0 && shun[q]) continue;
       for (let d = 0; d < 8; d++) { const nx = x + DX[d], ny = y + DY[d]; let e;
-        if (small) { if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const nq = ny * W + nx, cell = cells[nq]; if (cell >= TRUNK) continue;   /* stepCost for one square, written out for speed */
+        if (small) { if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; if (bar !== null && bar[q] & 1 << d) continue; const nq = ny * W + nx, cell = cells[nq]; if (cell >= TRUNK) continue;   /* stepCost for one square, written out for speed */
           const o = occ[nq], f = low[nq]; if (o >= 0 && side[o] !== mine && !gave[o] || f >= 0 && side[f] !== mine && rk[f] > rk[i]) continue; if (d > 3 && walls && (cells[y * W + nx] === SOLID || cells[ny * W + x] === SOLID)) continue; e = (d > 3 ? 1 + p : 1) + (cell === HARD ? 1 : 0);
         } else { e = stepCost(i, x, y, nx, ny, p); if (!e) continue; }
         const nc = c + e, ns = (ny * W + nx) * 2 + (d > 3 ? 1 - p : p); if (nc < dist[ns] && nc <= dist[ns ^ 1]) { dist[ns] = nc; prev[ns] = s; bucket[nc & 3][fillN[nc & 3]++] = ns; open++; } }
@@ -357,7 +363,7 @@ export const hitWith = (a, s) => !a.only || a.only.includes(s.k);
 const unmoved = (t, i, k) => { const a = st.card[i].areas[k], im = st.card[t].immune; if (a.living && (st.card[t].undead || st.card[t].construct) || a.undead && !st.card[t].undead) return true; if (im?.size && !(st.side[i] === 0 && st.side[t] === 1 && !plainToSee(t))) for (const w of a.traits) if (im.has(w)) return true; return a.immune > 0 && st.immune.size > 0 && (st.immune.get(immuneKey(t, i, k)) ?? 0) > st.round; };
 /** Would a player know what this one is immune to? The undead, constructs and the mindless show it; of any other, only once it has been seen (or the spell is thrown away finding out). */
 export const plainToSee = t => { const T = st.card[t]; return st.learnt[t] === 1 || T.undead || T.construct || T.mind === "mindless"; };
-export const open = (px, py, qx, qy) => !st.solid || clear(px, py, qx, qy, Math.max(0, Math.floor(Math.min(px, qx)) - 1), Math.max(0, Math.floor(Math.min(py, qy)) - 1), Math.min(W - 1, Math.floor(Math.max(px, qx))), Math.min(H - 1, Math.floor(Math.max(py, qy))));
+export const open = (px, py, qx, qy) => !st.solid && st.segs === null || clear(px, py, qx, qy, Math.max(0, Math.floor(Math.min(px, qx)) - 1), Math.max(0, Math.floor(Math.min(py, qy)) - 1), Math.min(W - 1, Math.floor(Math.max(px, qx))), Math.min(H - 1, Math.floor(Math.max(py, qy))));
 /** May a burst's corner be chosen: in range (as the module measures it: the nearest of the four squares round it) and with line of effect to it. */
 export function cornerOk(i, k, aim, x, y) {
   const a = st.card[i].areas[k], cx = aim % AIM, cy = Math.floor(aim / AIM); if (cx > W || cy > H) return false; let d = 1e9; for (const [u, v] of [[cx - 1, cy - 1], [cx, cy - 1], [cx - 1, cy], [cx, cy]]) d = Math.min(d, gapHigh(x, y, st.sz[i], st.z[i], u, v, 1, st.aloft ? burstAt(i, cx, cy) : 0));
@@ -365,7 +371,7 @@ export function cornerOk(i, k, aim, x, y) {
 }
 /* "Cover": standard cover gives +2 to Reflex saves against areas: something solid or a trunk between where the area starts and the middle of the creature */
 function areaCover(ox, oy, t) { const qx = st.x[t] + st.sz[t] / 2, qy = st.y[t] + st.sz[t] / 2;
-  for (let v = Math.max(0, Math.ceil(Math.min(oy, qy)) - 1); v <= Math.min(H - 1, Math.floor(Math.max(oy, qy))); v++) for (let u = Math.max(0, Math.ceil(Math.min(ox, qx)) - 1); u <= Math.min(W - 1, Math.floor(Math.max(ox, qx))); u++) if (st.cells[v * W + u] >= TRUNK && inLine(ox, oy, qx, qy, u, v, 1) >= -1e-9) return st.took[t] ? 4 /* N11c: it has Taken Cover: greater cover */ : 2; return 0; }
+  for (let v = Math.max(0, Math.ceil(Math.min(oy, qy)) - 1); v <= Math.min(H - 1, Math.floor(Math.max(oy, qy))); v++) for (let u = Math.max(0, Math.ceil(Math.min(ox, qx)) - 1); u <= Math.min(W - 1, Math.floor(Math.max(ox, qx))); u++) if (st.cells[v * W + u] >= TRUNK && inLine(ox, oy, qx, qy, u, v, 1) >= -1e-9) return st.took[t] ? 4 /* N11c: it has Taken Cover: greater cover */ : 2; if (st.covers !== null && behind(ox, oy, qx, qy)) return st.took[t] ? 4 : 2; return 0; }
 
 /* ---- what happens ---- */
 /** The numbers of one attack roll, in `atk`: the bonus with every penalty, and the target's AC. (x, y): where the attacker stands. */
@@ -744,7 +750,7 @@ export const lift = (i, z) => { if (!st.z[i] && z) { clearSquares(i); st.aloft++
 export function flown(i, s0, m) {
   const n = st.sz[i]; let x = st.x[i], y = st.y[i], z = st.z[i], par = st.diag, flat = 0, moved = 0, slant = 0; const z0 = z; if (m < 1 || st.path[s0] !== y * W + x || st.pathZ[s0] !== z) return -1;
   for (let q = 1; q < m; q++) { const p = st.path[s0 + q], nx = p % W, ny = Math.floor(p / W), nz = st.pathZ[s0 + q], go = Math.max(Math.abs(nx - x), Math.abs(ny - y)); if (go > 1 || nz < 0 || nz > highest(i) || nx + n > W || ny + n > H || Math.sign(nz - z) * Math.sign(st.pathZ[s0 + m - 1] - z0) < 0) return -1;
-    if (go) { const diag = nx !== x && ny !== y; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { if (st.cells[(ny + v) * W + nx + u] >= TRUNK) return -1; if (diag && st.solid && (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID)) return -1; } flat += diag ? 1 + par : 1; if (diag) { par = 1 - par; slant++; } moved++; }
+    if (go) { const diag = nx !== x && ny !== y; if (st.bar !== null && barred(x, y, nx, ny, n)) return -1; for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) { if (st.cells[(ny + v) * W + nx + u] >= TRUNK) return -1; if (diag && st.solid && (st.cells[(y + v) * W + nx + u] === SOLID || st.cells[(ny + v) * W + x + u] === SOLID)) return -1; } flat += diag ? 1 + par : 1; if (diag) { par = 1 - par; slant++; } moved++; }
     for (let j = 0; j < st.n; j++) if (j !== i && !st.dead[j] && !st.out[j] && st.side[j] !== st.side[i] && !st.gave[j] && !st.sl[i] && inRoom(i, nx, ny, nz, j)) return -1; x = nx; y = ny; z = nz; }
   const more = climbCost(moved, z - z0, slant, st.diag); flown.par = climbCost.par; flown.moved = moved; return flat + more;
 }
@@ -805,7 +811,7 @@ export const chargeReady = (i, k) => st.areaAt[i * AREAS + AREAS - 1 - k] <= st.
 export const trod = [];
 export function runs(i, a, b) {
   const q = st.card[i].trample, [dx, dy] = WAYS[a], n = st.sz[i]; trod.length = 0; if (st.z[i]) return false; let x = st.x[i], y = st.y[i], par = st.diag, cost = 0; if (!q || b < 1) return false;
-  for (let z = 0; z < b; z++) { x += dx; y += dy; if (x < 0 || y < 0 || x + n > W || y + n > H) return false; let hard = 0; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const c = st.cells[v * W + u]; if (c >= TRUNK) return false; if (c === HARD) hard = 1; }
+  for (let z = 0; z < b; z++) { x += dx; y += dy; if (x < 0 || y < 0 || x + n > W || y + n > H) return false; if (st.bar !== null && barred(x - dx, y - dy, x, y, n)) return false; let hard = 0; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) { const c = st.cells[v * W + u]; if (c >= TRUNK) return false; if (c === HARD) hard = 1; }
     if (dx && dy && st.solid) for (let v = 0; v < n; v++) for (let u = 0; u < n; u++) if (st.cells[(y - dy + v) * W + x + u] === SOLID || st.cells[(y + v) * W + x - dx + u] === SOLID) return false;
     cost += (dx && dy ? 1 + par : 1) + hard; if (dx && dy) par = 1 - par; if (cost > 2 * pace(i)) return false;
     for (let t = 0; t < st.n; t++) if (t !== i && !st.dead[t] && !st.z[t] && st.side[t] !== st.side[i] && st.x[t] < x + n && x < st.x[t] + st.sz[t] && st.y[t] < y + n && y < st.y[t] + st.sz[t]) { if (st.rk[t] > q.most) return false; if (!trod.includes(t)) trod.push(t); } }
@@ -898,7 +904,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
 /** Lays a line-up out in the state arrays. Exported for the tests, which look at one rule at a time. */
 export function begin(set, { creatureCover = true, flying = false, squares = false, backs = false, thirds = false } = {}) { st.creatureCover = creatureCover; st.flying = flying; st.squares = squares; st.backs = backs; st.backed = 0; st.thirds = thirds; st.third = [0, 0, 0, 0]; st.z.fill(0); st.flew.fill(0); st.aloft = st.sky = 0; st.ceil = flying ? set.ceiling ?? SKY : 0;
   const n = set.cards.length; if (n > MAX) throw new Error(`${n} creatures: ${MAX} at most`); record.clear(); record.loose = false;
-  st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
+  st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.segs = set.map.segs ?? null; st.bar = st.segs ? barsOf(st.segs) : null; st.covers = set.map.covers ?? null; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.took.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
   st.attacks = st.diag = 0; st.lastDo = st.lastStrike = st.lastTarget = -1; st.lastHit = false; let e = 0, m = 0;
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);

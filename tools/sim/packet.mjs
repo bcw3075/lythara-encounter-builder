@@ -88,7 +88,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   /** How i perceives j: { state, looks }. By the module's `perceiveOne`; in bright light with a clear line and eyes that aren't dazzled the answer is always the same, so it isn't asked. A wall between their middles stops sight and hearing both. */
   const PLAIN = { state: "observed", looks: true }, HEARD = { state: "hidden", looks: false };
   function perceive(i, j) {
-    const line = !st.solid || open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2), dazzled = st.cv[C.DAZZLED * MAX + i] > 0; if (line && !dazzled) return PLAIN;
+    const line = open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2), dazzled = st.cv[C.DAZZLED * MAX + i] > 0; if (line && !dazzled) return PLAIN;
     const r = perceiveOne({ ...bright, senses: fixedOf(st.card[i]).senses, dazzled, sees: line, heard: line, distance: gap(i, j), known: !!seenAt[i][j] }); return !canTarget(r.state) && bumped[i * MAX + j] === st.turns + 1 ? HEARD : r;
   }
   const senses = (i, j) => canTarget(perceive(i, j).state), awake = i => up(i) && !st.nap[i];
@@ -122,7 +122,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   const mindOf_ = i => own_(i) ?? (nobodys[i] ??= { lost: new Int8Array(MAX), missed: new Int8Array(MAX) }), lostTo = i => mindOf_(i).lost;
   function learn(i) { if (!awake(i)) return; const { lost: l, missed } = mindOf_(i); for (let j = 0; j < st.n; j++) { if (j === i || !st.side[j] || absent[j]) continue; const fine = up(j) && !st.gave[j] && !st.away[j]; if (fine === !l[j]) continue; if (st.away[j]) { if (missed[j]) continue; missed[j] = 1; } if (senses(i, j)) l[j] = fine ? 0 : 1; } }
   /* as its turn begins, one who follows a leader calls out to those of its kind of company who understand it and whom a sound from it reaches (the module's rule for an order: orders.mjs, hearing; it names no distance) */
-  const FOLLOWERS = ["loose", "trained", "drilled"], speaks = (i, j) => FOLLOWERS.includes(st.card[j].discipline) && awake(j) && st.card[i].langs.some(l => st.card[j].langs.includes(l)) && (!st.solid || open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2));
+  const FOLLOWERS = ["loose", "trained", "drilled"], speaks = (i, j) => FOLLOWERS.includes(st.card[j].discipline) && awake(j) && st.card[i].langs.some(l => st.card[j].langs.includes(l)) && (open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2));
   const pass = (i, j) => { const l = lostTo(i), m = lostTo(j); for (let k = 0; k < st.n; k++) if (l[k] && k !== j) m[k] = 1; };
   function calls(i) { if (!awake(i) || st.gave[i] || !FOLLOWERS.includes(st.card[i].discipline) || !lostTo(i).includes(1)) return; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && speaks(i, j)) pass(i, j); }
   const knowsLost = (j, k) => lostTo(j)[k] === 1;

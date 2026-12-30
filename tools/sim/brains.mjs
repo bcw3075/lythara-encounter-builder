@@ -140,7 +140,7 @@ function strikes(i, t, x, y, left, which, knock) {
     if (attacks === 0 && !down && left >= 2 && here && W_.trips && !c.strikes.some(s => s.knock) && tripper(i, t) >= 0 && !(st.will !== null && (st.held[t] || flanks(i, x, y, t))) /* N12a: one who is held, or whom it flanks, is off-guard already: the action goes to a blow */ && canTrip(c.rank, st.card[t].rank) && c.athletics >= W_.tripEdge + Math.max(0, c.level) && (st.will !== null && W_.tripsAlone > 0 || helped(i, t))) { mark(i, "ways", "trips them"); put(DO.TRIP, tripper(i, t), t); left--; attacks++; down = true; continue; }
     let k = best(i, t, x, y, attacks, left, which);
     if (k < 0 && which & 2) { anyShot = true; k = best(i, t, x, y, attacks, left, which); if (k >= 0 && nearer(i, t, x, y, c.strikes[k].inc)) { anyShot = false; left--; x = leg.x; y = leg.y; break; } }   /* only a shot at `worstShot` or worse is left: walk nearer, or, when it can't, shoot */
-    if (k < 0) break; const s = c.strikes[k];
+    if (k < 0) break; const s = c.strikes[k]; if (st.segs !== null && !canHit(i, s, t, x, y)) break;   /* a real place: a move toward a shot can end behind a wall, with no line to the foe yet */
     for (; load[k] > 0; load[k]--) { put(DO.RELOAD, k); left--; }
     put(DO.STRIKE, k, t); left -= s.cost; attacks++; load[k] = s.reload; if (s.thrown && s.pool >= 0) stock[s.pool]--; if (s.spell && s.cast !== null) casts[s.cast]--;
     const then = here && knock ? followUp(i, s, t, left) : -1; if (then >= 0) { put(DO.AREA, then, t); left -= c.areas[then].cost; break; }   /* a power that asks for a Strike that has hit: if it misses, it thinks again */
