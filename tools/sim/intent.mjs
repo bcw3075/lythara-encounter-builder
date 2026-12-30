@@ -5,10 +5,10 @@
    begins: the new one takes over if it is the best at that moment. To flee and to yield don't wait. Whom it goes for is another thing: a leaning, weighed each turn (`goesFor`), except for one it holds.
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
-import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing } from "./engine.mjs";
+import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing, sparesDown } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
-import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
+import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
@@ -239,7 +239,7 @@ const WHEN = {
   "someone defied it before its warriors": (i, w) => w.defier >= 0 && w.pals > 0 ? 1 : 0
 };
 /* someone who lies there for it to feed on: the one it brought down, else the nearest within a move */
-function fallen(i, w) { if (w.meal >= 0 && lies(i, w.meal)) return w.meal; let b = -1, d = 5 * pace(i) + 1; for (let j = 0; j < st.n; j++) if (lies(i, j) && gap(i, j) < d) { d = gap(i, j); b = j; } return b; }
+function fallen(i, w) { if (sparesDown(i)) return -1; if (w.meal >= 0 && lies(i, w.meal)) return w.meal; let b = -1, d = 5 * pace(i) + 1; for (let j = 0; j < st.n; j++) if (lies(i, j) && gap(i, j) < d) { d = gap(i, j); b = j; } return b; }
 /* which of the things that happened can bring a change about: first what the new intent answers to, then what lets the old one go. Anything else that happened leaves the intent as it is */
 const EXPLAINS = { [INTENT.HINDER]: [CAUSE.NEW], [INTENT.LURK]: [CAUSE.CLEARED], [INTENT.GUARD]: [CAUSE.ENTERED, CAUSE.FELL, CAUSE.HIT], [INTENT.SEIZE]: [CAUSE.FELL, CAUSE.LIES, CAUSE.GRIPPED, CAUSE.NEAR, CAUSE.HIT, CAUSE.TIRED] };
 const LETS_GO = { [INTENT.SEIZE]: [CAUSE.ENDED, CAUSE.ROSE, CAUSE.FREED, CAUSE.HIT], [INTENT.GUARD]: [CAUSE.ROSE, CAUSE.CLEARED], [INTENT.LINE]: [CAUSE.FRIEND], [INTENT.HINDER]: [CAUSE.FELL, CAUSE.GONE, CAUSE.FRIEND] };
@@ -265,6 +265,8 @@ function decide(i, w) {
 }
 
 /* ---- whom it goes for: a leaning, weighed each turn ---- */
+/* In a real place. SOFTEST: how much of `hard` (armour that shows, a raised shield) it feels. MENDS: how much the one it has SEEN put a fallen foe back up draws a creature that reads its foes; a leader has its own pull for that (bands.mjs: MENDER). Nine strengths of the two lay within luck of each other (400 fights each); 3 was then tried once on 2,000 fresh fights: 37.5 to 40.1 in 100 for the camp, no harm on five other boards. */
+const SOFTEST = Number(process.env.SIM_SOFTEST ?? .5), MENDS = Number(process.env.SIM_MENDS ?? 3);
 function goesFor(i, w, most = null) {
   if (err.t >= 0 && !st.holds[i]) return !most || most(err.t) ? err.t : -1;   /* a mistake: that one and nobody else */
   if (w.prize >= 0 && st.card[i].nature.held.is) { mark(i, "held"); return w.prize; } if (w.prize >= 0) mark(i, "held"); const from = st.card[i].nature.written && w.intent === INTENT.SHOOT, W_ = weigh(i), reach = reachOf(i), wants = st.card[i].nature.goesFor.is; let b = -1, m = -1e9, big = 0, rich = 0;
@@ -273,7 +275,7 @@ function goesFor(i, w, most = null) {
     let v = -W_.pNear * n; if (j === w.aim) v += W_.pSame; if (W_.pSmall) v += W_.pSmall * (big - st.rk[j]); if (W_.pHurt) { const l = looks(i, j); v += l < .5 ? W_.pHurt : l < 1 ? W_.pHurt / 2 : 0; } if (W_.pAlone && apart(i, j)) v += W_.pAlone; if (W_.pShared) v += W_.pShared * Math.min(3, onIt(i, j)); if (W_.pStung && (w.intent === INTENT.HINDER ? j === w.defier : j === w.stung)) v += W_.pStung; if (W_.pPrize && rich && n < 2) v += W_.pPrize * w.gear[j] / rich;   /* "the nearest on the way in, then ..." */
     if (st.card[i].nature.fights.is.opens === "grabbing" && wants.includes("small") && !canHold(i, j)) v -= 5;   /* "never one too big to coil round" */
     /* N12a: between foes its leanings can't tell apart (a nature that says only "the nearest", two as near): the one that looks more hurt, the one its friends are on, the one held or down. Far too little to turn any leaning; nothing for the mindless */
-    if (st.walks) v -= .5 * hard(i, j);   /* R5a, in a real place: a raised shield, and mail to one who reads its foes, put it off (a FIRST GUESS; `hard` is 0 for a beast): with a softer foe about as near, that one */
+    if (st.walks) v -= SOFTEST * hard(i, j) - (st.card[j].role === "healer" && READS.minds.includes(st.card[i].mind) ? MENDS : 0);   /* R5a, in a real place: a raised shield, and mail to one who reads its foes, put it off (a FIRST GUESS; `hard` is 0 for a beast): with a softer foe about as near, that one */
     if (st.card[i].mind !== "mindless") v += TIES.hurt * (1 - looks(i, j)) + TIES.shared * Math.min(3, onIt(i, j)) + (st.held[j] || st.prone[j] ? TIES.held : 0);
     if (v > m) { m = v; b = j; } }
   if (b >= 0 && st.card[i].nature.picks) drawn(i, w, b, W_, big, rich); return b;
@@ -418,7 +420,7 @@ const DOES = {
     if (n.wants.is === "a meal" && w.prize < 0 && w.meal >= 0 && lies(i, w.meal)) return overMeal(i, w);   /* it brought that one down this very turn: the new intent waits for its next, but it doesn't run on to another (seen.mjs, alone, seed 28) */
     if (n.wants.is === "feeding" && w.prize < 0) { const t = fallen(i, w); if (t >= 0 && feed(i, w, t)) return; } w.only = holding && w.prize >= 0 ? s => s.name === holding || !st.card[i].strikes.some(q => q.name === holding) : n.fights.is.opens === "grabbing" && st.card[i].strikes.some(q => q.grab) ? s => s.grab > 0 : null; if (w.only) mark(i, "ways", holding && w.prize >= 0 ? "uses on the held" : "opens with a grab"); if (w.prize < 0) closeWeapon(i, w); fight(i, w, goesFor(i, w)); },
   [INTENT.DOWN]: (i, w) => { const n = st.card[i].nature, how = n.fights.is, W_ = weigh(i); if (n.written && croak(i, w)) return; w.only = how.opens === "grabbing" && w.prize < 0 && st.card[i].strikes.some(q => q.grab) ? s => s.grab > 0 : null; if (w.only) mark(i, "ways", "opens with a grab");
-    if (n.fallen.is === "keeps hitting" && W_.cruel && (w.mk === null || !gloats(st.card[i])) /* with --mistakes it is a mistake with a cause ("cruelty"), and no roll */ && !st.attacks && me.left > 1) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) { if (toss(i, 100, 3) >= 100 * W_.cruel) break; st.maul = 1; arm(i); const k = best(i, j, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) break; mark(i, "fallen"); put(DO.STRIKE, k, j); me.left--; const t = goesFor(i, w); w.aim = t; st.attacks++; try { fighter(i, { want: t, shots: false, knock: W_.followUps }); } finally { st.attacks--; } return; }
+    if (n.fallen.is === "keeps hitting" && W_.cruel && !sparesDown(i) && (w.mk === null || !gloats(st.card[i])) /* with --mistakes it is a mistake with a cause ("cruelty"), and no roll */ && !st.attacks && me.left > 1) for (let j = 0; j < st.n; j++) if (lies(i, j) && reaches(i, j, me.x, me.y)) { if (toss(i, 100, 3) >= 100 * W_.cruel) break; st.maul = 1; arm(i); const k = best(i, j, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) break; mark(i, "fallen"); put(DO.STRIKE, k, j); me.left--; const t = goesFor(i, w); w.aim = t; st.attacks++; try { fighter(i, { want: t, shots: false, knock: W_.followUps }); } finally { st.attacks--; } return; }
     if (foeGap(i, me.x, me.y) <= 5 || !how.shootsUntil) closeWeapon(i, w); const t = goesFor(i, w); if (how.rush) { chargeIn(i, w, t); if (how.trips) hook(i); return; }
     if (how.shootsUntil && closeBy(i, W_.nearFeet) < W_.shootsUntil && foeGap(i, me.x, me.y) > 5) { const slim = n.written ? slight(i, w) : -1; if (slim >= 0) { closeWeapon(i, w); return fight(i, w, slim); } let f = t >= 0 && nearestHit(i, me.x, me.y, 2) >= 0 ? t : -1; if (f >= 0) { arm(i); if (best(i, f, me.x, me.y, st.attacks, me.left, 2) < 0) f = nearestHit(i, me.x, me.y, 2); w.aim = f; mark(i, "shoots"); return void shoot(i, f, me.x, me.y, me.left); } }
     fight(i, w, t); }

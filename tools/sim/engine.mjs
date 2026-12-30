@@ -94,7 +94,9 @@ export const gap = (i, j, reach = 0) => st.z[i] !== st.z[j] ? gapHigh(st.x[i], s
 export const gapTo = (i, x, y, j, reach = 0) => st.z[i] !== st.z[j] ? gapHigh(x, y, st.sz[i], st.z[i], st.x[j], st.y[j], st.sz[j], st.z[j], reach) : gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j], reach);
 
 /** Would i go for j? A foe that is up and hasn't yielded; a fallen one too while st.maul is set (the mind sets it at the start of each turn it thinks). */
-export const aims = (i, j) => st.side[j] !== st.side[i] && !st.dead[j] && !st.gave[j] && (st.maul === 1 || up(j));
+export const aims = (i, j) => st.side[j] !== st.side[i] && !st.dead[j] && !st.gave[j] && (st.maul === 1 && !sparesDown(i) || up(j));
+/* THE OWNER'S RULE (2026-12-29): no monster picks a hero who is down. It wins over whatever a nature or a mistake says, in a real place (st.walks); the older boards keep their recorded behaviour. SIM_DOWNED: for measuring what the rule changes */
+const DOWNED = !!process.env.SIM_DOWNED; export const sparesDown = i => st.walks && st.side[i] === 1 && !DOWNED;
 /** Feet from i, standing at (x, y), to the nearest foe that is up and hasn't yielded. */
 export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && !st.gave[j]) { const g = gapTo(i, x, y, j); if (g < d) d = g; } return d; }
 

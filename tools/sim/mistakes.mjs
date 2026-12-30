@@ -9,7 +9,7 @@
    The first that shows is the one of that turn; whatever it plans again in that turn it plans in the same way.
    "The wrong save" is another matter: it is no choice but ignorance, so whether it WAS the wrong one the mind can't know. `judged` asks the hero's real card, after the mind is done, for the record only.
    HONEST: `err`, the causes and the plans are worked out while `st` holds only what this creature knows (packet.mjs). */
-import { AIM, C, DO, areaReady, caught, caughtIds, gap, gapTo, has, nameOf, oneOk, pace, put, st, up } from "./engine.mjs";
+import { AIM, C, DO, areaReady, caught, caughtIds, gap, gapTo, has, nameOf, oneOk, pace, put, st, up, sparesDown } from "./engine.mjs";
 import { arm, best, keep, lay, looks, me, nearestHit, reachOf, strikeOf, toss, used, watched, weigh, worthOf } from "./brains.mjs";
 import { CLOSE, MISTAKES, PACK, PRONE, TEMPERS, TEMPER_OF, over } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
@@ -92,7 +92,7 @@ function under(r, t, go, m) { err.row = r; if (r.key === "blind") { err.blind = 
 /* what a mistake that is one step only puts first; the rest of the turn it thinks out afterwards. What that step takes from the plain turn, in damage; null: it can't */
 const FIRST = {
   pride: (i, t, m, plain) => { const k = again(i, m), c = st.card[i]; if (k < 0) return null; put(DO.AREA, k, c.areas[k].type === "one" ? t : me.y * AIM + me.x); return plain * Math.min(1, c.areas[k].cost / me.left) - worthOf(i); },
-  gloat: (i, t, m, plain) => { arm(i); const f = nearestHit(i, me.x, me.y, 1), s = f >= 0 && up(f) ? best(i, f, me.x, me.y, 0, 1, 1) : -1; let cost = plain / me.left; if (s >= 0) { const pn = st.pn; put(DO.STRIKE, s, f); cost = worthOf(i); st.pn = pn; } st.maul = 1; const k = best(i, t, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) return null; put(DO.STRIKE, k, t); return cost; }
+  gloat: (i, t, m, plain) => { if (sparesDown(i)) return null; arm(i); const f = nearestHit(i, me.x, me.y, 1), s = f >= 0 && up(f) ? best(i, f, me.x, me.y, 0, 1, 1) : -1; let cost = plain / me.left; if (s >= 0) { const pn = st.pn; put(DO.STRIKE, s, f); cost = worthOf(i); st.pn = pn; } st.maul = 1; const k = best(i, t, me.x, me.y, 0, 1, 1); st.maul = 0; if (k < 0) return null; put(DO.STRIKE, k, t); return cost; }
 };
 /* one with a nature errs only while it is about fighting somebody; one without, unless it is at bay */
 const free = (i, w) => !st.holds[i] && !has(i, C.FLEEING) && (!over(sayOf(i), "about", "temper") || !st.card[i].nature ? w.intent !== INTENT.STAND : w.intent === INTENT.DOWN || w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER || w.intent === INTENT.SEIZE && w.meal < 0 && st.card[i].nature.wants.is === "a meal");
