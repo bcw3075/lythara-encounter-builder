@@ -147,12 +147,12 @@ export function attach(B) {
   /* c.at (a script's own places by role: me, guard ...), c.also ([name, square, { run }]: other monsters), c.pre.run and c.pre.auto are a script's only */
   /** The bench's fights gone: from the Runner's page, where no question is asked; what is left (that page has no tester, or didn't answer) from this one. */
   async function endFights() { if (!fight()) return; if (!B.bare) await B.ask(BRIDGE, "endFights", { ids: game.combats.filter(c => c.getFlag(NS, "bench")).map(c => c.id) }, 30000).catch(() => {}); for (const x of game.combats.filter(c => c.getFlag(NS, "bench"))) await x.delete({ [RUNNER]: { asked: true } }).catch(() => {}); }
-  /* a case's own walls (c.walls: [x0, y0, x1, y1] in squares), gone before the next one is set up and when the run ends */
+  /* a case's own walls (c.walls: [x0, y0, x1, y1] in squares, then what it doesn't stop, as { move: 0 }), gone before the next one is set up and when the run ends */
   const unwall = async () => { const l = scene().walls.filter(w => w.getFlag(NS, "bench") === "case").map(w => w.id); if (l.length) await scene().deleteEmbeddedDocuments("Wall", l); };
   async function arrange(actor, c) {
     if (B.real && !B.bouts?.on) throw new Error("other sheets sit at the table, and this is written for the bench's five: B.table(false) first"); guard(); await endFights(); await areas().catch(e => say("areas", e.message));
     const s = scene(), b = SPOT[c.board === "open" && c.ranged ? "ranged" : c.board]; await swept(true);
-    await unwall(); if (c.walls) await s.createEmbeddedDocuments("Wall", c.walls.map(l => ({ c: l.map(n => n * PX), flags: { [NS]: { bench: "case" } } })));
+    await unwall(); if (c.walls) await s.createEmbeddedDocuments("Wall", c.walls.map(l => ({ c: l.slice(0, 4).map(n => n * PX), ...(l[4] ?? {}), flags: { [NS]: { bench: "case" } } })));
     const P = party(), have = P.map(a => s.tokens.find(t => t.actorId === a.id)), missing = P.filter((a, n) => !have[n]);
     if (missing.length) await s.createEmbeddedDocuments("Token", await Promise.all(missing.map(async a => { const o = (await a.getTokenDocument({ x: 100, y: 100, sight: { enabled: true } })).toObject(); return { ...o, flags: { ...o.flags, [NS]: { bench: "hero" } } }; })));
     await well(P);

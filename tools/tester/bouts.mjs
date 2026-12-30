@@ -11,6 +11,7 @@ import { PLANTS, planter } from "./plants.mjs";
 
 const PARTY = ["guard", "healer", "caster", "sneak", "champion"], SIZE = { 1: "med", 2: "lg", 3: "huge", 4: "grg" };
 const field = [[14, 7], [17, 8], [18, 6], [16, 10], [15, 9]];
+const beyond = [[16, 7], [19, 8], [20, 6], [18, 10], [17, 9]], hedge = [[5, 0, 5, 14, { move: 0, sound: 0 }]];
 /* the bench's board: open ground west, a wall on x = 21 from y = 5 to 11 (host.mjs). at most four monsters: each has its own turn to judge */
 export const BOUTS = [
   { id: "wolves", monsters: [["Dire Wolf", 6, 5], ["Dire Wolf", 6, 9]], party: field },
@@ -39,6 +40,9 @@ export const BOUTS = [
   { id: "raiders", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 10], ["Goblin Commando", 7, 7], ["Goblin War Chanter", 5, 7]], party: field, prefer: ["fear", "demoralize"] },
   /* the two kinds the Runner's own matrix plays on easy turns (0.87.0) */
   { id: "easy", monsters: [["Goblin Warrior", 8, 4], ["Goblin Commando", 8, 6], ["Goblin Warrior", 8, 8], ["Goblin Commando", 8, 10]], party: field, prefer: ["demoralize"] },
+  /* two stand near the party, two farther off behind a hedge: sight stops at it, sound and steps don't, so those two hear the fight before they see it (0.87.0) */
+  { id: "camp", monsters: [["Goblin Warrior", 9, 5], ["Goblin Commando", 9, 9], ["Goblin Warrior", 1, 5], ["Goblin Commando", 2, 10]], party: beyond, walls: hedge, prefer: ["demoralize"] },
+  { id: "ambush", monsters: [["Wolf", 9, 5], ["Bandit", 9, 9], ["Wolf", 1, 5], ["Bandit", 2, 10]], party: beyond, walls: hedge, prefer: ["fear", "frostbite"] },
   { id: "skeletons", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Skeletal Champion", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "zombies", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 10], ["Zombie Brute", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "guards", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 6], ["Skeleton Guard", 8, 8], ["Skeleton Guard", 8, 10]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
@@ -76,7 +80,7 @@ export function attachBouts(B, H) {
     stopped();
     const plant = plants ? planter(plants, H) : null;
     const rec = { id: `bout/${def.id}/${seed}${wayOf({ auto, natural, mortal, worn, paid, real: H.real?.() })}`, auto, ...(natural ? { natural } : {}), ...(mortal ? { mortal, worn } : {}), ...(paid ? { paid, uses: [] } : {}), creature: def.id, def, seed, rounds, long, dirt, versions: H.versions(), roles: {}, msgs: {}, turns: [], edges: [], meter: [], started: Date.now() }; O.rec = rec;
-    const [[name, i, j], ...rest] = def.monsters, { m, T, also } = await H.setScene({ creature: name, at: { me: [i, j], ...Object.fromEntries(PARTY.map((r, n) => [r, def.party[n]])) }, also: rest.map(([n, x, y]) => [n, [x, y], { run: true, auto }]), pre: { auto } });
+    const [[name, i, j], ...rest] = def.monsters, { m, T, also } = await H.setScene({ creature: name, at: { me: [i, j], ...Object.fromEntries(PARTY.map((r, n) => [r, def.party[n]])) }, also: rest.map(([n, x, y]) => [n, [x, y], { run: true, auto }]), pre: { auto }, walls: def.walls });
     const M = [m, ...also].map(t => t.id), P = T.map(t => t.id), kind = Object.fromEntries(M.map((id, n) => [id, def.monsters[n][0]])), items = {}, used = {}, gone = new Set(), kept = {}, demoralized = new Set(); const seats = PARTY.slice(0, P.length); seats.forEach((r, n) => { rec.roles[r] = P[n]; }); if (H.real?.()) rec.real = true; rec.roles.me = M[0];
     for (const [k, id] of M.entries()) if (def.monsters.slice(0, k).some(x => x[0] === def.monsters[k][0])) await H.token(id).update({ name: `${def.monsters[k][0]} ${k + 1}` });
     const order = []; for (let n = 0; n < Math.max(M.length, P.length); n++) { if (M[n]) order.push(M[n]); if (P[n]) order.push(P[n]); } rec.order = order.length; rec.heroes = Object.fromEntries(seats.map((r, n) => [r, H.heroOf?.(H.token(P[n]).actor) ?? null]));

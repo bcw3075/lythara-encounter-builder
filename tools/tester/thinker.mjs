@@ -41,6 +41,7 @@ function forced({ you, perceived = [], allies = [] }, held, prone, others) {
   return list;
 }
 
+const WAY = { east: [1, 0], "south-east": [1, 1], south: [0, 1], "south-west": [-1, 1], west: [-1, 0], "north-west": [-1, -1], north: [0, -1], "north-east": [1, -1] };
 const INSIDE = /\bin the swarm['’]s space|\bin its space/i;
 /** Is this one in its own grip? Since 0.78.0 the packet names who holds whom; before that a Grabbed was anybody's. */
 export const gripped = (packet, f) => f.heldBy ? f.heldBy.includes("you") : (packet.schema ?? 0) < 27 && /grabbed|restrained/.test(JSON.stringify(f.conditions ?? []).toLowerCase());
@@ -51,6 +52,9 @@ export function options(packet) {
   const you = packet.you, left = you.actionsLeft ?? 0, out = [], add = (key, cost, steps) => { if (cost <= left) out.push({ key, cost, steps }); }, conds = JSON.stringify(you.conditions ?? []).toLowerCase(), held = mustStay(you);
   const foes = (packet.perceived ?? []).filter(p => /^E/.test(p.label) && p.square && !GONE.test(p.healthWord ?? "")).map(p => ({ ...p, d: feetBetween(you, p) })).sort((a, b) => a.d - b.d || a.label.localeCompare(b.label)), others = [...(packet.perceived ?? []), ...(packet.allies ?? [])].filter(o => o.square);
   if (you.fleeing || you.confused) return forced(packet, held, /prone/.test(conds), others);
+  /* it hears a fight it can't see (0.87.0): it goes that way, twice if it can */
+  const noise = packet.hears?.fight ?? packet.hears?.alarm?.[0], way = WAY[noise?.way]; if (!foes.length && way && !held && !/prone|unconscious/.test(conds)) { const far = Math.max(2, Math.round((noise.about ?? 30) / 5)), at = q => ({ square: [q[0] + way[0] * far, q[1] + way[1] * far], size: "med" }), to = squaresBy(you, at(you.square), others, 0, you.speed ?? 25)[0];
+    if (to) { const on = squaresBy({ ...you, square: to }, at(you.square), others, 0, you.speed ?? 25)[0]; if (on) add("toward-noise", 2, [{ do: "stride", to }, { do: "stride", to: on }]); add("toward-noise", 1, [{ do: "stride", to }]); } }
   const strikes = (you.strikes ?? []).filter(s => !s.sheathed && s.reach !== 0 && !s.toLoad), melee = strikes.filter(s => s.range == null), ranged = strikes.filter(s => s.range != null), num = v => Number(String(typeof v === "object" ? v?.increment ?? v?.max ?? 30 : v).match(/\d+/)?.[0] ?? 30);
   if (/prone/.test(conds) && !held && !/unconscious/.test(conds)) add("stand", 1, [{ do: "stand" }]);
   const follow = s => (you.abilities ?? []).filter(a => a.followUp && (s.effects ?? []).some(e => e.replace(/^improved-/, "") === a.id.replace(/^improved-/, "")));

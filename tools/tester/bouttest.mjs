@@ -123,6 +123,8 @@ export function boutTests(check) {
     check("owed: a power left on its card without its line, and an aura needs none", none && !has && !aura, [none, has, aura]);
     check("owed: a step handed back without its record", ow({ k: { r: "R", i: 0 } }) && ow({}) && !ow({ k: { r: "R", i: 1 } }) && !ow(null)); }
 
+  { const h = (hears, foes = []) => plansFor({ ...pk({ size: "med", square: [2, 10], speed: 25 }, foes), hears }, () => .1).filter(p => p.steps[0].do === "stride")[0]?.steps.map(s => `${s.do} ${s.to}`).join() ?? "";
+    check("thinker: it goes toward a fight it only hears, and stays when all is quiet", /^stride 7,\d+/.test(h({ fight: { way: "east", about: 80 } })) && h({ quiet: true }) === "" && h(null) === "", [h({ fight: { way: "east", about: 80 } }), h({ quiet: true })]); }
   /* a matrix turn's first step can be over before the watching starts (0.87.0, both seen live) */
   { const st = (i, message, seen = true) => ({ i, step: { do: "strike" }, claim: { attack: { message } }, events: seen ? [{ k: "msg", id: message }] : [] }), k = { do: "strike" }, trip = { do: "ability", attack: true }, shout = { do: "ability" }, step = { do: "step" }, go = (l, all) => { const r = lateStart(l, all); return `${r.steps.map(S => S.i)}|${r.missed}`; };
     check("late: a Trip over before the watching counts as an attack", go([st(1, "a"), st(2, "b")], [trip, k, shout]) === "1,2|1"); check("late: a first Strike whose card was already there isn't judged, and counts", go([st(0, "a", false), st(1, "b"), { i: 2, step, events: [] }], [k, k, step]) === "1,2|1");
