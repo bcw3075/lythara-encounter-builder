@@ -37,6 +37,8 @@ export const BOUTS = [
   { id: "bones", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Zombie Shambler", 9, 6], ["Zombie Shambler", 9, 8]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   /* one kind each: goblins, skeletons and zombies are what the Runner's new minds are proven on first */
   { id: "raiders", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 10], ["Goblin Commando", 7, 7], ["Goblin War Chanter", 5, 7]], party: field, prefer: ["fear", "demoralize"] },
+  /* the two kinds the Runner's own matrix plays on easy turns (0.87.0) */
+  { id: "easy", monsters: [["Goblin Warrior", 8, 4], ["Goblin Commando", 8, 6], ["Goblin Warrior", 8, 8], ["Goblin Commando", 8, 10]], party: field, prefer: ["demoralize"] },
   { id: "skeletons", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Skeletal Champion", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "zombies", monsters: [["Zombie Shambler", 9, 4], ["Zombie Shambler", 9, 10], ["Zombie Brute", 8, 7]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   { id: "guards", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 6], ["Skeleton Guard", 8, 8], ["Skeleton Guard", 8, 10]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
@@ -90,7 +92,9 @@ export function attachBouts(B, H) {
         rec.turns.push(turn); let asked = null; unanswered = false;
         try {
           if (side === "monster" && up(body(H.snap(), who))) asked = await H.asked(who, old[who], tend);
-          turn.askMs = Date.now() - turn.at; if (asked) row.askMs.push(turn.askMs); await settle(900);
+          turn.askMs = Date.now() - turn.at; if (asked) row.askMs.push(turn.askMs);
+          /* the Runner's own matrix plays at once: it is followed from the moment it is seen, and this change of turn isn't judged (its results run into the turn's first step) */
+          if (auto && asked?.by?.by === "matrix") { turn.mark = H.mark(); turn.fol = H.follow?.(who, asked.id) ?? null; edge = null; } else await settle(900);
           if (edge) { edge.after = H.snap(); edge.events = H.since(edge.mark); delete edge.mark; H.keepCards(rec, edge.events); edge.cards = edge.events.filter(e => e.k === "msg").length; edge.to = who; rec.edges.push(edge); edge = null; }
           turn.start = H.snap();
           if (side === "monster") await (paid ? thought(turn, asked, who) : monster(turn, asked, rnd)); else await member(turn, rnd);
@@ -145,6 +149,8 @@ export function attachBouts(B, H) {
       for (let again = 0; again < 4 && r; again++) {
         if (!r.packet) { turn.idle = r.note ?? r.state; return; } if (!turn.packet) turn.packet = plain(r.packet);
         const sub0 = { id: rec.id, creature: kind[who], roles: { ...rec.roles }, msgs: rec.msgs, items: items[kind[who]] ??= H.itemsOf(kind[who]) }; turn.slow ??= alwaysSlowed(sub0.items);
+        if (r.by?.by === "matrix") { const next = await byMatrix(turn, r, who, sub0); if (next === undefined) return; r = next; continue; }
+        if (r.notEasy) (turn.notEasy ??= []).push(r.notEasy);
         let took = null, fol = null; for (const p of plansFor(r.packet, rnd, used[kind[who]] ??= { ...def.tries })) { stopped(); const c = await H.checkPlan(r, p.steps).catch(e => { if (e.stall) throw e; return { ok: false, reason: `the check itself failed: ${e.message}` }; }), t = { tag: p.tag, steps: p.steps, ok: !!c?.ok, reason: c?.reason ?? null, answer: true }; turn.tried.push(t);
           if (p.tag === "mustRefuse") { used[kind[who]].mustRefuse = 1; continue; } if (!t.ok) { for (const key of p.keys) used[kind[who]][key] = (used[kind[who]][key] ?? 0) + .5; continue; }
           const sub = H.subRecord(sub0, r, who, { id: `turn ${turn.n}`, board: "bout", steps: p.steps, want: plant ? plant.wish(p.steps, degreesFor(p.steps, rnd)) : degreesFor(p.steps, rnd), pre: {}, tend: () => { if (mine === fightNo) O.beat = Date.now(); return tend(); }, calm: 900, playerSave: true, attacksBefore: madeBefore(turn) }); fol = auto ? H.follow?.(who, r.id) ?? null : null; if (auto) turn.mark ??= H.mark();   /* Auto begins at once: its first Strike can be over before the answer is read (2026-12-27) */ try { sub.answer = await H.submit(r, p.steps); } catch (e) { fol?.stop(); throw e; }
@@ -157,6 +163,19 @@ export function attachBouts(B, H) {
         const q = H.latest(who); if (H.now() !== who || !q || q.id === r.id || !["requested"].includes(q.state)) return; r = await H.asked(who, r.id, tend);
       }
       if (r) { turn.idle = "asked again more than four times"; await H.giveUp(r.id).catch(() => {}); }
+    }
+
+    /** An easy turn the Runner's own matrix planned (0.87.0): nothing is handed in; it is watched and judged like any turn on Auto. Answers the next request,
+        the same turn when its plan was refused and goes out to be thought about, or undefined when the turn is over. */
+    async function byMatrix(turn, r, who, sub0) {
+      const fol = turn.fol ?? null; delete turn.fol; const M0 = turn.matrix = { id: r.id, plan: plain(r.plan), kind: kind[who], packet: plain(r.packet) };
+      let q = r; for (const end = Date.now() + 20000; q?.id === r.id && q.state === "submitted" && Date.now() < end;) { stopped(); await H.sleep(50); q = H.latest(who); }
+      if (!q || q.id === r.id && q.state === "requested") { fol?.stop(); M0.refused = q?.notEasy ?? "?"; turn.mark = undefined; await settle(300); return q ?? undefined; }
+      M0.steps = plain(q.steps); if (!auto) { turn.idle = "a matrix turn is only followed on Auto"; return; }
+      const sub = H.subRecord(sub0, q, who, { id: `turn ${turn.n}`, board: "bout", free: true, steps: plain(q.steps ?? r.plan?.steps ?? []), want: (q.steps ?? []).map(() => null), pre: {}, tend: () => tend(), calm: 900, playerSave: true, attacksBefore: madeBefore(turn) }); sub.answer = { state: "ready" };
+      (turn.autoPlans ??= []).push(sub.case.steps); turn.autoItems ??= Object.fromEntries(Object.entries(sub0.items ?? {}).filter(([, i]) => i.bonus != null).map(([id, i]) => [id, { name: i.name, bonus: i.bonus, traits: i.traits }]));
+      const saves = {}; let next = null; try { next = await watch(turn, r, who, saves, fol); } finally { await told(turn, sub, who, fol, saves); }
+      M0.end = H.latest(who)?.id === r.id ? H.latest(who).state : "asked again"; return next ?? undefined;
     }
 
     /** A turn thought for by the API: its plan is waited for, then pressed step by step and judged like any other. What it was told, what it answered and
