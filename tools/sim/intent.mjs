@@ -8,7 +8,7 @@
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
-import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, STANDS, SURRENDER, alarm, noFighter } from "./brain.table.mjs";
+import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
 import { CELLS, TRUNK, W } from "./maps.mjs";
@@ -267,6 +267,8 @@ function goesFor(i, w, most = null) {
   for (let j = 0; j < st.n; j++) { if (!foe(i, j) || !up(j) || st.gave[j] || most && !most(j)) continue; let n = 0; if (!reaches(i, j, me.x, me.y)) { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, j, reach); n = s < 0 ? 20 : movesTo(i, s); if (n > 20) n = 20; else if (s >= 0) n = (n + dist[s] / pace(i)) / 2; if (st.flying && wings(i)) n = Math.min(n, Math.max(0, gapTo(i, me.x, me.y, j) - Math.max(0, reach)) / (5 * wing(i))); /* by air */ if (from && canShoot(i, j)) n = Math.min(n, gapTo(i, me.x, me.y, j) / LADDERS.shotFeet); }   /* of two as many moves off, the nearer */
     let v = -W_.pNear * n; if (j === w.aim) v += W_.pSame; if (W_.pSmall) v += W_.pSmall * (big - st.rk[j]); if (W_.pHurt) { const l = looks(i, j); v += l < .5 ? W_.pHurt : l < 1 ? W_.pHurt / 2 : 0; } if (W_.pAlone && apart(i, j)) v += W_.pAlone; if (W_.pShared) v += W_.pShared * Math.min(3, onIt(i, j)); if (W_.pStung && (w.intent === INTENT.HINDER ? j === w.defier : j === w.stung)) v += W_.pStung; if (W_.pPrize && rich && n < 2) v += W_.pPrize * w.gear[j] / rich;   /* "the nearest on the way in, then ..." */
     if (st.card[i].nature.fights.is.opens === "grabbing" && wants.includes("small") && !canHold(i, j)) v -= 5;   /* "never one too big to coil round" */
+    /* N12a: between foes its leanings can't tell apart (a nature that says only "the nearest", two as near): the one that looks more hurt, the one its friends are on, the one held or down. Far too little to turn any leaning; nothing for the mindless */
+    if (st.card[i].mind !== "mindless") v += TIES.hurt * (1 - looks(i, j)) + TIES.shared * Math.min(3, onIt(i, j)) + (st.held[j] || st.prone[j] ? TIES.held : 0);
     if (v > m) { m = v; b = j; } }
   if (b >= 0 && st.card[i].nature.picks) drawn(i, w, b, W_, big, rich); return b;
 }
