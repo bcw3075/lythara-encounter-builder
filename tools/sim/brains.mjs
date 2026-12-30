@@ -29,8 +29,10 @@
    Flanks: of the ways to get at a foe it takes one that flanks when that costs no action more, in moves as they are really laid, and leaves the Strike; standing in reach already, it Steps into a flank while that leaves it two Strikes, or in place of a third
    Strike at -10. Otherwise nothing better is open to it, and it takes that third Strike. They don't think of cover.
    A plan never says a target's real AC: the minds guess it from their own level. */
+import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
 import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { modulesOf } from "./modules.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
 import { CELLS, MAXCELLS, W } from "./maps.mjs";
@@ -583,12 +585,12 @@ const layKept = () => { st.pn = kept.pn; st.pathN = kept.pathN; for (let k = 0; 
 function turnWorth(i, x0, y0) {
   const c = st.card[i]; let x = x0, y = y0, v = 0, cost = 0, attacks = st.attacks, top = 0, dared = false;
   for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
-  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.STRIDE || d === DO.STEP ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
-    if ((d === DO.STRIDE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if (d === DO.STRIDE && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
-    if (d === DO.STRIDE || d === DO.STEP) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : TURN.other) * top; }
+  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
+    if ((d === DO.STRIDE || d === DO.TUMBLE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if ((d === DO.STRIDE || d === DO.TUMBLE) && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
+    if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : TURN.other) * top; }
   v -= TURN.idle * top * Math.max(0, st.left - cost);
   let foes = 0, pals = 0, lvl = 0; for (let j = 0; j < st.n; j++) { if (j === i || !up(j) || st.gave[j]) continue; if (st.side[j] !== st.side[i]) { const g = gapTo(i, x, y, j); if (g <= 2 * TURN.near) { foes += g <= 5 ? 1 : g <= TURN.near ? .5 : .25; lvl = Math.max(lvl, st.card[j].level); } } else if (gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= TURN.pals) pals++; }
-  const w = st.will, bold = c.nature?.fights?.is?.rush ? TURN.bold : has(i, C.FRIGHTENED) ? TURN.afraid : 1;
+  const w = st.will, bold = dangerOf(i, c.nature?.fights?.is?.rush ? TURN.bold : has(i, C.FRIGHTENED) ? TURN.afraid : 1);
   const takes = Math.min(1, (4 + 2 * Math.max(0, lvl)) / Math.max(1, st.hp[i])) * 2 * top; if (dared) { let l = 0; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && up(j) && st.react[j]) l = Math.max(l, st.card[j].level); v -= TURN.dared * Math.min(1, (4 + 2 * Math.max(0, l)) / Math.max(1, st.hp[i])) * 2 * top; }
   turnWorth.top = top; return v - bold * foes / (1 + pals) * takes;
 }
@@ -603,12 +605,13 @@ function review(i) {
   const x = st.x[i], y = st.y[i], left = st.left, par = st.diag; let bestV = turnWorth(i, x, y), got = false; bestV += TURN.margin * turnWorth.top; keepPlan();
   /* what its own entry says outweighs the count: one that shoots "only when it can reach nobody" and has laid a blow hand to hand this turn doesn't stand off with a sling instead, however much safer (2026-12-30: bandits in a roadside ambush never came out of the brush) */
   const blow = () => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIKE && !c.strikes[st.pa[k]].ranged) return true; return false; }, closes = c.nature?.picks?.shoots === "only when it can reach nobody" && blow();
-  const tryIt = lay => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn || closes && !blow()) return; const v = turnWorth(i, x, y); if (v > bestV) { bestV = v; got = true; keepPlan(); } };
+  let tell = null; const tryIt = (lay, pay = 0, sure = 1, says = null) => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn || closes && !blow() && !says) return; let v = turnWorth(i, x, y); v = (v + pay * turnWorth.top) * (v > 0 ? sure : 1); if (v > bestV) { bestV = v; got = true; tell = says; keepPlan(); } };
   tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
   tryIt(() => { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); });
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
   if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
-  layKept(); if (got) st.weighed = (st.weighed ?? 0) + 1;
+  if (!posted && !w.post) for (const m of modulesOf(c)) if (m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched });   /* the mind modules' turns (modules.mjs) */
+  layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;
 }
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */
 function bites(i, x, y, left, moved = false) {

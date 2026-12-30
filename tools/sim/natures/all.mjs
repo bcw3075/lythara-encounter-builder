@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SILENT, picks, shapeOf, slugOf } from "./schema.mjs";
+import { answered } from "../layers.mjs";
 import { LADDERS, OWN_WORDS, TEMPERS, bandOf, moraleRow, numbersOf } from "../brain.table.mjs";
 
 export const FOLDER = path.join(path.dirname(fileURLToPath(import.meta.url)), "all");
@@ -14,7 +15,7 @@ const WANTS = { "its place kept": "nobody in its place", "a meal": "a meal", fee
 
 /** A checked draft as the brain reads it, for the creature of this card (its own Mind stands in where the entry is silent). */
 export function structOf(d, card) {
-  const p = picks(d), n = numbersOf(p), P = d.plays, from = k => Array.isArray(P[k]) ? P[k].map(x => x.from).join(" / ") : P[k]?.from ?? null, one = (k, is, more = {}) => ({ is, ...more, from: from(k) }), ways = p.ways ?? [], has = w => ways.some(x => x.is === w), named = w => ways.find(x => x.is === w)?.with;
+  const p = answered(card, picks(d), SILENT), n = numbersOf(p), P = d.plays, from = k => Array.isArray(P[k]) ? P[k].map(x => x.from).join(" / ") : P[k]?.from ?? null, one = (k, is, more = {}) => ({ is, ...more, from: from(k) }), ways = p.ways ?? [], has = w => ways.some(x => x.is === w), named = w => ways.find(x => x.is === w)?.with;
   const fights = { ...(has("opens with a grab") ? { opens: "grabbing" } : {}), ...(named("uses on the held") ? { holding: named("uses on the held") } : {}), ...(named("close weapon") ? { beside: named("close weapon") } : {}), ...(has("charges in") ? { rush: true } : {}), ...(has("trips them") ? { trips: true } : {}), ...(has("raises its shield") ? { shield: true } : {}), ...(has("strikes and slips back") ? { slipsBack: true } : {}), ...(n.shootsUntil !== null ? { shootsUntil: true } : {}), ...(has("uses a power") ? { powers: ways.filter(w => w.is === "uses a power").map(w => [w.with, w.on]) } : {}) };
   const silent = p.givesUp === SILENT, never = p.givesUp === "never" || silent && moraleRow({ ...card, mind: p.mind, nature: {} /* as it will be played: a swarm with a nature (N8i) */ }).weights === null, also = p.alsoGivesUp ?? [], corner = CORNERED[p.cornered ?? "never yields"];
   return { written: true, picks: p, numbers: n, band: bandOf(p), mistakes: Object.fromEntries((p.mistakes ?? []).map(m => [m.is, m.ever])),

@@ -5,6 +5,7 @@
    begins: the new one takes over if it is the best at that moment. To flee and to yield don't wait. Whom it goes for is another thing: a leaning, weighed each turn (`goesFor`), except for one it holds.
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
+import { pullOf } from "./layers.mjs";
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
@@ -279,12 +280,14 @@ function goesFor(i, w, most = null) {
     if (st.card[i].nature.fights.is.opens === "grabbing" && wants.includes("small") && !canHold(i, j)) v -= 5;   /* "never one too big to coil round" */
     /* N12a: between foes its leanings can't tell apart (a nature that says only "the nearest", two as near): the one that looks more hurt, the one its friends are on, the one held or down. Far too little to turn any leaning; nothing for the mindless */
     if (st.walks) v -= SOFTEST * hard(i, j) - (st.card[j].role === "healer" && READS.minds.includes(st.card[i].mind) ? MENDS : 0);   /* R5a, in a real place: a raised shield, and mail to one who reads its foes, put it off (a FIRST GUESS; `hard` is 0 for a beast): with a softer foe about as near, that one */
+    if (st.walks && st.side[i] === 1) v += pullOf(i, j, SEE);
     if (st.card[i].mind !== "mindless") v += TIES.hurt * (1 - looks(i, j)) + TIES.shared * Math.min(3, onIt(i, j)) + (st.held[j] || st.prone[j] ? TIES.held : 0);
     if (v > m) { m = v; b = j; } }
   if (b >= 0 && st.card[i].nature.picks) drawn(i, w, b, W_, big, rich); return b;
 }
 /* for the count alone: what drew it to b */
 function drawn(i, w, b, W_, big, rich) { let n = 0; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) n++; if (n < 2) return; mark(i, "goesFor", "near"); if (b === w.aim) mark(i, "goesFor", "same"); if (W_.pSmall && big > st.rk[b]) mark(i, "goesFor", "small"); if (W_.pHurt && looks(i, b) < 1) mark(i, "goesFor", "hurt"); if (W_.pAlone && apart(i, b)) mark(i, "goesFor", "alone"); if (W_.pShared && onIt(i, b)) mark(i, "goesFor", "shared"); if (W_.pStung && b === (w.intent === INTENT.HINDER ? w.defier : w.stung)) mark(i, "goesFor", "hurter"); if (W_.pPrize && rich && w.gear[b] === rich) mark(i, "goesFor", "prize"); }
+export const SEE = { apart: (i, j) => apart(i, j) ? 1 : 0, looks: (i, j) => looks(i, j), onIt: (i, j) => onIt(i, j), hard: (i, j) => hard(i, j), aim: i => st.will?.aim ?? -1, stung: i => st.will?.stung ?? -1 };
 const apart = (i, j) => { for (let k = 0; k < st.n; k++) if (k !== j && foe(i, k) && up(k) && gap(j, k) <= 10) return false; return true; };
 /* friends at a foe: near enough to hit it, or it is the one its side was last seen to go for */
 const onIt = (i, j) => { let n = j === st.mark[st.side[i]] ? 1 : 0; for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && gap(k, j, st.card[k].reach) <= Math.max(5, st.card[k].reach)) n++; return n; };
