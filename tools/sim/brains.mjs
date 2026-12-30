@@ -29,6 +29,7 @@
    Flanks: of the ways to get at a foe it takes one that flanks when that costs no action more, in moves as they are really laid, and leaves the Strike; standing in reach already, it Steps into a flank while that leaves it two Strikes, or in place of a third
    Strike at -10. Otherwise nothing better is open to it, and it takes that third Strike. They don't think of cover.
    A plan never says a target's real AC: the minds guess it from their own level. */
+import { reach } from "./boards/geometry.mjs";
 import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
@@ -115,6 +116,9 @@ function filler(i, x, y, than = 0, earned = -1, t = -1) {
   return false;
 }
 const spare = (i, left, x, y) => { while (left > 0 && st.pn < 10 && filler(i, x, y)) left--; };
+/* R3b, in a real place: actions over after a walk that ends short of the foes go to a shot, when it has one; only then to what `spare` knows */
+const HUSH = 30;   /* a FIRST GUESS: a Stride and a reach */
+const rest = (i, left, x, y) => { if (st.walks && left > 0 && !st.card[i].role) { const f = nearestHit(i, x, y, 2); if (f >= 0) return void strikes(i, f, x, y, left, 2, 0); } spare(i, left, x, y); };
 /** Fills what is left of the turn with Strikes at t from (x, y), and with what follows from them. knock: 0 nothing, 1 only what is free, 2 all of it. Returns the actions still left. */
 function strikes(i, t, x, y, left, which, knock) {
   const c = st.card[i], W_ = weigh(i); let here = x === st.x[i] && y === st.y[i], attacks = st.attacks, down = st.prone[t] === 1 || !!st.card[t].immune?.has("prone"), squeezed = false; arm(i); anyShot = false;
@@ -238,10 +242,12 @@ function fighter(i, { want = -1, shots = true, knock = 0, flank = true, dash = f
     if (f >= 0) { let go = !near; if (near) { const a = runOf(i, f, x, y, left, 2), q = to >> 1, u = q % W, v = (q - u) / W, g = t >= 0 && reaches(i, t, u, v) ? t : nearestHit(i, u, v, 1); go = g < 0 || a * W_.shotPull >= runOf(i, g, u, v, left - steps, 1); mark(i, "shoots"); } if (go) return shoot(i, f, x, y, left); } }
   if (team && !near) { leg.used = 0; leg.x = x; leg.y = y; if (to >= 0 && !back) putWay(i, to, 1); else advance(i, back); return spare(i, left - leg.used, leg.x, leg.y); }
   if (wait && to >= 0 && !near && friendsComing(i)) {   /* nothing to gain by arriving now: up to 30 feet from the nearest foe (less for the slow, who couldn't Strike from there next turn), and no nearer */
-    const keep = Math.min(W_.keepOff, W_.keepMoves * c.speed + reach); if (foeGap(i, x, y) > keep) { putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) return spare(i, left - leg.used, leg.x, leg.y); } }
+    const keep = Math.min(W_.keepOff, W_.keepMoves * c.speed + reach); if (foeGap(i, x, y) > keep) { putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) return rest(i, left - leg.used, leg.x, leg.y); } }
   if (st.squares && to >= 0 && !near && steps < 99 && !team && !st.holds[i] && !back) { if (halt(i, t, x, y, par, left, to, most, reach)) return spare(i, left - leg.used, leg.x, leg.y); find(); }
   /* alone: no farther than leaves it two moves for the turn in which it Strikes; the actions over go to what `spare` knows, or to waiting */
   if (wait && to >= 0 && !near && steps < 99 && steps - W_.arriveWith < left && alone(i)) { leg.used = 0; leg.x = x; leg.y = y; if (steps > W_.arriveWith) putWay(i, to, steps - W_.arriveWith); return spare(i, left - leg.used, leg.x, leg.y); }
+  /* R3c, in a real place: it can Strike nobody this turn. One with a mind doesn't spend the whole turn running into their reach to stand there with nothing left: it stops a Stride short of them (keepOff) and shoots if it can. Animals and the mindless run on */
+  if (st.walks && to >= 0 && !near && steps < 99 && !team && !st.holds[i] && !back && c.mind !== "mindless" && c.mind !== "animal") { const pn = st.pn, pathN = st.pathN; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= W_.keepOff); if (leg.used) return rest(i, left - leg.used, leg.x, leg.y); st.pn = pn; st.pathN = pathN; if (foeGap(i, x, y) >= W_.keepOff / 2 && nearestHit(i, x, y, 2) >= 0) return rest(i, left, x, y); find(); }
   if (to < 0) { to = closest(i, x, y);
     if (to < 0) { if (st.maul || team || st.will !== null && W_.spares) return spare(i, left, x, y); st.maul = 1; find(); if (to < 0) return spare(i, left, x, y); } }   /* no way nearer to anyone standing: the fallen */
   if (dist[to] > 0) {
@@ -578,10 +584,12 @@ function looksRound(i) {
   if (b < 0) return false; putWay(i, b, left); return leg.used > 0;
 }
 function search(i) {
-  for (const q of st.seek) { if (q < 0) { if (looksRound(i)) return; continue; } const gx = q % W, gy = (q - gx) / W, far = (x, y) => gapFt(x, y, st.sz[i], gx, gy, 1); if (!far(me.x, me.y)) continue; flood(i, me.x, me.y, me.par, FAR); let b = -1, d = far(me.x, me.y), n = 0;
+  for (const q of st.seek) { if (q < 0) { if (looksRound(i)) return; continue; } const gx = q % W, gy = (q - gx) / W, walk = st.walks ? reach(st.cells, st.segs ?? [], [q]) : null, far = walk ? (x, y) => 5 * walk[y * W + x] /* R3a, in a real place: by the way there on foot, not as the crow flies: a nook nearer through the rock is no nearer */ : (x, y) => gapFt(x, y, st.sz[i], gx, gy, 1); if (!far(me.x, me.y)) continue; flood(i, me.x, me.y, me.par, FAR); let b = -1, d = far(me.x, me.y), n = 0;
     for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || !dist[s]) continue; const c = s >> 1, x = c % W, y = (c - x) / W, g = far(x, y); if (g > d || g === d && (b < 0 || dist[s] >= n) || !standable(i, x, y)) continue; b = s; d = g; n = dist[s]; }
-    if (b >= 0) { putWay(i, b, me.left); if (leg.used) return spare(i, me.left - leg.used, leg.x, leg.y); } }
-  spare(i, me.left, me.x, me.y);
+    /* R3d, in a real place. One with a mind doesn't run blind into a noise: while it is more than HUSH feet from it by the way there, it stops that far short and looks (next turn it sees who is there, and is its own creature). And one that has come to where it was going with actions left goes on to the next thing it knows of */
+    if (b >= 0) { const wary = st.walks && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal" && far(me.x, me.y) > HUSH; putWay(i, b, me.left, wary ? (u, v) => far(u, v) >= HUSH : null);
+      if (leg.used) { if (st.walks && !wary && me.left > leg.used && far(leg.x, leg.y) <= 10) { me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; continue; } return rest(i, me.left - leg.used, leg.x, leg.y); } } }
+  rest(i, me.left, me.x, me.y);
 }
 function mindOf(i) {
   const c = st.card[i], left = st.left; if (left <= 0) return; st.back = 0; st.maul = weigh(i).fallen > 0 ? 1 : 0; used.shield = used.scare = used.retch = false;
