@@ -34,6 +34,9 @@ function ready(sc, folder) {
   const party = ground(sc.party); if (party.length < sc.party.size) throw new Error(`scenario ${sc.id}: no room for the party.`);
   const exit = sc.exit ? ground({ at: sc.exit }).map(([x, y]) => y * b.w + x) : null; if (sc.exit && !exit.length) throw new Error(`scenario ${sc.id}: the way out is in the rock.`);
   if (sc.guard && !free(...sc.guard.at)) throw new Error(`scenario ${sc.id}: what they guard is in the rock.`);
+  /* R4c: everybody can walk to everybody, and to the way out, as the engine walks (no diagonal past a corner of rock; wall lines are not known here, so a board with them is not checked). The first cave's bolt hole and midden hung on such diagonals for a night, and nobody could flee */
+  if (!b.segs?.length && party.length) { const seen = new Uint8Array(b.w * b.h), list = [party[0][1] * b.w + party[0][0]]; seen[list[0]] = 1; for (let k = 0; k < list.length; k++) { const x = list[k] % b.w, y = (list[k] - x) / b.w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy || !free(x + dx, y + dy) || dx && dy && !(free(x + dx, y) && free(x, y + dy))) continue; const q = (y + dy) * b.w + x + dx; if (!seen[q]) { seen[q] = 1; list.push(q); } } }
+    for (const g of groups) if (!g.squares.some(([x, y]) => seen[y * b.w + x])) throw new Error(`scenario ${sc.id}: nobody can walk from the party to ${g.id}.`); if (exit && !exit.some(q => seen[q])) throw new Error(`scenario ${sc.id}: nobody can walk to the way out.`); }
   return { ...sc, b, groups, partyAt: party, exitAt: exit };
 }
 /** The fight a seed plays: one of the scenarios, as a set like lineup's. set.scenario names it; set.setting carries starts (each creature's own) and posts (who stands at one). */
