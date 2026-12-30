@@ -447,7 +447,7 @@ export function mend(t, n) {
 }
 
 /** One attack roll and what it does: the Strike itself, or a Reactive Strike (reacting). n: attacks made this turn. Returns the degree of success. */
-function swing(i, s, b, n, reacting) { if (st.aloft && !s.ranged) record.reaches3(st, i, b, s.reach); const had = doer; doer = i; st.noisy = true; const deg = blow(i, s, b, n, reacting); doer = had; return deg; }
+function swing(i, s, b, n, reacting) { if (st.aloft && !s.ranged) record.reaches3(st, i, b, s.reach); const had = doer; doer = i; st.noisy = true; st.din = st.y[i] * W + st.x[i];   /* where the fight was last heard from (packet.mjs: hearing) */ const deg = blow(i, s, b, n, reacting); doer = had; return deg; }
 function blow(i, s, b, n, reacting) {
   const c = st.card[i]; attackNumbers(i, s, b, st.x[i], st.y[i], n, reacting); const off = atk.off, why = atk.why; if (st.card[b].dodge) dodge(i, b, n);
   let face = d20(i); if (!reacting && st.sure[i]) { const g = d20(i); say(`  ${nameOf(i)} strikes surely: ${face} and ${g}.`); face = Math.max(face, g); st.sure[i] = 0; } const total = face + atk.bonus, deg = degreeOf(total, atk.ac, face), crit = deg === 3; mem?.attack(i, b, deg); ours?.attack(i, b, deg, total, face);
@@ -581,7 +581,7 @@ function tryIt(i, k, kind, a, b, cost) {
 }
 /** One creature's saving throw against damage and what comes with it. parts: the damage rolled once for all, in `rolled`; res: what each degree does. */
 const rolled = i32(8), SAVES = ["fortitude", "reflex", "will"];
-function suffer(i, t, parts, res, save, dc, cover, traits, times, gentle = false, cap = st.card[i].level, magic = false) { st.noisy = true; const incap = traits.includes("incapacitation");
+function suffer(i, t, parts, res, save, dc, cover, traits, times, gentle = false, cap = st.card[i].level, magic = false) { st.noisy = true; st.din = st.y[i] * W + st.x[i]; const incap = traits.includes("incapacitation");
   const mod = saveMod(t, save) + cover + (magic && st.card[t].vsMagic ? Math.max(0, st.card[t].vsMagic - has(t, C.STEADIER)) : 0), face = d20(t); let deg = degreeOf(face + mod, dc, face); if (st.side[t] === 1) st.saw[t * 3 + SAVES.indexOf(save)] += [-2, -1, 1, 2][deg]; if (incap && st.card[t].level > cap) deg = Math.min(3, deg + 1);   /* "Incapacitation": a target of a higher level (for a spell: over twice its rank) does one better */
   if (deg === 2 && save === "will" && st.card[t].brave && traits.includes("fear")) deg = 3;   /* "Bravery" */
   return land(i, t, parts, res[deg], deg, 1, times, gentle, dc, rec ? `${save} ${face} ${mod < 0 ? "-" : "+"} ${Math.abs(mod)} = ${face + mod} against DC ${dc}${cover ? ` (cover +${cover})` : ""}: ${["critical failure", "failure", "success", "critical success"][deg]}` : "");
@@ -647,7 +647,7 @@ function foesIn(i, a, b) { caught(i, a, b, st.x[i], st.y[i]); return caughtIds.f
 function settled() { let a = 0, y = 0; for (let k = 0; k < st.n; k++) { a += st.away[k] && !unmet.has(k) ? 1 : 0; y += st.gave[k]; } return `${unmet.size ? ` ${unmet.size} never came.` : ""}${a ? ` ${a} left the fight alive.` : ""}${y ? ` ${y} had yielded.` : ""}`; }
 /* lays the setting out: ways out, and how the monsters start (docs/features/starts.md) */
 function lay(S) {
-  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
+  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.din = -1; st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
   due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i, !helps.xp);
   if ((!S?.start || S.start === "alert") && !S?.starts) return;
   for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i], how = S.starts?.[i] ?? S.start;   /* a scenario says it for each creature: one group on watch, another asleep */ if (how === "alert") continue; if (how === "hidden") { st.hid[i] = 1; record.hides(i); continue; }

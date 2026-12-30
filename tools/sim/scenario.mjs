@@ -47,5 +47,5 @@ export function scenarioSet(seed, cards, by, on) {
   const size = pick.length, low = [60, 80, 120, 160].map((v, k) => v + [20, 20, 30, 40][k] * (size - 4)), threat = xp < low[0] ? "trivial" : xp < low[1] ? "low" : xp < low[2] ? "moderate" : xp < low[3] ? "severe" : "extreme";
   const map = { ...boardMap(b, { id: "home", reason: sc.shows, heroes: [0, 0, 0, 0], monsters: [0, 0, 0, 0] }), scenario: sc.id, groups: sc.groups.map(g => ({ id: g.id, what: g.what, start: g.start })) };
   const guard = sc.guard ? { what: sc.guard.what, at: sc.guard.at[1] * b.w + sc.guard.at[0], leader: -1 } : null, exit = sc.exitAt ? { sides: [], at: sc.exitAt } : null;
-  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts } };
+  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts, hears: !on.deaf } };
 }
