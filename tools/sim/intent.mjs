@@ -46,6 +46,12 @@ const plead = (i, w) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i 
 const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= feet;
 const intruder = (i, w) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
 
+/* THE FIGHT IS BEHIND HIM (a trial, SIM_LAYERS=1): a watch who is nobody's soldier, a loose band's, doesn't stand at an empty track while his camp is cut down: when for AFAR.turns turns running every foe he knows of, by sight, by ear or from memory, is more than AFAR.feet from his post, he leaves it and goes. The drilled and the trained stay until told, and so do beasts, the mindless, and whoever wants above all to keep his place. In the night camp, raided from the back, the watch stood idle for 102 of 576 orc turns (2026-12-30). A noise far off still draws him: that is what a ruse is for. FIRST GUESSES */
+const AFAR = { feet: 60, busy: 30, turns: 2 };   /* busy: a foe with one of his band beside him isn't coming for the track, until he is this near */
+function behind(i, w) { const c = st.card[i], p = w.post; if (!st.walks || c.mind === "mindless" || c.mind === "animal" || ["drilled", "trained"].includes(c.discipline) || (c.traits ?? []).includes("construct") || ["its place kept", "its orders"].includes(c.nature?.picks?.wants)) return false;
+  let known = 0, near = 0; const at = (x, y, busy) => { known++; if (gapFt(p.x, p.y, 1, x, y, 1) <= (busy ? AFAR.busy : AFAR.feet)) near++; }, mate = j => { for (let k = 0; k < st.n; k++) if (k !== i && !foe(i, k) && up(k) && !st.away[k] && !st.gave[k] && gap(j, k) <= 5) return true; return false; }; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.away[j]) at(st.x[j], st.y[j], mate(j)); if (!known) for (const q of st.seek ?? []) if (q >= 0) at(q % W, (q - q % W) / W);
+  w.behind = known && !near ? (w.behind ?? 0) + 1 : 0; return w.behind >= AFAR.turns; }
+
 /* a guard who is hurt in his place by somebody who isn't in it (POST): the bounds of his place give */
 function presses(i, w) { const p = w.post, c = st.card[i]; p.own ??= p.feet; p.pressed ??= 0; p.feet = p.own; const none = w.heldHurt && !intruder(i, w);
   /* how far from its place the nearest foe is that it knows of */
@@ -71,6 +77,7 @@ function notice(i, w) {
   for (const h of w.hurts) { if (h.at <= w.blows) continue; w.blows = h.at; if (h.by < 0) continue; if (h.s >= W_.stings) w.stung = h.by; if (!w.foes.includes(h.by)) { w.foes.push(h.by); say(CAUSE.NEW); w.defier = h.by; } }
   if (w.stung >= 0 && !up(w.stung)) w.stung = -1; if (w.defier >= 0 && !up(w.defier)) { if (w.intent === INTENT.HINDER) say(lies(i, w.defier) ? CAUSE.FELL : CAUSE.GONE); w.defier = -1; }
   frighten(i, w); const see = anyUp(i); if (see !== w.seen && w.turns) say(see ? CAUSE.SEEN : CAUSE.LOST); w.seen = see;
+  if (LAYERS && w.post && w.turns && w.turn !== st.turns && behind(i, w)) { w.post = null; say(CAUSE.AFAR); }
   if (w.post && w.turn !== st.turns) presses(i, w); if (w.post && w.turns) { const in_ = intruder(i, w); if (w.intent === INTENT.LURK && in_) say(CAUSE.ENTERED); if (w.intent === INTENT.GUARD && !in_) say(CAUSE.CLEARED); }
   if (w.intent === INTENT.LURK && !w.post) { if (nearFoe(i, W_.pounceFeet)) say(CAUSE.NEAR); else if (w.waited >= W_.patience) say(CAUSE.TIRED); }
   for (let j = 0; j < st.n; j++) if (foe(i, j)) { w.down[j] = lies(i, j) ? 1 : 0; w.known[j] = st.dead[j] ? 0 : 1; if (w.known[j]) { w.met[j] = 1; w.beaten[j] = w.down[j]; } }
