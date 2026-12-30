@@ -23,6 +23,7 @@ export function hardWhy({ packet: p, kind = "", lines = {} } = {}) {
   if (Object.values(lines).some(l => l && WRITTEN.includes(l.from))) return "somebody wrote its mind";
   if (Object.keys(p.band ?? {}).some(k => k !== "leader")) return "its band has a plan or a way of its own";
   if (p.orders || p.bandNow || p.command) return "orders";
+  if (p.traps?.length) return "its own traps lie near";
   if (p.shaken && !steady(p.shaken)) return "something has just shaken it";
   if (p.note || p.done?.length || p.why?.length || y.actionsLeft !== 3 || y.attacksMade) return "in the middle of a turn";
   if (y.spells) return "it casts";

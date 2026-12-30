@@ -10,6 +10,7 @@ import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, 
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
+import { TRAP_NAME, onTrap, trapsOf, trapsView } from "./traps.mjs";
 import { togetherView, withFlank } from "./together.mjs";
 import { bearsFear, shakenView } from "./fear.mjs";
 import { EAR, earshot, hearsView, noises } from "./hear.mjs";
@@ -1215,14 +1216,15 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* how the fight found it (0.41.0, F-3: "fully integrated with the monster minds"): one line of its mind, the same bytes all fight until it wakes */
   if (!onParty(a)) { const st = startOf(combat, tok), w = startWords(st, P(tok, combat), { woke: turns(combat).woke?.[tok.id] ?? null, asleepNow: st === "asleep" && asleepNow(a) }); if (w) minded.mind = { ...(minded.mind ?? {}), started: w }; }
   /* flanking (0.44.0, F-10): the squares that flank a foe with an ally, how dangerous each is, and its own back; by its mind */
-  const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
+  let laid = []; try { laid = trapsKnown(scene, tok, minded.mind?.pick?.mind); } catch (e) { console.warn(`${ID} | traps`, e); }   /* 0.87.0: its own side's traps */
+  const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
   /* 0.78.0 (TF-21): who has hold of whom, by names this monster has; a holder it doesn't know of isn't named */
   const heldFor = t => { const by = holdersNow(combat, t).map(h => h === tok.id ? "you" : nameable.has(h) ? labels[h] ?? null : null).filter(Boolean); return by.length ? { heldBy: by } : {}; };
   Object.assign(you, heldFor(tok));
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
   let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
-  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
@@ -1284,7 +1286,22 @@ function shakenFor(combat, tok, { others, allies, labels, nameable, minded, band
     "reactive" line in its notebook, whatever its Mind makes of the rest of that notebook), and routes through the world as it knows it. Nothing
     when PF2e's flanking automation is off, or when it is in the air or under the ground (heights aren't worked out). Returns { block, open, use,
     mind, discipline } or null. */
-async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline }) {
+/** The traps this monster knows of (0.87.0): those of the encounter that placed it, for a creature with the wits to have been shown them (not Mindless or
+    an Animal) and never for the party's side. A name that can't go to the thinker leaves that trap's words out, not the trap. */
+function trapsKnown(scene, tok, mind) {
+  if (onParty(tok.actor) || rungOf(mind) < 2 || !builtRef(scene, tok)) return [];
+  const notes = (briefOf(scene)?.notes ?? []).filter(n => TRAP_NAME.test(n.title)); if (!notes.length) return [];
+  const d = scene.dimensions, px = scene.grid.size, cols = Math.round(d.sceneWidth / px), rows = Math.round(d.sceneHeight / px);
+  const regions = regionsOn(scene, levelOf(tok)).filter(r => TRAP_NAME.test(r.name ?? "")).map(r => { const b = r.bounds, squares = [];
+    for (let y = Math.max(0, Math.floor((b.top - d.sceneY) / px)); y < Math.min(rows, Math.ceil((b.bottom - d.sceneY) / px)); y++) for (let x = Math.max(0, Math.floor((b.left - d.sceneX) / px)); x < Math.min(cols, Math.ceil((b.right - d.sceneX) / px)); x++)
+      if (r.polygonTree.testPoint({ x: d.sceneX + (x + .5) * px, y: d.sceneY + (y + .5) * px })) squares.push([x, y]);
+    return { name: r.name, squares }; });
+  const people = partyPeople(scene, () => null), clean = t => { const g = noteForThinker(t, people); return g.unknown.length || g.ambiguous.length ? null : g.text; };
+  return trapsOf({ regions, notes }).map(({ what, does, squares }) => { const w = clean(what), o = does ? clean(does) : null; return { what: w ?? "a trap", ...(o ? { does: o } : {}), squares }; });
+}
+/** For the plan check: would this monster, standing there, stand on a trap of its own side? Null when it knows of none. */
+function trapCheck(scene, tok, combat) { try { const laid = trapsKnown(scene, tok, mindOf(scene, tok, combat).mind?.pick?.mind); return laid.length ? sq => onTrap(laid, sq, sizeOf(tok)) : null; } catch (e) { console.warn(`${ID} | traps`, e); return null; } }
+async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid = [] }) {
   if (game.pf2e?.settings?.automation?.flanking === false) return null;
   const scene = sceneOf(combat), a = tok.actor; if (heightUp(tok) > 0 || isBelow(tok)) return null;
   const spares = sparesFallen(tok), mindPick = minded.mind?.pick?.mind ?? minded.assembled?.lines?.mind?.pick ?? null, use = flankUse(mindPick, onParty(a) && !minded.assembled?.lines?.discipline ? null : discipline, { compare: game.settings.get(ID, "compareSquares") !== false });
@@ -1300,7 +1317,9 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   const me = { label: you.label, square: you.square, size: sizeOf(tok), reach: Math.max(0, ...melee.map(s => Number.isFinite(Number(s.reach)) ? Number(s.reach) : 5)), able: !!a.canAttack && !cantAttack(a) && fl(a).canFlank !== false, flankable: fl(a).flankable !== false, speed, actions: you.actionsLeft, canMove: !cantMove(a) && speed > 0 && !prone, canStep: speed >= 10, shoots: (you.strikes ?? []).some(s => "range" in s && !s.sheathed) || !!you.spells };   /* prone: it must Stand before any Stride or Step, so no square is promised (review 1) */
   const route = await mover(combat, tok, speed * 2, knownTo(combat, tok, others));
   /* melee: a sheathed blade flanks nobody while it has another attack ready; with nothing drawn yet, what it would draw counts (0.86.0) */
-  const world = { route: (from, to) => route(from, to), leg: (from, to, before) => route(from, to, before, { budget: speed }), step: (from, to) => route(from, to, [], { step: true }), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
+  /* 0.87.0: no square is offered that lies on a trap of its own side */
+  const safe = go => (from, to, ...more) => laid.length && onTrap(laid, to, me.size) ? { ok: false } : go(from, to, ...more);
+  const world = { route: safe((from, to) => route(from, to)), leg: safe((from, to, before) => route(from, to, before, { budget: speed })), step: safe((from, to) => route(from, to, [], { step: true })), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
   const v = flankView({ me, allies: friends, foes, use, world });
   return { ...v, use, mind: lineWords("mind", { pick: mindPick }) , discipline: lineWords("discipline", { pick: discipline }) };
 }
@@ -1798,6 +1817,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     burrowSpeed, below: isBelow(tok), soilAt: route?.soilAt ?? null, occupiedAt: route?.occupiedAt ?? null, glides: glidesThroughRock(actor), surfaceAt: route?.surfaceAt ?? null,
     climbSpeed: climbSpeedOf(actor), treesAt: route?.trees ? sq => treesBeside(sq, sizeOf(tok), route.trees) : null, onTree: treeUp(tok, scene), holding: holding.map(({ id, name, hands }) => ({ id, name, hands })), handsOnFoes: handsOnFoes(combat, tok),
     cantAct: cantAct(actor), cantMove: cantMove(actor), cantAttack: cantAttack(actor), prone: !!actor.hasCondition?.("prone"), route,
+    onTrap: trapCheck(sceneOf(combat), tok, combat),
     tookCover: takingCover(tok), coverFrom, noneSeen: !Object.values(req.labels ?? {}).some(id => { const o = now.get(id); return !!o && SEES.includes(o.state) && !isDown(o.token.actor); }), nearCover: nearCoverFor(scene, levelOf(tok)),
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
     ...(await forcedNow(combat, tok, req.labels ?? {})),   /* 0.75.0: fleeing from whom, confused at whom */
@@ -7759,8 +7779,8 @@ async function scuttleTo(combat, tok) {
   const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; };
   const near = combat.combatants.map(c => c.token).filter(t => t && t.id !== tok.id && !t.hidden && t.actor && !isDown(t.actor) && !stoodDown(t) && flat(t)), as = t => ({ label: t.id, square: squareOf(t, scene), size: sizeOf(t), reach: reachOf(t.actor), able: !!t.actor.canAttack && !cantAct(t.actor) });
   const foes = near.filter(t => a.isEnemyOf?.(t.actor) && reactorSees(combat, tok, t)).map(as), allies = near.filter(t => a.isAllyOf?.(t.actor)).map(as); if (!foes.length) return null;
-  const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map();
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j], r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
+  const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map(), trap = trapCheck(scene, tok, combat);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j]; if (trap?.(to)) continue; const r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
   const to = stepPick({ me: { square: here, size: sizeOf(tok), reach: meleeOf(a).reach, able: !cantAttack(a) }, allies, foes, squares: [...ways.values()].map(w => w.to), clear: clearOn(scene, tok) });
   return to ? ways.get(to.join()) : null;
 }

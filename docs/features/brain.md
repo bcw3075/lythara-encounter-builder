@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 76, packet schema 36 (0.87.0):** "Its own traps" for `traps` ([traps.md](traps.md)).
 - **Prompt 74 (0.87.0, the outpost test):** a fight with none of its own in it is somebody else's, and one or two go to see; stop short and keep something for the end; a leader goes for the foe it names ([hearing.md](hearing.md)).
 - **Prompt 73, packet schema 35 (0.87.0):** "Its post" and "A fight it can't see" for `you.before` and `hears` ([hearing.md](hearing.md)).
 - **Prompt 70 on the last action and the order of a turn (0.86.0):** a third Strike marked `third: "weak"` is given up for something better or excused with `swing` (since prompt 72, 0.86.1, only for something that keeps the creature where it is); a move may come first, between two Strikes or last. Why, and Rhea's words: `turn-loop.md`.
