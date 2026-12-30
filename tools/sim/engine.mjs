@@ -408,7 +408,7 @@ export function attackNumbers(i, s, t, x, y, attacks, reacting = false) {
 }
 /** "Formation": 1 while it is beside two friends or more. (A circumstance bonus, like cover and a shield: to AC the best one counts.) */
 export function ranksAt(i, x, y) { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j) && !st.gave[j] && gapTo(i, x, y, j) <= 5) n++; return n; }
-function inRanks(t) { return st.card[t].formation && up(t) && ranksAt(t, st.x[t], st.y[t]) >= 2 ? 1 : 0; }
+function inRanks(t) { return !st.packet /* in a creature's head: another's habits are not on its card */ && st.card[t].formation && up(t) && ranksAt(t, st.x[t], st.y[t]) >= 2 ? 1 : 0; }
 /** "Bodyguard's Defense": 2 while whoever guards it is up and beside it */
 function warded(t) { const g = st.ward[t]; return g >= 0 && up(g) && !st.gave[g] && gap(g, t) <= 5 ? 2 : 0; }
 /** Is t one of those an ability of i speaks of ("Bleeding creatures", "creatures it has Grabbed" ...)? codes: any of them will do; a number is a condition. */

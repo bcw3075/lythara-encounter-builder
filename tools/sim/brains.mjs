@@ -616,7 +616,7 @@ function review(i) {
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
   if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
   }
-  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
+  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
   layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;
 }
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */

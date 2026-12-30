@@ -17,8 +17,8 @@ export const TAGS = {
   /* Monster Core, "Goblin" (MonsterFamilies 422): "impetuous and vicious creatures who delight in wreaking havoc", "revel in playing malicious tricks on taller humanoids", "they fearlessly attack larger creatures"; Ancestries 4: they "live in the moment", bond closely with allies.
      So: a crowd round whoever is easy, in and out, a trick where a blow would do; brave while they are many, gone when they aren't */
   goblin: { fill: { temper: "wild", givesUp: "when badly hurt", cornered: "yields", leader: "obeys while it suits" }, ways: ["strikes and slips back"],
-    pull: (i, j, see) => 1.5 * see.apart(i, j) + 1 * (see.looks(i, j) < 1) + .8 * Math.min(3, see.onIt(i, j)) - .5 * see.hard(i, j),
-    danger: i => mood(i) > 0 ? .5 : mood(i) < 0 ? 1.8 : 1, pays: { "squeeze past": 2, "in and out": 2 }, offers: ["in and out", "gang up"], opening: 1 },
+    pull: (i, j, see) => 1 * see.apart(i, j) + 1 * (see.looks(i, j) < 1) + 2.5 * Math.min(2, see.onIt(i, j)) - .5 * see.hard(i, j),
+    danger: i => mood(i) > 0 ? .5 : mood(i) < 0 ? 1.8 : 1, pays: { "squeeze past": 2, "in and out": 2 }, offers: ["in and out", "gang up"], opening: 1, tricks: true /* a hero on his back is a joke that pays by itself: he must get up before he can come after it */ },
   /* Monster Core, "Orc" (MonsterFamilies 454): "orcs revel in testing their strength against worthy foes"; Ancestries 19: pain "borne with stoicism", scars are signs of victories, "dying in glorious combat" before a mundane death, blunt honesty; Bestiary, family 80: "might makes right".
      So: it picks the strongest and stays on that one, face to face, says so, answers whoever hurt it, and doesn't give ground */
   orc: { fill: { temper: "proud", givesUp: "only when alone and badly hurt", cornered: "never yields", leader: "obeys a stronger one grudgingly" },
@@ -35,4 +35,6 @@ export const dangerOf = (i, v) => { for (const e of layersOf(st.card[i])) if (e.
 export const payOf = (c, id, v) => { for (const e of layersOf(c)) v = e.pays?.[id] ?? v; return v; };
 /** Has it had enough of its leader's plan: a people for whom one holds for the opening only. */
 export const shrugs = i => layersOf(st.card[i]).some(e => e.opening && st.round > e.opening);
+/** Does it trip for the trip's own sake? */
+export const tricky = c => layersOf(c).some(e => e.tricks);
 export const offersOf = c => layersOf(c).flatMap(e => e.offers ?? NONE);
