@@ -552,7 +552,36 @@ function tramples(i) {
 const rareSure = c => c.sure.pool != null;
 /** The mind of creature i, whoever it is: writes st's plan. */
 export function think(i) { if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
-function onFoot(i) { mindOf(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
+function onFoot(i) { mindOf(i); if (st.walks) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
+/* R7, in a real place: THE WHOLE TURN WEIGHED. The mind above lays a turn by its rules, one branch at a time, and no branch asks what the turn as a whole comes to: so one runs three moves into four foes with no blow left, another arrives with a loaded crossbow and stops. Here one with a mind (not a beast, not the mindless, not a hero) lays a few other whole turns beside that one and takes the one that comes to most:
+   what its blows expect (worth: damage an action), 2 for any other act, less 1.5 for each action it does nothing with, less the danger where the turn ends.
+   Danger: the foes that would be at it there (beside it 1, within a Stride of it a half), shared out among itself and the friends within 15 feet, times how much of it one of them takes in a turn (a guess by his level against its own Hit Points), times what a turn of its own is worth. A kind that rushes in counts it at 0.4; one afraid at 1.5.
+   The others: shoot from where it stands; strike whoever is in reach from where it stands; go toward them but stop a Stride short, and shoot or ready itself with what is left (not one that holds a post). The mind's own turn stays unless another beats it by `margin`. All FIRST GUESSES, Angel's. */
+export const TURN = { other: 2, idle: 1.5, near: 30, pals: 15, bold: .4, afraid: 1.5, margin: 1 };
+const kept = { pn: 0, pathN: 0, k: new Int32Array(60), path: new Int16Array(4 * MAXCELLS) };
+const keepPlan = () => { kept.pn = st.pn; kept.pathN = st.pathN; for (let k = 0; k < st.pn; k++) { kept.k[5 * k] = st.pk[k]; kept.k[5 * k + 1] = st.pa[k]; kept.k[5 * k + 2] = st.pb[k]; kept.k[5 * k + 3] = st.ps[k]; kept.k[5 * k + 4] = st.pl[k]; } kept.path.set(st.path.subarray(0, st.pathN)); };
+const layKept = () => { st.pn = kept.pn; st.pathN = kept.pathN; for (let k = 0; k < kept.pn; k++) { st.pk[k] = kept.k[5 * k]; st.pa[k] = kept.k[5 * k + 1]; st.pb[k] = kept.k[5 * k + 2]; st.ps[k] = kept.k[5 * k + 3]; st.pl[k] = kept.k[5 * k + 4]; } st.path.set(kept.path.subarray(0, kept.pathN)); };
+function turnWorth(i, x0, y0) {
+  const c = st.card[i]; let x = x0, y = y0, v = 0, cost = 0, attacks = st.attacks, top = 0;
+  for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
+  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.STRIDE || d === DO.STEP ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
+    if (d === DO.STRIDE || d === DO.STEP) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost; attacks += s.counts ?? 1; } else v += TURN.other; }
+  v -= TURN.idle * Math.max(0, st.left - cost);
+  let foes = 0, pals = 0, lvl = 0; for (let j = 0; j < st.n; j++) { if (j === i || !up(j) || st.gave[j]) continue; if (st.side[j] !== st.side[i]) { const g = gapTo(i, x, y, j); if (g <= TURN.near) { foes += g <= 5 ? 1 : .5; lvl = Math.max(lvl, st.card[j].level); } } else if (gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= TURN.pals) pals++; }
+  const w = st.will, bold = c.nature?.fights?.is?.rush ? TURN.bold : has(i, C.FRIGHTENED) ? TURN.afraid : 1;
+  return v - bold * foes / (1 + pals) * Math.min(1, (4 + 2 * Math.max(0, lvl)) / Math.max(1, st.hp[i])) * 2 * top;
+}
+function review(i) {
+  const c = st.card[i], w = st.will; if (w === null || c.role || c.build || c.mind === "mindless" || c.mind === "animal" || st.left <= 0 || st.holds[i] || stuck(i) || has(i, C.FLEEING) || st.prone[i] || st.sky || wings(i)) return;
+  if (w.intent === INTENT.FLEE || w.intent === INTENT.FETCH || w.intent === INTENT.YIELD || w.intent === INTENT.LURK) return;
+  for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; if (d !== DO.STRIDE && d !== DO.STEP && d !== DO.STRIKE && d !== DO.RAISE && d !== DO.COVER && d !== DO.DEMORALIZE && d !== DO.RELOAD) return; }   /* a power, a hold, a charge: the mind's own business */
+  const x = st.x[i], y = st.y[i], left = st.left, par = me.par; let bestV = turnWorth(i, x, y) + TURN.margin, got = false; keepPlan();
+  const tryIt = lay => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn) return; const v = turnWorth(i, x, y); if (v > bestV) { bestV = v; got = true; keepPlan(); } };
+  tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
+  tryIt(() => { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); });
+  if (!w.post && st.stand < 0) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
+  layKept(); if (got) st.weighed = (st.weighed ?? 0) + 1;
+}
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */
 function bites(i, x, y, left, moved = false) {
   const c = st.card[i]; let any = false; for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (a.type !== "emanation" || a.size || a.cost > left || !areaReady(i, k)) continue; const g = caught(i, k, y * AIM + x, x, y); if (!g.foes) continue; let w = 0; for (const t of caughtIds) if (st.side[t] !== st.side[i]) w += gain(i, a, t); if (w <= strikesFor(i, x, y, moved ? 0 : me.par, a.cost)) continue; put(DO.AREA, k, y * AIM + x); any = true; break; } return any;
@@ -594,7 +623,8 @@ function search(i) {
   for (const q of st.seek) { if (q < 0) { if (looksRound(i)) return; continue; } const gx = q % W, gy = (q - gx) / W, walk = st.walks ? reach(st.cells, st.segs ?? [], [q]) : null, far = walk ? (x, y) => 5 * walk[y * W + x] /* R3a, in a real place: by the way there on foot, not as the crow flies: a nook nearer through the rock is no nearer */ : (x, y) => gapFt(x, y, st.sz[i], gx, gy, 1); if (!far(me.x, me.y)) continue; flood(i, me.x, me.y, me.par, FAR); let b = -1, d = far(me.x, me.y), n = 0;
     for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || !dist[s]) continue; const c = s >> 1, x = c % W, y = (c - x) / W, g = far(x, y); if (g > d || g === d && (b < 0 || dist[s] >= n) || !standable(i, x, y)) continue; b = s; d = g; n = dist[s]; }
     /* R3d, in a real place. One with a mind doesn't run blind into a noise: while it is more than HUSH feet from it by the way there, it stops that far short and looks (next turn it sees who is there, and is its own creature). And one that has come to where it was going with actions left goes on to the next thing it knows of */
-    if (b >= 0) { const wary = st.walks && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal" && far(me.x, me.y) > HUSH; putWay(i, b, me.left, wary ? (u, v) => far(u, v) >= HUSH : null);
+    if (b >= 0) { const wary = st.walks && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal" && far(me.x, me.y) > HUSH; putWay(i, b, st.walks ? 1 : me.left, wary ? (u, v) => far(u, v) >= HUSH : null);   /* R7, in a real place: one move at a time, and it looks again after each: who comes into sight on the way is met as a foe in sight, with what is left of the turn */
+      if (leg.used && st.walks && me.left > leg.used && !(!wary && far(leg.x, leg.y) <= 10)) { st.anew = true; return; }
       if (leg.used) { if (st.walks && !wary && me.left > leg.used && far(leg.x, leg.y) <= 10) { me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; continue; } return rest(i, me.left - leg.used, leg.x, leg.y); } } }
   rest(i, me.left, me.x, me.y);
 }
