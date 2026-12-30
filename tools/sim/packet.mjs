@@ -14,7 +14,7 @@ import { leaderOf } from "./lineup.mjs";
 import { firm, moraleOf, newWill } from "./intent.mjs";
 import { judged, newErrs, stood } from "./mistakes.mjs";
 import { HEAR_WHY, HEED_WHY, carry, joins, newBand, send, orderWords, packetParts, partOf, reckon, settle, viewOf } from "./bands.mjs";
-import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
+import { CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W } from "./maps.mjs";
 import { wallSegments } from "./plancheck.mjs";
 import { gapFt } from "./rules.mjs";
 import { BACK, FLIGHT, NEAR_DEN, afterOf, tableFrom } from "./brain.table.mjs";
@@ -75,7 +75,7 @@ const FRIEND = new Map();
 function friendCard(me, c) { let m = FRIEND.get(me); if (!m) FRIEND.set(me, m = new Map()); let f = m.get(c); if (!f) { const kin = c.name === me.name; m.set(c, f = { name: c.name, level: me.level, reach: c.reach, role: null, wears: null, size: c.size, rank: c.rank, side: c.side, traits: c.traits, langs: NONE, immune: kin ? me.immune : NOBODY, flankable: true, denies: undefined, undead: !!c.undead, construct: !!c.construct, slips: c.slips, intimidation: null, mind: kin ? me.mind : null, shield: null, ward: null, reactive: null, strikes: NONE }); } return f; }
 
 /* the same square of one map always shows the same ground */
-let groundFor = null, segs = null; const grounds = new Map(), model = { cols: W, rows: H, idx: (x, y) => y * W + x, blocked: new Uint8Array(CELLS), costs: new Uint8Array(CELLS), cover: new Uint8Array(CELLS), wallsIn: (x0, y0, x1, y1) => (segs ??= groundFor.solid ? wallSegments(st.cells) : NONE).filter(([[ax, ay], [bx, by]]) => ax <= x1 + 1 && bx >= x0 && ay <= y1 + 1 && by >= y0).map(([a, b]) => [...a, ...b]) };
+let groundFor = null, segs = null; const grounds = new Map(), model = { get cols() { return W; }, get rows() { return H; }, idx: (x, y) => y * W + x, blocked: new Uint8Array(MAXCELLS), costs: new Uint8Array(MAXCELLS), cover: new Uint8Array(MAXCELLS), wallsIn: (x0, y0, x1, y1) => (segs ??= groundFor.solid ? wallSegments(st.cells) : NONE).filter(([[ax, ay], [bx, by]]) => ax <= x1 + 1 && bx >= x0 && ay <= y1 + 1 && by >= y0).map(([a, b]) => [...a, ...b]) };
 function groundOf(x, y) { let g = grounds.get(y * W + x); if (!g) { const block = groundAround(model, [x, y], RADIUS, undefined, (u, v) => st.cells[v * W + u] === TRUNK), cells = new Uint8Array(CELLS), [x0, y0] = block.from; let solid = false;
   block.rows.forEach((row, v) => { for (let u = 0; u < row.length; u++) { const k = row[u] === "T" ? TRUNK : row[u] === "#" ? SOLID : row[u] === "d" ? HARD : 0; cells[(y0 + v) * W + x0 + u] = k; if (k === SOLID) solid = true; } }); grounds.set(y * W + x, g = { block, cells, solid }); } return g; }
 

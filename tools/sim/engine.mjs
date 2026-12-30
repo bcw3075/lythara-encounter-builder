@@ -2,7 +2,7 @@
    used again for every fight, so a fast run makes next to no garbage; a recording (`rec`) is written only when asked for. The rules' numbers are in
    rules.mjs; what a creature chooses is in brains.mjs; what must never happen is in referee.mjs. */
 import { oppositeSides } from "../../scripts/flank.mjs";   /* "Flanking": the module's own copy of PF2e's test */
-import { CELLS, H, HARD, SOLID, TRUNK, W } from "./maps.mjs";
+import { CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W, resize } from "./maps.mjs";
 import { SHOT, barsOf, cut, through as runsThrough } from "./boards/geometry.mjs";
 import { BIT, DEAD_AT, Dice, attackPenalty, canTrip, damageMask, degreeOf, climbCost, dyingFrom, fallDamage, gapFt, gapHigh, oppositeHigh, FLIGHT_RULES, massive, rangePenalty, recovery, rollStrike, throughIwr } from "./rules.mjs";
 import { record, refereeAct, refereeAim, refereeState } from "./referee.mjs";
@@ -28,7 +28,7 @@ export const AIM = 32;
 const i8 = n => new Int8Array(n), i16 = n => new Int16Array(n), i32 = n => new Int32Array(n);
 /** The fight's state. One fight at a time in a process. */
 export const st = {
-  creatureCover: true, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(CELLS), solid: false, segs: null, bar: null, covers: null /* a real place (boards/): wall lines on the edges between squares, the steps they bar, the pieces that give cover */, occ: i8(CELLS), low: i8(CELLS), slip: i8(CELLS) /* the Tiny one or the swarm in a square: it may share one with anybody but another such */, sl: i8(MAX), slips: 0, free: 0, freeHit: null /* what a charge still gives: moves, and a Strike */, focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
+  creatureCover: true, n: 0, round: 0, turns: 0, seed: 0, card: [], label: [], cells: new Uint8Array(MAXCELLS), solid: false, segs: null, bar: null, covers: null /* a real place (boards/): wall lines on the edges between squares, the steps they bar, the pieces that give cover */, occ: i8(MAXCELLS), low: i8(MAXCELLS), slip: i8(MAXCELLS) /* the Tiny one or the swarm in a square: it may share one with anybody but another such */, sl: i8(MAX), slips: 0, free: 0, freeHit: null /* what a charge still gives: moves, and a Strike */, focus: i32(2), mark: i32(2) /* whom a side's tacticians have agreed on */, up: i32(2),
   /* occ: who is awake in a square; low: the biggest one lying unconscious in it (the dead hold no square). woke: came round where it fell and has not left that square or stood up */
   side: i8(MAX), rk: i8(MAX), woke: i8(MAX), hp: i16(MAX), x: i16(MAX), y: i16(MAX), sz: i8(MAX), dying: i8(MAX), wounded: i8(MAX), prone: i8(MAX), out: i8(MAX), dead: i8(MAX), heals: i8(MAX), who: i8(MAX), load: i8(MAX * STRIKES), stock: i8(MAX * STRIKES) /* thrown weapons left, by the Strike that holds the count; -1: no limit */, order: i32(MAX), cur: 0,
   /* the turn being played */
@@ -38,8 +38,8 @@ export const st = {
   packet: false, acMore: null, saveMore: null, seek: null, will: null /* --natures: what it is about, its own fight memory (intent.mjs) */, mood: null /* --natures: the same for one without a written nature, whose morale is all that is kept (intent.mjs: breaks) */, band: null /* --bands: what it has in its head of its band (bands.mjs: viewOf) */,
   /* --flying: flying: it is on. z: how high each is, in squares (0: on the ground, and without the switch everybody always). flew: it has used a Fly this round. aloft: how many are in the air. ceil: how high the place is, in squares. sky: movement a dive still gives. pathZ: the height at each square of `path` */
   thirds: false /* a TRIAL (N11b), the owner's rule: a third Strike is almost never made unless it is likely to hit; a defence, something without the attack penalty or a better square instead (brains.mjs: weakThird) */, third: [0, 0, 0, 0] /* in this fight: third Strikes made though weak, given up for something else, for a better square, made because likely */, backs: false /* a TRIAL (N11a): one aware of its danger gives its last action, after two Strikes, to a Step out of every foe's reach (brains.mjs: backOff) */, backed: 0 /* how often in this fight */, squares: false /* a TRIAL (N10a): one with the mind for it compares the squares it could strike from (brains.mjs: compare) */, sqLog: null /* a trial script may put an array here: what was compared */,
-  flying: false, z: i8(MAX), flew: i8(MAX), aloft: 0, ceil: 0, sky: 0, pathZ: i8(4 * CELLS),
-  pn: 0, pk: i32(12), pa: i32(12), pb: i32(12), ps: i32(12), pl: i32(12), path: i16(4 * CELLS), pathN: 0,
+  flying: false, z: i8(MAX), flew: i8(MAX), aloft: 0, ceil: 0, sky: 0, pathZ: i8(4 * MAXCELLS),
+  pn: 0, pk: i32(12), pa: i32(12), pb: i32(12), ps: i32(12), pl: i32(12), path: i16(4 * MAXCELLS), pathN: 0,
   /* tier 2. cv: the value of each condition on each creature (condition * MAX + creature), the highest of the effects behind it; mx: its most HP now ("Drained" lowers it) */
   cv: i8(C_NAME.length * MAX), mx: i16(MAX), efN: 0, efWho: i8(EFFECTS), efKind: i8(EFFECTS), efVal: i8(EFFECTS), efSrc: i8(EFFECTS), efLeft: i16(EFFECTS), efAt: i8(EFFECTS), efDc: i8(EFFECTS), efEnd: i32(EFFECTS), efTag: i32(EFFECTS) /* what it hangs on: 0 nothing, 1 + a condition's number (it goes when that one goes), 100 + an affliction's number */,
   /* afflictions: ills[creature]: { id, ill, src, stage, wait (ends of its turns to the next save), most (to its end) } */
@@ -52,7 +52,7 @@ export const st = {
   flour: 0, feint: 0, walked: 0 /* a hero has gone its one Stride toward the foes this turn (party.mjs) */, drained: i8(MAX), saw: i8(MAX * 3), learnt: i8(MAX),
   /* the fight's setting (lineup.mjs). exitAt: squares from which one can leave the fight (exits: there are any). away: it has left; to everyone else it is as good as gone, so it is `dead` too, but it didn't die. gave: it has yielded and stands down (quit: how many of a side);
      gaveOnce: one yield a fight. nap: asleep, so it is up to be seen and struck but can do nothing. sheath: its weapon is still put away. hid: hidden until it acts. noisy: a fight can be heard. bears: whom it carries, or -1; borne: who carries it */
-  anew: false, exits: false, exitAt: new Uint8Array(CELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
+  anew: false, exits: false, exitAt: new Uint8Array(MAXCELLS), away: i8(MAX), gave: i8(MAX), gaveOnce: i8(MAX), quit: i32(2), nap: i8(MAX), sheath: i8(MAX), hid: i8(MAX), cracked: i8(MAX) /* its construct armor has broken */, noisy: false, bears: i8(MAX).fill(-1), borne: i8(MAX).fill(-1)
 };
 const outThen = i8(MAX);   /* who lay unconscious when the plan being played was made */
 const dice = new Dice(), amt = i32(8), mask = i32(8), BLUDGEON = damageMask("bludgeoning"), PHYSICAL = damageMask("bludgeoning") & ~damageMask("fire") & ~BIT.bludgeoning;
@@ -179,14 +179,14 @@ export function stepCost(i, x, y, nx, ny, par) {
 const inAir = (i, x, y) => { const n = st.sz[i]; for (let j = 0; j < st.n; j++) if (st.z[j] && !st.dead[j] && st.side[j] !== st.side[i] && st.z[j] < n && st.x[j] < x + n && x < st.x[j] + st.sz[j] && st.y[j] < y + n && y < st.y[j] + st.sz[j]) return true; return false; };
 /* The cheapest way over the map (Dijkstra over square and parity, buckets by cost: no step costs more than 3). The module's `findRoute`
    (scripts/move.mjs) finds the same costs and is what the plan check uses; test.mjs holds the two together. This one exists for speed. */
-export const dist = i16(CELLS * 2); const prev = i16(CELLS * 2), bucket = [i32(CELLS * 16), i32(CELLS * 16), i32(CELLS * 16), i32(CELLS * 16)], fillN = i32(4);
+export const dist = i16(MAXCELLS * 2); const prev = i16(MAXCELLS * 2), bucket = [i32(MAXCELLS * 16), i32(MAXCELLS * 16), i32(MAXCELLS * 16), i32(MAXCELLS * 16)], fillN = i32(4);
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
 export const GOAL = { NONE: 0, REACH: 1, RANGE: 2, FLANK: 3 };
 /** Spread out from (sx, sy) up to `most` squares of cost. Stops at the first place that meets the goal and returns its state (square * 2 + parity), or -1.
     REACH: target t (or any foe that is up, t = -1) within `feet` of reach; RANGE: the same at a distance; FLANK: in reach and flanking it. While st.back is set, only places at least so many feet from every foe
     that is up will do. */
 export function flood(i, sx, sy, par, most, goal = GOAL.NONE, t = -1, feet = 5) {
-  dist.fill(32767); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave, bar } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips && !st.aloft, walls = st.solid;
+  dist.fill(32767, 0, CELLS * 2); fillN.fill(0); const { cells, occ, low, side, rk, shun, gave, bar } = st, mine = side[i], small = st.sz[i] === 1 && !st.slips && !st.aloft, walls = st.solid;
   const s0 = (sy * W + sx) * 2 + par; dist[s0] = 0; prev[s0] = -1; if (st.z[i]) return goal && meets(i, sx, sy, goal, t, feet) ? s0 : -1; /* one in the air doesn't walk (flying.mjs moves it) */ bucket[0][fillN[0]++] = s0; let open = 1;
   for (let c = 0; open > 0 && c <= most; c++) { const b = bucket[c & 3], m = fillN[c & 3];
     for (let k = 0; k < m; k++) { const s = b[k]; open--; if (dist[s] !== c || dist[s ^ 1] < c) continue;   /* the same square cheaper with the other parity is never worse later: parity is worth one square at most */
@@ -242,7 +242,7 @@ export function put(kind, a = 0, b = 0) { const k = st.pn++; st.pk[k] = kind; st
 export const costOf = (i, k) => st.pk[k] === DO.FLY ? (st.sky > 0 ? 0 : 1) : st.pk[k] === DO.DIVE ? st.card[i].dives[st.pa[k]].cost : st.pk[k] === DO.LEAVE ? (st.lastDo === DO.FLY || st.lastDo === DO.STRIDE || st.lastDo === DO.STEP || st.lastDo === DO.CRAWL ? 0 : 1) : st.free > 0 && (st.pk[k] === DO.STRIDE || st.pk[k] === DO.STEP) || st.pk[k] === DO.STRIKE && st.freeHit && (!st.freeHit.only || st.freeHit.only.includes(st.pa[k])) && (st.freeHit.on === undefined || st.freeHit.on === st.pb[k]) && st.card[i].strikes[st.pa[k]].cost === 1 ? 0 : st.pk[k] === DO.FEINT ? 2 : st.pk[k] === DO.CHARGE ? st.card[i].charges[st.pa[k]].cost : st.pk[k] === DO.TRAMPLE ? st.card[i].trample.cost : st.pk[k] === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : st.pk[k] === DO.HEAL ? 2 : st.pk[k] === DO.KNOCKDOWN || st.pk[k] === DO.GRAB || st.pk[k] === DO.PUSH ? (followed(st.card[i].strikes[st.pa[k]], st.pk[k]) === 2 ? 0 : 1) : st.pk[k] === DO.AREA ? st.card[i].areas[st.pa[k]]?.cost ?? 1 : st.pk[k] === DO.CONSTRICT ? st.card[i].constrict?.cost ?? 1 : 1;
 /** Squares of its Speed now: a penalty to its Speeds never takes it under 5 feet. */
 export const pace = i => { const v = st.cv[C.SPEED * MAX + i]; return v ? Math.max(1, Math.floor((st.card[i].speed - v) / 5)) : st.card[i].squares; };
-const way = i16(CELLS * 2);
+const way = i16(MAXCELLS * 2);
 /** Writes the way to a flooded state into the plan as moves, each no longer than its Speed and ending where it may stand; at most `most` of them.
     Out: { x, y, used, there } in `leg`: where that leaves it, the actions taken, and whether it got all the way. fits(x, y): only places it says yes to will do to end a move on. */
 export const leg = { x: 0, y: 0, par: 0, used: 0, there: false };
@@ -902,9 +902,9 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   say(broke ? "The fight was stopped." : won === "neither" ? `No one had won after ${rounds} rounds.` : `The ${won} win in round ${st.round - 1}.${settled()}`); const out = { won, rounds: Math.min(st.round - 1, rounds), turns: st.turns, broke, ranDry: dice.ranDry, fell: st.fell, died: st.died }; eye?.over(out); log?.over(out); rec = null; tally = null; eye = null; log = null; return out;
 }
 /** Lays a line-up out in the state arrays. Exported for the tests, which look at one rule at a time. */
-export function begin(set, { creatureCover = true, flying = false, squares = false, backs = false, thirds = false } = {}) { st.creatureCover = creatureCover; st.flying = flying; st.squares = squares; st.backs = backs; st.backed = 0; st.thirds = thirds; st.third = [0, 0, 0, 0]; st.z.fill(0); st.flew.fill(0); st.aloft = st.sky = 0; st.ceil = flying ? set.ceiling ?? SKY : 0;
+export function begin(set, { creatureCover = true, flying = false, squares = false, backs = false, thirds = false } = {}) { resize(set.map.w, set.map.h);   /* a real place may be another size; every other map is 24 by 16 */ st.creatureCover = creatureCover; st.flying = flying; st.squares = squares; st.backs = backs; st.backed = 0; st.thirds = thirds; st.third = [0, 0, 0, 0]; st.z.fill(0); st.flew.fill(0); st.aloft = st.sky = 0; st.ceil = flying ? set.ceiling ?? SKY : 0;
   const n = set.cards.length; if (n > MAX) throw new Error(`${n} creatures: ${MAX} at most`); record.clear(); record.loose = false;
-  st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.set(set.map.cells); st.solid = set.map.solid; st.segs = set.map.segs ?? null; st.bar = st.segs ? barsOf(st.segs) : null; st.covers = set.map.covers ?? null; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
+  st.n = n; st.seed = set.seed; st.turns = 0; st.round = 0; st.cur = 0; st.cells.fill(0); st.cells.set(set.map.cells); st.solid = set.map.solid; st.segs = set.map.segs ?? null; st.bar = st.segs ? barsOf(st.segs) : null; st.covers = set.map.covers ?? null; st.occ.fill(-1); st.low.fill(-1); st.slip.fill(-1); st.sl.fill(0); st.slips = 0; st.free = 0; st.freeHit = null; st.focus.fill(-1); st.mark.fill(-1); st.up.fill(0); st.card = set.cards; st.label = []; st.load.fill(0); st.stock.fill(-1); st.fell = st.died = st.maul = st.back = 0; st.shun = null; clearPlan();
   st.cv.fill(0); st.efN = 0; st.hold.fill(0); st.holdLeft.fill(0); st.held.fill(0); st.holds.fill(0); st.react.fill(0); st.raised.fill(0); st.took.fill(0); st.seen.fill(0); st.noEsc.fill(0); st.demo.fill(0); st.grip.fill(0); st.prey.fill(-1); st.acted.fill(0); st.first.fill(0); st.tried.fill(0); st.swung.fill(0); st.missed.fill(0); st.areaAt.fill(0); st.uses.fill(0); st.noWard.fill(0); st.sure.fill(0); st.drained.fill(0); st.saw.fill(0); st.learnt.fill(0); st.flour = st.feint = 0; st.immune.clear(); for (const l of st.ills) l.length = 0; st.illN = 0; st.auras = 0; st.inside.fill(0); st.reeks.fill(0); st.reactors[0] = st.reactors[1] = 0;
   st.attacks = st.diag = 0; st.lastDo = st.lastStrike = st.lastTarget = -1; st.lastHit = false; let e = 0, m = 0;
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);

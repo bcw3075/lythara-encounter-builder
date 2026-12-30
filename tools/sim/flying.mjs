@@ -17,7 +17,7 @@ import { ACT } from "./fear.mjs";
 import { strikesOnly } from "./intent.mjs";
 import { INTENT } from "./intents.mjs";
 import { temperOf } from "./mistakes.mjs";
-import { CELLS, SOLID, TRUNK, W, H } from "./maps.mjs";
+import { CELLS, MAXCELLS, SOLID, TRUNK, W, H } from "./maps.mjs";
 import { climbCost, gapFt } from "./rules.mjs";
 
 const foe = (i, j) => st.side[i] !== st.side[j], stands = (i, j) => foe(i, j) && !st.dead[j] && up(j) && !st.gave[j];
@@ -25,7 +25,7 @@ const foe = (i, j) => st.side[i] !== st.side[j], stands = (i, j) => foe(i, j) &&
 export const wings = i => st.flying && st.side[i] === 1 && wing(i) > 0;
 
 /* ---- the ways through the air ---- */
-const sweepOf = () => ({ cost: new Int16Array(CELLS * 2), prev: new Int16Array(CELLS * 2), hops: new Int16Array(CELLS * 2), par: 0 }), HERE = sweepOf(), THERE = sweepOf(), MOST = 80, bucket = Array.from({ length: MOST + 3 }, () => []);
+const sweepOf = () => ({ cost: new Int16Array(MAXCELLS * 2), prev: new Int16Array(MAXCELLS * 2), hops: new Int16Array(MAXCELLS * 2), par: 0 }), HERE = sweepOf(), THERE = sweepOf(), MOST = 80, bucket = Array.from({ length: MOST + 3 }, () => []);
 const holds = (n, x, y, wall) => { if (x < 0 || y < 0 || x + n > W || y + n > H) return false; for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) if (st.cells[v * W + u] >= wall) return false; return true; };
 /* what every square costs from (x, y) by air, on the flat: only rock and trunks are in the way, and foes when it goes low */
 function sweep(i, S, x, y, par, most, low) {

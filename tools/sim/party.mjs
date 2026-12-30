@@ -9,7 +9,7 @@ import { AIM, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, atk, attackNumbers, c
 import { ILLS, advance, escape, frontGap, me, meanOf, start, watched } from "./brains.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, degreeOf, rangePenalty } from "./rules.mjs";
-import { CELLS, W } from "./maps.mjs";
+import { CELLS, MAXCELLS, W } from "./maps.mjs";
 import { P, acOf, coming, everHurt, fair, falls, getsOut, grudge, landed, leftOf, look, lowSince, note, planNow, fetching, running, shotLeft, strong, turnOf, wayOut, weights } from "./plan.mjs";
 
 /** The numbers. "blows" are in a foe's usual blow, 5 + 1.5 x the hero's level; the rest are shares of the damage a move deals. */
@@ -215,7 +215,7 @@ function joins(i, x, y, par) {
 /* going in: is there no friend up in better shape, who should go first? */
 const nobodyFitter = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j) && 3 * st.hp[j] >= st.mx[j]) return false; return true; };
 /* squares a hero doesn't walk on from: in reach of a Reactive Strike it has seen (null: there is none) */
-const shy = new Uint8Array(CELLS);
+const shy = new Uint8Array(MAXCELLS);
 function shunned(i) { let any = false; for (const t of foes) if (st.seen[t] && st.react[t]) any = true; if (!any) return null; for (let q = 0; q < CELLS; q++) shy[q] = watched(i, q % W, Math.floor(q / W)) ? 1 : 0; return shy; }
 
 /* ---- falling back ---- */

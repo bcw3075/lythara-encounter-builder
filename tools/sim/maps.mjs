@@ -1,7 +1,11 @@
 /* Maps made from a seed. A map is a grid of 5-foot squares in one byte array: OPEN, HARD (difficult ground), TRUNK (nothing can stand there, but it
    doesn't stop a blow or a shot: the module's own rule for trees, `solidWalls` in scripts/fight.mjs) and SOLID (a wall: stops both). */
 export const OPEN = 0, HARD = 1, TRUNK = 2, SOLID = 3, KINDS = ["open", "woods", "rooms"];
-export const W = 24, H = 16, CELLS = W * H;
+/* The board is 24 by 16 unless a real place (boards/) says otherwise: `resize` sets it for the fight at hand, and whoever imports W, H and CELLS sees the new numbers.
+   Arrays that live as long as the program are made for the biggest board, MAXCELLS. */
+export const MAXW = 48, MAXH = 36, MAXCELLS = MAXW * MAXH;
+export let W = 24, H = 16, CELLS = W * H;
+export function resize(w = 24, h = 16) { if (!(w > 0 && h > 0 && w <= MAXW && h <= MAXH)) throw new Error(`a board of ${w} by ${h}: ${MAXW} by ${MAXH} at most`); W = w; H = h; CELLS = w * h; }
 
 /** kind: one of KINDS; dice: a seeded Dice; most: the side in squares of the biggest creature that must be able to get through.
     Out: { kind, cells, solid (any SOLID square), heroes: [x0, y0, x1, y1], monsters: the same } (the two starting areas, ends included). */

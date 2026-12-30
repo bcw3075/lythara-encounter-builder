@@ -32,7 +32,7 @@
 import { AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
-import { CELLS, W } from "./maps.mjs";
+import { CELLS, MAXCELLS, W } from "./maps.mjs";
 import { LADDERS, READS, SQUARES, THIRD, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
 import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
@@ -329,7 +329,7 @@ const wiseOf = c => SQUARES.wise.includes(c.mind) || SQUARES.drilled.includes(c.
 const grip = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && up(v)) return v; return -1; };
 const alone = i => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) return false; return true; };
 /* the squares i would be in reach of such a foe in (`watched`), or null when no foe is one */
-const fear = new Uint8Array(CELLS);
+const fear = new Uint8Array(MAXCELLS);
 function dreaded(i) { let any = false; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && st.seen[j] && st.react[j] && up(j)) any = true; if (!any) return null; for (let q = 0; q < CELLS; q++) fear[q] = watched(i, q % W, Math.floor(q / W)) ? 1 : 0; return fear; }
 /* a friend is up, and none has a foe in reach yet */
 function friendsComing(i) { let any = false; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) { any = true; if (foeGap(j, st.x[j], st.y[j]) <= Math.max(5, st.card[j].reach)) return false; } return any; }

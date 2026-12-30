@@ -1,6 +1,6 @@
 /* One seed's fight before it starts: who fights whom and where. The budget is the published one ("Encounter Budget", "Creature XP and Role"). */
 import { Dice } from "./rules.mjs";
-import { CELLS, GAPS, H, HARD, KINDS, W, makeGap, makeMap, openEdge } from "./maps.mjs";
+import { CELLS, GAPS, H, HARD, KINDS, W, makeGap, makeMap, openEdge, resize } from "./maps.mjs";
 import { boardsFrom, boardMap } from "./boards/load.mjs";
 
 /** The party levels there are heroes for (heroes.data.mjs). */
@@ -33,7 +33,7 @@ export function poolOf(cards, level = 1, least = -2, most = 3) {
   return { level, by, prices: [...by.keys()].sort((a, b) => b - a), cheapest: Math.min(...by.keys()) };
 }
 /** { seed, level, map, cards: [card], at: [[x, y]], index: [index in cards, or -1 for a hero], xp, shape, threat }. Heroes come first. */
-export function lineup(seed, cards, pool, heroes, wide = null) {
+export function lineup(seed, cards, pool, heroes, wide = null) { resize();
   const dice = new Dice(Math.imul(seed, 0x9E3779B1) ^ 0x51ED270B), n = 3 + dice.int(3), pick = heroes.map((_, k) => k), who = [], index = [];
   if (n === 3) pick.splice(dice.int(4), 1); else if (n === 5) pick.push(dice.int(4)); for (const k of pick) { who.push(heroes[k]); index.push(-1); }
   /* packs of one kind, or a mixed band; each filled until nothing more fits the budget */
@@ -113,7 +113,7 @@ export function withSetting(set, on) {
   const { seed, cards } = set, most = Math.max(...cards.map(c => c.side)); let { map, at } = set, exit = null, guard = null, start = "alert"; map = { ...map, cells: map.cells.slice() };
   /* `boards` (a folder of real places, boards/): the fight happens in one of them, in one of its scenes, when nobody is wider than a square (a door is one square wide).
      Dice of its own, so the rest of the seed stays what it was. A real place takes no dice-made gap. */
-  let placed = false; if (on.boards) { const d = own(seed, 0x7F4A7C15, 0x2B5C1D3F), list = boardsFrom(on.boards), b = list[d.int(list.length)], scene = b.scenes[d.int(b.scenes.length)]; if (most <= 1) { map = boardMap(b, scene); at = place(seed, cards, set.index, map, d); placed = true; } }
+  let placed = false; if (on.boards) { const d = own(seed, 0x7F4A7C15, 0x2B5C1D3F), list = boardsFrom(on.boards), b = list[d.int(list.length)], scene = b.scenes[d.int(b.scenes.length)]; if (most <= 1) { resize(b.w, b.h); map = boardMap(b, scene); at = place(seed, cards, set.index, map, d); placed = true; } }
   if (on.gap && !placed) { const d = own(seed, 0x1B873593, 0x6A09E667); if (!d.int(4) && most <= 2) { map = makeGap(GAPS[d.int(GAPS.length)], d, most); at = place(seed, cards, set.index, map, d); } }   /* one fight in four, but none with a creature that couldn't get through */
   /* three in four have a way out: behind the monsters, behind the heroes (so that the monsters are cut off from it), or on every side */
   if (on.exit) { const d = own(seed, 0x3C6EF35F, 0x5BE0CD19), k = d.int(4); if (k < 3) { const sides = placed ? ["west", "east", "north", "south"] /* a real place: any open edge of the board is a way off it */ : [["east"], ["west"], map.kind === "rooms" ? ["west", "east"] : ["west", "east", "north", "south"]][k]; exit = { sides, at: openEdge(map, sides, d, most) }; } }
