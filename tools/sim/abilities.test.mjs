@@ -36,6 +36,9 @@ export function abilitiesTests(t) {
     /* Running Reload: a Stride or Step and the load for one action: shoot, move and load, shoot are three */
     const xb = c => { const s = c.strikes[0]; s.reload = 1; return c; }, kite = has => { const c = xb(has ? give(X("X", [bow("Crossbow", 5)]), "running reload") : give(X("X", [bow("Crossbow", 5)]))); const r = play([A(), c], [[2, 5], [12, 6]], { 1: [() => { put(DO.STRIKE, 0, 0); step(12, 6, 13, 6); put(DO.RELOAD, 0); put(DO.STRIKE, 0, 0); }] }); return r.rec.filter(l => /X .*Strikes with/.test(l)).length; };
     is("Running Reload: two shots with a move between; without it the second doesn't come", [kite(true), kite(false)], [2, 1]);
+    /* Sentry's Aim: +1 to hit, and a friend in the way (lesser cover, +1 AC) doesn't count; two actions, so one more shot fits in the turn and no third. Y stands between X and A; A has the hero's AC */
+    const sentry = give(X("X", [bow("Longbow", 5)]), "sentry's aim"), sa = sentry.strikes.findIndex(s => s.aims), shot = k => { const r = play([A(), sentry, X("Y")], [[2, 5], [12, 5], [7, 5]], { 1: [() => { put(DO.STRIKE, k, 0); put(DO.STRIKE, 0, 0); put(DO.STRIKE, 0, 0); }] }, { creatureCover: true }), m = r.rec.filter(l => /^\s*X .*Longbow/.test(l)).map(l => [Number(/\+ (\d+) = /.exec(l)?.[1] ?? 0), /lesser cover/.test(l)]); return [m.length, m[0]]; };
+    is("Sentry's Aim: two shots in the turn, not three; the first at +6 past the friend in the way", [sa > 0, shot(sa), shot(0)], [true, [2, [6, false]], [3, [5, true]]]);
     /* Crossbow Precision: 1d8 once a round, on the first hit */
     is("Crossbow Precision is precision damage, once a round, with crossbows alone", (() => { const v = give(X("X", [bow("Crossbow", 5), bow("Longbow", 5)]), "crossbow precision").versus.at(-1); return [v.n, v.d, v.prec, v.once, v.only]; })(), [1, 8, true, true, [0]]);
   });

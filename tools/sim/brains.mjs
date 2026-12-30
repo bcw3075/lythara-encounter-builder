@@ -31,7 +31,7 @@
    A plan never says a target's real AC: the minds guess it from their own level. */
 import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
-import { ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { alight, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { MODULE, modulesOf } from "./modules.mjs";
 import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
@@ -580,7 +580,13 @@ const rareSure = c => c.sure.pool != null;
 /* heroes who hold an opening (a scenario's party.cork): ground off their place can't be stood on while they think. The front-liner has the opening, the others what lies behind it */
 function corked(i) { const all = st.cells.slice(0, CELLS), { at, behind: [bx, by, bw, bh] } = st.cork, front = st.card[i].role === "front-liner"; for (let q = 0; q < CELLS; q++) if (st.cells[q] < TRUNK) { const u = q % W, v = (q - u) / W; if (u === st.x[i] && v === st.y[i] || (front ? u === at[0] && v === at[1] : u >= bx && u < bx + bw && v >= by && v < by + bh)) continue; st.cells[q] = BOUND; } try { onFoot(i); } finally { st.cells.set(all); } }
 /** The mind of creature i, whoever it is: writes st's plan. */
-export function think(i) { if (st.cork && st.card[i].role) return corked(i); if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
+/* OUT OF THE FIRE: whoever has a mind to lose, a beast too, first gets out of flames it stands in, to the nearest square that doesn't burn, one from which it can still strike somebody if there is one as near; and hemmed in, runs for the open. Then it thinks again */
+function outOfFire(i) {
+  if (st.blaze === null || st.card[i].mind === "mindless" || stuck(i) || st.prone[i] || st.left < 1) return false; const x = st.x[i], y = st.y[i], in_ = alight(i, x, y); if (!in_ && !st.brave) return false;
+  flood(i, x, y, st.diag, pace(i) * st.left); const r = Math.max(5, reachOf(i)); let b = -1, w = 1e9; for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || !dist[s]) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || alight(i, u, v) || st.brave && st.fuel[q]) continue; const g = Math.ceil(dist[s] / pace(i)) * 10 + dist[s] / 2 + (foeGap(i, u, v) <= r ? 0 : 1); if (g < w) { w = g; b = s; } }
+  if (b < 0) return false; putWay(i, b, st.left); if (!leg.used) { st.pn = 0; st.pathN = 0; return false; } st.anew = true; return true;
+}
+export function think(i) { if (outOfFire(i)) return; if (st.cork && st.card[i].role) return corked(i); if (wings(i)) return onWing(i, () => onFoot(i)); onFoot(i); }
 function onFoot(i) { mindOf(i); if (st.walks && !process.env.SIM_NO_REVIEW /* for places.test.mjs: the check must be seen to fail without it */) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
 /* R7, in a real place: THE WHOLE TURN WEIGHED. The mind above lays a turn by its rules, one branch at a time, and no branch asks what the turn as a whole comes to: so one runs three moves into four foes with no blow left, another arrives with a loaded crossbow and stops. Here one with a mind (not a beast, not the mindless, not a hero) lays a few other whole turns beside that one and takes the one that comes to most:
    what its blows expect (worth: damage an action), 2 for any other act, less 1.5 for each action it does nothing with, less the danger where the turn ends.
@@ -621,7 +627,7 @@ function review(i) {
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
   if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
   }
-  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { bladed, strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
+  for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { bladed, worth, strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
   layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;
 }
 /** A swarm's bites at all in its space: when it stands on a foe, or will at the end of its moves, and its Strikes are worth less. */

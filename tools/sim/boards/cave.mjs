@@ -7,7 +7,7 @@
      chambers: [{ id, use, cx, cy, rx, ry }]            an uneven oval of floor round [cx, cy]
      tunnels:  [{ from, to, width, via: [[x, y]] }]     floor `width` squares wide (1 or 2) from one chamber's middle to the other's, by the points between
      open:     [{ x, y, w, h }]                         open ground (the hillside before the mouth)
-     pieces:   [{ type, x, y, w, h }]                   pillar (blocks, a square), rubble and pool (slow ground), crates (slow ground and cover), fire (a light), rock (solid again)
+     pieces:   [{ type, x, y, w, h }]                   pillar (blocks, a square), rubble and pool (slow ground), crates (slow ground and cover), fire (a light), rock (solid again), fuel (ground that can burn), blaze (ground that burns)
    } */
 import { BOUND, OPEN, HARD, TRUNK, SOLID } from "../maps.mjs";
 
@@ -20,12 +20,13 @@ export function caveBoard(d) {
   for (const t of d.tunnels ?? []) { const pts = [[mid[t.from].cx, mid[t.from].cy], ...(t.via ?? []), [mid[t.to].cx, mid[t.to].cy]];
     for (let k = 0; k + 1 < pts.length; k++) { const [ax, ay] = pts[k], [bx, by] = pts[k + 1], n = Math.ceil(2 * Math.hypot(bx - ax, by - ay)); for (let s = 0; s <= n; s++) { const x = Math.floor(ax + (bx - ax) * s / n), y = Math.floor(ay + (by - ay) * s / n); if (!inside(x, y)) continue; dig(x, y); if ((t.width ?? 1) >= 2) { if (inside(x + 1, y)) dig(x + 1, y); if (inside(x, y + 1)) dig(x, y + 1); if (inside(x + 1, y + 1)) dig(x + 1, y + 1); } } } }
   for (const o of d.open ?? []) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) dig(x, y);
-  const covers = [], lights = [];
+  const covers = [], lights = [], burns = (d.pieces ?? []).some(p => p.type === "blaze"), blaze = burns ? new Uint8Array(W * H) : null, fuel = burns ? new Uint8Array(W * H) : null;
   for (const p of d.pieces ?? []) { const w = p.w ?? 1, h = p.h ?? 1; if (p.type === "fire") { lights.push({ kind: "fire", x: p.x + .5, y: p.y + .5, bright: p.bright ?? 20, dim: p.dim ?? 40 }); continue; }
+    if (p.type === "blaze" || p.type === "fuel") { for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) if (cell[y * W + x] < TRUNK) { fuel[y * W + x] = 1; if (p.type === "blaze") blaze[y * W + x] = 1; } continue; }   /* ground that can burn, and what burns already (engine.mjs: HEAT). After the walls and posts in the list */
     for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = y * W + x; if (p.type === "rock") cell[q] = SOLID; else if (p.type === "gap") cell[q] = BOUND; /* a gorge, a pit, deep water: nobody stands there, everybody sees and shoots across, and it hides nobody */ else if (cell[q] === SOLID) continue; else cell[q] = p.type === "pillar" ? TRUNK : HARD; }
     if (p.type === "crates") covers.push([p.x, p.y, w, h]); }
   const count = v => cell.reduce((n, c) => n + (c === v ? 1 : 0), 0);
-  return { name: d.name, kind: d.kind, from: "laid by hand", w: W, h: H, dark: d.dark !== false /* a cave is dark but for its fires and the daylight outside */, daylight: d.open ?? [], covers, lights, doors: [], segs: [], cut: null, pieces: d.pieces ?? [],
+  return { name: d.name, kind: d.kind, from: "laid by hand", w: W, h: H, ...(burns ? { blaze, fuel } : {}), dark: d.dark !== false /* a cave is dark but for its fires and the daylight outside */, daylight: d.open ?? [], covers, lights, doors: [], segs: [], cut: null, pieces: d.pieces ?? [],
     rooms: d.chambers.map(c => ({ id: c.id, purpose: c.use, x: Math.floor(c.cx - c.rx), y: Math.floor(c.cy - c.ry), w: Math.ceil(2 * c.rx), h: Math.ceil(2 * c.ry) })),
     cells: Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => cell[y * W + x]).join("")), counts: { inside: count(OPEN) + count(HARD), walls: 0, cover: covers.length, slow: count(HARD), doors: 0, lights: lights.length, shut: 0 }, scenes: [] };
 }
