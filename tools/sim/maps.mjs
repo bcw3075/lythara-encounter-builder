@@ -1,6 +1,6 @@
 /* Maps made from a seed. A map is a grid of 5-foot squares in one byte array: OPEN, HARD (difficult ground), TRUNK (nothing can stand there, but it
    doesn't stop a blow or a shot: the module's own rule for trees, `solidWalls` in scripts/fight.mjs) and SOLID (a wall: stops both). */
-export const OPEN = 0, HARD = 1, TRUNK = 2, SOLID = 3, BOUND = 4 /* never on a map: ground a creature won't stand on because its post doesn't reach there (intent.mjs: fence). Nothing to hide behind */, KINDS = ["open", "woods", "rooms"];
+export const OPEN = 0, HARD = 1, TRUNK = 2, SOLID = 3, BOUND = 4 /* on a map a gorge or a pit (boards/cave.mjs, "gap"); and ground a creature won't stand on because its post doesn't reach there (intent.mjs: fence). Nothing to hide behind */, KINDS = ["open", "woods", "rooms"];
 /* The board is 24 by 16 unless a real place (boards/) says otherwise: `resize` sets it for the fight at hand, and whoever imports W, H and CELLS sees the new numbers.
    Arrays that live as long as the program are made for the biggest board, MAXCELLS. */
 export const MAXW = 48, MAXH = 36, MAXCELLS = MAXW * MAXH;

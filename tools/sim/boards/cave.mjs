@@ -9,7 +9,7 @@
      open:     [{ x, y, w, h }]                         open ground (the hillside before the mouth)
      pieces:   [{ type, x, y, w, h }]                   pillar (blocks, a square), rubble and pool (slow ground), crates (slow ground and cover), fire (a light), rock (solid again)
    } */
-import { OPEN, HARD, TRUNK, SOLID } from "../maps.mjs";
+import { BOUND, OPEN, HARD, TRUNK, SOLID } from "../maps.mjs";
 
 const hash = (x, y) => { let h = Math.imul(x * 73856093 ^ y * 19349663, 0x9E3779B1); h ^= h >>> 15; return (h >>> 0) / 4294967296; };
 export function caveBoard(d) {
@@ -22,7 +22,7 @@ export function caveBoard(d) {
   for (const o of d.open ?? []) for (let y = o.y; y < o.y + o.h; y++) for (let x = o.x; x < o.x + o.w; x++) dig(x, y);
   const covers = [], lights = [];
   for (const p of d.pieces ?? []) { const w = p.w ?? 1, h = p.h ?? 1; if (p.type === "fire") { lights.push({ kind: "fire", x: p.x + .5, y: p.y + .5, bright: p.bright ?? 20, dim: p.dim ?? 40 }); continue; }
-    for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = y * W + x; if (p.type === "rock") cell[q] = SOLID; else if (cell[q] === SOLID) continue; else cell[q] = p.type === "pillar" ? TRUNK : HARD; }
+    for (let y = p.y; y < p.y + h; y++) for (let x = p.x; x < p.x + w; x++) { if (x < 0 || y < 0 || x >= W || y >= H) continue; const q = y * W + x; if (p.type === "rock") cell[q] = SOLID; else if (p.type === "gap") cell[q] = BOUND; /* a gorge, a pit, deep water: nobody stands there, everybody sees and shoots across, and it hides nobody */ else if (cell[q] === SOLID) continue; else cell[q] = p.type === "pillar" ? TRUNK : HARD; }
     if (p.type === "crates") covers.push([p.x, p.y, w, h]); }
   const count = v => cell.reduce((n, c) => n + (c === v ? 1 : 0), 0);
   return { name: d.name, kind: d.kind, from: "laid by hand", w: W, h: H, dark: d.dark !== false /* a cave is dark but for its fires and the daylight outside */, daylight: d.open ?? [], covers, lights, doors: [], segs: [], cut: null, pieces: d.pieces ?? [],

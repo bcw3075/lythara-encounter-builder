@@ -14,7 +14,7 @@ import { leaderOf } from "./lineup.mjs";
 import { firm, moraleOf, newWill } from "./intent.mjs";
 import { judged, newErrs, stood } from "./mistakes.mjs";
 import { HEAR_WHY, HEED_WHY, carry, joins, newBand, send, orderWords, packetParts, partOf, reckon, settle, viewOf } from "./bands.mjs";
-import { CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W } from "./maps.mjs";
+import { BOUND, CELLS, H, HARD, MAXCELLS, SOLID, TRUNK, W } from "./maps.mjs";
 import { wallSegments } from "./plancheck.mjs";
 import { gapFt } from "./rules.mjs";
 import { BACK, FLIGHT, NEAR_DEN, afterOf, tableFrom } from "./brain.table.mjs";
@@ -79,7 +79,7 @@ function friendCard(me, c) { let m = FRIEND.get(me); if (!m) FRIEND.set(me, m = 
 /* the same square of one map always shows the same ground */
 let groundFor = null, segs = null; const grounds = new Map(), model = { get cols() { return W; }, get rows() { return H; }, idx: (x, y) => y * W + x, blocked: new Uint8Array(MAXCELLS), costs: new Uint8Array(MAXCELLS), cover: new Uint8Array(MAXCELLS), wallsIn: (x0, y0, x1, y1) => (segs ??= groundFor.solid ? wallSegments(st.cells) : NONE).filter(([[ax, ay], [bx, by]]) => ax <= x1 + 1 && bx >= x0 && ay <= y1 + 1 && by >= y0).map(([a, b]) => [...a, ...b]) };
 function groundOf(x, y) { let g = grounds.get(y * W + x); if (!g) { const block = groundAround(model, [x, y], RADIUS, undefined, (u, v) => st.cells[v * W + u] === TRUNK), cells = new Uint8Array(CELLS), [x0, y0] = block.from; let solid = false;
-  block.rows.forEach((row, v) => { for (let u = 0; u < row.length; u++) { const k = row[u] === "T" ? TRUNK : row[u] === "#" ? SOLID : row[u] === "d" ? HARD : 0; cells[(y0 + v) * W + x0 + u] = k; if (k === SOLID) solid = true; } }); grounds.set(y * W + x, g = { block, cells, solid }); } return g; }
+  block.rows.forEach((row, v) => { for (let u = 0; u < row.length; u++) { const k = row[u] === "T" ? TRUNK : row[u] === "#" ? SOLID : row[u] === "d" ? HARD : st.cells[(y0 + v) * W + x0 + u] === BOUND ? BOUND /* a gorge is plain to see */ : 0; cells[(y0 + v) * W + x0 + u] = k; if (k === SOLID) solid = true; } }); grounds.set(y * W + x, g = { block, cells, solid }); } return g; }
 
 /** A fight's worth of minds: { think, memory, packet(i), known(i), book(i), senses(i, j), keep(i), back(i, kept) }. think and memory go to playFight. think: the mind that chooses (brains.mjs), for whoever it is. guard: test mode, in which a monster's mind that reads what it doesn't know is stopped. */
 export function knowing(mind, { guard = false, natures = false, mistakes = false, bands = false } = {}) {
