@@ -103,7 +103,11 @@ export function start({ ref = "" } = {}) {
     /* what a case left open is closed, so it is reported once and not by every case after it */
     shut: async () => { const l = [...foundry.applications.instances.values()].filter(a => a instanceof foundry.applications.api.DialogV2); for (const a of l) await a.close().catch(() => {}); return l.length; },
     /* drawn as itself: a hidden creature is only an outline there (Foundry's detectionFilter), which is right: its square is known */
-    sees: async ({ ids, by = null }) => { if (by) { canvas.tokens.get(by)?.control({ releaseOthers: true }); await sleep(400); } return Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; })); },
+    /* a hero just selected can be told it sees nobody, though a foe stands beside it, and that stays so until its sight is worked out anew: a whole paid charge was lost to it (2026-12-30). So "nobody" is asked three times. A map this page doesn't show answers null */
+    sees: async ({ ids, by = null }) => {
+      const look = () => Object.fromEntries((ids ?? []).map(id => { const t = canvas.tokens.get(id); if (t) { t.renderFlags.set({ refreshVisibility: true }); t.applyRenderFlags(); } return [id, t ? !!t.visible && !t.detectionFilter : null]; }));
+      let seen = null; for (let k = 0; k < (by ? 3 : 1); k++) { if (by) { const me = canvas.tokens.get(by); if (k) { me?.release(); await sleep(200); } me?.control({ releaseOthers: true }); me?.initializeVisionSource?.(); canvas.perception.update({ initializeVision: true, refreshVision: true, refreshLighting: true }); await sleep(500 + 400 * k); } seen = look(); if (Object.values(seen).some(Boolean)) break; }
+      return seen; },
     view: async ({ scene }) => { if (canvas.scene?.id !== scene) await game.scenes.get(scene)?.view(); return canvas.scene?.id; },
     play: ({ keep, ...d }) => { Object.assign(B.play, keep ? {} : { hits: false }, d); if (!keep) B.asked = []; return B.play; }, asked: () => B.asked.splice(0),
     /* a party member's Strike in a whole fight (fights.mjs) or a script (rounds.mjs, `only`: no damage rolled): the player targets, rolls, and on a hit rolls the damage */
