@@ -7,6 +7,7 @@
      board: "name of a board in the boards folder"   or   cave: { what boards/cave.mjs takes },
      groups: [{ id, what, in: "chamber or room" | at: [x, y, w, h], cast: [["Creature's name", least, most]], start: "alert" | "asleep" | "unaware" | "hidden", post: true | false }],
      exit: [x, y, w, h] | null (the monsters' way off the board), guard: { what: "den" | "hoard" | "doorway", at: [x, y] } | null }
+     noise: [x, y] (optional: a noise heard there before the fight, the heroes' distraction), plan: "what the heroes came with" (optional, only told)
    Dice of its own decide which scenario a seed plays, how many of each there are and where in its group's ground each one stands. */
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -50,5 +51,5 @@ export function scenarioSet(seed, cards, by, on) {
   const size = pick.length, low = [60, 80, 120, 160].map((v, k) => v + [20, 20, 30, 40][k] * (size - 4)), threat = xp < low[0] ? "trivial" : xp < low[1] ? "low" : xp < low[2] ? "moderate" : xp < low[3] ? "severe" : "extreme";
   const map = { ...boardMap(b, { id: "home", reason: sc.shows, heroes: [0, 0, 0, 0], monsters: [0, 0, 0, 0] }), scenario: sc.id, ...(on.daylit ? { dark: false } : {}), groups: sc.groups.map(g => ({ id: g.id, what: g.what, start: g.start })) };
   const guard = sc.guard ? { what: sc.guard.what, at: sc.guard.at[1] * b.w + sc.guard.at[0], leader: -1 } : null, exit = sc.exitAt ? { sides: [], at: sc.exitAt } : null;
-  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts, hears: !on.deaf, gathers: !on.deaf && (!on.loose || !!on.hold), holds: !!on.hold } };
+  return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts, ...(sc.noise ? { noise: sc.noise[1] * b.w + sc.noise[0] } : {}), hears: !on.deaf, gathers: !on.deaf && (!on.loose || !!on.hold), holds: !!on.hold } };
 }

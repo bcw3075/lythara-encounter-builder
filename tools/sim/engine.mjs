@@ -665,7 +665,7 @@ function lights() {
   const heroes = []; for (let i = 0; i < st.n; i++) if (!st.side[i]) heroes.push(i); const pick = heroes.filter(i => ["healer", "caster"].includes(st.card[i].role)); st.bearers = (pick.length ? pick : heroes).slice(0, 2);
 }
 function lay(S) {
-  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.din = -1; lights(); st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
+  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.din = S?.noise ?? -1 /* a scenario's noise before the fight (a distraction): where those who hear it think the trouble is */; lights(); st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
   due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i, !helps.xp);
   if ((!S?.start || S.start === "alert") && !S?.starts) return;
   for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i], how = S.starts?.[i] ?? S.start;   /* a scenario says it for each creature: one group on watch, another asleep */ if (how === "alert") continue; if (how === "hidden") { st.hid[i] = 1; record.hides(i); continue; }
