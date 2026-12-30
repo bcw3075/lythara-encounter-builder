@@ -26,6 +26,9 @@ export function quailsOf(c) { let k = KIND.get(c); if (!k) KIND.set(c, k = firm(
 const nerveOf = i => (new Dice(Math.imul(st.seed, 0x5BD1E995) ^ Math.imul(i + 1, 0x27D4EB2F)).int(201) - 101) / 100 * FEAR.nerve;
 const foe = (i, j) => st.side[i] !== st.side[j], friend = (i, j) => j !== i && !foe(i, j) && !st.dead[j] && up(j) && !st.gave[j], standing = (i, j) => foe(i, j) && !st.dead[j] && up(j) && !st.gave[j];
 
+/** ITS SIDE IS AHEAD (Rhea, 2026-12-29: whether a goblin runs "depends on how many other goblins are still around"; 12-30: a camp over Extreme lost 8 fights in 100 because one goblin in four left it above half health).
+    One friend dropping frightens less while its own still outnumber the foes who are fit to fight: FEAR.odds at half as many again or more, nothing at even numbers or fewer. fit: the foes standing, less those who look badly hurt. */
+const odds = (i, fit) => { let own = 1; for (let j = 0; j < st.n; j++) if (friend(i, j)) own++; return FEAR.odds * Math.max(0, Math.min(1, 2 * (own / Math.max(1, fit) - 1))); };
 /** What it saw since its last turn, less what steadies it. */
 export function frighten(i, w) {
   const F = w.fear; if (F.turn === st.turns) return; F.turn = st.turns; const seen = w.dread.splice(0), kind = quailsOf(st.card[i]).by; if (!kind) return; let sum = 0, bits = 0, by = -1, worst = 0, felled = false, struck = false, one = false, fell = 0;
@@ -38,7 +41,7 @@ export function frighten(i, w) {
   if (w.began > 0 && !mates && close >= 2) add(FEAR.alone, FRIGHT.ALONE);
   /* what is left of the last one: gone with the one who gave it, or once friends have come */
   const pals = w.pals, left = F.raw > 0 && !(F.by >= 0 && !up(F.by)) && !(F.pals >= 0 && pals > F.pals) ? F.raw * FEAR.fades : 0; F.pals = pals; if (left > .05) { sum += left; bits |= F.bits; if (by < 0) by = F.by; }
-  const steady = FEAR.mates * Math.max(0, Math.min(3, mates - close)) + (w.boss >= 0 && w.bossUp && !st.dead[w.boss] && up(w.boss) ? FEAR.leader : 0) + (foes ? FEAR.beaten * hurt / foes : 0) + (felled ? FEAR.felled : 0);
+  const steady = FEAR.mates * Math.max(0, Math.min(3, mates - close)) + (w.boss >= 0 && w.bossUp && !st.dead[w.boss] && up(w.boss) ? FEAR.leader : 0) + (foes ? FEAR.beaten * hurt / foes : 0) + (felled ? FEAR.felled : 0) + (st.walks && !process.env.SIM_NO_ODDS ? odds(i, foes - hurt) : 0);
   sum = Math.min(sum, FEAR.cap); F.raw = sum; F.bits = bits; F.by = by; F.one = one && !struck && st.hp[i] >= .5 * st.mx[i]; F.sum = sum > 0 ? Math.max(0, kind * sum - steady + nerveOf(i)) : 0;
 }
 /** Does it give way? What lasts and what it has just seen, on the one scale of its morale (1: it does). */
