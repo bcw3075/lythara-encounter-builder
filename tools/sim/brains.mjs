@@ -81,10 +81,12 @@ const farOf = i => { let m = 0; for (const s of st.card[i].strikes) if (s.ranged
 
 /* which: 1 melee, 2 ranged, 3 either. A shot at -11 or worse (attack penalty and range together) is none, unless `anyShot` is set: nothing better is open */
 let anyShot = false;
+/* A spear or javelin thrown past twice its range increment (-4 and worse) is a wasted action to one who could be running in: no monster in a real place throws one (2026-12-30, the night camp: 25 of 37 far javelins). SIM_FAR_THROWS puts them back */
+const FAR_THROW = !process.env.SIM_FAR_THROWS;
 function best(i, t, x, y, attacks, left, which) {
   const list = st.card[i].strikes, W_ = weigh(i), big = W_.biggest; let b = -1, w = 0;
   for (let k = 0; k < list.length; k++) { const s = list[k]; if (!(which & (s.ranged ? 2 : 1)) || !usable(s, s.pool < 0 ? -1 : stock[s.pool]) || s.armed && st.grip[i] === 2 || s.spell && s.cast !== null && (casts[s.cast] <= 0 || sparing(i, t)) || s.cost + load[k] > left || st.will !== null && st.will.only !== null && !st.will.only(s) || !canHit(i, s, t, x, y)) continue;
-    const feet = s.ranged ? gapTo(i, x, y, t) : 0; if (s.ranged && !anyShot && attackPenalty(attacks, s.agile) + rangePenalty(feet, s.inc, s.max) <= W_.worstShot) continue;
+    const feet = s.ranged ? gapTo(i, x, y, t) : 0; if (FAR_THROW && st.walks && st.side[i] === 1 && !anyShot && s.ranged && s.thrown && rangePenalty(feet, s.inc, s.max) <= -4) continue; if (s.ranged && !anyShot && attackPenalty(attacks, s.agile) + rangePenalty(feet, s.inc, s.max) <= W_.worstShot) continue;
     const v = worth(i, s, feet, attacks, t) / (1 + load[k]) * (big && !s.ranged ? big * s.avg : 1); if (v > w) { w = v; b = k; } }
   return b;
 }
