@@ -70,6 +70,8 @@ export function matrixTurn(o = {}) {
   if (top.how === "flank" && !top.f.heldBy?.length) {
     if (tg.on?.length && tg.go !== top.f.label) return { hard: "its friends are on somebody else" };
     if (top.s.by !== "step" && foes.some(f => f !== top.f && f.distance <= 5)) return { hard: "it would leave a foe beside it" }; }
+  /* seen by the simulator's readers, over and over: blows spent on a raised shield while somebody softer stands about as near */
+  const shield = f => (f.gear ?? []).some(g => /\(raised\)/.test(g)); if (shield(top.f) && top.how !== "flank" && !held.has(top.f.label) && foes.some(f => f !== top.f && !shield(f) && f.distance <= Math.max(10, top.f.distance))) return { hard: "its target's shield is up, and a softer one is as near" };
   return { target: top.f.label, gap, how: top.how, plan: { steps: top.steps, reason: words(top), ...(top.how !== "flank" && p.flank?.squares?.length && !held.has(top.f.label) ? { noFlank: p.flank.squares.some(s => s.foe === top.f.label) ? "striking from here leaves an action for something else" : "a better foe is already in reach" } : {}) } };
 
   function strike(f) { return { do: "strike", item: blade.id, target: f.label }; }
