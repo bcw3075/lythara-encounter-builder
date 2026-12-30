@@ -103,7 +103,18 @@ export function foeGap(i, x, y) { let d = 1e9; for (let j = 0; j < st.n; j++) if
     of the same points (each square's middle and four points near its corners: `effectBetween`, scripts/area.mjs), but walks wall segments; this walks solid
     squares, so each checks the other. Trunks don't stop it. */
 const POINTS = [.5, .5, .2, .2, .8, .2, .2, .8, .8, .8];
+st.lit = null; st.bearers = []; st.map = null;
+/* LIGHT AND DARK (only on a board that says it is dark: map.dark; st.lit is null everywhere else). Each square is bright (2), dim (1) or dark (0): daylight outside, fires and lamps
+   as far as their light reaches with a clear line, and the light two of the heroes carry (bright to 20 feet, dim to 40: a torch, or the Light cantrip). A creature with darkvision sees
+   everywhere; with low-light vision dim is as bright. For the others, SIMPLIFIED from "Concealed" and "Hidden": a foe in the dark more than 5 feet off can't be aimed at at all
+   (the rules would let one guess at its square with a flat 11), and a Strike or a one-target power at a foe in dim light needs a flat 5. */
+const eyesOf = i => { const s = st.card[i].senses; if (!s) return 0; let v = 0; for (const o of s) { const t = o.type ?? o; if (/darkvision/i.test(t)) return 2; if (/low-light/i.test(t)) v = 1; } return v; };
+export function lightAt(x, y) { let v = st.lit[y * W + x]; if (v === 2) return 2; for (const j of st.bearers) { if (st.dead[j]) continue; const d = gapFt(x, y, 1, st.x[j], st.y[j], 1); if (d <= 40 && (d <= 20 ? v < 2 : v < 1) && open(x + .5, y + .5, st.x[j] + .5, st.y[j] + .5)) v = d <= 20 ? 2 : 1; if (v === 2) break; } return v; }
+/** How the one whose turn it is sees a foe standing at (bx, by) from (ax, ay): 2 plainly, 1 concealed, 0 not at all. */
+function seenFrom(ax, ay, bx, by) { const i = st.order[st.cur]; if (i === undefined) return 2; const e = eyesOf(i); if (e === 2) return 2; const v = lightAt(bx, by); return v === 2 || v === 1 && e === 1 ? 2 : v === 1 ? 1 : gapFt(ax, ay, 1, bx, by, 1) <= 5 ? 1 : 0; }
+const foeAt = (x, y) => { const i = st.order[st.cur]; if (i === undefined) return false; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j] && x >= st.x[j] && x < st.x[j] + st.sz[j] && y >= st.y[j] && y < st.y[j] + st.sz[j]) return true; return false; };
 export function loe(ax, ay, as, bx, by, bs) {
+  if (st.lit !== null && foeAt(bx, by) && !seenFrom(ax, ay, bx, by)) return false;
   if (!st.solid && st.segs === null) return true;
   const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax + as, bx + bs) - 1, y1 = Math.max(ay + as, by + bs) - 1; let any = st.segs !== null;
   for (let y = y0; y <= y1 && !any; y++) for (let x = x0; x <= x1; x++) if (st.cells[y * W + x] === SOLID) { any = true; break; }
@@ -598,6 +609,7 @@ function land(i, t, parts, r, deg, saved, times, gentle, dc, said = "") {
 const once = r => { let n = r.flat; for (let q = 0; q < r.n; q++) n += dice.die(r.d); return n; };
 
 /* "Dazzled": everyone is concealed to it: a flat 5 for whatever is aimed at one creature, or it goes wide */
+function dimmed(i, t) { if (st.lit === null || t < 0 || st.side[t] === st.side[i] || seenFrom(st.x[i], st.y[i], st.x[t], st.y[t]) !== 1) return false; const f = d20(i); say(`  ${nameOf(i)} can hardly make out ${nameOf(t)} in the gloom and needs a flat 5: ${f}.`); return f < 5; }
 function blurred(i) { if (!has(i, C.DAZZLED)) return false; const f = d20(i); say(`  ${nameOf(i)}, dazzled, needs a flat 5: ${f}.`); return f < 5; }
 
 /* ---- what the settings bring ---- */
@@ -646,8 +658,14 @@ function foesIn(i, a, b) { caught(i, a, b, st.x[i], st.y[i]); return caughtIds.f
 /* how those went who didn't fall, for the record's last line */
 function settled() { let a = 0, y = 0; for (let k = 0; k < st.n; k++) { a += st.away[k] && !unmet.has(k) ? 1 : 0; y += st.gave[k]; } return `${unmet.size ? ` ${unmet.size} never came.` : ""}${a ? ` ${a} left the fight alive.` : ""}${y ? ` ${y} had yielded.` : ""}`; }
 /* lays the setting out: ways out, and how the monsters start (docs/features/starts.md) */
+/* the light that stays where it is, and who of the heroes carries one (the healer and the caster; else the first two) */
+function lights() {
+  const m = st.map; st.lit = null; st.bearers = []; if (!m?.dark) return; const lit = st.lit = new Uint8Array(CELLS); for (const r of m.daylight ?? []) for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (x >= 0 && y >= 0 && x < W && y < H) lit[y * W + x] = 2;
+  for (const l of m.lights ?? []) { const far = Math.ceil(l.dim / 5) + 1, cx = Math.floor(l.x), cy = Math.floor(l.y); for (let y = Math.max(0, cy - far); y <= Math.min(H - 1, cy + far); y++) for (let x = Math.max(0, cx - far); x <= Math.min(W - 1, cx + far); x++) { const d = gapFt(x, y, 1, cx, cy, 1), v = d <= l.bright ? 2 : d <= l.dim ? 1 : 0; if (v > lit[y * W + x] && open(x + .5, y + .5, l.x, l.y)) lit[y * W + x] = v; } }
+  const heroes = []; for (let i = 0; i < st.n; i++) if (!st.side[i]) heroes.push(i); const pick = heroes.filter(i => ["healer", "caster"].includes(st.card[i].role)); st.bearers = (pick.length ? pick : heroes).slice(0, 2);
+}
 function lay(S) {
-  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.din = -1; st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
+  for (const a of [st.away, st.gave, st.gaveOnce, st.quit, st.nap, st.sheath, st.hid]) a.fill(0); st.bears.fill(-1); st.borne.fill(-1); st.noisy = false; st.din = -1; lights(); st.exits = !!S?.exit; if (st.exits) { st.exitAt.fill(0); for (const q of S.exit.at) st.exitAt[q] = 1; record.ways(S.exit.at); }
   due = []; helps = S?.help ?? null; unmet = new Set(helps?.who); if (helps) for (const i of helps.who) hold(i, !helps.xp);
   if ((!S?.start || S.start === "alert") && !S?.starts) return;
   for (let i = 0; i < st.n; i++) { if (!st.side[i] || st.away[i]) continue; const c = st.card[i], how = S.starts?.[i] ?? S.start;   /* a scenario says it for each creature: one group on watch, another asleep */ if (how === "alert") continue; if (how === "hidden") { st.hid[i] = 1; record.hides(i); continue; }
@@ -661,7 +679,7 @@ function act(i, k) {
     const s = c.strikes[a], also = s.swipe ? st.ps[k] - 1 : -1, dive = !cost && st.freeHit?.dive || null; if (!cost && st.freeHit?.apart && st.lastTarget === b) return false; if (s.flourish && st.flour || also >= 0 && !swipes(i, s, b, also)) return false; if (st.dead[b] || st.side[b] === st.side[i] || !inHand(i, s) || st.load[i * STRIKES + a] > 0 || !canHit(i, s, b, st.x[i], st.y[i])) return false;
     const manip = !s.act && s.cost > 1 && (!s.spell || s.traits.includes("manipulate")); if (bars(i, true, s.act ? false : s.cost > 1)) return false; st.feint = 0; if (s.flourish) { record.flourish(i); st.flour = 1; }
     log?.note(E.AIM, i, b, 0); if (st.freeHit && !cost) { record.charged(i, 0); st.feint = st.freeHit.off ? 1 : 0; st.freeHit = st.freeHit.then ?? null; st.free = 0; } st.left -= cost; st.lastDo = kind; st.lastStrike = a; st.lastTarget = b; st.lastHit = false; const n = st.attacks; st.attacks += s.counts ?? 1; st.pen = attackPenalty(n, s.agile); if (s.reload) st.load[i * STRIKES + a] = s.reload; if (s.thrown && s.pool >= 0) st.stock[i * STRIKES + s.pool]--; if (s.spell) { spend(i, s.cast); mem?.cast(i, b, s); ours?.cast(i); } else if (s.ranged) ours?.shot(i); ours?.parting(i, b);
-    if ((s.ranged || s.spell) && foils(i, manip, s.ranged, s.cost > 1) || !up(i)) return true; if (blurred(i)) return true; if (st.dead[b]) return true;
+    if ((s.ranged || s.spell) && foils(i, manip, s.ranged, s.cost > 1) || !up(i)) return true; if (blurred(i) || dimmed(i, b)) return true; if (st.dead[b]) return true;
     count(i, n === 0 ? N.a1 : n === 1 ? N.a2 : N.a3); if (s.ranged) count(i, N.ranged);
     if (s.act) count(i, N[s.act]); const first = also >= 0 ? dice.mark() : null, deg = swing(i, s, b, n, false); st.feint = 0; if (c.role) st.mark[0] = b;
     /* "Swipe": one attack roll and one damage roll, held against both */
@@ -729,7 +747,7 @@ function act(i, k) {
     const q = c.areas[a], cx = b % AIM, cy = Math.floor(b / AIM); if (!q || !areaReady(i, a) || bars(i, q.traits.includes("attack"), q.traits.includes("manipulate")) || q.type === "burst" && !cornerOk(i, a, b, st.x[i], st.y[i])) return false; caught(i, a, b, st.x[i], st.y[i]); if (!caughtIds.length) return false; if (log && q.type === "one") log.note(E.AIM, i, b, 1);
     st.left -= cost; st.lastDo = kind; count(i, N.area); if (q.traits.includes("attack")) st.pen = attackPenalty(st.attacks++, false); if (q.wait) { st.areaAt[i * AREAS + a] = 1e6; record.resting(i, q.name, st.round, null); } spend(i, q.pool); ours?.[q.spell ? "cast" : "does"](i); if (q.spell) mem?.cast(i, q.type === "one" || q.type === "mend" || q.type === "boon" ? caughtIds[0] : -1, q); else mem?.deed(i, `used ${q.name}`, q.type === "one" ? b : -1); say(q.type === "one" || q.type === "mend" || q.type === "boon" ? `  ${nameOf(i)} uses ${q.name} on ${caughtIds.map(nameOf).join(" and ")}.` : `  ${nameOf(i)} uses ${q.name} (${q.size}-foot ${q.type}${q.type === "emanation" ? "" : ` ${q.type === "burst" ? "at the corner" : "toward"} [${cx}, ${cy}]`}).`); const lost = foils(i, q.traits.includes("manipulate"), false, !!q.spell); if (!lost && (q.type === "mend" || q.type === "boon")) return helped(i, a, q);
     if (!lost) { const who = [...caughtIds]; if (q.type !== "one") caught(i, a, b, st.x[i], st.y[i]); const o = q.type === "burst" ? [cx, cy] : [st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2]; q.parts.forEach((p, z) => { rolled[z] = p.pers ? 0 : once(p); }); const dc = q.dc - pen(i);
-      for (const t of who) { if (st.dead[t]) continue; if (q.type === "one" && blurred(i)) continue; if (st.side[i] === 0 && shielded(t, q.traits)) { st.learnt[t] = 1; say(`    ${nameOf(t)} is immune to it.`); continue; } if (st.side[t] !== st.side[i] && up(t)) count(i, N.caught); const deg = !q.save ? land(i, t, q.parts, q.res[1], 1, 0, once, q.traits.includes("nonlethal"), q.dc) : suffer(i, t, q.parts, q.res, q.save, dc, q.save === "reflex" ? areaCover(o[0], o[1], t) : 0, q.traits, once, q.traits.includes("nonlethal"), q.cap, !!q.spell), r = q.res[deg];
+      for (const t of who) { if (st.dead[t]) continue; if (q.type === "one" && (blurred(i) || dimmed(i, t))) continue; if (st.side[i] === 0 && shielded(t, q.traits)) { st.learnt[t] = 1; say(`    ${nameOf(t)} is immune to it.`); continue; } if (st.side[t] !== st.side[i] && up(t)) count(i, N.caught); const deg = !q.save ? land(i, t, q.parts, q.res[1], 1, 0, once, q.traits.includes("nonlethal"), q.dc) : suffer(i, t, q.parts, q.res, q.save, dc, q.save === "reflex" ? areaCover(o[0], o[1], t) : 0, q.traits, once, q.traits.includes("nonlethal"), q.cap, !!q.spell), r = q.res[deg];
         if (q.save && deg >= 2) mem?.saved(i, t, q.name); record.asked(immuneKey(t, i, a), st.round, deg, q); if (q.immune && q.immuneTo.includes(deg)) st.immune.set(immuneKey(t, i, a), st.round + q.immune); if (q.ill && !st.dead[t] && deg < (q.exposesOn === "fail" ? 2 : 3)) expose(i, t, q.ill); topple(i, t, r, o[0], o[1], q.dc - 10); } }
     if (q.wait && up(i)) rests(i, a, q); return true; }
   if (kind === DO.HEAL) {   /* the stand-in healer's "Heal", two actions, 30 feet */
@@ -910,6 +928,6 @@ export function begin(set, { creatureCover = true, flying = false, squares = fal
   for (let i = 0; i < n; i++) { const c = set.cards[i], side = c.role ? 0 : 1; if (c.strikes.length > STRIKES) throw new Error(`${c.name} has too many Strikes`);
     st.side[i] = side; st.hp[i] = st.mx[i] = c.hp; st.pers[i].length = 0; st.shHp[i] = c.shield?.hp ?? 0; if (c.reactive) st.reactors[side]++; if (c.pools?.length) { if (c.pools.length > POOLS || c.areas.length > AREAS) throw new Error(`${c.name} has too many spells`); c.pools.forEach((v, k) => { st.uses[i * POOLS + k] = Math.min(v, 100); }); } if (c.auras?.length) st.auras++; st.x[i] = set.at[i][0]; st.y[i] = set.at[i][1]; st.sz[i] = c.side; st.rk[i] = c.rank; st.woke[i] = 0; st.dying[i] = st.wounded[i] = st.prone[i] = st.out[i] = st.dead[i] = 0; st.heals[i] = c.heal?.uses ?? 0; st.who[i] = WHO.indexOf(c.role ?? c.mind); st.up[side]++; st.cracked[i] = 0; if (c.slips) { st.sl[i] = 1; st.slips++; } if (!beyond(set, i)) setSquares(i); c.strikes.forEach((s, k) => { if (s.pool === k) st.stock[i * STRIKES + k] = s.stock; });
     st.label.push(side ? `${c.name} (M${++m})` : `${c.name} (E${++e})`); }
-  lay(set.setting ?? null);
+  st.map = set.map; lay(set.setting ?? null);
   auraMove(-1, true);   /* who is in an aura as the fight begins hasn't entered it: the start of its turn asks */
 }

@@ -45,7 +45,7 @@ export function scenarioSet(seed, cards, by, on) {
   let xp = 0; for (const g of sc.groups) for (const [name, least, most] of g.cast) { const k = cards.findIndex(c => c.name === name); if (k < 0) throw new Error(`scenario ${sc.id}: no creature called ${name}.`); if (cards[k].side > 1) throw new Error(`scenario ${sc.id}: ${name} is wider than a square.`);
     const n = least + d.int(most - least + 1); for (let j = 0; j < n; j++) { who.push(cards[k]); index.push(k); at.push(stand(g.squares)); starts.push(g.start); posts.push(!!g.post); groupOf.push(g.id); xp += XP[cards[k].level - sc.level] ?? 0; } }
   const size = pick.length, low = [60, 80, 120, 160].map((v, k) => v + [20, 20, 30, 40][k] * (size - 4)), threat = xp < low[0] ? "trivial" : xp < low[1] ? "low" : xp < low[2] ? "moderate" : xp < low[3] ? "severe" : "extreme";
-  const map = { ...boardMap(b, { id: "home", reason: sc.shows, heroes: [0, 0, 0, 0], monsters: [0, 0, 0, 0] }), scenario: sc.id, groups: sc.groups.map(g => ({ id: g.id, what: g.what, start: g.start })) };
+  const map = { ...boardMap(b, { id: "home", reason: sc.shows, heroes: [0, 0, 0, 0], monsters: [0, 0, 0, 0] }), scenario: sc.id, ...(on.daylit ? { dark: false } : {}), groups: sc.groups.map(g => ({ id: g.id, what: g.what, start: g.start })) };
   const guard = sc.guard ? { what: sc.guard.what, at: sc.guard.at[1] * b.w + sc.guard.at[0], leader: -1 } : null, exit = sc.exitAt ? { sides: [], at: sc.exitAt } : null;
   return { seed, level: sc.level, map, cards: who, at, index, xp, shape: "scenario", threat, scenario: sc.id, groupOf, setting: { exit, guard, gap: null, start: "alert", starts, posts, hears: !on.deaf, gathers: !on.deaf && !on.loose } };
 }
