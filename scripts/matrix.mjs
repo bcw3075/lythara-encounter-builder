@@ -69,6 +69,7 @@ export function matrixTurn(o = {}) {
   /* judged blind on fresh turns (docs/features/matrix.md): the plans that read least like a goblin's ran from its friends' fight, or from a foe at its throat, for a better angle on somebody else */
   if (top.how === "flank" && !top.f.heldBy?.length) {
     if (tg.on?.length && tg.go !== top.f.label) return { hard: "its friends are on somebody else" };
+    if (lean.trips && top.s.by === "two strides") return { hard: "a long run for one blow, when it would sooner trip somebody nearer" };
     if (top.s.by !== "step" && foes.some(f => f !== top.f && f.distance <= 5)) return { hard: "it would leave a foe beside it" }; }
   /* seen by the simulator's readers, over and over: blows spent on a raised shield while somebody softer stands about as near */
   const shield = f => (f.gear ?? []).some(g => /\(raised\)/.test(g)); if (shield(top.f) && top.how !== "flank" && !held.has(top.f.label) && foes.some(f => f !== top.f && !shield(f) && f.distance <= Math.max(10, top.f.distance))) return { hard: "its target's shield is up, and a softer one is as near" };
