@@ -27,7 +27,7 @@ import { quailsOf } from "./fear.mjs";
 import { assemble, forPacket as mindWords } from "../../scripts/minds.mjs";
 import { startWords } from "../../scripts/start.mjs";
 import { DX, DY, reach } from "./boards/geometry.mjs";
-const EAR = 150, GATHER = 2, NEAR = 20, KILL = { out: 7, room: 10, near: 4, far: 9, best: 6 };   /* KILL (squares, FIRST GUESSES): the way in is watched from where it is `out` from the leader; each stands within `room` of the leader and `near` to `far` from that spot by walking, `best` if it can */
+const EAR = 150, EAR_WILD = 40, GATHER = 2, NEAR = 20, KILL = { out: 7, room: 10, near: 4, far: 9, best: 6 };   /* KILL (squares, FIRST GUESSES): the way in is watched from where it is `out` from the leader; each stands within `room` of the leader and `near` to `far` from that spot by walking, `best` if it can */
 import { IT } from "../../scripts/pronoun.mjs";
 
 /** PF2e HUD's words for how hurt someone looks, as the module asks for them; and what each is read as: a share of its HP. */
@@ -108,7 +108,9 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   function look(i) { if (!st.side[i] || !awake(i)) return; const all = []; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j]) all.push({ id: j, state: perceive(i, j).state, square: [st.x[j], st.y[j]] }); Object.assign(seenAt[i], remember(seenAt[i], all, st.round)); }
   /* HEARING THE FIGHT (a scenario's setting `hears`; off everywhere else). Blows and spells are loud. An awake creature that has perceived nobody hears them when the noise has no more than EAR feet
      to walk to it: sound goes where the air goes, round corners and through open doors, not through rock or walls. No distance is in the rules for this; EAR is a FIRST GUESS. */
-  function hearsIt(i) { if (st.din < 0 || !awake(i)) return false; if (dinOf !== st.din) { dinOf = st.din; dinWay = reach(st.cells, st.segs ?? [], [st.din]); } return dinWay[st.y[i] * W + st.x[i]] * 5 <= EAR; }
+  function hearsIt(i) { if (st.din < 0 || !awake(i)) return false; if (dinOf !== st.din) { dinOf = st.din; dinWay = reach(st.cells, st.segs ?? [], [st.din]); } return dinWay[st.y[i] * W + st.x[i]] * 5 <= (wild(i) ? EAR_WILD : EAR); }
+  /* A beast or a mindless thing that belongs to nobody (no creature with a mind on its side is alive) does not cross a ruin to a far noise as a band's dog would: only a noise next door (EAR_WILD feet to walk, a FIRST GUESS) draws it. */
+  function wild(i) { const m = st.card[i].mind; if (m !== "animal" && m !== "mindless") return false; for (let j = 0; j < st.n; j++) if (st.side[j] === st.side[i] && !st.dead[j] && st.card[j].mind !== "animal" && st.card[j].mind !== "mindless") return false; return true; }
   /* GATHERING FIRST (a scenario's setting `gathers`). Those who only hear the fight and follow a leader do not run at the noise one by one: they make for their leader, and go on together
      when half of those who are coming stand by him (within NEAR feet), or GATHER rounds after the first noise, whichever is first. The leader waits for them that long. An animal or a mindless thing,
      and anybody whose leader is down or not there, goes straight to the noise. -1: it waits where it is. GATHER and NEAR are FIRST GUESSES. */
