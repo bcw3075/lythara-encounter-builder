@@ -305,6 +305,9 @@ export function heroCard(h) {
 }
 function finish(card) {
   strikeIds(card.strikes.map(s => ({ slug: s.slug, ranged: s.ranged }))).forEach((id, k) => { card.strikes[k].id = id; });
+  { const w = Number(/^swim (\d+)/.exec((card.otherSpeeds ?? []).find(o => /^swim /.test(o)) ?? "")?.[1]) || 0; card.swims = Math.floor(w / 5); card.gills = card.traits.includes("aquatic"); card.wetborn = card.gills || card.traits.includes("amphibious");
+    /* how far from the water it goes in a fight, in feet (brains.mjs: banked); 0: as far as it likes. Whoever breathes only water stays in it (stepCost); who lies in wait there ("Aquatic Ambush") comes a little way up the bank; who swims half as fast again as it walks, and is at home in both, hardly leaves it */
+    card.bank = card.powers.some(p => /^aquatic ambush$/i.test(p.name)) ? 10 : card.wetborn && 10 * card.swims >= 3 * (card.speed || 0) ? 5 : 0; }   /* engine.mjs, IN THE WATER */
   card.slips = !card.role && (card.traits.includes("swarm") || card.strikes.some(s => !s.ranged && !s.spell && s.reach === 0));   /* it goes into its foe's square */
   card.reach = Math.max(0, ...card.strikes.filter(s => !s.ranged && !s.spell).map(s => s.reach));   /* how far its longest melee Strike reaches: flanking, Pack Attack */
   /* Strikes made with one weapon that is thrown share one count, kept by the first of them. `kept`: it is also swung */

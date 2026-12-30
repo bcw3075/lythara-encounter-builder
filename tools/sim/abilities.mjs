@@ -26,6 +26,8 @@ export const OWN = {
   "perfect aim": { purpose: "shoots past cover", give(c) { c.aimed = true; } },
   /* "The archer sentry aims carefully and fires. They make a ranged weapon Strike with a +1 circumstance bonus. The Strike ignores the concealed condition, lesser cover, and standard cover, and reduces greater cover to standard cover." Two actions */
   "sentry's aim": { purpose: "a careful shot past cover", give(c) { for (const s of c.strikes.filter(s => s.ranged && !s.spell && !s.thrown && s.cost === 1 && !s.reload)) c.strikes.push({ ...s, name: `Sentry's Aim (${s.name})`, slug: `${s.slug}-sentrys-aim`, act: "aim", cost: 2, bonus: s.bonus + 1, aims: true, k: c.strikes.length }); } },
+  /* "Requirements The crocodile must have a creature Grabbed. Effect [...] It makes a jaws Strike with a +2 circumstance bonus to the attack roll against the grabbed creature. If it hits, it also knocks the creature Prone. If it fails, it releases the creature." */
+  "death roll": { purpose: "rolls with what it holds", give(c) { const s = c.strikes.find(s => !s.ranged && /^jaws$/i.test(s.name)); if (s) c.strikes.push({ ...s, name: "Death Roll (Jaws)", slug: `${s.slug}-death-roll`, act: "roll", bonus: s.bonus + 2, grab: 0, effects: [], riders: [...(s.riders ?? []), onHit("Death Roll", "hit", d => d > 1 ? {} : { prone: true })], k: c.strikes.length }); } },
   /* "The archer Strides, Steps, or Sneaks, then Interacts to reload", one action */
   "running reload": { purpose: "shoots on the move", give(c) { c.runLoads = true; } },
   /* "The bodyguard grants an adjacent ally a +2 circumstance bonus to AC. This lasts until the start of the bodyguard's next turn or until the ally is no longer adjacent" */
@@ -38,4 +40,4 @@ export function grant(card, npc) {
   if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap") for (const q of card.powers) if (q.kind === "strike" && q.name === "Web") { q.verdict = "played"; q.why = ""; } }
 }
 /** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
-export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web) || process.env.SIM_LAYERS && c.pack && c.mind === "animal");
+export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && c.pack && c.mind === "animal");

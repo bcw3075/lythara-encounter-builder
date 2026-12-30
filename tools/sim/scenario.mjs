@@ -5,7 +5,7 @@
    The files (*.scenario.json) are not in this repository: they sit with the boards. One file is
    { id, shows, good: [..], tuning: true | false (false: kept out of the tuning, only looked at), level, party: { size, at: [x, y, w, h] | { in }, cork: { at: [x, y], behind: [x, y, w, h] } (may be left out: the front-liner stands in that opening and stays, the others keep to the ground behind) },
      board: "name of a board in the boards folder"   or   cave: { what boards/cave.mjs takes },
-     groups: [{ id, what, in: "chamber or room" | at: [x, y, w, h], cast: [["Creature's name", least, most]], start: "alert" | "asleep" | "unaware" | "hidden", post: true | false }],
+     groups: [{ id, what, in: "chamber or room" | at: [x, y, w, h], cast: [["Creature's name", least, most]], start: "alert" | "asleep" | "unaware" | "hidden", post: true | false, swims: true (it begins in the water) }],
      exit: [x, y, w, h] | null (the monsters' way off the board), guard: { what: "den" | "hoard" | "doorway", at: [x, y] } | null }
      noise: [x, y] (optional: a noise heard there before the fight, the heroes' distraction), plan: "what the heroes came with" (optional, only told)
    Dice of its own decide which scenario a seed plays, how many of each there are and where in its group's ground each one stands. */
@@ -30,10 +30,10 @@ function ready(sc, folder) {
   const b = sc.cave ? caveBoard(sc.cave) : boardsFrom(folder).find(x => x.name === sc.board); if (!b) throw new Error(`scenario ${sc.id}: no board called ${sc.board}.`); if (b.w > MAXW || b.h > MAXH) throw new Error(`scenario ${sc.id}: the board is bigger than ${MAXW} by ${MAXH}.`);
   const free = (x, y) => x >= 0 && y >= 0 && x < b.w && y < b.h && +b.cells[y][x] <= HARD, open = (x, y) => free(x, y) && +b.cells[y][x] === 0;
   const ground = g => { let r = g.at; if (!r) { const room = b.rooms.find(o => o.id === g.in) ?? b.rooms.find(o => o.purpose === g.in); if (!room) throw new Error(`scenario ${sc.id}: no room called ${g.in}.`); r = [room.x, room.y, room.w, room.h]; }
-    const l = []; for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) if (open(x, y)) l.push([x, y]); return l; };
+    const l = []; for (let y = r[1]; y < r[1] + r[3]; y++) for (let x = r[0]; x < r[0] + r[2]; x++) if (g.swims ? b.wet?.[y * b.w + x] : open(x, y)) l.push([x, y]); return l; };
   const groups = sc.groups.map(g => { if (!STARTS.includes(g.start ?? "alert")) throw new Error(`scenario ${sc.id}: ${g.id} starts "${g.start}"?`); const at = ground(g), most = g.cast.reduce((n, c) => n + c[2], 0); if (at.length < most) throw new Error(`scenario ${sc.id}: ${g.id} has ${at.length} free squares for up to ${most}.`); return { ...g, start: g.start ?? "alert", squares: at }; });
   const party = ground(sc.party); if (party.length < sc.party.size) throw new Error(`scenario ${sc.id}: no room for the party.`);
-  const exit = sc.exit ? ground({ at: sc.exit }).map(([x, y]) => y * b.w + x) : null; if (sc.exit && !exit.length) throw new Error(`scenario ${sc.id}: the way out is in the rock.`);
+  const exit = sc.exit ? ground({ at: sc.exit, swims: !!sc.exitSwims }).map(([x, y]) => y * b.w + x) : null; if (sc.exit && !exit.length) throw new Error(`scenario ${sc.id}: the way out is in the rock.`);
   if (sc.guard && !free(...sc.guard.at)) throw new Error(`scenario ${sc.id}: what they guard is in the rock.`);
   /* R4c: everybody can walk to everybody, and to the way out, as the engine walks (no diagonal past a corner of rock; wall lines are not known here, so a board with them is not checked). The first cave's bolt hole and midden hung on such diagonals for a night, and nobody could flee */
   if (!b.segs?.length && party.length) { const seen = new Uint8Array(b.w * b.h), list = [party[0][1] * b.w + party[0][0]]; seen[list[0]] = 1; for (let k = 0; k < list.length; k++) { const x = list[k] % b.w, y = (list[k] - x) / b.w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { if (!dx && !dy || !free(x + dx, y + dy) || dx && dy && !(free(x + dx, y) && free(x, y + dy))) continue; const q = (y + dy) * b.w + x + dx; if (!seen[q]) { seen[q] = 1; list.push(q); } } }
