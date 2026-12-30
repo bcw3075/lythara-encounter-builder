@@ -566,7 +566,16 @@ function shove(by, t, feet, fx, fy, mod) {
   if (has(t, C.IMMOBILIZED)) return false;
   const dx = 2 * st.x[t] + st.sz[t] - 2 * fx, dy = 2 * st.y[t] + st.sz[t] - 2 * fy, [ux, uy] = way8(dx, dy); let left = feet / 5, par = 0, x = st.x[t], y = st.y[t], n = 0; if (!dx && !dy) return false; clearSquares(t);
   for (;;) { const e = ux && uy ? 1 + par : 1; if (e > left || !standable(t, x + ux, y + uy) || !stepCost(t, x, y, x + ux, y + uy, 0)) break; x += ux; y += uy; left -= e; if (ux && uy) par = 1 - par; n++; }
-  st.x[t] = x; st.y[t] = y; if (n) st.took[t] = 0;   /* pushed out of its space: its Take Cover is over */ if (n && !st.out[t]) st.woke[t] = 0; setSquares(t); if (n) { say(`    ${nameOf(t)} is pushed to ${spot(t)}.`); parted(t); log?.note(E.MOVE, t, st.y[t] * W + st.x[t], 0); freeAll(t, true); auraMove(t); } return n > 0;
+  const over = st.walks && left > 0 && has(t, C.IMMOBILIZED) === 0 && !st.z[t] && st.sz[t] === 1 && gapAt(x + ux, y + uy);
+  st.x[t] = x; st.y[t] = y; if (n) st.took[t] = 0;   /* pushed out of its space: its Take Cover is over */ if (n && !st.out[t]) st.woke[t] = 0; setSquares(t); if (n) { say(`    ${nameOf(t)} is pushed to ${spot(t)}.`); parted(t); log?.note(E.MOVE, t, st.y[t] * W + st.x[t], 0); freeAll(t, true); auraMove(t); } if (over && up(t)) edge(by, t); return n > 0 || over;
+}
+const gapAt = (x, y) => x >= 0 && y >= 0 && x < W && y < H && st.cells[y * W + x] === BOUND;
+export const GORGE = { feet: 30, dc: 20 };
+/** "Forced Movement": pushed off a ledge. "Grab an Edge" (a reaction): Reflex or Acrobatics at the Climb DC; with no hand free only a critical success holds on. Who holds on hangs there, and climbs up as if standing up. Who falls takes half the feet, and is out of this fight: the climb back takes longer than it lasts. */
+function edge(by, t) {
+  const c = st.card[t], free = st.grip[t] === 2 || !c.shield && (c.role === "caster" || c.role === "healer"); let deg = 0; if (st.react[t] && !idle(t) && !has(t, C.STUNNED) && !has(t, C.PARALYZED)) { record.reacted(t); st.react[t] = 0; const mod = Math.max(saveMod(t, "reflex"), (c.acrobatics ?? -9) - pen(t, C.CLUMSY)), f = d20(t); deg = degreeOf(f + mod, GORGE.dc, f); say(`    ${nameOf(t)} goes over the edge and tries to Grab an Edge: ${f} + ${mod} = ${f + mod} against DC ${GORGE.dc}${free ? "" : ", with no hand free"}.`); } else say(`    ${nameOf(t)} goes over the edge.`);
+  if (deg === 3 || deg === 2 && free) { st.prone[t] = 1; say(`    ${nameOf(t)} hangs on by the edge.`); return; }
+  const d = GORGE.feet / 2; say(`    ${nameOf(t)} falls ${GORGE.feet} feet: ${d} damage.`); hurt(t, d, false, by); if (!st.dead[t]) goAway(t, -2);
 }
 /* the tries that are Athletics against a DC: what a Strike lets it follow with, and the actions anyone has */
 const MOVES = { [DO.KNOCKDOWN]: ["reflex", "tries to knock", "down"], [DO.GRAB]: ["fortitude", "tries to grab", ""], [DO.PUSH]: ["fortitude", "tries to push", ""], [DO.TRIP]: ["reflex", "tries to trip", ""], [DO.GRAPPLE]: ["fortitude", "tries to grapple", ""], [DO.SHOVE]: ["fortitude", "tries to shove", ""], [DO.DISARM]: ["reflex", "tries to disarm", ""] }, WITH = { [DO.TRIP]: "trip", [DO.GRAPPLE]: "grapple", [DO.SHOVE]: "shove", [DO.DISARM]: "disarm" };
@@ -622,7 +631,7 @@ export const onExit = i => { if (st.exits) for (let v = 0; v < st.sz[i]; v++) fo
 /* out of the fight, alive, with the HP it has; whom it carries goes with it. by: who carries it off, or -1 */
 function goAway(i, by) {
   record.gone(st, i, by); if (up(i)) st.up[st.side[i]]--; const v = st.bears[i]; if (v >= 0) goAway(v, i); st.bears[i] = -1; st.borne[i] = -1; st.away[i] = 1; st.dead[i] = 1; st.out[i] = 1; st.dying[i] = 0; freeAll(i, true); for (let e = st.efN - 1; e >= 0; e--) if (e < st.efN && st.efWho[e] === i) drop(e); st.pers[i].length = 0; st.ills[i].length = 0; if (st.z[i]) grounded(i); else clearSquares(i);
-  log?.note(E.AWAY, i, by, 0); say(by < 0 ? `  ${nameOf(i)} gets away, with ${st.hp[i]} of ${st.mx[i]} HP.` : `  ${nameOf(i)} is carried off.`);
+  log?.note(E.AWAY, i, by, 0); say(by === -2 ? `    ${nameOf(i)} lies at the bottom, with ${st.hp[i]} of ${st.mx[i]} HP: out of this fight.` : by < 0 ? `  ${nameOf(i)} gets away, with ${st.hp[i]} of ${st.mx[i]} HP.` : `  ${nameOf(i)} is carried off.`);
 }
 /* WHO IS OFF THE MAP AND MAY COME (the setting `help`; intent.mjs, FETCH and AFTER in brain.table.mjs). due: { i, at: the round, how: 0 fetched help, 1 back by itself, 2 back with the help, from }. Nothing here knows why anybody comes: the fight memory says it (`leaves`), so without it nobody does */
 let due = [], helps = null, unmet = new Set() /* those of them who haven't come yet */;
@@ -860,7 +869,7 @@ function foeInReach(i) { for (let j = 0; j < st.n; j++) if (st.side[j] !== st.si
 
 /* what comes after these hangs on how they went, so the mind is asked again */
 const heldFell = i => { for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && st.out[v] && !outThen[v]) return true; return false; };
-const THINK_AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.FLY, DO.DIVE, DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
+const THINK_AGAIN = new Set([DO.SHOVE, DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]), IN_CHARGE = new Set([DO.FLY, DO.DIVE, DO.CHARGE, DO.STRIDE, DO.STEP, DO.STRIKE, DO.FEINT]);
 /* IN A SCENARIO: who lies hidden is not known to the heroes. "Avoid Notice" (Player Core pg. 438): the Stealth check for initiative also decides whether the enemies notice, by their Perception DCs, whatever their own initiative. Until 2026-12-30 a hero who came first walked up to a hidden archer and struck.
    A hero who knows of no foe spends up to two actions on Seek (Perception against each Stealth DC within 30 feet; whom one finds, all know) and then waits. One who knows of some goes for those: the others are kept from the mind while it plans. Simpler than the rules: no square guessed at, no cone or burst chosen, found is seen. */
 const unseen = (i, j) => st.hid[j] === 1 && !st.spied[j] && st.side[j] !== st.side[i] && up(j) && st.crept[j] >= 10 + st.card[i].perception;

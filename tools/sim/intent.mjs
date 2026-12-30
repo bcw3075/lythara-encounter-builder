@@ -5,7 +5,7 @@
    begins: the new one takes over if it is the best at that moment. To flee and to yield don't wait. Whom it goes for is another thing: a leaning, weighed each turn (`goesFor`), except for one it holds.
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
-import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing, sparesDown } from "./engine.mjs";
+import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
@@ -320,12 +320,21 @@ function overMeal(i, w) {
 function atPost(i, w) {
   mark(i, "wants"); mark(i, "post"); if (!anyUp(i)) mark(i, "lost", "goes back"); const p = w.post; if (p.next) { if (p.next[0] === me.x && p.next[1] === me.y) { p.x = p.hx = me.x; p.y = p.hy = me.y; mark(i, "post"); } p.next = null; }   /* it drew back to cover last turn (brains.mjs: drawBack): that is where it stands now */
   if (gapFt(p.x, p.y, 1, me.x, me.y, st.sz[i]) > p.feet) { goTo(i, p.hx, p.hy, 0); if (!me.left) return; const f = nearestHit(i, me.x, me.y, 2); if (f >= 0) { w.aim = f; strikes(i, f, me.x, me.y, me.left, 2, 0); } return; }
+  if (st.walks && !process.env.SIM_NO_SHOVE && overEdge(i, w)) return;
   if (st.card[i].nature.written && croak(i, w, false)) return;   /* the power it wants to use first, from where it stands */
   const near = nearestHit(i, me.x, me.y, 1); if (near >= 0) { w.aim = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (w.aim < 0) w.aim = near; const arm_ = st.card[i].nature.fights.is.beside; if (arm_ && st.grip[i] !== 2) mark(i, "ways", "close weapon"); if (arm_ && st.grip[i] !== 2) w.only = s => s.ranged || s.name === arm_; return void strikes(i, w.aim, me.x, me.y, me.left, 1, 1); }
   fence(i, p.x, p.y, p.feet); const mine = goesFor(i, w, j => inPlace(j, p.x, p.y, p.feet)), his = mine < 0 && st.card[i].nature.written ? goesFor(i, w, j => canShoot(i, j)) : -1 /* nobody in its place: of those outside too it shoots at whom it picks */, f = mine >= 0 && canShoot(i, mine) ? mine : his >= 0 ? his : nearestHit(i, me.x, me.y, 2); if (mine >= 0 && st.card[i].nature.picks?.shoots === "only when it can reach nobody" && inRush(i, mine)) { mark(i, "shoots"); return fight(i, w, mine); } if (f >= 0) { if (st.card[i].nature.picks) mark(i, "shoots"); w.aim = f; return void shoot(i, f, me.x, me.y, me.left); }
   /* nobody it can shoot from here: it goes up to one who is in its place, and to nobody else */
   if (mine >= 0 && flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, mine, reachOf(i)) >= 0) return fight(i, w, mine); if (goTo(i, p.hx, p.hy, 0) && !me.left) return; spare(i, me.left, me.x, me.y);
 }
+/** (Real places only; SIM_NO_SHOVE takes it out.) A foe at the brink, and it stands, or can Step, where a Shove sends that one over: it does that first, with a hand free ("Shove"): one with a shield on its arm can't. */
+function overEdge(i, w) {
+  const c = st.card[i], p = w.post; if (st.attacks || me.left < 1 || st.sz[i] !== 1 || !handFree(i)) return false; const pit = (x, y) => x >= 0 && y >= 0 && x < W && y * W + x < CELLS && st.cells[y * W + x] === BOUND; let b = null, bv = 0;
+  for (let d = 0; d < 9; d++) { const u = me.x + d % 3 - 1, v = me.y + Math.floor(d / 3) - 1, on = d === 4; if (!on && (me.left < 2 || stuck(i) || gapFt(p.x, p.y, 1, u, v, 1) > p.feet || !standable(i, u, v) || stepCost(i, me.x, me.y, u, v, 0) !== 1)) continue;
+    for (let t = 0; t < st.n; t++) { if (!foe(i, t) || !up(t) || st.z[t] || st.sz[t] !== 1 || Math.max(Math.abs(st.x[t] - u), Math.abs(st.y[t] - v)) !== 1 || !canTrip(c.rank, st.card[t].rank)) continue; const x = 2 * st.x[t] - u, y = 2 * st.y[t] - v; if (!pit(x, y)) continue; const q = (on ? 1 : .9) * (st.card[t].shield ? .9 : 1); if (q > bv) { bv = q; b = { on, u, v, t }; } } }
+  if (!b) return false; w.aim = b.t; if (!b.on) { put(DO.STEP, b.u, b.v); st.ps[st.pn - 1] = st.pathN; st.pl[st.pn - 1] = 2; st.path[st.pathN++] = me.y * W + me.x; st.path[st.pathN++] = b.v * W + b.u; me.left--; me.x = b.u; me.y = b.v; } put(DO.SHOVE, -1, b.t); return true;
+}
+const handFree = i => { const c = st.card[i]; return st.grip[i] === 2 || !c.shield; };
 const canShoot = (i, t) => { arm(i); return best(i, t, me.x, me.y, st.attacks, me.left, 2) >= 0; };
 /** It makes for the nearest way out, and goes. */
 function bolt(i, w) {
@@ -406,7 +415,7 @@ function closeWeapon(i, w) { const c = st.card[i], name = c.nature.fights.is.bes
 function shielded(i, go) {
   if (!st.card[i].nature.fights.is.shield || !st.card[i].nature.written || err.row !== null || !me.left || !canRaise(i) || foeGap(i, me.x, me.y) > weigh(i).shieldFeet) return go(); if (me.left-- > 1) go(); for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.RAISE) return; if (st.pn && AGAIN.has(st.pk[st.pn - 1])) return; /* it thinks again after that, and the action is still there */ mark(i, "ways", "raises its shield"); put(DO.RAISE);
 }
-const AGAIN = new Set([DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]);
+const AGAIN = new Set([DO.SHOVE, DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]);
 /** "It defends itself, its young or its lair": one that wants to be left alone doesn't go after those who draw off, once all it sees do, until one comes nearer again or hurts it. Looked at as its turn begins. */
 function drawsOff(i, w) { const now = new Int16Array(MAX).fill(-1); let all = true, any = false, back = false; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) { const g = now[j] = gap(i, j), was = w.gaps?.[j] ?? -1; any = true; if (was < 0 || g < was + 10 || reaches(i, j, st.x[i], st.y[i])) all = false; if (was < 0 || g < was) back = true; } w.gaps = now; w.letsGo = any && !w.harmed && (all || w.letsGo && !back); }
 /* how near the nearest of its warriors is to a foe */
