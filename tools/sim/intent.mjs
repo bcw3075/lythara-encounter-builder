@@ -7,7 +7,7 @@
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stuck, up, wing } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
-import { afar, area, arm, best, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
+import { afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
 import { CAUSE, CAUSE_WORDS, INTENT, INTENT_KEY, INTENT_WORDS, THINNED } from "./intents.mjs";
 import { Dice, canTrip, gapFt } from "./rules.mjs";
@@ -268,7 +268,7 @@ function goesFor(i, w, most = null) {
     let v = -W_.pNear * n; if (j === w.aim) v += W_.pSame; if (W_.pSmall) v += W_.pSmall * (big - st.rk[j]); if (W_.pHurt) { const l = looks(i, j); v += l < .5 ? W_.pHurt : l < 1 ? W_.pHurt / 2 : 0; } if (W_.pAlone && apart(i, j)) v += W_.pAlone; if (W_.pShared) v += W_.pShared * Math.min(3, onIt(i, j)); if (W_.pStung && (w.intent === INTENT.HINDER ? j === w.defier : j === w.stung)) v += W_.pStung; if (W_.pPrize && rich && n < 2) v += W_.pPrize * w.gear[j] / rich;   /* "the nearest on the way in, then ..." */
     if (st.card[i].nature.fights.is.opens === "grabbing" && wants.includes("small") && !canHold(i, j)) v -= 5;   /* "never one too big to coil round" */
     /* N12a: between foes its leanings can't tell apart (a nature that says only "the nearest", two as near): the one that looks more hurt, the one its friends are on, the one held or down. Far too little to turn any leaning; nothing for the mindless */
-    if (st.walks && st.raised[j] && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal") v -= 2 * W_.pNear;   /* R5a, in a real place: one behind a raised shield is as if two moves farther off (a FIRST GUESS): with a softer foe about as near, that one */
+    if (st.walks) v -= .5 * hard(i, j);   /* R5a, in a real place: a raised shield, and mail to one who reads its foes, put it off (a FIRST GUESS; `hard` is 0 for a beast): with a softer foe about as near, that one */
     if (st.card[i].mind !== "mindless") v += TIES.hurt * (1 - looks(i, j)) + TIES.shared * Math.min(3, onIt(i, j)) + (st.held[j] || st.prone[j] ? TIES.held : 0);
     if (v > m) { m = v; b = j; } }
   if (b >= 0 && st.card[i].nature.picks) drawn(i, w, b, W_, big, rich); return b;
