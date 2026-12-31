@@ -347,7 +347,22 @@ function atPost(i, w) {
   const near = nearestHit(i, me.x, me.y, 1); if (near >= 0) { w.aim = goesFor(i, w, j => reaches(i, j, me.x, me.y)); if (w.aim < 0) w.aim = near; const arm_ = st.card[i].nature.fights.is.beside; if (arm_ && st.grip[i] !== 2) mark(i, "ways", "close weapon"); if (arm_ && st.grip[i] !== 2) w.only = s => s.ranged || s.name === arm_; return void strikes(i, w.aim, me.x, me.y, me.left, 1, 1); }
   fence(i, p.x, p.y, p.feet); const mine = goesFor(i, w, j => inPlace(j, p.x, p.y, p.feet)), his = mine < 0 && st.card[i].nature.written ? goesFor(i, w, j => canShoot(i, j)) : -1 /* nobody in its place: of those outside too it shoots at whom it picks */, f = mine >= 0 && canShoot(i, mine) ? mine : his >= 0 ? his : nearestHit(i, me.x, me.y, 2); if (mine >= 0 && st.card[i].nature.picks?.shoots === "only when it can reach nobody" && inRush(i, mine)) { mark(i, "shoots"); return fight(i, w, mine); } if (f >= 0) { if (st.card[i].nature.picks) mark(i, "shoots"); w.aim = f; return void shoot(i, f, me.x, me.y, me.left); }
   /* nobody it can shoot from here: it goes up to one who is in its place, and to nobody else */
-  if (mine >= 0 && flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, mine, reachOf(i)) >= 0) return fight(i, w, mine); if (goTo(i, p.hx, p.hy, 0) && !me.left) return; spare(i, me.left, me.x, me.y);
+  if (stepsOut(i, w)) return; if (w.outAt === st.turns) return spare(i, me.left, me.x, me.y);
+  if (mine >= 0 && flood(i, me.x, me.y, me.par, FAR, GOAL.REACH, mine, reachOf(i)) >= 0) return fight(i, w, mine); if (!outside(i, w) && goTo(i, p.hx, p.hy, 0) && !me.left) return; spare(i, me.left, me.x, me.y);
+}
+/** STEPS OUT TO SHOOT (real places, SIM_LAYERS=1; SIM_NO_STEP_OUT takes it out). The owner, 2026-12-30, of a skeleton in its niche: "if the guard is aware of the enemy. It would step out of the niche to get line of sight. Makes no sense for it to stay there and waste time not doing its job of defending the location". One at a post who can shoot, has no shot from where it stands, and knows of foes, by sight, by ear or from memory: it goes to the nearest square from which it has a shot at one it perceives; or, perceiving nobody, to where it sees the most ground it can't see from here, and then it looks again (st.anew). Never beyond one Stride of its own spot (OUT.feet at most), nor out of its place, nor into anybody's reach: a noise doesn't lure it away. FIRST GUESSES */
+const OUT = { feet: 25, dear: 6 };   /* dear: a square further out is worth it for a twelfth more of the ground it can't see */
+/* it stands out of its niche already, near enough, and still knows of somebody: it stays there and watches, it doesn't go in and out */
+const outside = (i, w) => LAYERS && !process.env.SIM_NO_STEP_OUT && st.walks && w.outAt !== undefined && (anyUp(i) || st.seek?.length > 0) && gapFt(w.post.hx, w.post.hy, 1, me.x, me.y, st.sz[i]) <= OUT.feet;
+export function stepsOut(i, w) {
+  const c = st.card[i], p = w.post; if (!LAYERS || process.env.SIM_NO_STEP_OUT || !st.walks || me.left < 2 || stuck(i) || !c.strikes.some(s => s.ranged && !s.spell)) return false;
+  const seen = []; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.away[j] && !st.gave[j]) seen.push(j); if (!seen.length && !st.seek?.length) return false;
+  const n = st.sz[i] / 2, dark = []; if (!seen.length) for (let q = 0; q < CELLS; q += 3) { const u = q % W, v = (q - u) / W; if (st.cells[q] < TRUNK && !open(me.x + n, me.y + n, u + .5, v + .5)) dark.push(u + .5, v + .5); }
+  flood(i, me.x, me.y, me.par, pace(i)); let b = -1, bv = 0;
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (dist[s] > pace(i) || gapFt(p.hx, p.hy, 1, u, v, 1) > OUT.feet || !standable(i, u, v)) continue;
+    let hit = false, m = 0; for (const j of seen) { const r = st.card[j].reach; if (r && gapFt(u, v, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= r) hit = true; else if (best(i, j, u, v, st.attacks, me.left - 1, 2) >= 0) m = 100; } if (hit) continue;
+    for (let k = 0; k < dark.length; k += 2) if (open(u + n, v + n, dark[k], dark[k + 1])) m++; if (!m) continue; const e = m - dist[s] * (seen.length ? 1 : Math.max(1, dark.length / 2) / OUT.dear); if (b < 0 || e > bv) { b = s; bv = e; } }
+  if (b < 0) return false; const pn = st.pn, pathN = st.pathN; putWay(i, b, 1); if (!leg.used) { st.pn = pn; st.pathN = pathN; return false; } w.outAt = st.turns; st.anew = true; return true;
 }
 /** (Real places only; SIM_NO_SHOVE takes it out.) A foe at the brink, and it stands, or can Step, where a Shove sends that one over: it does that first, with a hand free ("Shove"): one with a shield on its arm can't. */
 function overEdge(i, w) {
