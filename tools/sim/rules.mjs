@@ -101,11 +101,11 @@ export function throughIwr(amt, mask, n, iwr, as = 0) {   /* as: for immunity an
     die, not doubled). extra: dice added to the Strike's own type (Sneak Attack, Pack Attack), doubled like the rest. "at least 1 damage": before
     resistances. less: what "Enfeebled" takes off, before any doubling.
     HOUSE.dice (the owner's rule since 2026-12-31, as PF2e's setting "critRule: doubledice"): a critical Strike rolls twice the dice and doubles what is
-    added, instead of doubling the total. Same average, fewer extremes. A spell's attack and a critically failed basic save still double the total, as
-    Foundry does. SIM_CRIT=total plays the book's rule. */
+    added, instead of doubling the total. Same average, fewer extremes. A spell's attack too, since 1:02 PM that day; a critically failed
+    basic save still doubles the total, as in the owner's Foundry. SIM_CRIT=total plays the book's rule. */
 export const HOUSE = { dice: process.env.SIM_CRIT !== "total" };
 export function rollStrike(dice, s, crit, extraN, extraD, extra2N, extra2D, amt, mask, less = 0) {
-  const f = crit && s.fatal ? s.fatal : 0, twice = crit && HOUSE.dice && !s.spell ? 2 : 1; let n = 0, all = 0;
+  const f = crit && s.fatal ? s.fatal : 0, twice = crit && HOUSE.dice ? 2 : 1; let n = 0, all = 0;
   for (const p of s.parts) {
     const flat = n === 0 ? p.flat - less : p.flat, faces = f && n === 0 ? f : p.d; let a = twice * flat; for (let k = 0; k < twice * p.n; k++) a += dice.die(faces);
     if (n === 0) { for (let k = 0; k < twice * extraN; k++) a += dice.die(extraD); for (let k = 0; k < twice * extra2N; k++) a += dice.die(extra2D); }

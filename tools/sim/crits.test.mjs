@@ -1,5 +1,5 @@
 /* The tests of the owner's rule for critical hits (2026-12-31; rules.mjs: HOUSE, rollStrike): a critical Strike rolls twice the dice and doubles what is added; deadly's and fatal's extra dice come once;
-   a spell's attack still doubles its total, as in Foundry with "critRule: doubledice". Run: node tools/sim/crits.test.mjs. Every number was worked out by hand first; the working stands beside it. */
+   a spell's attack does the same. Run: node tools/sim/crits.test.mjs. Every number was worked out by hand first; the working stands beside it. */
 delete process.env.SIM_CRIT;
 const { Dice, HOUSE, rollStrike } = await import("./rules.mjs"), engine = await import("./engine.mjs"), { heroCard } = await import("./cards.mjs"), { CELLS } = await import("./maps.mjs");
 const { st, put, DO, playFight } = engine; let good = 0, bad = 0; const is = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) good++; else { bad++; console.log(`FAIL ${name}\n     got  ${a}\n     want ${b}`); } };
@@ -14,7 +14,7 @@ is("Sneak Attack's die is rolled twice too: 5 + 3 + 8 + 2 + 6", roll(s([[1, 8, 4
 is("two kinds of damage are doubled apart: 5 + 3 + 8, and 2 + 6", roll(s([[1, 8, 4], [1, 6, 0]]), [5, 3, 2, 6]), [[16, 8], [8, 8, 6, 6]]);
 is("enfeebled 2 comes off twice: 3 + 7 + 8 - 4", roll(s([[1, 8, 4]]), [3, 7], { less: 2 }), [[14], [8, 8]]);
 is("a poor blow still does the 2 of a critical hit: 1 + 1 - 8", roll(s([[1, 4, -4]]), [1, 1]), [[2], [4, 4]]);
-is("a spell's attack rolls once and doubles the total: (3 + 4) x 2", roll(s([[1, 8, 4]], { spell: true }), [3, 7]), [[14], [8]]);
+is("a spell's attack too: Ignition's 2d4 becomes 4d4, 1 + 2 + 3 + 4", roll(s([[2, 4, 0]], { spell: true }), [1, 2, 3, 4]), [[10], [4, 4, 4, 4]]);
 { const spread = on => { HOUSE.dice = on; const dice = new Dice(7), amt = []; let sum = 0, sq = 0; const N = 100000; for (let k = 0; k < N; k++) { rollStrike(dice, s([[1, 8, 4]]), true, 0, 0, 0, 0, amt, []); sum += amt[0]; sq += amt[0] ** 2; } HOUSE.dice = true; return [Math.round(sum / N), Math.sqrt(sq / N - (sum / N) ** 2)]; }, a = spread(true), b = spread(false);
   is("the average stays 17 (2 x 4.5 + 8), the extremes grow fewer: about 3.2 either way for 4.6", [a[0], b[0], a[1] < 3.4, b[1] > 4.4], [17, 17, true, true]); }
 /* in a fight: a hero's sword and the same sword in the other side's hand, 1d8+4 at 90 HP; the d20 shows 20 and then the damage faces 3 and 7: 18 off */
