@@ -140,6 +140,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (pk-held) {live} A monster that holds Test Hero has `heldBy: ["you"]` on that one, its friend's packet has the holder's label there, and Test Hero hidden shows none; every ally has its size.
 
 ## Traps
+- **A "hidden" that Visioner stored stays on the token when its automatic visibility is switched off,** and the packet believes it: a hero beside the monster then reads as hidden (0.87.1). Before a sight test clear the tokens' `pf2e-visioner` flags.
 - **Visioner answers "observed" when it has no record,** walls or no walls, so a stored Observed means nothing and counts for nothing. Its automatic system is off, and a monster token isn't a vision source: the module works it out from core's sight and sound tests, the light and the senses, with Visioner's other stored states on top.
 - **Memory can land on the Combat flag before any request,** so `turns` always gives `requests` a default. 0.3.5 lost every first request to this, seen only on the Bridge's console.
 - **Compendium ability text is mostly `@Localize` keys,** and a Strike's slug isn't unique: a melee and a thrown dagger share one (`strikeIds`). PF2e builds a weapon's name from its runes, so gear uses the source name.
