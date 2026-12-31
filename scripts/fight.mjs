@@ -3,7 +3,7 @@
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
-import { weakThird, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
+import { weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -1400,6 +1400,17 @@ async function settle(combat, combatant) {
   const begun = () => combatant.flags?.pf2e?.roundOfLastTurn === combat.round;
   for (;;) { const ms = settleWait({ since, lastChange: changedAt, now: performance.now(), begun: begun() }); if (ms <= 0) return Math.round(performance.now() - since); await sleep(Math.min(ms, 50)); }
 }
+/** 0.87.3: Visioner works a pair out again a moment after a token has moved (0.2 to 0.9 s seen, 2026-12-31), and until then its word is of the old place: a monster stepping
+    into the open read as "hidden" from whom it now saw. So with its automatic visibility on, wait until its word on this creature, both ways, has kept still. */
+async function visionerRests(tok) {
+  if (!game.modules.get(VISIONER)?.active || !game.settings.get(VISIONER, "autoVisibilityEnabled")) return 0;
+  const vis = game.modules.get(VISIONER).api, others = [...(tok.parent?.tokens ?? [])].filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature")), t0 = performance.now();
+  const read = () => others.map(t => `${vis.getVisibility(tok.id, t.id)},${vis.getVisibility(t.id, tok.id)}`).join();
+  for (let word = read(), since = t0; ;) {
+    const ms = restWait({ start: t0, since, now: performance.now() }); if (ms <= 0) return Math.round(performance.now() - t0);
+    await sleep(Math.min(ms, 50)); const now = read(); if (now !== word) { word = now; since = performance.now(); }
+  }
+}
 /** 0.83.3 (a free fight, 2026-12-28): the turn order changed under a monster that is done for this round (a hero who fell on their own turn moves to just
     before it), and its turn comes round a second time. It gets no second turn, and until now the card said nothing, so an Auto fight stood still with no
     word why. Its card says so, once. Not on a turn the GM stepped back to, nor on a second look at the turn it was asked for. */
@@ -1449,7 +1460,7 @@ async function onTurnChange(combat, { tick = false } = {}) {
   try { await holdFloor(tok, async () => {
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
-    const opened = await ensureScene(combat, tok);
+    const opened = await ensureScene(combat, tok); if (opened) await visionerRests(tok);   /* the one before it may just have moved */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
     const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: Date.now(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
@@ -3198,6 +3209,7 @@ async function runStride(combat, id, i, step, tok) {
       if (dig && glidesThroughRock(tok.actor)) await scene.moveTokens({ [tok.id]: { waypoints: wps, constrainOptions: { ignoreWalls: true } } }); else await tok.move(wps);
       for (let t = 0; t < STEP_MS && !over() && !(got && tok.x === got.x && tok.y === got.y && (got.elevation == null || tok.elevation === got.elevation)); t += 100) await new Promise(res => setTimeout(res, 100));   /* the hook comes before the update lands */
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The move's animation didn't finish.").catch(() => {});   /* cover and sight are read from where the token is drawn */
+      await visionerRests(tok);
       if (parts > 1) inParts = true;
       return got;
     } finally { Hooks.off("moveToken", hook); }
@@ -3298,6 +3310,7 @@ async function runClimb(combat, id, i, step, tok) {
       await tok.move([{ x: tok.x, y: tok.y, elevation: top, action: "climb" }], { id: move });
       for (let t = 0; t < STEP_MS && !over() && tok.elevation !== top; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
+      await visionerRests(tok);
     }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
     await setClimbing(tok, heightUp(tok) > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed);
     await finish({ ...get(), moved: { elev: heightUp(tok) } }, before);

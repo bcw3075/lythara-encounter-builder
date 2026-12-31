@@ -2139,6 +2139,10 @@ export function settleWait({ since, lastChange = null, now, begun = true }, s = 
   const need = Math.max(s.min - waited, lastChange == null ? 0 : s.quiet - (now - lastChange));
   return Math.max(0, Math.min(need, s.max - waited));
 }
+/** Visioner's word on a creature after a move (0.87.3): how long it must keep still before it is believed, and the longest wait. */
+export const REST = { quiet: 400, max: 2500 };
+/** How many ms are left to wait: start: when the wait began; since: the last change of its word (or the start). */
+export const restWait = ({ start, since, now }, s = REST) => Math.max(0, Math.min(s.quiet - (now - since), s.max - (now - start)));
 /** Where `settle` counts from. stamp: when the turn change arrived (null: none, as for a tick during the turn or a reload); entered: now. A stamp
     is used only while enough of the cap is left for a quiet spell: an old one (a monster ticked long into its turn, or slow work before this, such
     as a fall with its rolls) would end the wait at once, so those count from now (0.23.0 review). */

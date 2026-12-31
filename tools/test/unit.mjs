@@ -21,7 +21,7 @@ import * as Bd from "../../scripts/bands.mjs";
 import { historyHTML, historyOf, journalHTML, stepResult } from "../../scripts/history.mjs";
 import { plainFeet, cutShort, diagonalsIn, distanceBetween, featureNear, findRoute, findStep, flyWaypoints, flyWorld, footprintAt, headingOf, heightCost, heightWhenCut, routeWords, swimDistance, swimWorld, waterKinds, waterUnder } from "../../scripts/move.mjs";
 import { SWIM_DC, movedOn, shouldFall, shouldSink } from "../../scripts/turn.mjs";
-import { SETTLE, handedOn, settleFrom, settleWait, turnShift, cardBoxes, waitCard } from "../../scripts/turn.mjs";
+import { REST, restWait, SETTLE, handedOn, settleFrom, settleWait, turnShift, cardBoxes, waitCard } from "../../scripts/turn.mjs";
 import { CLIMB_DC, climbResult, nextClimb } from "../../scripts/turn.mjs";
 import { endsCover as endsCover2 } from "../../scripts/turn.mjs";
 import { mainButton, noteWords, stepLabels, untouched } from "../../scripts/turn.mjs";
@@ -340,6 +340,7 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
     box.waiters.get("*")({ id: "y" }, "attack-roll"); check("card boxes: then takes the right one", (await w).id === "y" && !box.waiters.has("*"));
   }
   check("turn shift: nobody up", turnShift({ cid: "a", round: 1 }, { cid: null, round: 1 }) === "forward");
+  check("av-rest Visioner's word is believed once it has kept still, and never waited for past the cap", restWait({ start: 0, since: 0, now: 0 }) === REST.quiet && restWait({ start: 0, since: 300, now: 400 }) === REST.quiet - 100 && restWait({ start: 0, since: 0, now: REST.quiet }) === 0 && restWait({ start: 0, since: REST.max - 10, now: REST.max - 5 }) === 5 && restWait({ start: 0, since: REST.max, now: REST.max }) === 0);
   check("settle: nothing changed, the minimum", settleWait({ since: 1000, now: 1000 }) === 400 && settleWait({ since: 1000, now: 1250 }) === 150 && settleWait({ since: 1000, now: 1400 }) === 0);
   check("settle: a change long before the turn doesn't count", settleWait({ since: 1000, lastChange: 200, now: 1400 }) === 0);
   check("settle: quiet counts from the last change", settleWait({ since: 1000, lastChange: 1270, now: 1400 }) === 170 && settleWait({ since: 1000, lastChange: 1270, now: 1569 }) === 1 && settleWait({ since: 1000, lastChange: 1270, now: 1570 }) === 0);
@@ -4283,6 +4284,7 @@ check("ab-w3 a power named after its creature is said once", [["Scarecrow", "Sca
   check("av-5 seen with no line open isn't seen (Visioner's answer for a pair it hasn't judged, too)", at({ stored: "observed", distance: 95 }).state === "unnoticed" && at({ stored: "observed", distance: 30 }).state === "hidden" && at({ stored: "observed", heard: false, distance: 30 }).state === "unnoticed");
   check("av-6 its light stands in plain line: concealed, or seen in what the module takes for the dark", at({ stored: "concealed", sees: true, mid: true, distance: 95 }).state === "concealed" && at({ stored: "observed", sees: true, mid: true, light: "dark", distance: 95 }).state === "observed");
   check("av-7 everyone behind a wall is unnoticed until known", at({ stored: "undetected", heard: false }).state === "unnoticed" && at({ stored: "undetected", heard: false }, true).state === "undetected");
+  check("av-9 over 100 ft its word is never taken, unless somebody's Hide, Seek or hand is in it: the module's own senses say", at({ stored: "observed", sees: true, mid: true, light: "dark", distance: 105 }).state === "unnoticed" && at({ stored: "hidden", sees: true, mid: true, distance: 120 }).state === "observed" && at({ stored: "undetected", sees: true, mid: true, light: "dim", distance: 105 }).state === "concealed" && at({ stored: "hidden", plain: false, sees: true, mid: true, distance: 120 }).state === "hidden" && at({ stored: "observed", sees: true, mid: true, light: "dark", distance: 100 }).state === "observed");
   check("av-8 another sense in range keeps its square past 60 ft", at({ stored: "hidden", heard: false, distance: 95, senses: S([{ type: "tremorsense", acuity: "imprecise", range: 120 }]) }).state === "hidden");
 }
 { /* 0.87.0: a fight it can't see (hear.mjs) */

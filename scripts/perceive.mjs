@@ -24,6 +24,9 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
   if (sources.some(s => s.reach === "bright") || sceneLevel >= .75) return "bright";
   return sources.some(s => s.reach === "dim") || sceneLevel > .25 ? "dim" : "dark";
 }
+/** How far apart Visioner still works a pair out by itself, in feet (`#maxVisibilityDistance`, 8.15.7 and 8.18.5). Beyond it the last answer stays, or "observed" where there was none:
+    seen 2026-12-31, two pairs at 115 and 120 ft that told something else each time the hero came back to the same square. */
+const VISIONER_FEET = 100;
 /** Visioner's own reckoning of a pair (its automatic visibility on, nobody's Hide, Sneak, Seek or hand in it: `plain`), held to the limits the module's reading has (0.87.3).
     Its word stands for light, darkness, invisibility and what a creature can sense. But a creature seen where no line is open either way (`sees`) isn't, nor is one missed
     that is only past an edge (`mid`: no line from middle to middle) and can see this one; one "hidden" by nothing but its noise is known by hearing, so that `earshot`
@@ -46,6 +49,7 @@ const SEEN = ["observed", "concealed"];
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
   /* 0.75.0 live test: a wererat blinded as the fight began was still "observed" at everyone in Visioner, and it dodged a blow it couldn't see: blinded, its own senses say */
+  if (o.avs && o.plain && o.distance > VISIONER_FEET) o = { ...o, avs: false, stored: null };   /* 0.87.3: a pair it never works out */
   if (o.avs && o.stored && !(o.blinded && SEEN.includes(o.stored))) return o.plain ? held(o) : { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
   const senses = o.senses ?? [], inRange = s => s.range == null || (o.distance ?? 0) <= s.range, has = t => senses.some(s => s.type === t);
   let state = o.known ? "undetected" : "unnoticed", by = o.known ? "memory" : "nothing", looks = false;   /* looks (0.55.0, EBS-15): sight reaches it too */
