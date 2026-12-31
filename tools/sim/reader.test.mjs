@@ -21,4 +21,11 @@ is("one who doesn't, or with nobody within 30 feet: not", [shout(0).some(Boolean
 const hunter = one({}, [says("On the Hunt", "action", 1, "<p>The poacher designates one creature they're observing or tracking as their prey. The first time the poacher hits the designated prey in a round, they deal an additional 1d4 precision damage. These effects last until the poacher uses On the Hunt again.</p>")]);
 is("whoever has a prey to name has the habit; nobody else", [modulesOf(hunter).some(m => m.id === "names its prey"), modulesOf(one()).some(m => m.id === "names its prey")], [true, false]);
 is("a gorge is drawn, so the row keeps its length", drawMap(new Uint8Array(CELLS).fill(BOUND)).split("\n")[0].includes("~~~"), true);
+/* ONE MARK FOR THE GANG: "Combat Grab" and "Dread Striker" in one band. Two robbers near [6, 5] and [7, 5]; hero 0 at [4, 5], hero 1 where the test says */
+const { oneMark, inGang, mobOf } = await import("./engine.mjs"), { C } = await import("./powers.mjs");
+const gang = (heroes, wears, more = {}, grab = true) => { const g = one(), d = one(); if (grab) g.strikes.push({ ...g.strikes[0], act: "grab" }); d.offTo.push(C.FRIGHTENED); const h = wears.map(w => ({ ...hero, wears: w })); begin({ seed: 1, level: 1, cards: [...h, g, d], at: [...heroes, [6, 5], [7, 5]], index: [-1, -1, -1, -1], xp: 0, shape: "test", scenario: more.bare ? undefined : "test", map: { kind: "test", cells: new Uint8Array(CELLS), solid: false } }); if (more.lies) { st.hp[more.lies - 1] = 0; st.out[more.lies - 1] = 1; st.dying[more.lies - 1] = 1; } oneMark(); return [st.mob, mobOf(2), mobOf(3)]; };
+is("robes before mail, and both of them the same one", [gang([[4, 5], [4, 7]], ["mail", "robes"]), gang([[4, 5], [4, 7]], ["robes", "mail"])], [[1, 1, 1], [0, 0, 0]]);
+is("whom most can reach: not the robes a hundred feet off", gang([[4, 5], [28, 5]], ["mail", "robes"]), [0, 0, 0]);
+is("never one who is down", gang([[4, 5], [4, 7]], ["robes", "mail"], { lies: 1 }), [1, 1, 1]);
+is("no gang without somebody who grabs", [gang([[4, 5], [4, 7]], ["mail", "robes"], {}, false), inGang(3)], [[-1, -1, -1], false]);
 console.log(`reader.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);
