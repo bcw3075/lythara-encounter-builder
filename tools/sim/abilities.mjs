@@ -36,6 +36,11 @@ export const OWN = {
   "bodyguard's defense": { purpose: "protects a friend", give(c) { c.guards = 2; } },
   /* "Requirements [It] is adjacent to at least one enemy; Effect [It] Strides up to their Speed plus 5 feet and gains a +2 circumstance bonus to AC against reactions triggered by this movement. They must end this movement in a space that's not adjacent to any enemy." Every Stride that fits is one (engine.mjs: scampers) */
   "scamper": { purpose: "slips away", give(c) { c.scampers = true; } },
+  /* "The kholo sergeant commands its allies to reposition. Any allies who hear and understand this order can use a reaction to Step." */
+  "bark orders": { purpose: "moves the pack into place", give(c) { c.barks = true; } },
+  "pragmatic aid": { purpose: "sets a foe up for a friend", give(c) { c.aids = true; } },   /* its text: engine.mjs, setUp */
+  /* "[It] positions their spear defensively, gaining a +1 circumstance bonus to AC until the start of their next turn." */
+  "spear parry": { purpose: "guards itself", give(c) { c.parries = true; } },
   /* "The ghoul jumps up to half its Speed. This movement doesn't trigger reactions." (engine.mjs: leaps) */
   "swift leap": { purpose: "leaps past blades", give(c) { c.leaps = true; } },
   /* "Requirements The ghoul is adjacent to the corpse of a creature that died within the last hour. Effect The ghoul devours a chunk of the corpse and regains [1d6] Hit Points. It can regain Hit Points from any given corpse only once." */

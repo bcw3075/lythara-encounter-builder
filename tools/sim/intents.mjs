@@ -18,3 +18,5 @@ CAUSE.ODDS = CAUSE_WORDS.push("more of them stand than of its own") - 1;
 CAUSE.OWN = CAUSE_WORDS.push("its own nature says so") - 1; CAUSE.TURNS = CAUSE_WORDS.push("the fight is turning against them") - 1; CAUSE.ALARM = CAUSE_WORDS.push("it is the one who gives the alarm") - 1; CAUSE.SENT = CAUSE_WORDS.push("its leader sends it") - 1;
 /* fear (N8g): why one runs for help. No bit of E.MORALE */
 CAUSE.SCARED = CAUSE_WORDS.push("it is frightened") - 1;
+/* lying in wait (2026-12-31): what the ambush was for has begun. No bit of E.MORALE */
+CAUSE.SPRUNG = CAUSE_WORDS.push("its friends are at them") - 1;

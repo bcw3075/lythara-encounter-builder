@@ -79,9 +79,13 @@ function notice(i, w) {
   frighten(i, w); const see = anyUp(i); if (see !== w.seen && w.turns) say(see ? CAUSE.SEEN : CAUSE.LOST); w.seen = see;
   if (LAYERS && w.post && w.turns && w.turn !== st.turns && behind(i, w)) { w.post = null; say(CAUSE.AFAR); }
   if (w.post && w.turn !== st.turns) presses(i, w); if (w.post && w.turns) { const in_ = intruder(i, w); if (w.intent === INTENT.LURK && in_) say(CAUSE.ENTERED); if (w.intent === INTENT.GUARD && !in_) say(CAUSE.CLEARED); }
-  if (w.intent === INTENT.LURK && !w.post) { if (nearFoe(i, W_.pounceFeet)) say(CAUSE.NEAR); else if (w.waited >= W_.patience) say(CAUSE.TIRED); }
+  if (w.intent === INTENT.LURK && !w.post) { if (nearFoe(i, W_.pounceFeet)) say(CAUSE.NEAR); else if (w.waited >= W_.patience) say(CAUSE.TIRED); if (LAYERS && packAt(i)) say(CAUSE.SPRUNG); }
   for (let j = 0; j < st.n; j++) if (foe(i, j)) { w.down[j] = lies(i, j) ? 1 : 0; w.known[j] = st.dead[j] ? 0 : 1; if (w.known[j]) { w.met[j] = 1; w.beaten[j] = w.down[j]; } }
 }
+/* THE AMBUSH IS SPRUNG (SIM_LAYERS=1, 2026-12-31). Two kholo hunters lay in the brush for a whole fight, wounded too, and watched their pack cut down: whoever waited came out only to seize, never to fight. Now it comes out when somebody is near, when it is hurt, when it has waited long enough, and when a friend it hunts with has a foe within a move */
+const SPRUNG = { near: 30, far: 120 };
+const webs = i => st.card[i].strikes.some(s => s.web);   /* a web is thrown from where it waits, and the rock has its own rules (climbing.mjs): the owner said yes to that spider */
+const packAt = i => { if (st.card[i].mind === "mindless" || webs(i)) return false; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && !st.gave[j] && !st.nap[j] && !st.hid[j] && gap(i, j) <= SPRUNG.far && foeGap(j, st.x[j], st.y[j]) <= SPRUNG.near) return true; return false; };
 const nearFoe = (i, feet) => foeGap(i, st.x[i], st.y[i]) <= feet;
 
 /* ---- giving up ---- */
@@ -263,7 +267,7 @@ const WHEN = {
   "it holds someone or someone is down": (i, w) => w.prize >= 0 ? 2 : fallen(i, w) >= 0 ? 1 : 0,
   "its place is entered or it is attacked": (i, w) => intruder(i, w) || w.heldHurt ? 1 : 0,
   "its meal is down": (i, w) => w.meal >= 0 ? 1 : 0,
-  "it began hidden and nobody is near": (i, w) => (w.intent === INTENT.LURK || !w.turns && st.hid[i]) && !nearFoe(i, weigh(i).pounceFeet) && w.waited < weigh(i).patience && !w.heldHurt ? 1 : 0,
+  "it began hidden and nobody is near": (i, w) => (w.intent === INTENT.LURK || !w.turns && st.hid[i]) && !nearFoe(i, weigh(i).pounceFeet) && w.waited < weigh(i).patience && !w.heldHurt && !(LAYERS && w.turns && packAt(i)) ? 1 : 0,
   "someone is down and nothing hurts it": (i, w) => fallen(i, w) >= 0 && !w.heldHurt ? 1 : 0,
   "two others stand": (i, w) => w.pals >= 2 ? 1 : 0,
   "someone defied it before its warriors": (i, w) => w.defier >= 0 && w.pals > 0 ? 1 : 0
@@ -272,6 +276,7 @@ const WHEN = {
 function fallen(i, w) { if (sparesDown(i)) return -1; if (w.meal >= 0 && lies(i, w.meal)) return w.meal; let b = -1, d = 5 * pace(i) + 1; for (let j = 0; j < st.n; j++) if (lies(i, j) && gap(i, j) < d) { d = gap(i, j); b = j; } return b; }
 /* which of the things that happened can bring a change about: first what the new intent answers to, then what lets the old one go. Anything else that happened leaves the intent as it is */
 const EXPLAINS = { [INTENT.HINDER]: [CAUSE.NEW], [INTENT.LURK]: [CAUSE.CLEARED], [INTENT.GUARD]: [CAUSE.ENTERED, CAUSE.FELL, CAUSE.HIT], [INTENT.SEIZE]: [CAUSE.FELL, CAUSE.LIES, CAUSE.GRIPPED, CAUSE.NEAR, CAUSE.HIT, CAUSE.TIRED] };
+const COMES_OUT = [CAUSE.SPRUNG, CAUSE.HIT, CAUSE.NEAR, CAUSE.TIRED];   /* what brings one that lies in wait out, whatever it does then */
 const LETS_GO = { [INTENT.SEIZE]: [CAUSE.ENDED, CAUSE.ROSE, CAUSE.FREED, CAUSE.HIT], [INTENT.GUARD]: [CAUSE.ROSE, CAUSE.CLEARED], [INTENT.LINE]: [CAUSE.FRIEND], [INTENT.HINDER]: [CAUSE.FELL, CAUSE.GONE, CAUSE.FRIEND] };
 const take = (w, intent, cause) => { w.intent = intent; w.cause = cause; w.word = INTENT_WORDS[intent]; w.why = CAUSE_WORDS[cause]; w.news = true; };
 /* the word of `about` an intent came from, for the count (natures/played.mjs) */
@@ -288,7 +293,7 @@ function decide(i, w) {
   if (first) { take(w, likeliest(i, w), CAUSE.FIRST); w.happened.length = 0; }
   else if (fresh && (w.happened.length || w.next) && w.intent !== INTENT.STAND) {
     const now = likeliest(i, w), had = w.happened, waits = w.next; w.next = null;
-    if (now !== w.intent) { const same = waits && waits.what === now, why = [...EXPLAINS[now] ?? [], ...LETS_GO[w.intent] ?? []].find(c => had.includes(c)) ?? (same ? waits.why : undefined);
+    if (now !== w.intent) { const same = waits && waits.what === now, why = [...EXPLAINS[now] ?? [], ...LETS_GO[w.intent] ?? [], ...LAYERS && w.intent === INTENT.LURK && !w.post && !webs(i) ? COMES_OUT : []].find(c => had.includes(c)) ?? (same ? waits.why : undefined);
       if (why !== undefined) { if (!same && passing(i, w)) w.next = { what: now, why }; else take(w, now, w.intent === INTENT.SEIZE && why === CAUSE.HIT ? CAUSE.STUNG : why); } }
     had.length = 0; }
   if (fresh) { w.turns++; w.harmed = w.heldHurt; w.heldHurt = 0; if (st.card[i].nature.picks?.wants === "to be left alone") drawsOff(i, w); }
