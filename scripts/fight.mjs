@@ -20,6 +20,7 @@ import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBan
 import { natureOf } from "./bands.mjs";
 import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOutcome, dropperOf, holdWords, fromPending, hearing, labelsIn, logWords, orderLanguage, orderWords, ordersForPacket, roundLine, shiftHeard, toPending } from "./orders.mjs";
 import { namer } from "./history.mjs";
+import { lightsDone } from "./sightmend.mjs";
 import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { apart, overlaid } from "./kept.mjs";
@@ -1404,6 +1405,7 @@ async function settle(combat, combatant) {
     into the open read as "hidden" from whom it now saw. So with its automatic visibility on, wait until its word on this creature, both ways, has kept still. */
 async function visionerRests(tok) {
   if (!avsOn()) return 0;
+  await Promise.race([lightsDone(), sleep(3000)]);   /* 0.87.5: a torch that has just walked; never held up by one still being carried about */
   const vis = visionerApi(), others = [...(tok.parent?.tokens ?? [])].filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature")), t0 = performance.now();
   const read = () => { try { return others.map(t => `${vis.getVisibility(tok.id, t.id)},${vis.getVisibility(t.id, tok.id)}`).join(); } catch (e) { return ""; } };   /* never a reason to stop a move */
   for (let word = read(), since = t0; ;) {
@@ -1564,6 +1566,7 @@ export function onCombatUpdate(combat, change, options = {}) {
   if (began && !ended) { onTurnChange(combat).catch(turnFault); lookLater(combat); }   /* stepped back: the creature up now is asked as at any turn start (asked at most once a turn), nothing ends */
   if (ended) { turnEnded(combat, { ...(combat.previous ?? {}) }).then(() => looseGrips(combat).catch(faultIn("grips"))).then(() => onTurnChange(combat)).catch(turnFault);   /* the turn that just ended, read before anything awaits */
     lookLater(combat); lookCheck(combat).catch(e => console.warn(`${ID} | look`, e)); }   /* the fight-start look (0.33.0): started at the fight's start, dropped once round 1 is over */
+  if (ended) { const was = sceneOf(combat)?.tokens.get(combat.previous?.tokenId ?? ""); if (was) sweeping = sweeping.then(() => endDiversion(was)).catch(e => console.warn(`${ID} | diversion`, e)); }   /* 0.87.5 */
   if (began && combat.started) sweeping = sweeping.then(() => sweepHiding(combat)).catch(e => console.warn(`${ID} | stale hiding`, e));   /* 0.51.0: every pair, at each turn change (setting), one sweep at a time */
   fightStart(combat);
   act(combat);
@@ -4335,6 +4338,46 @@ async function sweepHiding(combat) {
   if (!avsOn() || !game.settings.get(ID, "honestHiding")) return;
   const scene = sceneOf(combat); if (!scene || canvas.scene?.id !== scene.id) return;
   for (const c of combat.combatants) { const t = scene.tokens.get(tidOf(c)); if (t) await honestHiding(t); }
+}
+/** 0.87.5 (the proof of 2026-12-31): the same rule at once, not only when the turn changes. A creature that hid and walks into the open is seen when it stops, not
+    a turn later; a Seek that "saw" somebody in a darkness its eyes can't pierce, or a Sneak that ended in plain sight, is put right as soon as Visioner has
+    written it; and a torch carried up to a hidden creature shows it. Runner's page, both settings on, in a fight or not. One that is Sneaking (Visioner's
+    flag) waits for its result, and a monster in the middle of its own turn until that step is done (`runTurn` looks before each one itself).
+    `all`: everyone on the map with a stored result (a light, a door, a fight that ended). `walked`: it moved more than a Step, which ends what a Diversion gave it. */
+const HID_SOURCES = ["seek_action", "sneak_action", "hide_action", "encounter_stealth_initiative", "consequences_action"];
+const unsettled = new Map(), diverted = new Map(); let unsettledAll = false, settleTimer = null;
+export function hidingAtOnce(tok, { all = false, walked = false } = {}) {
+  if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false) return;
+  if (tok ? tok.parent?.id !== canvas.scene?.id : !canvas.scene) return;   /* a fight or not: hiding is hiding on the road too */
+  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: (walked && (walked === true ? Date.now() : walked)) || unsettled.get(tok.id)?.walked || 0 });
+  clearTimeout(settleTimer); settleTimer = setTimeout(() => { sweeping = sweeping.then(settleHiding).catch(e => console.warn(`${ID} | hiding at once`, e)); }, 200);
+}
+async function settleHiding() {
+  const every = unsettledAll, mine = [...unsettled.values()]; unsettledAll = false; unsettled.clear();
+  await lightsDone();
+  if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
+  await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
+  for (const { tok, walked } of mine) {
+    if (!tok.parent?.tokens.has(tok.id) || tok.getFlag(VISIONER, "sneak-active")) continue;
+    const combat = fightOf(tok);
+    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked }), 400); continue; }
+    if (walked) await endDiversion(tok, walked);
+    await honestHiding(tok, { both: !every });
+  }
+}
+/** What Visioner wrote on a token (`updateToken`): a new result of a Seek, Hide, Sneak or Stealth initiative, or the end of a Sneak. */
+export function onHidingWritten(tok, change) {
+  const f = change?.flags?.[VISIONER]; if (!f || typeof f !== "object") return;
+  if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && tok.getFlag(VISIONER, k)?.source === "diversion_action")) diverted.set(tok.id, Date.now());
+  if (Object.keys(f).some(k => k.endsWith("sneak-active") && !tok.getFlag(VISIONER, "sneak-active") || k.startsWith("avs-override-from-") && HID_SOURCES.includes(tok.getFlag(VISIONER, k)?.source))) hidingAtOnce(tok);
+}
+/** A Diversion's hiding lasts to the end of the turn, or until anything but a Step, Hide or Sneak (Create a Diversion, Player Core). Visioner keeps it
+    for good where there is dim light or cover. A Hide or Sneak made from it has written its own result by then. `walkedAt`: a Diversion made after that walk stays. */
+async function endDiversion(tok, walkedAt = 0) {
+  if (walkedAt && (diverted.get(tok.id) ?? 0) > walkedAt) return;
+  if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false || !tok?.parent || canvas.scene?.id !== tok.parent.id) return;
+  const p = await avsTools(); if (!p) return;
+  for (const o of tok.parent.tokens.contents) if (overrideOf(o, tok)?.source === "diversion_action") { try { await p.om.removeOverride(o.id, tok.id, { preserveTakeCoverTracking: true }); } catch (e) { console.warn(`${ID} | diversion`, e); } }
 }
 /** The foes it is hidden from or undetected by in Visioner now, not hidden by the GM. With AVS on, only those its own hiding put there (an override:
     a Hide, Sneak, stealth initiative or the GM's manager), never the dark or a wall, which nothing it does changes (W7: notes named allies and

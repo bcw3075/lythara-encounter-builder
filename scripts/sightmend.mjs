@@ -6,7 +6,8 @@
    2) A pair more than 100 ft apart was never worked out and kept its old answer. The reach becomes the whole scene.
    3) Past an edge a hero could see a monster that "couldn't see" the hero, or the other way round (9 in 100 pairs among trees): each way tests other
       points. A hero and a monster have one line between them: the hero's, which is what the player's screen draws and what the monsters are told.
-   Nothing else is touched: light, senses, and every Hide, Sneak, Seek or GM's result go on as Visioner has them. */
+   Nothing else is touched there: light, senses, and every Hide, Sneak, Seek or GM's result go on as Visioner has them.
+   0.87.5 adds an ambush out of full darkness (`mendedAmbush`) and a light that walks (`watchLights`). */
 import { ID } from "./builder.mjs";
 export const VISIONER = "pf2e-visioner";
 
@@ -65,6 +66,19 @@ export function mendedBatch(orig, { on, reach }) {
   };
 }
 
+/** What a creature may slip in from: whoever can't be seen from where the watcher stands (darkness, a wall) meets the need for cover or concealment as well
+    as one in dim light does. Visioner's Stealth initiative asked for "concealed" alone, so an ambush out of full darkness was "observed" by everyone.
+    `state(observer, stealther)` is Visioner's word for the pair. */
+export function mendedAmbush(orig, { on, state }) {
+  return function (observer, stealther, ...rest) {
+    const said = orig.call(this, observer, stealther, ...rest);
+    try { return said && !said.hasConcealment && on() && ["hidden", "undetected", "unnoticed"].includes(state(observer, stealther)) ? { ...said, hasConcealment: true } : said; } catch { return said; }
+  };
+}
+
+/** Every light a token carries, where it is and how far it reaches, in one line of text: when it changes, everybody's view may have. */
+export const lightsLine = toks => toks.filter(t => t.light?.bright > 0 || t.light?.dim > 0).map(t => { const p = t._source ?? t; return [t.id, p.x, p.y, p.elevation ?? 0, t.light.bright, t.light.dim, t.light.angle ?? 360, (t.light.angle ?? 360) < 360 ? p.rotation ?? 0 : 0, t.hidden ? 1 : 0].join(","); }).sort().join(";");
+
 const get = (id, key) => { try { return game.settings.get(id, key); } catch { return undefined; } };
 const on = () => get(ID, "mendSight") !== false && get(VISIONER, "autoVisibilityEnabled") === true;
 /** From corner to corner of the scene, in its own feet, and a square over. */
@@ -84,6 +98,9 @@ export function mendSight() {
       const party = t => t?.actor?.alliance === "party", peeks = t => !!peek?.peekRegistry?.get?.(t.document.id), hit = (a, b) => !!CONFIG.Canvas.polygonBackends.sight.testCollision(a.center, b.center, { type: "sight", mode: "any" });
       V.hasLineOfSight = sharedLos(mendedLos(V.hasLineOfSight, { on, span, plain }), { on, heroSeen: (a, b) => party(b) && !party(a), oneWay: (a, b) => !plain() || peeks(a) || peeks(b) || hit(a, b) !== hit(b, a) });
       B.process = mendedBatch(B.process, { on, reach });
+      const amb = (await at("services/EncounterStealthInitiativeService.js").catch(() => null))?.encounterStealthInitiativeService;   /* 0.87.5 */
+      if (typeof amb?._getEncounterPrerequisiteProfile === "function") amb._getEncounterPrerequisiteProfile = mendedAmbush(amb._getEncounterPrerequisiteProfile, { on, state: (a, b) => game.modules.get(VISIONER).api?.getVisibility?.(a.document.id, b.document.id) });
+      else console.warn(`${ID} | Visioner's Stealth initiative has moved: an ambush out of darkness goes on as Visioner has it`);
       if (game.ready) resee();   /* it may have reckoned already */
       return true;
     } catch (e) { console.warn(`${ID} | Visioner's sight isn't put right, it goes on as it is`, e); return false; }
@@ -99,3 +116,27 @@ export async function resee() {
     await (await at("api.js")).autoVisibility?.recalculateAll?.(true);
   } catch { /* at its next change */ }
 }
+
+/* ---------- a light that walks (0.87.5) ----------
+   A torch in the hand or Light on a creature: when it moves, or is lit or put out, Visioner works out the carrier's own pairs and leaves everybody
+   else with the answer from before (16 of 80 pairs wrong after a walk, 2026-12-31). So once the light stands still, all of them are asked again.
+   Every GM's page watches; `resee` picks the one that reckons. */
+const STILL = 300; let line = null, wanted = null, lookAt = null, looking = Promise.resolve(), asked = 0, free = null;
+const still = async () => { for (const t of canvas.tokens?.placeables ?? []) if (t.document.light?.dim > 0 || t.document.light?.bright > 0) await Promise.race([t.movementAnimationPromise ?? null, new Promise(r => setTimeout(r, 6000))]); };
+/** Something that can carry, light, move or put out a light changed. `then()` runs once everybody has been asked again. */
+export function watchLights(then) {
+  if (!game.user?.isGM || !canvas?.ready || !on()) return;
+  const now = lightsLine(canvas.scene.tokens.contents); if (now === (free ? wanted : line)) return;   /* nothing new, or already being seen to */
+  wanted = now;
+  clearTimeout(lookAt); const mine = ++asked; if (!free) looking = new Promise(r => { free = r; });
+  lookAt = setTimeout(async () => {
+    try { await still(); await new Promise(r => setTimeout(r, STILL));
+      if (mine !== asked) return;   /* it moved on meanwhile: that one's own turn does the asking */
+      line = lightsLine(canvas.scene.tokens.contents); await resee(); await new Promise(r => setTimeout(r, STILL)); then?.();   /* Visioner answers before its reckoning is done */
+    } catch (e) { console.warn(`${ID} | a light that moved`, e); } finally { if (mine === asked) { free?.(); free = null; } }
+  }, 50);
+}
+/** A new map: its lights as they stand are what Visioner starts from. */
+export const lightsAsTheyAre = () => { line = wanted = canvas?.scene ? lightsLine(canvas.scene.tokens.contents) : null; };
+/** Until a light that has just moved has been taken in by everybody (at once when none has). */
+export const lightsDone = () => looking;
