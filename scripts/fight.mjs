@@ -7,6 +7,7 @@ import { weakThird, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
+import { openings, shotRange } from "./openings.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
@@ -1233,7 +1234,8 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
   let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
-  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+  let outs = null; try { outs = await openingsFor(combat, tok, { you, others, labels, memory, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | openings`, e); }   /* 0.87.3 */
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), openings: outs, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
@@ -1310,6 +1312,19 @@ function trapsKnown(scene, tok, mind) {
 }
 /** For the plan check: would this monster, standing there, stand on a trap of its own side? Null when it knows of none. */
 function trapCheck(scene, tok, combat) { try { const laid = trapsKnown(scene, tok, mindOf(scene, tok, combat).mind?.pick?.mind); return laid.length ? sq => onTrap(laid, sq, sizeOf(tok)) : null; } catch (e) { console.warn(`${ID} | traps`, e); return null; } }
+/** For a creature that can shoot and sees nobody: the squares one move away with a clear shot at where it believes a foe is (0.87.3, openings.mjs). */
+async function openingsFor(combat, tok, { you, others, labels, memory, laid = [], mindless }) {
+  const scene = sceneOf(combat), a = tok.actor; if (onParty(a) || mindless || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || a.hasCondition?.("prone") || noSight(a)) return null;
+  if (others.some(o => SEES.includes(o.state) && !isDown(o.token.actor) && !stoodDown(o.token))) return null;
+  const foes = others.flatMap(o => o.state === "hidden" && labels[o.id] && !hearsFall(tok, o) && !(o.pointed ? false : stoodDown(o.token)) ? [{ label: labels[o.id], square: o.square, size: o.pointed ? 1 : sizeOf(o.token) }]
+    : o.state === "undetected" && memory[o.id]?.square && labels[o.id] ? [{ label: labels[o.id], square: memory[o.id].square, size: 1 }] : []);
+  const range = shotRange(you.strikes, you.spells?.some(s => /\d/.test(s.range ?? "")) ? 60 : 0); if (!foes.length || !range) return null;
+  const speed = landSpeed(a), size = sizeOf(tok), route = await mover(combat, tok, speed, knownTo(combat, tok, others)), level = levelOf(tok), clear = clearOn(scene, tok);
+  const px = scene.grid.size, d = scene.dimensions, mid = ([x, y], n) => ({ x: d.sceneX + (x + n / 2) * px, y: d.sceneY + (y + n / 2) * px }), safe = go => (from, to) => laid.length && onTrap(laid, to, size) ? { ok: false } : go(from, to);
+  return openings({ me: { square: you.square, size, speed, canMove: speed > 0, canStep: speed >= 10, range }, foes, world: {
+    step: safe((from, to) => route(from, to, [], { step: true })), route: safe((from, to) => route(from, to)), tucked: nearCoverFor(scene, level),
+    sees: (at, f) => !wallHit("sight", mid(at, size), mid(f.square, f.size), level) && clear({ square: at, size }, f) } });
+}
 async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid = [] }) {
   if (game.pf2e?.settings?.automation?.flanking === false) return null;
   const scene = sceneOf(combat), a = tok.actor; if (heightUp(tok) > 0 || isBelow(tok)) return null;
