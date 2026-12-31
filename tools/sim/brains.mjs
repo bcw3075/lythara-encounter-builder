@@ -31,7 +31,7 @@
    A plan never says a target's real AC: the minds guess it from their own level. */
 import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
-import { alight, inWater, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { leaps, alight, inWater, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { MODULE, modulesOf, handToHand, shieldLine } from "./modules.mjs";
 import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
@@ -610,7 +610,7 @@ function turnWorth(i, x0, y0) {
   const c = st.card[i]; let x = x0, y = y0, v = 0, cost = 0, attacks = st.attacks, top = 0, dared = false;
   for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
   for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.RELOAD && c.runLoads && k && (st.pk[k - 1] === DO.STRIDE || st.pk[k - 1] === DO.STEP) ? 0 : d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
-    if ((d === DO.STRIDE || d === DO.TUMBLE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if ((d === DO.STRIDE || d === DO.TUMBLE) && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
+    const light = d === DO.STRIDE && leaps(i, st.pl[k] - 1); if (!light && (d === DO.STRIDE || d === DO.TUMBLE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if (!light && (d === DO.STRIDE || d === DO.TUMBLE) && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
     if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : d === DO.GUARD ? 0 : TURN.other) * top; }
   if (c.formation && ranksAt(i, x, y) >= 2) v += MODULE.ranks * top;   /* "Formation" */
   v -= TURN.idle * top * Math.max(0, st.left - cost);
@@ -620,7 +620,10 @@ function turnWorth(i, x0, y0) {
   turnWorth.top = top; return v - bold * foes / (1 + pals) * takes;
 }
 function review(i) {
-  const c = st.card[i], w = st.will ?? { intent: -1, post: null }; if (c.role || c.build || c.mind === "mindless" || c.mind === "animal" && !gifted(c) || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
+  const c = st.card[i], w = st.will ?? { intent: -1, post: null };
+  /* "Ghoul Whispers" ("holding on to whisper", its own page): at the one it holds, once, instead of a second or third blow at a poor chance (2026-12-31) */
+  if (c.whispers && st.holds[i] && st.pn && st.pk[st.pn - 1] === DO.STRIKE) { let n = st.attacks, t = -1; for (let k = 0; k < st.pn - 1; k++) if (st.pk[k] === DO.STRIKE || st.pk[k] === DO.GRAB) n++; for (let v = 0; v < st.n; v++) if (st.hold[v * MAX + i] && up(v) && !st.cursed.has(v * MAX + i)) t = v; if (n && t >= 0) { st.pk[st.pn - 1] = DO.USE; st.pa[st.pn - 1] = 1; st.pb[st.pn - 1] = t; } }
+  if (c.role || c.build || c.mind === "mindless" || c.mind === "animal" && !gifted(c) || st.left <= 0 || st.holds[i] || stuck(i) || st.prone[i] || st.sky || wings(i)) return;
   /* R8: whatever it is about, flight too: it doesn't Stride off from beside one it has seen strike at whoever does. A Step out first, and then it thinks again */
   if (st.left >= 2 && st.pn && st.pk[0] === DO.STRIDE && !c.nature?.fights?.is?.rush && !c.scampers && watched(i, st.x[i], st.y[i])) { let k = 0; while (k + 1 < st.pn && (st.pk[k + 1] === DO.STRIDE || st.pk[k + 1] === DO.STEP)) k++; const to = (st.pb[k] * W + st.pa[k]) << 1; keepPlan(); st.pn = 0; st.pathN = 0; if (stepOut(i, st.x[i], st.y[i], st.diag, to)) { st.anew = true; return; } layKept(); }
   if (has(i, C.FLEEING)) return;
