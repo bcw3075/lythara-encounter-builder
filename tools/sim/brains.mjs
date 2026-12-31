@@ -707,4 +707,4 @@ function mindOf(i) {
   if (st.seek !== null && !anyFoe(i)) return holding() ? heed(i, st.mood, () => search(i)) : search(i); if (st.mood !== null && st.mood.mk !== null) return errs(i, st.mood, st.band === null ? () => pickTurn(i) : () => heed(i, st.mood, () => pickTurn(i))); if (st.band !== null) return heed(i, st.mood, () => pickTurn(i)); pickTurn(i);
 }
 /* what intent.mjs builds its turns from */
-export { gain as gainOf, alone, area, best, escape as tryEscape, fighter, grip, heldFast, looks, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, strikes, toss, weigh, used, arm, worthOf, keep, lay, strikeOf };
+export { gain as gainOf, alone, area, best, escape as tryEscape, fighter, grip, heldFast, looks, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, strikes, toss, weigh, used, arm, worthOf, keep, lay, strikeOf, turnWorth };
