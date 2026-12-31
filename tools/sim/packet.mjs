@@ -9,7 +9,7 @@
      packet: band, bandNow and orders without --bands (with it they are the module's own words, but no band plan: none is written for a line-up), speech, command, barriers, note, done, flank*
    HOW THE WORDS ARE READ BACK. How hurt someone looks: the middle of what the word covers. Out of what it remembers only what its Mind may use is read (memory.mjs: `render`), and no more lines than the module sends.
    WHAT IT KNOWS BESIDES: what it did itself (whom it holds, whom it has Demoralized, whose fear is its doing, what it has named its prey, whom its power has spared for now): the module's packet has no field for that yet. */
-import { C, DO, MAX, POOLS, STRIKES, AREAS, breaksNow, coverOf, errsNow, gap, heedsNow, fearsNow, fetchesNow, findsNow, keptNow, leadsNow, nameOf, ordersNow, intends, sendsNow, open, st, up, sparesDown } from "./engine.mjs";
+import { C, DO, lines, MAX, POOLS, STRIKES, AREAS, breaksNow, coverOf, errsNow, gap, heedsNow, fearsNow, fetchesNow, findsNow, keptNow, leadsNow, nameOf, ordersNow, intends, sendsNow, open, st, up, sparesDown } from "./engine.mjs";
 import { leaderOf } from "./lineup.mjs";
 import { firm, moraleOf, newWill } from "./intent.mjs";
 import { judged, newErrs, stood } from "./mistakes.mjs";
@@ -90,7 +90,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   /** How i perceives j: { state, looks }. By the module's `perceiveOne`; in bright light with a clear line and eyes that aren't dazzled the answer is always the same, so it isn't asked. A wall between their middles stops sight and hearing both. */
   const PLAIN = { state: "observed", looks: true }, HEARD = { state: "hidden", looks: false };
   function perceive(i, j) {
-    const line = open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2), dazzled = st.cv[C.DAZZLED * MAX + i] > 0; if (line && !dazzled) return PLAIN;
+    const line = open(st.x[i] + st.sz[i] / 2, st.y[i] + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2) || !!st.walks && lines(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j]) /* who can be shot round a corner sees the one who shoots: until 12-30 a creature saw only from middle to middle, and heroes hit it from where it couldn't see them */, dazzled = st.cv[C.DAZZLED * MAX + i] > 0; if (line && !dazzled) return PLAIN;
     const r = perceiveOne({ ...bright, senses: fixedOf(st.card[i]).senses, dazzled, sees: line, heard: line, distance: gap(i, j), known: !!seenAt[i][j] }); return !canTarget(r.state) && bumped[i * MAX + j] === st.turns + 1 ? HEARD : r;
   }
   const senses = (i, j) => canTarget(perceive(i, j).state), awake = i => up(i) && !st.nap[i];

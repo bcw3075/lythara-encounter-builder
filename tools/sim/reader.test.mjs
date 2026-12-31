@@ -35,5 +35,8 @@ is("never one who is down", gang([[4, 5], [4, 7]], ["robes", "mail"], { lies: 1 
 is("no gang without somebody who grabs", [gang([[4, 5], [4, 7]], ["mail", "robes"], {}, false), inGang(3)], [[-1, -1, -1], false]);
 /* PUT HIM ON THE FLOOR: a trained guard under orders with Reactive Strike and a free hand; not with a shield, not loose, not without the strike back */
 const watch = (more = {}, picks = {}) => Object.assign(one({ reactive: true, discipline: "trained", mind: "cunning", athletics: 7, ...more }), { strikes: one().strikes.map(s => ({ ...s, armed: true })), nature: { picks: { wants: "its orders", ...picks }, plays: [] } }), hasFloor = c => modulesOf(c).some(m => m.id === "put him on the floor");
+/* closes in: a guard's page, "the crossbow when the foe is still far", then the sap; an archer by trade isn't one */
+{ const w = (more, far) => { const c = watch(more, { shoots: "until a foe is beside it" }); c.strikes = [...c.strikes.map(s => ({ ...s, ranged: false, avg: 6 })), { ...c.strikes[0], ranged: true, avg: far }]; return modulesOf(c).some(m => m.id === "closes in"); };
+  is("closes in: a trained guard with a good sap; not one whose bow is the better weapon; not a loose band, a beast or the mindless", [w({}, 4), w({}, 9), w({ discipline: "loose" }, 4), w({ mind: "animal" }, 4), w({ mind: "mindless" }, 4)], [true, false, false, false, false]); }
 is("who trips with an empty hand", [watch(), watch({ shield: { hardness: 5 } }), watch({ reactive: false }), watch({ discipline: "loose" }), watch({ mind: "animal" }), watch({}, { wants: "to win" })].map(hasFloor), [true, false, false, false, false, false]);
 console.log(`reader.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);

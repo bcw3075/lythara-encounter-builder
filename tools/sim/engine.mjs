@@ -119,6 +119,10 @@ export function seenFrom(ax, ay, bx, by) { const i = st.order[st.cur]; if (i ===
 const foeAt = (x, y) => { const i = st.order[st.cur]; if (i === undefined) return false; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j] && x >= st.x[j] && x < st.x[j] + st.sz[j] && y >= st.y[j] && y < st.y[j] + st.sz[j]) return true; return false; };
 export function loe(ax, ay, as, bx, by, bs) {
   if (st.lit !== null && foeAt(bx, by) && !seenFrom(ax, ay, bx, by)) return false;
+  return lines(ax, ay, as, bx, by, bs);
+}
+/** The same line without the light: does any part of the one square see any part of the other? */
+export function lines(ax, ay, as, bx, by, bs) {
   if (!st.solid && st.segs === null) return true;
   const x0 = Math.min(ax, bx), y0 = Math.min(ay, by), x1 = Math.max(ax + as, bx + bs) - 1, y1 = Math.max(ay + as, by + bs) - 1; let any = st.segs !== null;
   for (let y = y0; y <= y1 && !any; y++) for (let x = x0; x <= x1; x++) if (st.cells[y * W + x] === SOLID) { any = true; break; }
