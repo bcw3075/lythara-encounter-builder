@@ -25,6 +25,7 @@ What a monster hears of a fight it can't see, what it was posted to do, and what
 - **A turn nothing has reached is played for free** (`quietTurn`, matrix.md) when easy turns are on, and it is unhurt with no friend lying in its sight: it goes on with what it was doing.
 - **Facts for the thinker, no coded rule;** the simulator tried "gather, then go in" and it didn't help, so the words speak of using their ground instead.
 - **Not for the party's side,** and `hears` only for one that perceives no foe that is up.
+- **The 60 feet hold with Visioner's automatic visibility on, too (0.87.3):** its "hidden" for a creature known by noise alone is taken as heard ([packet.md](packet.md)). Until then it gave the square of everyone on the map.
 
 ## How it works
 - `sense` passes every reading through **`earshot`** (pure), so the packet, the checks and the memory agree.
@@ -43,6 +44,5 @@ What a monster hears of a fight it can't see, what it was posted to do, and what
 - **A blow the GM applies with no card makes no noise.** Neither does a distraction only told in words: the GM can write it as a note to the monsters it should draw.
 
 ## Open items
-- With Visioner's automatic visibility on, Visioner's word stands and the 60 feet don't apply (off on the maps in use).
 - A second ambush in the same fight on one that has already struck is loud; so is a third attack, a miss included.
 - Straight distance, not the way sound travels round corners. A body in plain sight is not found by walking past at more than 30 feet. A leader killed out of sight still changes the band's plan.

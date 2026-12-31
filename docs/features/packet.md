@@ -8,6 +8,7 @@ since: 0.10.0
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **Visioner's automatic visibility on, held to the same limits (0.87.3, `held`; Rhea, 2026-12-31, wants it on for the game).** Its answer for a pair was taken as it stood: the square of everyone heard at any distance, nobody past an edge, everyone behind a wall "undetected" though never noticed, and "observed" for a pair it hasn't judged. Now its word stands for light, the dark, invisibility and the senses of a creature, and for anything with an override (Hide, Sneak, Seek, the GM's hand); the lines (`sightOpen`), the 60 feet of hearing and "unnoticed until known" are the module's. Where only an edge is open its light is not asked, the module's is. Read from Visioner 8.15.7 and 8.18.5, whose reckoning files are the same to the byte.
 - **A monster sees whoever can see it (0.87.1).** Sight was tested from middle to middle only, while Foundry shows a token as soon as one of five points on it is in view. On an open wood map with 216 trunk walls a hero in 1 square of 12 beyond 60 feet saw, and could shoot, a monster that was told of nobody (1 in 25 nearer by, where hearing still gave the square). The other way round isn't taken: a monster that could make out a hero whose player can't see it stays unaware, so an edge never gives a monster a shot its target can't answer (light and invisibility are judged apart, as before). A party member sees what its own player is shown. Only between two on the same floor.
 - **`you.strikes[].third: "weak"` (0.86.0)** says a third Strike with it would seldom hit. It tells nothing of any hero's AC: only the party's level goes into it (`turn-loop.md`).
 - **Squares compared (0.86.0, schema 32):** `flank` may carry `here`, `steps`, `canClose` and `via` ([flanking.md](flanking.md)).
@@ -126,6 +127,9 @@ Result per pair: `observed / concealed / hidden / undetected / unnoticed`.
 
 ## Checks
 Record every id below in the release's change record when this feature, or a feature a `shared:` tag names, changes.
+- (av-1..8) {unit} Visioner's own answers held to the limits: heard, dark, an override, an edge, no line, never noticed, another sense.
+- (av-l1) {live} Automatic visibility on and off, the same places: each monster's packet names the same foes, but for what light and senses explain.
+- (av-l2) {live} A monster that sees past an edge while Visioner says "undetected" shoots: the roll takes the state of the packet, no refusal, no wrong flat check.
 - (pk-slim) {live} A fight of several monster turns and a re-plan in PF2 Test: after each new request, only the current one and each other monster's newest carry `packet`, the rest `kept`; the History window's "remembered" lines and every turn still read; a monster's reaction (Reactive Strike or a Shield Block) after its turn still goes out; the record's size printed before and after.
 **What a monster perceives:**:
 - (pk-5) {live} A party member the GM plays, ticked: its packet has `you.side` "party", its own `name` its ancestry and class (not its name), its allies (the PCs) by label and ancestry and class only, the monsters in `perceived`; scan it for every PC name in the fight.
