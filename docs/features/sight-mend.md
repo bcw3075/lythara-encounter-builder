@@ -39,7 +39,7 @@ Three mistakes of PF2e Visioner's automatic visibility put right where it reckon
 - Visioner's files are its insides, not its API. After an update of it, look for the console line "Visioner's sight isn't put right" and run sm-5.
 
 ## Open items
-- Several tokens put elsewhere at once by a script, without a walk (a mass teleport): Visioner's batch sometimes takes only one of them, and the others keep their old answers until the next move. Its own fault, the same with this off; dragged and walking groups were right in 8 of 8 (seen 2026-12-31).
+- Several tokens put elsewhere at once by a script, without a walk (a mass teleport): Visioner's batch sometimes takes only one of them, and the others keep their old answers until the next move. Its own fault, the same with this off; dragged and walking groups were right in 8 of 8 (seen 2026-12-31). On a bare map with four tokens it didn't happen in 5 tries (10 jumps), so it isn't reported to its author.
 - A light that changes over 100 ft from a third creature it lights still leaves that creature's pairs until its next change (`getAffectedTokens`, a private number in Visioner). Moving, darkness and a scene's light are whole.
 - On a scene with several levels, two at different heights on a level the reckoning page isn't viewing: not tried; two at the same height have the same doubt without us.
 - If Visioner's author mends either, take that half out.
