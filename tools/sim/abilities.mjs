@@ -34,6 +34,10 @@ export const OWN = {
   "running reload": { purpose: "shoots on the move", give(c) { c.runLoads = true; } },
   /* "The bodyguard grants an adjacent ally a +2 circumstance bonus to AC. This lasts until the start of the bodyguard's next turn or until the ally is no longer adjacent" */
   "bodyguard's defense": { purpose: "protects a friend", give(c) { c.guards = 2; } },
+  /* "Requirements [It] is adjacent to at least one enemy; Effect [It] Strides up to their Speed plus 5 feet and gains a +2 circumstance bonus to AC against reactions triggered by this movement. They must end this movement in a space that's not adjacent to any enemy." Every Stride that fits is one (engine.mjs: scampers) */
+  "scamper": { purpose: "slips away", give(c) { c.scampers = true; } },
+  /* "[It] makes a longspear Strike. If the Strike hits, the target must attempt a DC 20 Reflex save. On a failure, the creature is immobilized until [it] moves, attacks with the longspear, or is no longer wielding the longspear." Two actions. It can be Escaped, as anything that immobilizes (against the same DC: ours) */
+  "immobilizing thrust": { purpose: "pins him where he stands", give(c, npc) { const s = c.strikes.find(s => /longspear/i.test(s.name)), dc = Number(/dc[:=]?\s*(\d+)/i.exec(npc.items.find(i => /^immobilizing thrust$/i.test(i.name))?.system.description?.value ?? "")?.[1]); if (!s || !dc) return; c.pins = true; c.strikes.push({ ...s, name: "Immobilizing Thrust (Longspear)", slug: `${s.slug}-thrust`, act: "thrust", cost: 2, k: c.strikes.length, riders: [...(s.riders ?? []), onHit("Immobilizing Thrust", "hit", d => d > 1 ? {} : { conds: [{ k: C.IMMOBILIZED, v: 1, rounds: { n: 0, d: 1, flat: 100 }, at: AT.MAKER, esc: true }] }, { dc, save: "reflex" })] }); } },
   /* "Trigger A creature attacks the subject of bodyguard's defense. Effect The bodyguard makes a Strike against the triggering creature." */
   "bodyguard's reprisal": { purpose: "protects a friend", give(c) { c.reprises = true; } },
 };

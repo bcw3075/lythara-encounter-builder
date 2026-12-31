@@ -78,6 +78,8 @@ export const record = {
   spared(key, until) { book.immune.set(key, until); },
   given(who, k, v, src, left, at, link = 0, next = false, dc = 0) { if (link) book.timed.push({ who, k, v, src, at, until: Infinity, link: link - 1 }); else if (left) book.timed.push({ who, k, v, src, at, next, dc, until: at === AT.MAKER ? book.begun[src] + left : at === AT.OWN_END ? book.ended[who] + left : book.begun[who] + left }); else book.own[k * MAX + who] = Math.max(book.own[k * MAX + who], v); },
   retched(i, by) { const q = C.SICKENED * MAX + i; book.own[q] = Math.max(0, book.own[q] - by); },
+  /* "Immobilizing Thrust": over once its maker moves, strikes with the spear again, or falls */
+  released(src) { book.timed = book.timed.filter(e => e.src !== src || e.k !== C.IMMOBILIZED); },
   escaped(i) { book.own[C.IMMOBILIZED * MAX + i] = 0; book.timed = book.timed.filter(e => e.who !== i || e.k !== C.IMMOBILIZED && e.k !== C.SPEED || !(e.dc > 0)); },
   grabbed(st, g, v, level) { this.freed(g, v); book.held.push({ g, v, level, until: book.ended[g] + 2, a: spot(st, g), b: spot(st, v) }); },
   kept(g, v) { for (const h of book.held) if (h.g === g && h.v === v) h.until = book.ended[g] + 2; },
