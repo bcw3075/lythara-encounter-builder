@@ -24,16 +24,29 @@ export function lightAt({ sceneLevel = 1, sources = [] } = {}) {
   if (sources.some(s => s.reach === "bright") || sceneLevel >= .75) return "bright";
   return sources.some(s => s.reach === "dim") || sceneLevel > .25 ? "dim" : "dark";
 }
+/** Visioner's own reckoning of a pair (its automatic visibility on, nobody's Hide, Sneak, Seek or hand in it: `plain`), held to the limits the module's reading has (0.87.3).
+    Its word stands for light, darkness, invisibility and what a creature can sense. But a creature seen where no line is open either way (`sees`) isn't, nor is one missed
+    that is only past an edge (`mid`: no line from middle to middle) and can see this one; one "hidden" by nothing but its noise is known by hearing, so that `earshot`
+    judges how far; and one it has never noticed is unnoticed, not "undetected", as Visioner says of everyone behind a wall. */
+const held = o => {
+  const word = { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) }, own = perceiveOne({ ...o, avs: false, stored: null });
+  if (word.looks) return o.sees ? word : own;
+  if (word.state === "unnoticed") return word;
+  if (own.looks && !o.mid) return own;
+  if (word.state === "undetected") return o.known ? { ...word, by: "memory" } : { ...word, state: "unnoticed", by: "nothing" };
+  const unseen = perceiveOne({ ...o, avs: false, stored: null, sees: false });   /* what tells it the square, sight apart */
+  return { ...word, by: canTarget(unseen.state) ? unseen.by : "hearing" };
+};
 /** How one creature perceives another. o: { senses, blinded, dazzled, sees (no wall stops sight), heard (no wall stops sound), light, distance, invisible,
     concealed (an effect on the target), stored (Visioner's state for this pair), avs (Visioner's automatic system is on), known (it has perceived this one before),
     below (0.16.0: the perceiver is burrowed under the ground: earth stands between it and everything, so no sight, hearing or Visioner state reaches it; only
     tremorsense, and only of a creature on the same surface, not one up in the air: Rules ID 2413), aloft (the other creature is off the ground), selfAloft
-    (0.55.0: the perceiver is off the ground) }. Tremorsense never finds a creature in the air, nor works for one in the air (0.55.0, EB-39). */
+    (0.55.0: the perceiver is off the ground), plain and mid (0.87.3: see `held`) }. Tremorsense never finds a creature in the air, nor works for one in the air (0.55.0, EB-39). */
 const SEEN = ["observed", "concealed"];
 export function perceiveOne(o) {
   if (o.below) o = { ...o, avs: false, stored: null, sees: false, heard: false, senses: o.aloft ? [] : (o.senses ?? []).filter(s => s.type === "tremorsense") };
   /* 0.75.0 live test: a wererat blinded as the fight began was still "observed" at everyone in Visioner, and it dodged a blow it couldn't see: blinded, its own senses say */
-  if (o.avs && o.stored && !(o.blinded && SEEN.includes(o.stored))) return { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
+  if (o.avs && o.stored && !(o.blinded && SEEN.includes(o.stored))) return o.plain ? held(o) : { state: o.stored, by: "visioner", looks: SEEN.includes(o.stored) };
   const senses = o.senses ?? [], inRange = s => s.range == null || (o.distance ?? 0) <= s.range, has = t => senses.some(s => s.type === t);
   let state = o.known ? "undetected" : "unnoticed", by = o.known ? "memory" : "nothing", looks = false;   /* looks (0.55.0, EBS-15): sight reaches it too */
   const take = (s, why) => { if (better(s, state) !== state) { state = s; by = why; } };
