@@ -4338,5 +4338,10 @@ check("ab-w3 a power named after its creature is said once", [["Scarecrow", "Sca
   const batch = { maxVisibilityDistance: 100 }, far = [], sw = { on: true, reach: 640 }; const run = M.mendedBatch(function (...a) { far.push([this.maxVisibilityDistance, a.length]); return "ok"; }, { on: () => sw.on, reach: () => sw.reach });
   const said = run.call(batch, 1, 2, 3); sw.on = false; run.call(batch); sw.on = true; sw.reach = null; run.call(batch); sw.reach = 60; run.call(batch); sw.reach = 640; run.call(batch);
   check("sm-4 pairs are worked out over the whole scene; off, with no scene or on a small one its own reach is back", said === "ok" && J(far) === J([[640, 3], [100, 0], [100, 0], [100, 0], [640, 0]]), J(far));
+  { const gob = tok("g", 0), ways = { "h>g": true, "g>h": false }, two = { on: () => true, heroSeen: (a, b) => a.document.id === "g" && b.document.id === "h", oneWay: () => false }, ask = x => { const f = M.sharedLos((a, b) => ways[`${a.document.id}>${b.document.id}`], { ...two, ...x }); return J([f(hero, gob), f(gob, hero)]); };
+    const seen = ask({}); ways["h>g"] = false; ways["g>h"] = true; const unseen = ask({});
+    check("sm-10 a monster sees a hero just when the hero sees it, and a hero's own sight is never changed", seen === "[true,true]" && unseen === "[false,false]", seen + unseen);
+    check("sm-10 each way its own answer for a one-way wall, a peek, two levels, two monsters, switched off, no answer or a fault of ours", ask({ oneWay: () => true }) === "[false,true]" && ask({ heroSeen: () => false }) === "[false,true]" && ask({ on: () => false }) === "[false,true]" && ask({ oneWay: () => { throw new Error("x"); } }) === "[false,true]"
+      && M.sharedLos((a, b) => a.document.id === "g", two)(tok("g", 0, {}, { level: "b" }), hero) === true && M.sharedLos((a, b) => a.document.id === "g" ? true : undefined, two)(gob, hero) === true && M.sharedLos(() => undefined, two)(gob, hero) === undefined); }
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);

@@ -1,9 +1,11 @@
-/* 0.87.4 (Rhea, 2026-12-31, card "Yes, build and test the fix"): two mistakes of PF2e Visioner's automatic visibility put right where it reckons, on
+/* 0.87.4 (Rhea, 2026-12-31, card "Yes, build and test the fix"): three mistakes of PF2e Visioner's automatic visibility put right where it reckons, on
    every page, so the players' rolls and the monsters' agree with what the screens show. docs/features/sight-mend.md.
    1) Past an edge, with one of the two raised (a lookout up a tree, a foe on a roof), it called a creature hidden that Foundry shows: it trusts
       Foundry's picture only for two whose heights overlap. Asked again here with the target's height drawn out to reach the watcher's, which changes
       that one test and nothing else.
    2) A pair more than 100 ft apart was never worked out and kept its old answer. The reach becomes the whole scene.
+   3) Past an edge a hero could see a monster that "couldn't see" the hero, or the other way round (9 in 100 pairs among trees): each way tests other
+      points. A hero and a monster have one line between them: the hero's, which is what the player's screen draws and what the monsters are told.
    Nothing else is touched: light, senses, and every Hide, Sneak, Seek or GM's result go on as Visioner has them. */
 import { ID } from "./builder.mjs";
 export const VISIONER = "pf2e-visioner";
@@ -35,6 +37,21 @@ export function mendedLos(orig, { on, span, plain }) {
   };
 }
 
+/** One line between a hero and a monster: what the monster sees of the hero is what the hero sees of the monster. `heroSeen(a, b)`: a monster looks at a
+    hero. `oneWay(a, b)`: the middles themselves differ by direction (a one-way wall, a window seen through from near), or one of them peeks: then each way has its own answer. */
+export function sharedLos(fn, { on, heroSeen, oneWay }) {
+  return function hasLineOfSight(observer, target, ...rest) {
+    const said = fn.call(this, observer, target, ...rest);
+    if (typeof said !== "boolean") return said;
+    try {
+      const a = observer?.document, b = target?.document;
+      if (!a || !b || a.id === b.id || !on() || (a.level ?? null) !== (b.level ?? null) || !heroSeen(observer, target)) return said;
+      const back = fn.call(this, target, observer, ...rest);
+      return typeof back !== "boolean" || back === said || oneWay(observer, target) ? said : back;
+    } catch { return said; }
+  };
+}
+
 /** Its batch of pairs, reaching over the whole scene. `reach()` is in feet; nothing (no scene) or less than its own leaves it as it was. */
 export function mendedBatch(orig, { on, reach }) {
   const was = new WeakMap();
@@ -60,11 +77,12 @@ export function mendSight() {
     if (!game.modules.get(VISIONER)?.active) return false;
     const at = p => import(foundry.utils.getRoute(`modules/${VISIONER}/scripts/${p}`));   /* the address Visioner loads them from, so the same classes */
     try {
-      const [va, bp, size, ledge] = await Promise.all([at("visibility/auto-visibility/VisionAnalyzer.js"), at("visibility/auto-visibility/core/BatchProcessor.js"), at("helpers/size-elevation-utils.js"), at("cover/ledge/ledge-walls.js").catch(() => null)]);
+      const [va, bp, size, ledge, peek] = await Promise.all([at("visibility/auto-visibility/VisionAnalyzer.js"), at("visibility/auto-visibility/core/BatchProcessor.js"), at("helpers/size-elevation-utils.js"), at("cover/ledge/ledge-walls.js").catch(() => null), at("services/Peek/PeekRegistry.js").catch(() => null)]);
       const V = va.VisionAnalyzer?.prototype, B = bp.BatchProcessor?.prototype, span = size.getTokenVerticalSpanFt;
       if (typeof V?.hasLineOfSight !== "function" || typeof B?.process !== "function" || typeof span !== "function") throw new Error("Visioner's parts have changed");
       const plain = () => !game.modules.get("wall-height")?.active && !ledge?.getSceneLedgeWalls?.().length;
-      V.hasLineOfSight = mendedLos(V.hasLineOfSight, { on, span, plain });
+      const party = t => t?.actor?.alliance === "party", peeks = t => !!peek?.peekRegistry?.get?.(t.document.id), hit = (a, b) => !!CONFIG.Canvas.polygonBackends.sight.testCollision(a.center, b.center, { type: "sight", mode: "any" });
+      V.hasLineOfSight = sharedLos(mendedLos(V.hasLineOfSight, { on, span, plain }), { on, heroSeen: (a, b) => party(b) && !party(a), oneWay: (a, b) => !plain() || peeks(a) || peeks(b) || hit(a, b) !== hit(b, a) });
       B.process = mendedBatch(B.process, { on, reach });
       if (game.ready) resee();   /* it may have reckoned already */
       return true;
