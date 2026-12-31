@@ -4905,8 +4905,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (rolled == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }   /* never a silent critical miss */
         const mirror = await mirrorVia(combat, id, target, rolled, tok, message), degree = mirror.degree;   /* 0.64.0: an image may take the hit */
         const ow = { it: step.itemName, to: target, by: tok, m: message.id, n: degree }, gm = degree < 2 ? null : !step.damaging ? { ...ow, s: "hit", h: true } : step.critText ? { ...ow, s: "beyond", dg: { [target.id]: OUTCOMES[degree] } } : null;
-        const words = degree === 3 && step.damaging && applySetting() ? `${step.itemName} critically hit ${target.name}: its damage is doubled.` : null;
-        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) }, owe(combat, id, i, gm));
+        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } } }, owe(combat, id, i, gm));
       } else if (now === "damage") {
         /* a spell attack's hit (0.27.0): Shield Block against its physical damage, asked before the damage as for a Strike */
         if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, magic: true, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
@@ -4914,12 +4913,15 @@ async function runSpell(combat, id, i, step, tok, target) {
         aimAt(target); await record({ damageStarted: true });
         const magic = !isAb || isMagical(spell);
         /* the damage at the rank it was cast at (PF2e reads that from the card's button, which a script has none of) */
-        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok)) : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(clickWith("showDamageDialogs"), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
+        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok)) : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(Object.assign(clickWith("showDamageDialogs"), step.mode === "attack" ? { critical: get().attack?.degree === 3 } : {}), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
         const total = Math.max(0, Math.floor(message.rolls?.[0]?.total ?? 0));
-        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, applySetting() ? {} : step.mode === "heal" ? owe(combat, id, i, { s: "heal", it: step.itemName, to: target, by: tok, m: message.id, n: total }) : oweDamage(combat, id, i, step, tok, target, message, { share: spellMultiplier(step, get()), how: get().shieldBlock ? blockHow(target) : "" }));   /* PF2e rolls a spell attack's damage as a hit: her line says to double it */
+        /* 0.87.2: `critical` above is the Conditions Manager's to read: under PF2e's "double dice" rule it rolls twice the dice and the card says critical, so the total isn't doubled again */
+        const crit = step.mode === "attack" && message.flags?.pf2e?.context?.outcome === "criticalSuccess", rolled = { ...get(), damage: { message: message.id, ...(crit ? { crit } : {}) } };
+        const words = step.mode === "attack" && rolled.attack?.degree === 3 && applySetting() ? `${step.itemName} critically hit ${target.name}: ${crit ? "its damage was rolled with twice the dice" : "its damage is doubled"}.` : null;
+        await save(combat, id, { log: { [i]: { damage: rolled.damage } }, ...(words ? { note: joinNote(combat, id, words) } : {}) }, applySetting() ? {} : step.mode === "heal" ? owe(combat, id, i, { s: "heal", it: step.itemName, to: target, by: tok, m: message.id, n: total }) : oweDamage(combat, id, i, step, tok, target, message, { share: spellMultiplier(step, rolled), how: get().shieldBlock ? blockHow(target) : "" }));   /* PF2e by itself rolls a spell attack's damage as a hit: her line then says to double it */
         if (step.mode === "heal" && !applySetting()) continue;
         if (applySetting()) await markApplied(message);
-        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, rolled)), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply" && step.mode === "heal") {
         /* healing (0.46.0): a negative amount, which PF2e's applyDamage takes as healing received (its healing bonuses apply) */
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
@@ -5346,7 +5348,7 @@ async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock 
   const side = target.actor.alliance && message.actor ? [`origin:${target.actor.alliance === message.actor.alliance ? "ally" : "enemy"}`] : [];
   /* 0.76.2: its own critical failure on the save is told with the damage (the card can't know it): knocked out by it, it is at dying 2, not 1 */
   const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions(), ...(hm.failed ? ["check:outcome:critical-failure"] : []), ...(hm.crit ? [CRIT_TOLD] : [])]);
-  await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: context.outcome });
+  await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: hm.ordinary ? "success" : context.outcome });
 }
 /** PF2e's own figure for one application (0.38.0, Rhea 2026-11-17: "You should be recording the full damage"): the `damageTaken` its update
     carries, which its damage-taken card shows and which goes past 0 HP ("takes 15 damage" for a creature that had 8 left). Watched on this page
@@ -8225,8 +8227,9 @@ async function handAttack(combat, tok, message) {
   if (get().attack.degree >= 2) { const hg = await hitGate(combat, id, 0, { itemName: name }, tok, target, what, get); if (hg === "manual" || hg === "gone") return handCut(combat, id, "The reactions to this hit weren't finished");
     if (hg === "missed") by = answersOf(combat, id).find(x => ["reactive-shield", "whispers-of-warning"].includes(x.slug))?.reaction ?? "A reaction"; }
   const now = get().attack, names = answersOf(combat, id).map(x => `${x.name}'s ${x.reaction}`);
+  if (now.degree !== base) await message.update({ [`flags.${ID}.degree`]: now.degree }).catch(e => console.warn(`${ID} | attack card`, e));   /* 0.87.2: the card still says what was rolled; the Conditions Manager reads this first */
   if (now.degree < 2) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}. Don't roll its damage.`, miss: by ?? "A reaction" });
-  if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. Roll its ordinary damage.` });
+  if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. ${f.spell ? "Roll its damage: it counts as an ordinary hit's" : "Roll its ordinary damage"}.` });
   return handClose(combat, id, names.length ? { said: `${listWords(names)}: counted when you roll the damage.` } : {});
 }
 /** What a spell attack's damage counts for at one creature, by the newest attack roll with that spell at it: damage rolled as ordinary is doubled by a critical hit, and critical damage halved by an
@@ -8257,9 +8260,9 @@ async function handDamage(combat, tok, message, early = null) {
   if (list.some(x => x.share == null)) { if (list.some(x => maybe(facts(x)))) handWaits.add(message.id); return over(); }   /* `onHandSaves` comes back once every save is in; nobody could react: nothing to wait for */
   const [firstId, first] = (list.length === 1 && attackBefore(turns(combat).requests, { tokenId: tok.id, by: list[0].target.id, item: item?.uuid ?? null, round: combat.round, turn: combat.turn })) || [], prior = first ? answersOf(combat, firstId) : [];
   if (first?.reaction.miss) { const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }); await save(combat, firstId, { reaction: { used: true } }); return handClose(combat, id, { miss: first.reaction.miss }); }
-  const was = first?.log?.[0]?.attack; if (was?.was === 3 && was.degree === 2 && ctx.outcome === "criticalSuccess")   /* the ordinary damage still to come takes the answers */
+  const was = first?.log?.[0]?.attack; if (!f.spell && was?.was === 3 && was.degree === 2 && ctx.outcome === "criticalSuccess")   /* the ordinary damage still to come takes the answers */
     return handClose(combat, early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }), { miss: "A reaction", why: `${listWords(prior.map(x => `${x.name}'s ${x.reaction}`)) || "A reaction"} made this an ordinary hit: roll its ordinary damage instead of this critical.` });
-  const lowered = f.spell && was?.was === 3 && was.degree === 2; if (lowered) list[0].share = 1;   /* its attack card still says critical */
+  const lowered = f.spell && was?.was === 3 && was.degree === 2; if (lowered) list[0].share = attackShare(2, ctx.outcome === "criticalSuccess" || roll.options?.degreeOfSuccess === 3);   /* its attack card still says critical, and so may the damage rolled from it (0.87.2): then half */
   const hits = list.map(facts).filter(h => h.hit > 0); if (!hits.length) return over();
   /* what the hit's question left: its answers, and whether it was critical; a hit nobody was asked about is read from the card */
   const seen = first ? first.log?.[0] ?? {} : ctx.outcome === "criticalSuccess" ? { attack: { message: null, degree: 3 } } : {}, had = first?.gates?.[0]?.before, carry = { log: { 0: seen }, gates: had ? { 0: { before: had } } : {} };
@@ -8295,7 +8298,7 @@ async function handApply(combat, id, tok) {
       await afterHarm(combat, id, 0, tok, target, { hit, byHand: true }); continue; }
     if (hm.repent) { await afterHarm(combat, id, 0, tok, target, { hit, was: hpNow(target), dealt: 0, block }); said.push(`${target.name} is unharmed: ${tok.name} repented.`); continue; }
     const was = hpNow(target), guard = await armGuard(dropGuard(combat, id, 0, target)); let dealt = null;
-    try { dealt = await dealing(target, () => watched(() => applyFromCard(message, roll, target, share, block, hm)), guard); }
+    try { dealt = await dealing(target, () => watched(() => applyFromCard(message, roll, target, share, block, { ...hm, ordinary: !!fixed })), guard); }
     catch (e) { faultIn("damage played by hand")(e); await leave(combat, id, 0, `I couldn't apply this damage to ${target.name} (${e.message}): apply it from the card. ${r.reaction.words ?? ""}`, target); continue; }
     if (guard) await afterDrop(combat, id, 0, tok, target, guard, { was, dealt });
     await afterHarm(combat, id, 0, tok, target, { hit, was, dealt, block });

@@ -985,8 +985,9 @@ export const DRAIN_SPELLS = {
 export const drainGain = (slug, dealt) => { const d = DRAIN_SPELLS[slug]; const n = Number(dealt); return d && Number.isFinite(n) && n > 0 ? Math.floor(n * d.share) : 0; };
 /** What the caster's temporary HP becomes: the larger of what it has and the best gain (they never add up). */
 export const drainTemp = (has, gains) => Math.max(Math.max(0, Number(has) || 0), ...Object.values(gains ?? {}).map(g => Number(g) || 0));
-/** The damage multiplier a spell step applies: double on a spell attack's critical hit; by degree for a basic save. */
-export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
+/** The damage multiplier a spell step applies: double on a spell attack's critical hit, unless its dice were already rolled as a critical's (`damage.crit`, 0.87.2: the Conditions Manager under PF2e's
+    "double dice" rule); by degree for a basic save. */
+export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) / (rec.damage?.crit ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
 /** A spell's actions from PF2e's "time": "2", "1 to 3", "1 or 2", "free"; null for a reaction or anything longer than a turn. */
 export function spellActions(time = "") {
   const t = String(time).trim().toLowerCase();

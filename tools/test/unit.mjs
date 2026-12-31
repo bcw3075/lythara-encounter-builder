@@ -846,6 +846,8 @@ check("busy states", requestBusy({ state: "running" }) && requestBusy({ state: "
   check("a card spell is the GM's once cast", nextSpell({ castStarted: true, cast: {} }, { mode: "card" }) === "gm" && nextSpell({}, { mode: "card" }) === "cast");
   check("damage multipliers", SAVE_MULT.join() === "2,1,0.5,0" && spellMultiplier({ mode: "attack" }, { attack: { degree: 3 } }) === 2 && spellMultiplier({ mode: "attack" }, { attack: { degree: 2 } }) === 1
     && spellMultiplier({ mode: "save" }, { save: { degree: 0 } }) === 2 && spellMultiplier({ mode: "save" }, { save: { degree: 2 } }) === 0.5);
+  check("0.87.2 a spell attack's damage already rolled as a critical isn't doubled again, and is halved for an ordinary hit", [3, 2].map(degree => spellMultiplier({ mode: "attack" }, { attack: { degree }, damage: { message: "m", crit: true } })).join() === "1,0.5"
+    && spellMultiplier({ mode: "attack" }, { attack: { degree: 3 }, damage: { message: "m" } }) === 2 && spellMultiplier({ mode: "attack" }, { attack: { degree: 3 }, damage: { crit: true }, siphon: true }) === 0.5);
   check("spell words", /^Casts Ignition \(rank 1\) at Test Hero: a spell attack, attack 2\.$/.test(describeStep({ do: "spell", itemName: "Ignition", rank: 1, actions: 2, mode: "attack", targetName: "Test Hero", variant: 1 }))
     && /a basic Reflex save\.$/.test(describeStep({ do: "spell", itemName: "Thunderstrike", rank: 1, actions: 2, mode: "save", targetName: "E1", save: "reflex", basic: true, damaging: true }))
     && /a Will save, then you apply its effects\.$/.test(describeStep({ do: "spell", itemName: "Fear", rank: 1, actions: 2, mode: "save", targetName: "E1", save: "will", basic: false, damaging: false }))
