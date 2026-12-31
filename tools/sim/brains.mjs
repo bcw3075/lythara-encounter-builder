@@ -32,7 +32,7 @@
 import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
 import { alight, inWater, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
-import { MODULE, modulesOf, handToHand } from "./modules.mjs";
+import { MODULE, modulesOf, handToHand, shieldLine } from "./modules.mjs";
 import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
 import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./rules.mjs";
@@ -629,7 +629,7 @@ function review(i) {
   if (st.anew || err.row !== null) return;   /* a turn it means to think on again, or a mistake it is making on purpose: not weighed */
   const x = st.x[i], y = st.y[i], left = st.left, par = st.diag; let bestV = turnWorth(i, x, y), got = false; bestV += TURN.margin * turnWorth.top; keepPlan();
   /* what its own entry says outweighs the count: one that shoots "only when it can reach nobody" and has laid a blow hand to hand this turn doesn't stand off with a sling instead, however much safer (2026-12-30: bandits in a roadside ambush never came out of the brush) */
-  const blow = () => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIKE && !c.strikes[st.pa[k]].ranged) return true; return false; }, closes = (c.nature?.picks?.shoots === "only when it can reach nobody" || handToHand(c) && foeGap(i, x, y) <= 5 && !has(i, C.FRIGHTENED)) && blow();   /* and a guard with a hero beside him doesn't shoot past that one at somebody far away */
+  const blow = () => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.STRIKE && !c.strikes[st.pa[k]].ranged) return true; return false; }, closes = (c.nature?.picks?.shoots === "only when it can reach nobody" || (handToHand(c) || shieldLine(c)) && foeGap(i, x, y) <= 5 && !has(i, C.FRIGHTENED)) && blow();   /* and a guard with a hero beside him doesn't shoot past that one at somebody far away */
   let tell = null; const tryIt = (lay, pay = 0, sure = 1, says = null) => { st.pn = 0; st.pathN = 0; lay(); if (!st.pn || closes && !blow() && !says) return; let v = turnWorth(i, x, y); v = (v + pay * turnWorth.top) * (v > 0 ? sure : 1); if (v > bestV) { bestV = v; got = true; tell = says; keepPlan(); } };
   if (c.mind !== "animal") {   /* a beast weighs only what its own abilities are for */
   tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
