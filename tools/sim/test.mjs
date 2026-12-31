@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { Dice, attackPenalty, canTrip, damageMask, degreeOf, dyingFrom, gapFt, massive, rangePenalty, readIwr, recovery, rollStrike, throughIwr } from "./rules.mjs";
+import { Dice, attackPenalty, canTrip, damageMask, degreeOf, dyingFrom, gapFt, massive, rangePenalty, readIwr, recovery, rollStrike, throughIwr, HOUSE } from "./rules.mjs";
+HOUSE.dice = false;   /* the numbers below were worked out by hand with the book's critical hit, the total doubled; the owner's rule, the dice doubled, has its own: crits.test.mjs */
 import * as engine from "./engine.mjs";   /* the newer names are used through these, so this file can also be run against older code to see its new tests fail */
 import * as lineups from "./lineup.mjs";
 import * as cardsFile from "./cards.mjs";

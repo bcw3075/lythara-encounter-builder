@@ -90,7 +90,7 @@ export function readFight(set, tape, posts = {}) {
     if (R.react.test(e)) continue; if (m = R.slip.exec(e)) { if (T?.i === id(m[1], m[2])) T.slips.push(m[3]); continue; } spell = null;
     if (m = R.strike.exec(e)) { const i = id(m[1], m[2]), s = cards[i].strikes?.find(q => q.name === m[3] && !!q.ranged === !!m[4]); put(i, "strike", { w: m[3], ranged: !!m[4], t: id(m[5], m[6]), hit: m[7].endsWith("hit"), cost: s?.cost ?? 1 }); }
     else if (m = R.move.exec(e)) { const i = id(m[1], m[2]); put(i, "move", { how: m[3], ft: Number(m[4]), from: [Number(m[5]), Number(m[6])], to: [Number(m[7]), Number(m[8])], cost: 1 }); }
-    else if (m = R.attempt.exec(e)) { const t = id(m[4], m[5]), ok = m[6].endsWith("success"); put(id(m[1], m[2]), "try", { what: m[3], t, ok, cost: 1 }); if (ok && (m[3] === "knock" || m[3] === "trip")) now.prone[t] = true; }
+    else if (m = R.attempt.exec(e)) { const t = id(m[4], m[5]), ok = m[6].endsWith("success"); put(id(m[1], m[2]), "try", { what: m[3], t, ok, cost: 1 }); if (ok && (m[3] === "knock" || m[3] === "trip")) now.prone[t] = true; if (/falls prone itself/.test(e)) now.prone[id(m[1], m[2])] = true; }
     else if (m = R.scare.exec(e)) { put(id(m[1], m[2]), "scare", { t: id(m[3], m[4]), cost: 1 }); if (/: (failure|critical failure)/.test(e)) F.shrugged.push({ i: id(m[1], m[2]), t: id(m[3], m[4]), at }); }
     else if (m = R.escape.exec(e)) put(id(m[1], m[2]), "escape", { cost: 1 });
     else if (m = R.keep.exec(e)) put(id(m[1], m[2]), "keep", { t: id(m[3], m[4]), cost: 1 });

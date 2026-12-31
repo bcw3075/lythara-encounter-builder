@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { cardOf, dataSource, dataWords, heroCard, loadCards } from "./cards.mjs";
 import { C, C_NAME, DO, MAX, against, atk, attackNumbers, burn, canHit, canStand, fearFloor, gap, pen, playFight, put, saveMod, st, stuck } from "./engine.mjs";
 import { CELLS, H, W } from "./maps.mjs";
-import { damageMask, degreeOf, gapFt, readIwr } from "./rules.mjs";
+import { damageMask, degreeOf, gapFt, HOUSE, readIwr } from "./rules.mjs";
 import { record } from "./referee.mjs";
 
 const DEGREE = ["criticalFailure", "failure", "success", "criticalSuccess"], PLAIN = ["critical failure", "failure", "success", "critical success"];
@@ -235,8 +235,10 @@ export function compare(rec, find = cardNamed) {
     const blocks = blockedOn(takenAfter(m, a.target)?.card); if (blocks) relied("that a shield was used to block (its bearer's choice), from the damage card");
     const deg = DEGREE.indexOf(m.outcome), face = [faceOf(a), ...Array.from({ length: 20 }, (_, k) => k + 1)], tries = T.spots[a.token].flatMap(x => T.spots[a.target].map(y => [x, y])).filter(([x, y]) => gapFt(x[0], x[1], cards[a.token].side, y[0], y[1], cards[a.target].side, J.s.ranged ? 0 : J.s.reach) <= (J.s.ranged ? J.s.max : J.s.reach));
     if (!tries.length) return cant("the simulator doesn't allow the Strike from there");
+    const house = HOUSE.dice; HOUSE.dice = !/2 \* (?:\(|\d+d)/.test(m.rolls[0]?.formula ?? "");   /* which critical rule the record was played by: "2 * (1d6 + 4)" is the book's, "2d6 + 2 * 4" the owner's */
     const runs = tries.map(([x, y]) => { let f = null; engine(T.at, a.token, a.target, x, y, { attacks: J.n }, (i, t) => { attackNumbers(i, J.s, t, st.x[i], st.y[i], J.n); f = face.find(q => degreeOf(q + atk.bonus, atk.ac, q) === deg) ?? null; });   /* a face that gives the card's own degree */
       if (f === null) return { none: true }; const r = engine(T.at, a.token, a.target, x, y, { attacks: J.n, faces: [f], damage: facesOf(m), blocks, change: (id, c) => blocks && id === a.target ? { ...c, block: true } : null }, (i, t) => { if (!canHit(i, J.s, t, st.x[i], st.y[i])) st.holds[i] = 0; put(DO.STRIKE, J.s.k, t); }); const words = r.words.join("\n"), w = /(\d+) damage(?: \((\d+) before)?/.exec(words), stopped = Number(/, (\d+) stopped by the shield/.exec(words)?.[1] ?? 0); return { took: r.took, rolled: w ? Number(w[2] ?? Number(w[1]) + stopped) : 0, sneak: words.includes("with Sneak Attack"), iwr: !!w?.[2] }; });
+    HOUSE.dice = house;
     if (runs.some(r => r.none)) return cant("no d20 face gives the card's degree in the simulator"); if (!same(runs, r => `${r.took}|${r.rolled}`)) return cant("the squares it may have stood in give different answers");
     let extra = []; engine(T.at, a.token, a.target, ...tries[0], {}, (i, t) => { extra = (cards[a.token].versus ?? []).filter(v => v.mask && v.type && !v.once && (!v.only || v.only.includes(J.s.k)) && (!v.to || against(i, t, v.to))).map(v => v.type); });
     const r = runs[0], card = parts(m), types = [...new Set([...J.s.parts.map(p => p.type), ...extra])].sort().join(" + ");
