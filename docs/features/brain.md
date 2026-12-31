@@ -8,6 +8,7 @@ since: 0.10.0
 The brain interface: events with a cursor and a generation, plans handed in from a chat or the API, the thinker's prompt, who is listening.
 
 ## Decisions
+- **Prompt 78 (0.87.6):** one line, "Which foe to shoot, and when to frighten" ([standard-powers.md](standard-powers.md)); the packet is as before.
 - **Prompt 77, packet schema 37 (0.87.3):** "Out for a shot and back" for `openings` ([openings.md](openings.md)); going out for a shot and back is keeping a post.
 - **Prompt 76, packet schema 36 (0.87.0):** "Its own traps" for `traps` ([traps.md](traps.md)).
 - **Prompt 74 (0.87.0, the outpost test):** a fight with none of its own in it is somebody else's, and one or two go to see; stop short and keep something for the end; a leader goes for the foe it names ([hearing.md](hearing.md)).
