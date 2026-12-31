@@ -14,11 +14,13 @@ import { apart, at, cautionOf, clear, exposed } from "./flying.mjs";
 import { INTENT } from "./intents.mjs";
 import { CELLS, MAXCELLS, SOLID, TRUNK, H, W } from "./maps.mjs";
 
-export const ROCK = { caught: 1, web: 1.8, least: .2, lurker: .28 /* the least it minds a blow: the rock at its back is always the safer place; one that lies in wait more */, shifts: .3 /* its last action, near them: off along the rock to somewhere else */, more: .4 /* a web for another while one sticks already */, apart: .35, aim: .25, near: .25, hung: .5, legs: 3, wary: 1, spring: 20, waits: 5 /* it hangs hidden till somebody is so near (feet), or so many turns */, passes: .6 /* a blow on the way under the eye of one it has seen strike at whoever moves off, in blows of its own */ };
+export const ROCK = { caught: 1, web: 1.8, least: .2, lurker: .28 /* the least it minds a blow: the rock at its back is always the safer place; one that lies in wait more */, mate: 1 /* its own is in the fight: it comes along the rock */, shifts: .3 /* its last action, near them: off along the rock to somewhere else */, more: .4 /* a web for another while one sticks already */, apart: .35, aim: .25, near: .25, hung: .5, legs: 3, wary: 1, spring: 20, waits: 5 /* it hangs hidden till somebody is so near (feet), or so many turns */, passes: .6 /* a blow on the way under the eye of one it has seen strike at whoever moves off, in blows of its own */ };
 export const climber = i => st.steep && climbs(i) > 0 && !soars(i) && !st.card[i].role && st.card[i].mind !== "mindless" && !st.card[i].slips && st.sz[i] <= 2;
 const foes = i => { const l = []; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j] && up(j) && !st.gave[j]) l.push(j); return l; };
 const walks = k => k === DO.STRIDE || k === DO.STEP || k === DO.CRAWL || k === DO.TUMBLE || k === DO.LEAVE;
 
+/* one that hunts in a pack doesn't hang there hidden while its own is in the fight (2026-12-30: one gecko waited four rounds on the rock and watched the other cut down); its kind of nature is the pack's, and a spider that hunts alone waits as before */
+export const mateIn = i => { if (st.card[i].discipline !== "pack" || st.card[i].strikes.some(s => s.web)) return false; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && st.card[j].name === st.card[i].name && up(j) && !st.gave[j] && !st.hid[j] && foeGap(j, st.x[j], st.y[j]) <= 15) return true; return false; };
 /* ---- the ways over the rock: every place with a hold, by what it costs from (x, y, z) ---- */
 const key = (q, z, p) => (q * 16 + z) * 2 + p;
 function sweep(i, x0, y0, z0, par, most) {
@@ -48,7 +50,7 @@ export function onRock(i, ground) {
   if (st.z[i]) { const gives = plans(DO.YIELD); if (gives) return down(i, null); }
   const intent = w?.intent ?? 0, all = foes(i); if (has(i, C.FLEEING) || intent === INTENT.FLEE) return away(i);
   if (!all.length) { if (st.z[i]) still(i); return; }
-  if (st.z[i] && hidden && st.hp[i] >= st.mx[i] && all.every(t => gap(i, t) > ROCK.spring) && (!w || (w.hush ?? 0) < ROCK.waits)) { if (w && st.left === 3) w.hush = (w.hush ?? 0) + 1; return clearPlan(); }
+  if (st.z[i] && hidden && !mateIn(i) && st.hp[i] >= st.mx[i] && all.every(t => gap(i, t) > ROCK.spring) && (!w || (w.hush ?? 0) < ROCK.waits)) { if (w && st.left === 3) w.hush = (w.hush ?? 0) + 1; return clearPlan(); }
   if (intent === INTENT.LURK && !st.z[i] || intent === INTENT.GUARD) { if (st.z[i]) still(i); if (st.pn || st.hp[i] >= st.mx[i] && !all.some(t => gap(i, t) <= 5)) return; }   /* it waits where it is until it means to act, is hurt, or is found */
   if (!st.z[i] && st.pn && !simple(i)) return;   /* a power, a hold: the mind's own business */
   weighs(i, w, all);
@@ -84,7 +86,7 @@ function weighs(i, w, all) {
       if (there && L > there.n) { const x = there.q % W, y = (there.q - x) / W; let d = 0; at(i, 0, () => { d = one * [0, 1, 1.5, 1.7][Math.min(3, L - there.n)] * [1, .55, .2][Math.min(2, st.attacks)]; }); tries(d * dear(i, foot.t) - care * exposed(i, x, y, 0) - stung(foot), "down", () => { climb(S, foot.s); if (st.will) st.will.aim = foot.t; }); } void left; void n;
       if (hung > 1) tries(ROCK.near * one * hung - care * exposed(i, foot.x, foot.y, 0), "down", () => climb(S, foot.s)); }
     if (L === 1 && z0 >= zc && foeGap(i, x0, y0) <= 15) { let m = null; for (const e of ends(i, S)) if (e.z >= zc) { const g = Math.min(30, at(i, e.z, () => foeGap(i, e.x, e.y))); if (!m || g > m.g) m = { ...e, g }; } if (m && m.g >= foeGap(i, x0, y0) + 10) tries(ROCK.shifts * one - care * exposed(i, m.x, m.y, m.z), "off along the rock", () => climb(S, m.s)); }
-    if (near && near.g < at(i, 0, () => gapTo(i, x0, y0, near.t))) tries(ROCK.near * one - care * exposed(i, near.x, near.y, near.z), "nearer", () => climb(S, near.s));
+    if (near && near.g < at(i, 0, () => gapTo(i, x0, y0, near.t))) tries((ROCK.near + (mateIn(i) ? ROCK.mate : 0)) * one - care * exposed(i, near.x, near.y, near.z), "nearer", () => climb(S, near.s));
   }
   clearPlan(); best.write(); if (!holds(i)) lay(own); onRock.did = best.kind; if (w) { const acts = plans(DO.STRIKE) || !z0 || st.attacks > 0; w.hung = acts ? 0 : st.left === 3 ? hung + 1 : hung; }
 }
