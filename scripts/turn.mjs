@@ -90,6 +90,12 @@ export const isAttack = s => s?.do === "strike" || ((s?.do === "ability" || s?.d
 /** Whether the monster comes out of hiding just before this step (true) or just after it (an attack), or not at all. */
 export const revealsBefore = s => !!s && (!KEEPS_HIDDEN.includes(s.do) || (s.do === "say" && s.intent === "yield")) && !isAttack(s);   /* giving itself up shows it (0.29.0 review 10) */
 export const revealsAfter = s => isAttack(s);
+/** Is what Visioner just wrote on a token a new Take Cover? `now`: the pair's flag, `ch`: what changed in it. A Hide made from one keeps its fields, and one whose
+    hiding was let go goes back to "cover only": neither is new. Pure. */
+export function coverTaken(now, ch) {
+  if (!now || !ch) return false;
+  return now.coverOnly === true ? !("coverOnly" in ch) || "observerId" in ch : ch.coverOverrideSource === "take_cover_action" && now.coverOverrideSource === "take_cover_action";
+}
 /** Keeping Visioner's stored hiding true with its automatic visibility on (0.51.0, the 2026-12-04 self-test's W2 to W5 and W8): a Hide, Sneak or
     stealth-initiative result is stored as an override that Visioner doesn't expire when creatures move. Rules: hidden or undetected lasts only while
     the creature has standard or greater cover from that observer or is concealed from it (Hide: "you become observed again"; Sneak: ending with

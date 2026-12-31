@@ -196,7 +196,7 @@ Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change,
 /* 0.87.5 (sight-mend.md, stealth.md): who sees whom right at once: a light that walks, is lit or put out; a hidden creature that walks into the open; a result Visioner wrote that the light or the walls can't bear */
 const seeing = f => { try { f(); } catch (e) { console.warn(`${ID} | who sees whom`, e); } };
 const lit = () => seeing(() => watchLights(() => hidingAtOnce(null, { all: true })));
-Hooks.on("moveToken", (doc, mv) => { seeing(() => { if (doc.parent?.id !== canvas.scene?.id) return; hidingAtOnce(doc, { moved: true, walked: (mv?.passed?.distance ?? 0) > 5 }); setTimeout(lit, 0); }); });
+Hooks.on("moveToken", (doc, mv) => { seeing(() => { if (doc.parent?.id !== canvas.scene?.id) return; hidingAtOnce(doc, { moved: !mv?.origin || !mv.destination || mv.origin.x !== mv.destination.x || mv.origin.y !== mv.destination.y, walked: (mv?.passed?.distance ?? 0) > 5 }); setTimeout(lit, 0); }); });
 Hooks.on("updateToken", (tok, change) => { if (tok.parent?.id !== canvas.scene?.id) return; seeing(() => onHidingWritten(tok, change)); if (change.light || "hidden" in change || "rotation" in change) lit(); });
 for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createToken", "deleteToken"]) Hooks.on(h, () => { setTimeout(lit, 0); });
 for (const h of ["updateWall", "createWall", "deleteWall", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"]) Hooks.on(h, doc => { if (doc.parent?.id === canvas.scene?.id) seeing(() => hidingAtOnce(null, { all: true })); });

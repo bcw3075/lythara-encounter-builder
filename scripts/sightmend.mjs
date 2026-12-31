@@ -80,7 +80,7 @@ export function mendedAmbush(orig, { on, state }) {
     Visioner believing the first one's end; it then waited for a walk that was over, and nobody's sight on the whole map was worked out again until that
     token moved once more. `own` is the record. */
 export function mendedDestination(said, own, on) {
-  return said && own && on() && Number.isFinite(own.x) && Number.isFinite(own.y) && (said.x !== own.x || said.y !== own.y) ? { ...said, x: own.x, y: own.y } : said;
+  return said && own && on() && Number.isFinite(own.x) && Number.isFinite(own.y) && (said.x !== own.x || said.y !== own.y || (own.elevation ?? 0) !== (said.elevation ?? 0)) ? { ...said, x: own.x, y: own.y, elevation: own.elevation ?? 0 } : said;
 }
 
 /** Every light a token carries, where it is and how far it reaches, in one line of text: when it changes, everybody's view may have. */

@@ -3,7 +3,7 @@
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
-import { weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
+import { weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, coverTaken, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -4289,14 +4289,16 @@ const stateOf = (observer, target) => { try { return visionerApi()?.getVisibilit
 async function freshState(observer, target, was) { for (let t = 0; t < 1000; t += 100) { const now = stateOf(observer, target); if (now !== was) return now; await sleep(100); } return stateOf(observer, target); }
 /** Living foes to name in words (review 11, 13): never a dead creature, never a state that couldn't be read. */
 const nameable = (tok, t) => !!t?.actor && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor);
-/** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). `movedAt`: the target left its square then, which ends a Take Cover
-    older than that, whether or not Visioner's card about it has been answered (0.87.5). */
-async function staleState(p, observer, target, movedAt = 0) {
+/** When a token last left its square and when it last Took Cover, on this page's own clock (0.87.5): moving ends Take Cover, whether or not Visioner's card about
+    it has been answered. Kept by the token, so every later look at it knows: the end of a Sneak, a Hide after the walk, a monster's own next step. */
+const leftAt = new Map(), tookAt = new Map();
+/** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). */
+async function staleState(p, observer, target) {
   const flag = overrideOf(observer, target); if (!flag || !observer.object || !target.object) return null;
   const state = stateOf(observer, target), live = await p.vc.calculateVisibilityWithoutOverrides(observer.object, target.object);
   let cover = "none"; if (SEEN_RANK[state] >= 2 && !(SEEN_RANK[live] >= 1)) { try { cover = p.cd.detectFromPoint(observer.object.center, target.object) ?? "none"; } catch { /* no cover read: none */ } }
   /* Take Cover (review 5): Visioner keeps its raised cover in the pair's flag, which the detector doesn't read */
-  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") && !(movedAt && (raw.timestamp ?? 0) < movedAt) ? raw.expectedCover : null;
+  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") && !((leftAt.get(target.id) ?? 0) > (tookAt.get(target.id) ?? 0)) ? raw.expectedCover : null;
   const CR = { none: 0, lesser: 1, standard: 2, greater: 3 }; if (took && (CR[took] ?? 0) > (CR[cover] ?? 0)) cover = took;
   const legendary = ["feat", "action"].some(k => target.actor?.itemTypes?.[k]?.some?.(f => f.slug === "legendary-sneak"));   /* an NPC's may be an action (review 12) */
   return hidingHolds({ state, live, cover, source: flag.source ?? null, legendary, timed: !!flag.timedOverride });
@@ -4305,14 +4307,14 @@ async function staleState(p, observer, target, movedAt = 0) {
 const seekReleased = new Map();
 /** Clear the stale overrides of every pair in which others see `tok` (and, with `both`, what `tok` sees of them); Visioner then reads each pair
     afresh. Answers what changed: [{ observer, target, why, was, now }]. Nothing with AVS off, or with the fight's map not open on this page. */
-async function honestHiding(tok, { both = false, movedAt = 0 } = {}) {
+async function honestHiding(tok, { both = false } = {}) {
   if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id || !inView(tok)) return [];   /* Visioner reads the floor in view (0.68.2) */
   const p = await avsTools(); if (!p) return [];
   const out = [];
   for (const o of tok.parent.tokens.contents) {
     if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
-      try { const why = await staleState(p, obs, tgt, tgt === tok ? movedAt : 0); if (!why) continue;
+      try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
         if (await p.om.removeOverride(obs.id, tgt.id, { preserveTakeCoverTracking: true })) {   /* the hiding goes, a Take Cover's cover is Visioner's to end (0.87.5) */
           if (source === "seek_action") { if (seekReleased.size >= 500) seekReleased.clear(); seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); }   /* review 3: clear first */
@@ -4350,7 +4352,8 @@ const unsettled = new Map(), diverted = new Map(); let unsettledAll = false, set
 export function hidingAtOnce(tok, { all = false, walked = false, moved = false } = {}) {
   if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false) return;
   if (tok ? tok.parent?.id !== canvas.scene?.id : !canvas.scene) return;   /* a fight or not: hiding is hiding on the road too */
-  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: (walked && (walked === true ? Date.now() : walked)) || unsettled.get(tok.id)?.walked || 0, movedAt: (moved && (moved === true ? Date.now() : moved)) || unsettled.get(tok.id)?.movedAt || 0 });
+  if (moved) leftAt.set(tok.id, Date.now());
+  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: Math.max(walked === true ? Date.now() : walked || 0, unsettled.get(tok.id)?.walked || 0) });
   clearTimeout(settleTimer); settleTimer = setTimeout(() => { sweeping = sweeping.then(settleHiding).catch(e => console.warn(`${ID} | hiding at once`, e)); }, 200);
 }
 async function settleHiding() {
@@ -4358,17 +4361,18 @@ async function settleHiding() {
   await lightsDone();
   if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
   await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
-  for (const { tok, walked, movedAt } of mine) {
+  for (const { tok, walked } of mine) {
     if (!tok.parent?.tokens.has(tok.id) || tok.getFlag(VISIONER, "sneak-active")) continue;
     const combat = fightOf(tok);
-    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked, moved: movedAt }), 400); continue; }
+    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked }), 400); continue; }
     if (walked) await endDiversion(tok, walked);
-    await honestHiding(tok, { both: !every, movedAt });
+    await honestHiding(tok, { both: !every });
   }
 }
 /** What Visioner wrote on a token (`updateToken`): a new result of a Seek, Hide, Sneak or Stealth initiative, or the end of a Sneak. */
 export function onHidingWritten(tok, change) {
   const f = change?.flags?.[VISIONER]; if (!f || typeof f !== "object") return;
+  if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && coverTaken(tok.getFlag(VISIONER, k), f[k]))) tookAt.set(tok.id, Date.now());
   if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && tok.getFlag(VISIONER, k)?.source === "diversion_action")) diverted.set(tok.id, Date.now());
   if (Object.keys(f).some(k => k.endsWith("sneak-active") && !tok.getFlag(VISIONER, "sneak-active") || k.startsWith("avs-override-from-") && HID_SOURCES.includes(tok.getFlag(VISIONER, k)?.source))) hidingAtOnce(tok);
 }
