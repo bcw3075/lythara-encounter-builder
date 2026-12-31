@@ -49,6 +49,7 @@ const OWN = {
   bless: () => ({ powers: [{ type: "boon", cost: 2, size: 15, conds: [cond(C.HEARTENED, 1, 10)] }], left: "that it goes with its caster and can grow: whoever is near as it is cast has it for the minute" }),
   heroism: r => ({ left: "its bonus to skills", powers: [{ type: "boon", cost: 2, range: 5, conds: [cond(C.HEARTENED, r >= 9 ? 3 : r >= 6 ? 2 : 1, 100), cond(C.STEADIER, r >= 9 ? 3 : r >= 6 ? 2 : 1, 100)] }] }),
   protection: r => ({ powers: [{ type: "boon", cost: 2, range: 5, conds: [cond(C.GUARDED, 1, 10), cond(C.STEADIER, 1, 10)] }], left: r >= 3 ? "that it can cover the friends around too" : "" }),
+  grease: !process.env.SIM_LAYERS ? null : () => ({ left: "that the ground stays slick for the minute", powers: [{ type: "burst", size: 5, cost: 2, range: 30, save: "reflex", parts: [], res: [{ ...none(), prone: true }, { ...none(), prone: true }, none(), none()] }] }),   /* "Grease": four squares together, which is a 5-foot burst; whoever stands there saves or falls prone */
   "sure-strike": () => ({ sure: true }),
   command: r => ({ powers: [{ type: "one", cost: 2, range: 30, many: r >= 5 ? 10 : 1, save: "will", parts: [], res: [{ ...none(), conds: [cond(C.SLOWED, 3, 1, AT.OWN_END)], stop: true }, { ...none(), conds: [cond(C.SLOWED, 1, 1, AT.OWN_END)], stop: true }, none(), none()] }] })   /* the order it gives is "stand still" */
 };
