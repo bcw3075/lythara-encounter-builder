@@ -80,10 +80,13 @@ function blow(i, s, o, attacks, off = o.off) {
   const v = (s.avg + (off && c.sneak && !s.spell ? c.sneak[0] * (c.sneak[1] + 1) / 2 : 0)) * (chance + of(11)); return (looks(o.t) === 3 ? Math.min(v, TABLE.overkill * usual(i)) : v) * more[o.t];
 }
 const fright = (i, t, v) => { let w = 0; for (let k = has(t, C.FRIGHTENED) + 1; k <= v; k++) w += k; return w * TABLE.fright * usual(i) * (friendAt(i, t) ? 1 : .6); };
+/* A HERO WHO HAS SEEN ITS WOUNDS CLOSE (2026-12-31) reaches for what stops that, fire above all, once each round: worth the healing it takes away, no more than there is to heal, and what he has seen the burn do besides. Only after it has been seen (engine.mjs: closes, sears): what everybody has heard at the hearth of trolls and fire */
+const quells = (a, t) => { const g = st.card[t].regrows; if (!g || process.env.SIM_NO_QUELL || !st.closes.has(st.card[t].name) || !a.parts.some(p => p.mask & g.off)) return 0; return (st.scald[t] ? 0 : Math.min(g.n, st.mx[t] - st.hp[t] + meanOf(a.parts))) + (st.sears.has(st.card[t].name) ? st.card[t].iwr.weak.reduce((m, w) => w.m & g.off ? Math.max(m, w.v) : m, 0) : 0); };
 /** What a power is likely to do to one foe, in damage. */
 function does(i, a, t) {
+  const stops = quells(a, t);
   const one = usual(i), hurt = meanOf(a.parts.filter(p => !p.pers)), burns = meanOf(a.parts.filter(p => p.pers)), mod = 5 + st.card[i].level + (sharp(i) && a.save ? Math.max(-4, Math.min(4, 1.5 * st.saw[t * 3 + ["fortitude", "reflex", "will"].indexOf(a.save)])) : 0);
-  const of = r => { let d = r.mult * (hurt + 1.5 * burns) + 1.5 * meanOf(r.pers), v = r.prone && !st.prone[t] ? .35 * one : 0; if (!N && looks(t) === 3) d = Math.min(d, TABLE.overkill * one); for (const q of r.conds) if (has(t, q.k) < q.v) v += q.k === C.FRIGHTENED ? fright(i, t, q.v) : (ILLS[q.k] ?? 0) * (q.v - has(t, q.k)) * one * (q.rounds ? Math.min(3, q.rounds.flat) : 1); return (N ? part(t, d) : d * more[t]) + v; };
+  const of = r => { let d = (r.mult ? stops : 0) + r.mult * (hurt + 1.5 * burns) + 1.5 * meanOf(r.pers), v = r.prone && !st.prone[t] ? .35 * one : 0; if (!N && looks(t) === 3) d = Math.min(d, TABLE.overkill * one); for (const q of r.conds) if (has(t, q.k) < q.v) v += q.k === C.FRIGHTENED ? fright(i, t, q.v) : (ILLS[q.k] ?? 0) * (q.v - has(t, q.k)) * one * (q.rounds ? Math.min(3, q.rounds.flat) : 1); return (N ? part(t, d) : d * more[t]) + v; };
   if (!a.save) return of(a.res[1]); let all = 0; for (let f = 1; f <= 20; f++) all += of(a.res[degreeOf(f + mod, a.dc, f)]); return all / 20;
 }
 /** What healing `n` is worth to friend t. */

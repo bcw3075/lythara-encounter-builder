@@ -1,6 +1,7 @@
 /* A MONSTER'S OWN ABILITIES (2026-12-30, the owner: "there should be something that helps that monster use the abilities that it has"). The heroes' class features have their table in cards.mjs (TRAINED); this is the monsters'. Each entry: what the ability does to the card (`give`), and what it is FOR (`purpose`), so a turn can be laid that sets it up (the turns themselves: modules.mjs, "ABILITY TURNS").
    Read from the ability's own text in PF2e's data, never from memory. On with SIM_LAYERS=1; SIM_NO_ABILITY=name,name takes some out, SIM_NO_ABILITIES all. */
 import { AT, C } from "./powers.mjs";
+import { BIT } from "./rules.mjs";
 
 const off = new Set((process.env.SIM_NO_ABILITY ?? "").split(",").filter(Boolean).map(s => s.toLowerCase())), none = !process.env.SIM_LAYERS || !!process.env.SIM_NO_ABILITIES;
 const nothing = () => ({ mult: 0, conds: [], prone: false, push: 0, pers: [] }), onHit = (name, when, res, more = {}) => ({ name, when, save: null, parts: [], res: [0, 1, 2, 3].map(d => ({ ...nothing(), ...res(d) })), dc: 0, traits: [], immune: 0, immuneTo: [], ...more });
@@ -51,10 +52,18 @@ export const OWN = {
   "immobilizing thrust": { purpose: "pins him where he stands", give(c, npc) { const s = c.strikes.find(s => /longspear/i.test(s.name)), dc = Number(/dc[:=]?\s*(\d+)/i.exec(npc.items.find(i => /^immobilizing thrust$/i.test(i.name))?.system.description?.value ?? "")?.[1]); if (!s || !dc) return; c.pins = true; c.strikes.push({ ...s, name: "Immobilizing Thrust (Longspear)", slug: `${s.slug}-thrust`, act: "thrust", cost: 2, k: c.strikes.length, riders: [...(s.riders ?? []), onHit("Immobilizing Thrust", "hit", d => d > 1 ? {} : { conds: [{ k: C.IMMOBILIZED, v: 1, rounds: { n: 0, d: 1, flat: 100 }, at: AT.MAKER, esc: true }] }, { dc, save: "reflex" })] }); } },
   /* "Trigger A creature attacks the subject of bodyguard's defense. Effect The bodyguard makes a Strike against the triggering creature." */
   "bodyguard's reprisal": { purpose: "protects a friend", give(c) { c.reprises = true; } },
+  /* A TROLL'S FOUR (2026-12-31). "Regeneration" (Monster Core 360): it "regains the listed number of Hit Points each round at the beginning of its turn", its dying can't go past 3 while that works, and the listed damage turns it off "until the end of its next turn" (engine.mjs: regrow). The amount and what turns it off are read from its rule element */
+  "regeneration": { purpose: "heals each round unless it is burned", give(c, npc) { const r = npc.items.flatMap(i => i.system.rules ?? []).find(r => r.key === "FastHealing" && r.type === "regeneration" && Number(r.value) > 0); if (r) c.regrows = { n: Number(r.value), off: (r.deactivatedBy ?? []).reduce((m, t) => m | BIT[t], 0) }; } },
+  /* "Rend" (Monster Core 360, one action): "Requirements The monster hit the same enemy with two consecutive Strikes of the listed type in the same round. Effect The monster automatically deals that Strike's damage again to the enemy." */
+  "rend": { purpose: "tears what both claws have hold of", give(c, npc) { const word = /^\s*(?:<p>)?\s*([a-z ]+?)\s*(?:<|$|\n)/i.exec(npc.items.find(i => /^rend$/i.test(i.name))?.system.description?.value ?? "")?.[1]?.toLowerCase(), only = c.strikes.flatMap((s, k) => !s.ranged && !s.act && s.name.toLowerCase() === word ? [k] : []); if (only.length) c.rends = only; } },
+  /* "The forest troll rushes forward on all fours, Striding and then making two claw Strikes." Two actions */
+  "chase prey": { purpose: "runs its meal down", give(c) { const only = c.strikes.flatMap((s, k) => !s.ranged && !s.act && /^claw$/i.test(s.name) ? [k] : []); if (only.length && !c.charges.some(q => q.name === "Chase Prey")) c.charges.push({ name: "Chase Prey", cost: 2, moves: 1, with: "claw", only, wait: null, then: { only } }); } },
+  /* "Trigger The forest troll takes electricity or fire damage. Effect The troll makes a claw Strike against a random creature within its reach. If the troll has persistent fire damage, they attempt a DC 15 flat check to remove it." Friend or foe (engine.mjs: flails) */
+  "furious flailing": { purpose: "lashes out when it is burned", give(c) { const k = c.strikes.findIndex(s => !s.ranged && !s.act && /^claw$/i.test(s.name)); if (k >= 0) c.flails = { k, by: BIT.fire | BIT.electricity }; } },
 };
 /** Gives a monster's card what its own abilities are worth. */
 export function grant(card, npc) {
-  if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap") for (const q of card.powers) if (q.kind === "strike" && q.name === "Web") { q.verdict = "played"; q.why = ""; } }
+  if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'").replace(/^regeneration .*$/, "regeneration"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap") for (const q of card.powers) if (q.kind === "strike" && q.name === "Web") { q.verdict = "played"; q.why = ""; } }
 }
 /** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
 export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && c.pack && c.mind === "animal");

@@ -1,0 +1,27 @@
+/* The tests of what makes a troll a troll (abilities.mjs: "regeneration", "rend", "chase prey", "furious flailing"; engine.mjs: regrow, rendable, flails) and of the hero who learns to burn it (party.mjs: quells). Run: node tools/sim/trolls.test.mjs. A run of its own, for it sets SIM_LAYERS.
+   Expected answers by hand from the entries' words (Monster Core 360 and the forest troll's own). NOT TESTED HERE: a hero who burns one that is already down (no hero does it yet). */
+process.env.SIM_LAYERS = "1";
+const engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), { grant } = await import("./abilities.mjs"), { CELLS } = await import("./maps.mjs"), { think } = await import("./brains.mjs");
+const { st, put, DO, playFight, rendable, up } = engine; let good = 0, bad = 0; const is = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) good++; else { bad++; console.log(`FAIL ${name}\n     got  ${a}\n     want ${b}`); } };
+const blow = (name, traits) => ({ type: "melee", name, system: { bonus: { value: 14 }, damageRolls: { a: { damage: "1d1+2", damageType: "slashing" } }, traits: { value: traits }, attackEffects: { value: [] } } });
+const power = (name, type, cost, text, rules = []) => ({ type: "action", name, system: { actionType: { value: type }, actions: { value: cost }, traits: { value: [] }, description: { value: text }, rules } });
+const sheet = { name: "Troll", type: "npc", items: [blow("Jaws", ["unarmed"]), blow("Claw", ["agile", "unarmed"]),
+  power("Regeneration 20 (Deactivated by Electricity or Fire)", "passive", null, "x", [{ key: "FastHealing", type: "regeneration", value: 20, deactivatedBy: ["electricity", "fire"] }]),
+  power("Rend", "action", 1, "<p>Claw</p>\n<hr />\n<p>x</p>"), power("Chase Prey", "action", 2, "<p>The troll rushes forward on all fours, Striding and then making two claw Strikes.</p>"), power("Furious Flailing", "reaction", null, "x")],
+  system: { details: { level: { value: 5 } }, abilities: { int: { mod: -2 }, str: { mod: 5 } }, attributes: { ac: { value: 15 }, hp: { max: 100 }, speed: { value: 30, otherSpeeds: [] }, immunities: [], weaknesses: [], resistances: [] }, perception: { mod: 0 }, saves: { fortitude: { value: 5 }, reflex: { value: 5 }, will: { value: 5 } }, skills: {}, traits: { size: { value: "med" }, value: ["giant", "troll"] } } };
+const troll = cardOf(sheet); grant(troll, sheet);
+const hero = heroCard({ role: "front-liner", name: "A", level: 3, ac: 18, hp: 90, saves: { fortitude: 5, reflex: 5, will: 5 }, speed: 25, perception: 0, traits: [], sneak: null, strikes: [{ name: "Sword", bonus: 8, damage: "1d1+4", type: "slashing", traits: [] }, { name: "Torch", bonus: 8, damage: "1d1+4", type: "fire", traits: [] }] });
+is("its card", [troll.regrows?.n, troll.rends, troll.charges.map(q => [q.name, q.cost, q.moves, !!q.then]), troll.flails?.k], [20, [1], [["Chase Prey", 2, 1, true]], 1]);
+/* every d20 shows 10: a claw hits AC 18 with 24, then with 20; the third would be 16. Nobody's blow is a critical one. Each claw or jaws does 3, sword and torch 5. The troll is first (ties go to the monsters) */
+const play = (at, rounds, mind, opts = {}) => playFight({ seed: 1, cards: [hero, troll, ...(opts.more ?? [])], at, index: at.map(() => -1), xp: 0, shape: "test", scenario: "test", map: { kind: "test", cells: new Uint8Array(CELLS), solid: true } }, { rounds, rec: opts.rec ?? null, faces: Array(400).fill(10), think: i => { st.pn = 0; mind(i); } });
+const two = [[5, 5], [6, 5]];
+{ let asked = 0; play(two, 1, i => { if (i !== 1) return; asked++; if (rendable(1)) { put(DO.USE, 5, 0); return; } if (!st.attacks) for (let k = 0; k < 3; k++) put(DO.STRIKE, 1, 0); }); is("two claws hit, and the third action tears: 3, 3 and 3 without a roll", [st.hp[0], st.rent, asked], [81, 1, 2]); }
+{ let may = null; play(two, 1, i => { if (i !== 1 || st.attacks) { if (i === 1) may ??= rendable(1); return; } put(DO.STRIKE, 0, 0); put(DO.STRIKE, 1, 0); }); is("jaws and then a claw give no Rend", [may ?? rendable(1), st.rent, st.hp[0]], [false, 0, 84]); }
+{ play([[5, 5], [12, 5]], 1, i => { if (i === 1) think(1); }); is("out of reach it runs its meal down: one Stride, two claws, and tears with the action left", [st.rent, st.hp[0]], [1, 81]); }
+const heal = (kind, rounds) => { const seen = []; play([[5, 5], [6, 5]], rounds, i => { if (i === 1) { seen.push(st.hp[1]); return; } if (st.round === 1) { st.hp[1] = 50; put(DO.STRIKE, kind, 1); } }); return seen; };
+is("cut to 45 it is back at 65, then 85, then whole", heal(0, 4), [100, 65, 85, 100]);
+is("burned to 45 it doesn't heal in its next turn, and does again in the one after", heal(1, 4), [100, 45, 65, 85]);
+{ const h = []; play(two, 1, i => { if (i === 0) { put(DO.STRIKE, 1, 1); } }); is("burned, it lashes out with a claw: its reaction", [st.flailed, st.hp[0], st.react[1]], [1, 87, 0]); }
+const third = { ...troll, name: "Other" }, falls = kind => { const seen = []; play([[5, 5], [6, 5], [14, 10]], 2, i => { if (i === 1) { seen.push(st.hp[1]); return; } if (i === 0 && st.round === 1) { st.hp[1] = 3; put(DO.STRIKE, kind, 1); } }, { more: [third] }); return [st.dead[1], up(1), seen]; };
+is("cut down it isn't dead and gets up with 20", falls(0), [0, true, [100, 20]]); is("burned down it is dead", falls(1), [1, false, [100]]);
+console.log(`trolls.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);
