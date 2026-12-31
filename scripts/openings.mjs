@@ -4,9 +4,10 @@ const feet = (a, b) => { const dx = Math.abs(a[0] - b[0]), dy = Math.abs(a[1] - 
 /** How many squares it is told of, and how many good ones are looked for before the search stops. */
 export const OPEN_MAX = 4, OPEN_FOUND = 8;
 /** The longest shot this creature has, in feet: its Strikes with a range (in hand or not), else `spell` when it casts; 0 when it can't shoot. */
-export const shotRange = (strikes = [], spell = 0) => Math.max(0, spell, ...strikes.filter(s => "range" in s).map(s => Number(s.maxRange) || Number(s.range) * 6 || 0));
-/** me: { square, size, speed, canMove, canStep, range }, foes: [{ label, square, size, lastSeen }], world: { step(from, to), route(from, to) → { ok, cost },
-    sees(square, foe), tucked(square) }. Returns [{ to, by, feet, shot, tucked, near }] (a Step first, then those beside something to hide behind, then the
+export const shotRange = (strikes = [], spell = 0) => Math.max(0, spell, ...strikes.filter(s => "range" in s && s.shotsLeft !== 0).map(s => Number(s.maxRange) || Number(s.range) * 6 || 0));
+/** me: { square, size, speed, canMove, canStep, range }, foes: [{ label, square, size, guess }], world: { step(from, to), route(from, to) → { ok, cost },
+    sees(square, foe), tucked(square) }. guess: known only from where it was last seen, so no shot can be planned at it
+    before it is seen again. Returns [{ to, by, feet, shot, guess, tucked, near }] (a Step first, then those beside something to hide behind, then the
     shortest way), or null when there is none or nothing to look for. */
 export function openings({ me, foes = [], world }) {
   if (!me.canMove || !(me.range > 0)) return null;
@@ -14,10 +15,10 @@ export function openings({ me, foes = [], world }) {
   const n = Math.floor((me.speed || 0) / 5), [x, y] = me.square, found = [];
   for (let r = 1; r <= n && found.length < OPEN_FOUND; r++) for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== r || feet([0, 0], [dx, dy]) > me.speed) continue;
-    const to = [x + dx, y + dy], shot = foes.filter(f => feet(to, f.square) <= me.range && world.sees(to, f)).map(f => f.label); if (!shot.length) continue;
+    const to = [x + dx, y + dy], shot = foes.filter(f => feet(to, f.square) <= me.range && world.sees(to, f)), sure = shot.filter(f => !f.guess), last = shot.filter(f => f.guess); if (!shot.length) continue;
     const s = r === 1 && me.canStep ? world.step(me.square, to) : null, step = !!s?.ok && (s.cost ?? 5) <= 5, m = step ? s : world.route(me.square, to);
     if (!m?.ok || !(m.cost <= me.speed)) continue;
-    found.push({ to, by: step ? "step" : "stride", feet: m.cost, shot, ...(world.tucked?.(to) ? { tucked: true } : {}), near: Math.min(...foes.map(f => feet(to, f.square))) }); }
+    found.push({ to, by: step ? "step" : "stride", feet: m.cost, ...(sure.length ? { shot: sure.map(f => f.label) } : {}), ...(last.length ? { guess: last.map(f => f.label) } : {}), ...(world.tucked?.(to) ? { tucked: true } : {}), near: Math.min(...foes.map(f => feet(to, f.square))) }); }
   const rank = o => (o.by === "step" ? 0 : 2) + (o.tucked ? 0 : 1);
-  return found.length ? found.sort((a, b) => rank(a) - rank(b) || a.feet - b.feet || b.shot.length - a.shot.length || b.near - a.near).slice(0, OPEN_MAX) : null;
+  return found.length ? found.sort((a, b) => rank(a) - rank(b) || a.feet - b.feet || (b.shot?.length ?? 0) - (a.shot?.length ?? 0) || b.near - a.near).slice(0, OPEN_MAX) : null;
 }

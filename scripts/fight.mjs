@@ -1314,11 +1314,11 @@ function trapsKnown(scene, tok, mind) {
 function trapCheck(scene, tok, combat) { try { const laid = trapsKnown(scene, tok, mindOf(scene, tok, combat).mind?.pick?.mind); return laid.length ? sq => onTrap(laid, sq, sizeOf(tok)) : null; } catch (e) { console.warn(`${ID} | traps`, e); return null; } }
 /** For a creature that can shoot and sees nobody: the squares one move away with a clear shot at where it believes a foe is (0.87.3, openings.mjs). */
 async function openingsFor(combat, tok, { you, others, labels, memory, laid = [], mindless }) {
-  const scene = sceneOf(combat), a = tok.actor; if (onParty(a) || mindless || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || a.hasCondition?.("prone") || noSight(a)) return null;
+  const scene = sceneOf(combat), a = tok.actor; if (onParty(a) || mindless || you.actionsLeft < 2 || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || a.hasCondition?.("prone") || noSight(a)) return null;
   if (others.some(o => SEES.includes(o.state) && !isDown(o.token.actor) && !stoodDown(o.token))) return null;
   const foes = others.flatMap(o => o.state === "hidden" && labels[o.id] && !hearsFall(tok, o) && !(o.pointed ? false : stoodDown(o.token)) ? [{ label: labels[o.id], square: o.square, size: o.pointed ? 1 : sizeOf(o.token) }]
-    : o.state === "undetected" && memory[o.id]?.square && labels[o.id] ? [{ label: labels[o.id], square: memory[o.id].square, size: 1 }] : []);
-  const range = shotRange(you.strikes, you.spells?.some(s => /\d/.test(s.range ?? "")) ? 60 : 0); if (!foes.length || !range) return null;
+    : o.state === "undetected" && memory[o.id]?.square && labels[o.id] ? [{ label: labels[o.id], square: memory[o.id].square, size: 1, guess: true }] : []);
+  const range = shotRange(you.strikes, Math.max(0, ...(you.spells ?? []).filter(s => s.baseDamage && s.defense).map(s => Number(/\d+/.exec(s.range ?? "")?.[0]) || 0))); if (!foes.length || !range) return null;
   const speed = landSpeed(a), size = sizeOf(tok), route = await mover(combat, tok, speed, knownTo(combat, tok, others)), level = levelOf(tok), clear = clearOn(scene, tok);
   const px = scene.grid.size, d = scene.dimensions, mid = ([x, y], n) => ({ x: d.sceneX + (x + n / 2) * px, y: d.sceneY + (y + n / 2) * px }), safe = go => (from, to) => laid.length && onTrap(laid, to, size) ? { ok: false } : go(from, to);
   return openings({ me: { square: you.square, size, speed, canMove: speed > 0, canStep: speed >= 10, range }, foes, world: {
@@ -1400,12 +1400,12 @@ async function settle(combat, combatant) {
   const begun = () => combatant.flags?.pf2e?.roundOfLastTurn === combat.round;
   for (;;) { const ms = settleWait({ since, lastChange: changedAt, now: performance.now(), begun: begun() }); if (ms <= 0) return Math.round(performance.now() - since); await sleep(Math.min(ms, 50)); }
 }
-/** 0.87.3: Visioner works a pair out again a moment after a token has moved (0.2 to 0.9 s seen, 2026-12-31), and until then its word is of the old place: a monster stepping
+/** 0.87.3: Visioner works a pair out again a moment after a token has moved (at most 0.26 s after it stopped, 66 moves, 2026-12-31), and until then its word is of the old place: a monster stepping
     into the open read as "hidden" from whom it now saw. So with its automatic visibility on, wait until its word on this creature, both ways, has kept still. */
 async function visionerRests(tok) {
-  if (!game.modules.get(VISIONER)?.active || !game.settings.get(VISIONER, "autoVisibilityEnabled")) return 0;
-  const vis = game.modules.get(VISIONER).api, others = [...(tok.parent?.tokens ?? [])].filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature")), t0 = performance.now();
-  const read = () => others.map(t => `${vis.getVisibility(tok.id, t.id)},${vis.getVisibility(t.id, tok.id)}`).join();
+  if (!avsOn()) return 0;
+  const vis = visionerApi(), others = [...(tok.parent?.tokens ?? [])].filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature")), t0 = performance.now();
+  const read = () => { try { return others.map(t => `${vis.getVisibility(tok.id, t.id)},${vis.getVisibility(t.id, tok.id)}`).join(); } catch (e) { return ""; } };   /* never a reason to stop a move */
   for (let word = read(), since = t0; ;) {
     const ms = restWait({ start: t0, since, now: performance.now() }); if (ms <= 0) return Math.round(performance.now() - t0);
     await sleep(Math.min(ms, 50)); const now = read(); if (now !== word) { word = now; since = performance.now(); }
@@ -3213,7 +3213,7 @@ async function runStride(combat, id, i, step, tok) {
       if (parts > 1) inParts = true;
       return got;
     } finally { Hooks.off("moveToken", hook); }
-  }, STEP_MS + 12000); } finally { if (dig) await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
+  }, STEP_MS + 15000); } finally { if (dig) { await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); await visionerRests(tok); } } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
   /* a Stride's waypoint w is route square w + 1: to stop on route square k it moves along waypoints 0..k-1, is asked, then goes on (0.20.0) */
   let charged = null, from = 0, held = false; const add = got => { if (got?.cost != null) charged = { cost: (charged?.cost ?? 0) + got.cost }; else if (!charged) charged = got; };
   /* someone readied (0.35.0): the move goes a square at a time, so a Now! stops it in the square it was entering. Not under the ground. */
@@ -3311,7 +3311,7 @@ async function runClimb(combat, id, i, step, tok) {
       for (let t = 0; t < STEP_MS && !over() && tok.elevation !== top; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
       await visionerRests(tok);
-    }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
+    }, STEP_MS + 15000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
     await setClimbing(tok, heightUp(tok) > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed);
     await finish({ ...get(), moved: { elev: heightUp(tok) } }, before);
     return "next";
