@@ -1,6 +1,7 @@
 /* Hooks, settings, the left-bar group and the API. The work is in builder.mjs (Foundry) and the pure files. */
 import { calmSaves } from "./calm.mjs";
 import { linkArt } from "./monsterart.mjs";
+import { mendSight, resee } from "./sightmend.mjs";
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
@@ -59,6 +60,7 @@ Hooks.once("init", () => {
   /* 0.51.0 (Rhea, 2026-12-04, 11:09 PM Eastern: "Yes, on by default"): stale hiding cleared for everyone at each turn change, with Visioner's
      automatic visibility on */
   game.settings.register(ID, "honestHiding", { name: "Clear stale hiding at each turn", hint: "With PF2e Visioner's automatic visibility on: at every turn change in a fight, anyone (monster or character) still hidden or undetected from a creature they no longer have cover or concealment from becomes seen again, as Hide and Sneak say, so you don't need Visioner's badge for it. A Seek, stealth initiative, Hide or Sneak that left someone seen where the senses can't see them is put right too. Anything you set yourself in Visioner's manager is left alone. Angel's own monsters are always kept true, whatever this says.", scope: "world", config: true, type: Boolean, default: true });
+  game.settings.register(ID, "mendSight", { name: "Put Visioner's sight right", hint: "With PF2e Visioner's automatic visibility on: a creature up a tree or on a roof seen past an edge counts as seen, as every screen shows it, and creatures more than 100 feet apart are worked out too. Hiding, light and senses stay as Visioner has them. Off: Visioner as it comes.", scope: "world", config: true, type: Boolean, default: true, onChange: () => resee() });
   game.settings.register(ID, "runner", { name: "Account that runs monster turns", hint: "The GM account whose page carries out monster turns: its name, exactly. It targets for real on its own account, so yours are never touched. If it's offline, turns wait and the card says so.", scope: "world", config: true, type: String, default: "Angel Bridge", onChange: () => { onRunnerChanged(); redrawTurns(); } });   /* 0.59.0 (EB-29): a new runner picks up the fights once the old page's step is done */
   /* who is thinking for the monsters: the chat's generation and when it last asked for an event. A newer chat retires an older one. */
   game.settings.register(ID, "brain", { scope: "world", config: false, type: Object, default: { generation: 0, at: 0 }, onChange: () => { redrawTurns(); } });
@@ -84,6 +86,7 @@ Hooks.once("init", () => {
   game.settings.register(ID, "historyZone", { scope: "world", config: false, type: String, default: "" });
   CONFIG.TextEditor?.enrichers?.push({ pattern: TIME_TOKEN, enricher: async m => { const d = new Date(Number(m[1])), el = document.createElement("span"); el.className = "leb-time"; el.textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); el.dataset.tooltip = d.toLocaleString(); return el; } });
   registerDing();   /* the turn sound, on or off per browser (0.52.0) */
+  mendSight();   /* before Visioner's first look at a scene */
   game.settings.register(ID, "treasure", { scope: "world", config: false, type: Object, default: { manual: {}, builds: {} } });
 });
 /* Monster Minds (0.24.0): one window per scene; it redraws when the scene's brief or a token's own profile changes, unless she is in the middle of an edit */
