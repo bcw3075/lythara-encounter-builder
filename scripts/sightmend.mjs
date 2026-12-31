@@ -7,7 +7,7 @@
    3) Past an edge a hero could see a monster that "couldn't see" the hero, or the other way round (9 in 100 pairs among trees): each way tests other
       points. A hero and a monster have one line between them: the hero's, which is what the player's screen draws and what the monsters are told.
    Nothing else is touched there: light, senses, and every Hide, Sneak, Seek or GM's result go on as Visioner has them.
-   0.87.5 adds an ambush out of full darkness (`mendedAmbush`) and a light that walks (`watchLights`). */
+   0.87.5 adds an ambush out of full darkness (`mendedAmbush`), a light that walks (`watchLights`) and sight that stood still for whoever Took Cover (`mendedHeld`). */
 import { ID } from "./builder.mjs";
 export const VISIONER = "pf2e-visioner";
 
@@ -83,6 +83,43 @@ export function mendedDestination(said, own, on) {
   return said && own && on() && Number.isFinite(own.x) && Number.isFinite(own.y) && (said.x !== own.x || said.y !== own.y || (own.elevation ?? 0) !== (said.elevation ?? 0)) ? { ...said, x: own.x, y: own.y, elevation: own.elevation ?? 0 } : said;
 }
 
+/** Visioner keeps a Take Cover as a result on the hider that says something of its cover and nothing of its sight. Is this one? */
+export const coverAlone = f => !!f && f.coverOnly === true && (f.state == null || f.state === "avs");
+/** Its batch read such a result as "observed", held it for the GM's word and worked nothing out for the pair again: whoever Took Cover stayed seen through a
+    wall or the dark until the cover was taken away (seen 2026-12-31). Here it is no word on sight, so the pair is worked out. `flag(a, b)`: b's result from a. */
+export function mendedHeld(orig, { on, flag }) {
+  return function (aId, bId, a, b, ...rest) {
+    try { if (on() && coverAlone(flag(a, b))) return null; } catch { /* as it has it */ }
+    return orig.call(this, aId, bId, a, b, ...rest);
+  };
+}
+/** ... and the answer is written: Visioner's own writing leaves those pairs out by the same reading. What it left is written the way it writes the rest;
+    nothing when a newer batch or its switch has stopped this one. */
+export function mendedApply(orig, { on, auto, flag }) {
+  return async function (batch, options = {}, ...rest) {
+    const gen = this._batchGeneration, n = await orig.call(this, batch, options, ...rest);
+    try {
+      if (!on() || !auto() || gen !== this._batchGeneration || !Array.isArray(batch?.updates)) return n;
+      const done = new Set(batch.appliedUpdates ?? []), by = new Map();
+      for (const u of batch.updates) {
+        const id = u?.target?.document?.id;
+        if (!id || !u.observer?.document?.id || !u.visibility || u.forceEphemeralOnly || u.forceDetectionSyncOnly || done.has(u) || !coverAlone(flag(u.observer, u.target))) continue;
+        if (!by.has(u.observer)) by.set(u.observer, new Map());
+        by.get(u.observer).set(id, u);   /* the last word on a pair, as Visioner takes it */
+      }
+      let more = 0;
+      for (const [who, us] of by) {
+        const was = this.visibilityMapService.getVisibilityMap(who) ?? {}, news = [...us].filter(([id, u]) => (was[id] ?? "observed") !== u.visibility);
+        if (!news.length) continue;
+        const meta = Object.fromEntries(news.filter(([, u]) => u.profileMetadata).map(([id, u]) => [id, u.profileMetadata]));
+        await this.visibilityMapService.setVisibilityMap(who, { ...was, ...Object.fromEntries(news.map(([id, u]) => [id, u.visibility])) }, { ...(options.suppressVisibilityMapRender === true ? { suppressRender: true, preserveObserved: true } : {}), ...(Object.keys(meta).length ? { profileMetadataByTargetId: meta } : {}) });
+        (batch.appliedUpdates ??= []).push(...news.map(([, u]) => u)); more += news.length;
+      }
+      return (Number(n) || 0) + more;
+    } catch (e) { console.warn(`${ID} | who sees a creature in cover`, e); return n; }
+  };
+}
+
 /** Every light a token carries, where it is and how far it reaches, in one line of text: when it changes, everybody's view may have. */
 export const lightsLine = toks => toks.filter(t => t.light?.bright > 0 || t.light?.dim > 0).map(t => { const p = t._source ?? t; return [t.id, p.x, p.y, p.elevation ?? 0, t.light.bright, t.light.dim, t.light.angle ?? 360, (t.light.angle ?? 360) < 360 ? p.rotation ?? 0 : 0, t.hidden ? 1 : 0].join(","); }).sort().join(";");
 
@@ -114,6 +151,12 @@ export function mendSight() {
       const amb = (await at("services/EncounterStealthInitiativeService.js").catch(() => null))?.encounterStealthInitiativeService;   /* 0.87.5 */
       if (typeof amb?._getEncounterPrerequisiteProfile === "function") amb._getEncounterPrerequisiteProfile = mendedAmbush(amb._getEncounterPrerequisiteProfile, { on, state: (a, b) => game.modules.get(VISIONER).api?.getVisibility?.(a.document.id, b.document.id) });
       else console.warn(`${ID} | Visioner's Stealth initiative has moved: an ambush out of darkness goes on as Visioner has it`);
+      const [H, O] = await Promise.all([at("visibility/auto-visibility/core/OverrideBatchCache.js").then(m => m.OverrideBatchCache?.prototype, () => null), at("visibility/auto-visibility/core/BatchOrchestrator.js").then(m => m.BatchOrchestrator?.prototype, () => null)]);   /* 0.87.5 */
+      if (typeof H?.getOverrideState === "function" && typeof O?._applyBatchResults === "function") {
+        const flag = (a, b) => b?.document?.getFlag?.(VISIONER, `avs-override-from-${a?.document?.id}`);
+        H.getOverrideState = mendedHeld(H.getOverrideState, { on, flag });
+        O._applyBatchResults = mendedApply(O._applyBatchResults, { on, auto: on, flag });
+      } else console.warn(`${ID} | Visioner's Take Cover results have moved: whoever Takes Cover may stay seen until the cover ends`);
       if (game.ready) resee();   /* it may have reckoned already */
       return true;
     } catch (e) { console.warn(`${ID} | Visioner's sight isn't put right, it goes on as it is`, e); return false; }
