@@ -9,7 +9,7 @@
      No plan is written, so nothing binds before the first order. Only the leader knows of a guarded square, and must say "hold" aloud; "fall back" means off the map (no rally spot).
    NOT PLAYED: a kind's own job, "protect", "yield", the GM's box and her calls.
    HONEST: `commands` and `heed` run while `st` holds only what this creature knows (packet.mjs); `st.band` holds its own standing orders, whom it follows and, for the leader, who follows it. An order is data: a label, a square, or the call. */
-import { C, DO, has, gap, open, st, stuck, up } from "./engine.mjs";
+import { C, DO, has, gap, mobOf, open, st, stuck, up } from "./engine.mjs";
 import { grip, hard, keep, lay, looks, me, nearestHit, spare, strikeOf, strikes, used, weigh, worthOf } from "./brains.mjs";
 import { BANDS, bandKind, FLIGHT, HOLD, KEEPS, LEADS, RETREAT, over } from "./brain.table.mjs";
 import { CAUSE, INTENT } from "./intents.mjs";
@@ -108,6 +108,7 @@ function wants(i, b, w) {
   if (b.guard && L.holds && !b.broken && !s?.at && !keepsPlace(i, foes, side)) b.broken = true;   /* settled once: it doesn't change its mind about that */
   if (b.guard && L.holds && !b.broken) { const [x, y] = b.guard, near = j => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= HOLD.near || [i, ...own].some(k => gap(k, j) <= HOLD.near); let come = [i, ...own].some(k => st.hp[k] < st.mx[k]); for (let j = 0; j < st.n && !come; j++) if (fair(i, j) && near(j)) come = true; if (!come) return { part: "objective", at: b.guard }; b.broken = true; }
   if (st.walks && w?.dread?.length && quailsOf(st.card[i]).by && !process.env.SIM_LOOSE_LEADS) { let n = -1, g = 11; for (let j = 0; j < st.n; j++) if (fair(i, j) && gap(i, j) < g) { g = gap(i, j); n = j; } return n < 0 ? null : { part: "objective", target: b.name(n), id: n }; }   /* a shaken leader calls them onto the one at its own throat, or says nothing */
+  { const m = mobOf(i); if (m >= 0 && fair(i, m)) return { part: "objective", target: b.name(m), id: m }; }   /* a gang's leader calls out the one the gang has picked: until 2026-12-30 it chose anew, and its order sent them off their own mark */
   let t = -1, v = -1e9; for (let j = 0; j < st.n; j++) { if (!fair(i, j)) continue; let far = 0, on = 0; for (const k of [i, ...own]) { const g = gap(k, j); far += Math.min(4, g / 25); if (k !== i && g <= 5) on++; } const l = looks(i, j), r = st.card[j].role, z = -L.near * far / (own.length + 1) + (l < .5 ? L.hurt : l < 1 ? L.hurt / 4 : 0) + L.on * Math.min(3, on) + (r === "caster" || r === "healer" ? L.soft : 0) + (j === b.t ? L.same : 0) + (w && w.hurts.length && w.hurts.at(-1).by === j ? L.stung : 0) + (st.walks && r === "healer" && !process.env.SIM_NO_MENDER ? MENDER : 0) - .5 * hard(i, j) + (st.walks ? pullOf(i, j, SEE) : 0) /* its people's way of choosing (layers.mjs) */ /* R5a: a leader doesn't call everyone onto the raised shield with a softer one as near */; if (z > v) { v = z; t = j; } }
   return t < 0 ? null : { part: "objective", target: b.name(t), id: t };
 }
