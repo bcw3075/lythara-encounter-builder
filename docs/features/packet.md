@@ -13,6 +13,7 @@ What a monster perceives: the packet built at the start of its turn, senses, lig
 - **Squares compared (0.86.0, schema 32):** `flank` may carry `here`, `steps`, `canClose` and `via` ([flanking.md](flanking.md)).
 - **The plan check gives away no size of a creature only pointed out (0.86.0):** a refused Strike says how far off it is, so it is measured to one square of it.
 - **What has just shaken it (0.85.0, schema 31):** `shaken`, after `together`: friends cut down in its sight, hard blows, its fear, whether it stands alone, and what steadies it; left out when nothing has ([fear.md](fear.md)).
+- **Where a shooter could step out for a shot (0.87.3, schema 37):** `openings`, after `traps` ([openings.md](openings.md)).
 - **The traps its own side has laid (0.87.0, schema 36):** `traps`, after `hears` ([traps.md](traps.md)).
 - **A fight it can't see, and its post (0.87.0, schema 35):** `hears`, after `shaken`, and `you.before`; an ally row with `outOfSight` holds only its label, name, square and size ([hearing.md](hearing.md)).
 - **Its side's attack this round (0.80.0, schema 28):** `together`, after `flank`: which foe friends are on, who only has it in reach (`ready`, schema 29, 0.80.1), who went for it and no longer fights (`gone`) and a square that flanks it (`flank`, both schema 30, 0.82.0) and who still acts; left out for a creature that shares nothing ([together.md](together.md)).
