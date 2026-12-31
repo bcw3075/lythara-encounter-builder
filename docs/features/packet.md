@@ -1,13 +1,14 @@
 ---
 feature: packet
 files: [scripts/perceive.mjs]
-functions: [fight.mjs:holdersNow, turn.mjs:packetsToSlim, turn.mjs:slimPacket, fight.mjs:slimOld, fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
+functions: [fight.mjs:holdersNow, turn.mjs:packetsToSlim, turn.mjs:slimPacket, fight.mjs:slimOld, fight.mjs:packetBody, fight.mjs:holdPacket, fight.mjs:releasePackets, fight.mjs:beingFlags, fight.mjs:beingWord, fight.mjs:runnable, fight.mjs:onParty, fight.mjs:kindOf, fight.mjs:nameFor, fight.mjs:hpNow, fight.mjs:tokenOf, fight.mjs:lightOn, fight.mjs:enemiesOf, fight.mjs:sense, fight.mjs:sightOpen, fight.mjs:healthWords, fight.mjs:isDeadNow, fight.mjs:wordsFor, fight.mjs:gearOf, fight.mjs:actionsOf, fight.mjs:stunTaken, fight.mjs:localize, fight.mjs:alliesOf, fight.mjs:buildPacket, fight.mjs:noteWhatTheySense, fight.mjs:perceived, fight.mjs:cantOpen, fight.mjs:packetExtras, fight.mjs:isDown, fight.mjs:conditionWords, fight.mjs:conditionsOn]
 dependsOn: [distances]
 since: 0.10.0
 ---
 What a monster perceives: the packet built at the start of its turn, senses, light, memory, labels, health words; `packetOf` is the only way anything about others gets in.
 
 ## Decisions
+- **A monster sees whoever can see it (0.87.1).** Sight was tested from middle to middle only, while Foundry shows a token as soon as one of five points on it is in view. On an open wood map with 216 trunk walls a hero in 1 square of 12 beyond 60 feet saw, and could shoot, a monster that was told of nobody (1 in 25 nearer by, where hearing still gave the square). The other way round isn't taken: a monster that could make out a hero whose player can't see it stays unaware, so an edge never gives a monster a shot its target can't answer (light and invisibility are judged apart, as before). A party member sees what its own player is shown. Only between two on the same floor.
 - **`you.strikes[].third: "weak"` (0.86.0)** says a third Strike with it would seldom hit. It tells nothing of any hero's AC: only the party's level goes into it (`turn-loop.md`).
 - **Squares compared (0.86.0, schema 32):** `flank` may carry `here`, `steps`, `canClose` and `via` ([flanking.md](flanking.md)).
 - **The plan check gives away no size of a creature only pointed out (0.86.0):** a refused Strike says how far off it is, so it is measured to one square of it.
@@ -79,7 +80,7 @@ Worked out by the module, on the runner, with the fight open. Visioner can't ans
 | Step | Rule |
 |---|---|
 | Senses | `actor.perception.senses` [LIVE] **plus hearing as imprecise, added by the mod.** A Dire Wolf lists low-light vision and scent 30 ft, with no hearing [LIVE]. Average hearing is imprecise, and the rules give imprecise senses no fixed range [RULES], so hearing gets no made-up limit |
-| Line of sight | Centre to centre with core's `CONFIG.Canvas.polygonBackends.sight.testCollision`, on the runner with the fight scene open. It counts one-way trunk rings once [LIVE, step 1's check below] |
+| Line of sight | Middle to middle, or (0.87.1, `sightOpen`) for a monster from the seen one's middle to any of the points Foundry itself tests on the monster's token (it sees whoever can see it), for a party member the other way round. With core's `CONFIG.Canvas.polygonBackends.sight.testCollision`, on the runner with the fight scene open. It counts one-way trunk rings once [LIVE, step 1's check below] |
 | Light at the target | The scene's level by PF2e's thresholds (bright from 3/4, dark to 1/4), raised by any light source whose shape holds the point, with a darkness source winning. Dim: concealed without low-light or darkvision. Darkness: not seen without darkvision [RULES] |
 | Imprecise senses | No sight: at best **hidden**, or undetected if the creature is using Stealth [RULES]. Hearing uses core's sound test: trunk walls have sound NONE [LIVE], so it passes them, and a wall with sound blocks it [LIVE] |
 | Vague | Unnoticed becomes undetected, never better [RULES] |
@@ -135,6 +136,7 @@ Record every id below in the release's change record when this feature, or a fea
 - (pk-blind) {live} A creature blinded as the fight begins, while Visioner still says "observed": it isn't asked to dodge an attacker it can't see, and its packet lists that one as hidden.
 - (pk-walls) {live} On a scene with Foundry walls, a monster's packet carries `ground.walls` with the walls near it, and the thinker's plan goes round them.
 - (pk-pace) {live} A monster slowed in the middle of its own turn (a reaction, or by hand in PF2 Test) still does all its planned actions; its next packet has one fewer in `actionsLeft`. The same for quickened, one more.
+- (pk-edge) {live} A hero stands where a trunk or a corner lies on the line between the two middles but Foundry shows the hero's player the monster past its edge: the monster's packet has that hero "observed"; one square on, where the player can't see it either, it doesn't.
 - (pk-held) {live} A monster that holds Test Hero has `heldBy: ["you"]` on that one, its friend's packet has the holder's label there, and Test Hero hidden shows none; every ally has its size.
 
 ## Traps

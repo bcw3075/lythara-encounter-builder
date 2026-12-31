@@ -281,7 +281,7 @@ function senser(combat, tok, memory = {}) {
   return t => {
     if (!seesFloor(tok, t)) return { id: t.id, token: t, state: "unnoticed", by: null, looks: false, raw: "unnoticed", distance: Infinity, square: squareOf(t, scene) };   /* on another floor, or under its roof (0.68.2) */
     /* a troop senses from, and is sensed at, every one of its tokens (0.67.0, 0.67.1) */
-    const pairs = [tok, ...partsOf(tok)].filter(x => x.object).flatMap(x => [t, ...partsOf(t)].filter(y => y.object).map(y => [x.object, y.object])), open = type => pairs.some(([x, y]) => !blocked(type, x.center, y.center));
+    const pairs = [tok, ...partsOf(tok)].filter(x => x.object).flatMap(x => [t, ...partsOf(t)].filter(y => y.object).map(y => [x.object, y.object])), open = type => pairs.some(([x, y]) => type === "sight" ? sightOpen(x, y, level) : !blocked(type, x.center, y.center));
     const to = t.object.center, distance = Math.min(...pairs.map(([x, y]) => x.distanceTo(y))), theirs = conditionsOn(t.actor);
     const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: open("sight"), heard: open("sound"), light: lightOn({ x: to.x, y: to.y, elevation: Number(t.elevation) || 0 }, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
     /* Point Out (0.30.0, design review 15): a creature an ally pointed out is hidden to it at the square it believes, only while its own senses
@@ -294,6 +294,15 @@ function senser(combat, tok, memory = {}) {
 /** Does a wall stop movement, sight or sound between two points? level: the floor whose walls count; without it Foundry asks the floor this page is
     looking at. */
 const wallHit = (type, a, b, level = null) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type, ...(level ? { level } : {}) });
+/** Do walls leave the token x sight of the token y? From middle to middle, or by the points Foundry tests on a token before it shows it to a player (0.87.1): a monster sees
+    whoever could see it, a party member what its own player is shown. Until then a hero past the edge of a tree saw, and shot, a monster that was told of nobody.
+    On one floor only: between two, one may see and the other not. */
+const sightOpen = (x, y, level = null) => {
+  if (!wallHit("sight", x.center, y.center, level)) return true;
+  const [from, to] = onParty(x.actor) ? [x, y] : [y, x], doc = to.document; if (!sameFloor(from.document, doc)) return false;
+  const mid = doc.getCenterPoint(), dx = to.center.x - mid.x, dy = to.center.y - mid.y;   /* the points stand where the document is: moved to where the token is drawn */
+  return doc.getVisibilityTestPoints().some(p => !wallHit("sight", from.center, { ...from.center, x: p.x + dx, y: p.y + dy }, level));
+};
 /** Every creature against this monster, with how it stands to each. Needs the fight on this page's canvas. */
 function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(t => onParty(tok.actor) ? one(t) : earshot(one(t), !!memory[t.id])); }   /* 0.87.0: hearing alone tells no square from far off */   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
 const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthStatusData"), game.i18n.localize("pf2e-hud.health-status.default"));
@@ -1253,7 +1262,7 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
 /** What the encounter's notes say its side was doing before the fight ("doing" in the brief), for a monster placed by that encounter; nothing when a name in it can't go to the thinker. */
 function beforeFight(scene, tok) { const text = builtRef(scene, tok) ? String(briefOf(scene)?.doing ?? "") : ""; if (!text) return ""; const g = noteForThinker(text, partyPeople(scene, () => null)); return g.unknown.length || g.ambiguous.length ? "" : g.text.slice(0, 400); }
 /** A friend it can neither see nor hear breathe: farther off than a quiet blow is heard, with a wall that stops sight between, or on another floor. */
-const outOfSight = (tok, x, scene, level, knows) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !SEES.includes(knows(x).state) || !!(tok.object && x.object && wallHit("sight", tok.object.center, x.object.center, level)));
+const outOfSight = (tok, x, scene, level, knows) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !SEES.includes(knows(x).state) || !!(tok.object && x.object && !sightOpen(tok.object, x.object, level)));
 /** A friend struck down in silence and farther off than that is heard, though in plain sight: nobody is looking just there. Blows that rang out beside it draw every eye
     (0.87.0, the outpost test: one lookout killed without a cry, and eight goblins up to 125 feet away knew it at once). */
 const fellUnnoticed = (combat, tok, x, scene, level) => (isDown(x.actor) || isDeadNow(x.actor)) && tokenFeet(tok, x, scene) > EAR.quiet && !noisesOf(combat).some(n => { if (n.quiet) return false; const s = noiseSpot(tok, n, scene, level), at = squareOf(x, scene); return !!s && s.ft <= (s.muffled ? EAR.muffled : EAR.fight) && Math.max(Math.abs(s.square[0] - at[0]), Math.abs(s.square[1] - at[1])) * 5 <= EAR.quiet; });
