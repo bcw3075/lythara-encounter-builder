@@ -19,6 +19,9 @@ Out for a shot and back: where a shooter behind cover, with nobody in sight, cou
 - `openingsFor` (fight.mjs) gathers the facts; `openings` (pure) looks at the squares within one Speed, nearest ring first, and keeps four: a Step before a Stride, one beside a wall or thick trunk (`tucked`) before the open, then the shortest way. None on a trap of its own side.
 - A clear line is sight and effect, middle to middle: narrower than what the module lets it see once it stands there, so a named square holds.
 
+## Tried on paper (2026-12-31, two Opus helpers, one plan each, nothing run in Foundry)
+Four made-up lookout turns, prompt 76 without `openings` against prompt 77 with them. Three came out alike: with a fight on both step out and Seek, an unseen careful one hides, an unseen rash one steps out, shoots and steps back. The new one stepped to a square beside the trunk instead of the open, and with no square known it went on to the next tree. So the old words alone didn't always hold a lookout back; one try each proves no rate.
+
 ## Checks
 - (op-l1) {live} A lookout behind a trunk with a foe heard or remembered behind it: the packet names squares, and from each of them the foe is seen and a shot passes the plan check.
 - (op-l2) {live} Out, shoot, back: the three actions run in one turn and it ends where it began.
