@@ -45,4 +45,4 @@ export function openEdge(map, sides, dice, most = 1) {
   return [...new Set(at)];
 }
 /** The map as text, one row a line, for the replay. who(x, y): a character for a creature there, or null. */
-export const drawMap = (cells, who = () => null) => Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => who(x, y) ?? ".,T#"[cells[y * W + x]]).join("")).join("\n");
+export const drawMap = (cells, who = () => null) => Array.from({ length: H }, (_, y) => Array.from({ length: W }, (_, x) => who(x, y) ?? ".,T#~"[cells[y * W + x]]).join("")).join("\n");

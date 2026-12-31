@@ -167,7 +167,8 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
     attack(a, t, degree) { if (degree === 3 && own_(t) && awake(t) && st.side[a] !== st.side[t]) own_(t).dread.push({ k: "crit", by: a }); if (own_(a)) own_(a).tried = 1; if (wills[t]?.post) wills[t].attacked = 1; if (!st.side[a]) return; if (degree >= 2) { ownHit[a].t = t; ownHit[a].at = clock + 1; } tell({ kind: "attack", actor: a, target: t, degree }, side(1), a, t); },
     did(kind, a) { if (!st.side[a]) tell({ kind, actor: a }, side(1), a, -1); },
     saved(a, t, item) { if (own_(a)) own_(a).tried = 1; if (own_(a)?.mk && !st.side[t] && senses(a, t)) own_(a).mk.shrugs.push([t, item, st.round]); if (st.side[a] && !st.side[t]) tell({ kind: "saved", actor: a, target: t, item }, [a], a, t); },
-    cast(a, t, s) { if (st.side[a]) return memory.deed(a, `cast ${s.name}`, t); tell({ kind: "cast", actor: a, slug: s.spell?.slug ?? null, words: spellWords({ traits: s.traits, area: s.size ? { type: s.type, value: s.size } : null, attack: s.res === undefined && s.type === undefined && !!s.parts, save: s.save ?? null }) }, side(1), a, t); },
+    cast(a, t, s) { if (AIMED && t >= 0 && st.side[a] !== st.side[t] && wills[t]?.post) wills[t].attacked = 1;   /* a spell at it is an attack on it, whether it does anything or not: a suit of armor stood for twenty rounds under a wizard's frost, for only blows and lost health counted (2026-12-30, the second reader) */
+      if (st.side[a]) return memory.deed(a, `cast ${s.name}`, t); tell({ kind: "cast", actor: a, slug: s.spell?.slug ?? null, words: spellWords({ traits: s.traits, area: s.size ? { type: s.type, value: s.size } : null, attack: s.res === undefined && s.type === undefined && !!s.parts, save: s.save ?? null }) }, side(1), a, t); },
     healed(t, a) { if (!st.side[a]) tell({ kind: "heal", actor: a, target: t }, side(1), a, t); },
     deed(a, pre, t = -1) { if (st.side[a]) tell({ kind: "deed", actor: a, target: t < 0 ? undefined : t, pre, hasTarget: t >= 0 }, side(1).filter(w => w !== a), a, t); },
     /** i is about to leave the map on its own feet: what becomes of it (AFTER, brain.table.mjs, or its nature's own word)? { how, rounds, help: the others are fetched, back: it comes with them }. */
@@ -224,6 +225,7 @@ export function knowing(mind, { guard = false, natures = false, mistakes = false
   /* ---- and back: the fight as it knows it ---- */
   const squares = (n, x, y, f) => { for (let v = y; v < y + n; v++) for (let u = x; u < x + n; u++) f(v * W + u); };
   function place(j) { const n = K.sz[j]; if (K.z[j]) return; /* in the air it takes up nothing on the ground */ if (K.sl[j]) { K.slips++; squares(n, K.x[j], K.y[j], q => { K.slip[q] = j; }); } else if (K.out[j]) squares(n, K.x[j], K.y[j], q => { if (K.low[q] < 0 || K.rk[K.low[q]] < K.rk[j]) K.low[q] = j; }); else squares(n, K.x[j], K.y[j], q => { if (K.occ[q] < 0 || !K.prone[j]) K.occ[q] = j; }); }
+  const AIMED = !!process.env.SIM_LAYERS;
   /** Fills K for i out of its packet, its notebook and its own card and state. */
   function known(i, p = packet(i)) {
     const c = st.card[i], book = noted(i), w = GUESS[c.mind];

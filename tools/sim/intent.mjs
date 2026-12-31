@@ -140,6 +140,12 @@ const byWounds = g => !g.before && (g.early?.includes(OWN_WOUNDS) || ["hurt" /* 
 const HUNTER = new WeakMap(), hadEnough = (i, sum, balance) => { const c = st.card[i]; const T = c.mind === "animal" ? HUNTS : LIVES; if (!c.nature || T === LIVES && !(canAsk(c) && ASKS(c))) return false; let k = HUNTER.get(c); if (k === undefined) HUNTER.set(c, k = T.rows.reduce((v, r) => v + (r.is(c, temperOf(c)) ? r.by : 0), 0)); return k > 0 && sum + k - T.winning * Math.max(0, -balance) >= 1; };
 /* at how much of that sum its kind goes, where no word of its own says when (STANDS) */
 const standsTo = c => STANDS.find(r => r.is(c)).at;
+/* THE LAST GOBLIN (the owner, 2026-12-29: "it depends on how many other goblins are still around ... it should be a morale check. Sometimes you might just have a goblin so scared that it goes crazy and just charges, though that's not a normal thing"). Nobody of its own left that it knows of, hurt, and at least two of them still up: it bolts, however much health it has left (FLIGHT.never kept one at eight of eighteen fighting three heroes alone). One in `mad` is born to go crazy instead, and stays. SIM_NO_LAST_ONE=1 takes it out. First guess: the one in eight */
+const LAST = { mad: 8, foes: 2 };
+export function lastOne(i, w, part, balance) {
+  if (!LAYERS || process.env.SIM_NO_LAST_ONE || !st.walks || !(st.card[i].traits ?? []).includes("goblin") || w.came !== null || !(w.began > 0) || w.pals || part >= 1 || balance < FLIGHT.losing) return false; let up_ = 0; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) up_++;
+  return up_ >= LAST.foes && new Dice(Math.imul(st.seed, 0x51ED270B) ^ Math.imul(i + 1, 0x2545F491)).int(LAST.mad) !== 0;
+}
 function doubts(i, w) {
   const n = worded(st.card[i]), m = n ? weigh(i) : moraleOf(st.card[i]).weights; if (!m) return false;
   /* both sides, as far as it perceives them (ODDS): how beaten its foes look, how many of them stand against how many of its own, and whether its own blows land */
@@ -152,6 +158,7 @@ function doubts(i, w) {
   if (w.came === null && part <= FLIGHT.never + 1e-9 && st.card[i].nature && (!n || byWounds(n.givesUp)) && hadEnough(i, doubt.sum + w.fear.sum - (w.prize >= 0 && st.card[i].nature.held.is ? HUNTS.holds : 0), balance)) { doubt.all |= 1 << CAUSE.OWN; return true; }
   if (adds && (w.came === null || balance >= FETCH.even) /* one who has just come doesn't turn from a field its side can win, half of them down or not: the foes must weigh as much as its own, as they must for a fight that is turning */ && n?.givesUp.early?.some(k => EARLY[k](i, w, m))) { doubt.all |= 1 << CAUSE.OWN; return true; }
   /* MORALE ON ARRIVAL. The owner, asked what three goblins do who come to help and find their friends dead and the heroes healthy: "That's what you call a morale check." So it is this very weighing and no rule of its own. Only the two health numbers are left out: they are about a creature leaving a fight it is in, and one who has just come isn't in it yet. What stays is her other half: "the party is obviously going to win ... there is no reason to continue" (FLIGHT.losing) */
+  if (lastOne(i, w, part, balance)) { doubt.why = CAUSE.ALONE; doubt.all |= 1 << CAUSE.ALONE; return true; }
   if (swamped(i, w)) { doubt.why = CAUSE.ODDS; doubt.all |= 1 << CAUSE.ODDS; return true; }
   if (w.came) w.came.all = doubt.all; if (w.came === null && part > FLIGHT.never + 1e-9 || balance < FLIGHT.losing || n?.givesUp.before && w.began > 0 && !BEFORE[n.givesUp.before](w)) return false; if (w.came?.stand > 0) return doubt.sum + bolts(i, w, m, n, heart, hurt + more, balance) >= 1; if (w.came !== null || part <= FLIGHT.late + 1e-9 && (nerve <= 1 || adds)) return true;
   if (!adds && scared) return doubt.scared = true;   /* at 30% or less, its side losing: a fright is a strong further reason (fear.mjs) */

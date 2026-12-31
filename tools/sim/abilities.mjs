@@ -20,6 +20,8 @@ export const OWN = {
   "slink": { purpose: "slips away", give(c) { c.slinks = 10; } },
   /* "When it's adjacent to at least two other allies, [it] gains a +1 circumstance bonus to AC and saving throws. This bonus increases to +2 to Reflex saves against area effects" (the +2 isn't played) */
   "formation": { purpose: "stands in line", give(c) { c.formation = 1; } },
+  /* "When the bandit rolls initiative using Deception or Stealth, they can attempt to Demoralize one creature as a free action." Whoever starts the fight hidden rolled Stealth (engine.mjs: springs) */
+  "bandit's ambush": { purpose: "breaks cover with a shout", give(c) { c.springs = true; } },
   /* "The first time the archer hits with a crossbow attack in a round, it deals 1d8 extra precision damage" */
   "crossbow precision": { purpose: "first shot", give(c) { const only = c.strikes.flatMap((s, k) => s.ranged && /crossbow/i.test(s.name) ? [k] : []); if (only.length) c.versus.push({ to: null, n: 1, d: 8, flat: 0, prec: true, type: null, once: true, with: "crossbow", only }); } },
   /* "Their targets don't benefit from lesser cover, and they reduce the AC bonus from standard cover by 2" */

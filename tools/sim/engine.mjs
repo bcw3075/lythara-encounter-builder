@@ -110,10 +110,12 @@ st.lit = null; st.bearers = []; st.map = null;
    as far as their light reaches with a clear line, and the light two of the heroes carry (bright to 20 feet, dim to 40: a torch, or the Light cantrip). A creature with darkvision sees
    everywhere; with low-light vision dim is as bright. For the others, SIMPLIFIED from "Concealed" and "Hidden": a foe in the dark more than 5 feet off can't be aimed at at all
    (the rules would let one guess at its square with a flat 11), and a Strike or a one-target power at a foe in dim light needs a flat 5. */
+/* a precise sense that needs no light (an ooze's motion sense, a mole's tremorsense): within its feet it is as good as sight; and with no eyes at all there is nothing beyond it */
+const feels = i => { let v = 0; for (const o of st.card[i].senses ?? []) if (o.acuity === "precise" && !/vision/i.test(o.type)) v = Math.max(v, o.range ?? 1e9); return v; };
 const eyesOf = i => { const s = st.card[i].senses; if (!s) return 0; let v = 0; for (const o of s) { const t = o.type ?? o; if (/darkvision/i.test(t)) return 2; if (/low-light/i.test(t)) v = 1; } return v; };
 export function lightAt(x, y) { let v = st.lit[y * W + x]; if (v === 2) return 2; for (const j of st.bearers) { if (st.dead[j]) continue; const d = gapFt(x, y, 1, st.x[j], st.y[j], 1); if (d <= 40 && (d <= 20 ? v < 2 : v < 1) && open(x + .5, y + .5, st.x[j] + .5, st.y[j] + .5)) v = d <= 20 ? 2 : 1; if (v === 2) break; } return v; }
 /** How the one whose turn it is sees a foe standing at (bx, by) from (ax, ay): 2 plainly, 1 concealed, 0 not at all. */
-function seenFrom(ax, ay, bx, by) { const i = st.order[st.cur]; if (i === undefined) return 2; const e = eyesOf(i); if (e === 2) return 2; const v = lightAt(bx, by); return v === 2 || v === 1 && e === 1 ? 2 : v === 1 ? 1 : gapFt(ax, ay, 1, bx, by, 1) <= 5 ? 1 : 0; }
+export function seenFrom(ax, ay, bx, by) { const i = st.order[st.cur]; if (i === undefined) return 2; const far = feels(i); if (far && gapFt(ax, ay, 1, bx, by, 1) <= far) return 2; const e = eyesOf(i); if (e === 2) return 2; const v = lightAt(bx, by); return v === 2 || v === 1 && e === 1 ? 2 : v === 1 ? 1 : gapFt(ax, ay, 1, bx, by, 1) <= 5 ? 1 : 0; }
 const foeAt = (x, y) => { const i = st.order[st.cur]; if (i === undefined) return false; for (let j = 0; j < st.n; j++) if (st.side[j] !== st.side[i] && !st.dead[j] && x >= st.x[j] && x < st.x[j] + st.sz[j] && y >= st.y[j] && y < st.y[j] + st.sz[j]) return true; return false; };
 export function loe(ax, ay, as, bx, by, bs) {
   if (st.lit !== null && foeAt(bx, by) && !seenFrom(ax, ay, bx, by)) return false;
@@ -500,6 +502,11 @@ export function hurt(t, n, crit, by, gentle = false) {
   else if (st.dying[t]) st.dying[t] = Math.min(DEAD_AT, st.dying[t] + (crit ? 2 : 1));   /* "Taking Damage While Dying" */
   else st.dying[t] = dyingFrom(st.wounded[t], crit);
   if (st.dying[t] >= DEAD_AT) { st.dying[t] = DEAD_AT; die(t); } else say(`    ${nameOf(t)} falls: dying ${st.dying[t]}${st.wounded[t] ? `, wounded ${st.wounded[t]}` : ""}.`);
+}
+/* STAND AND DELIVER (2026-12-30; found by the second reader: the bandits never used it). "When the bandit rolls initiative using Deception or Stealth, they can attempt to Demoralize one creature as a free action." At whoever it can reach that is easiest to shake, and not one another bandit has shaken already: a frightened hero is off-guard to them (Dread Striker) */
+export function springs(i) {
+  const c = st.card[i]; if (!c.springs || !st.hid[i] || !up(i) || st.nap[i] || idle(i)) return; let b = -1, w = 1e9; for (let t = 0; t < st.n; t++) { if (!canDemoralize(i, t) || has(t, C.FRIGHTENED)) continue; const v = saveMod(t, "will") + gap(i, t) / 60; if (v < w) { w = v; b = t; } } if (b < 0) return;
+  const left = st.left, last = st.lastDo; st.left = 1; st.pn = 0; put(DO.DEMORALIZE, b); const did = act(i, 0); st.pn = 0; if (did) say(`    ${nameOf(i)}: Bandit's Ambush, a free action as the fight begins.`); st.left = left; st.lastDo = last;
 }
 /* THE PACK'S DELAY (2026-12-30). "Delay" (free action, Player Core 416): "You wait for the right moment to act ... You can return to the initiative order as a free action triggered by the end of any other creature's turn. This permanently changes your initiative to the new position. You can't use reactions until you return". One of a pack of beasts that isn't in the fight yet waits for the last of its own who still acts this round and comes right after it, once a fight: from then on they act one behind the other, and no hero stands between the first one's leap and the others'. It knows which of its own have yet to act, nothing of the heroes' turns. Only while nothing is on it or by it that counts by turns, and only a kind without a Reactive Strike to lose, so that what Delay does to effects and reactions never comes up. 120 fights in open woods: the first one in died before another had bitten in 41 without, 14 with it; bites 186 and 340. Orcs tried it too and won nothing by it (they hit less and later): a band goes in on its own temper. SIM_NO_DELAY=1 takes it out */
 const BIDES = !!process.env.SIM_LAYERS && !process.env.SIM_NO_DELAY, BIDE = { with: 60, foes: 120 };
@@ -1022,6 +1029,7 @@ export function playFight(set, { think, check = null, counts = null, rec: r = nu
   const init = set.cards.map((c, i) => { const f = later && beyond(set, i) ? later.d20() : d20(i), mod = st.hid[i] ? c.stealth ?? c.perception : c.initiative ?? c.perception; if (rec) say(`${st.label[i]} at ${spot(i)}: initiative ${f} + ${mod} = ${f + mod}.`); return f + mod; });
   for (let i = 0; i < n; i++) { st.crept[i] = init[i]; st.spied[i] = 0; st.vain[i] = 0; }
   const seq = init.map((_, i) => i).sort((a, b) => init[b] - init[a] || st.side[b] - st.side[a] || a - b); for (let k = 0; k < n; k++) st.order[k] = seq[k];
+  if (st.walks) for (let k = 0; k < n; k++) springs(seq[k]);
   for (st.round = 1; st.round <= rounds && on() && !broke; st.round++) { say(`Round ${st.round}`); log?.note(E.ROUND, st.round, 0, 0); if (due.length) arrivals(); if (st.blaze !== null && st.round > 1) spread();
     for (st.cur = 0; st.cur < n && on() && !broke; st.cur++) { const i = st.order[st.cur]; if (bides(i)) { st.cur--; continue; } record.turn(i); tick(i, AT.MAKER); if (st.dead[i]) continue;   /* a length counted by its maker's turns runs on though the maker is dead */
       if (st.dying[i]) { const f = d20(i), was = st.dying[i]; st.dying[i] = Math.min(DEAD_AT, recovery(was, f)); say(`  ${nameOf(i)} makes a recovery check: ${f} against DC ${10 + was}: dying ${was} -> ${st.dying[i]}.`); if (st.dying[i] >= DEAD_AT) { last = -1; die(i); continue; } if (!st.dying[i]) st.wounded[i]++; }   /* "Wounded": gained when dying ends */

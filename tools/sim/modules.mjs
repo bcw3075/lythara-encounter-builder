@@ -6,7 +6,7 @@ import { canTrip, degreeOf } from "./rules.mjs";
 import { inWater, alight, flanks, STRIKES, canHit, canHold, canRaise, coverOf, ranksAt, DO, GOAL, dist, flood, foeGap, gap, has, C, gapTo, sheltered, standable, MAX, put, leg, letThrough, moduleNow, nameIs, pace, putWay, st, stuck, up, aims } from "./engine.mjs";
 
 const off = new Set((process.env.SIM_NO_MODULE ?? "").split(",").filter(Boolean)), none = !!process.env.SIM_NO_MODULES || !process.env.SIM_LAYERS;
-export const MODULE = { nimble: 5, past: 1, relief: 1, fresh: 2 / 3, web: 1.6, guard: 2.4 /* its two AC, and the blow it strikes back with when he is attacked all the same */, ranks: .35, runs: .5, gang: .8, trick: .5, seize: .6, ring: 4, ringNear: 60, ringFar: 85, ringRounds: 1, goTo: 1.5, shield: .7, shieldFar: 60, wall: 1.2 /* a whole turn behind something, from all of them */, aim: .3, flames: .6, water: 1, wades: .5, roll: .8, charge: 2.5 /* beside the one it is paid to keep safe, whatever else there is to do */ };
+export const MODULE = { nimble: 5, past: 1, relief: 1, fresh: 2 / 3, web: 1.6, guard: 2.4 /* its two AC, and the blow it strikes back with when he is attacked all the same */, ranks: .35, runs: .5, gang: .8, trick: .5, seize: .6, ring: 4, ringNear: 60, ringFar: 85, ringRounds: 1, names: .7, goTo: 1.5, shield: .7, shieldFar: 60, wall: 1.2 /* a whole turn behind something, from all of them */, aim: .3, flames: .6, water: 1, wades: .5, roll: .8, charge: 2.5 /* beside the one it is paid to keep safe, whatever else there is to do */ };
 
 /* SQUEEZE PAST: nimble ones that pick their targets go through the space of the hero in the way to reach the one behind. "Tumble Through" (Actions 2370) */
 const past = { id: "squeeze past", has: c => ["cunning", "tactician"].includes(c.mind) && c.acrobatics >= c.level + MODULE.nimble && c.squares * 5 >= 20,
@@ -110,8 +110,11 @@ const ring = { id: "round them first", has: c => !!c.pack && c.mind === "animal"
       if (b < 0) return; putWay(i, b, st.left); }, MODULE.ring, 1, () => { st.rings = (st.rings ?? 0) + 1; moduleNow(i, "goes round them and waits for the pack"); }); } };
 /* is it where it means to go in from */
 const placed = j => { const g = foeGap(j, st.x[j], st.y[j]); return st.round > 1 && g <= MODULE.ringFar + 10; };
+/* NAMES ITS PREY (On the Hunt, one action: the first hit on that one each round hurts more). Found by the second reader: the poacher never did, for only the older minds had the step. First the naming, then its blows or shots with what is left; it keeps to that one after (its aim), so it is worth an action once */
+const names = { id: "names its prey", stays: true, has: c => !!c.prey, when: i => st.left >= 2 && !stuck(i) && !st.attacks && (st.prey[i] < 0 || !up(st.prey[i])),
+  turns(i, r, weigh, h) { const x = st.x[i], y = st.y[i], own = st.will?.aim ?? -1; for (const which of [2, 1]) { const t = own >= 0 && up(own) && aims(i, own) && st.card[i].strikes.some(s => !s.spell && !!s.ranged === (which === 2) && canHit(i, s, own, x, y)) ? own : h.nearestHit(i, x, y, which); if (t >= 0) weigh(() => { put(DO.PREY, t); h.strikes(i, t, x, y, st.left - 1, which, 0); }, MODULE.names); } } };
 /* DROPPED, 2026-12-30: `past` and `relief` (from the tactics videos). On eight boards with one narrow opening and a hero holding it, creatures free to choose did either 3 times in some 6,600 turns; made to do it, spellbreakers felled 8 heroes at the door instead of 25, and 11 in the tunnel instead of 6 (48 fights each). A level 1 goblin gets past 9 times in 20 and then stands alone among three; a soldier that is hurt is mostly down by the next blow. SIM_VIDEO_TACTICS=1 brings them back */
 const videos = process.env.SIM_VIDEO_TACTICS ? [past, relief] : [];
-export const MODULES = [...videos, inOut, gang, face, goTo, shielded, wall, flames, river, roll, web, runner, guard, ranks, seize, ring].filter(m => !none && !off.has(m.id)), kept = new Map();
+export const MODULES = [...videos, inOut, gang, face, goTo, shielded, wall, flames, river, roll, web, runner, guard, ranks, seize, ring, names].filter(m => !none && !off.has(m.id)), kept = new Map();
 /** The modules a card has. */
 export const modulesOf = c => { let l = kept.get(c); if (!l) kept.set(c, l = MODULES.filter(m => m.asked ? offersOf(c).includes(m.id) : m.has(c))); return l; };
