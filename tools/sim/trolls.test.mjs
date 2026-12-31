@@ -1,5 +1,5 @@
 /* The tests of what makes a troll a troll (abilities.mjs: "regeneration", "rend", "chase prey", "furious flailing"; engine.mjs: regrow, rendable, flails) and of the hero who learns to burn it (party.mjs: quells). Run: node tools/sim/trolls.test.mjs. A run of its own, for it sets SIM_LAYERS.
-   Expected answers by hand from the entries' words (Monster Core 360 and the forest troll's own). NOT TESTED HERE: a hero who burns one that is already down (no hero does it yet). */
+   Expected answers by hand from the entries' words (Monster Core 360 and the forest troll's own). And of the hero who burns one that is already down (party.mjs: burnsIt). */
 process.env.SIM_LAYERS = "1";
 const engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), { grant } = await import("./abilities.mjs"), { CELLS } = await import("./maps.mjs"), { think } = await import("./brains.mjs");
 const { st, put, DO, playFight, rendable, up } = engine; let good = 0, bad = 0; const is = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) good++; else { bad++; console.log(`FAIL ${name}\n     got  ${a}\n     want ${b}`); } };
@@ -24,4 +24,8 @@ is("burned to 45 it doesn't heal in its next turn, and does again in the one aft
 { const h = []; play(two, 1, i => { if (i === 0) { put(DO.STRIKE, 1, 1); } }); is("burned, it lashes out with a claw: its reaction", [st.flailed, st.hp[0], st.react[1]], [1, 87, 0]); }
 const third = { ...troll, name: "Other" }, falls = kind => { const seen = []; play([[5, 5], [6, 5], [14, 10]], 2, i => { if (i === 1) { seen.push(st.hp[1]); return; } if (i === 0 && st.round === 1) { st.hp[1] = 3; put(DO.STRIKE, kind, 1); } }, { more: [third] }); return [st.dead[1], up(1), seen]; };
 is("cut down it isn't dead and gets up with 20", falls(0), [0, true, [100, 20]]); is("burned down it is dead", falls(1), [1, false, [100]]);
+/* the wizard of level 3 throws lightning; a troll went down beside another and nobody has burned it: he does, before it can rise */
+{ const { BUILDS } = await import("./heroes.data.mjs"), { hero: mind } = await import("./party.mjs"), wizard = heroCard(BUILDS[3].find(h => h.role === "caster")), aimed = []; let down = false;
+  playFight({ seed: 1, cards: [wizard, troll, third], at: [[5, 5], [8, 5], [14, 10]], index: [-1, -1, -1], xp: 0, shape: "test", scenario: "test", map: { kind: "test", cells: new Uint8Array(CELLS), solid: true } }, { rounds: 2, rec: null, faces: Array(400).fill(5), think: i => { st.pn = 0; if (i) return; if (!down && st.round === 1) { down = true; st.hp[1] = 1; engine.hurt(1, 5, false, 0); aimed.push(st.out[1], st.dead[1]); } mind(0); for (let k = 0; k < st.pn; k++) if (st.pk[k] === DO.AREA) aimed.push([st.card[0].areas[st.pa[k]].name, st.pb[k]]); } });
+  is("he burns the one on the ground first, and it is dead", [aimed.slice(0, 3), st.dead[1]], [[1, 0, ["Electric Arc", 1]], 1]); }
 console.log(`trolls.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);

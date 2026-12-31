@@ -169,8 +169,15 @@ const holds = (i, t) => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[
 const rogueAt = (i, t) => { for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === 0 && up(j) && st.card[j].sneak && gap(j, t) <= 5) return true; return false; };
 
 /* ---- a turn ---- */
+/* THE ONE ON THE GROUND WHOSE WOUNDS STILL CLOSE (2026-12-31): whoever has fire or lightning ready and can reach it sees to that first, or it gets up again. From where he stands; a cantrip before a day's spell, and somebody else caught in it too when the spell takes two */
+function burnsIt(i) {
+  if (process.env.SIM_NO_QUELL || !st.closes.size) return false; const c = st.card[i]; let b = null;
+  for (let t = 0; t < st.n; t++) { const g = st.card[t].regrows; if (!g || !st.side[t] || st.dead[t] || !st.out[t] || st.scald[t] || !st.closes.has(st.card[t].name)) continue;
+    c.areas.forEach((a, k) => { if (a.type !== "one" || a.cost > st.left || !areaReady(i, k) || !a.parts.some(p => p.mask & g.off) || !oneOk(i, k, t, st.x[i], st.y[i])) return; const w = (a.pool == null ? 10 : 0) + (a.many ?? 1); if (!b || w > b.w) b = { w, k, t }; }); }
+  if (!b) return false; put(DO.AREA, b.k, b.t); note("burns it"); return true;
+}
 /** The turn of hero i, or what is left of it: writes the plan. In a real place it doesn't stand about with what is left over. */
-export function hero(i) { turn(i); if (SPARE && st.walks && !st.pn && st.left > 0 && foes.length) spare(i); }
+export function hero(i) { if (burnsIt(i)) return; turn(i); if (SPARE && st.walks && !st.pn && st.left > 0 && foes.length) spare(i); }
 /* actions left and nothing worth doing with them: whoever isn't there to hold the line gets out of a foe's reach (a Step when a Reactive Strike it knows of would answer a Stride); then everyone takes cover where it has some, or walks to some first, no farther from the foes than it was or than 30 feet */
 function spare(i) {
   const c = st.card[i], x = st.x[i], y = st.y[i], left = st.left, open = st.thirds && !st.prone[i], near = foes.some(t => gapTo(i, x, y, t) <= Math.max(5, st.card[t].reach)); if (c.role === "front-liner" && near) return;

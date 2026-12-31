@@ -62,6 +62,7 @@ const mix = table => Object.fromEntries(Object.entries(table.minds).map(([m, a])
 /* A LAST STAND (N5): cornered, it goes for the nearest with all it has: it waits for nobody, saves nothing up and minds no reaction */
 const lastStand = w => ({ ...w, picks: 0, follows: 0, waits: 0, wary: 0, keepsClear: 0, spareUnder: 0, pNear: 1, pSmall: 0, pAlone: 0, pHurt: 0, pShared: 0, pSame: 0, pStung: 0, pPrize: 0 }), each = (o, f) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, f(v)])), atBay = () => { MIXED_LAST = each(MIXED, d => each(d, lastStand)); NATURAL_LAST = each(NATURAL ??= mixNatures(DEFAULT), lastStand); };
 let MIXED = mix(DEFAULT), NATURAL = null, MIXED_LAST = null, NATURAL_LAST = null, TABLE = DEFAULT, WRITTEN = new WeakMap(); for (const w of Object.values(PLAIN)) w.thirds = MIXED.cunning.loose.thirds;
+const BYHAND = process.env.SIM_LAYERS && !process.env.SIM_NO_BYHAND;
 /** The table the monsters play by from now on: what `tableFrom` makes; none: the defaults. */
 export function useTable(table = null) { MIXED = table ? mix(table) : mix(DEFAULT); NATURAL = mixNatures(TABLE = table ?? DEFAULT); WRITTEN = new WeakMap(); MIXED_LAST = NATURAL_LAST = null; }
 const weigh = i => err.row === null ? weighs(i) : bent(weighs(i), err.row, thirdsOf);
@@ -130,6 +131,7 @@ const rest = (i, left, x, y) => { if (st.walks && left > 0 && !st.card[i].role) 
 /** Fills what is left of the turn with Strikes at t from (x, y), and with what follows from them. knock: 0 nothing, 1 only what is free, 2 all of it. Returns the actions still left. */
 function strikes(i, t, x, y, left, which, knock) {
   const c = st.card[i], W_ = weigh(i); let here = x === st.x[i] && y === st.y[i], attacks = st.attacks, down = st.prone[t] === 1 || !!st.card[t].immune?.has("prone"), squeezed = false; arm(i); anyShot = false;
+  if (BYHAND && which === 2 && st.walks && st.side[i] === 1 && gapTo(i, x, y, t) <= 5) which = 3;   /* at one right beside it, it takes the better of hand and bow (2026-12-31: a frightened orc threw javelins at the rogue beside it, its club in hand; a bowstring drawn there invites the blow besides) */
   const slip = here && knock === 2 ? slipping(i) : -1;
   /* it bit at the end of a charge, and thinks again only now: the Grab (or the Knockdown) its bite is listed with comes next, as after any other bite (N8h; only a creature with a nature: without one a fight is what it was) */
   if (st.will !== null && here && knock === 2 && left > 0 && st.pn === 0 && st.lastDo === DO.STRIKE && st.lastHit && st.lastTarget === t && up(t)) { const k = st.lastStrike, s = c.strikes[k]; if (s.grab === 1 && !st.hold[t * MAX + i] && canHold(i, t) && canTrip(c.rank, st.card[t].rank)) { put(DO.GRAB, k, t); return left - 1; } if (s.knock === 1 && !down && canTrip(c.rank, st.card[t].rank)) { put(DO.KNOCKDOWN, k, t); left--; down = true; } }
