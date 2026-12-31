@@ -39,7 +39,7 @@ import { Dice, attackPenalty, canTrip, degreeOf, gapFt, rangePenalty } from "./r
 import { BOUND, CELLS, H, MAXCELLS, TRUNK, W } from "./maps.mjs";
 import { LADDERS, READS, SQUARES, THIRD, THREATS, tableFrom } from "./brain.table.mjs";
 import { INTENT } from "./intents.mjs";
-import { act, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
+import { act, behindThem, breaks, NATURES_OF } from "./intent.mjs";   /* --natures: what a creature with a written nature is about, and what it does about it */
 import { mark } from "./natures/marks.mjs";   /* which picks of a nature are played: counted, never read */
 import { bent, err, errs, temperOf } from "./mistakes.mjs";   /* --mistakes: what a creature does wrong, and why */
 import { commands, heed, holding } from "./bands.mjs";   /* --bands: a leader's order, and what a member makes of it */
@@ -606,12 +606,15 @@ export const TURN = { other: 1.3, cover: .3, idle: 1, near: 30, pals: 15, bold: 
 const kept = { pn: 0, pathN: 0, k: new Int32Array(60), path: new Int16Array(4 * MAXCELLS) };
 const keepPlan = () => { kept.pn = st.pn; kept.pathN = st.pathN; for (let k = 0; k < st.pn; k++) { kept.k[5 * k] = st.pk[k]; kept.k[5 * k + 1] = st.pa[k]; kept.k[5 * k + 2] = st.pb[k]; kept.k[5 * k + 3] = st.ps[k]; kept.k[5 * k + 4] = st.pl[k]; } kept.path.set(st.path.subarray(0, st.pathN)); };
 const layKept = () => { st.pn = kept.pn; st.pathN = kept.pathN; for (let k = 0; k < kept.pn; k++) { st.pk[k] = kept.k[5 * k]; st.pa[k] = kept.k[5 * k + 1]; st.pb[k] = kept.k[5 * k + 2]; st.ps[k] = kept.k[5 * k + 3]; st.pl[k] = kept.k[5 * k + 4]; } st.path.set(kept.path.subarray(0, kept.pathN)); };
+/* A grenade splashes everybody within 5 feet of whom it is thrown at (SIM_LAYERS=1, 2026-12-31): more foes there is better, one of its own or itself is worse, by half again (OWN_SPLASH, a FIRST GUESS: it cares more for its own skin and its friends') */
+const SPLASHES = process.env.SIM_LAYERS && !process.env.SIM_NO_SPLASH_CARE, OWN_SPLASH = 1.5;
+export function splashed(i, s, t, x, y) { const each = s.splash.reduce((n, p) => n + p.n * (p.d + 1) / 2 + p.flat, 0); let v = 0; for (let j = 0; j < st.n; j++) { if (j === t || st.dead[j] || !up(j)) continue; const g = j === i ? gapFt(x, y, st.sz[i], st.x[t], st.y[t], st.sz[t]) : gap(t, j); if (g <= 5) v += st.side[j] === st.side[i] ? -OWN_SPLASH * each : each; } return v; }
 function turnWorth(i, x0, y0) {
   const c = st.card[i]; let x = x0, y = y0, v = 0, cost = 0, attacks = st.attacks, top = 0, dared = false;
   for (const s of c.strikes) if (inHand(i, s)) top = Math.max(top, s.avg * .5 / s.cost);
   for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; cost += d === DO.RELOAD && c.runLoads && k && (st.pk[k - 1] === DO.STRIDE || st.pk[k - 1] === DO.STEP) ? 0 : d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE ? 1 : d === DO.STRIKE ? c.strikes[st.pa[k]].cost : 1;
     const light = d === DO.STRIDE && leaps(i, st.pl[k] - 1); if (!light && (d === DO.STRIDE || d === DO.TUMBLE || d === DO.RELOAD || d === DO.STRIKE && c.strikes[st.pa[k]].ranged) && watched(i, x, y)) dared = true; if (!light && (d === DO.STRIDE || d === DO.TUMBLE) && !dared) for (let q = st.ps[k]; q < st.ps[k] + st.pl[k] - 1; q++) { const u = st.path[q] % W; if (watched(i, u, (st.path[q] - u) / W)) { dared = true; break; } }   /* R8: under the eye of one it has seen strike at whoever moves off, shoots or loads beside him */
-    if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : d === DO.GUARD || d === DO.USE && st.pa[k] >= 2 ? 0 : TURN.other) * top; }
+    if (d === DO.STRIDE || d === DO.STEP || d === DO.TUMBLE) { x = st.pa[k]; y = st.pb[k]; } else if (d === DO.STRIKE) { const s = c.strikes[st.pa[k]], t = st.pb[k]; v += Math.max(0, worth(i, s, gapTo(i, x, y, t), attacks, t)) * s.cost * (t === (st.will?.aim ?? -1) ? TURN.aim : 1) /* the one its nature or its order is after counts for more */; if (SPLASHES && s.splash.length && st.walks) v += splashed(i, s, t, x, y); attacks += s.counts ?? 1; } else v += (d === DO.COVER ? TURN.cover : d === DO.GUARD || d === DO.USE && st.pa[k] >= 2 ? 0 : TURN.other) * top; }
   if (c.formation && ranksAt(i, x, y) >= 2) v += MODULE.ranks * top;   /* "Formation" */
   v -= TURN.idle * top * Math.max(0, st.left - cost);
   let foes = 0, pals = 0, lvl = 0; for (let j = 0; j < st.n; j++) { if (j === i || !up(j) || st.gave[j]) continue; if (st.side[j] !== st.side[i]) { const g = gapTo(i, x, y, j); if (g <= 2 * TURN.near) { foes += g <= 5 ? 1 : g <= TURN.near ? .5 : .25; lvl = Math.max(lvl, st.card[j].level); } } else if (gapFt(x, y, st.sz[i], st.x[j], st.y[j], st.sz[j]) <= TURN.pals) pals++; }
@@ -640,7 +643,7 @@ function review(i) {
   tryIt(() => { const f = nearestHit(i, x, y, 2); if (f >= 0) strikes(i, f, x, y, left, 2, 0); });
   tryIt(() => { const f = nearestHit(i, x, y, 1); if (f >= 0) strikes(i, f, x, y, left, 1, 0); });
   if (!posted && watched(i, x, y)) tryIt(() => { const q = stepOut(i, x, y, par); if (!q) return; const f = nearestHit(i, q.x, q.y, 1); if (f >= 0) strikes(i, f, q.x, q.y, left - 1, 1, 0); else rest(i, left - 1, q.x, q.y); });   /* R8: a Step out from under that eye first */
-  if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = weigh(i).keepOff; putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
+  if (!posted && !w.post && st.stand < 0 && (farOf(i) > 0 || friendsComing(i))) tryIt(() => { const r = reachOf(i); if (r < 0) return; const to = flood(i, x, y, par, FAR, GOAL.REACH, -1, r); if (to < 0 || dist[to] <= 0) return; const keep = Math.max(weigh(i).keepOff, behindThem(i)); putWay(i, to, left, (u, v) => foeGap(i, u, v) >= keep); if (leg.used) rest(i, left - leg.used, leg.x, leg.y); });
   }
   for (const m of modulesOf(c)) if ((m.stays || !posted && !w.post) && m.when(i)) m.turns(i, Math.max(5, reachOf(i)), tryIt, { bladed, worth, strikes, rest, nearestHit, backOff, watched, tripper, keeps: (u, v) => !w.post || gapFt(u, v, st.sz[i], w.post.x, w.post.y, 1) <= w.post.feet });   /* the mind modules' turns (modules.mjs) */
   layKept(); if (got) tell?.(); if (got) st.weighed = (st.weighed ?? 0) + 1;

@@ -42,6 +42,8 @@ export const newWill = (post = null, others = -1 /* how many of its side came wi
 const foe = (i, j) => st.side[j] !== st.side[i], here = (i, j) => foe(i, j) && !st.dead[j], lies = (i, j) => here(i, j) && st.out[j] === 1, anyUp = i => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j)) return true; return false; };
 /* the others of its side, less those it knows to be lost; and how many of those have laid down their arms */
 const pals = (i, w) => { let n = w.began + w.before; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j]) n--; return Math.max(0, n); };
+/* what it knew of a friend's strength while it had him before its eyes: once he is dead his card tells it nothing any more */
+const knewOf = (w, j) => { const b = st.card[j]; w.knew ??= []; if (b.might !== undefined && !st.dead[j]) w.knew[j] = { might: b.might }; return w.knew[j] ?? null; };
 const plead = (i, w) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j] && up(j) && st.gave[j]) n++; return n; };
 const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= feet;
 const intruder = (i, w) => { if (!w.post) return false; /* a scenario may give one that guards its place no post: then nobody enters it */ for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
@@ -64,6 +66,7 @@ function presses(i, w) { const p = w.post, c = st.card[i]; p.own ??= p.feet; p.p
 
 /** What has happened since it last looked: causes, into w.happened. They stay there until it has weighed its intent. */
 function notice(i, w) {
+  if (LAYERS && st.walks) for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j)) knewOf(w, j);
   const say = c => { if (!w.happened.includes(c)) w.happened.push(c); }, t = w.aim, n = pals(i, w), W_ = weigh(i), held = st.holds[i] ? grip(i) : -1, given = plead(i, w);
   if (w.hp < 0) w.hp = st.mx[i]; /* a blow that fell before its first turn is a blow too (N8f) */
   if (t >= 0) { if (lies(i, t) && !w.down[t]) { say(CAUSE.FELL); w.meal = t; } else if (st.dead[t] && w.known[t]) say(w.down[t] ? CAUSE.ENDED : CAUSE.GONE); }
@@ -94,8 +97,8 @@ const nearFoe = (i, feet) => foeGap(i, st.x[i], st.y[i]) <= feet;
 /* HOW MUCH OF ITS SIDE IS GONE. Elsewhere by heads, as it always was. In a real place (st.walks; Rhea, 2026-12-30: a camp over Extreme must beat a blind charge about half the time, and it lost 1 in 10
    because warriors of 6 HP died fast and the rest called their side "thinned" while chief, chanter and dog, most of its strength, still stood): by STRENGTH, each one weighing as the XP rules weigh it (double for two levels),
    and less what the foes have lost by the same count of those lying there (`lie` of `foes`): a side that has lost a third and felled half of them is not losing. */
-const mightOf = j => 2 ** (st.card[j].level / 2);
-function goneShare(i, w, lie = 0, foes = 0) { if (!st.walks || process.env.SIM_HEADS) return (w.began - w.pals) / (w.began + 1); let all = mightOf(i), lost = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j)) { all += mightOf(j); if (w.lost[j]) lost += mightOf(j); } return Math.max(0, lost / all - (foes ? lie / foes : 0)); }
+const mightOf = j => { const k = st.will && !process.env.SIM_NO_MIGHT && process.env.SIM_LAYERS ? knewOf(st.will, j) : null; return 2 ** ((k ? k.might : st.card[j].level) / 2); };   /* a friend's own level, as it knew him (packet.mjs: might). Until 2026-12-31 every friend passed for the looker's level, and this was a count of heads after all */
+export function goneShare(i, w, lie = 0, foes = 0) { if (!st.walks || process.env.SIM_HEADS) return (w.began - w.pals) / (w.began + 1); let all = mightOf(i), lost = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j)) { all += mightOf(j); if (w.lost[j]) lost += mightOf(j); } return Math.max(0, lost / all - (foes ? lie / foes : 0)); }
 const halfGone = (w, W_, i = -1) => (i >= 0 ? goneShare(i, w) : (w.began - w.pals) / (w.began + 1)) >= W_.gHalf, mostOthers = w => w.began > 0 && (w.began - w.pals) / w.began > .5;
 const BEFORE = { "badly hurt, and most of the others gone": w => mostOthers(w), "badly hurt, and none of the others left": w => !w.pals };
 const EARLY = { "half its side": (i, w, m) => w.began > 0 && halfGone(w, m, i), "its leader": (i, w) => w.boss >= 0 && !w.bossUp, "nothing works": (i, w, m) => w.vain >= m.vainAfter, "its prize": (i, w) => w.slipped && nearFoe(i, 10), "its first hard blow": () => true, "its own wounds": () => false /* looked at by itself: `wounded` */ };
@@ -454,6 +457,8 @@ function croaks(i, w) {
   if (area(i)) return; let f = -1; if (c.nature.written && t >= 0) { arm(i); if (best(i, t, me.x, me.y, st.attacks, me.left, which) >= 0) f = t; } if (f < 0) f = nearestHit(i, me.x, me.y, which); if (f >= 0) { w.aim = f; if (which === 2) shoot(i, f, me.x, me.y, me.left); else strikes(i, f, me.x, me.y, me.left, 3, 0); if (st.pn > at) return; }   /* whom it picks, when it can be hit from here; else the nearest */
   if (c.nature.written && afar(i) === "later") return spare(i, me.left, me.x, me.y);
   /* nothing it can send reaches or would do anything: with a foe it can get at, or nobody of its own to stand behind, it fights with what it has (seen in the count: a hag whose curses were spent on nobody stood by for whole fights) */
+  /* in a real place, with friends to stand behind and something ready to send: it goes to where that reaches, behind them, and sends it; it doesn't run at them with its staff because nobody is in range yet (counted 2026-12-31: a healer's first turn ended beside the enemy's wizard, 45 feet in front of its own shields) */
+  if (SHIELDS && st.walks && c.nature.written && near < 1e9 && !hinder && !stuck(i) && me.left && afar(i) === "now") { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, 30); if (s > -1 && dist[s] > 0) { putWay(i, s, 1, (x, y) => foeGap(i, x, y) >= feet); if (leg.used) { me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; const g = me.left ? nearestHit(i, me.x, me.y, which) : -1; if (g >= 0) { w.aim = g; strikes(i, g, me.x, me.y, me.left, 3, 0); return; } } if (me.left) spare(i, me.left, me.x, me.y); return; } }
   if (c.nature.written && t >= 0 && !stuck(i) && me.left && reachOf(i) >= 0 && st.pn === pn0) { const f = goesFor(i, w, j => inRush(i, j)); if (f >= 0) { closeWeapon(i, w); return fight(i, w, f); } }
   if (stuck(i) || !me.left) return; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, 30); if (s > -1 && dist[s] > 0) { putWay(i, s, 1, hinder || !feet ? null : (x, y) => foeGap(i, x, y) >= feet); if (leg.used) return; } spare(i, me.left, me.x, me.y);
 }
@@ -475,7 +480,11 @@ const AGAIN = new Set([DO.SHOVE, DO.GRAB, DO.PUSH, DO.ESCAPE, DO.AREA]);
 /** "It defends itself, its young or its lair": one that wants to be left alone doesn't go after those who draw off, once all it sees do, until one comes nearer again or hurts it. Looked at as its turn begins. */
 function drawsOff(i, w) { const now = new Int16Array(MAX).fill(-1); let all = true, any = false, back = false; for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) { const g = now[j] = gap(i, j), was = w.gaps?.[j] ?? -1; any = true; if (was < 0 || g < was + 10 || reaches(i, j, st.x[i], st.y[i])) all = false; if (was < 0 || g < was) back = true; } w.gaps = now; w.letsGo = any && !w.harmed && (all || w.letsGo && !back); }
 /* how near the nearest of its warriors is to a foe */
-const nearFront = i => { let d = 1e9; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j)) d = Math.min(d, foeGap(j, st.x[j], st.y[j])); return d; };
+/* in a real place only those who stand with it are its shields (within BESIDE feet): a friend in hiding far ahead, or one who went round, screens nobody (counted 2026-12-31: a healer walked out in front of its own shields because a scout lay hidden near the foes). With none beside it, all of them count, as before */
+const BESIDE = 30, SHIELDS = process.env.SIM_LAYERS && !process.env.SIM_NO_SHIELDS;
+const nearFront = i => { let d = 1e9, by = 1e9; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j)) { const g = foeGap(j, st.x[j], st.y[j]); d = Math.min(d, g); if (SHIELDS && st.walks && gap(i, j) <= BESIDE) by = Math.min(by, g); } return by < 1e9 ? by : d; };
+/** How far from the foes one who shoots or casts stays when it walks: behind its own shields. 0: it has none, or is no such creature */
+export const behindThem = i => { if (!SHIELDS || !st.walks || !st.card[i].nature?.written || st.will?.intent !== INTENT.SHOOT) return 0; const d = nearFront(i); return d < 1e9 ? d + weigh(i).backFeet : 0; };
 const closeBy = (i, feet) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && foeGap(j, st.x[j], st.y[j]) <= feet) n++; return n; };
 
 const DOES = {

@@ -98,8 +98,18 @@ function strikesOf(npc) {
   }
   return { strikes: out, helped };
 }
+/** THE GRENADE (SIM_LAYERS=1, 2026-12-31). A Strike whose dice, splash and lasting damage stand in the item's own rule elements, not in its damage roll (Ratfolk Grenadier: the roll says 1d6, the rules make it 2d6, 2 splash and 2 persistent; the Hryngar Bombardier the same way): they are read into the roll. Of a choice of types the one selected is taken for the whole fight. NOT PLAYED: that he carries two of each kind and could choose */
+const OWN_DAMAGE = /^\{item\|_?id\}-damage$/;
+function ownDice(item) {
+  if (!process.env.SIM_LAYERS) return item; const rules = item.system.rules ?? [], mine = rules.filter(r => !r.predicate && [r.selector].flat().every(x => OWN_DAMAGE.test(x ?? ""))), dice = mine.filter(r => r.key === "DamageDice" && r.override?.diceNumber && r.override?.dieSize), flat = mine.filter(r => r.key === "FlatModifier" && ["splash", "persistent"].includes(r.damageCategory) && Number(r.value) > 0), rolls = Object.values(item.system.damageRolls ?? {});
+  if (dice.length !== 1 || !flat.length || rolls.length !== 1) return item; const pick = rules.find(r => r.key === "RollOption" && r.suboptions), type = pick?.selection ?? rolls[0].damageType, o = dice[0].override, read = new Set([...dice, ...flat, ...(pick ? [pick] : [])]);
+  return { ...item, system: { ...item.system, damageRolls: Object.fromEntries([{ ...rolls[0], damage: `${o.diceNumber}${o.dieSize}`, damageType: type }, ...flat.map(r => ({ damage: String(r.value), damageType: type, category: r.damageCategory }))].map((d, n) => [n, d])), rules: rules.filter(r => !read.has(r)) } };
+}
+/** "Carries 6 alchemical grenades": how many of what a Strike throws a stat block says there are, where that is told in words only. -1: it doesn't say */
+const carried = (name, items) => { if (!process.env.SIM_LAYERS) return -1; const word = slug(name).split("-").at(-1); for (const i of items) { const m = new RegExp(`carries (\\d+) (?:[a-z]+ )*${word}s\\b`, "i").exec(String(i.system.description?.value ?? "").replace(/<[^>]*>/g, "")); if (m) return +m[1]; } return -1; };
 /** One Strike item as the simulator's Strikes. weapon: the item it is made from, if the stat block carries it. A weapon that can be swung and thrown is two items on a stat block; the one with "thrown-20" is the throw and only that, as in PF2e's own reading. */
 function readStrike(item, { weapon = null, made = [], why: owed = [], runes = new Set(), twoHands = false } = {}) {
+  item = ownDice(item);
   const t = item.system.traits?.value ?? [], num = re => { const m = t.map(x => re.exec(x)).find(Boolean); return m ? m.slice(1).map(Number) : null; }, why = [...owed], stuff = [...t, ...made];
   const given = item.system.range ?? {}, shoots = item.system.weaponType?.value === "ranged";   /* PF2e writes a range in `range`; before 8.0 as traits, with weaponType to say which kind of attack it is (hero stand-ins and older records still do) */
   const inc = num(/^range-increment-(\d+)$/)?.[0] ?? (Number(given.increment) || null), far = num(/^range-(\d+)$/)?.[0] ?? (Number(given.max) || null), thrown = num(/^thrown-(\d+)$/)?.[0], reach = t.includes("reach-0") ? 0 : num(/^reach-(\d+)$/)?.[0] ?? (t.includes("reach") ? 10 : 5);   /* a stat block prints any reach but 5 feet, whatever the creature's size */
@@ -227,7 +237,7 @@ export function cardOf(npc, source = null) {
   const sh = (npc.items ?? []).find(i => i.type === "shield"); if (sh) card.shield = { ac: Number(sh.system.acBonus) || 0, hardness: Number(sh.system.hardness) || 0, hp: Number(sh.system.hp?.max) || 0, bt: Math.floor((Number(sh.system.hp?.max) || 0) / 2) };
   const { strikes, helped } = strikesOf(npc), byItem = new Map(strikes.filter(x => !x.given).map((x, k) => [npc.items.filter(i => i.type === "melee")[k], x]));
   for (const i of [...(npc.items ?? []), ...strikes.filter(x => x.given).map(x => x.item)]) {
-    if (i.type === "melee") { const got = byItem.get(i) ?? strikes.find(x => x.item === i), r = readStrike(got.item, { ...got, twoHands: !sh }); card.strikes.push(...r.out); if ((i.system.traits?.value ?? []).includes("parry")) card.parry = true; card.powers.push({ name: i.name, kind: "strike", key: true, cost: 1, read: r }); }
+    if (i.type === "melee") { const got = byItem.get(i) ?? strikes.find(x => x.item === i), r = readStrike(got.item, { ...got, twoHands: !sh }), has = (i.system.traits?.value ?? []).includes("splash") ? carried(i.name, npc.items) : -1; if (has > 0) for (const o of r.out) if (o.ranged && !o.thrown) Object.assign(o, { thrown: true, stock: has });  card.strikes.push(...r.out); if ((i.system.traits?.value ?? []).includes("parry")) card.parry = true; card.powers.push({ name: i.name, kind: "strike", key: true, cost: 1, read: r }); }
     else if (i.type === "action") { const p = readPower(i, card); p.key = isKey(i); if ((p.verdict === "not" || p.verdict === "aside") && helped.has(i)) { p.verdict = "part"; p.why = "not played: anything but what it adds to the Strikes as the stat block stands"; } card.powers.push(p); }
     else if (i.type === "spell") { const r = readSpell(i, npc); card.spells.push({ name: i.name, verdict: r.verdict, why: r.why, key: !!Object.keys(i.system.damage ?? {}).length || !!i.system.defense?.save || (i.system.traits?.value ?? []).includes("attack") || /conditionitems\.Item/.test(String(i.system.description?.value ?? "")) }); if (r.powers.length || r.strike || r.ward || r.sure) card.magic.push({ name: i.name, ...r }); }
   }
