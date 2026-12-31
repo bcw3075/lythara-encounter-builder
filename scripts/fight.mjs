@@ -4289,13 +4289,14 @@ const stateOf = (observer, target) => { try { return visionerApi()?.getVisibilit
 async function freshState(observer, target, was) { for (let t = 0; t < 1000; t += 100) { const now = stateOf(observer, target); if (now !== was) return now; await sleep(100); } return stateOf(observer, target); }
 /** Living foes to name in words (review 11, 13): never a dead creature, never a state that couldn't be read. */
 const nameable = (tok, t) => !!t?.actor && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor);
-/** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). */
-async function staleState(p, observer, target) {
+/** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). `movedAt`: the target left its square then, which ends a Take Cover
+    older than that, whether or not Visioner's card about it has been answered (0.87.5). */
+async function staleState(p, observer, target, movedAt = 0) {
   const flag = overrideOf(observer, target); if (!flag || !observer.object || !target.object) return null;
   const state = stateOf(observer, target), live = await p.vc.calculateVisibilityWithoutOverrides(observer.object, target.object);
   let cover = "none"; if (SEEN_RANK[state] >= 2 && !(SEEN_RANK[live] >= 1)) { try { cover = p.cd.detectFromPoint(observer.object.center, target.object) ?? "none"; } catch { /* no cover read: none */ } }
   /* Take Cover (review 5): Visioner keeps its raised cover in the pair's flag, which the detector doesn't read */
-  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") ? raw.expectedCover : null;
+  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") && !(movedAt && (raw.timestamp ?? 0) < movedAt) ? raw.expectedCover : null;
   const CR = { none: 0, lesser: 1, standard: 2, greater: 3 }; if (took && (CR[took] ?? 0) > (CR[cover] ?? 0)) cover = took;
   const legendary = ["feat", "action"].some(k => target.actor?.itemTypes?.[k]?.some?.(f => f.slug === "legendary-sneak"));   /* an NPC's may be an action (review 12) */
   return hidingHolds({ state, live, cover, source: flag.source ?? null, legendary, timed: !!flag.timedOverride });
@@ -4304,16 +4305,16 @@ async function staleState(p, observer, target) {
 const seekReleased = new Map();
 /** Clear the stale overrides of every pair in which others see `tok` (and, with `both`, what `tok` sees of them); Visioner then reads each pair
     afresh. Answers what changed: [{ observer, target, why, was, now }]. Nothing with AVS off, or with the fight's map not open on this page. */
-async function honestHiding(tok, { both = false } = {}) {
+async function honestHiding(tok, { both = false, movedAt = 0 } = {}) {
   if (!avsOn() || !tok?.object || canvas.scene?.id !== tok.parent?.id || !inView(tok)) return [];   /* Visioner reads the floor in view (0.68.2) */
   const p = await avsTools(); if (!p) return [];
   const out = [];
   for (const o of tok.parent.tokens.contents) {
     if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
-      try { const why = await staleState(p, obs, tgt); if (!why) continue;
+      try { const why = await staleState(p, obs, tgt, tgt === tok ? movedAt : 0); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
-        if (await p.om.removeOverride(obs.id, tgt.id)) {
+        if (await p.om.removeOverride(obs.id, tgt.id, { preserveTakeCoverTracking: true })) {   /* the hiding goes, a Take Cover's cover is Visioner's to end (0.87.5) */
           if (source === "seek_action") { if (seekReleased.size >= 500) seekReleased.clear(); seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); }   /* review 3: clear first */
           out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
         }
@@ -4343,13 +4344,13 @@ async function sweepHiding(combat) {
     a turn later; a Seek that "saw" somebody in a darkness its eyes can't pierce, or a Sneak that ended in plain sight, is put right as soon as Visioner has
     written it; and a torch carried up to a hidden creature shows it. Runner's page, both settings on, in a fight or not. One that is Sneaking (Visioner's
     flag) waits for its result, and a monster in the middle of its own turn until that step is done (`runTurn` looks before each one itself).
-    `all`: everyone on the map with a stored result (a light, a door, a fight that ended). `walked`: it moved more than a Step, which ends what a Diversion gave it. */
+    `all`: everyone on the map with a stored result (a light, a door, a fight that ended). `moved`: it left its square, which ends a Take Cover; `walked`: by more than a Step, which ends what a Diversion gave it. */
 const HID_SOURCES = ["seek_action", "sneak_action", "hide_action", "encounter_stealth_initiative", "consequences_action"];
 const unsettled = new Map(), diverted = new Map(); let unsettledAll = false, settleTimer = null;
-export function hidingAtOnce(tok, { all = false, walked = false } = {}) {
+export function hidingAtOnce(tok, { all = false, walked = false, moved = false } = {}) {
   if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false) return;
   if (tok ? tok.parent?.id !== canvas.scene?.id : !canvas.scene) return;   /* a fight or not: hiding is hiding on the road too */
-  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: (walked && (walked === true ? Date.now() : walked)) || unsettled.get(tok.id)?.walked || 0 });
+  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: (walked && (walked === true ? Date.now() : walked)) || unsettled.get(tok.id)?.walked || 0, movedAt: (moved && (moved === true ? Date.now() : moved)) || unsettled.get(tok.id)?.movedAt || 0 });
   clearTimeout(settleTimer); settleTimer = setTimeout(() => { sweeping = sweeping.then(settleHiding).catch(e => console.warn(`${ID} | hiding at once`, e)); }, 200);
 }
 async function settleHiding() {
@@ -4357,12 +4358,12 @@ async function settleHiding() {
   await lightsDone();
   if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
   await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
-  for (const { tok, walked } of mine) {
+  for (const { tok, walked, movedAt } of mine) {
     if (!tok.parent?.tokens.has(tok.id) || tok.getFlag(VISIONER, "sneak-active")) continue;
     const combat = fightOf(tok);
-    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked }), 400); continue; }
+    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked, moved: movedAt }), 400); continue; }
     if (walked) await endDiversion(tok, walked);
-    await honestHiding(tok, { both: !every });
+    await honestHiding(tok, { both: !every, movedAt });
   }
 }
 /** What Visioner wrote on a token (`updateToken`): a new result of a Seek, Hide, Sneak or Stealth initiative, or the end of a Sneak. */

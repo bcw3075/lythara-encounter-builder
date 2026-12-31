@@ -21,6 +21,7 @@ Mistakes of PF2e Visioner's automatic visibility put right where it reckons, on 
 - **The edge:** `VisionAnalyzer.prototype.hasLineOfSight`. Visioner takes Foundry's picture at an edge only for two whose vertical spans overlap. On a "no", the target's height (Visioner's flag `heightFt`, first in its own reading) is set in this page's memory so the span reaches the watcher's height, the same question is asked again, and the flag is put back before anything else can run (the method never waits). Nothing is written to the world. Foundry's own test still uses the real elevation.
 - **The shared line** (`sharedLos`, round the edge's): for a monster looking at one of the party's, the question is asked from the party's side too, and that answer is taken unless even the middles differ by direction.
 - **The reach:** `BatchProcessor.prototype.process`. Its `maxVisibilityDistance` (100 ft) is the scene's diagonal for each batch, its own again when the setting or automatic visibility is off.
+- **Two moves in a row** (`mendedDestination`, 0.87.5): Visioner keeps where each token is headed and works nothing out while a token isn't there yet. A second move begun within about a third of a second of the first left the first one's end in that list for good, so everybody's sight on the scene stood still until that token moved again (10 to 14 tokens waiting, 32 of 80 pairs wrong after nightfall). Now the token's own saved record wins, when the word is stored and when it is read.
 - **An ambush** (`mendedAmbush`, 0.87.5): Visioner's Stealth initiative asks for "concealed", cover or Legendary Sneak; whoever can't be seen at all from there (hidden or undetected: darkness, a wall) now counts too. The rest is its own: at or over the Perception DC unnoticed, within 10 under it hidden.
 - **A light that walks** (`watchLights`, 0.87.5): each GM page keeps one line of text of every light a token carries (place, reach). When a move, an item, an actor or a token changes it, and the token stands still, everybody is asked again 0.3 s later (`resee`), then hiding is looked at (`hidingAtOnce`, stealth.md). `lightsDone` is what the Runner waits for before it tells a monster what it sees.
 - `resee()` has Visioner work everything out again from the page Visioner itself picks to reckon the scene (`gm-election.js`, else the active GM's): when the setting changes, or if the wraps came after `ready`.
@@ -41,6 +42,8 @@ Mistakes of PF2e Visioner's automatic visibility put right where it reckons, on 
 - sm-12 [unit] an ambush out of darkness or from behind a wall may go unnoticed; in plain sight, or off, it may not
 - sm-13 [unit] when the lights count as changed
 - sm-14 [live] at night a torch walks, is lit and put out: every pair right after it, nobody but the carrier moving
+- sm-16 [unit] where a token is headed, by its own record
+- sm-17 [live] two moves in a row, the second begun while the first is walked: Visioner's waiting list is empty after it and a change of light still reaches everybody
 - sm-15 [live] an ambush out of full darkness, rolled on Stealth: each hero by their own DC
 
 ## Traps

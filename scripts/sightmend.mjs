@@ -76,6 +76,13 @@ export function mendedAmbush(orig, { on, state }) {
   };
 }
 
+/** Where a token is headed, by the token's own record. A second move begun while the first was still being walked (two taps of an arrow key, 2026-12-31) left
+    Visioner believing the first one's end; it then waited for a walk that was over, and nobody's sight on the whole map was worked out again until that
+    token moved once more. `own` is the record. */
+export function mendedDestination(said, own, on) {
+  return said && own && on() && Number.isFinite(own.x) && Number.isFinite(own.y) && (said.x !== own.x || said.y !== own.y) ? { ...said, x: own.x, y: own.y } : said;
+}
+
 /** Every light a token carries, where it is and how far it reaches, in one line of text: when it changes, everybody's view may have. */
 export const lightsLine = toks => toks.filter(t => t.light?.bright > 0 || t.light?.dim > 0).map(t => { const p = t._source ?? t; return [t.id, p.x, p.y, p.elevation ?? 0, t.light.bright, t.light.dim, t.light.angle ?? 360, (t.light.angle ?? 360) < 360 ? p.rotation ?? 0 : 0, t.hidden ? 1 : 0].join(","); }).sort().join(";");
 
@@ -98,6 +105,12 @@ export function mendSight() {
       const party = t => t?.actor?.alliance === "party", peeks = t => !!peek?.peekRegistry?.get?.(t.document.id), hit = (a, b) => !!CONFIG.Canvas.polygonBackends.sight.testCollision(a.center, b.center, { type: "sight", mode: "any" });
       V.hasLineOfSight = sharedLos(mendedLos(V.hasLineOfSight, { on, span, plain }), { on, heroSeen: (a, b) => party(b) && !party(a), oneWay: (a, b) => !plain() || peeks(a) || peeks(b) || hit(a, b) !== hit(b, a) });
       B.process = mendedBatch(B.process, { on, reach });
+      const P = (await at("visibility/auto-visibility/core/PositionManager.js").catch(() => null))?.PositionManager?.prototype;   /* 0.87.5 */
+      if (typeof P?.storeUpdatedTokenDoc === "function" && typeof P.getUpdatedTokenDoc === "function") {
+        const keep = P.storeUpdatedTokenDoc, tell = P.getUpdatedTokenDoc, own = id => canvas?.scene?.tokens?.get(id)?._source;
+        P.storeUpdatedTokenDoc = function (id, said, ...rest) { return keep.call(this, id, mendedDestination(said, own(id), on), ...rest); };
+        P.getUpdatedTokenDoc = function (id, ...rest) { const said = tell.call(this, id, ...rest), mended = mendedDestination(said, own(id), on); if (mended !== said) keep.call(this, id, mended); return mended; };
+      } else console.warn(`${ID} | Visioner's list of moves has changed: two moves in a row may leave its sight standing still`);
       const amb = (await at("services/EncounterStealthInitiativeService.js").catch(() => null))?.encounterStealthInitiativeService;   /* 0.87.5 */
       if (typeof amb?._getEncounterPrerequisiteProfile === "function") amb._getEncounterPrerequisiteProfile = mendedAmbush(amb._getEncounterPrerequisiteProfile, { on, state: (a, b) => game.modules.get(VISIONER).api?.getVisibility?.(a.document.id, b.document.id) });
       else console.warn(`${ID} | Visioner's Stealth initiative has moved: an ambush out of darkness goes on as Visioner has it`);
