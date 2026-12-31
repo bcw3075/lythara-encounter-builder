@@ -44,7 +44,7 @@ const foe = (i, j) => st.side[j] !== st.side[i], here = (i, j) => foe(i, j) && !
 const pals = (i, w) => { let n = w.began + w.before; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j]) n--; return Math.max(0, n); };
 const plead = (i, w) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j] && up(j) && st.gave[j]) n++; return n; };
 const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= feet;
-const intruder = (i, w) => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
+const intruder = (i, w) => { if (!w.post) return false; /* a scenario may give one that guards its place no post: then nobody enters it */ for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
 
 /* THE FIGHT IS BEHIND HIM (a trial, SIM_LAYERS=1): a watch who is nobody's soldier, a loose band's, doesn't stand at an empty track while his camp is cut down: when for AFAR.turns turns running every foe he knows of, by sight, by ear or from memory, is more than AFAR.feet from his post, he leaves it and goes. The drilled and the trained stay until told, and so do beasts, the mindless, and whoever wants above all to keep his place. In the night camp, raided from the back, the watch stood idle for 102 of 576 orc turns (2026-12-30). A noise far off still draws him: that is what a ruse is for. FIRST GUESSES */
 const AFAR = { feet: 60, busy: 30, turns: 2 };   /* busy: a foe with one of his band beside him isn't coming for the track, until he is this near */
