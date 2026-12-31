@@ -28,4 +28,7 @@ is("robes before mail, and both of them the same one", [gang([[4, 5], [4, 7]], [
 is("whom most can reach: not the robes a hundred feet off", gang([[4, 5], [28, 5]], ["mail", "robes"]), [0, 0, 0]);
 is("never one who is down", gang([[4, 5], [4, 7]], ["robes", "mail"], { lies: 1 }), [1, 1, 1]);
 is("no gang without somebody who grabs", [gang([[4, 5], [4, 7]], ["mail", "robes"], {}, false), inGang(3)], [[-1, -1, -1], false]);
+/* PUT HIM ON THE FLOOR: a trained guard under orders with Reactive Strike and a free hand; not with a shield, not loose, not without the strike back */
+const watch = (more = {}, picks = {}) => Object.assign(one({ reactive: true, discipline: "trained", mind: "cunning", athletics: 7, ...more }), { strikes: one().strikes.map(s => ({ ...s, armed: true })), nature: { picks: { wants: "its orders", ...picks }, plays: [] } }), hasFloor = c => modulesOf(c).some(m => m.id === "put him on the floor");
+is("who trips with an empty hand", [watch(), watch({ shield: { hardness: 5 } }), watch({ reactive: false }), watch({ discipline: "loose" }), watch({ mind: "animal" }), watch({}, { wants: "to win" })].map(hasFloor), [true, false, false, false, false, false]);
 console.log(`reader.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);
