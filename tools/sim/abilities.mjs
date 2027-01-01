@@ -39,6 +39,8 @@ export const OWN = {
   "scamper": { purpose: "slips away", give(c) { c.scampers = true; } },
   /* "The kholo sergeant commands its allies to reposition. Any allies who hear and understand this order can use a reaction to Step." */
   "bark orders": { purpose: "moves the pack into place", give(c) { c.barks = true; } },
+  /* "Trigger A creature hits or touches [it]. Effect [It] makes a leaf Strike against the triggering creature. If it hits, the creature is grabbed in that leaf." (engine.mjs: captures). Two leaves, two holds: "typically two sets of tooth-edged leaves" */
+  "quick capture": { purpose: "snaps shut on whoever touches it", give(c) { const k = c.strikes.findIndex(s => !s.ranged && !s.act && /^leaf$/i.test(s.name)); if (k >= 0) { c.captures = k; c.limbs = 2; } } },
   /* "[It] issues a command to hasten their fellows. Each [...] ally who hears and understands this command becomes quickened until the end of that ally's next turn but can use the extra action only to Step or Stride." One action. PLAYED SIMPLER: the extra action comes first in the friend's turn (engine.mjs: hurries) */
   "bellowing command": { purpose: "gets its family moving", give(c) { c.bellows = true; } },
   /* "Trigger [It] successfully Trips a creature using an ogre hook; Effect [It] makes an ogre hook Strike against the creature they tripped." A reaction; on its own turn the penalty for attacks holds (engine.mjs: tryIt) */
