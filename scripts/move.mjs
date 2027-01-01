@@ -108,7 +108,7 @@ export function findRoute({ from, to, size = 1, budget = 200, odd = false, more 
       if (w.wall([x, y], [nx, ny])) continue;
       const nc = c + (diag && odd === "1" ? 2 * FT : FT) + extraFor([x, y], [nx, ny], size, w);
       if (nc > limit) { cut = true; continue; }
-      const nat = nc + (at - c) + (!w.near ? 0 : nx === to[0] && ny === to[1] ? nodd * NEAR_TIE * (more ? 500 : .5) : Math.min(nears(nx, ny), 9) * NEAR_TIE);
+      const nat = nc + (at - c) + (nx === to[0] && ny === to[1] ? nodd * NEAR_TIE * (more ? 500 : w.near ? .5 : 0) : w.near ? Math.min(nears(nx, ny), 9) * NEAR_TIE : 0);
       const ns = `${key(nx, ny)}|${nodd}`; if (nat < (best.get(ns) ?? Infinity) - 1e-9) { best.set(ns, nat); prev.set(ns, s); push(nat, ns); }
     }
   }

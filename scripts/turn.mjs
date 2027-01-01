@@ -687,7 +687,7 @@ function checkPlanIt(plan, ctx) {
       }
       /* 0.87.0: nobody stops on a trap of its own side; over it is another matter, it knows where to step; one that stands on it already gets off as it can */
       if (step.do !== "flee" && ctx.onTrap?.(step.to) && !ctx.onTrap(here)) return { ok: false, reason: `${at}: [${step.to[0]}, ${step.to[1]}] is on a trap {their} own side laid. {They} may pass over it, but must end the move somewhere else.` };
-      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}), ...(plan.steps.slice(n + 1).some(s => MOVES.includes(s?.do)) ? { more: true } : {}) });
+      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}), ...(plan.moves || plan.steps.slice(n + 1).some(s => MOVES.includes(s?.do)) ? { more: true } : {}) });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
       if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? (n => n && !ctx.onTrap?.(n.square) ? n : null)(way.within(limit)) : null;   /* 0.50.0: where it does get to along that way (never onto its own trap) */

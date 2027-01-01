@@ -1344,7 +1344,7 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   /* melee: a sheathed blade flanks nobody while it has another attack ready; with nothing drawn yet, what it would draw counts (0.86.0) */
   /* 0.87.0: no square is offered that lies on a trap of its own side */
   const safe = go => (from, to, ...more) => laid.length && onTrap(laid, to, me.size) ? { ok: false } : go(from, to, ...more);
-  const world = { route: safe((from, to) => route(from, to)), leg: safe((from, to, before) => route(from, to, before, { budget: speed })), step: safe((from, to) => route(from, to, [], { step: true })), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
+  const world = { route: safe((from, to) => route(from, to)), leg: safe((from, to, before) => route(from, to, before, { budget: speed, more: !before?.length })), step: safe((from, to) => route(from, to, [], { step: true })), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
   const v = flankView({ me, allies: friends, foes, use, world });
   return { ...v, use, mind: lineWords("mind", { pick: mindPick }) , discipline: lineWords("discipline", { pick: discipline }) };
 }
@@ -1964,9 +1964,9 @@ function knownTo(combat, tok, others) {
   /* 0.86.0: one only pointed out to it is in its way where it believes it stands, one square of it, right or wrong: a refused or detoured move would tell it the
      real square, or how big it is */
   known.at = new Map(others.filter(o => o.pointed && canTarget(o.state) && Array.isArray(o.square)).map(o => [o.id, o.square]));
-  /* 0.87.8: of one only heard, whether it heard them fall: not what they hold, nor that they sleep; and whom it sees unable to strike */
-  known.heard = new Map(others.filter(o => o.state === "hidden" && !o.pointed).map(o => [o.id, hearsFall(tok, o)]));
-  known.unable = new Set(others.filter(o => SEES.includes(o.state) && !o.pointed && !!(cantAct(o.token.actor) || cantAttack(o.token.actor))).map(o => o.id));
+  /* 0.87.8: of one it only hears (or finds by another sense than sight, however exact), whether it heard them fall: not what they hold, nor that they sleep; and whom it sees unable to strike */
+  known.heard = new Map(others.filter(o => (o.state === "hidden" || o.looks === false) && !o.pointed).map(o => [o.id, hearsFall(tok, o)]));
+  known.unable = new Set(others.filter(o => SEES.includes(o.state) && o.looks !== false && !o.pointed && !!(cantAct(o.token.actor) || cantAttack(o.token.actor))).map(o => o.id));
   for (const a of alliesOf(sceneOf(combat), tok)) if (!a.hidden) known.add(a.id);
   /* a creature on nobody's side in plain view (a bystander): not in the packet, but in the way like anyone else (0.33.1, review: unknown, it cut
      every Stride short with no reason the thinker could act on) */
@@ -2188,12 +2188,14 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
   const who = new Map(), sizes = new Map(), spare = new Set(), foes = [], minds = !!known && !tok.actor?.traits?.has?.("mindless"), swarm = isSwarm(tok);   /* who stays true for a swarm too: freeAt is about where others can stand */
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const id = leadOf(t).id, told = known?.at?.get(id), heard = known?.heard?.get(id), byEar = !told && heard !== undefined, ally = !!t.actor.isAllyOf?.(tok.actor), body = told || heard === false ? null : bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on. Of one only pointed out it can't know that it is down, nor how big (0.86.0) */
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const id = leadOf(t).id, told = known?.at?.get(id), heard = known?.heard?.get(id), byEar = !told && heard !== undefined, ally = !!t.actor.isAllyOf?.(tok.actor), body = told ? null : bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on. Of one only pointed out it can't know that it is down, nor how big (0.86.0) */
     const spot = told ?? squareOf(t, scene), wide = told ? 1 : sizeOf(t);   /* where it believes it is (0.86.0) */
     if (body && ally && !isDeadNow(t.actor)) for (const [i, j] of footprintAt(spot, wide)) spare.add(`${i},${j}`);   /* a Trample still goes round a friend who is down */
+    /* a body it only hears nothing of is stepped over as it really is (0.76.2's choice), but still kept clear of: it can't know that nobody will strike from there */
+    if (minds && !ally && (!body || heard === false) && t.actor.alliance && !heard && !known.unable?.has(id) && (told || byEar || !isDown(t.actor))) { const reach = told || byEar ? FT : reachFeet(t.actor.getReach?.({ action: "attack" }));   /* standing foes it knows of (0.87.8); with the reach it sees, 5 ft for one it only hears or was told of */
+      const mine = spanOf(tok), its = spanOf(t, null, tok);   /* the air between the two bodies: a tall one reaches from its whole height */
+      if (Math.max(mine.elev, its.elev) - Math.min(mine.top, its.top) < Math.max(FT, reach)) foes.push({ id, x: spot[0], y: spot[1], size: wide, reach }); }
     if (body === "share") continue;
-    if (minds && !ally && !body && t.actor.alliance && !heard && !known.unable?.has(id) && (told || byEar || !isDown(t.actor))) { const reach = told || byEar ? FT : reachFeet(t.actor.getReach?.({ action: "attack" }));   /* standing foes it knows of (0.87.8); with the reach it sees, 5 ft for one it only hears or was told of */
-      if (told || Math.abs((t.elevation ?? 0) - (tok.elevation ?? 0)) <= Math.max(FT, reach)) foes.push({ id, x: spot[0], y: spot[1], size: wide, reach }); }
     for (const [i, j] of footprintAt(spot, wide)) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, ally && !isDeadNow(t.actor) ? Infinity : told ? SIZE_ORDER.indexOf("med") : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => swarm ? null : who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
@@ -5803,7 +5805,7 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
 async function lookAgain(combat, r, i, tok) {
   /* 0.75.0: between the parts of one power nothing is planned again: the next part is done if it still works, and otherwise it is lost with the action */
   if (r.steps[i]?.power && !r.steps[i].power.first) {
-    const part = [r.plan.steps[i]], c = checkPlan({ steps: part }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(part), before: lastDone(r.steps, r.log, i), earlier: doneBefore(r.steps, r.log, i, r.done), prior: r.steps.slice(0, i) }));
+    const part = [r.plan.steps[i]], c = checkPlan({ steps: part, moves: hasMove(r.steps.slice(i + 1)) }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(part), before: lastDone(r.steps, r.log, i), earlier: doneBefore(r.steps, r.log, i, r.done), prior: r.steps.slice(0, i) }));
     return c.ok ? { changes: [], next: c.steps[0] } : { changes: [], drop: String(c.reason ?? "").replace(/^Step \d+(?: \([^)]*\))?: /, "") };
   }
   if (!r.seen || !tok.object) return { changes: [] };   /* a request from before 0.4.0 has no baseline */
@@ -8325,11 +8327,11 @@ function spellHit(message, t) {
 }
 /** Whom a damage card is for: PF2e's target, else Toolbelt's rows, else whom its roller has targeted now. [{ target, share }], share null while its basic save isn't rolled:
     Toolbelt rolls those on this very card, after it is posted. */
-function handTargets(combat, message, every = false, keepZero = every) {
+function handTargets(combat, message, every = false, keepZero = false) {
   const scene = sceneOf(combat), one = message.flags?.pf2e?.context?.target?.token, th = message.flags?.[TOOLBELT]?.targetHelper ?? {};
-  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : spellHit(message, t); };
+  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : spellHit(message, t); };   /* bySave: only a save can be rolled again to nothing; a later miss with the same spell is another attack's */
   const list = one ? [tokenByUuid(scene, one)] : th.targets?.length ? th.targets.map(u => tokenByUuid(scene, u)) : [...(message.author?.targets ?? [])].map(t => t.document ?? t);
-  return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && (every || reactsLikeParty(t.actor))).map(t => ({ target: t, share: saved(t) })).filter(x => keepZero || x.share !== 0);
+  return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && (every || reactsLikeParty(t.actor))).map(t => ({ target: t, share: saved(t), bySave: !!basic.length })).filter(x => every || x.share !== 0 || keepZero && x.bySave);
 }
 /** Its damage, before it is applied: the champion's reactions and the others that answer damage, with what was already used against the hit. Something used: the card
     waits for Apply (`handApply`); nothing: PF2e's own buttons, as ever. */
@@ -8365,6 +8367,12 @@ async function handDamage(combat, tok, message, early = null) {
   await save(combat, id, { state: "ready", reaction: whole({ ...request(combat, id).reaction, words: words.join(" "), apply, only: list.length === 1 }) }); handLive.delete(id);
   if (!hurt) return doReaction(combat, id);   /* nothing to press: it repented */
 }
+/** A save rolled again to no damage before Apply: what was used for that creature's sake had nothing to answer, so those reactions are back; nothing is cast for them before this (0.87.8). */
+async function nothingLeft(combat, id, scene, t, said) {
+  const who = scene.tokens.get(t); if (!who) return;
+  for (const x of answersOf(combat, id).filter(x => (x.ally ?? x.token) === t)) { const by = scene.tokens.get(x.token); if (by) await refund(combat, id, by, x.reaction, `${x.name}'s ${x.reaction} wasn't needed (${who.name}'s save was rolled again and there is no damage): ${pro("{their}", P(by, combat))} reaction is back.`); }
+  said.push(`${who.name} takes no damage: the save was rolled again.`);
+}
 /** Apply on the strip: the damage with what the reactions change, by the same steps as a Runner's Strike. "Use the card's buttons" (`past`): she applies it and is told how. */
 async function handApply(combat, id, tok) {
   const r = request(combat, id), message = game.messages.get(r.reaction.card), roll = message?.rolls?.[0], scene = sceneOf(combat), past = !!r.reaction.past, said = [], on = [];
@@ -8372,7 +8380,7 @@ async function handApply(combat, id, tok) {
   await save(combat, id, { state: "running", go: false, log: { 0: { applying: true } } });
   const now = handTargets(combat, message, false, true);   /* a hero point may have changed a save since */
   try { for (const { t, share: then, fixed } of r.reaction.apply ?? []) {
-    if (!fixed && now.some(x => x.target.id === t && x.share === 0)) continue;   /* rerolled to no damage at all (0.87.8) */
+    if (!fixed && now.some(x => x.target.id === t && x.share === 0)) { await nothingLeft(combat, id, scene, t, said); continue; }   /* rerolled to no damage at all (0.87.8) */
     const share = fixed ? then : now.find(x => x.target.id === t)?.share ?? (now.length ? 0 : then), target = scene.tokens.get(t); if (!target?.actor || request(combat, id).log?.[0]?.did?.[t]) continue;
     const hit = Math.floor(roll.total * share), hm = harmFor(combat, id, 0, target, hit), block = !!r.log?.[0]?.shieldBlock || !!hm.spellBlock, drop = r.log?.[0]?.harm?.[t]?.drop;
     await save(combat, id, { log: { 0: { did: { [t]: true } } } });   /* first: never applied twice */
@@ -8447,8 +8455,10 @@ async function condNow(combat, id) {
   const r = request(combat, id); if (!r || running.has(id) || ["manual", "running"].includes(r.state) || !condSeen.get(id)?.length) return;
   if (r.state === "done" && finishedOf(turns(combat).requests, combat.round, combat.combatant?.id)?.id !== id) return;   /* a finished turn only while it is still its turn (0.39.2) */
   const tok = sceneOf(combat)?.tokens.get(r.tokenId); if (!tok) return;
-  running.add(id); try { await condGate(combat, id, Math.max(0, (r.pos ?? 1) - 1), tok, `cond-${clock().toString(36)}`); } finally { running.delete(id); }
-  const n = request(combat, id); if (n?.state === "saves" && saveArrived(combat, n)) setTimeout(() => doIt(combat, id, { resume: true }).catch(turnFault), 0);   /* the last save rolled while the question was open had nobody to go on for it (0.87.8) */
+  running.add(id); try { await condGate(combat, id, Math.max(0, (r.pos ?? 1) - 1), tok, `cond-${clock().toString(36)}`); }
+  finally { running.delete(id);
+    const n = request(combat, id), gone = (n?.log?.[n.pos ?? 0]?.waiting ?? []).some(t => !sceneOf(combat)?.tokens.get(t));
+    if (n?.state === "saves" && (gone || saveArrived(combat, n))) setTimeout(() => doIt(combat, id, { resume: true }).catch(turnFault), 0); }   /* the last save rolled, or its roller removed, while the question was open had nobody to go on for it (0.87.8) */
 }
 /** Comforting Presence for each creature that became frightened or stupefied (0.39.0, Moment H), in one question (key `cond` after a step, or its
     own key while the turn waits). Returns null to go on, "manual" or "gone". */
