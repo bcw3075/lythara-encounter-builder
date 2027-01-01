@@ -31,7 +31,7 @@
    A plan never says a target's real AC: the minds guess it from their own level. */
 import { dangerOf } from "./layers.mjs";
 import { reach } from "./boards/geometry.mjs";
-import { rendable, leaps, alight, inWater, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
+import { rendable, shrugged, leaps, alight, inWater, ranksAt, AIM, AREAS, C, DO, GOAL, MAX, POOLS, STRIKES, coverOf, flanks, flankedAt, backOpen, sheltered, areaReady, armsReach, aims, canDemoralize, canHold, canRaise, caught, cornerOk, escapable, fleesFrom, has, holderOf, stuck, caughtIds, atk, attackNumbers, canHit, canStand, chargeReady, clearPlan, dist, flood, foeGap, gap, gapTo, hitWith, inHand, leg, left as uses, loe, movesTo, oneOk, open, pace, runs, trod, put, putWay, st, standable, stepCost, up } from "./engine.mjs";
 import { MODULE, modulesOf, handToHand, shieldLine } from "./modules.mjs";
 import { gifted } from "./abilities.mjs";
 import { aimCandidates } from "../../scripts/area.mjs";
@@ -416,7 +416,7 @@ function areaFrom(i, x, y, left, many, anyone, cap) {
   let b = null; const c = st.card[i];
   for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (ONLY !== null && !ONLY.ks.includes(k)) continue; if (AIMED.has(a.type) || !areaReady(i, k) || a.cost > left || a.cost > 1 && a.pool != null && avoids(i) && a.traits.includes("manipulate") && watched(i, x, y)) continue; if (foeGap(i, x, y) > a.size + (a.range ?? 0)) continue;
     for (const s of aimCandidates(a, { square: [x, y], size: st.sz[i] }, foeList, { range: a.range, cap })) { const p = s.at ?? s.toward ?? [0, 0]; if (p[0] < 0 || p[1] < 0 || p[0] >= AIM) continue; const aim = p[1] * AIM + p[0]; if (a.type === "burst" && !cornerOk(i, k, aim, x, y)) continue; const g = caught(i, k, aim, x, y); if (g.friends) mark(i, "ownSide"); if (g.friends && !anyone || err.t >= 0 && !caughtIds.includes(err.t) || ONLY !== null && !caughtIds.some(t => st.side[t] !== st.side[i] && up(t) && ONLY.fits(t))) continue;
-      let n = g.foes; if (!a.parts.length && n) for (const t of caughtIds) if (st.side[t] !== st.side[i] && up(t) && (a.res[1].conds.length || LAYERS && a.res[1].prone) && a.res[1].conds.every(q => has(t, q.k) >= q.v) && (!a.res[1].prone || st.prone[t] || st.z[t])) n--;   /* nothing new for that one */
+      let n = g.foes; if (!a.parts.length && n) for (const t of caughtIds) if (st.side[t] !== st.side[i] && up(t) && (a.res[1].conds.length || LAYERS && a.res[1].prone) && (a.res[1].conds.every(q => has(t, q.k) >= q.v) || shrugged(i, k, t) /* he has heard one of them croak this round and shrugged it off */) && (!a.res[1].prone || st.prone[t] || st.z[t])) n--;   /* nothing new for that one */
       if (n >= many && (!b || n > b.foes || n === b.foes && a.parts.length && !b.hurts)) b = { k, aim, foes: n, hurts: a.parts.length > 0 }; } }
   return b;
 }

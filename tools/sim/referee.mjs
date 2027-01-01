@@ -4,6 +4,8 @@
    ended), which the engine only announces; never from the engine's own state. After every action and at every turn's end the two must say the same. */
 import { BOUND, H, HARD, W } from "./maps.mjs";
 import { AT, C, C_NAME } from "./powers.mjs";
+import { gapFt } from "./rules.mjs";
+const apart = (st, a, b, reach = 0) => gapFt(st.x[a], st.y[a], st.sz[a], st.x[b], st.y[b], st.sz[b], reach);
 
 const POOLS = 40, MAX = 24;   /* the engine's most stores of spells and most creatures (it can't be asked: it reads this file) */
 
@@ -81,7 +83,7 @@ export const record = {
   /* "Immobilizing Thrust": over once its maker moves, strikes with the spear again, or falls */
   released(src) { book.timed = book.timed.filter(e => e.src !== src || e.k !== C.IMMOBILIZED); },
   escaped(i) { book.own[C.IMMOBILIZED * MAX + i] = 0; book.timed = book.timed.filter(e => e.who !== i || e.k !== C.IMMOBILIZED && e.k !== C.SPEED || !(e.dc > 0)); },
-  grabbed(st, g, v, level) { this.freed(g, v); book.held.push({ g, v, level, until: book.ended[g] + 2, a: spot(st, g), b: spot(st, v) }); },
+  grabbed(st, g, v, level, a = -1) { this.freed(g, v); book.held.push({ g, v, level, until: book.ended[g] + 2, a: spot(st, g), b: spot(st, v), tongue: !!st.card[g].strikes[a]?.tongue }); },
   kept(g, v) { for (const h of book.held) if (h.g === g && h.v === v) h.until = book.ended[g] + 2; },
   freed(g, v) { book.held = book.held.filter(h => h.g !== g || h.v !== v); },
   burning(i, type, p, times) { const m = meanOf(p, times), old = book.burns[i].get(type); if (old === undefined || m > old) book.burns[i].set(type, m); },
@@ -118,10 +120,10 @@ function compare(st, i) {
   for (let c = 0; c < KINDS; c++) for (let k = 0; k < n; k++) { const q = c * MAX + k; if (st.cv[q] !== want[q] || !record.loose && seen[q] !== want[q]) return `${C_NAME[c]} isn't what its own rule leaves`; }
   if (record.loose) return null;
   /* a hold ends when either of the two has left its square, the holder is down or the held one dead, and at the end of the holder's next turn */
-  if (book.held.length) book.held = book.held.filter(h => !st.out[h.g] && !st.dead[h.v] && spot(st, h.g) === h.a && spot(st, h.v) === h.b && book.ended[h.g] < h.until);
+  if (book.held.length) book.held = book.held.filter(h => !st.out[h.g] && !st.dead[h.v] && (h.tongue ? apart(st, h.g, h.v, 10) <= 10 : spot(st, h.g) === h.a && spot(st, h.v) === h.b && book.ended[h.g] < h.until));
   let there = 0; for (let g = 0; g < n; g++) if (st.holds[g]) for (let v = 0; v < n; v++) if (st.hold[v * MAX + g]) there++;
   if (there !== book.held.length) return "a hold isn't what its own rule leaves";
-  for (const h of book.held) if (st.hold[h.v * MAX + h.g] !== h.level || st.holdLeft[h.v * MAX + h.g] !== h.until - book.ended[h.g]) return "a hold isn't what its own rule leaves";
+  for (const h of book.held) if (st.hold[h.v * MAX + h.g] !== h.level || !h.tongue && st.holdLeft[h.v * MAX + h.g] !== h.until - book.ended[h.g]) return "a hold isn't what its own rule leaves";
   for (let v = 0; v < n; v++) { let m = 0; for (const h of book.held) if (h.v === v && h.level > m) m = h.level; if (st.held[v] !== m) return "a hold isn't what its own rule leaves"; }
   return book.due >= 0 && i === st.order[st.cur] && st.budget !== book.due ? "slowed or stunned took the wrong number of actions" : null;
 }

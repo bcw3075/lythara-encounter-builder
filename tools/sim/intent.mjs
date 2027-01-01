@@ -6,7 +6,7 @@
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { pullOf } from "./layers.mjs";
-import { AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown, mobOf } from "./engine.mjs";
+import { shrugged, AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown, mobOf } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { tripPays, afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
@@ -463,10 +463,11 @@ function croaks(i, w) {
   if (stuck(i) || !me.left) return; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, 30); if (s > -1 && dist[s] > 0) { putWay(i, s, 1, hinder || !feet ? null : (x, y) => foeGap(i, x, y) >= feet); if (leg.used) return; } spare(i, me.left, me.x, me.y);
 }
 /* the next of its named powers that has someone to work on */
+const shrugs = (i, name, t) => { const k = st.card[i].areas.findIndex(a => a.name === name); return k >= 0 && shrugged(i, k, t); };
 function croak(i, w, move = true) {
-  const c = st.card[i]; if (c.nature.written) { if (w.poweredAt !== st.turns) { w.poweredAt = st.turns; w.powered = NONE; } for (const [name, on] of c.nature.fights.is.powers ?? []) { if (w.powered.includes(name) || !named(i, name, t => on === "anyone" || has(t, C.FRIGHTENED) > 0 === (on === "frightened"), move)) continue; w.powered = [...w.powered, name]; mark(i, "ways", "uses a power"); return true; } return false; }   /* each of them once a turn */
+  const c = st.card[i]; if (c.nature.written) { if (w.poweredAt !== st.turns) { w.poweredAt = st.turns; w.powered = NONE; } for (const [name, on] of c.nature.fights.is.powers ?? []) { if (w.powered.includes(name) || !named(i, name, t => !shrugs(i, name, t) && (on === "anyone" || has(t, C.FRIGHTENED) > 0 === (on === "frightened")), move)) continue; w.powered = [...w.powered, name]; mark(i, "ways", "uses a power"); return true; } return false; }   /* each of them once a turn */
   for (const [name, on] of c.nature.fights.is.powers ?? []) { const k = c.areas.findIndex(a => a.name === name); if (k < 0 || !areaReady(i, k) || c.areas[k].cost > me.left) continue; const a = c.areas[k], fits = t => on === "anyone" || has(t, C.FRIGHTENED) > 0 === (on === "frightened");
-    if (a.type === "emanation") { caught(i, k, me.y * AIM + me.x, me.x, me.y); if (caughtIds.some(t => foe(i, t) && up(t) && fits(t))) { mark(i, "ways", "uses a power"); put(DO.AREA, k, me.y * AIM + me.x); return true; } } }
+    if (a.type === "emanation") { caught(i, k, me.y * AIM + me.x, me.x, me.y); if (caughtIds.some(t => foe(i, t) && up(t) && !shrugged(i, k, t) && fits(t))) { mark(i, "ways", "uses a power"); put(DO.AREA, k, me.y * AIM + me.x); return true; } } }
   return false;
 }
 const NONE = [];

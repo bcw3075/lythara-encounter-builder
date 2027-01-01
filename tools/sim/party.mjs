@@ -189,7 +189,7 @@ function spare(i) {
 function turn(i) {
   const c = st.card[i], left0 = st.left, back_ = c.role === "caster" || c.role === "healer"; N = weights(i); if (N) planNow(); size(i); if (!foes.length && !(N && runners.length || c.role === "healer")) return;   /* nobody left to fight: the healer sees to the others still (help may be on its way) */
   if (N && pose === "fall back") { if (leaves(i)) return; pose = "press"; }   /* he stays, so he fights like any other */
-  if (st.held[i] === 2) return void escape(i); const fast = stuck(i); if (fast && back_ && left0 === 3 && escape(i)) return;
+  if (st.held[i] === 2) return void escape(i); const fast = stuck(i); if ((fast || st.held[i]) && back_ && left0 === 3 && escape(i)) return;
   if (fast) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = left0; } else if (!start(i, left0)) return;
   const { x, y, par, left } = me, used0 = st.flour ? BIT.FLOURISH : 0, seen = new Map();
   /* the same foes in reach, seen the same way, with as many actions left: the same moves (only for those without spells, whose worth hangs on the very square) */

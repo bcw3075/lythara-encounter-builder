@@ -42,6 +42,9 @@ export const OWN = {
   "pragmatic aid": { purpose: "sets a foe up for a friend", give(c) { c.aids = true; } },   /* its text: engine.mjs, setUp */
   /* "[It] positions their spear defensively, gaining a +1 circumstance bonus to AC until the start of their next turn." */
   "spear parry": { purpose: "guards itself", give(c) { c.parries = true; } },
+  /* "If the boggard scout hits a creature with their tongue, that creature becomes Grabbed by the boggard. Unlike with a normal Grab, the creature isn't Immobilized, but it can't move beyond the reach of the boggard's tongue." NOT PLAYED: a hero severing the tongue (AC 13 to 15, 2 to 4 slashing) */
+  "tongue grab": { purpose: "catches one ten feet off", give(c, npc) { const item = npc.items.find(i => i.type === "melee" && (i.system.attackEffects?.value ?? []).includes("tongue-grab")), base = c.strikes.find(s => !s.ranged); if (!item || !base || c.strikes.some(s => s.tongue)) return;
+    c.strikes.push({ ...base, name: item.name, slug: "tongue", k: c.strikes.length, tongue: true, armed: false, hand: -1, bonus: item.system.bonus.value, traits: ["reach-10"], agile: false, parts: [{ n: 0, d: 1, flat: 0, type: "untyped", mask: 1 }], deadlyN: 0, deadlyD: 0, fatal: 0, effects: ["tongue-grab"], avg: 0, reach: 10, grab: 0, knock: 0, push: 0, pers: [], splash: [], alt: [], riders: null }); } },
   /* "The bugbear prowler Strides up to 10 feet and attempts to Grapple a creature they're undetected by. If they succeed, they also deal fist damage to that creature." One action (engine.mjs: creeps) */
   "bushwhack": { purpose: "seizes one who hasn't noticed it", give(c) { const k = c.strikes.findIndex(s => !s.ranged && /^fist$/i.test(s.name)); if (k >= 0) c.bushwhack = k; } },
   /* "They make one Strike with each of their two melee weapons, both against the same target. The target is automatically off-guard against the second attack." Two actions; the penalty for attacks as usual. The heroes' own rule plays it (engine.mjs: DO.FEINT) */
@@ -67,7 +70,7 @@ export const OWN = {
 };
 /** Gives a monster's card what its own abilities are worth. */
 export function grant(card, npc) {
-  if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'").replace(/^regeneration .*$/, "regeneration"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap") for (const q of card.powers) if (q.kind === "strike" && q.name === "Web") { q.verdict = "played"; q.why = ""; } }
+  if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'").replace(/^regeneration .*$/, "regeneration"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap" || n === "tongue grab") for (const q of card.powers) if (q.kind === "strike" && (q.name === "Web" || q.name === "Tongue")) { q.verdict = "played"; q.why = ""; } }
 }
 /** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
 export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && c.pack && c.mind === "animal");
