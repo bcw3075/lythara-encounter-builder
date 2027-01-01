@@ -185,7 +185,7 @@ function nearer(i, t, x, y, feet) {
 /** Shoots at t from (x, y). Beyond the first range increment of the shot it would take it first makes one move nearer when that brings it within it and leaves two attacks, or when the shots left are worth more from there. */
 function shoot(i, t, x, y, left) {
   arm(i); anyShot = true; const k = best(i, t, x, y, st.attacks, left, 2); anyShot = false; const s = k < 0 ? null : st.card[i].strikes[k]; let moved = false;
-  if (st.squares && left === 3 && !st.holds[i] && !stuck(i) && perch(i, t, x, y)) { x = leg.x; y = leg.y; left--; moved = true; }   /* N10c, a trial: a better place to shoot from, one Stride off, for its third and worst shot */
+  if (st.squares && left === 3 && !st.holds[i] && !stuck(i) && perch(i, t, x, y, s)) { x = leg.x; y = leg.y; left--; moved = true; }   /* N10c, a trial: a better place to shoot from, one Stride off, for its third and worst shot */
   if (!moved && s?.inc && left > 1 && gapTo(i, x, y, t) > s.inc) { const now = runOf(i, t, x, y, left, 2), pn = st.pn, pathN = st.pathN, par = leg.par;
     if (nearer(i, t, x, y, s.inc)) { const then = runOf(i, t, leg.x, leg.y, left - 1, 2); if (leg.there && run.n >= weigh(i).shotsLeft || then > now) { x = leg.x; y = leg.y; left--; } else { st.pn = pn; st.pathN = pathN; leg.par = par; } } }
   strikes(i, t, x, y, left, 2, 0);
@@ -298,10 +298,20 @@ function halt(i, t, x, y, par, left, to, most, reach) {
 }
 /* N10c, a trial: the shooter's square. Of the squares one Stride off from which it can still shoot t, the best to shoot from (SQUARES: who reaches it there, who gets to it with one Stride, who has a line on it and whether there is cover), when that beats where it stands by `perch`: the move costs it its third shot. True: the way is laid (leg) */
 const CLEAR = 1;   /* a FIRST GUESS: as bad as standing in one foe's reach */
-function perch(i, t, x, y) {
+function perch(i, t, x, y, shot) {
+  /* A goblin will wriggle past a body in the way. It counts the cost in range too.
+     It expects a raised shield to give as much protection as ordinary cover. */
+  const wriggle = process.env.SIM_LAYERS && !process.env.SIM_NO_WRIGGLE && st.walks && st.side[i] === 1 &&
+    st.card[i].traits?.includes("goblin") && shot?.inc && !shot.thrown && !shot.spell;
   const c = st.card[i], k = SQUARES.minds[c.mind] ?? 0; if (!k) return false; const at = (u, v, walk) => { const inReach = [], inStride = []; let shots = 0;
     for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j]) continue; const r = st.card[j].reach, d = r ? gapTo(i, u, v, j, r) : 1e9; if (d <= r) inReach.push(j); else if (d <= SQUARES.stride + r) inStride.push(j); if (st.card[j].strikes.some(z => z.ranged) && d > r && open(u + st.sz[i] / 2, v + st.sz[i] / 2, st.x[j] + st.sz[j] / 2, st.y[j] + st.sz[j] / 2)) shots += coverOf(i, u, v, j) ? .5 : 1; }
-    const flanked = wiseOf(c) && inReach.length > 1 && flankedAt(i, u, v) ? 1 : 0; const walled = st.walks && !process.env.SIM_NO_CLEAR ? coverOf(i, u, v, t) >= 2 ? CLEAR : 0 : 0;   /* in a real place: its own mark sits behind cover from here (2026-12-30: half the camp's shots went at heroes behind the camp's own crates; +2 to hit all round would make that camp win 44 fights in 100 instead of 20) */
+    const flanked = wiseOf(c) && inReach.length > 1 && flankedAt(i, u, v) ? 1 : 0;
+    const cover = st.walks && !process.env.SIM_NO_CLEAR ? coverOf(i, u, v, t) : 0;
+    let walled = cover >= 2 ? CLEAR : 0;   /* in a real place: its own mark sits behind cover from here (2026-12-30: half the camp's shots went at heroes behind the camp's own crates; +2 to hit all round would make that camp win 44 fights in 100 instead of 20) */
+    if (wriggle) {
+      const range = rangePenalty(gapTo(i, u, v, t), shot.inc, shot.max);
+      walled = range === null ? Infinity : (st.raised[t] ? 0 : cover) - range;
+    }
     return { u, v, inReach, inStride, flanked, shots, walk, walled, score: k * (-SQUARES.flanked * flanked - SQUARES.exposed * inReach.length - SQUARES.charge * inStride.length - SQUARES.shots * shots - walled) - SQUARES.walk * walk }; };
   const old = at(x, y, 0); if (old.score > -SQUARES.perch) return false; const par = leg.par; flood(i, x, y, st.diag, pace(i)); let best = null, bs = -1;
   for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > pace(i)) continue; const q = s >> 1, u = q % W, v = (q - u) / W; if (!standable(i, u, v) || !canStrike(i, t, u, v, 2)) continue; const e = at(u, v, dist[s]); if (!best || e.score > best.score) { best = e; bs = s; } }
@@ -339,7 +349,28 @@ function better(i, t, x, y, par) {
 }
 /* N11c: a shooter's last action in place of a weak shot. A foe has it in reach: a Step out of every reach. It stands in cover from somebody: Take Cover. Else one Stride to the square from which it can still shoot t, no foe reaches it, and it has cover from the most foes (more than here); the nearest of several. Sets leg when it moves. */
 const planned = kind => { for (let k = 0; k < st.pn; k++) if (st.pk[k] === kind) return true; return false; };   /* the cover it took last turn is over once this turn's shots are made: it has to be taken again (2026-12-30: until then every archer who stayed put wasted each second last action on a shot at -10) */
+/* After shooting, make them chase it. Only leave for more than a Step of extra room
+   from the nearest foe. Keep the mark within the first increment, or no farther
+   away if already beyond it. Of equal escapes the shorter walk wins. */
+function scatter(i, t, x, y, par) {
+  if (st.will?.post || st.prone[i] || stuck(i) || !st.pn || st.pk[st.pn - 1] !== DO.STRIKE) return false;
+  const s = st.card[i].strikes[st.pa[st.pn - 1]], near = foeGap(i, x, y);
+  if (!s.ranged || !s.inc || s.thrown || s.spell || near <= 5 || near >= s.inc || watched(i, x, y)) return false;
+  const far = Math.max(s.inc, gapTo(i, x, y, t));
+  const speed = pace(i);
+  flood(i, x, y, par, speed);
+  let to = -1, best = near + 5;
+  for (let z = 0; z < CELLS * 2; z++) {
+    if (!dist[z] || dist[z] > speed) continue;
+    const q = z >> 1, u = q % W, v = (q - u) / W, score = foeGap(i, u, v) - dist[z] / 10;
+    if (score <= best || gapTo(i, u, v, t) > far || !standable(i, u, v) || !canHit(i, s, t, u, v)) continue;
+    to = z; best = score;
+  }
+  if (to < 0) return false;
+  putWay(i, to, 1); return leg.used > 0;
+}
 function shelter(i, t, x, y, par, here) {
+  if (process.env.SIM_LAYERS && !process.env.SIM_NO_HARE && st.walks && here && st.side[i] === 1 && st.card[i].traits?.includes("goblin") && scatter(i, t, x, y, par)) return true;
   let reach = 0; for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !up(j) || st.gave[j] || st.nap[j] === 1) continue; const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r) reach++; }
   if (reach) return !stuck(i) && backOff(i, x, y, par); const now = sheltered(i, x, y); if (now && here && (!st.took[i] || planned(DO.STRIKE))) { put(DO.COVER); return true; } if (stuck(i) || st.prone[i]) return false;
   const p0 = leg.par; flood(i, x, y, par, pace(i)); let b = -1, w = now, d = 0;

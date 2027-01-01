@@ -2,7 +2,7 @@
    Each answer was worked out by hand from the habit's words in brains.mjs or packet.mjs. The habits of a place are also asked on a plain board.
    Also tested here are knowing one's own ground and its ways out (R4a, R4b) and when a remembered Reactive Strike is still to be feared. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
-const { scenariosFrom } = await import("./scenario.mjs"), engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), brains = await import("./brains.mjs"), { CELLS, W, SOLID } = await import("./maps.mjs"), { st, begin, DO } = engine;
+const { scenariosFrom } = await import("./scenario.mjs"), engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), brains = await import("./brains.mjs"), { CELLS, W, SOLID, BOUND } = await import("./maps.mjs"), { st, begin, DO } = engine;
 const item = (name, dmg, range) => ({ type: "melee", name, system: { bonus: { value: 9 }, damageRolls: { a: { damage: dmg, damageType: "slashing" } }, traits: { value: [] }, attackEffects: { value: [] }, ...(range ? { range: { increment: range } } : {}) } });
 const made = (items, mind) => ({ ...cardOf({ name: "Raider", type: "npc", items, system: { details: { level: { value: 1 } }, abilities: { int: { mod: 0 }, str: { mod: 3 } }, attributes: { ac: { value: 16 }, hp: { max: 20 }, speed: { value: 25, otherSpeeds: [] }, immunities: [], weaknesses: [], resistances: [] }, perception: { mod: 5, senses: [] }, saves: { fortitude: { value: 6 }, reflex: { value: 6 }, will: { value: 4 } }, skills: {}, traits: { size: { value: "med" }, value: ["humanoid"], rarity: "common" } } }), mind });
 const hero = (more = {}) => ({ ...heroCard({ role: "front-liner", name: "A", level: 1, ac: 18, hp: 60, saves: { fortitude: 5, reflex: 5, will: 5 }, speed: 25, perception: 0, traits: [], sneak: null, strikes: [{ name: "Sword", bonus: 9, damage: "1d8+4", type: "slashing", traits: [] }] }), ...more });
@@ -21,6 +21,50 @@ is("on a plain board nobody looks harder than usual", looks("cunning", false), [
 const shot = (mind, up, walks = true) => { const i = lay([[[8, 8], hero()], [[7, 11], hero()]], [12, 8], made([bow], mind), { walks, before: () => { st.raised[0] = up; } }); return brains.nearestHit(i, 12, 8, 2); };
 is("the nearer one, until he lifts his shield", ["simple", "cunning"].map(m => [shot(m, 0), shot(m, 1)]), [[0, 1], [0, 1]]);
 is("a beast, and anyone on a plain board, shoots the nearer one, shield or not", [shot("animal", 1), shot("cunning", 1, false)], [0, 0]);
+
+/* Two foes in line. The far one is just at the bow's first increment. A sidestep
+   can clear the nearer one, but going too far sideways would cost more than it buys. */
+{
+  const old = process.env.SIM_NO_WRIGGLE;
+  const shootPast = (flag, { kind = "goblin", raised = false, walks = true, edge = false } = {}) => {
+    if (flag === "1") delete process.env.SIM_NO_WRIGGLE; else process.env.SIM_NO_WRIGGLE = "1";
+    const i = lay([[[1, 8], hero()], [[5, 8], hero()]], [13, 8],
+      { ...made([bow], "cunning"), traits: [kind] }, { walks, thirds: true });
+    st.squares = true; st.raised[0] = +raised;
+    if (edge) for (let y = 0; y < CELLS / W; y++) st.cells[y * W + 12] = BOUND;
+    brains.shoot(i, 0, 13, 8, 3);
+    const moved = st.pk[0] === DO.STEP || st.pk[0] === DO.STRIDE;
+    const x = moved ? st.pa[0] : 13, y = moved ? st.pb[0] : 8;
+    const first = moved ? 1 : 0;
+    return [moved, engine.coverOf(i, x, y, 0), engine.gapTo(i, x, y, 0) <= 60,
+      [0, 1].every(j => st.pk[j + first] === DO.STRIKE && st.pb[j + first] === 0)];
+  };
+  const stays = [false, 1, true, true];
+  is("the goblin gets a clear line for both shots without losing range", shootPast("1"), [true, 0, true, true]);
+  is("a shield already up makes the sidestep pointless", shootPast("1", { raised: true }), stays);
+  is("at the edge of its post the only clear shots are too far", shootPast("1", { edge: true }), stays);
+  is("off, other folk and plain ground keep their shots", [shootPast("0"), shootPast("1", { kind: "orc" }), shootPast("1", { walks: false })], [stays, stays, stays]);
+  if (old === undefined) delete process.env.SIM_NO_WRIGGLE; else process.env.SIM_NO_WRIGGLE = old;
+}
+
+/* Two shots at a foe 40 feet away. With open ground behind, a free goblin
+   can make it 60, but going the full 25 would leave a long shot next turn. */
+{
+  const old = process.env.SIM_NO_HARE;
+  const last = (flag, kind = "goblin", post = false) => {
+    if (flag === "1") delete process.env.SIM_NO_HARE; else process.env.SIM_NO_HARE = "1";
+    const i = lay([[[3, 8], hero()]], [11, 8],
+      { ...made([bow], "cunning"), name: post ? "Goblin Warrior" : "Raider", traits: [kind] }, { thirds: true });
+    if (post) st.will = { post: {}, only: null };
+    try { brains.shoot(i, 0, 11, 8, 3); } finally { st.will = null; }
+    const moved = st.pn === 3 && st.pk[2] === DO.STRIDE;
+    return [name(st.pk[0]), name(st.pk[1]), moved ? engine.gapTo(i, st.pa[2], st.pb[2], 0) : 0];
+  };
+  const stays = ["STRIKE", "STRIKE", 0];
+  is("fires twice then runs to the edge of bow range", last("1"), ["STRIKE", "STRIKE", 60]);
+  is("off, an orc or a lookout at its post stays put", [last("0"), last("1", "orc"), last("1", "goblin", true)], [stays, stays, stays]);
+  if (old === undefined) delete process.env.SIM_NO_HARE; else process.env.SIM_NO_HARE = old;
+}
 
 /* The sword at (8, 8) reaches (9, 8). It has struck at a passing foe before and has its reaction back. A grab leaves it free to strike, a restraint does not. */
 {
