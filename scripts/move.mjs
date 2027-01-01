@@ -72,10 +72,13 @@ export const blindFeet = (squares = [], size = 1, w) => squares.slice(1).reduce(
     diagonals in it. */
 export function diagonalsIn(squares = []) { let n = 0; for (let k = 1; k < squares.length; k++) n += Math.min(Math.abs(squares[k][0] - squares[k - 1][0]), Math.abs(squares[k][1] - squares[k - 1][1])); return n; }
 
+const NEAR_TIE = .001;   /* far below 5 ft even over the longest way looked at */
 /** The cheapest route for a Stride from `from` to `to`, counting as PF2e does: every other diagonal 10 ft, each difficult square entered 5 ft more,
     greater 10 more. The diagonal count runs across the whole turn (Rules ID 444: "your total diagonal movement across all your movement during your
     turn"), so `odd` says whether an odd number of diagonals has already been taken this turn: then the first diagonal here costs 10. world: { cols, rows, terrain(i, j) → 0 | 1 | 2, or null where a Stride can't go (deep water); blocked(i, j) → a trunk or rock in the
     square; creature(i, j) → null | "ally" | "enemy" (anyone else's space); wall(a, b) → a wall between two places it could stand }.
+    near(x, y), optional: how many foes it knows of could reach it with its top-left square there. Of ways that cost the same it takes the one where those
+    add up to least between its ends, and then one that leaves the next diagonal cheap (0.87.6): it never walks a foot further for it, and the cost told is the real one.
     budget: feet to look within. Returns { ok: true, route: [[x, y], ...from first to last], cost } or { ok: false, why, cost? }, why being
     "same", "off", "blocked", "terrain", "occupied" (the end square), "far" (cost is what it would take) or "noway". */
 export function findRoute({ from, to, size = 1, budget = 200, odd = false }, w) {
@@ -85,10 +88,12 @@ export function findRoute({ from, to, size = 1, budget = 200, odd = false }, w) 
   const best = new Map(), prev = new Map(), heap = [];
   const push = (c, s) => { heap.push([c, s]); let i = heap.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= heap[i][0]) break; [heap[p], heap[i]] = [heap[i], heap[p]]; i = p; } };
   const pop = () => { const top = heap[0], last = heap.pop(); if (heap.length) { heap[0] = last; let i = 0; for (;;) { const a = 2 * i + 1, b = a + 1; let m = i; if (a < heap.length && heap[a][0] < heap[m][0]) m = a; if (b < heap.length && heap[b][0] < heap[m][0]) m = b; if (m === i) break; [heap[m], heap[i]] = [heap[i], heap[m]]; i = m; } } return top; };
+  const seenNear = new Map(), nears = (x, y) => { const k = key(x, y); if (!seenNear.has(k)) seenNear.set(k, w.near(x, y)); return seenNear.get(k); };
   const start = `${key(...from)}|${odd ? 1 : 0}`; best.set(start, 0); push(0, start);
   const limit = Math.max(budget, 0) * 4 + 60; let cut = false;   /* look past the budget, so "too far" can say how far */
   while (heap.length) {
-    const [c, s] = pop(); if (c > (best.get(s) ?? Infinity)) continue;
+    const [at, s] = pop(); if (at > (best.get(s) ?? Infinity)) continue;
+    const c = Math.floor(at / FT + 1e-6) * FT;   /* what it costs: every price is a multiple of 5, the rest is `near` */
     const [sq, odd] = s.split("|"), [x, y] = sq.split(",").map(Number);
     if (x === to[0] && y === to[1]) {
       const route = []; for (let k = s; k; k = prev.get(k)) route.unshift(k.split("|")[0].split(",").map(Number));
@@ -100,7 +105,8 @@ export function findRoute({ from, to, size = 1, budget = 200, odd = false }, w) 
       if (w.wall([x, y], [nx, ny])) continue;
       const nc = c + (diag && odd === "1" ? 2 * FT : FT) + extraFor([x, y], [nx, ny], size, w);
       if (nc > limit) { cut = true; continue; }
-      const ns = `${key(nx, ny)}|${nodd}`; if (nc < (best.get(ns) ?? Infinity)) { best.set(ns, nc); prev.set(ns, s); push(nc, ns); }
+      const nat = nc + (at - c) + (!w.near ? 0 : nx === to[0] && ny === to[1] ? nodd * NEAR_TIE / 2 : Math.min(nears(nx, ny), 9) * NEAR_TIE);
+      const ns = `${key(nx, ny)}|${nodd}`; if (nat < (best.get(ns) ?? Infinity) - 1e-9) { best.set(ns, nat); prev.set(ns, s); push(nat, ns); }
     }
   }
   /* beyond where it looked isn't the same as no way; 0.57.0 (EB-28): a square walled in on every side is "no way" on a large map too, found by a
