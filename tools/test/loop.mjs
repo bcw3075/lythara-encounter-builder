@@ -1056,7 +1056,11 @@ for (const auto of [true, false]) { let looks = 0, dead = false; const asked = [
   check("lp-542 slowed or quickened gained or lost during its turn changes nothing until the next; stunned does; with no turn begun, as it stands", got.join() === "3,2,3,4,2,2", got.join());
   n({ quickened: 1 }, even); const late = w.f.hasteOnly(actor, {}, [], w.combat); n({ quickened: 1 }, { quickened: true, slowed: 0 }); const had = w.f.hasteOnly(actor, {}, [], w.combat);
   n({ slowed: 1 }, even); w.combat.turn = 1; const other = w.f.actionsOf(actor, w.combat);
-  check("lp-542b Haste cast on itself this turn gives no extra action to hold to; and on another's turn its own count is as it stands", late === false && had === true && other === 2, `${late} ${had} ${other}`); }
+  check("lp-542b Haste cast on itself this turn gives no extra action to hold to; and on another's turn its own count is as it stands", late === false && had.join() === "strike,stride" && other === 2, `${late} ${had} ${other}`); }
+/* 0.87.9: quickened by a boss's order: only what it names, once; with Haste too, either */
+{ const fx = [{ slug: "effect-bellowing-command", flags: { [ID]: { extraOnly: ["step", "stride"] } } }], actor = { itemTypes: { effect: fx } }, w = world({ real: ["hasteOnly"], extra: { paceOf: () => ({ quickened: true }) } }), h = (req = {}) => [w.f.hasteOnly(actor, req, [], w.combat)].flat().join();
+  const got = [h(), h({ done: [{ do: "strike" }] }), h({ done: [{ do: "step" }] }), (fx.push({ slug: "spell-effect-haste" }), h()), (fx[0].isExpired = true, h()), (fx.length = 0, h())];
+  check("lp-585 what an order's extra action can be spent on, until it is spent; Haste beside it widens it; gone with the effect", got.join("|") === "step,stride|step,stride|false|strike,stride,step|strike,stride|false", got.join("|")); }
 { const plan = { steps: [{ do: "demoralize", item: "demoralize", target: "E1" }] }, packet = { you: { abilities: [{ id: "demoralize" }] } };
   const w = world({ auto: false, real: ["judgeNow"], requests: { r: { state: "submitted", plan, packet, tries: 0 } },
     extra: { gather: async () => ({ actions: 1, targets: { E1: { name: "Hero", distance: 5 } }, abilities: [{ id: "demoralize", name: "Demoralize", kind: "action", cost: 1, skillMove: ST.skillMovesOf({ intimidation: 5 })[0] }] }),

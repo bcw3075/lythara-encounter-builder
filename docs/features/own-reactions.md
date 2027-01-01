@@ -1,13 +1,15 @@
 ---
 feature: own-reactions
 files: [scripts/trigger.mjs]
-functions: [fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave, fight.mjs:othersDamage]
+functions: [fight.mjs:hookAfterTrip, fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave, fight.mjs:othersDamage]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.75.0
 ---
 A monster's own reactions with no choice in them, taken by the module: AC against an attack (Nimble Dodge and its kin) and staying up at 1 HP (Ferocity). Goblin Scuttle is offered. Since 0.76.0 also reactions with a Strike, a save or a move.
 
 ## Decisions
+- **A Strike after its own Trip (0.87.9; the Ogre Boss's Sweeping Hook, the only core creature with one).** Its trigger is its own success, which no other reaction here has, so the card left it to the GM and the thinker never counted on it. Now a Trip that succeeds sets it off: on Auto the turn's action steps aside, as for a cast reaction, the Strike is made, and the turn goes on; otherwise it waits on the card. Only with the weapon in hand, the reaction unspent and the foe seen and still up.
+- **On its own turn such a Strike is one more attack (0.87.9):** it takes the penalty of the attacks before it (`ownTurnAttacks`, as since 0.59.0), and `runReaction` counts it on the turn, so what follows takes the penalty too. Which weapon made the Trip isn't on record: a creature with the hook in hand is taken to have used it.
 - **A monster Angel runs takes them by itself, Auto ticked or not (0.75.0; Angel's pick, hers to overrule).** As its Shield Block since 0.65.0: the attack or the damage is happening now, so there is no moment to ask. A monster not ticked for Angel is never touched: its reactions stay in the GM's list with their triggers.
 - **It dodges the first attack of its kind each round and never looks at the roll.** The trigger is being targeted. Waiting for a roll that the dodge would turn is a bonus the rules don't give. (Retract Body's own trigger is being hit.)
 - **Only what is read whole.** `readReaction` gives `sure` when it knows the trigger and every part of the effect, with no Requirements ("aware of the attack" is read as seeing the attacker) and no Frequency. 32 texts of the core creatures (23 before 0.76.0); `tools/test/triggers.json` holds each with its reading. What comes after the attack ("After the attack resolves, the crab can Stride") is a line for the GM.
@@ -56,6 +58,9 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - (own-13) {live} A goblin ends its Stride beside another that has an enemy two squares off, Auto ticked: it Steps up to the enemy by itself.
 - (own-14) {unit} The second time a monster's Ferocity keeps it up, its card and its record still say "Ferocity" (TF-27; lp-128b).
 - (own-15) {live} The same monster is kept up twice in one fight: both cards say "refuses to fall (Ferocity)".
+- (own-16) {unit} The text is read with the same weapon in trigger and effect; not with another, nor with anything more in it.
+- (own-17) {unit} On Auto the turn steps aside and goes on after; by hand it is offered; nothing without its reaction, the weapon in hand, sight, or a foe still up.
+- (own-18) {live} An Ogre Boss on Auto Trips a hero and succeeds: one ogre hook Strike follows by itself at the second attack's number, and a Strike planned after it takes the third's; its reaction is spent. On a failed Trip nothing follows.
 
 ## Traps
 - In Foundry's `moveToken` hook a token's x and y are still the old ones: `offerSteps` reads places through `landed()`. Without it Goblin Scuttle was offered by where the ally stood before its move (found by reading, 2026-12-24, after ER-C1 saw the same live).
