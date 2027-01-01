@@ -23,7 +23,7 @@ What has just shaken a monster: the packet tells it which friend was cut down in
 - **What steadies it is sent only beside something that shook it;** a foe's own wounds are already in `perceived`.
 
 ## How it works
-- **`criedAt`** (fight.mjs) finds this round's cries on its own side's turns and **`criesIn`** (pure) turns them into words by token; `buildPacket` puts them on the foes the creature looks at. A reaction or a party member's own shout isn't counted.
+- **`criedAt`** (fight.mjs) finds this round's cries on the turns of itself and the friends it is aware of and **`criesIn`** (pure) turns them into words by token; `buildPacket` puts them on the foes the creature looks at. A reaction or a party member's own shout isn't counted.
 - **`noteDropped`** (orders.md) keeps, on the turns flag under `dropped`, when a creature went to 0 hit points, which of the creatures that keep a notebook saw it and from how many feet (`saw`), whether one blow did it from full health (`one`; temporary hit points don't count), and which band it led (`lead`). A later blow on the body changes none of that; healing that gets it up clears it.
 - **`shakenFor`** (fight.mjs) gathers it for `packetBody`: falls since `deedsSince` that are still down, the notebook's badly hurt lines since then that the GM hasn't crossed out, the frightened value, and the friends and foes it knows of who can still fight, with their distance.
 - **`shakenView`** (pure) words it: `fell`, `hardBlowsFrom`, `frightened`, `alone` beside one of those, `standing` (friends and foes within 30 feet) and `steadiedBy` (its leader still up, foes it saw drop). **`bearsFear`** (pure) says who can be shaken at all.
