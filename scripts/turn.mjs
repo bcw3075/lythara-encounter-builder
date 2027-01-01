@@ -104,11 +104,12 @@ export function coverTaken(now, ch) {
     initiative, Attack Consequences, a Hide or a Sneak holds only while the senses allow it (W8: a creature found in the light, then gone into the dark; W4: stealth
     initiative wrote "observed" with no line of sight; a failed Hide's or Sneak's "observed" once the creature is in the dark). A GM's own state from
     Visioner's manager ("manual_action") is never second-guessed: the GM may let a quiet action pass (Hide). Answers null (it holds), "open" (no cover
-    or concealment: the hiding ends) or "seen" (the senses can't keep it seen). */
+    or concealment: the hiding ends) or "seen" (the senses can't keep it seen). A Diversion's hiding (0.87.7) needs neither
+    cover nor concealment: a Step keeps it, a longer walk and the turn's end take it (`endDiversion`, Visioner). */
 export const SEEN_RANK = { observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 3 };
 const AUTO_SEEN = ["seek_action", "encounter_stealth_initiative", "consequences_action", "hide_action", "sneak_action"];
 export function hidingHolds({ state, live, cover = "none", source = null, legendary = false, coverOnly = false, timed = false } = {}) {
-  if (coverOnly || timed || source === "manual_action" || !(state in SEEN_RANK) || !(live in SEEN_RANK)) return null;
+  if (coverOnly || timed || source === "manual_action" || source === "diversion_action" || !(state in SEEN_RANK) || !(live in SEEN_RANK)) return null;
   if (SEEN_RANK[state] >= 2) return SEEN_RANK[live] >= 1 || cover === "standard" || cover === "greater" || legendary ? null : "open";
   return AUTO_SEEN.includes(source) && SEEN_RANK[live] > SEEN_RANK[state] ? "seen" : null;
 }

@@ -3134,6 +3134,7 @@ if (process.argv.includes("--layouts")) { fs.mkdirSync(OUT, { recursive: true })
 }
 /* 0.51.0: keeping Visioner's stored hiding true with its automatic visibility on (the 2026-12-04 self-test's W2 to W8) */
 { const h = hidingHolds;
+  check("hh-dv a Diversion's hiding holds in the open (a Step keeps it), where a Hide's doesn't", h({ state: "hidden", live: "observed", source: "diversion_action" }) === null && h({ state: "hidden", live: "observed", source: "hide_action" }) === "open");
   check("sh-1 hiding holds only with cover or concealment from that creature (Hide, Sneak); Legendary Sneak keeps it; a cover-only, timed or GM's own override is left alone",
     h({ state: "hidden", live: "observed" }) === "open" && h({ state: "undetected", live: "observed", cover: "lesser" }) === "open" && h({ state: "unnoticed", live: "observed" }) === "open"
       && h({ state: "hidden", live: "concealed" }) === null && h({ state: "undetected", live: "hidden" }) === null && h({ state: "hidden", live: "observed", cover: "standard" }) === null
