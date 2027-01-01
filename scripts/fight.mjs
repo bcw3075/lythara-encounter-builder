@@ -3849,6 +3849,8 @@ async function runAbility(combat, id, i, step, tok, target) {
   const began = meNow(tok), ab = abilityList(actor).find(a => a.id === step.item); if (!ab && !(step.mode === "drink" && get().started)) throw new Error(`${tok.name} has no ${step.itemName} now.`);
   for (let guard = 0; guard < 10; guard++) {
     const now = nextAbility(get(), { mode: step.mode, flat: step.flat ?? 0, apply: applySetting(), selfCheck: !!step.selfCheck });
+    /* 0.87.9: a Strike after its own Trip comes once the Trip is whole, a critical one's 1d6 too: that may put them down first, and then nothing follows */
+    if (["next", "gm"].includes(now) && step.check === "trip" && get().check?.degree >= 2 && !get().hooked) { await record({ hooked: true }); await hookAfterTrip(combat, id, tok, target).catch(e => { if (e?.gone) throw e; faultIn("own reaction")(e); }); }
     if (now === "next" || now === "gm" || now === "ask") return now;
     if (!stepGate(now, id)) return "stopped";
     /* 0.76.0: a Rend is its Strike from the hit on: the party's Shield Block asked, the damage rolled as a hit's and applied once */
@@ -4063,7 +4065,6 @@ async function runAbility(combat, id, i, step, tok, target) {
           ...(went && request(combat, id).seen?.others?.[step.target] ? { [`requests.${id}.seen.others.${step.target}.square`]: squareOf(landed(target), scene) } : {}),   /* its own doing is no news */
           ...(hold === "mine" ? { [`grips.${tok.id}.${target.id}`]: null } : {}),
           ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, hand: byHand, ...(theirs || kept ? { cm: true } : {}) } } : {}) });
-        if (step.check === "trip" && rec.check.degree >= 2) await hookAfterTrip(combat, id, tok, target).catch(e => { if (e?.gone) throw e; faultIn("own reaction")(e); });   /* 0.87.9 */
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
         const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), formula = get().effects.damage;
