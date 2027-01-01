@@ -3195,6 +3195,19 @@ check("sh-4 what a Sneak leaves (Sneak, ID 63): critical failure spotted (back t
   guard("sh-7 a foe's Seek after which it perceives the monster counts in foundBy (u-197)", /action:seek/.test(body("foundBy")) && /HIDDEN\.includes\(stateOf\(by, tok\)\)/.test(body("foundBy")));
   guard("sh-8 a cleared override leaves the GM's own validation badge on every GM page (live test 0.51.0)", /removeOverridePair\?\.\(o, tok\.id\)/.test(body("dropFromBadge")) && /isGM/.test(body("dropFromBadge")) && /dropFromBadge\(tok, change\)/.test(m));
   guard("sh-9 a Seek result the sweep releases (dim light) still counts in foundBy, and the card names only who had it hidden (live test 0.51.0)", /seekReleased\.set\(/.test(body("honestHiding")) && /seekReleased\.get\(/.test(body("foundBy")) && /HIDDEN\.includes\(c\.was\) && c\.now/.test(body("honestWords"))); }
+/* 0.87.6, two finds of Codex's (2026-12-31), run on the real functions with stand-ins round them */
+{ const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8");
+  const whole = name => { const a = f.indexOf(`async function ${name}(`); return f.slice(a, f.indexOf("\n}\n", a) + 2); };
+  const run = async (src, name, env, ...args) => new Function(...Object.keys(env), `${src}; return ${name};`)(...Object.values(env))(...args);
+  const asked = [], waits = [], tok = { id: "a", getFlag: () => null, object: {} }; tok.parent = { tokens: new Map([["a", tok]]) };
+  const env = { lightsDone: () => new Promise(() => {}), sleep: ms => { waits.push(ms); return Promise.resolve(); }, unsettled: new Map([["a", { tok, walked: 0 }]]), canvas: { scene: null }, VISIONER: "v", visionerRests: async () => {}, fightOf: () => null, running: new Set(), turns: () => ({}), endDiversion: async () => {}, honestHiding: async t => { asked.push(t.id); } };
+  const ended = await Promise.race([run("let unsettledAll = false; " + whole("settleHiding"), "settleHiding", env).then(() => true, e => String(e)), new Promise(r => setTimeout(r, 1000, false))]);
+  check("sh-11 a light that never comes to rest holds the hiding up for three seconds, not for good", ended === true && asked.join() === "a" && waits[0] === 3000, { ended, asked, waits });
+  const mk = (id, sneaks) => ({ id, object: {}, actor: { isOfType: () => true }, getFlag: (_, k) => k === "sneak-active" ? sneaks : null });
+  const pairs = async (meSneaks, otherSneaks) => { const gone = [], me = mk("me", meSneaks), o = mk("o", otherSneaks); me.parent = o.parent = { id: "s", tokens: { contents: [me, o] } };
+    await run(whole("honestHiding"), "honestHiding", { avsOn: () => true, canvas: { scene: { id: "s" } }, inView: () => true, avsTools: async () => ({ om: { removeOverride: async (x, y) => { gone.push(`${x}>${y}`); return true; } } }), isLead: () => true, floorsMeet: () => true, staleState: async () => "open", stateOf: () => "hidden", overrideOf: () => ({ source: "sneak_action" }), freshState: async () => "observed", seekReleased: new Map(), VISIONER: "v", ID: "x" }, me, { both: true }); return gone.join(); };
+  const plain = await pairs(false, false), other = await pairs(false, true), own = await pairs(true, false);
+  check("sh-12 a creature in the middle of a Sneak keeps its hiding when somebody else moves; everybody else, and the one asked about, is settled as before", plain === "o>me,me>o" && other === "o>me" && own === "o>me,me>o", { plain, other, own }); }
 /* 0.51.1 (u-203): a Raise a Shield from before this turn began has ended by the rules (Darkmoon Vale 2026-12-05) */
 { const f = fs.readFileSync(path.resolve(HERE, "../../scripts/fight.mjs"), "utf8"); let up = null, stale = null;
   try { const a = f.indexOf("const RAISE_EFFECT"), b = f.indexOf("function abilityList("); [up, stale] = new Function(f.slice(a, b) + "; return [shieldUp, staleRaises];")(); } catch (e) { console.error(e); }

@@ -4318,6 +4318,7 @@ async function honestHiding(tok, { both = false } = {}) {
   for (const o of tok.parent.tokens.contents) {
     if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
+      if (tgt !== tok && tgt.getFlag?.(VISIONER, "sneak-active")) continue;   /* somebody else in the middle of a Sneak: its own result settles it, never a walk of `tok`'s (Codex, 2026-12-31) */
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
         if (await p.om.removeOverride(obs.id, tgt.id, { preserveTakeCoverTracking: true })) {   /* the hiding goes, a Take Cover's cover is Visioner's to end (0.87.5) */
@@ -4362,7 +4363,7 @@ export function hidingAtOnce(tok, { all = false, walked = false, moved = false }
 }
 async function settleHiding() {
   const every = unsettledAll, mine = [...unsettled.values()]; unsettledAll = false; unsettled.clear();
-  await lightsDone();
+  await Promise.race([lightsDone(), sleep(3000)]);   /* a torch carried on and on never stops this, and with it every turn that waits for it; once it rests, `watchLights` asks for everybody again (Codex, 2026-12-31) */
   if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
   await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
   for (const { tok, walked } of mine) {
