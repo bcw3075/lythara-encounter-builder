@@ -8,6 +8,7 @@ since: 0.77.0
 The party's reactions when the GM plays a monster by hand: asked from the monster's own chat cards, with the same questions as on a turn the module runs.
 
 ## Decisions
+- **A save rerolled to no damage is no damage (0.87.8).** When the only creature caught rerolled to a critical success before Apply, the list read again was empty and the old share was used. Applying keeps the zero now. (lp-878b)
 - **"Don't wait" leaves out the monsters too (0.79.0, the second review):** when the damage doesn't go on by itself, every creature the card is for is the GM's to apply, so a page that wakes up can't put it on a second time.
 - **Why (Rhea, 2026-12-05, in play):** "why was the champions resistance not asked to be applyed". Until 0.77.0 only the steps the module carries out itself asked anybody.
 - **Asked once the roll is on the table, and only about a hit (Angel's pick, 2026-12-25, hers to overrule).** PF2e rolls at the GM's click, so there is no moment before it; a miss leaves nothing to answer. A reaction that raises AC is then read against the roll, as Shield Block's kin are on a Runner's turn. The player's question says the attack hits, never whether the bonus is enough.

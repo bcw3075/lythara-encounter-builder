@@ -8,6 +8,7 @@ since: 0.20.0
 Player reactions during a monster's turn: Reactive Strike, Shield Block, Reactive Shield and Nimble Dodge asked at the right moment, in the player's window or on the GM's card. And monsters' Reactive Strikes on players' turns (0.21.0): offered on the GM's card, or taken at once by a monster with Angel and Auto ticked. And the party's own reactions (0.27.0): a reaction box for every party member, a champion's reaction to an ally's damage with the monster's repent or refuse, a reaction spell that shields its caster, and every reduction said in chat with its reason.
 
 ## Decisions
+- **A save that lands while a fear question is open is heard (0.87.8).** `condNow` holds the turn while it asks; the last save rolled in that time started nothing, and nothing came back for it. Now it looks once more as it lets go, as `doIt` does. (lp-878a)
 - **A reaction that waited doesn't fire once Auto or Angel is unticked (0.85.0):** after a pause, or behind another action, `doReaction` looks at both boxes again and leaves it for Do it. A press still runs it.
 - **One drag stands for one check (0.79.0, review 2):** a Tumble Through rolled within 15 s of a drag past the same foe is that drag's, once; the next failed one is a move of its own (lp-523b).
 - **A creature a monster shoves makes no move of its own (0.81.0):** the module's push sets off no reaction (`pushed`, read by `onTokenMoved`), as forced movement doesn't; grips it is pulled out of still end. A push the GM makes by hand is a token move like any other, as before.
