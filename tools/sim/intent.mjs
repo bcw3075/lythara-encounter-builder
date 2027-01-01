@@ -46,7 +46,9 @@ const pals = (i, w) => { let n = w.began + w.before; for (let j = 0; j < st.n; j
 const knewOf = (w, j) => { const b = st.card[j]; w.knew ??= []; if (b.might !== undefined && !st.dead[j]) w.knew[j] = { might: b.might }; return w.knew[j] ?? null; };
 const plead = (i, w) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && w.lost[j] && up(j) && st.gave[j]) n++; return n; };
 const inPlace = (j, x, y, feet) => gapFt(x, y, 1, st.x[j], st.y[j], st.sz[j]) <= feet;
-const intruder = (i, w) => { if (!w.post) return false; /* a scenario may give one that guards its place no post: then nobody enters it */ for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
+/* it lies hidden, strikes out of the dark ("Hidden Movement"), and nobody is near enough yet */
+const waitsDark = (i, w) => !!st.card[i].dark && st.hid[i] === 1 && !w.heldHurt && !intruder(i, w);
+const intruder = (i, w) => { if (!w.post) return false; /* a scenario may give one that guards its place no post: then nobody enters it */ if (st.card[i].dark && st.hid[i]) return foeGap(i, st.x[i], st.y[i]) <= 5 * pace(i) + 5 || w.waited >= LIES && packAt(i);   /* whoever strikes out of the dark lets them come: a Stride and two blows, or its friends have been fighting for a while (2027-01-01) */ for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && inPlace(j, w.post.x, w.post.y, w.post.feet)) return true; return false; };
 
 /* THE FIGHT IS BEHIND HIM (a trial, SIM_LAYERS=1): a watch who is nobody's soldier, a loose band's, doesn't stand at an empty track while his camp is cut down: when for AFAR.turns turns running every foe he knows of, by sight, by ear or from memory, is more than AFAR.feet from his post, he leaves it and goes. The drilled and the trained stay until told, and so do beasts, the mindless, and whoever wants above all to keep his place. In the night camp, raided from the back, the watch stood idle for 102 of 576 orc turns (2026-12-30). A noise far off still draws him: that is what a ruse is for. FIRST GUESSES */
 const AFAR = { feet: 60, busy: 30, turns: 2 };   /* busy: a foe with one of his band beside him isn't coming for the track, until he is this near */
@@ -89,6 +91,7 @@ function notice(i, w) {
 const SPRUNG = { near: 30, far: 120 };
 const webs = i => st.card[i].strikes.some(s => s.web);   /* a web is thrown from where it waits, and the rock has its own rules (climbing.mjs): the owner said yes to that spider */
 const packAt = i => { if (st.card[i].mind === "mindless" || webs(i)) return false; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && !st.gave[j] && !st.nap[j] && !st.hid[j] && gap(i, j) <= SPRUNG.far && foeGap(j, st.x[j], st.y[j]) <= SPRUNG.near) return true; return false; };
+const LIES = 2;
 const nearFoe = (i, feet) => foeGap(i, st.x[i], st.y[i]) <= feet;
 
 /* ---- giving up ---- */
@@ -285,7 +288,7 @@ const take = (w, intent, cause) => { w.intent = intent; w.cause = cause; w.word 
 /* the word of `about` an intent came from, for the count (natures/played.mjs) */
 const WORD = { [INTENT.DOWN]: ["bring down"], [INTENT.SHOOT]: ["shoot or cast"], [INTENT.SEIZE]: ["seize", "feed or hold", "feed"], [INTENT.GUARD]: ["guard its place", "guard its meal"], [INTENT.LURK]: ["guard its place", "lie in wait"], [INTENT.LINE]: ["hold the line"], [INTENT.HINDER]: ["answer a challenge"] };
 /** The best that is open now, leaving fleeing and yielding out. */
-function likeliest(i, w) { if (w.post?.told) return INTENT.GUARD;   /* a scenario put it at this post: that is its job, whatever its kind would rather do (fear and giving up are weighed elsewhere, and still take it off) */ for (const rank of st.card[i].nature.intents.is) { let b = 0, m = 0; for (const [k, when] of rank) { const v = WHEN[when]?.(i, w) ?? 0; if (v > m) { m = v; b = INTENT_KEY[k]; } } if (b) return b; } return INTENT.NONE; }
+function likeliest(i, w) { if (w.post?.told) return waitsDark(i, w) ? INTENT.LURK : INTENT.GUARD;   /* a scenario put it at this post: that is its job, whatever its kind would rather do (fear and giving up are weighed elsewhere, and still take it off) */ for (const rank of st.card[i].nature.intents.is) { let b = 0, m = 0; for (const [k, when] of rank) { const v = WHEN[when]?.(i, w) ?? 0; if (v > m) { m = v; b = INTENT_KEY[k]; } } if (b) return b; } return INTENT.NONE; }
 /* "A new intent must still be best at its next turn before it is taken": what lasts (someone fell, someone stands in its place) happened between its turns and is looked at again as its turn begins, so that is the next turn already. Only having been hurt, or not, is over with the one turn: a change that hangs on that alone waits one more.
    Not to flee or yield (quits), and not to stop lying in wait: whoever is struck there is found */
 function passing(i, w) { if (w.intent === INTENT.LURK || !w.heldHurt && w.cause !== CAUSE.HIT && w.cause !== CAUSE.STUNG) return false; const h = w.heldHurt; w.heldHurt = h ? 0 : 1; const same = likeliest(i, w) === w.intent; w.heldHurt = h; return same; }
@@ -533,7 +536,7 @@ function lags(i, w) {
 /** The turn of a creature with a nature. */
 export function act(i) {
   const w = st.will; w.only = w.how = null; notice(i, w); decide(i, w); if (st.card[i].nature.picks) { mark(i, "mind"); mark(i, "discipline"); for (const k of WORD[w.intent] ?? []) mark(i, "about", k); } st.maul = weigh(i).fallen > 0 ? 1 : 0;
-  if (w.intent === INTENT.FLEE || w.intent === INTENT.FETCH) return void bolt(i, w); if (w.intent === INTENT.YIELD) return void DOES[INTENT.YIELD](i, w); if (w.intent === INTENT.LURK && !w.post) return;
+  if (w.intent === INTENT.FLEE || w.intent === INTENT.FETCH) return void bolt(i, w); if (w.intent === INTENT.YIELD) return void DOES[INTENT.YIELD](i, w); if (w.intent === INTENT.LURK && (!w.post || waitsDark(i, w))) return;
   if (quails(i, w)) return;
   if (stuck(i) && w.intent !== INTENT.LURK) { if (w.intent === INTENT.SHOOT || w.intent === INTENT.HINDER) { if (st.held[i] !== 2) { me.x = st.x[i]; me.y = st.y[i]; me.par = st.diag; me.left = st.left; if (croak(i, w)) return; } } const f = nearestHit(i, st.x[i], st.y[i], 1); if (f >= 0) w.aim = f; return void heldFast(i); }
   if (w.intent === INTENT.LURK) return void DOES[INTENT.LURK](i, w);

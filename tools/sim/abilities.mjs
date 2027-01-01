@@ -47,6 +47,10 @@ export const OWN = {
     c.strikes.push({ ...base, name: item.name, slug: "tongue", k: c.strikes.length, tongue: true, armed: false, hand: -1, bonus: item.system.bonus.value, traits: ["reach-10"], agile: false, parts: [{ n: 0, d: 1, flat: 0, type: "untyped", mask: 1 }], deadlyN: 0, deadlyD: 0, fatal: 0, effects: ["tongue-grab"], avg: 0, reach: 10, grab: 0, knock: 0, push: 0, pers: [], splash: [], alt: [], riders: null }); } },
   /* "The bugbear prowler Strides up to 10 feet and attempts to Grapple a creature they're undetected by. If they succeed, they also deal fist damage to that creature." One action (engine.mjs: creeps) */
   "bushwhack": { purpose: "seizes one who hasn't noticed it", give(c) { const k = c.strikes.findIndex(s => !s.ranged && /^fist$/i.test(s.name)); if (k >= 0) c.bushwhack = k; } },
+  /* "If [it] starts their turn undetected by a creature or merely hidden from it, that creature is off-guard against [its] attacks until the end of [its] turn." (engine.mjs: fromDark) */
+  "hidden movement": { purpose: "out of the dark at one who hasn't noticed it", give(c) { c.dark = true; } },
+  /* "[It] masks their stench with curated herbs, suppressing their stench aura." Free, and free to end: masked while it lies hidden, let loose as soon as it shows itself (engine.mjs: masked) */
+  "mask stench": { purpose: "masks its stench while it waits", give(c) { c.masks = true; } },
   /* "They make one Strike with each of their two melee weapons, both against the same target. The target is automatically off-guard against the second attack." Two actions; the penalty for attacks as usual. The heroes' own rule plays it (engine.mjs: DO.FEINT) */
   "twin feint": { purpose: "a stab to open him, a stab to hurt him", give(c) { const k = c.strikes.flatMap((s, k) => !s.ranged && !s.act && !s.spell && s.armed ? [k] : []); if (k.length >= 2 && !c.feint) c.feint = k.slice(0, 2); } },
   /* "The ghoul jumps up to half its Speed. This movement doesn't trigger reactions." (engine.mjs: leaps) */
