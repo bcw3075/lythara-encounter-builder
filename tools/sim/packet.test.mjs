@@ -53,6 +53,18 @@ export function ruleTests(t) {
     is("down, up, and up behind a wall", [told(0), told(1), told(1, true)], [0, 1, 0]); });
   group("a reaction seen used", () => { let got; const k = P.knowing(() => { got = st.react[0]; }, { guard: true }), set = field([fighter("A"), orc("tactician", {}, "trained")], [[6, 5], [5, 5]]); begin(set); k.memory.begin(set); st.order[0] = 1; k.memory.turn(1); k.memory.did("reactive", 0); k.think(1); const now = got; k.memory.turn(1); k.think(1); is("spent this turn, ready the next", [now, got], [0, 1]); });
 
+  /* The tactician saw the sword answer a move. Next turn the reaction may be back. While the swordsman is visibly paralyzed the square is safe, and when he recovers the same memory warns it again. */
+  group("a remembered sword and a foe who cannot use it", () => {
+    const got = [], set = field([fighter("A"), orc("tactician", {}, "trained")], [[6, 5], [5, 5]]);
+    const k = P.knowing(i => { got.push(brains.watched(i, 5, 5)); }, { guard: true });
+    begin(set); k.memory.begin(set); st.round = 1; st.order[0] = 1; st.left = 3;
+    k.memory.turn(1); k.memory.did("reactive", 0); k.think(1);
+    st.round = 2; k.memory.turn(1); k.think(1);
+    st.cv[C.PARALYZED * MAX] = 1; k.think(1);
+    st.cv[C.PARALYZED * MAX] = 0; k.think(1);
+    is("spent, ready, paralyzed, recovered", got, [false, true, !!process.env.SIM_NO_LIMP, true]);
+  });
+
   /* PACK. A friend hits the farther hero ([5, 9], 20 feet off) while the other stands at [5, 7], 10 feet off. An animal that sees it goes for that one ("allies did: M2 hit E2"); one with a wall between it and the friend doesn't know, and takes the nearer; one with no Discipline is told nothing of it. (The friend stands at [9, 9], in nobody's reach, so no flank draws anyone) */
   group("whom the pack is on comes from what it saw its friend do", () => { const goes = (discipline, blind) => { const c = bare(); if (blind) for (let y = 8; y < H; y++) for (let x = 7; x < 12; x++) c[y * W + x] = SOLID; const k = laid([fighter("A"), fighter("B"), orc("animal", {}, discipline), orc("animal", {}, discipline)], [[5, 7], [5, 9], [5, 5], blind ? [13, 9] : [9, 9]], 2, { cells: c }); k.memory.attack(3, 1, 2); k.think(2); const s = planOf().find(p => p[0] === DO.STRIKE); return s?.[2]; };
     is("seen, unseen, of no pack", [goes("pack", false), goes("pack", true), goes("none", false)], [1, 0, 0]); });

@@ -1,6 +1,6 @@
 /* The tests of older habits in a real place (`st.walks`): going to a noise (R3a, R3d), shooting after a walk (R3b), stopping short of a foe in sight (R3c), a scenario whose people can't walk out (R4c), stepping off rather than a hopeless last blow (R5b), and how hard a foe looks to hit, with the choice of whom to shoot (R5a, R5c, R6). Run: node tools/sim/habits.test.mjs. A run of its own.
-   Each answer was worked out by hand from the habit's words in brains.mjs; each is also asked on a plain board, where the habit is off and another answer must come: so the test would see it gone.
-   NOT TESTED HERE: knowing one's own ground and its ways out (R4a, R4b), which only whole fights cover. */
+   Each answer was worked out by hand from the habit's words in brains.mjs or packet.mjs. The habits of a place are also asked on a plain board.
+   Also tested here are knowing one's own ground and its ways out (R4a, R4b) and when a remembered Reactive Strike is still to be feared. */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path";
 const { scenariosFrom } = await import("./scenario.mjs"), engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), brains = await import("./brains.mjs"), { CELLS, W, SOLID } = await import("./maps.mjs"), { st, begin, DO } = engine;
 const item = (name, dmg, range) => ({ type: "melee", name, system: { bonus: { value: 9 }, damageRolls: { a: { damage: dmg, damageType: "slashing" } }, traits: { value: [] }, attackEffects: { value: [] }, ...(range ? { range: { increment: range } } : {}) } });
@@ -21,6 +21,30 @@ is("on a plain board nobody looks harder than usual", looks("cunning", false), [
 const shot = (mind, up, walks = true) => { const i = lay([[[8, 8], hero()], [[7, 11], hero()]], [12, 8], made([bow], mind), { walks, before: () => { st.raised[0] = up; } }); return brains.nearestHit(i, 12, 8, 2); };
 is("the nearer one, until he lifts his shield", ["simple", "cunning"].map(m => [shot(m, 0), shot(m, 1)]), [[0, 1], [0, 1]]);
 is("a beast, and anyone on a plain board, shoots the nearer one, shield or not", [shot("animal", 1), shot("cunning", 1, false)], [0, 0]);
+
+/* The sword at (8, 8) reaches (9, 8). It has struck at a passing foe before and has its reaction back. A grab leaves it free to strike, a restraint does not. */
+{
+  const { C, MAX } = engine, old = process.env.SIM_NO_LIMP;
+  const risk = ({ condition, held = 0, second = false, wall = false } = {}) => {
+    const sword = () => hero({ reactive: [0] });
+    const i = lay([[[8, 8], sword()], [[9, 7], sword()]], wall ? [11, 8] : [9, 8], made([blade], "tactician"), { cells: wall ? [8 * W + 10] : [] });
+    st.seen[0] = st.react[0] = 1;
+    if (second) st.seen[1] = st.react[1] = 1;
+    if (condition !== undefined) st.cv[condition * MAX] = 1;
+    st.held[0] = held;
+    return brains.watched(i, 9, 8);
+  };
+  const unable = () => [risk({ condition: C.PARALYZED }), risk({ held: 2 }), risk({ condition: C.FLEEING })];
+  try {
+    delete process.env.SIM_NO_LIMP;
+    is("a remembered sword, free or grabbed, still threatens", [risk(), risk({ held: 1 })], [true, true]);
+    is("paralyzed, restrained or fleeing, it cannot strike", unable(), [false, false, false]);
+    is("another sword still reaches the square", risk({ held: 2, second: true }), true);
+    is("behind the rock it cannot see the swordsman is paralyzed", risk({ condition: C.PARALYZED, wall: true }), true);
+    process.env.SIM_NO_LIMP = "1";
+    is("the old way fears all three", unable(), [true, true, true]);
+  } finally { if (old === undefined) delete process.env.SIM_NO_LIMP; else process.env.SIM_NO_LIMP = old; }
+}
 
 /* R5b: +9 against AC 18, the third blow at -10: only a 19 or 20 hits. One action left after two blows: with a mind it Steps out of his reach (the hero stands at (8, 8), so to column 10); a beast and the mindless swing on */
 const last = (mind, walks = true) => plan(lay([[[8, 8], hero()]], [9, 8], made([blade], mind), { walks, thirds: true, left: 1, before: () => { st.attacks = 2; } }))[0];
@@ -53,6 +77,26 @@ const close = (mind, walks = true, left = 2) => plan(lay([[[12, 8], hero()]], [3
 is("no blow left on arrival: who has a mind stops short", MINDS.map(m => close(m)), [["STRIDE 6,8"], ["STRIDE 6,8"], ["STRIDE 8,8", "STRIDE 11,8"], ["STRIDE 8,8", "STRIDE 11,8"]]);
 is("on a plain board it goes right up to him", close("cunning", false), ["STRIDE 8,8", "STRIDE 11,8"]);
 is("with a blow left on arrival it goes in and strikes", close("cunning", true, 3), ["STRIDE 8,8", "STRIDE 11,8", "Blade 0"]);
+
+/* R4a and R4b. From (3, 8) its ten squares of ground end at column 13. The west exit is in them, the east exit is not. Rough ground in columns 13 and 14, the only rock in column 15. */
+const { knowing } = await import("./packet.mjs"), { HARD, OPEN } = await import("./maps.mjs");
+const homeGround = home => {
+  const row = 8 * W, west = row, east = row + W - 1, cells = new Uint8Array(CELLS);
+  cells[row + 13] = cells[row + 14] = HARD; cells[row + 15] = SOLID;
+  const set = { seed: 1, cards: [hero(), made([blade], "cunning")], at: [[4, 8], [3, 8]], index: [-1, -1], xp: 0, shape: "test",
+    ...(home ? { scenario: "test" } : {}), map: { kind: "test", cells, solid: true }, setting: { exit: { at: [west, east] } } };
+  let ground;
+  const k = knowing(() => { ground = [st.cells[row + 13], st.cells[row + 14], st.cells[row + 15], st.solid]; }, { guard: true, natures: true });
+  begin(set); k.memory.begin(set); st.round = 1; st.order[0] = 1; st.cur = 0; st.left = st.budget = 3;
+  k.memory.turn(1); k.think(1);
+  const exits = k.will(1).exits;
+  return { exits: [exits.has(west), exits.has(east)], ground };
+};
+const home = homeGround(true), away = homeGround(false);
+is("R4a: at home it knows both ways out", home.exits, [true, true]);
+is("R4a: on a plain board it knows only the way out on its ground", away.exits, [true, false]);
+is("R4b: at home it knows both rough squares and the rock", home.ground, [HARD, HARD, SOLID, true]);
+is("R4b: on a plain board it takes everything past column 13 for open", away.ground, [HARD, OPEN, OPEN, false]);
 
 /* R4c: a board of 12 by 6, a wall across it in column 6. With a gap in the wall the party can walk to the goblin and to the way out; without one the scenario is refused, and with the goblin on the party's side the way out is what is missing. A gap that is only a diagonal past two corners of rock is no gap */
 const loads = (gap, at = [9, 2, 2, 2]) => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "habits-")), rows = Array.from({ length: 6 }, (_, y) => Array.from({ length: 12 }, (_, x) => gap(x, y) ? 0 : 3)); fs.writeFileSync(path.join(dir, "a.scenario.json"), JSON.stringify({ id: "a", shows: "x", good: ["x"], level: 1, party: { size: 1, at: [0, 0, 2, 2] }, board: "b", groups: [{ id: "g", at, cast: [["Goblin Warrior", 1, 1]] }], exit: [11, 5, 1, 1] })); fs.writeFileSync(path.join(dir, "boards.json"), JSON.stringify([{ name: "b", kind: "test", w: 12, h: 6, dark: false, cells: rows.map(r => r.join("")), segs: [], covers: [], rooms: [], lights: [], doors: [], daylight: [], cut: null, pieces: [], scenes: [{ id: "x", reason: "x", heroes: [0, 0, 2, 2], monsters: [9, 2, 2, 2] }] }])); try { scenariosFrom(dir); return "loads"; } catch (e) { return e.message.replace("scenario a: ", ""); } finally { fs.rmSync(dir, { recursive: true }); } };

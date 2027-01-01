@@ -377,7 +377,19 @@ function dreaded(i) { let any = false; for (let j = 0; j < st.n; j++) if (st.sid
 /* a friend is up, and none has a foe in reach yet */
 function friendsComing(i) { let any = false; for (let j = 0; j < st.n; j++) if (j !== i && st.side[j] === st.side[i] && up(j)) { any = true; if (foeGap(j, st.x[j], st.y[j]) <= Math.max(5, st.card[j].reach)) return false; } return any; }
 /** Standing at (x, y), is it in reach of a foe that has been seen to use Reactive Strike and has a reaction left? */
-export function watched(i, x, y) { for (let j = 0; j < st.n; j++) { if (st.side[j] === st.side[i] || !st.seen[j] || !st.react[j] || !up(j)) continue; for (const k of st.card[j].reactive) { const r = st.card[j].strikes[k].reach; if (gapTo(i, x, y, j, r) <= r) return true; } } return false; }
+export function watched(i, x, y) {
+  for (let j = 0; j < st.n; j++) {
+    if (st.side[j] === st.side[i] || !st.seen[j] || !st.react[j] || !up(j)) continue;
+    for (const k of st.card[j].reactive) { const r = st.card[j].strikes[k].reach; if (gapTo(i, x, y, j, r) <= r && !looksUnable(i, j)) return true; }
+  }
+  return false;
+}
+/* A monster remembers the blow even while it can see that its foe cannot give it. Under --packet only what it knows is in st. */
+function looksUnable(i, j) {
+  if (!st.side[i] || process.env.SIM_NO_LIMP) return false;
+  if (!st.packet && !loe(st.x[i], st.y[i], st.sz[i], st.x[j], st.y[j], st.sz[j])) return false;
+  return has(j, C.PARALYZED) || st.held[j] === 2 || has(j, C.FLEEING);
+}
 /** Writes a Step to a square out of such a foe's reach, the one nearest to where `to` (a flooded state) lies: { x, y, par }, or null when there is none. */
 function stepOut(i, x, y, par, to = -1) {
   if (pace(i) < 2) return null;
