@@ -7989,6 +7989,11 @@ async function hookAfterTrip(combat, id, tok, target) {
     if (request(combat, made)?.state === "ready" && request(combat, made)?.reaction?.auto) await save(combat, made, { "reaction.auto": false }); } finally { running.add(id); }
   if (levelOf(tok)) await ensureScene(combat, tok);
 }
+/** Its own turn under way, if it is, has one more attack in it (0.87.9). */
+async function oneMoreAttack(combat, tok) {
+  const mine = tidOf(combat.combatant) === tok.id ? currentRequest(combat) : null;   /* a copy, with its id */
+  if (mine?.tokenId === tok.id) await save(combat, mine.id, { attacks: (mine.attacks ?? 0) + 1 });
+}
 /** Its melee Strikes that the text's word names ("jaws"), all of them when it names none. */
 const strikesNamed = (actor, w) => { const all = meleeOf(actor), list = w ? all.list.filter(s => nameHolds(w, s.name)) : all.list; return { list, reach: Math.max(0, ...list.map(s => s.reach)) }; };
 /** A reaction whose effect is a save of the one who set it off: Do it posts its card aimed at them. */
@@ -8065,7 +8070,7 @@ async function runReaction(combat, id) {
   if (rec.flat && !rec.flat.ok) words.push(`${tok.name}'s ${rxName} failed its flat check.`);
   else if (degree != null) words.push(`${tok.name}'s ${rxName} at ${target.name}: ${OUTCOMES[degree] ?? "rolled"}.`);
   /* 0.87.9: a reaction Strike on its own turn is one of that turn's attacks: what comes after it takes the penalty */
-  if (rec.attack) { const mine = tidOf(combat.combatant) === tok.id ? currentRequest(combat) : null, mid = mine && Object.entries(turns(combat).requests ?? {}).find(([, x]) => x === mine)?.[0]; if (mid && !mine.reaction && mine.tokenId === tok.id) await save(combat, mid, { attacks: (mine.attacks ?? 0) + 1 }); }
+  if (rec.attack) await oneMoreAttack(combat, tok);
   if (falling && r.reaction.rider && degree >= 2) words.push(`A hit also gives ${r.reaction.rider}: put that on ${target.name}.`);
   if (r.reaction.own && degree != null) { const more = strikeAfter(ownReactions(tok.actor).find(x => x.name === r.reaction.own), degree).map(w => plainText(w, localize, { level: tok.actor.level })); if (more.length) words.push(`Yours to do: ${more.join(" ")}`); }
   /* a critical hit disrupts a manipulate action (the rule): the action already shows, so undoing it is the GM's call */

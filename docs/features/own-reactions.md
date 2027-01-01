@@ -1,7 +1,7 @@
 ---
 feature: own-reactions
 files: [scripts/trigger.mjs]
-functions: [fight.mjs:hookAfterTrip, fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave, fight.mjs:othersDamage]
+functions: [fight.mjs:hookAfterTrip, fight.mjs:oneMoreAttack, fight.mjs:ableReactor, fight.mjs:reactorSees, fight.mjs:ownReactions, fight.mjs:tookRequest, fight.mjs:dodgeAttack, fight.mjs:dodgeOne, fight.mjs:beforeFallen, fight.mjs:reactionReady, fight.mjs:onStayedUp, fight.mjs:onKeptUp, fight.mjs:offerSteps, fight.mjs:lapse, fight.mjs:scuttleTo, fight.mjs:attackSeen, fight.mjs:onHurt, fight.mjs:offerOwn, fight.mjs:strikesNamed, fight.mjs:offerSave, fight.mjs:offerBuck, fight.mjs:runOwnSave, fight.mjs:othersDamage]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.75.0
 ---
@@ -61,6 +61,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - (own-16) {unit} The text is read with the same weapon in trigger and effect; not with another, nor with anything more in it.
 - (own-17) {unit} On Auto the turn steps aside and goes on after; by hand it is offered; nothing without its reaction, the weapon in hand, sight, or a foe still up.
 - (own-18) {live} An Ogre Boss on Auto Trips a hero and succeeds: one ogre hook Strike follows by itself at the second attack's number, and a Strike planned after it takes the third's; its reaction is spent. On a failed Trip nothing follows.
+- (own-18b) {unit} A reaction Strike on its own turn raises that turn's attacks by one, with the request found as the module finds it (the first test build compared a copy with the record and never counted it; seen live, 2027-01-01); nothing on another's turn.
 
 ## Traps
 - In Foundry's `moveToken` hook a token's x and y are still the old ones: `offerSteps` reads places through `landed()`. Without it Goblin Scuttle was offered by where the ally stood before its move (found by reading, 2026-12-24, after ER-C1 saw the same live).

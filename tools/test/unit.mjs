@@ -4416,5 +4416,10 @@ check("ab-w3 a power named after its creature is said once", [["Scarecrow", "Sca
       await f({ combatants: [{ tokenId: "b" }] }, "r", tok, { actor: {} }); log.push(running.has("r") ? "back" : "lost"); return [log.join(), gave?.own, gave?.sure].join("|"); };
     const got = [await run(), await run({ auto: false }), await run({ able: false }), await run({ held: false }), await run({ down: true }), await run({ state: null })];
     check("own-17 on Auto the turn steps aside for it and goes on after; by hand it is offered; nothing without its reaction, the weapon in hand, sight or a foe still up", got.join(" ") === "offer,alone,back|Sweeping Hook|true offer,back|Sweeping Hook|true back|| back|| back|| back||", got.join(" ")); }
+    { const b2 = src.match(/async function oneMoreAttack[\s\S]*?\n}\n/)[0], count = async (turnOf, requests) => { const log = [], combat = { round: 1, combatant: { id: "c", tokenId: turnOf } };
+        await new Function("env", `with (env) { ${b2}; return oneMoreAttack; }`)({ tidOf: c => c.tokenId, currentRequest: c => currentOf(requests, c.round, c.combatant.id), save: async (c, id, x) => log.push(`${id} ${x.attacks}`) })(combat, { id: "b" }); return log.join(); };
+      const r = { round: 1, combatantId: "c", tokenId: "b", state: "running" }, rx = { ...r, reaction: {} };
+      const got = [await count("b", { r, rx }), await count("b", { r: { ...r, attacks: 1 }, rx }), await count("h", { r }), await count("b", { r: { ...r, state: "done" }, rx })];
+      check("own-18b a reaction Strike on its own turn counts as one more attack of that turn, found as the module really finds it; on another's turn nothing", got.join("|") === "r 1|r 2||", got.join("|")); }
 }
 console.log(`${good} passed, ${bad} failed`); process.exit(bad ? 1 : 0);
