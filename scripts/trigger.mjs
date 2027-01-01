@@ -19,6 +19,8 @@ const HURTS = [
 const FRIEND = new RegExp(`^an? (?:creature|enemy|foe) (?:within|in) (?:reach of ${ONE}'s ([\\w-]+)|${ONE}'s reach|reach) (attacks|damages|hits) one of ${ONE}'s allies$`, "i");
 const BESIDE = new RegExp(`^an? (enemy|creature|foe) moves (?:into an adjacent space|adjacent to ${ONE}|into a space adjacent to ${ONE})$`, "i");
 const STRIKES = new RegExp(`^${ONE} (?:(?:makes|attempts|can make) an? (?:(?!ranged)([\\w-]+) )?(?:melee )?Strike against|Strikes) (?:the (?:triggering (?:creature|enemy|foe)|attacker|creature|enemy)|that creature)(?: with ${MINE} ([\\w-]+))?$`, "i");
+/* 0.87.9: an ogre boss's Sweeping Hook: its own Trip went well with that weapon, and the same weapon strikes the one it tripped */
+const TRIPPED = new RegExp(`^(?:the [\\w' -]+?|it|they) successfully Trips? an? (?:creature|enemy|foe) (?:using|with) (?:an?|${MINE}) ([\\w' -]+)$`, "i"), HOOKS = new RegExp(`^${ONE} (?:makes|attempts) an? ([\\w' -]+?) Strike against the (?:creature|enemy|foe)(?: (?:it|they) tripped)?$`, "i");
 const SAVES = /@Check\[(?:type:)?(fortitude|reflex|will)\|[^\]]*\bdc:(?:\d+)[^\]]*\]/gi, ASKED = /\b(?:must (?:succeed (?:at|on)|attempt)|attempts?)\b/i, WHOM = /\b(?:triggering (?:creature|enemy|foe)(?:'s)?|attacker(?:'s)?|they|target)\b/i;
 const GOES_AWAY = new RegExp(`^${ONE} (?:(?:can )?(?:Steps?|Strides?|Climbs?|Swims?|Fly|Flies|Burrows?|or|,|and|up|to|\\d+|feet|\\([^)]*\\)|away|from|the|triggering|creature|half|its|Speed)[ ,]*)+$`, "i");
 const AC = new RegExp(`\\b(?:gains?|gaining|giving [\\w' ]+?) a \\+(\\d) (circumstance|status) bonus to (?:${MINE} )?AC against the triggering attack(?:,? and (after the attack .+))?$`, "i");
@@ -26,6 +28,7 @@ const clean = s => String(s ?? "").replace(/\s+/g, " ").replace(/[\s.;,]+$/, "")
 /** One reaction read. text: its words (`readable` of its localized description). Returns null without a trigger, else { when, does, sure, ... }:
     when "targeted" (kind "melee" | "ranged" | null, physical, sees, adjacent, strike: a Strike and no spell, hit: only once hit), "zero" (it falls to 0 HP) or "moveEnds" (trait, side);
     or since 0.76.0 "hurt" (adjacent, melee; landed: the hit is enough), "friend" (someone in its reach attacks, hits or damages an ally) or "mounted";
+    or since 0.87.9 "tripped" (its own Trip with the weapon w went well);
     does "strike" ({ w: the Strike's word or null, after }), "save" (the one who set it off saves, from its card), "go" (it moves away: the GM's to do, in words),
     "ac" ({ n, status, after: what else its text gives, in words, each { w, on: "miss" | "hit" | null } }), "stay1" (up to its Wounded value) or "step". */
 export function readReaction(text) {
@@ -43,6 +46,7 @@ export function readReaction(text) {
   else if ((m = BESIDE.exec(trig))) Object.assign(out, { when: "moveEnds", side: m[1].toLowerCase() === "creature" ? null : "foe", came: true });
   else if (/^a creature Mounts or uses the Command an Animal action while riding the monster$/i.test(trig)) out.when = "mounted";
   else if ((m = ENDS.exec(trig))) Object.assign(out, { when: "moveEnds", side: m[2].toLowerCase() === "enemy" ? "foe" : m[2].toLowerCase() === "ally" ? "ally" : null, ...(m[1] ? { trait: m[1].toLowerCase() } : {}) });
+  else if ((m = TRIPPED.exec(trig))) Object.assign(out, { when: "tripped", w: m[1].toLowerCase() });
   const first = clean(all[0]), rest = all.slice(1).filter(s => clean(s));
   if (out.when === "targeted" && (m = AC.exec(first))) Object.assign(out, { does: "ac", n: Number(m[1]), ...(m[2].toLowerCase() === "status" ? { status: true } : {}), after: [...(m[3] ? [`${m[3][0].toUpperCase()}${m[3].slice(1)}.`] : []), ...rest].map(w => ({ w, on: /^If (?:the|this) (?:triggering )?(?:attack|Strike) misses/i.test(w) ? "miss" : /^If (?:it|the attack|the Strike) hits/i.test(w) ? "hit" : null })) });
   else if (out.when === "zero" && /^[\w' ,-]*\bremains at 1 (?:HP|Hit Point), but (?:its|their) Wounded value increases by 1$/i.test(first)) {
@@ -51,6 +55,7 @@ export function readReaction(text) {
   else if (out.when === "moveEnds" && /^[\w' ()-]+ Steps$/i.test(first) && !rest.length) out.does = "step";
   const saves = [...t.matchAll(SAVES)];
   if (!out.does && (m = STRIKES.exec(first)) && ["hurt", "friend"].includes(out.when)) Object.assign(out, { does: "strike", w: (m[1] ?? m[2] ?? "").toLowerCase() || null, after: rest.map(w => ({ w, on: /^(?:If (?:it|the (?:attack|Strike)) hits|On a hit)/i.test(w) ? "hit" : /^On a critical hit/i.test(w) ? "crit" : null })) });
+  else if (out.when === "tripped" && !rest.length && (m = HOOKS.exec(first)) && m[1].toLowerCase() === out.w) out.does = "strike";
   /* one save of the creature that set it off: its card asks it, and what it does by degree is the card's and the Conditions Manager's */
   else if (!out.does && ["hurt", "mounted"].includes(out.when) && !limited && saves.length === 1 && !/@Template\[/.test(t) && all.some(s => (ASKED.test(s) && (WHOM.test(s) || out.when === "mounted")))) Object.assign(out, { does: "save", save: saves[0][1].toLowerCase() });
   else if (!out.does && out.when === "moveEnds" && GOES_AWAY.test(first)) Object.assign(out, { does: "go", words: `${first}.${rest.length ? ` ${rest.join(" ")}` : ""}` });

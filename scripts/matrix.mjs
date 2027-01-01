@@ -26,6 +26,8 @@ export function hardWhy({ packet: p, kind = "", lines = {} } = {}) {
   if (p.traps?.length) return "its own traps lie near";
   if (p.shaken && !steady(p.shaken)) return "something has just shaken it";
   if (p.note || p.done?.length || p.why?.length || y.actionsLeft !== 3 || y.attacksMade) return "in the middle of a turn";
+  if (y.stealth?.lastTried) return "it is hiding";   /* 0.87.9: when to spring is for a mind to say */
+  if (y.extraAction) return "an action with a limit";
   if (y.spells) return "it casts";
   if ((y.abilities ?? []).some(a => a.kind !== "reaction" && !PLAIN.has(a.id))) return "a power of its own";
   if ((y.conditions ?? []).some(c => c !== "frightened 1") || y.heldBy || y.risks || y.swallowed) return "something is wrong with it";

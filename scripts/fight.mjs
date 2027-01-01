@@ -3,7 +3,7 @@
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
-import { weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, coverTaken, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
+import { triedWords, weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, coverTaken, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
 import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, reachFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
@@ -13,7 +13,7 @@ import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
 import { TRAP_NAME, onTrap, trapsOf, trapsView } from "./traps.mjs";
 import { togetherView, withFlank } from "./together.mjs";
-import { bearsFear, shakenView } from "./fear.mjs";
+import { bearsFear, criesIn, shakenView } from "./fear.mjs";
 import { EAR, earshot, hearsView, noises } from "./hear.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
@@ -32,7 +32,7 @@ import { dodgeAfter, dodgeWords, dodged, friendFits, hurtFits, readReaction, str
 import { gone, tidOf, whole, readMap, partyLevels, partySize, suggestedLevel, isLead, leadOf, partsOf } from "./builder.mjs";
 import { gridSquares } from "./place.mjs";
 import { abilityArea, contestOf, aimArea, aimCandidates, aimWords, areaName, bestAims, isSpace, placeable, sharing, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
-import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
+import { LONG_WAIT, HASTEN_FEET, extraFor, hastenOf, sameKind, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
 import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabLooks, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
@@ -327,13 +327,14 @@ function closedDoors(scene, lv = null) {
   return wallsOn(scene, lv).filter(w => w.door === CONST.WALL_DOOR_TYPES.DOOR && w.ds === CONST.WALL_DOOR_STATES.CLOSED && w.move !== CONST.WALL_MOVEMENT_TYPES.NONE)
     .map(w => ({ id: w.id, c: [r((w.c[0] - ox) / px), r((w.c[1] - oy) / px), r((w.c[2] - ox) / px), r((w.c[3] - oy) / px)] }));
 }
-/** 0.47.1 (F5): quickened by Haste and nothing else, with no Strike or Stride done yet this turn: its extra action is only for a Strike or a Stride. */
+/** 0.47.1 (F5): quickened only by what limits the extra action (Haste: a Strike or a Stride; since 0.87.9 a boss's order, `hastenOf`: a Step or a Stride), and none of
+    those done yet this turn: the kinds of step it pays for. Otherwise false. */
 function hasteOnly(actor, req, prior = [], combat = null) {
   if (!paceOf(actor, combat).quickened) return false;
-  const fx = actor.itemTypes?.effect ?? [], haste = fx.some(e => /(^|-)haste$/.test(e.slug ?? "") || /^Spell Effect: Haste$/i.test(e.name ?? ""));
-  if (!haste) return false;
+  const fx = actor.itemTypes?.effect ?? [], kinds = [...new Set([...(fx.some(e => /(^|-)haste$/.test(e.slug ?? "") || /^Spell Effect: Haste$/i.test(e.name ?? "")) ? ["strike", "stride"] : []), ...fx.filter(e => !e.isExpired).flatMap(e => e.flags?.[ID]?.extraOnly ?? [])])];
+  if (!kinds.length) return false;
   /* review: a recheck in the middle of a plan also counts the plan's own steps carried out so far (prior) */
-  return ![...(req?.done ?? []), ...prior].some(s => !s?.power && !s?.of && (s?.do === "strike" || s?.do === "stride" || s?.fromStride));   /* a power's own Stride isn't the Stride action (0.75.0) */
+  return [...(req?.done ?? []), ...prior].some(s => !s?.power && !s?.of && (kinds.includes(s?.do) || (kinds.includes("stride") && s?.fromStride))) ? false : kinds;   /* a power's own Stride isn't the Stride action (0.75.0) */
 }
 /* The actions stunned took at this turn's start: Angel's Conditions Manager does stunned since its 0.7.0 (cm-6) and answers through its API; else
    PF2e Workbench's flag, read from the data, because getFlag throws for a module that is off (0.48.1: with Workbench off, as in a world without it,
@@ -612,6 +613,27 @@ function rallyIdle(actor, to, uuid) {
   const kin = alliesOf(tok.parent, tok).filter(a => !a.hidden && !isDeadNow(a.actor) && rallies(to, { traits: a.actor.system?.traits?.value, level: a.actor.level }, actor.level));
   return !kin.length ? "none" : kin.every(a => stillOn(a.actor, uuid)) ? "on" : null;
 }
+/** The friends an order that quickens speaks to (0.87.9): of its kind, in the fight, up, able to hear it and with a language in common, and not immune to it. */
+const heeds = (tok, actor, to, item) => alliesOf(tok.parent, tok).filter(a => a.actor && !a.hidden && !isDown(a.actor) && !isDeadNow(a.actor) && !a.actor.hasCondition?.("deafened") && !immuneTo(a.actor, item)
+  && sameKind(to.word, { traits: a.actor.system?.traits?.value, name: `${a.actor.name} ${kindFacts(a.actor)?.kindName ?? ""}` }, { traits: actor.system?.traits?.value }) && langsOf(a.actor).some(l => langsOf(actor).includes(l)));
+function hastenIdle(actor, to, item) {
+  const tok = actor.token ?? actor.getActiveTokens?.(false, true)?.[0]; if (!tok?.parent) return null;
+  const who = heeds(tok, actor, to, item); return !who.length ? "none" : who.every(a => a.actor.hasCondition?.("quickened")) ? "on" : null;
+}
+/** Put such an order on a friend: quickened from an effect that ends with that friend's own next turn. PF2e counts an effect's rounds from whoever's turn it is, so
+    its start is set to the friend's own place in the order: this round's turn when that is still to come, the next round's when it has gone. */
+async function putHasten(combat, on, name, kinds, from) {
+  if (on.actor.hasCondition?.("quickened")) return "had";
+  const uuid = conditionUuid("quickened"), c = combat.combatants.find(x => tidOf(x) === on.id); if (!uuid || !c) return "missing";
+  const at = combat.turns.findIndex(x => x.id === c.id), later = at > (combat.turn ?? 0), start = { value: game.time.worldTime - (later ? CONFIG.time?.roundTime || 6 : 0), initiative: c.initiative ?? null };
+  const [e] = await watched(() => on.actor.createEmbeddedDocuments("Item", [{ type: "effect", name: `Effect: ${name}`, img: "icons/svg/wing.svg", flags: { [ID]: { extraOnly: kinds } }, system: { slug: `effect-${game.pf2e.system.sluggify(name)}`, tokenIcon: { show: true },
+    description: { value: `<p>Quickened until the end of its next turn. The extra action can only be used to ${kinds.map(k => `${k[0].toUpperCase()}${k.slice(1)}`).join(" or ")}.</p>` }, duration: { value: 1, unit: "rounds", expiry: "turn-end", sustained: false }, start,
+    rules: [{ key: "GrantItem", uuid, allowDuplicate: true, onDeleteActions: { grantee: "restrict" } }], context: { origin: { actor: from.uuid, token: null, item: null, spellcasting: null, rollOptions: [] }, target: null, roll: null } } }]));
+  if (!e) return "missing";
+  await watched(() => e.update({ "system.start": start }));   /* PF2e writes an effect's start itself when it is made */
+  return "on";
+}
+const conditionUuid = slug => { const c = game.pf2e?.ConditionManager?.getCondition?.(slug); return c?.sourceId ?? c?._stats?.compendiumSource ?? c?.uuid ?? null; };
 function effectsOfAbility(actor, item, slug) {
   const out = {};
   if (slug === "elemental-blast" && actor.isOfType?.("character") && game.pf2e?.ElementalBlast) {
@@ -636,6 +658,9 @@ function effectsOfAbility(actor, item, slug) {
   /* 0.65.0 (the Darkmoon Vale game: a kobold's No Retreat, "regains 2d6 Hit Points", was a card the GM applied, once to the wrong creature): an action
      whose only roll is one healing @Damage it "regains" itself, with no check or save, heals itself for real */
   { const sh = selfHealOf(item.system.description?.value); if (sh && !(item.system.traits?.value ?? []).includes("attack")) return { selfHeal: sh }; }
+  /* 0.87.9 (Bellowing Command, Advancing Orders): an order that quickens each friend who hears and understands it */
+  { const h = hastenOf(item.system.description?.value); if (h) { const to = { self: false, kin: null, level: false, range: HASTEN_FEET, word: h.word, hasten: ["step", "stride"] };
+    return { groupEffect: `hasten:${slug}`, groupEffectName: "quickened (the extra action only to Step or Stride, until the end of each one's next turn)", groupRange: to.range, groupOnly: to, groupOn: false, groupIdle: hastenIdle(actor, to, item) }; } }
   const text = String(item.system.description?.value ?? ""), links = [...text.matchAll(/@UUID\[(Compendium\.pf2e\.[\w-]*effects\.Item\.\w+)\]\{(Effect:[^}]*)\}/g)];
   /* 0.47.0 (P-1, Channeled Protection: "You and all adjacent allies gain..."): one effect for itself and its friends nearby; adjacent is within 5 feet */
   const group = String(text).replace(/<[^>]+>/g, " ").match(/\byou and (?:all |your )?(adjacent )?allies(?: within (\d+) feet)?\b/i);
@@ -769,8 +794,17 @@ const pushed = new Map();
 /** Whether this monster has already tried to Demoralize that creature: it is immune to more for 10 minutes, whatever the result. Read from this fight's
     record, and from the immunity effect itself (the Conditions Manager's, after a roll by hand, or this module's: `awedEffect`). */
 const awedBy = (combat, tok, id) => !!turns(combat).awed?.[tok.id]?.[id] || (canvas.tokens?.get(id)?.actor?.itemTypes?.effect ?? []).some(e => e.slug === "demoralize-immunity" && e.system?.context?.origin?.actor === tok.actor?.uuid && !e.isExpired);
+/** Is that creature temporarily immune to this power by the Conditions Manager's book (0.87.9; its effect's `tempImmune`, matched as the manager matches it)? */
+const shruggedOff = (tok, ab, id) => (tok.parent?.tokens.get(id)?.actor?.itemTypes?.effect ?? []).some(e => { const k = e.flags?.[CONDITIONS_MANAGER]?.tempImmune; if (!k || e.isExpired) return false;
+  const named = String(k.name ?? "").toLowerCase() === String(ab.item.name ?? "").toLowerCase(); return k.all ? named : (!!k.uuid && k.uuid === ab.item.uuid) || (named && !!k.by && k.by === tok.actor?.uuid); });
+/** Who has been shouted at this round to frighten them, by whom and with what (0.87.9, fear.mjs `criesIn`): token id to words in labels. */
+function criedAt(combat, labels) {
+  const scene = sceneOf(combat), frightens = (r, s) => { if (s.check === "demoralize") return true; const a = scene?.tokens.get(r.tokenId)?.actor; if (!a) return false;
+    const traits = s.do === "spell" ? spellFor(a, s)?.spell?.system?.traits?.value : s.do === "ability" ? abilityList(a).find(x => x.id === s.item)?.traits : null; return [...(traits ?? [])].includes("fear"); };
+  return criesIn(turns(combat).requests, combat.round, { frightens, label: id => labels[id] ?? null });
+}
 /** Whom a Demoralize, or one check against a few (Goblin Song), can't work on any more, by label: what `checkSkillMove` and `checkContest` refuse (0.86.0). */
-const notAtOf = (combat, tok, ab, ids, labels) => ids.filter(id => ab.skillMove?.slug === "demoralize" ? awedBy(combat, tok, id) : ab.contest && tok.parent?.tokens.get(id) ? contestOff(combat, ab, tok.parent.tokens.get(id)) : false).map(id => labels[id]).filter(Boolean);
+const notAtOf = (combat, tok, ab, ids, labels) => ids.filter(id => ab.skillMove?.slug === "demoralize" ? awedBy(combat, tok, id) : ab.contest && tok.parent?.tokens.get(id) ? contestOff(combat, ab, tok.parent.tokens.get(id)) : ab.item && (ab.savePower || ab.areaAb) ? shruggedOff(tok, ab, id) : false).map(id => labels[id]).filter(Boolean);
 /** That immunity as an effect, the same slug and origin the Conditions Manager uses, so each sees the other's. It names nobody: the monster may be unseen. */
 const awedEffect = tok => ({ type: "effect", name: "Demoralize Immunity", img: "icons/svg/terror.svg", system: { slug: "demoralize-immunity", tokenIcon: { show: false }, duration: { value: 10, unit: "minutes", expiry: "turn-start", sustained: false }, rules: [], description: { value: "<p>Temporarily immune to one creature's attempts to Demoralize you.</p>" }, context: { origin: { actor: tok.actor.uuid, token: tok.document?.uuid ?? tok.uuid ?? null, item: null, spellcasting: null, rollOptions: [] }, target: null, roll: null } } });
 /** Whether using it only puts its card in chat for the GM (0.75.0: the thinker is told, since the turn then waits for her): nothing `checkAbility` runs. */
@@ -791,6 +825,7 @@ function abilitiesOf(actor, began = null, foes = 0) {
     ...(a.blast ? { blast: { elements: a.blast.configs.map(c => `${c.element} (${listWords(c.damageTypes)}, ${c.die}, ranged up to ${c.range} feet)`), reach: a.blast.reach, auraUp: a.blast.gate, how: "1 or 2 actions (\"actions\"), melee or ranged (\"melee\": true or false); the module rolls the attack and damage" } } : {}),
     ...(a.selfHeal ? { heals: `itself only: it regains ${a.selfHeal.formula} HP (no "target"); the module rolls and applies it. Any requirement in its text is yours to meet` } : {}),
     ...(a.selfEffect ? { effect: `puts ${a.selfEffectName ?? "its effect"} on whoever uses it${a.selfCheck ? ` if its ${a.selfCheck[0].toUpperCase()}${a.selfCheck.slice(1)} check succeeds (the module rolls it)` : ""}${a.selfBlocked ? ": its check critically failed, so it can't be used again for 1 minute" : ""}${a.selfOn ? ": already on, so using it again wastes the action" : ""}` } : {}),
+    ...(a.kind === "reaction" && a.item ? (r => r?.sure && r.when === "tripped" ? { does: pro(`the module makes this Strike for {them} by itself as soon as {their} Trip succeeds ({their} reaction; it counts as one more attack this turn), so plan only the Trip`, P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) } : {})(readReaction(readable(a.item.system.description?.value))) : {}),   /* 0.87.9 */
     ...(a.groupEffect ? { effect: `puts ${a.groupEffectName} on ${a.groupOnly ? pro(rallyWords(a.groupOnly), P(actor.token ?? actor.getActiveTokens?.(false, true)?.[0])) : `whoever uses it and every friend within ${a.groupRange} feet${a.groupRange === 5 ? " (adjacent)" : ""}`}; any requirement in its text is the thinker's to meet` } : {}),
     ...(a.allyEffect ? { effect: `puts ${a.allyEffectName} on the friend it targets${a.allyEffectOthers ? " (another creature, not itself)" : ""}${a.allyEffectRange ? ` (within ${a.allyEffectRange} feet)` : ""}` } : {}),
     ...(a.areaAb ? { area: { shape: isSpace(a.areaAb.area) ? "its own space" : areaName(a.areaAb.area), ...(a.areaAb.range ? { range: a.areaAb.range } : {}), ...(a.areaAb.byActions ? { actions: `1 to ${a.areaAb.byActions.length} ("actions": how many): more actions, more damage, as its text lists` } : {}), ...(a.areaAb.spares?.foes ? { catches: "foes only: its own side is safe in it" } : {}), aim: aimWords(a.areaAb.area.type), save: `${a.areaAb.save.basic ? "basic " : ""}${a.areaAb.save.stat[0].toUpperCase()}${a.areaAb.save.stat.slice(1)}`,
@@ -1154,6 +1189,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
   const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])), !!opts.dry)), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null, handsOnFoes(combat, tok)) };
+  { const kinds = hasteOnly(a, { done: turn.done ?? [] }, [], combat); if (kinds) you.extraAction = `one of its actions can only be ${extraFor(kinds)}`; }   /* 0.87.9 */
   const before = onParty(a) ? "" : beforeFight(scene, tok); if (before) you.before = before;   /* 0.87.0: its post */
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
@@ -1200,7 +1236,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
      concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
   const found = tried ? foundBy(tok, tried).map(fid => labels[fid]).filter(Boolean) : [];
-  you.stealth = { lastTried: tried ? `${tried.did === "sneak" ? "Sneaked" : "Hid"} in round ${tried.round}, and has only Hidden, Sneaked or Stepped since` : null, ...(found.length ? { foundBy: found } : {}), light: lightOn({ x: tok.object.center.x, y: tok.object.center.y, elevation: Number(tok.elevation) || 0 }, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
+  you.stealth = { lastTried: triedWords(tried), ...(found.length ? { foundBy: found } : {}), ...(tried ? (l => l.length ? { noSignFrom: l } : {})(others.filter(o => canTarget(o.state) && labels[o.id] && !isDown(o.token.actor) && !found.includes(labels[o.id])).map(o => labels[o.id])) : {}), light: lightOn({ x: tok.object.center.x, y: tok.object.center.y, elevation: Number(tok.elevation) || 0 }, scene), concealed: !!a.hasCondition?.("concealed"), standardCoverFrom: coverList };   /* the real list: Taking Cover itself allows a Hide */
   /* its mind (0.24.0): the profile from its layers, with party names turned into the labels of those it perceives or knows as allies and any line
      naming someone else held back (the same gate as the GM's note); `mindHeld` goes with the request so the GM can be told why a line was left out */
   const nameable = new Set([tok.id, ...allies.map(x => x.id), ...others.filter(o => canTarget(o.state)).map(o => o.id)]), minded = mindOf(scene, tok, combat, id => nameable.has(id) ? labels[id] ?? null : null);
@@ -1236,9 +1272,10 @@ async function packetBody(combat, tok, turn, opts = {}) {
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
   let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
   let outs = null; try { outs = await openingsFor(combat, tok, { you, others, labels, memory, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | openings`, e); }   /* 0.87.3 */
+  let cries = {}; try { if (!onParty(a)) cries = criedAt(combat, labels); } catch (e) { console.warn(`${ID} | cries`, e); }   /* 0.87.9 */
   const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), openings: outs, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
-    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
+    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token), ...(cries[o.id] ? { heardFear: cries[o.id] } : {}) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
 }
 /** An easy turn played by the module's own rules (0.87.0, matrix.mjs), or null: the setting is off, or the turn is one to think about. */
@@ -3916,6 +3953,10 @@ async function runAbility(combat, id, i, step, tok, target) {
         /* 0.46.0: the effect goes on (itself for a self-effect, the friend for one its text gives), once: PF2e's own card may already have put it on */
         if (step.mode === "group") {   /* 0.47.0: itself and every friend within its range, each once */
           await record({ effectStarted: true }); const scene = sceneOf(combat), labels = turns(combat).labels ?? {}, on = [];
+          if (step.only?.hasten) {   /* 0.87.9: a boss's order */
+            for (const x of heeds(tok, actor, step.only, ab.item).filter(a => feetBetween(tok, a, scene) <= (step.range ?? HASTEN_FEET))) { const put = await putHasten(combat, x, step.itemName, step.only.hasten, actor);
+              if (put === "on") on.push(labels[x.id] ?? "a friend"); else if (put === "missing") await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
+            await save(combat, id, { log: { [i]: { effected: true, effectOn: on } }, ...ownDoing(combat, id, tok, began) }); continue; }
           const only = step.only ?? null, near = [...(only && !only.self ? [] : [tok]), ...alliesOf(scene, tok).filter(a => a.actor && (!only || rallies(only, { traits: a.actor.system?.traits?.value, level: a.actor.level }, actor.level)) && !a.hidden && !isDeadNow(a.actor) && feetBetween(tok, a, scene) <= (step.range ?? 5))];
           for (const x of near) { const put = await putEffect(x.actor, step, { self: x === tok, user: tok.actor, ownTurn: tidOf(combat.combatant) === tok.id, from: { tok, item: ab.item } }); if (put === "on") on.push(x === tok ? "itself" : labels[x.id] ?? "a friend"); else await addOwed(combat, id, i, effectOwed(step, tok, x, get().posted?.message, put)); }
           await save(combat, id, { log: { [i]: { effected: true, effectOn: on } }, ...ownDoing(combat, id, tok, began) }); continue; }
@@ -4014,6 +4055,7 @@ async function runAbility(combat, id, i, step, tok, target) {
           ...(went && request(combat, id).seen?.others?.[step.target] ? { [`requests.${id}.seen.others.${step.target}.square`]: squareOf(landed(target), scene) } : {}),   /* its own doing is no news */
           ...(hold === "mine" ? { [`grips.${tok.id}.${target.id}`]: null } : {}),
           ...(step.check === "grapple" && o.target.length ? { [`grips.${tok.id}.${target.id}`]: { round: combat.round, hand: byHand, ...(theirs || kept ? { cm: true } : {}) } } : {}) });
+        if (step.check === "trip" && rec.check.degree >= 2) await hookAfterTrip(combat, id, tok, target).catch(e => { if (e?.gone) throw e; faultIn("own reaction")(e); });   /* 0.87.9 */
       } else if (now === "damage") {
         aimAt(target); await record({ damageStarted: true });
         const DamageRoll = CONFIG.Dice.rolls.find(r => r.name === "DamageRoll"), formula = get().effects.damage;
@@ -4454,7 +4496,7 @@ async function hiddenAtStart(combat) {
   startingHidden.add(combat.id);
   if (!toks.length) return saveTurns(combat, { hidStart: true }).finally(() => startingHidden.delete(combat.id));
   try {
-    const said = []; let failed = false;
+    const said = [], lay = {}; let failed = false;
     for (const { c, t } of toks) await holdFloor(t, async () => {
       if (!await ensureScene(combat, t)) { failed = true; return; }   /* the others go on; this one is tried again at the next change of the fight (0.68.2) */
       const init = Number.isFinite(c.initiative) ? c.initiative : null, from = [];
@@ -4472,8 +4514,10 @@ async function hiddenAtStart(combat) {
         else if (state !== "observed") await vis.setVisibility(o.id, t.id, state);
         from.push(`${o.name} ${state}`); }
       await t.update({ hidden: false });
+      /* 0.87.9: it knows it lay in wait, whatever the secret roll gave; from here on as after a Hide (`foundBy`, `comeOut`) */
+      lay[`stealth.${t.id}`] = { did: "start", round: combat.round, at: Date.now(), after: game.messages.contents.at(-1)?.id ?? null };
       said.push(`${t.name} (Stealth ${init ?? "not rolled"}): ${from.join(", ") || "nobody to hide from"}`); });
-    if (said.length || !failed) await saveTurns(combat, { ...(failed ? {} : { hidStart: true }), hidStartWords: [turns(combat).hidStartWords, ...said].filter(Boolean).join("; ") });
+    if (said.length || !failed) await saveTurns(combat, { ...lay, ...(failed ? {} : { hidStart: true }), hidStartWords: [turns(combat).hidStartWords, ...said].filter(Boolean).join("; ") });
   } finally { startingHidden.delete(combat.id); }
 }
 const startingHidden = new Set();
@@ -7922,6 +7966,19 @@ async function offerOwn(combat, { by, on, melee, degree, dealt = false, reroll =
     catch (e) { faultIn("own reaction")(e); } finally { offering.delete(t.id); } }
   return made;
 }
+/** A Trip of its own went well and a reaction of its own follows with the same weapon (0.87.9: Sweeping Hook). On Auto it strikes at once: the turn's action steps aside for
+    it, as for a cast reaction. Otherwise it waits on the card. Either way it is an attack on its own turn, which `runReaction` counts. */
+async function hookAfterTrip(combat, id, tok, target) {
+  const actor = tok.actor, c = combat.combatants.find(x => tidOf(x) === tok.id), read = ownReactions(actor).find(x => x.when === "tripped" && x.does === "strike");
+  if (!read || !c || !tok.getFlag(ID, "run") || !ableReactor(combat, tok) || cantAttack(actor) || isDown(target.actor)) return;
+  const melee = strikesNamed(actor, read.w); melee.list = melee.list.filter(s => { const st = strikesWithIds(actor).find(x => x.id === s.id)?.strike; return st && !droppedWeapon(actor, st); }); if (!melee.list.length) return;
+  const state = reactorSees(combat, tok, target); if (!state) return;
+  offering.add(tok.id); let made; try { made = await offerReaction(combat, { c, t: tok, a: actor, state, unsure: null, each: null, says: null, melee }, target, { gate: "own", own: read.name, sure: true, kind: "tripped" }); } finally { offering.delete(tok.id); }
+  if (!made || !request(combat, made)?.reaction?.auto || !running.has(id)) return;
+  const open = () => queued.has(made) || running.has(made) || (["ready", "running"].includes(request(combat, made)?.state) && !!request(combat, made)?.reaction?.auto);
+  running.delete(id); try { for (let t = 0; t < 300 && open(); t++) await sleep(200); } finally { running.add(id); }
+  if (levelOf(tok)) await ensureScene(combat, tok);
+}
 /** Its melee Strikes that the text's word names ("jaws"), all of them when it names none. */
 const strikesNamed = (actor, w) => { const all = meleeOf(actor), list = w ? all.list.filter(s => nameHolds(w, s.name)) : all.list; return { list, reach: Math.max(0, ...list.map(s => s.reach)) }; };
 /** A reaction whose effect is a save of the one who set it off: Do it posts its card aimed at them. */
@@ -7997,6 +8054,8 @@ async function runReaction(combat, id) {
   if (!rec.started && !rec.flatStarted && !rec.attack) await unspend(combat, tok, rxName, kind);   /* nothing was rolled: the reaction isn't spent (review finding 10) */
   if (rec.flat && !rec.flat.ok) words.push(`${tok.name}'s ${rxName} failed its flat check.`);
   else if (degree != null) words.push(`${tok.name}'s ${rxName} at ${target.name}: ${OUTCOMES[degree] ?? "rolled"}.`);
+  /* 0.87.9: a reaction Strike on its own turn is one of that turn's attacks: what comes after it takes the penalty */
+  if (rec.attack) { const mine = tidOf(combat.combatant) === tok.id ? currentRequest(combat) : null, mid = mine && Object.entries(turns(combat).requests ?? {}).find(([, x]) => x === mine)?.[0]; if (mid && !mine.reaction && mine.tokenId === tok.id) await save(combat, mid, { attacks: (mine.attacks ?? 0) + 1 }); }
   if (falling && r.reaction.rider && degree >= 2) words.push(`A hit also gives ${r.reaction.rider}: put that on ${target.name}.`);
   if (r.reaction.own && degree != null) { const more = strikeAfter(ownReactions(tok.actor).find(x => x.name === r.reaction.own), degree).map(w => plainText(w, localize, { level: tok.actor.level })); if (more.length) words.push(`Yours to do: ${more.join(" ")}`); }
   /* a critical hit disrupts a manipulate action (the rule): the action already shows, so undoing it is the GM's call */

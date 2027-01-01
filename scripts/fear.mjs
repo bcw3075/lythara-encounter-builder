@@ -21,3 +21,13 @@ export function shakenView({ falls = [], blows = [], frightened = 0, friends = [
   return { ...(fell.length ? { fell } : {}), ...(hard.length ? { hardBlowsFrom: hard } : {}), ...(frightened > 0 ? { frightened } : {}), ...(alone ? { alone: true } : {}),
     standing: { ...(shares ? { allies: within(mine, FEAR.with) } : {}), foes: within(foes, FEAR.with) }, ...(leads || down.length ? { steadiedBy: { ...(leads ? { leader: leads } : {}), ...(down.length ? { foesDown: down } : {}) } } : {}) };
 }
+/** Who was shouted at this round to frighten them (0.87.9: one goblin after another frightened a hero who was frightened already): { token id: ["M2: Demoralize"] }.
+    It says that a cry was aimed at them, never how it went. requests: the turns flag's; frightens(request, step): does that step set out to frighten; label(id): who shouted. */
+export function criesIn(requests, round, { frightens = () => false, label = () => null } = {}) {
+  const out = {};
+  for (const r of Object.values(requests ?? {})) { if (r?.round !== round || !Array.isArray(r.steps)) continue;
+    r.steps.forEach((s, k) => { const rec = r.log?.[k]; if (!rec || rec.dropped || (rec.flat && !rec.flat.ok) || (s.mode === "check" && !rec.check) || !Object.keys(rec).some(x => !["flat", "flatStarted"].includes(x)) || !frightens(r, s)) return;
+      const who = `${label(r.tokenId) ?? "someone"}: ${s.itemName ?? "a cry"}`, at = rec.rows ?? [s.targets ?? s.target ?? []].flat().map(l => r.labels?.[l]);
+      for (const id of at) if (id && !(out[id] ??= []).includes(who)) out[id].push(who); }); }
+  return out;
+}
