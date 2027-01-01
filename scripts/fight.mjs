@@ -1566,7 +1566,6 @@ export function onCombatUpdate(combat, change, options = {}) {
   if (began && !ended) { onTurnChange(combat).catch(turnFault); lookLater(combat); }   /* stepped back: the creature up now is asked as at any turn start (asked at most once a turn), nothing ends */
   if (ended) { turnEnded(combat, { ...(combat.previous ?? {}) }).then(() => looseGrips(combat).catch(faultIn("grips"))).then(() => onTurnChange(combat)).catch(turnFault);   /* the turn that just ended, read before anything awaits */
     lookLater(combat); lookCheck(combat).catch(e => console.warn(`${ID} | look`, e)); }   /* the fight-start look (0.33.0): started at the fight's start, dropped once round 1 is over */
-  if (ended) { const was = sceneOf(combat)?.tokens.get(combat.previous?.tokenId ?? ""); if (was) sweeping = sweeping.then(() => endDiversion(was)).catch(e => console.warn(`${ID} | diversion`, e)); }   /* 0.87.5 */
   if (began && combat.started) sweeping = sweeping.then(() => sweepHiding(combat)).catch(e => console.warn(`${ID} | stale hiding`, e));   /* 0.51.0: every pair, at each turn change (setting), one sweep at a time */
   fightStart(combat);
   act(combat);
@@ -4314,6 +4313,7 @@ async function honestHiding(tok, { both = false } = {}) {
   for (const o of tok.parent.tokens.contents) {
     if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
+      if (tgt !== tok && tgt.getFlag?.(VISIONER, "sneak-active")) continue;   /* somebody else in the middle of a Sneak: its own result settles it, never a walk of `tok`'s (Codex, 2026-12-31) */
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
         if (await p.om.removeOverride(obs.id, tgt.id, { preserveTakeCoverTracking: true })) {   /* the hiding goes, a Take Cover's cover is Visioner's to end (0.87.5) */
@@ -4358,7 +4358,7 @@ export function hidingAtOnce(tok, { all = false, walked = false, moved = false }
 }
 async function settleHiding() {
   const every = unsettledAll, mine = [...unsettled.values()]; unsettledAll = false; unsettled.clear();
-  await lightsDone();
+  await Promise.race([lightsDone(), sleep(3000)]);   /* a torch carried on and on never stops this, and with it every turn that waits for it; once it rests, `watchLights` asks for everybody again (Codex, 2026-12-31) */
   if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
   await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
   for (const { tok, walked } of mine) {
@@ -4376,8 +4376,7 @@ export function onHidingWritten(tok, change) {
   if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && tok.getFlag(VISIONER, k)?.source === "diversion_action")) diverted.set(tok.id, Date.now());
   if (Object.keys(f).some(k => k.endsWith("sneak-active") && !tok.getFlag(VISIONER, "sneak-active") || k.startsWith("avs-override-from-") && HID_SOURCES.includes(tok.getFlag(VISIONER, k)?.source))) hidingAtOnce(tok);
 }
-/** A Diversion's hiding lasts to the end of the turn, or until anything but a Step, Hide or Sneak (Create a Diversion, Player Core). Visioner keeps it
-    for good where there is dim light or cover. A Hide or Sneak made from it has written its own result by then. `walkedAt`: a Diversion made after that walk stays. */
+/** A Diversion's hiding lasts to the end of the turn (Visioner ends it there since 8.18.6), or until anything but a Step, Hide or Sneak (Create a Diversion, Player Core), which is ours. A Hide or Sneak made from it has written its own result by then. `walkedAt`: a Diversion made after that walk stays. */
 async function endDiversion(tok, walkedAt = 0) {
   if (walkedAt && (diverted.get(tok.id) ?? 0) > walkedAt) return;
   if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false || !tok?.parent || canvas.scene?.id !== tok.parent.id) return;
