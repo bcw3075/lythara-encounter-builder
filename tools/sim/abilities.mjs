@@ -42,6 +42,10 @@ export const OWN = {
   "pragmatic aid": { purpose: "sets a foe up for a friend", give(c) { c.aids = true; } },   /* its text: engine.mjs, setUp */
   /* "[It] positions their spear defensively, gaining a +1 circumstance bonus to AC until the start of their next turn." */
   "spear parry": { purpose: "guards itself", give(c) { c.parries = true; } },
+  /* "The bugbear prowler Strides up to 10 feet and attempts to Grapple a creature they're undetected by. If they succeed, they also deal fist damage to that creature." One action (engine.mjs: creeps) */
+  "bushwhack": { purpose: "seizes one who hasn't noticed it", give(c) { const k = c.strikes.findIndex(s => !s.ranged && /^fist$/i.test(s.name)); if (k >= 0) c.bushwhack = k; } },
+  /* "They make one Strike with each of their two melee weapons, both against the same target. The target is automatically off-guard against the second attack." Two actions; the penalty for attacks as usual. The heroes' own rule plays it (engine.mjs: DO.FEINT) */
+  "twin feint": { purpose: "a stab to open him, a stab to hurt him", give(c) { const k = c.strikes.flatMap((s, k) => !s.ranged && !s.act && !s.spell && s.armed ? [k] : []); if (k.length >= 2 && !c.feint) c.feint = k.slice(0, 2); } },
   /* "The ghoul jumps up to half its Speed. This movement doesn't trigger reactions." (engine.mjs: leaps) */
   "swift leap": { purpose: "leaps past blades", give(c) { c.leaps = true; } },
   /* "Requirements The ghoul is adjacent to the corpse of a creature that died within the last hour. Effect The ghoul devours a chunk of the corpse and regains [1d6] Hit Points. It can regain Hit Points from any given corpse only once." */
