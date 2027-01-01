@@ -39,6 +39,10 @@ export const OWN = {
   "scamper": { purpose: "slips away", give(c) { c.scampers = true; } },
   /* "The kholo sergeant commands its allies to reposition. Any allies who hear and understand this order can use a reaction to Step." */
   "bark orders": { purpose: "moves the pack into place", give(c) { c.barks = true; } },
+  /* "[It] issues a command to hasten their fellows. Each [...] ally who hears and understands this command becomes quickened until the end of that ally's next turn but can use the extra action only to Step or Stride." One action. PLAYED SIMPLER: the extra action comes first in the friend's turn (engine.mjs: hurries) */
+  "bellowing command": { purpose: "gets its family moving", give(c) { c.bellows = true; } },
+  /* "Trigger [It] successfully Trips a creature using an ogre hook; Effect [It] makes an ogre hook Strike against the creature they tripped." A reaction; on its own turn the penalty for attacks holds (engine.mjs: tryIt) */
+  "sweeping hook": { purpose: "hooks him down and hits him", give(c) { const k = c.strikes.findIndex(s => !s.ranged && s.traits.includes("trip")); if (k >= 0) c.sweeps = k; } },
   "pragmatic aid": { purpose: "sets a foe up for a friend", give(c) { c.aids = true; } },   /* its text: engine.mjs, setUp */
   /* "[It] positions their spear defensively, gaining a +1 circumstance bonus to AC until the start of their next turn." */
   "spear parry": { purpose: "guards itself", give(c) { c.parries = true; } },

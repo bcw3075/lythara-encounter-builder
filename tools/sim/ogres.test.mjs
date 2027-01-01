@@ -1,0 +1,25 @@
+/* The tests of what ogres do (abilities.mjs: "sweeping hook", "bellowing command"; engine.mjs: tryIt, toldOff, hurries; modules.mjs: bellow, hooks). Run: node tools/sim/ogres.test.mjs. A run of its own, for it sets SIM_LAYERS.
+   Expected answers by hand from the entries' words (Monster Core; Player Core 402 for the penalty). NOT TESTED HERE, for it isn't played: Swallow Whole (the heroes are too big), the temporary Hit Points of Glutton's Feast; and the extra move comes first in the friend's turn, where the book leaves the moment to it. */
+process.env.SIM_LAYERS = "1";
+const engine = await import("./engine.mjs"), { cardOf, heroCard } = await import("./cards.mjs"), { grant } = await import("./abilities.mjs"), { CELLS, W } = await import("./maps.mjs");
+const { toldOff } = engine, { st, put, DO, playFight, C } = engine; let good = 0, bad = 0; const is = (name, got, want) => { const a = JSON.stringify(got), b = JSON.stringify(want); if (a === b) good++; else { bad++; console.log(`FAIL ${name}\n     got  ${a}\n     want ${b}`); } };
+const arm = (name, bonus, damage, traits = []) => ({ type: "melee", name, system: { bonus: { value: bonus }, damageRolls: { a: { damage, damageType: "piercing" } }, traits: { value: traits }, attackEffects: { value: [] } } }), power = name => ({ type: "action", name, system: { actionType: { value: "action" }, actions: { value: 1 }, traits: { value: [] }, description: { value: "x" } } });
+const make = (name, items, int = 1) => { const sheet = { name, type: "npc", items, system: { details: { level: { value: 1 } }, abilities: { int: { mod: int }, str: { mod: 1 } }, attributes: { ac: { value: 15 }, hp: { max: 40 }, speed: { value: 25, otherSpeeds: [] }, immunities: [], weaknesses: [], resistances: [] }, perception: { mod: 0 }, saves: { fortitude: { value: 5 }, reflex: { value: 5 }, will: { value: 5 } }, skills: { athletics: { base: 10 } }, traits: { size: { value: "med" }, value: ["humanoid", "giant"] } } }, c = cardOf(sheet); grant(c, sheet); return c; };
+const hero = heroCard({ role: "front-liner", name: "A", level: 1, ac: 18, hp: 60, saves: { fortitude: 5, reflex: 5, will: 5 }, speed: 25, perception: 0, traits: [], sneak: null, strikes: [{ name: "Sword", bonus: 6, damage: "1d8+4", type: "slashing", traits: [] }] });
+const hook = (b = 10) => arm("Ogre Hook", b, "1d10+4", ["reach-10", "trip"]), boss = make("Boss", [hook(), power("Sweeping Hook"), power("Bellowing Command")]), plain = make("Plain", [hook()]), ogre = make("Ogre", [hook()]);
+const field = { kind: "test", cells: new Uint8Array(CELLS), solid: true };
+/* each one's turn is given by hand: turns[i] is called once, at i's first thinking */
+const play = (cards, at, faces, turns, rounds = 1) => { const seen = cards.map(() => 0), lines = []; playFight({ seed: 1, cards, at, index: cards.map(() => -1), xp: 0, shape: "test", scenario: "test", map: field }, { rounds, rec: lines, faces: Array(200).fill(faces), think: i => { st.pn = 0; const n = seen[i]++; turns[i]?.(n); } }); return lines; };
+const is1 = (c, more) => ({ ...c, ...more });
+is("the sheets' words are taken up", [boss.sweeps, boss.bellows, plain.sweeps === undefined, plain.bellows === undefined], [0, true, true, true]);
+/* the hero (Reflex DC 15, AC 18): Athletics 10 + a 9 = 19 trips him; he lies, AC 16; the free hook rolls 9 + 10 - 5 = 14, a miss. With a 12: 12 + 5 = 17 on 16, a hit */
+const sweep = (who, face) => { let r = null; play([hero, who], [[5, 5], [7, 5]], face, [null, n => { if (!n) put(DO.TRIP, 0, 0); else r ??= [st.prone[0], st.sweeps, st.attacks, st.react[1], st.hp[0] < 60]; }]); return r ?? [st.prone[0], st.sweeps, st.attacks, st.react[1], st.hp[0] < 60]; };
+is("tripped with the hook: the free blow comes, at the second attack's penalty, and costs the reaction", [sweep(boss, 12), sweep(boss, 9)], [[1, 1, 2, 0, true], [1, 1, 2, 0, false]]);
+is("a Trip that fails brings no blow, nor does one by an ogre without it", [sweep(boss, 3).slice(0, 2), sweep(plain, 12).slice(0, 2)], [[0, 0], [1, 0]]);
+/* the bellow: a friend 60 feet from the hero moves up before its own turn is thought out, and still has three actions */
+const far = (friend, x = 17) => { let r = null; play([hero, boss, friend], [[5, 5], [15, 9], [x, 5]], 10, [null, n => { if (!n) put(DO.USE, 7, -1); }, n => { r ??= [st.x[2], st.left, st.budget]; }]); return r; };
+is("the friend has walked 25 feet before it thinks, with its three actions left", far(ogre), [12, 3, 4]);
+is("one who understands no orders stays where it is", far(is1(ogre, { mind: "animal" })), [17, 3, 3]);
+is("one who stands at the hero already doesn't walk off: it Steps or stays", (() => { const r = far(ogre, 7); return [Math.abs(r[0] - 7) <= 1, r[1]]; })(), [true, 3]);
+is("it is told once, not for good", (() => { let n2 = 0, r = []; play([hero, boss, ogre], [[5, 5], [18, 9], [20, 5]], 10, [null, n => { if (!n) put(DO.USE, 7, -1); }, () => { r.push(st.x[2]); }], 2); return [r[0], r[r.length - 1], st.spurred]; })(), [15, 15, 1]);
+console.log(`ogres.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);
