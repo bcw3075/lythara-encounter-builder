@@ -30,6 +30,8 @@ const SAY = {
   wait: ["[A] holds steady and waits for the moment.", "[A] sizes things up.", "[A] keeps still. For now.", "[A] bides the time."],
   drop: ["[A] goes down!", "[A] falls! Somebody help!", "[A] can't stay standing any longer!"],
   dark: ["Something unseen strikes at [T]... and it finds its mark!", "Out of nowhere, [T] is hit! Who did that?", "An attack from nowhere, and [T] takes it!"],
+  stop: ["[A]'s [W] lands on [T], and does no harm at all!", "[A] connects... and [T] stands there without a scratch!", "That should have hurt! [T] comes through [A]'s [W] unharmed."],
+  darkstop: ["Something unseen strikes at [T], and does no harm!", "A blow out of nowhere lands on [T]... and leaves no mark!"],
   darkmiss: ["Something unseen goes for [T], and just misses!", "[T] flinches from a blow nobody saw coming. Missed!"],
   blind: ["[A] strikes out at something the eye can't quite catch!", "[A] lashes out into the unknown!"]
 };
@@ -41,7 +43,7 @@ const many = list => list.length === 1 ? list[0] : list.length === 2 ? `${list[0
 export const plainItem = s => String(s ?? "").replace(/<[^>]*>/g, "\n").split("\n").map(x => x.trim()).find(Boolean)?.split(":").at(-1).replace(/\s*\(.*\)$/, "").replace(/^\s*\+\d\s+/, "").replace(/^(?:(?:greater|major|mythic)\s+)?(?:striking|resilient)\s+/i, "").trim().toLowerCase() ?? "";
 const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
 /** The line for a finished turn, or null when there is nothing the table may hear. who: { id, name, seen }; facts in the order they happened, each with its `to`: { id, name, seen, foe }:
-    { k: "attack", w, far, out (0 to 3), to }, { k: "hurt", to, down, word, heal }, { k: "cast", w }, { k: "save", out, to }, { k: "skill", w, out, to }, { k: "move" }. Whoever the heroes can't see has
+    { k: "attack", w, far, out (0 to 3), to }, { k: "hurt", to, down, word, heal }, { k: "cast", w }, { k: "save", out, to }, { k: "none", to } (a blow that landed and did nothing), { k: "skill", w, out, to }, { k: "move" }. Whoever the heroes can't see has
     no name here: an unseen creature's turn is told only by the blow somebody seen took, and an unseen target is never named. */
 export function announce({ who, facts = [], used = {}, seed = 0 }) {
   const at = facts.filter(f => f.to?.id !== who.id), hurts = at.filter(f => f.k === "hurt"), hits = at.filter(f => f.k === "attack"), cast = facts.filter(f => f.k === "cast").at(-1);
@@ -49,14 +51,15 @@ export function announce({ who, facts = [], used = {}, seed = 0 }) {
   const tailOf = (list, id = null) => { const t = [...list].reverse().find(f => f.to.seen && f.to.foe && (!id || f.to.id === id) && f.word?.tail && f.word.key !== "barely"); return t ? `${t.to.name} ${t.word.tail}.` : ""; };
   const names = list => { const seen = [...new Map(list.filter(f => f.to?.seen).map(f => [f.to.id, f.to.name])).values()]; return !seen.length ? null : seen.length > 3 ? "the whole lot of them" : many(seen); };
   const harm = hurts.filter(f => !f.heal), seenHarm = harm.filter(f => f.to.seen);
+  const spared = new Set(at.filter(f => f.k === "none" && !harm.some(h => h.to.id === f.to.id)).map(f => f.to.id));
   if (!who.seen) {   /* only what a hero or a friend in plain view suffered */
     const hit = hits.filter(f => f.to?.seen && !f.to.foe), got = hit.find(f => f.out >= 2); if (!hit.length) return null;
-    const down = seenHarm.find(f => f.down && !f.to.foe); return say(got ? "dark" : "darkmiss", (got ?? hit[0]).to.name) + (down ? ` ${cap(down.to.name)} goes down!` : "");
+    const down = seenHarm.find(f => f.down && !f.to.foe); return say(got ? spared.has(got.to.id) ? "darkstop" : "dark" : "darkmiss", (got ?? hit[0]).to.name) + (down ? ` ${cap(down.to.name)} goes down!` : "");
   }
   const weapon = f => f ? hits.filter(h => h.to?.id === f.to.id && h.out >= 2).at(-1)?.w ?? cast?.w ?? hits.at(-1)?.w ?? null : null;
   const downs = seenHarm.filter(f => f.down); if (downs.length) return say("fall", names(downs), weapon(downs.at(-1)), downs.length === 1 ? tailOf(seenHarm.filter(f => !f.down && f.to.id !== downs[0].to.id)) : "");
   const self = facts.find(f => f.k === "hurt" && f.to?.id === who.id && f.down); if (self) return say("drop");
-  const best = hits.filter(f => f.to?.seen && f.out >= 2).sort((a, b) => b.out - a.out)[0]; if (best) return say(best.out === 3 ? "crit" : best.far ? "shot" : "hit", best.to.name, best.w, tailOf(seenHarm, best.to.id));
+  const best = hits.filter(f => f.to?.seen && f.out >= 2).sort((a, b) => spared.has(a.to.id) - spared.has(b.to.id) || b.out - a.out)[0]; if (best && spared.has(best.to.id) && !(cast && seenHarm.length)) return say("stop", best.to.name, best.w); if (best && !spared.has(best.to.id)) return say(best.out === 3 ? "crit" : best.far ? "shot" : "hit", best.to.name, best.w, tailOf(seenHarm, best.to.id));
   if (cast && seenHarm.length) return say("burn", names(seenHarm), cast.w, tailOf(seenHarm));
   const healed = hurts.filter(f => f.heal && f.to.seen); if (healed.length) return say("heal", names(healed), cast?.w ?? "care");
   const missed = hits.filter(f => f.to?.seen).at(-1); if (missed) return say(missed.far ? "far" : "miss", missed.to.name, missed.w);

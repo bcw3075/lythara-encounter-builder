@@ -20,6 +20,7 @@ The runner's page gathers facts from the cards made during a turn (`onAnnounceCa
 - (an-1) {unit} `announce`: what comes first, names and the hurt word.
 - (an-2) {unit} An unseen creature is never named, as the one acting or as the target.
 - (an-3) {unit} Wordings in turn, several targets, item names without runes, no marker left.
+- (an-5) {unit,live} A blow that landed and did nothing (the monster repented at Glimpse of Redemption, or a shield or a resistance took it whole) is told as doing nothing, not as a wound (found by the tester on the seventh build).
 - (an-4) {live,player} A whole fight: one line a turn on a player's page, true to the cards, none for a hidden monster that did nothing in view.
 
 ## Traps

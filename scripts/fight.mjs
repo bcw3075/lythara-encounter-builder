@@ -7444,6 +7444,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   const h = request(combat, id).log?.[i]?.harm?.[target.id] ?? {}, g = h.glimpse ?? null, hm = harmFor(combat, id, i, target, hit), mine = request(combat, id).log?.[i]?.rxHit?.[target.id] ?? null;
   if (h.said || (!g && !hm.less && !h.rx?.length && !mine)) return;
   await save(combat, id, { log: { [i]: { harm: { [target.id]: { said: true } } } } });   /* first: a reload can't say or apply it twice */
+  if (g?.choice === "repent") Hooks.callAll(`${ID}.unharmed`, combat, tok, target);   /* no damage card comes: the announcer is told (0.87.10) */
   await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine, card: taking });   /* Moments B and C (0.37.0) */
   if (!g && !hm.earth) return;
   const refused = g?.choice === "refuse";

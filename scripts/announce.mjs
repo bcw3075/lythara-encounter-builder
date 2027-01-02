@@ -41,13 +41,16 @@ function tell(combat, t) {
   const line = announce({ who, facts, used, seed: [...combat.id].reduce((n, x) => n + x.charCodeAt(0), 0) }); if (!line) return;
   ChatMessage.implementation.create({ content: `<p class="leb-call" style="margin:0;font-style:italic">${foundry.utils.escapeHTML(line)}</p>`, speaker: { alias: "Announcer" }, flags: { [ID]: { call: { combat: combat.id, round: t.round } } } }).catch(e => console.warn(`${ID} | announcer`, e));
 }
+/** A blow that came to nothing after it had hit: the one who struck repented (Glimpse of Redemption), and no damage card tells it. */
+export function onUnharmed(combat, tok, target) { const t = turn; if (t?.facts && on() && t.combat === combat?.id && tok?.id === t.tok && target) t.facts.push({ k: "none", to: about(target, combat) }); }
 /** Every card made while a turn runs: what it tells, if it is the doing of the one whose turn it is. */
 export function onAnnounceCard(message) {
   const t = turn; if (!t?.facts || !on() || message.whisper?.length && message.flags?.pf2e?.context?.type !== "damage-taken") return;
   const combat = game.combats.get(t.combat), f = message.flags?.pf2e, c = f?.context; if (!combat || !f) return;
   const tok = speaking(message), mine = tok?.id === t.tok;
-  if (c?.type === "damage-taken") { const d = f.appliedDamage, hp = tok?.actor?.hitPoints; if (!tok || !d?.updates?.some(u => u.path.endsWith("hp.value"))) return;
+  if (c?.type === "damage-taken") { const d = f.appliedDamage, hp = tok?.actor?.hitPoints; if (!tok) return;
     const by = f.origin?.actor, me = sceneOf(combat)?.tokens.get(t.tok)?.actor?.uuid, down = !(hp?.value > 0); if (by && by !== me && tok.id !== t.tok) return;
+    if (!d?.updates?.some(u => u.path.endsWith("hp.value"))) { if (!d?.isHealing) t.facts.push({ k: "none", to: about(tok, combat) }); return; }   /* a shield or a resistance took it whole */
     t.facts.push({ k: "hurt", to: about(tok, combat), heal: !!d.isHealing, down: !d.isHealing && down, word: hurtWord({ hp: hp?.value, max: hp?.max }) }); return; }
   if (c?.type === "saving-throw") { const by = c.origin?.actor ?? f.origin?.actor, me = sceneOf(combat)?.tokens.get(t.tok)?.actor?.uuid; if (!tok || (by && by !== me) || mine) return; t.facts.push({ k: "save", out: OUT[c.outcome] ?? 1, to: about(tok, combat) }); return; }
   if (!mine) return;
