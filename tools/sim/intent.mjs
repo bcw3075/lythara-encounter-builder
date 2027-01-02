@@ -6,7 +6,7 @@
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
 import { crouching, inHole, pullOf } from "./layers.mjs";
-import { shrugged, AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown, mobOf } from "./engine.mjs";
+import { shrugged, AIM, C, DO, GOAL, MAX, POOLS, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown, mobOf, sheltered } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { tripPays, afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
 import { ARRIVES, ASKS, AT_DOOR, FETCH, FLIGHT, HUNTS, LADDERS, LAGS, LIVES, MORALE, ODDS, PLEADS, POST, READS, STANDS, SURRENDER, TIES, alarm, noFighter } from "./brain.table.mjs";
@@ -463,11 +463,45 @@ function croaks(i, w) {
   if (area(i)) return; let f = -1; if (c.nature.written && t >= 0) { arm(i); if (best(i, t, me.x, me.y, st.attacks, me.left, which) >= 0) f = t; } if (f < 0) f = nearestHit(i, me.x, me.y, which); if (f >= 0) { w.aim = f; if (which === 2) shoot(i, f, me.x, me.y, me.left); else strikes(i, f, me.x, me.y, me.left, 3, 0); if (st.pn > at) return; }   /* whom it picks, when it can be hit from here; else the nearest */
   if (c.nature.written && afar(i) === "later") return spare(i, me.left, me.x, me.y);
   /* nothing it can send reaches or would do anything: with a foe it can get at, or nobody of its own to stand behind, it fights with what it has (seen in the count: a hag whose curses were spent on nobody stood by for whole fights) */
+  if (settling(i) && me.left && !hinder && st.pn === pn0) {
+    if (goesTo(i, feet)) return; if (st.left >= 3 && nears(i, feet)) { if (me.left) spare(i, me.left, me.x, me.y); return; }
+    if (st.left >= 3 && t >= 0 && reachOf(i) >= 0) { closeWeapon(i, w); return fight(i, w, t); }   /* in range, and nothing it has would do anything: it fights with what it has */
+    if (settles(i)) { if (me.left) spare(i, me.left, me.x, me.y); return; } }
   /* in a real place, with friends to stand behind and something ready to send: it goes to where that reaches, behind them, and sends it; it doesn't run at them with its staff because nobody is in range yet (counted 2026-12-31: a healer's first turn ended beside the enemy's wizard, 45 feet in front of its own shields) */
   if (SHIELDS && st.walks && c.nature.written && near < 1e9 && !hinder && !stuck(i) && me.left && afar(i) === "now") { const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, 30); if (s > -1 && dist[s] > 0) { putWay(i, s, 1, (x, y) => foeGap(i, x, y) >= feet); if (leg.used) { me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; const g = me.left ? nearestHit(i, me.x, me.y, which) : -1; if (g >= 0) { w.aim = g; strikes(i, g, me.x, me.y, me.left, 3, 0); return; } } if (me.left) spare(i, me.left, me.x, me.y); return; } }
   if (c.nature.written && t >= 0 && !stuck(i) && me.left && reachOf(i) >= 0 && st.pn === pn0) { const f = goesFor(i, w, j => inRush(i, j)); if (f >= 0) { closeWeapon(i, w); return fight(i, w, f); } }
   if (stuck(i) || !me.left) return; const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, 30); if (s > -1 && dist[s] > 0) { putWay(i, s, 1, hinder || !feet ? null : (x, y) => foeGap(i, x, y) >= feet); if (leg.used) return; } spare(i, me.left, me.x, me.y);
 }
+/* WHAT ONE WHO SHOOTS OR CASTS DOES WITH THE ACTIONS LEFT (real places, SIM_LAYERS=1; SIM_NO_SETTLE takes it out). The owner, 2026-12-29: a third action "is almost always a defence or utility action", and "Reposistioning to get more adventacus is just smart".
+   Counted 2027-01-02 in 119 kinds that cast: nearly one turn in three left an action or more unused, a whole first turn when nobody was in range yet, and the last action after nearly every spell. Two things:
+     nears(i)    nobody in range: it goes on to where one Stride next turn brings them in range, and no nearer
+     settles(i)  an action over: out of reach of those who could get to it, behind what covers it; where it stands in cover, it Takes Cover */
+const SETTLES = !!process.env.SIM_LAYERS && !process.env.SIM_NO_SETTLE, CALM = { cover: 1, near: 1.5, next: 2, step: .02, worth: 1, threat: 25 };   /* FIRST GUESSES: cover from one foe, one foe a Stride from striking it, somebody still in range next turn, each square walked, what makes a move worth it */
+const sendsTo = i => { const c = st.card[i]; let far = 30; for (const s of c.strikes) if (s.ranged) far = Math.max(far, s.inc || s.max || 0); c.areas.forEach((a, k) => { if (!a.needs && a.type !== "mend" && a.type !== "boon" && areaReady(i, k)) far = Math.max(far, (a.range ?? 0) + (a.type === "emanation" || !a.range ? a.size ?? 0 : 0)); }); return far; };
+/* one Stride, and then a power or a shot that takes the rest: the longest first */
+function goesTo(i, feet) {
+  const c = st.card[i], far = new Set(); for (const s of c.strikes) if (s.ranged && s.cost < me.left && (!s.spell || s.cast === null || st.uses[i * POOLS + s.cast] > 0)) far.add(s.inc || s.max); c.areas.forEach((a, k) => { if (!a.needs && a.type !== "mend" && a.type !== "boon" && a.cost < me.left && areaReady(i, k)) far.add(a.range || a.size || 0); });
+  const from = { ...me }, pn = st.pn, pathN = st.pathN, gap = foeGap(i, me.x, me.y); for (const d of [...far].sort((p, q) => q - p)) { if (!d || gap <= d) continue;
+    const s = flood(i, from.x, from.y, from.par, pace(i), GOAL.RANGE, -1, d); if (!(s > -1) || dist[s] <= 0) continue; putWay(i, s, 1); if (leg.used && leg.there) { me.left--; me.x = leg.x; me.y = leg.y; me.par = leg.par; const at = st.pn; area(i); if (st.pn === at) { const f = nearestHit(i, me.x, me.y, 2); if (f >= 0) { st.will.aim = f; strikes(i, f, me.x, me.y, me.left, 2, 0); } } if (st.pn > at) return true; }
+    Object.assign(me, from); st.pn = pn; st.pathN = pathN; }
+  return false;
+}
+const settling = i => SETTLES && st.walks && !!st.card[i].nature?.written && !st.will.post && st.card[i].mind !== "mindless" && st.card[i].mind !== "animal" && !st.sky && !wings(i) && !stuck(i) && !st.prone[i];
+function nears(i, feet) {
+  const to = sendsTo(i), stop = Math.max(feet, to + st.card[i].speed); if (foeGap(i, me.x, me.y) <= stop) return false;
+  if (settles(i, me.left)) return true;
+  const s = flood(i, me.x, me.y, me.par, FAR, GOAL.RANGE, -1, to); if (!(s > -1) || dist[s] <= 0) return false; putWay(i, s, me.left, (x, y) => foeGap(i, x, y) >= stop); if (!leg.used) return false;
+  me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; settles(i); return true;
+}
+function settles(i, strides = 1) {
+  const c = st.card[i], to = sendsTo(i), here = me.x === st.x[i] && me.y === st.y[i]; if (!me.left || here && watchedHere(i)) return false;
+  const good = (x, y) => { let v = CALM.cover * sheltered(i, x, y); for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) { const r = st.card[j].reach; if (r && gapTo(i, x, y, j, r) <= r + CALM.threat) v -= CALM.near; } return foeGap(i, x, y) <= to + c.speed ? v + CALM.next : v; };
+  const now = good(me.x, me.y); let b = -1, w = now + CALM.worth; const room = pace(i) * strides; flood(i, me.x, me.y, me.par, room);
+  for (let s = 0; s < CELLS * 2; s++) { if (dist[s] === 32767 || dist[s] <= 0 || dist[s] > room) continue; const q = s >> 1, x = q % W, y = (q - x) / W; if (!standable(i, x, y) || strides > 1 && foeGap(i, x, y) > to + c.speed) continue; const v = good(x, y) - CALM.step * dist[s]; if (v > w) { w = v; b = s; } }
+  if (b >= 0) { const pn = st.pn, pathN = st.pathN; putWay(i, b, strides); if (leg.used && leg.there) { me.left -= leg.used; me.x = leg.x; me.y = leg.y; me.par = leg.par; if (me.left && sheltered(i, me.x, me.y)) { put(DO.COVER); me.left--; } return true; } st.pn = pn; st.pathN = pathN; }
+  if (strides === 1 && sheltered(i, me.x, me.y) && !st.took[i]) { put(DO.COVER); me.left--; return true; } return false;
+}
+const watchedHere = i => { for (let j = 0; j < st.n; j++) if (foe(i, j) && up(j) && !st.gave[j]) { const r = st.card[j].reach; if (r && gapTo(i, st.x[i], st.y[i], j, r) <= r) return true; } return false; };   /* beside a foe: what it does there is the rest of the mind's */
 /* the next of its named powers that has someone to work on */
 const shrugs = (i, name, t) => { const k = st.card[i].areas.findIndex(a => a.name === name); return k >= 0 && shrugged(i, k, t); };
 function croak(i, w, move = true) {
@@ -489,8 +523,11 @@ function drawsOff(i, w) { const now = new Int16Array(MAX).fill(-1); let all = tr
 /* how near the nearest of its warriors is to a foe */
 /* in a real place only those who stand with it are its shields (within BESIDE feet): a friend in hiding far ahead, or one who went round, screens nobody (counted 2026-12-31: a healer walked out in front of its own shields because a scout lay hidden near the foes). With none beside it, all of them count, as before */
 const BESIDE = 30, SHIELDS = process.env.SIM_LAYERS && !process.env.SIM_NO_SHIELDS;
-const nearFront = i => { let d = 1e9, by = 1e9; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j)) { const g = foeGap(j, st.x[j], st.y[j]); d = Math.min(d, g); if (SHIELDS && st.walks && gap(i, j) <= BESIDE) by = Math.min(by, g); } return by < 1e9 ? by : d; };
+/* nor is one who hangs back to shoot or cast itself: three casters each waited behind the other two (counted 2027-01-02: of 119 kinds that cast, whole bands that stood and did nothing) */
+const alsoFar = (i, j) => SETTLES && st.walks && !!st.card[i].nature?.written && (st.card[j].name === st.card[i].name ? st.will?.intent === INTENT.SHOOT && st.card[i].nature.picks?.shoots !== "only when it can reach nobody" : spellsOf(st.card[j]) > 2), spellsOf = c => (c.strikes ?? []).filter(s => s.spell && s.ranged).length + (c.areas ?? []).filter(a => a.spell && a.type !== "mend" && a.type !== "boon").length;   /* what it knows of a friend: its own kind does as it does; of another kind, that it is one who casts */
+const nearFront = i => { let d = 1e9, by = 1e9; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && !alsoFar(i, j)) { const g = foeGap(j, st.x[j], st.y[j]); d = Math.min(d, g); if (SHIELDS && st.walks && gap(i, j) <= BESIDE) by = Math.min(by, g); } return by < 1e9 ? by : d; };
 /** How far from the foes one who shoots or casts stays when it walks: behind its own shields. 0: it has none, or is no such creature */
+export { nears, settles, ducks };   /* for settle.test.mjs */
 export const behindThem = i => { if (!SHIELDS || !st.walks || !st.card[i].nature?.written || st.will?.intent !== INTENT.SHOOT) return 0; const d = nearFront(i); return d < 1e9 ? d + weigh(i).backFeet : 0; };
 const closeBy = (i, feet) => { let n = 0; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && foeGap(j, st.x[j], st.y[j]) <= feet) n++; return n; };
 
@@ -549,5 +586,11 @@ export function act(i) {
   if (!anyUp(i) && !(w.intent === INTENT.GUARD || w.intent === INTENT.SEIZE && w.prize < 0 && st.card[i].nature.wants.is === "feeding" && fallen(i, w) >= 0)) { const wait = () => { mark(i, "lost"); if (st.card[i].nature.lost.is === "follows" || w.harmed || st.seek.heard && st.card[i].mind !== "mindless") search(i);   /* or it hears the fight and has seen nobody yet: whoever has a mind of its own goes to see (one at a post is not here: it guards) */   /* nobody stands and is shot at by someone it can't see */
     else spare(i, me.left, me.x, me.y); }; if (holding()) heed(i, w, wait); else wait(); return; }
   if (toTheNoise(i, w)) return search(i);
-  if (st.card[i].nature.written) lyingBy(i); const own = () => { if (w.letsGo && w.intent !== INTENT.GUARD) { mark(i, "wants"); return spare(i, me.left, me.x, me.y); } if (fallsBack(i, w) || packWaits(i, w) || lags(i, w)) return; shielded(i, () => DOES[w.intent]?.(i, w)); if (st.card[i].nature.written && st.card[i].nature.fights.is.trips) hook(i); }, go = st.band === null ? own : () => heed(i, w, own); if (w.mk !== null) return errs(i, w, go); go();
+  if (st.card[i].nature.written) lyingBy(i); const own = () => { if (w.letsGo && w.intent !== INTENT.GUARD) { mark(i, "wants"); return spare(i, me.left, me.x, me.y); } if (fallsBack(i, w) || packWaits(i, w) || lags(i, w)) return; shielded(i, () => DOES[w.intent]?.(i, w)); if (st.card[i].nature.written && st.card[i].nature.fights.is.trips) hook(i); }, go = st.band === null ? own : () => heed(i, w, own); if (w.mk !== null) return errs(i, w, go); go(); ducks(i, w);
+}
+/* a walk that stops short of them, or a turn with an action over, ends behind what stands there: Take Cover (anyone with a mind of its own; SIM_NO_SETTLE) */
+const PLAIN = new Set([DO.STRIDE, DO.STEP, DO.STRIKE, DO.RAISE, DO.RELOAD, DO.DEMORALIZE]);
+function ducks(i, w) {
+  if (!settling(i) || st.anew || st.holds[i] || st.hid[i] || w.fear.mad || has(i, C.FLEEING)) return; let x = st.x[i], y = st.y[i], left = st.left; for (let k = 0; k < st.pn; k++) { const d = st.pk[k]; if (!PLAIN.has(d)) return; left -= d === DO.STRIKE ? st.card[i].strikes[st.pa[k]].cost : 1; if (d === DO.STRIDE || d === DO.STEP) { x = st.pa[k]; y = st.pb[k]; } }
+  if (left > 0 && st.pn < 9 && (st.pn || !st.took[i]) && sheltered(i, x, y)) put(DO.COVER);
 }
