@@ -198,3 +198,5 @@ VisionAnalyzer
 BatchProcessor
 VisionAnalyzer.prototype.hasLineOfSight
 BatchProcessor.prototype.process
+AutoCoverSystem.detectCoverBetweenTokens
+CoverDetector.detectFromPoint

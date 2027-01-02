@@ -8,6 +8,7 @@ import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSp
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
 import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
 import { openings, shotRange } from "./openings.mjs";
+import { perches, bowOf, crosses, COVER_AC } from "./perch.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
 import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
@@ -1279,8 +1280,9 @@ async function packetBody(combat, tok, turn, opts = {}) {
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
   let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
   let outs = null; try { outs = await openingsFor(combat, tok, { you, others, labels, memory, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | openings`, e); }   /* 0.87.3 */
+  let spots = null; try { spots = await perchesFor(combat, tok, { you, others, labels, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | perches`, e); }   /* 0.88.0 */
   let cries = {}; try { if (!onParty(a)) cries = criedAt(combat, labels, new Set([tok.id, ...allies.filter(x => !unaware.has(x.id)).map(x => x.id)])); } catch (e) { console.warn(`${ID} | cries`, e); }   /* 0.87.9 */
-  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), openings: outs, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, traps: trapsView(square, laid), openings: outs, perch: spots, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
     others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token), ...(cries[o.id] ? { heardFear: cries[o.id] } : {}) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
   return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
@@ -1368,6 +1370,40 @@ async function openingsFor(combat, tok, { you, others, labels, memory, laid = []
   const px = scene.grid.size, d = scene.dimensions, mid = ([x, y], n) => ({ x: d.sceneX + (x + n / 2) * px, y: d.sceneY + (y + n / 2) * px }), safe = go => (from, to) => laid.length && onTrap(laid, to, size) ? { ok: false } : go(from, to);
   return openings({ me: { square: you.square, size, speed, canMove: speed > 0, canStep: speed >= 10, range }, foes, world: {
     step: safe((from, to) => route(from, to, [], { step: true })), route: safe((from, to) => route(from, to)), tucked: nearCoverFor(scene, level),
+    sees: (at, f) => !wallHit("sight", mid(at, size), mid(f.square, f.size), level) && clear({ square: at, size }, f) } });
+}
+/** Cover a foe would have from this monster on another square, by Visioner's own reckoning: the monster stands there in the asking only, so its own body at
+    its real square is no cover. Null when Visioner is on and its file isn't where it was. Its public call answers only for tokens where they stand. */
+async function coverFrom(scene, tok, known) {
+  const vis = visionerApi(); let on = false; try { on = !!vis && game.settings.get(VISIONER, "autoCover"); } catch { on = false; } if (!on) return () => "none";
+  const sys = (await visionerFile("cover/auto-cover/AutoCoverSystem.js"))?.default; if (typeof sys?.detectCoverBetweenTokens !== "function") return null;
+  const px = scene.grid.size, d = scene.dimensions, real = tok.object, kept = new Map();
+  const at = ([x, y]) => { const px0 = d.sceneX + x * px, py0 = d.sceneY + y * px, c = { x: px0 + sizeOf(tok) * px / 2, y: py0 + sizeOf(tok) * px / 2, elevation: Number(tok.elevation) || 0 };
+    const doc = { x: px0, y: py0, width: tok.width, height: tok.height, elevation: Number(tok.elevation) || 0, hidden: tok.hidden, flags: tok.flags, getFlag: (...k) => tok.getFlag(...k) };
+    return { id: tok.id, name: tok.name, actor: tok.actor, document: doc, center: c, getCenterPoint: () => c, x: px0, y: py0, w: real?.w, h: real?.h }; };
+  /* somebody it doesn't know of may stand in the line: then no hero counts as a body in the way, or the numbers would give them away */
+  const unseen = scene.tokens.filter(t => t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !t.hidden && !known.has(leadOf(t).id) && !t.actor.isAllyOf?.(tok.actor)).map(t => ({ square: squareOf(t, scene), size: sizeOf(t), side: t.actor.alliance }));
+  const mid = (q, n) => [q[0] + n / 2, q[1] + n / 2], detect = (from, t, more = {}) => sys.detectCoverBetweenTokens(from, t.object, more) ?? "none", here = squareOf(tok, scene);
+  const ask = (square, t) => { const in2 = unseen.find(u => crosses(mid(square, sizeOf(tok)), mid(squareOf(t, scene), sizeOf(t)), u.square, u.size)); return detect(at(square), t, in2 ? { filterOverrides: { ignoreAllies: true, attackerAlliance: in2.side } } : {}); };
+  /* more cover in the packet than the place gives (it Took Cover, or a GM set it) goes with the foe to every square. A stand-in that isn't answered like the
+     monster itself (Visioner changed) is no good: then nothing is told */
+  return (square, t) => { if (!kept.has(t.id)) { const own = detect(real, t); if (detect(at(here), t) !== own) throw new Error("Visioner answers the stand-in otherwise"); const told = coverOf(vis, tok, t); kept.set(t.id, COVER_AC[told] > COVER_AC[own] ? told : "none"); }
+    const held = kept.get(t.id), place = ask(square, t); return COVER_AC[held] > COVER_AC[place] ? held : place; };
+}
+/** For a creature with something ready to shoot with that sees a foe who is up: the squares with a better shot and those to run back to (0.88.0, perch.mjs). */
+async function perchesFor(combat, tok, { you, others, labels, laid = [], mindless }) {
+  const scene = sceneOf(combat), a = tok.actor; if (onParty(a) || mindless || you.actionsLeft < 1 || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || cantAttack(a) || a.hasCondition?.("prone") || noSight(a)) return null;
+  const bow = bowOf(you.strikes), speed = landSpeed(a); if (!bow || !(speed > 0)) return null;
+  const marks = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && !isDown(o.token.actor) && !stoodDown(o.token) && sameFloor(tok, o.token) && !isBelow(o.token) && !swallowedBy(combat, tok, o.token)); if (!marks.length) return null;
+  const known = knownTo(combat, tok, others), from = await coverFrom(scene, tok, known); if (!from) return null;
+  const size = sizeOf(tok), level = levelOf(tok), clear = clearOn(scene, tok), route = await mover(combat, tok, speed, known), people = partyPeople(scene, () => null);
+  const px = scene.grid.size, d = scene.dimensions, mid = ([x, y], n) => ({ x: d.sceneX + (x + n / 2) * px, y: d.sceneY + (y + n / 2) * px }), safe = go => (from2, to) => laid.length && onTrap(laid, to, size) ? { ok: false } : go(from2, to);
+  const rise = t => (Number(t.elevation) || 0) - (Number(tok.elevation) || 0), reachOf = o => known.unable.has(o.id) ? 0 : !o.looks ? FT : Math.max(FT, reachFeet(o.token.actor.getReach?.({ action: "attack" })) || 0);   /* as `mover` weighs who could strike it on the way */
+  const shield = o => { if (!o.looks || !gearOf(o.token.actor, people).some(g => /\(raised\)/.test(g))) return 0; const ac = Number(o.token.actor.attributes?.shield?.ac); return ac === 1 ? 1 : 2; };   /* a buckler or the Shield spell gives 1 */
+  const foes = marks.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), rise: rise(o.token), token: o.token, raised: shield(o), reach: reachOf(o) }));
+  const about = others.filter(o => !marks.includes(o) && canTarget(o.state) && labels[o.id] && !(o.state === "hidden" || o.pointed ? hearsFall(tok, o) : isDown(o.token.actor) || stoodDown(o.token))).map(o => ({ square: o.square, size: o.pointed ? 1 : sizeOf(o.token), rise: o.pointed ? 0 : rise(o.token), reach: FT }));
+  return perches({ me: { square: you.square, size, speed, actions: you.actionsLeft, canStep: speed >= 10, ...bow }, foes, about, world: {
+    step: safe((f, to) => route(f, to, [], { step: true })), route: safe((f, to) => route(f, to)), tucked: nearCoverFor(scene, level), cover: (at, f) => from(at, f.token), free: sq => footprintAt(sq, size).every(([i, j]) => route.freeAt(i, j)),
     sees: (at, f) => !wallHit("sight", mid(at, size), mid(f.square, f.size), level) && clear({ square: at, size }, f) } });
 }
 async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid = [] }) {
