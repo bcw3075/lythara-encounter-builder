@@ -1,12 +1,12 @@
 /* Pure rules of table.mjs (0.87.10): no Foundry in here, so the unit tests read it. */
 /** What to do about a creature of the other side, as things stand. tokHidden: hidden by the GM in Foundry; inFight: null (no fight), or its place in the turn order
-    { hidden, mark } (mark: null, "c" kept out of the players' order until seen, "s" shown once); seen: a hero sees it now; was: did one see it at the last look (undefined: never looked).
+    { hidden, mark, begun } (begun: false while the fight is only being set up; mark: null, "c" kept out of the players' order until seen, "s" shown once); seen: a hero sees it now; was: did one see it at the last look (undefined: never looked).
     In a fight whoever a hero sees is shown, once: hidden again by a GM after that, it stays hidden. Outside it only one that comes into sight (a door opened, a corner turned):
-    a figure put down hidden in plain view is the GM's own wait. */
+    a figure put down hidden in plain view is the GM's own wait, and stays it while a fight is only being set up. */
 export function seenStep({ tokHidden = false, inFight = null, seen = false, was = undefined }) {
   if (inFight) {
     if (inFight.mark === "s") return null;
-    if (seen) return { token: tokHidden, order: inFight.hidden, mark: "s" };
+    if (seen && !(tokHidden && inFight.begun === false && was !== false)) return { token: tokHidden, order: inFight.hidden, mark: "s" };
     return inFight.mark === "c" ? null : { token: false, order: false, hide: !inFight.hidden, mark: "c" };
   }
   return tokHidden && seen && was === false ? { token: true, order: false, join: true } : null;
