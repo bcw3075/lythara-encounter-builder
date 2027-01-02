@@ -15,7 +15,7 @@ import { onTurnDing, registerDing } from "./ui/ding.mjs";
 import { onHurtChange, onTokenDrawn, registerHurt } from "./ui/hurt.mjs";
 import { onAnnounceCard, onAnnounceTurn, registerAnnouncer } from "./announce.mjs";
 import { refreshSaves } from "./ui/saves.mjs";
-import { besideSoon, drawHeroHit, onHeroCard, onHeroHit, registerTable, seenFresh, seenSoon, deadUnder, hidByHand } from "./table.mjs";
+import { besideSoon, coverReady, drawHeroHit, onHeroCard, onHeroHit, registerTable, seenFresh, seenSoon, deadUnder, hidByHand } from "./table.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
@@ -248,7 +248,7 @@ Hooks.on(`${ID}.reactionPrompt`, data => { onReactionPrompt(data); });
 Hooks.on("preDeleteCombat", (combat, options, userId) => { if (onPreDeleteCombat(combat, options, userId) === false) return false; });
 Hooks.once("ready", () => {
   /* a monster's own Shield Block on a player's blow (0.48.0): PF2e's applyDamage, wrapped where it runs (the page that applies the damage) */
-  calmSaves();   /* 0.78.1 */
+  calmSaves();   /* 0.78.1 */ coverReady();
   if (globalThis.libWrapper) { try { globalThis.libWrapper.register(ID, "CONFIG.Actor.documentClass.prototype.applyDamage", applyDamageWrap, "WRAPPER"); } catch (e) { console.warn(`${ID} | shield block`, e); } }
   onRunnerReady().catch(e => console.error(`${ID} | runner`, e));
   dropMyRoomAsks().catch(e => console.warn(`${ID} | room asks`, e));   /* a Preview this user left behind (0.42.0, review 6) */

@@ -6017,7 +6017,7 @@ export function escapedList(combat) {
 /** A creature the heroes have just found joins the fight (0.87.10): its initiative is rolled, and it is Angel's to play when every other monster in the fight is. */
 async function bringIn(combat, tok) {
   if (!game.combats.get(combat.id)?.started || combat.combatants.some(c => tidOf(c) === tok.id)) return null;
-  const others = combat.combatants.contents.map(c => c.token).filter(t => t && t.id !== tok.id && runnable(t) && t.actor?.isOfType?.("npc") && t.actor.alliance === "opposition"), all = k => others.length > 0 && others.every(t => t.getFlag(ID, k));
+  const others = combat.combatants.contents.map(c => c.token).filter(t => t && t.id !== tok.id && runnable(t) && t.actor?.isOfType?.("npc") && t.actor.alliance === "opposition" && !isDeadNow(t.actor)), all = k => others.length > 0 && others.every(t => t.getFlag(ID, k));
   const c = await joinFight(combat, tok); if (!c) return null;
   if (runnable(tok) && all("run") && !tok.getFlag(ID, "run")) await tok.update({ [`flags.${ID}.run`]: true, ...(all("auto") ? { [`flags.${ID}.auto`]: true } : {}) });
   await combat.rollInitiative([c.id], { skipDialog: true });

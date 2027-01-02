@@ -11,7 +11,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 - **A hidden monster shows itself (Rhea, 2027-01-01, live test: "As soon as somebody sees it"; "The monsters should not show up on the... Combat tracker until they have actually been discovered or seen").** World setting `showSeen`, on. In a fight (begun or not) every enemy a hero sees is shown, once, and its place in the turn order with it; one no hero has seen has a hidden place. Outside a fight only one that *comes into* sight: a figure put down hidden in plain view is the GM's own wait.
 - **Once (Angel):** what a GM hides again after that stays hidden.
 - **Two judges, both must say yes (Angel, no spoilers):** Visioner's own reckoning without overrides, and a clear line on the sight walls. A Hide, Sneak or stealth start still standing on the pair means not seen. Without Visioner's automatic visibility, or on a map without token vision, nothing is done.
-- **A creature found while a fight runs joins it:** initiative rolled; Angel plays it when Angel plays every other monster there.
+- **A creature found while a fight runs joins it:** initiative rolled; Angel plays it when Angel plays every other living monster there.
 - **Saves (Rhea: "feel free to roll... the enemy's saves. Like, don't don't wait for me to do that."):** `rollFoeSaves`, on. Only the roll: the Conditions Manager puts on the damage and the conditions, so a damage button is never pressed here.
 - **Weapon damage:** `applyHeroDamage`, on. Strikes and elemental blasts that hit one creature; never a spell's (the Conditions Manager's), never on a hero, not with a Mirror Image up (it asks).
 - **Auto goes on (Rhea: "If you're on auto, I expect you to be auto"):** `autoGoesOn`, on. What is left to the GM stays a line on the card.
@@ -44,6 +44,9 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 ## Traps
 - Toolbelt's saves for a damaging spell sit on the damage card, not the cast card (seen in the records of 2027-01-01).
 
+- **A Take Cover answers for the wall (2027-01-01, live):** Visioner's `getAutoCoverState` counts its own Take Cover (a source of type "manual-cover") as something that gives cover, so beside a foe the cover stayed. `nothingBetween` asks its detector with that source left out.
+
 ## Open items
+- PF2e's own Take Cover action puts on "Effect: Cover", a flat bonus against everyone; only Visioner's Take Cover (PF2e HUD's too) is weighed here.
 - A monster glimpsed in passing isn't shown: the look is taken where a hero stops, not along the way.
 - Magic that lets a hero see through a wall doesn't show a creature (the clear line says no).

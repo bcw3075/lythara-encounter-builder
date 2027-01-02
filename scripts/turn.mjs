@@ -839,7 +839,9 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   } else if (t && sp.area && sp.range != null) { const d = distanceTo(t, null); if (d > sp.range) return no(`${t.name ?? tLabel} is ${d} ft away, beyond ${sp.name}'s range (${sp.range} ft).`); }
   /* run for real only at one creature it perceives, and never a spell whose range, targets or damage change with its actions (Heal, Harm: PF2e's
      variants, whose base item reads as a basic save at touch), nor at an ally: those are the GM's from the card */
-  const one = !sp.area && !sp.variants && (sp.targets ?? 0) === 1 && !!t && !t.ally;
+  /* Electric Arc's "1 or 2 creatures" aimed at one foe runs for real too (0.87.10): left on its card, a caster on Auto hurt nobody */
+  const few = !!sp.save?.basic && !!sp.damaging && !sp.attack && /^\s*(?:up to (?:2|two)|(?:1|one) (?:or|to) (?:2|two))\b/i.test(sp.targetText ?? "");
+  const one = !sp.area && !sp.variants && ((sp.targets ?? 0) === 1 || few) && !!t && !t.ally;
   /* 0.46.0 (the live test, Rhea: "the damage should be applied automatically"): missiles that always hit (Force Barrage, the old Magic Missile) at one
      creature it fights, all of them at that creature, rolled together as the rules say; a healing spell at one friend, at the actions that keep it to one */
   const missiles = MISSILES[sp.slug ?? sp.id?.replace(/-\d+$/, "")] && !sp.area && !!t && !t.ally && sp.damaging && !sp.attack && !sp.save ? missileCount(actions, at_.rank) : 0;

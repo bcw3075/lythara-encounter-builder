@@ -25,9 +25,12 @@ export function registerTable() {
 /** Right beside, and nothing between them that gives cover: what stands between is Visioner's own reading of walls and things, not the Take Cover it holds. */
 export function nothingBetween(observer, target) {
   if (!on("coverBeside") || !observer?.object || !target?.object || P.tokenFeet(observer, target, observer.parent) > 5) return false;
-  const api = game.modules.get(VISIONER)?.active ? game.modules.get(VISIONER).api : null; if (!api?.getAutoCoverState) return false;
-  try { return ["none", null, undefined].includes(api.getAutoCoverState(observer.id, target.id, { forceRecalculate: true })); } catch { return true; }
+  if (!game.modules.get(VISIONER)?.active) return false;
+  /* the Take Cover itself stands in Visioner's list of reasons for cover (type "manual-cover") and would answer for the wall: left out of the question */
+  try { return !detector || ["none", null, undefined].includes(detector.detectBetweenTokens(observer.object, target.object, { ignoreRuleElementCoverSource: s => s?.type === "manual-cover" })); } catch { return true; }
 }
+let detector = null;
+export const coverReady = async () => { if (game.modules.get(VISIONER)?.active) detector ??= (await import(foundry.utils.getRoute(`modules/${VISIONER}/scripts/cover/auto-cover/CoverDetector.js`)).catch(e => { console.warn(`${ID} | cover`, e); return null; }))?.default ?? null; };
 let coverTimer = null, coverLine = Promise.resolve();
 export function besideSoon(scene) { if (!P.isRunner() || !on("coverBeside") || !scene || scene.id !== canvas.scene?.id) return; clearTimeout(coverTimer); coverTimer = setTimeout(() => { besideNow(scene); }, 250); }
 /** Every pair with a Take Cover on it: its cover stands or not, by where the two are now. Visioner's own record of the Take Cover stays, so it ends as always. */
@@ -37,7 +40,7 @@ async function beside(scene) {
   const pairs = []; for (const t of scene.tokens.contents) for (const [k, f] of Object.entries(t.flags?.[VISIONER] ?? {})) {
     if (!k.startsWith("avs-override-from-") || !f?.expectedCover || !(f.coverOnly === true || f.coverOverrideSource === "take_cover_action" || f.source === "take_cover_action")) continue;
     const o = scene.tokens.get(k.slice("avs-override-from-".length)); if (o?.object && t.object) pairs.push([o, t, f.expectedCover]); }
-  if (!pairs.length) return;
+  if (!pairs.length) return; await coverReady();
   const walking = [...new Set(pairs.flatMap(([a, b]) => [a, b]))].map(t => t.object?.movementAnimationPromise).filter(Boolean); if (walking.length) await Promise.race([Promise.all(walking), sleep(6000)]);
   const store = await import(foundry.utils.getRoute(`modules/${VISIONER}/scripts/stores/cover-map.js`));
   for (const [o, t, level] of pairs) {
