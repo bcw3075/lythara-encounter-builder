@@ -32,4 +32,4 @@ Four made-up lookout turns, prompt 76 without `openings` against prompt 77 with 
 
 ## Open items
 - Beyond 60 feet, a foe never seen has no square, so only the noise's way is told.
-- One that sees a foe already is served by [perch.md](perch.md) since 0.88.0.
+- A shooter that sees a foe only behind good cover isn't told of better squares.
