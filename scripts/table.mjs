@@ -144,7 +144,7 @@ export function onHeroCard(message) {
     for (let w = 0; w < 15000 && game.messages.has(message.id) && !moved(); w += 250) await sleep(250);
     await sleep(1200);   /* the row's other targets, and a save the Conditions Manager rolls itself in an area nobody can see */
     const left = () => { const now = game.messages.get(message.id); return now ? owedOn(now) : []; };
-    for (let t = 0; t < 2 && left().length; t++) { await P.rollSaveOnCard(game.messages.get(message.id), left()[0].tok); for (let w = 0; w < 5000 && left().length; w += 250) await sleep(250); }   /* one press rolls them all, and their results come one by one */
+    for (let t = 0; t < 2 && left().length; t++) { await P.rollSaveOnCard(game.messages.get(message.id), left()[0].tok, { moves: true }); for (let w = 0; w < 5000 && left().length; w += 250) await sleep(250); }   /* one press rolls them all, and their results come one by one */
   }).catch(e => console.warn(`${ID} | saves against a hero's spell`, e)).finally(() => { saving.delete(message.id); });
 }
 

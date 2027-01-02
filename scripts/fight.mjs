@@ -4733,11 +4733,12 @@ export function mySaves() {
   return out;
 }
 /** Roll a creature's save on the card through Toolbelt's own button, with the user's dialog rule (Shift flips it, as for Strikes), and wait for the result. */
-async function rollSaveOnCard(message, target) {
+async function rollSaveOnCard(message, target, { moves = false } = {}) {   /* moves: a hero's cast card, whose rows leave it when the damage is rolled: not waited for once they have (0.87.10) */
   const npc = !target.actor?.hasPlayerOwner, button = await saveButton(message, target, npc);
   if (!button) throw new Error(`I couldn't find Toolbelt's save button for ${target.name} on the spell's card.`);
   button.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true, shiftKey: !!game.user.settings?.showCheckDialogs }));
-  for (let t = 0; t < 12000; t += 250) { await new Promise(r => setTimeout(r, 250)); const d = savedDegree(game.messages.get(message.id), target.id); if (d != null) return d; }
+  for (let t = 0, gone = 0; t < 12000; t += 250) { await new Promise(r => setTimeout(r, 250)); const now = game.messages.get(message.id), d = savedDegree(now, target.id); if (d != null) return d;
+    if (moves && !now?.flags?.[TOOLBELT]?.targetHelper?.targets?.length) { if ((gone += 250) >= 1500) return null; } else gone = 0; }
   return null;
 }
 const SAVE_WORD = s => s[0].toUpperCase() + s.slice(1);
