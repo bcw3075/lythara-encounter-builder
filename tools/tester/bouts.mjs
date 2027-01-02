@@ -252,7 +252,7 @@ export function attachBouts(B, H) {
       if (me.conds.includes("restrained")) { did("restrained"); return; }   /* no attack and no manipulate action but to get free (Player Core, Restrained) */
       if (mortal && acts && H.emptyHanded?.(A)) { await H.arm(A); acts--; did("pick up"); }   /* what fell out of its hands as it went down */
       let eyes = null;   /* on a map of its own a hero aims only at what its player sees */
-      const near = () => { s = H.snap(); me = body(s, who); return M.filter(id => !gone.has(id) && (!eyes || eyes[id])).map(id => body(s, id)).filter(up).map(f => ({ ...f, d: Math.max(feetBetween(me, f), Math.abs((s.tokens[f.id].high ?? 0) - (s.tokens[who].high ?? 0))) })).sort((a, b) => a.d - b.d); };
+      const near = () => { s = H.snap(); me = body(s, who); return M.filter(id => !gone.has(id) && (eyes ? eyes[id] : s.tokens[who].sees?.[id] !== "undetected") /* nobody walks up to one lying in wait unseen (0.87.9) */).map(id => body(s, id)).filter(up).map(f => ({ ...f, d: Math.max(feetBetween(me, f), Math.abs((s.tokens[f.id].high ?? 0) - (s.tokens[who].high ?? 0))) })).sort((a, b) => a.d - b.d); };
       const list = POWERS.filter(p => (H.real?.() ? p.role !== "script" && H.can(A, p) : p.role === role) && p.cost <= acts), first = def.prefer && rnd() < (def.lean ?? .5) ? list.filter(p => def.prefer.includes(p.id)) : [], down = mortal ? P.filter(id => s.tokens[id] && !s.tokens[id].dead && s.tokens[id].hp <= 0) : [];
       let p = first.length ? first[Math.floor(rnd() * first.length)] : list[Math.floor(rnd() * list.length * 1.3)];   /* now and then none */
       /* a friend on the ground comes before everything else: the one it can reach, or walk to and still touch */
