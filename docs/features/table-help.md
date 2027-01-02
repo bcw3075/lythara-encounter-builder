@@ -8,7 +8,7 @@ since: 0.87.10
 What the table no longer does by hand: hidden creatures a hero sees show themselves, the other side's saves and a hero's weapon damage go by themselves, and Auto goes on.
 
 ## Decisions
-- **A hidden monster shows itself (Rhea, 2027-01-01, live test: "As soon as somebody sees it"; "The monsters should not show up on the... Combat tracker until they have actually been discovered or seen").** World setting `showSeen`, on. In a fight (begun or not) every enemy a hero sees is shown, once, and its place in the turn order with it; one no hero has seen has a hidden place. Outside a fight only one that *comes into* sight: a figure put down hidden in plain view is the GM's own wait.
+- **A hidden monster shows itself (Rhea, 2027-01-01, live test: "As soon as somebody sees it"; "The monsters should not show up on the... Combat tracker until they have actually been discovered or seen").** World setting `showSeen`, on. In a fight that has begun every enemy a hero sees is shown, once, and its place in the turn order with it; one no hero has seen has a hidden place. Outside a fight only one that *comes into* sight: a figure put down hidden in plain view is the GM's own wait, also while a fight is only being set up. Putting a hero on the map (or showing a hidden hero) starts the looking anew, so what comes into view with the heroes themselves stays hidden until the fight begins or it comes into sight again (tester, 2027-01-02: ten goblins hidden in a camp showed themselves when four heroes were put at its edge).
 - **Once (Angel):** what a GM hides again after that stays hidden.
 - **Two judges, both must say yes (Angel, no spoilers):** Visioner's own reckoning without overrides, and a clear line on the sight walls. A Hide, Sneak or stealth start still standing on the pair means not seen. Without Visioner's automatic visibility, or on a map without token vision, nothing is done.
 - **A creature found while a fight runs joins it:** initiative rolled; Angel plays it when Angel plays every other living monster there.
@@ -33,6 +33,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 
 ## Checks
 - (th-1) {unit} `seenStep`, `savesOwed`, `hitOn`: every branch.
+- (th-10) {unit,live,player} Ten hidden foes in open view; the heroes put on the map: none shows. A hero walks round a corner: the one behind it shows. The same with a fight set up; begun, every one in sight shows.
 - (th-2) {live,player} A hidden monster behind a wall: not seen, its turn hidden from a player; the hero steps round the wall: it shows, its turn too. A closed door opened outside a fight does the same.
 - (th-3) {live,player} A hero casts a save spell at two monsters by hand: both saves roll, the damage goes on once.
 - (th-4) {live,player} A hero's Strike and blast hit: HP drops once, undo works, no second application when Apply is pressed first.

@@ -98,19 +98,26 @@ async function look(scene) {
   const todo = all.filter(t => { const c = inIt(t); return c ? c.getFlag(ID, "seen") !== "s" : t.hidden; }); if (!todo.length) return;
   await Promise.race([lightsDone(), sleep(3000)]);
   const walking = scene.tokens.contents.map(t => t.object?.movementAnimationPromise).filter(Boolean); if (walking.length) { await Promise.race([Promise.all(walking), sleep(6000)]); await sleep(100); }
+  const start = fresh, anyone = scene.tokens.contents.some(p => !p.hidden && party(p.actor) && p.actor.isOfType("character") && p.actor.hitPoints?.value > 0);
+  if (!anyone) lastSeen.clear();   /* nobody here to see anything: what comes into view with the heroes themselves isn't news */
   for (const t of todo) {
     if (!scene.tokens.has(t.id) || canvas.scene?.id !== scene.id) continue;
-    const c = inIt(t), by = await heroSees(t); if (by === undefined) continue; const seen = !!by, was = lastSeen.get(t.uuid); lastSeen.set(t.uuid, seen);
+    const c = inIt(t), by = anyone ? await heroSees(t) : null; if (by === undefined) continue; if (start !== fresh) return;   /* a hero was put down meanwhile: the next look, already asked for, starts anew */
+    if (!anyone && !c) continue;
+    const seen = !!by, was = lastSeen.get(t.uuid); if (anyone) lastSeen.set(t.uuid, seen);
     if (!c && shownHere.has(t.uuid)) continue;   /* hidden again by a GM after it was shown */
-    const s = seenStep({ tokHidden: t.hidden, inFight: c ? { hidden: c.hidden, mark: c.getFlag(ID, "seen") ?? null } : null, seen, was }); if (!s) continue;
+    const s = seenStep({ tokHidden: t.hidden, inFight: c ? { hidden: c.hidden, mark: c.getFlag(ID, "seen") ?? null, begun: !!combat } : null, seen, was }); if (!s) continue;
     if (s.token) { shownHere.add(t.uuid); await scene.updateEmbeddedDocuments("Token", [t, ...partsOf(t)].map(x => ({ _id: x.id, hidden: false }))); }
     if (s.mark === "s") shownHere.add(t.uuid);   /* hidden by a GM later, it stays so after the fight too */
     if (c) await c.update({ [`flags.${ID}.seen`]: s.mark, ...(s.order ? { hidden: false } : s.hide ? { hidden: true } : {}) });
     else if (s.join && combat) await P.bringIn(combat, t);
   }
 }
-/** A new map, or the heroes put on it: what they see already is where the next look starts from. */
-export const seenFresh = () => { lastSeen.clear(); seenSoon(canvas.scene); };
+/** A new map, or a hero put on it: what they see already is where the next look starts from (ten goblins hidden in a camp showed themselves the moment the heroes were put at its edge, found by the tester 2027-01-02). */
+let fresh = 0;
+export const seenFresh = () => { fresh++; lastSeen.clear(); seenSoon(canvas.scene); };
+/** A hero's figure put down, or shown by the GM: the heroes start from what they see now. */
+export const heroPut = tok => { if (tok.parent?.id === canvas.scene?.id && party(tok.actor) && tok.actor?.isOfType?.("character")) seenFresh(); };
 
 /* ---------- the other side's saves against a hero's spell ---------- */
 const saving = new Set(); let saveLine = Promise.resolve();
