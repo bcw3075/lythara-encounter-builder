@@ -1156,7 +1156,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const known = others.filter(o => canTarget(o.state) || (o.state === "undetected" && memory[o.id])), labels = { ...(t.labels ?? {}) };
   let gearPeople = null;   /* 0.55.0 (EBS-15): the party's names, read once when a creature's gear is shown. Gear, conditions and how hurt it looks go only for
      a creature sight reaches (`looks`: sight, or Visioner's state, which is sight); one found only by a precise sense that isn't sight gives its place */
-  const fresh = { ...assignLabels(labels, known.map(o => o.id), "E"), ...assignLabels(labels, [tok.id, ...allies.map(a => a.id)], "M") }; Object.assign(labels, fresh);
+  const fresh = { ...assignLabels(labels, known.map(o => o.id), "E"), ...assignLabels(labels, [tok.id, ...new Set([...allies, ...partyFellows(combat, tok)].map(a => a.id))], "M") }; Object.assign(labels, fresh);   /* 0.87.10: a hero's own party on another floor too, for `party` */
   const lv = levelOf(tok), { model, read } = await readMap(scene, { level: lv }), a = tok.actor, h = a.hitPoints, square = squareOf(tok, scene);
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
@@ -1243,7 +1243,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
   let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
   let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
-  let party = null; try { party = partyFor(combat, tok, { foeUp, allies, labels, nameable }); } catch (e) { console.warn(`${ID} | party`, e); }   /* 0.87.10 */
+  let party = null; try { party = partyFor(combat, tok, { foeUp, labels }); } catch (e) { console.warn(`${ID} | party`, e); }   /* 0.87.10 */
   let outs = null; try { outs = await openingsFor(combat, tok, { you, others, labels, memory, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | openings`, e); }   /* 0.87.3 */
   const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, party, traps: trapsView(square, laid), openings: outs, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
     allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
@@ -1290,12 +1290,22 @@ function hearsFor(combat, tok, { foeUp, unaware = new Set(), allies, labels, sha
   const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), id: x.id, label: labels[x.id], out: out(x), unknown: unaware.has(x.id), seen: Object.values(t.memory?.[x.id] ?? {}).some(m => (m?.round ?? 0) >= combat.round - 1) && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
   return hearsView({ id: tok.id, square: squareOf(tok, scene), perceives: foeUp, deaf: conds.includes("deafened"), struck, sounds, friends, shares });
 }
+/** The other heroes in this fight, on whatever floor: `knownAllies` holds only those whose floor meets this one. Empty for anyone but a party hero. */
+const partyFellows = (combat, tok) => !onParty(tok.actor) || !tok.actor?.isOfType?.("character") ? [] : sceneOf(combat).tokens.contents.filter(x => x.id !== tok.id && !x.hidden && x.actor?.isOfType?.("character") && onParty(x.actor) && combat.combatants.some(c => tidOf(c) === x.id));
+/** The party's plan in labels. A hero who isn't here, or a player's name, reads "a friend"; a name two heroes share holds the plan back, and Who plays says so.
+    A foe's name stays as written: the plan is what the party has agreed, so the GM writes only what the heroes know. */
+function goalRead(combat, labelOf) {
+  const people = partyPeople(sceneOf(combat), labelOf).map(p => p.label ? p : { ...p, label: "a friend" }), had = new Set(people.flatMap(p => p.names.map(n => n.toLowerCase())));
+  return noteForThinker(partyGoal(combat), [...people, ...game.users.filter(u => !had.has(u.name.toLowerCase())).map(u => ({ names: [u.name], label: "a friend" }))]);
+}
+/** The names in the plan that could mean two heroes, for the line under the box. */
+export const partyGoalUnclear = combat => partyGoal(combat) ? goalRead(combat, id => id).ambiguous : [];
 /** For a hero Angel plays (0.87.10; follow.mjs): the party's plan for this fight, and whom to keep up with while no foe is in sight. */
-function partyFor(combat, tok, { foeUp, allies, labels, nameable }) {
+function partyFor(combat, tok, { foeUp, labels }) {
   if (!onParty(tok.actor) || !tok.actor.isOfType?.("character") || !combat.started) return null;
-  const scene = sceneOf(combat), since = deedsSince(combat, tok.id), loud = noisesOf(combat).filter(n => !(n.at < since)), g = partyGoal(combat) ? noteForThinker(partyGoal(combat), partyPeople(scene, id => nameable.has(id) ? labels[id] ?? null : null)) : null;
-  const friends = allies.filter(x => x.actor?.isOfType?.("character") && !x.hidden && combat.combatants.some(c => tidOf(c) === x.id)).map(x => ({ label: labels[x.id], square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), otherFloor: !sameFloor(tok, x), fighting: loud.some(n => n.id === x.id || n.by === x.id), player: !x.getFlag(ID, "run"), out: isDown(x.actor) || isDeadNow(x.actor) }));
-  return partyView({ goal: g && !g.unknown.length && !g.ambiguous.length ? g.text : "", square: squareOf(tok, scene), foeUp, friends });
+  const scene = sceneOf(combat), since = deedsSince(combat, tok.id), loud = noisesOf(combat).filter(n => !(n.at < since)), fellows = partyFellows(combat, tok), named = new Set([tok.id, ...fellows.map(x => x.id)]), g = partyGoal(combat) ? goalRead(combat, id => named.has(id) ? labels[id] ?? null : null) : null;
+  const friends = fellows.map(x => ({ label: labels[x.id], square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), otherFloor: !sameFloor(tok, x), fighting: loud.some(n => n.id === x.id || n.by === x.id), player: !x.getFlag(ID, "run"), out: isDown(x.actor) || isDeadNow(x.actor) }));
+  return partyView({ goal: g && !g.ambiguous.length ? g.text : "", square: squareOf(tok, scene), foeUp, friends });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
@@ -6034,7 +6044,7 @@ async function bringIn(combat, tok) {
   if (!game.combats.get(combat.id)?.started || combat.combatants.some(c => tidOf(c) === tok.id)) return null;
   const others = combat.combatants.contents.map(c => c.token).filter(t => t && t.id !== tok.id && runnable(t) && t.actor?.isOfType?.("npc") && t.actor.alliance === "opposition" && !isDeadNow(t.actor)), all = k => others.length > 0 && others.every(t => t.getFlag(ID, k));
   const c = await joinFight(combat, tok); if (!c) return null;
-  if (runnable(tok) && all("run") && !tok.getFlag(ID, "run")) await tok.update({ [`flags.${ID}.run`]: true, ...(all("auto") ? { [`flags.${ID}.auto`]: true } : {}) });
+  if (runnable(tok) && all("run") && !tok.getFlag(ID, "run")) await tok.update({ [`flags.${ID}.run`]: true, ...(others.every(t => t.getFlag(ID, "auto") && !t.getFlag(ID, "autoOnce")) ? { [`flags.${ID}.auto`]: true } : {}) });
   await combat.rollInitiative([c.id], { skipDialog: true });
   return c;
 }
@@ -7434,6 +7444,7 @@ async function afterHarm(combat, id, i, tok, target, { hit = 0, was = null, deal
   const h = request(combat, id).log?.[i]?.harm?.[target.id] ?? {}, g = h.glimpse ?? null, hm = harmFor(combat, id, i, target, hit), mine = request(combat, id).log?.[i]?.rxHit?.[target.id] ?? null;
   if (h.said || (!g && !hm.less && !h.rx?.length && !mine)) return;
   await save(combat, id, { log: { [i]: { harm: { [target.id]: { said: true } } } } });   /* first: a reload can't say or apply it twice */
+  if (g?.choice === "repent") Hooks.callAll(`${ID}.unharmed`, combat, tok, target);   /* no damage card comes: the announcer is told (0.87.10) */
   await rxAfter(combat, id, i, tok, target, { hit, was, dealt, byHand, hm, h, mine, card: taking });   /* Moments B and C (0.37.0) */
   if (!g && !hm.earth) return;
   const refused = g?.choice === "refuse";

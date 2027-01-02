@@ -13,7 +13,7 @@ import { drawHand, redrawHand, refreshHand } from "./ui/hand.mjs";
 import { addStyle, registerPlaces } from "./ui/frame.mjs";
 import { onTurnDing, registerDing } from "./ui/ding.mjs";
 import { onHurtChange, onTokenDrawn, registerHurt } from "./ui/hurt.mjs";
-import { onAnnounceCard, onAnnounceTurn, registerAnnouncer } from "./announce.mjs";
+import { onAnnounceCard, onAnnounceTurn, onUnharmed, registerAnnouncer } from "./announce.mjs";
 import { refreshSaves } from "./ui/saves.mjs";
 import { besideSoon, coverReady, drawHeroHit, onHeroCard, onHeroHit, registerTable, seenFresh, seenSoon, deadUnder, hidByHand } from "./table.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
@@ -228,6 +228,7 @@ Hooks.on("updateCombat", (combat, change, options) => { if (!("turn" in change |
 Hooks.on("deleteCombat", combat => { tabled(() => onAnnounceTurn(combat, { over: true })); acceptOver(combat, { gone: true }).catch(e => console.warn(`${ID} | accept`, e)); });
 Hooks.on("updateToken", (tok, change) => { tabled(() => acceptTicked(tok, change)); });
 Hooks.on("createChatMessage", message => { tabled(() => onAnnounceCard(message)); });
+Hooks.on(`${ID}.unharmed`, (combat, tok, target) => { tabled(() => onUnharmed(combat, tok, target)); });
 /* monster minds (0.24.0): the library is pages of one GM-only journal, read from a cache; the windows follow the scene's brief and tokens */
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
 for (const h of ["createActor", "updateActor", "deleteActor", "createItem", "updateItem", "deleteItem"]) Hooks.on(h, doc => { dropIndexes(doc); });   /* a pack's creature or item changed (0.61.0, EB-52) */
