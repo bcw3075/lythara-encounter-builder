@@ -1,7 +1,7 @@
 ---
 feature: table-help
 files: [scripts/table.mjs, scripts/tablelib.mjs, scripts/follow.mjs]
-functions: [fight.mjs:acceptLeft, fight.mjs:deadToHeroes, fight.mjs:acceptPlan, fight.mjs:acceptOver, fight.mjs:acceptTicked, fight.mjs:bringIn, fight.mjs:shieldYes, fight.mjs:autoGoesOn, fight.mjs:partyFor, fight.mjs:partyGoal, fight.mjs:setPartyGoal]
+functions: [fight.mjs:acceptLeft, fight.mjs:deadToHeroes, fight.mjs:acceptPlan, fight.mjs:acceptOver, fight.mjs:acceptTicked, fight.mjs:bringIn, fight.mjs:shieldYes, fight.mjs:autoGoesOn, fight.mjs:partyFor, fight.mjs:partyFellows, fight.mjs:goalRead, fight.mjs:partyGoalUnclear, fight.mjs:partyGoal, fight.mjs:setPartyGoal]
 dependsOn: [turn-loop, stealth, sight-mend, spells, strike-damage]
 since: 0.87.10
 ---
@@ -18,7 +18,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 - **Take Cover beside a foe (Rhea, 2027-01-01: "only if there is somthing between them that they can use for cover. If oyu arn't able to figure that out from the map then just asume no"):** `coverBeside`, on. Replaces the choice of 2026-11-07. Heroes and monsters alike; Visioner says what stands between; the thinker is told (`you.takeCover.noCoverFrom`, prompt 81).
 - **Accept (Rhea, same day: "review what it's planning to do, then hit accept"; the card's picture: "Plan looks good"):** `acceptPlan`, on. One button plays the whole turn and ends it; New plan asks for another (one more call of the thinker). The step by step button stays.
 - **One press for everyone's initiative; the dead under the living (Rhea's card, same day: "Try all six"):** `rollEveryone`, `deadUnder`, both on. Looked for first: Foundry's own "Roll All" exists on the sidebar's tracker but opens a window per roll where a GM has roll windows on; nothing installed moves the dead.
-- **Heroes Angel plays keep up (Rhea, 2027-01-01: "would it not make sense for the monster runner to move them down the stairs?"):** with no foe in sight the packet names whom to keep up with (whoever fights, else one a person plays, else the nearest), and the GM can write the party's plan for the fight on Monster Turns (Who plays) or with `setPartyGoal` (in the API: `partyGoal`, set). Another floor is only said, not walked to: a floor change is a hand move (floors.md).
+- **Heroes Angel plays keep up (Rhea, 2027-01-01: "would it not make sense for the monster runner to move them down the stairs?"):** with no foe in sight the packet names whom to keep up with (whoever fights, else one a person plays, else the nearest), and the GM can write the party's plan for the fight on Monster Turns (Who plays) or with `setPartyGoal` (in the API: `partyGoal`, set). The others are looked for on every floor (`partyFellows`; the allies of a packet are only those whose floor meets this one). In the plan a hero who isn't here, or a player's name, reads "a friend"; a name two heroes share holds the plan back, and Who plays says so under the box; a foe's name stays, since the GM writes what the party knows. Who plays isn't redrawn while the box is typed in. Another floor is only said, not walked to: a floor change is a hand move (floors.md).
 - **Metal Carapace, Hardwood Armor:** Kineticist's Companion asked about a shield on the runner's hidden page. Its own per-browser setting says "always" while a turn runs there.
 
 ## How it works
