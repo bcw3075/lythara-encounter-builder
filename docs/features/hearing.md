@@ -9,6 +9,7 @@ What a monster hears of a fight it can't see, what it was posted to do, and what
 
 ## Decisions
 - **Why (0.87.0):** with no wall that stops sound, every monster on a map knew the square of every foe from its first turn, however far; behind such a wall it was told nothing at all. Rhea, 2026-12-29, on heroes at a camp: "a smart plan comes into play. Like a distraction to pull some away, or perhaps sneaking up and stealthing a kill. Or waiting until some patrol goes out and ambushing them. If you just charge in you better have a plan."
+- **A hero Angel plays (0.87.10)** gets no `hears`; the same noises only tell which friend is fighting, for whom to keep up with (`partyFor`, [table-help.md](table-help.md)).
 - **Hearing alone gives a square to 60 feet** (`EAR.square`). Farther off the foe is unnoticed, or undetected when the monster has known it before. The rules give no number; all of `EAR` is Angel's first guess: a fight carries 150 feet, a shout 200, either 60 through a wall that stops sound, a quiet kill 30 and through no such wall.
 - **A quiet kill:** the victim fell to at most two weapon attacks, had no turn in between, and never struck or cast in this fight. A spell is always loud (it is spoken). Anyone who survives a blow cries out.
 - **A blow with nobody targeted** belongs to whoever fell within a minute of it: tables forget to target.

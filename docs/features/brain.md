@@ -10,6 +10,7 @@ The brain interface: events with a cursor and a generation, plans handed in from
 ## Decisions
 - **Prompt 81 (0.87.10):** one sentence, `you.takeCover.noCoverFrom` ([table-help.md](table-help.md)). 79 and 80 are 0.87.9 and 0.88.0.
 - **Prompt 78 (0.87.8):** one line, "Which foe to shoot, and when to frighten" ([standard-powers.md](standard-powers.md)); the packet is as before.
+- **Prompt 82, packet schema 38 (0.87.10):** `party`, a hero left behind goes after the others ([table-help.md](table-help.md)).
 - **Prompt 77, packet schema 37 (0.87.3):** "Out for a shot and back" for `openings` ([openings.md](openings.md)); going out for a shot and back is keeping a post.
 - **Prompt 76, packet schema 36 (0.87.0):** "Its own traps" for `traps` ([traps.md](traps.md)).
 - **Prompt 74 (0.87.0, the outpost test):** a fight with none of its own in it is somebody else's, and one or two go to see; stop short and keep something for the end; a leader goes for the foe it names ([hearing.md](hearing.md)).
