@@ -89,7 +89,7 @@ export function wakeState(wake, { now = 0, launch = "", api = false, seenAt = 0 
 /** One plan's usage, in words for the History: "API, Opus 5.5 · 9.8 s · 4¢". by: the plan's `by` ({ by, model, usage }). */
 export function byWords(by) {
   if (!by) return null;
-  const route = { chat: "Angel (chat)", api: "Angel (API)", gm: "a GM" }[by.by] ?? "a GM", model = by.model ? modelName(by.model) : null;
+  const route = { chat: "Angel (chat)", api: "Angel (API)", gm: "a GM", matrix: "the matrix (no thinking needed)" }[by.by] ?? "a GM", model = by.model ? modelName(by.model) : null;
   const head = by.by === "api" ? `Angel (API${model ? `, ${model}` : ""})` : `${route}${model ? `, ${model}` : ""}`;
   const u = by.usage, bits = [];
   if (Number.isFinite(u?.seconds)) bits.push(`${u.seconds.toFixed(1)} s`);

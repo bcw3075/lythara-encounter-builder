@@ -6,7 +6,7 @@
 export const FEAR = { beside: 10, with: 30, close: 15, several: 2, blows: 3 };
 /** Can this creature be shaken at all? Not a mindless one, not one whose own words say it never gives up (they begin with "Never" and name no
     condition: not "Never while its chief stands"), and not one the rules already make flee: it has no choice left to weigh. */
-export const bearsFear = ({ mindless = false, givesUp = "", fleeing = false } = {}) => !mindless && !fleeing && !(/^\s*never\b/i.test(givesUp ?? "") && !/\b(while|until|till|unless|if|when|as long as|except|before|without|but)\b/i.test(givesUp));
+export const bearsFear = ({ mindless = false, givesUp = "", fleeing = false } = {}) => !mindless && !fleeing && !(/^\s*never\b/i.test(givesUp ?? "") && !/\b(while|until|till|unless|if|when|as long as|so long as|except|before|without|but)\b/i.test(givesUp));
 /** The packet's `shaken`, or null when nothing has shaken it since its last turn. Standing alone doesn't bring it by itself: a last survivor would be told so
     every turn, and hang back for ever (review 1).
     falls: who went down in its sight since then and is still down: { label (null: it has no name for it), ft, foe, one (by one blow, from full health), leader };

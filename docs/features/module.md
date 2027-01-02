@@ -9,6 +9,8 @@ The module's glue: settings, the "Fights" left-bar group, hooks and the `api` (`
 
 ## Decisions
 - **The monster pictures are named first at `init` (0.84.0):** `main.mjs` calls `linkArt` before the settings, in its own try (`monster-art.md`).
+- **Setting added (0.87.4):** `mendSight` ("Put Visioner's sight right", on by default, no reload); `main.mjs` calls `mendSight()` at the end of `init` (`sight-mend.md`).
+- **Hooks added (0.87.5):** `deleteCombat`, `moveToken`, `updateToken`, wall, light and scene changes, and whatever may light or put out a carried torch, all through `seeing`/`lit` in `main.mjs`, which only hand on to `watchLights` (sight-mend.md) and `hidingAtOnce`, `onHidingWritten` (stealth.md). A fault there is written to the console and stops nothing.
 - **Settings added (0.79.0):** `natures` (hidden, the written natures themselves) and `useNatures` ("Written natures", on by default, no reload); API `api.minds.natures.{ put, info, of }` (`minds.md`).
 - **Quiet saves are set up at ready (0.78.1):** `main.mjs` calls `calmSaves` beside the `applyDamage` wrapper; why and what they skip: `turn-loop.md`.
 - **Pictures that differ (0.68.1, R-EB-5):** the dragon is the group's; Build an encounter is a hammer, Minds Library a book with a skull, This build's journal an open book. A unit check refuses two alike.

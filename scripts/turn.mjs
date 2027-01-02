@@ -90,6 +90,12 @@ export const isAttack = s => s?.do === "strike" || ((s?.do === "ability" || s?.d
 /** Whether the monster comes out of hiding just before this step (true) or just after it (an attack), or not at all. */
 export const revealsBefore = s => !!s && (!KEEPS_HIDDEN.includes(s.do) || (s.do === "say" && s.intent === "yield")) && !isAttack(s);   /* giving itself up shows it (0.29.0 review 10) */
 export const revealsAfter = s => isAttack(s);
+/** Is what Visioner just wrote on a token a new Take Cover? `now`: the pair's flag, `ch`: what changed in it. A Hide made from one keeps its fields, and one whose
+    hiding was let go goes back to "cover only": neither is new. Pure. */
+export function coverTaken(now, ch) {
+  if (!now || !ch) return false;
+  return now.coverOnly === true ? !("coverOnly" in ch) || "observerId" in ch : ch.coverOverrideSource === "take_cover_action" && now.coverOverrideSource === "take_cover_action";
+}
 /** Keeping Visioner's stored hiding true with its automatic visibility on (0.51.0, the 2026-12-04 self-test's W2 to W5 and W8): a Hide, Sneak or
     stealth-initiative result is stored as an override that Visioner doesn't expire when creatures move. Rules: hidden or undetected lasts only while
     the creature has standard or greater cover from that observer or is concealed from it (Hide: "you become observed again"; Sneak: ending with
@@ -98,11 +104,12 @@ export const revealsAfter = s => isAttack(s);
     initiative, Attack Consequences, a Hide or a Sneak holds only while the senses allow it (W8: a creature found in the light, then gone into the dark; W4: stealth
     initiative wrote "observed" with no line of sight; a failed Hide's or Sneak's "observed" once the creature is in the dark). A GM's own state from
     Visioner's manager ("manual_action") is never second-guessed: the GM may let a quiet action pass (Hide). Answers null (it holds), "open" (no cover
-    or concealment: the hiding ends) or "seen" (the senses can't keep it seen). */
+    or concealment: the hiding ends) or "seen" (the senses can't keep it seen). A Diversion's hiding (0.87.7) needs neither
+    cover nor concealment: a Step keeps it, a longer walk and the turn's end take it (`endDiversion`, Visioner). */
 export const SEEN_RANK = { observed: 0, concealed: 1, hidden: 2, undetected: 3, unnoticed: 3 };
 const AUTO_SEEN = ["seek_action", "encounter_stealth_initiative", "consequences_action", "hide_action", "sneak_action"];
 export function hidingHolds({ state, live, cover = "none", source = null, legendary = false, coverOnly = false, timed = false } = {}) {
-  if (coverOnly || timed || source === "manual_action" || !(state in SEEN_RANK) || !(live in SEEN_RANK)) return null;
+  if (coverOnly || timed || source === "manual_action" || source === "diversion_action" || !(state in SEEN_RANK) || !(live in SEEN_RANK)) return null;
   if (SEEN_RANK[state] >= 2) return SEEN_RANK[live] >= 1 || cover === "standard" || cover === "greater" || legendary ? null : "open";
   return AUTO_SEEN.includes(source) && SEEN_RANK[live] > SEEN_RANK[state] ? "seen" : null;
 }
@@ -286,7 +293,7 @@ function checkPlanIt(plan, ctx) {
     if (ctx.hasteOnly && kind !== "stride" && left <= 1 && !steps.some(x => x.do === "strike" || x.do === "stride")) return null;   /* what is left is Haste's own action, which no Fly or Crawl can use */
     const feetAt = sq => { const keep = herePos; herePos = sq; const d = distanceTo(t, null); herePos = keep; return d; }, now = distanceTo(t, null), n = Math.floor(most / STEP_FT), all = [];
     for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) if (x || y) { const sq = [here[0] + x, here[1] + y], feet = feetAt(sq); if (sq[0] >= 0 && sq[1] >= 0 && feet > now) all.push({ sq, feet, kind, by: Math.max(Math.abs(x), Math.abs(y)) }); }
-    const goes = c => { const w = ctx.route(here, c.sq, routes, { step: kind === "crawl", kind }); return !!w?.ok && w.cost <= most; };
+    const goes = c => { const w = ctx.route(here, c.sq, routes, { step: kind === "crawl", kind }); return !!w?.ok && w.cost <= most && !ctx.onTrap?.(c.sq); };
     return all.sort((a, b) => b.feet - a.feet || a.by - b.by).slice(0, 12).find(goes) ?? all.filter(c => c.by === 1).find(goes) ?? null; };
   let meta = null; const put = s => steps.push(meta ? { ...s, power: meta.power, actions: meta.actions } : s);   /* meta: the part of a power this step is (0.75.0) */
   for (const [n, step] of plan.steps.entries()) {
@@ -678,10 +685,12 @@ function checkPlanIt(plan, ctx) {
         const shut = typeof ctx.effect === "function" && Object.values(ctx.targets ?? {}).some(t => { const p = t.pos ?? t.square; return p && !ctx.effect(step.to, n, p, t.pos ? t.span ?? t.size ?? 1 : t.size ?? 1); });
         if (!hid && !cover && !shut && lit(herePos) && lit(step.to)) return { ok: false, reason: `${at}: {they} {isn't|aren't} hiding, and that Sneak starts and ends in bright light with no cover, so it would only be a slow Stride. Hide first, end it in cover or dim light, or Stride.` };
       }
-      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}) });
+      /* 0.87.0: nobody stops on a trap of its own side; over it is another matter, it knows where to step; one that stands on it already gets off as it can */
+      if (step.do !== "flee" && ctx.onTrap?.(step.to) && !ctx.onTrap(here)) return { ok: false, reason: `${at}: [${step.to[0]}, ${step.to[1]}] is on a trap {their} own side laid. {They} may pass over it, but must end the move somewhere else.` };
+      const way = ctx.route(here, step.to, routes, { step: small, kind: step.do, ...(pw && !small ? { budget: limit } : {}), ...(plan.moves || plan.steps.slice(n + 1).some(s => MOVES.includes(s?.do)) ? { more: true } : {}) });
       if (!way.ok) return { ok: false, reason: `${at}: ${way.reason}` };
       if (small && way.cost > STEP_FT) return { ok: false, reason: `${at}: ${step.do === "crawl" ? "crawling" : "stepping"} to [${step.to[0]}, ${step.to[1]}] counts as ${way.cost} ft, and a ${word} moves only ${STEP_FT} ft${way.route?.length === 2 && way.route[0][0] !== way.route[1][0] && way.route[0][1] !== way.route[1][1] ? " (every second diagonal in a turn counts 10 ft)" : ""}.` };
-      if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? way.within(limit) : null;   /* 0.50.0: where it does get to along that way */
+      if (way.cost > limit) { const near = step.do !== "flee" && typeof way.within === "function" ? (n => n && !ctx.onTrap?.(n.square) ? n : null)(way.within(limit)) : null;   /* 0.50.0: where it does get to along that way (never onto its own trap) */
         const farthest = near ? ` The farthest {they} can get that way is [${near.square[0]}, ${near.square[1]}] (${near.cost} ft).` : "";
         return { ok: false, reason: (step.do === "sneak" ? `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, and a Sneak moves at most half {their} Speed (${limit} ft).` : `${at}: getting to [${step.to[0]}, ${step.to[1]}] takes ${way.cost} ft, more than ${pw ? `the ${limit} ft it allows` : `{their} Speed of ${ctx.speed} ft`}.`) + farthest,
           ...(step.do === "stride" && near && way.cost - limit <= STEP_FT && !same(near.square, here) ? { clip: { n: plan.steps.indexOf(step), to: near.square, wanted: step.to } } : {}) }; }
@@ -816,7 +825,7 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
     /* 0.46.1 (self-run playtest: Bless and Courageous Anthem were refused for catching the caster's own side): a spell for "you and allies" that does no
        harm (no damage, no save, no attack) is meant to catch them */
     const forFriends = ((/\ball(y|ies)\b/i.test(sp.targetText ?? "") && !/\b(non-?|not |enem)/i.test(sp.targetText ?? "")) || (!sp.targetText && /\b(you|yourself) and (all |your )?all(y|ies)\b/i.test(sp.text ?? ""))) && !sp.damaging && !sp.save && !sp.attack;   /* review 8: "non-allies", "enemy or ally" aren't for friends; live retest: Courageous Anthem has no target line, only "You and all allies in the area" in its text */
-    if (onlyFallen(ctx, r.known) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
+    if (onlyFallen(ctx, r.known) && !r.known.includes(ctx.confused?.target) && (sp.damaging || sp.save || sp.attack) && !(vArea && r.allies.some(l => ctx.allies?.[l] && !ctx.allies[l].dead && kindOf(ctx.allies[l]) !== vital.hurts))) return no(`${sp.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
     /* Heal or Harm with 3 actions (0.47.0, P-2): it heals its friends of the kind it heals (itself too) and hurts every creature of the other kind,
        friend or foe, so only a friend it would hurt is refused */
     if (vArea) { const bad = r.allies.filter(l => l !== r.self && kindOf(ctx.allies?.[l]) === vital.hurts);
@@ -830,7 +839,9 @@ function checkSpell(step, sp, { ctx, at, attacks, distanceTo, pools, here, elev 
   } else if (t && sp.area && sp.range != null) { const d = distanceTo(t, null); if (d > sp.range) return no(`${t.name ?? tLabel} is ${d} ft away, beyond ${sp.name}'s range (${sp.range} ft).`); }
   /* run for real only at one creature it perceives, and never a spell whose range, targets or damage change with its actions (Heal, Harm: PF2e's
      variants, whose base item reads as a basic save at touch), nor at an ally: those are the GM's from the card */
-  const one = !sp.area && !sp.variants && (sp.targets ?? 0) === 1 && !!t && !t.ally;
+  /* Electric Arc's "1 or 2 creatures" aimed at one foe runs for real too (0.87.10): left on its card, a caster on Auto hurt nobody */
+  const few = !!sp.save?.basic && !!sp.damaging && !sp.attack && /^\s*(?:up to (?:2|two)|(?:1|one) (?:or|to) (?:2|two))\b/i.test(sp.targetText ?? "");
+  const one = !sp.area && !sp.variants && ((sp.targets ?? 0) === 1 || few) && !!t && !t.ally;
   /* 0.46.0 (the live test, Rhea: "the damage should be applied automatically"): missiles that always hit (Force Barrage, the old Magic Missile) at one
      creature it fights, all of them at that creature, rolled together as the rules say; a healing spell at one friend, at the actions that keep it to one */
   const missiles = MISSILES[sp.slug ?? sp.id?.replace(/-\d+$/, "")] && !sp.area && !!t && !t.ally && sp.damaging && !sp.attack && !sp.save ? missileCount(actions, at_.rank) : 0;
@@ -983,8 +994,9 @@ export const DRAIN_SPELLS = {
 export const drainGain = (slug, dealt) => { const d = DRAIN_SPELLS[slug]; const n = Number(dealt); return d && Number.isFinite(n) && n > 0 ? Math.floor(n * d.share) : 0; };
 /** What the caster's temporary HP becomes: the larger of what it has and the best gain (they never add up). */
 export const drainTemp = (has, gains) => Math.max(Math.max(0, Number(has) || 0), ...Object.values(gains ?? {}).map(g => Number(g) || 0));
-/** The damage multiplier a spell step applies: double on a spell attack's critical hit; by degree for a basic save. */
-export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
+/** The damage multiplier a spell step applies: double on a spell attack's critical hit, unless its dice were already rolled as a critical's (`damage.crit`, 0.87.2: the Conditions Manager under PF2e's
+    "double dice" rule); by degree for a basic save. */
+export const spellMultiplier = (step, rec = {}) => step.mode === "missiles" || step.mode === "heal" ? (step.mode === "missiles" && rec.siphon ? 0.5 : 1) : (step.mode === "attack" ? (rec.attack?.degree === 3 ? 2 : 1) / (rec.damage?.crit ? 2 : 1) : (step.shares ?? SAVE_MULT)[rec.save?.degree] ?? 1) * (rec.siphon ? 0.5 : 1);   /* Shadow Siphon (0.36.0): half */
 /** A spell's actions from PF2e's "time": "2", "1 to 3", "1 or 2", "free"; null for a reaction or anything longer than a turn. */
 export function spellActions(time = "") {
   const t = String(time).trim().toLowerCase();
@@ -1028,7 +1040,7 @@ function checkAreaAbility(step, ab, t, { ctx, at, attacks, distanceTo, here, ele
     if (A.range == null) { if (!(c[0] >= here[0] && c[0] <= here[0] + n && c[1] >= here[1] && c[1] <= here[1] + n)) return no(`${ab.name} gives no range, so {their} burst starts at a corner of {their} own space.`); }
     else { const d = Math.min(...[[c[0] - 1, c[1] - 1], [c[0], c[1] - 1], [c[0] - 1, c[1]], [c[0], c[1]]].map(q => distanceTo({ square: q, size: 1 }, null))); if (d > A.range) return no(`the corner [${c[0]}, ${c[1]}] is ${d} ft away, beyond ${ab.name}'s range (${A.range} ft).`); }
   }
-  if (onlyFallen(ctx, r.known) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
+  if (onlyFallen(ctx, r.known) && !r.known.includes(ctx.confused?.target) && (A.damaging || A.save)) return no(`${ab.name} there would catch only ${listWords(r.known)}, who ${r.known.length === 1 ? "is" : "are"} down. ${fallenWords(ctx)}`);
   if (isSpace(A.area) && !r.known.length && !r.allies.length) return no(`${ab.name} hurts only those in {their} own space, and nobody {they} {knows|know} of is there: move into a foe's space first.`);   /* 0.78.0 */
   if (r.allies.length && !step.deliberate) return no(`${ab.name} there would also catch ${listWords(r.allies.map(l => l === r.self ? "itself" : l))}. Aim it elsewhere, or add "deliberate": true if {they} {means|mean} to.`);
   const area = { type: r.aim.type, size: r.aim.size, aim: r.aim, catches: r.known, hits: r.ids, ...(step.deliberate ? { deliberate: true } : {}) };
@@ -1076,10 +1088,10 @@ function fallenWords(ctx, but = null) {
   return `{They} {leaves|leave} the fallen alone${more.length ? ` (${more.join(", ")} too)` : ""}: ${up.length ? `turn to someone else {they} {knows|know} of (${up.join(", ")}), or do something else.` : `${far ? "nobody {they} {sees|see} still stands" : "nobody {they} {knows|know} of still stands"}, so do something else: move, Seek, leave, or hand in one { "do": "none" } step.`}`;
 }
 /** Whether an area would catch only foes who are down (0.86.0): beside one who stands they may be caught, as the aims have always told. */
-const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && !ctx.targets[x].dead); return l.length > 0 && l.every(x => ctx.targets[x].fallen); };
+const onlyFallen = (ctx, known) => { const l = (known ?? []).filter(x => ctx.targets?.[x] && (ctx.targets[x].unseen || !ctx.targets[x].dead)); return l.length > 0 && l.every(x => !ctx.targets[x].unseen && ctx.targets[x].fallen); };
 /** The rest a refusal must name (0.86.0): the others the same power can't work on either, so the next try doesn't run into them one by one. */
 function alsoOff(ctx, but, off) {
-  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && !ctx.targets[l].dead && off(l));
+  const more = Object.keys(ctx.targets ?? {}).filter(l => l !== but && (ctx.targets[l].unseen || !ctx.targets[l].dead) && off(l));
   return more.length ? ` Nor on ${more.join(", ")}.` : "";
 }
 /** One skill check against a few enemies at once (0.79.1: Goblin Song): "targets", or one "target". */
@@ -2136,6 +2148,10 @@ export function settleWait({ since, lastChange = null, now, begun = true }, s = 
   const need = Math.max(s.min - waited, lastChange == null ? 0 : s.quiet - (now - lastChange));
   return Math.max(0, Math.min(need, s.max - waited));
 }
+/** Visioner's word on a creature after a move (0.87.3): how long it must keep still before it is believed, and the longest wait. */
+export const REST = { quiet: 400, max: 2500 };
+/** How many ms are left to wait: start: when the wait began; since: the last change of its word (or the start). */
+export const restWait = ({ start, since, now }, s = REST) => Math.max(0, Math.min(s.quiet - (now - since), s.max - (now - start)));
 /** Where `settle` counts from. stamp: when the turn change arrived (null: none, as for a tick during the turn or a reload); entered: now. A stamp
     is used only while enough of the cap is left for a quiet spell: an old one (a monster ticked long into its turn, or slow work before this, such
     as a fall with its rolls) would end the wait at once, so those count from now (0.23.0 review). */
@@ -2183,7 +2199,7 @@ export const weakThird = (mod, level) => Number.isFinite(mod) && Number.isFinite
     harmful spells with a slot or use left of rank 2 or more (actions: the fewest it casts with); slotIds: the ids of every spell it casts from a slot, a use or
     focus points (one of those cast answers the spell ask; a cantrip doesn't); foes: how many foes it perceives; flankedBy: [labels]; out: whether a square
     out was offered (no square out, no ask); actions: what it has left for this plan; healedBefore, castBefore: done earlier this turn (a re-plan);
-    weak: { name, mod } the plan's third Strike when it is a weak one (0.86.0). */
+    weak: { name, mod, free } the plan's third Strike when it is a weak one (0.86.0); free: it could move, so its own "swing" doesn't spare it the ask (0.86.1). */
 export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healers = [], spells = [], slotIds = [], foes = 0, flankedBy = [], out = false, actions = 3, healedBefore = false, castBefore = false, weak = null } = {}) {
   const asks = [];
   if (rung < 2 || !(actions > 0)) return asks;   /* a Mindless or Animal creature isn't asked to think like this; nor one with no actions */
@@ -2199,6 +2215,7 @@ export function tacticsAsks({ rung = 3, steps = [], plan = {}, hurt = [], healer
     asks.push({ key: "noSpell", ask: `{They} {has|have} spells left (${listWords(best)}) and the plan casts none. Weigh the best of them against the Strikes, or, if the Strikes really are better this turn, add "noSpell" to the plan: a few words saying why.` });
   }
   if (rung >= 3 && flankedBy.length && out && !plan.stay && !steps.some(isMove)) asks.push({ key: "stay", ask: `{They} {is|are} flanked by ${listWords(flankedBy)} (off-guard to their melee attacks) and the plan stays put. "flank.out" lists squares out. Move out of the flank, or, if staying really is better, add "stay" to the plan: a few words saying why.` });
-  if (weak && !plan.swing) asks.push({ key: "swing", ask: `The plan spends an action on a third Strike (${weak.name}, at ${weak.mod < 0 ? weak.mod : `+${weak.mod}`}) that would seldom hit. Use that action for defence, for a better square, or for something with no attack penalty, whatever fits {them}, or, if the swing really is better, add "swing" to the plan: a few words saying why.` });
+  /* 0.86.1: every weak third stab of the comparison of 2026-12-29 came with a "swing" ("keeps the flank", "nothing better"), so a reason alone lets only one that can't move by */
+  if (weak && (!plan.swing || weak.free)) asks.push({ key: "swing", ask: `The plan spends an action on a third Strike (${weak.name}, at ${weak.mod < 0 ? weak.mod : `+${weak.mod}`}) that would seldom hit.${typeof plan.swing === "string" ? " Its \"swing\" is no reason while {they} can still move." : ""} Use that action for ${weak.free ? "a Step or another move, for defence, or for " : "defence, or for "}something with no attack penalty, whatever fits {them}. Only if ${weak.free ? "something keeps {them} where {they} {is|are} and " : ""}nothing else can be done, hand it in again with "swing": a few words saying ${weak.free ? "what" : "why"}.` });
   return asks;
 }

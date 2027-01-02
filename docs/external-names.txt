@@ -192,3 +192,9 @@ api.saveReads
 dyingCard.monster
 dying.mjs
 dyingCard.words.monster
+getAffectedTokens
+hasLineOfSight
+VisionAnalyzer
+BatchProcessor
+VisionAnalyzer.prototype.hasLineOfSight
+BatchProcessor.prototype.process

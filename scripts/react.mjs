@@ -717,6 +717,8 @@ export const earthLess = rank => (Number(rank) || 1) >= 4 ? 8 : 2;
 /* ---------- Interposing Earth's barrier on the map (0.35.0; Rhea, 2026-11-16, q-36: "Wall plus picture") ---------- */
 /** The barrier's numbers by the rank it was cast at (Rage of Elements pg. 95, checked on Archives of Nethys 2026-11-16: AC 5, Hardness 2, 5 HP;
     heightened 4th: Hardness 8, 20 HP). It lasts 3 rounds: one comes off at the start of each of the caster's turns (a spell's duration in rounds). */
+/** How worn a slab looks (0.87.0): what a creature can see of it. b: { hp, max }. */
+export const slabLooks = ({ hp = 0, max = 0 } = {}) => hp >= max ? "whole" : hp * 2 > max ? "chipped" : "cracked";
 export const barrierStats = rank => (Number(rank) || 1) >= 4 ? { ac: 5, hardness: 8, hp: 20, rounds: 3 } : { ac: 5, hardness: 2, hp: 5, rounds: 3 };
 /** Where the barrier stands: on the border between the caster's space and the square next to it toward the source ("between you and the source of
     the triggering effect"), one square long (5 ft). caster: { pos: [x, y], span }; src: the source's centre in squares { x, y }. Returns { side

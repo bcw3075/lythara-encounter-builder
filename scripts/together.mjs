@@ -17,13 +17,14 @@ export function struckBy(lines = [], foes = []) {
 /** The packet's `together`, or null when there is nobody to go in with, nobody to go for, or it shares nothing with its side (`shares` false).
     me: { label, square, size, elev, speed, flies, reach, melee }; allies: the same with `able`; foes: { label, square, size, elev, down, inside (it has swallowed them: out of reach of its attacks) }; order: the labels
     still to act this round after it, in order (its own side and the foes it perceives); again: the labels that act before it next round; deeds: its
-    notebook's `alliesDid`; fresh: its turn has only begun; waited: it has Delayed this round already; open(a, b): no wall between two of these, by the test a Strike is checked with
+    notebook's `alliesDid`; blind: the first round, when nobody can know whose turn comes when among the foes (`order` holds none of them then); fresh: its turn has only begun; waited: it has Delayed this round already; open(a, b): no wall between two of these, by the test a Strike is checked with
     (0.86.0: two on either side of a wall stood "beside" each other). */
-export function togetherView({ me, allies = [], foes = [], order = [], again = [], deeds = [], shares = true, fresh = true, waited = false, open = null } = {}) {
+export function togetherView({ me, allies = [], foes = [], order = [], again = [], deeds = [], shares = true, fresh = true, waited = false, open = null, blind = false } = {}) {
   if (!shares || !me?.square) return null;
   const friends = allies.filter(a => a.able && a.square).map(flat), up = foes.filter(f => f.square && !f.down && !f.inside).map(flat), self = flat(me);
   if (!friends.length || !up.length) return null;
-  const isFoe = l => foes.some(f => f.label === l), ahead = [...order, ...again], first = ahead.findIndex(isFoe), soon = first < 0 ? ahead : ahead.slice(0, first), struck = struckBy(deeds, up.map(f => f.label));
+  const isFoe = l => foes.some(f => f.label === l), ahead = [...order, ...again], first = ahead.findIndex(isFoe), soon = blind ? order.slice(0, 1) : first < 0 ? ahead : ahead.slice(0, first), struck = struckBy(deeds, up.map(f => f.label));
+  /* blind (0.87.0): a foe may act at any moment, so only the friend right behind it is counted on to be there in time */
   const fighters = friends.filter(a => a.melee !== false);   /* an archer comes to nobody's side: it is no reason to wait */
   const touches = (a, f) => distanceBetween(a, f, { reach: a.reach }) <= a.reach && (open?.(a, f) ?? true);
   const rows = up.map(f => {

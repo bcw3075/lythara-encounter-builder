@@ -34,7 +34,7 @@ A monster's own reactions with no choice in them, taken by the module: AC agains
 - With the runner away nothing keeps a creature up: nobody would spend the reaction or raise Wounded. If Foundry refuses the runner's record, Wounded and the line still follow.
 - `attackSeen` reads each attack roll's card and keeps the last hit on each creature (`lastHits`): PF2e's damage names no attacker, so `onHurt` (`updateActor` with `damageTaken`) takes the hit just before it, this turn, and uses it once. Damage with no attack roll before it (a spell with a save, persistent damage) is nobody's.
 - `offerOwn` finds the monsters it sets off; a Strike goes through `offerReaction` and `runReaction` under its own name (`reaction.own`) and counts as `others`, so an extra reaction for Reactive Strikes doesn't pay for it.
-- `scuttleTo` asks `stepPick` (flank.mjs) for the square, and again when Do it is pressed, since others may have moved.
+- `scuttleTo` asks `stepPick` (flank.mjs) for the square, and again when Do it is pressed, since others may have moved. A square on a trap of its own side is never offered (0.87.0, traps.md).
 - `reactionReady` is for other modules: it reads the reactions as `beforeFallen` does, but at 0 HP too.
 - `beforeFallen` runs on the page that applies the damage (`preUpdateActor`), writes 1 HP and the flag `stay1`; the runner's `onStayedUp` spends the reaction, raises Wounded and says it. A death effect is known from `applyDamage`'s roll options (`slain`).
 - Each taken reaction is a finished request (`reaction.took`), so it is on the GM's card until the turn moves on and in the History.

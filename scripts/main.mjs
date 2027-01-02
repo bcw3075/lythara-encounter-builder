@@ -1,6 +1,7 @@
 /* Hooks, settings, the left-bar group and the API. The work is in builder.mjs (Foundry) and the pure files. */
 import { calmSaves } from "./calm.mjs";
 import { linkArt } from "./monsterart.mjs";
+import { lightsAsTheyAre, mendSight, resee, watchLights } from "./sightmend.mjs";
 import { ID, build, clear, dropIndexes, findCreatures, markDrawn, markReady, nextToParty, place, prepare, readMap, submitBrief, summary, tidOf } from "./builder.mjs";
 import { BuildApp, askClear, askReplace } from "./ui/build.mjs";
 import { TurnsApp } from "./ui/turns.mjs";
@@ -11,13 +12,16 @@ import { drawChip, registerChip } from "./ui/chip.mjs";
 import { drawHand, redrawHand, refreshHand } from "./ui/hand.mjs";
 import { addStyle, registerPlaces } from "./ui/frame.mjs";
 import { onTurnDing, registerDing } from "./ui/ding.mjs";
+import { onHurtChange, onTokenDrawn, registerHurt } from "./ui/hurt.mjs";
+import { onAnnounceCard, onAnnounceTurn, registerAnnouncer } from "./announce.mjs";
 import { refreshSaves } from "./ui/saves.mjs";
+import { besideSoon, coverReady, drawHeroHit, onHeroCard, onHeroHit, registerTable, seenFresh, seenSoon, deadUnder, hidByHand } from "./table.mjs";
 import { MindsApp, openLibrary, redrawLibrary } from "./ui/minds.mjs";
 import { LINES, MIND_SCHEMA } from "./minds.mjs";
 import { bandOf, bandViews, joinBand, removeBand, setBand } from "./bandlib.mjs";
 import { hasMarker, pro } from "./pronoun.mjs";
 import { natureFor, naturesInfo, naturesPut, dropLibraryCache, dropOwn, giveOwn, kindFacts, libraryEntries, libraryExport, libraryGet, libraryImport, libraryPut, libraryRemove, mindLayers, mindOf, mindRows, pronounOf, rowProfile, setLines, partyAnswer, partyEnsure, partyEntries, partyFor, partyLost, partyRecords, partyRelink, partySet, partySuggest } from "./library.mjs";
-import { backGone, onHandCard, onHandSaves, markHand, beforeFallen, onHurt, onSpatOut, reactionReady, onKeptUp, onStayedUp, onGamePause, markWrong, clearEscape, dropFightFx, noteBeat, bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList, apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel, acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow, startOf, wakeOnHarm, applyDamageWrap, dropFromBadge, onFallen, onTokenGone, onOwedCard, onOwedCardUpdate, onOwedItem, onOwedMove, onOwedFallen, onPreTokenGone, barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onRegionAsk, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onRunnerChanged, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryGone, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls, onRiderSave, ridersMissed, onSummonAsk, onPlayerSeek, checkEmpty, clearAreas } from "./fight.mjs";
+import { partyGoal, setPartyGoal, hidingAtOnce, onHidingWritten, backGone, onHandCard, onHandSaves, markHand, beforeFallen, onHurt, onSpatOut, reactionReady, onKeptUp, onStayedUp, onGamePause, markWrong, clearEscape, dropFightFx, noteBeat, bandLog, bandLogWords, giveOrder, onRenderOrder, orderCard, orderPreview, setHearCall, acceptYield, backInFight, gmSpeak, onRenderSay, prisonerList, refuseYield, speakPreview, yieldedList, answerCommand, checkSides, commandList, dropBeliefs, onSideChange, pointCard, sideList, apiAlive, apiSpend, apiWanted, endTurn, endTurnState, fightRoute, fixRoute, fleeAllowed, setFlee, handOff, modelOf, playerBack, setApiNote, setModelPick, setRoute, wakeAngel, acceptEscapeLines, answerLook, dismissLook, escapeOffers, lookNow, startOf, wakeOnHarm, applyDamageWrap, dropFromBadge, onFallen, onTokenGone, onOwedCard, onOwedCardUpdate, onOwedItem, onOwedMove, onOwedFallen, onPreTokenGone, barriersOf, clearBarriers, readiedNow, readyAct, removeBarrier, markUnseen, maskUnseen, chooseFor, onReactionCard, partyReactors, setReactionUsed, doReaction, skipReaction, openReactions, onRegionAsk, onTokenMoved, onActionCard, onItemHands, onConditionGone, onConditionGained, askAngel, changePlan, onSocket, noteReactionRoll, busy, untickParty, checkOnly, keepTurn, saveTurn, noteChange, currentRequest, doIt, fightState, hold, onCombatUpdate, onTurnHandedOn, onCombatGone, onCreateMessage, onMessageUpdate, onPreCreateMessage, onRenderMessage, onRunnerReady, onRunnerChanged, onTokenFlag, onMemoryCard, onMemoryUpdate, onMemoryGone, onMemoryHp, notebookOf, previewRemember, rememberAdd, rememberCross, perceived, playMyself, askAgain, reportFailure, rollFor, submitPlan, waitForEvent, watchStalls, onRiderSave, ridersMissed, onSummonAsk, onPlayerSeek, checkEmpty, clearAreas, acceptOver, acceptTicked } from "./fight.mjs";
 import { answerRoom, dropMyRoomAsks, roomPending, showRoomPicture } from "./roomask.mjs";
 import { answerAsk, askPending, askTool } from "./askangel.mjs";
 import { onPartyCard, onPartyTurn, partyRecordOf } from "./partyrec.mjs";
@@ -40,12 +44,15 @@ Hooks.once("init", () => {
   try { linkArt(); } catch (e) { console.warn(`${ID} | monster pictures`, e); }   /* 0.84.0: before Foundry reads its art lists; a fault here never stops the settings below */
   game.settings.register(ID, "partySize", { name: "Party size for balance", hint: "How many PCs threat is worked out for. The campaign's rules say how many; PF2e's Low budget differs from the published one away from 4.", scope: "world", config: true, type: Number, default: 4 });
   game.settings.register(ID, "applyMonsterDamage", { name: "Apply monster damage automatically", hint: "A monster's hit changes HP at once, with PF2e's undo card. Off: damage is rolled and you apply it from the card.", scope: "world", config: true, type: Boolean, default: true });
+  game.settings.register(ID, "autoGoesOn", { name: "Auto goes on past what is left to you", hint: "On Auto, a power with something the Runner can't do itself no longer stops the turn: what is left stays as a line on the card, and the monster goes on with its next action and ends its turn.", scope: "world", config: true, type: Boolean, default: true });
+  registerTable(); registerHurt(); registerAnnouncer();
   game.settings.register(ID, "handReactions", { name: "Ask the party's reactions when you play a monster by hand", hint: "In a fight, when a monster's attack you roll yourself hits, or its damage or spell is rolled, the players whose reactions fit are asked, and the damage card waits for them. Off: only the monsters Angel runs set those questions off.", scope: "world", config: true, type: Boolean, default: true });
   /* 0.79.0: natures, the words themselves; useNatures, her off switch */
   const mindsRedraw = () => { for (const app of mindsApps.values()) if (app.rendered && !app.dirty) app.render(); };
   game.settings.register(ID, "compareSquares", { scope: "world", config: false, type: Boolean, default: true });   /* 0.86.0: off by script, monsters are told of squares as in 0.85.0 */
   game.settings.register(ID, "weighThird", { scope: "world", config: false, type: Boolean, default: true });   /* 0.86.0: a weak third Strike is called so and asked about once; off = as in 0.85.0 */
   game.settings.register(ID, "spareFallen", { scope: "world", config: false, type: Boolean, default: true });   /* 0.86.0 (Rhea, 2026-12-29): no monster picks someone who is down; off = its mind decides, as before */
+  game.settings.register(ID, "easyTurns", { name: "Play easy turns without asking Angel", hint: "A plain turn of a healthy goblin (someone in reach to stab, nobody hidden, no orders or special powers in play) is played at once by the module's own rules and costs nothing; every other turn is still thought through. The History says which. Off: every turn is thought through.", scope: "world", config: true, type: Boolean, default: false });   /* 0.87.0 (matrix.mjs) */
   game.settings.register(ID, "natures", { scope: "world", config: false, type: Object, default: {}, onChange: mindsRedraw });
   game.settings.register(ID, "useNatures", { name: "Monsters play by their written natures", hint: "A monster whose book entry has been written up as a nature (what it wants, whom it goes for, when it gives up) thinks with it. Anything you or Angel wrote for a monster in Monster Minds or its library comes first. Off: monsters think as they did before, from their stat block and your words alone; a monster given its own profile meanwhile keeps the lines it was given.", scope: "world", config: true, type: Boolean, default: true, onChange: mindsRedraw });
   /* a sleeping monster's wake check (0.41.0, F-3): the DC of a fight's noise. PF2e names no number; 10 is the Simple DC for an untrained task, Angel's
@@ -57,7 +64,8 @@ Hooks.once("init", () => {
   game.settings.register(ID, "reactionTimer", { name: "Time to answer a reaction (seconds)", hint: "When a monster's action lets a player react (Reactive Strike and the like), how long the question on their screen waits before the reaction passes. 0: no countdown; the turn waits for them or your Skip the rest. Reactions you answer on your own card have no countdown.", scope: "world", config: true, type: Number, range: { min: 0, max: 60, step: 5 }, default: 20 });
   /* 0.51.0 (Rhea, 2026-12-04, 11:09 PM Eastern: "Yes, on by default"): stale hiding cleared for everyone at each turn change, with Visioner's
      automatic visibility on */
-  game.settings.register(ID, "honestHiding", { name: "Clear stale hiding at each turn", hint: "With PF2e Visioner's automatic visibility on: at every turn change in a fight, anyone (monster or character) still hidden or undetected from a creature they no longer have cover or concealment from becomes seen again, as Hide and Sneak say, so you don't need Visioner's badge for it. A Seek, stealth initiative, Hide or Sneak that left someone seen where the senses can't see them is put right too. Anything you set yourself in Visioner's manager is left alone. Angel's own monsters are always kept true, whatever this says.", scope: "world", config: true, type: Boolean, default: true });
+  game.settings.register(ID, "honestHiding", { name: "Clear stale hiding at each turn", hint: "With PF2e Visioner's automatic visibility on: at every turn change in a fight, and at once when somebody moves, anyone (monster or character) still hidden or undetected from a creature they no longer have cover or concealment from becomes seen again, as Hide and Sneak say, so you don't need Visioner's badge for it. A Seek, stealth initiative, Hide or Sneak that left someone seen where the senses can't see them is put right too. Anything you set yourself in Visioner's manager is left alone. Angel's own monsters are always kept true, whatever this says.", scope: "world", config: true, type: Boolean, default: true });
+  game.settings.register(ID, "mendSight", { name: "Put Visioner's sight right", hint: "With PF2e Visioner's automatic visibility on: past an edge a hero and a monster see each other or neither does, an ambush from a far darkness can go unnoticed, and hiding ends as soon as it should. The rest stays as Visioner has it; it needs Visioner 8.18.6 or newer. Off: Visioner as it comes.", scope: "world", config: true, type: Boolean, default: true, onChange: () => resee() });
   game.settings.register(ID, "runner", { name: "Account that runs monster turns", hint: "The GM account whose page carries out monster turns: its name, exactly. It targets for real on its own account, so yours are never touched. If it's offline, turns wait and the card says so.", scope: "world", config: true, type: String, default: "Angel Bridge", onChange: () => { onRunnerChanged(); redrawTurns(); } });   /* 0.59.0 (EB-29): a new runner picks up the fights once the old page's step is done */
   /* who is thinking for the monsters: the chat's generation and when it last asked for an event. A newer chat retires an older one. */
   game.settings.register(ID, "brain", { scope: "world", config: false, type: Object, default: { generation: 0, at: 0 }, onChange: () => { redrawTurns(); } });
@@ -83,6 +91,7 @@ Hooks.once("init", () => {
   game.settings.register(ID, "historyZone", { scope: "world", config: false, type: String, default: "" });
   CONFIG.TextEditor?.enrichers?.push({ pattern: TIME_TOKEN, enricher: async m => { const d = new Date(Number(m[1])), el = document.createElement("span"); el.className = "leb-time"; el.textContent = d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }); el.dataset.tooltip = d.toLocaleString(); return el; } });
   registerDing();   /* the turn sound, on or off per browser (0.52.0) */
+  mendSight();   /* before Visioner's first look at a scene */
   game.settings.register(ID, "treasure", { scope: "world", config: false, type: Object, default: { manual: {}, builds: {} } });
 });
 /* Monster Minds (0.24.0): one window per scene; it redraws when the scene's brief or a token's own profile changes, unless she is in the middle of an edit */
@@ -189,6 +198,36 @@ Hooks.on("combatStart", combat => { fixRoute(combat).catch(e => console.warn(`${
   if (game.user.isGM && !game.modules.get("pf2e-visioner")?.active && combat.combatants.some(c => c.token?.getFlag(ID, "run")))
     ui.notifications.warn("Encounter Runner: PF2e Visioner is off in this world, so the monsters' Hide, Sneak and Seek will be left to you. Turn it on to let the Runner do them.", { permanent: true }); });
 Hooks.on("updateToken", (tok, change) => { if (foundry.utils.hasProperty(change, `flags.${ID}`)) { redrawTurns(); redrawMinds(tok.parent); } onTokenFlag(tok, change); try { dropFromBadge(tok, change); } catch (e) { console.warn(`${ID} | badge`, e); } try { onSideChange(tok, change); } catch (e) { console.warn(`${ID} | sides`, e); } });
+/* 0.87.5 (sight-mend.md, stealth.md): who sees whom right at once: a light that walks, is lit or put out; a hidden creature that walks into the open; a result Visioner wrote that the light or the walls can't bear */
+const seeing = f => { try { f(); } catch (e) { console.warn(`${ID} | who sees whom`, e); } };
+const lit = () => seeing(() => watchLights(() => hidingAtOnce(null, { all: true })));
+Hooks.on("moveToken", (doc, mv) => { seeing(() => { if (doc.parent?.id !== canvas.scene?.id) return; hidingAtOnce(doc, { moved: !mv?.origin || !mv.destination || mv.origin.x !== mv.destination.x || mv.origin.y !== mv.destination.y, walked: (mv?.passed?.distance ?? 0) > 5 }); setTimeout(lit, 0); }); });
+Hooks.on("updateToken", (tok, change) => { if (tok.parent?.id !== canvas.scene?.id) return; seeing(() => onHidingWritten(tok, change)); if (change.light || "hidden" in change || "rotation" in change) lit(); });
+for (const h of ["updateActor", "createItem", "updateItem", "deleteItem", "createToken", "deleteToken"]) Hooks.on(h, () => { setTimeout(lit, 0); });
+for (const h of ["updateWall", "createWall", "deleteWall", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"]) Hooks.on(h, doc => { if (doc.parent?.id === canvas.scene?.id) seeing(() => hidingAtOnce(null, { all: true })); });
+Hooks.on("updateScene", (scene, change) => { if (scene.id === canvas.scene?.id && change.environment) seeing(() => hidingAtOnce(null, { all: true })); });
+Hooks.on("canvasReady", () => { seeing(lightsAsTheyAre); });
+Hooks.on("deleteCombat", () => { seeing(() => hidingAtOnce(null, { all: true })); });   /* a fight's hiding doesn't outlive it in the open */
+/* 0.87.10 (table-help.md): a hidden creature shows itself when a hero sees it; the other side's saves and a hero's weapon damage go by themselves */
+for (const h of ["drawToken", "refreshToken"]) Hooks.on(h, token => { onTokenDrawn(token); });
+const tabled = f => { try { f(); } catch (e) { console.warn(`${ID} | the table's help`, e); } };
+for (const h of ["moveToken", "createToken", "updateWall", "createWall", "deleteWall", "createAmbientLight", "updateAmbientLight", "deleteAmbientLight"]) Hooks.on(h, doc => { tabled(() => seenSoon(doc.parent)); tabled(() => besideSoon(doc.parent)); });
+Hooks.on("updateToken", (tok, change) => { if (change.hidden === true) tabled(() => hidByHand(tok)); if ("hidden" in change || change.light || change.sight || change.flags?.["pf2e-visioner"]) tabled(() => seenSoon(tok.parent)); if (change.flags?.["pf2e-visioner"]) tabled(() => besideSoon(tok.parent)); });
+Hooks.on("updateScene", (scene, change) => { if (change.environment) tabled(() => seenSoon(scene)); });
+Hooks.on("canvasReady", () => { tabled(() => seenFresh()); });
+Hooks.on("createCombatant", c => { tabled(() => seenSoon(c.parent?.scene ?? canvas.scene)); });
+Hooks.on("updateCombat", (combat, change) => { if ("turn" in change || "round" in change) tabled(() => seenSoon(combat.scene ?? canvas.scene)); });
+Hooks.on("createChatMessage", message => { tabled(() => onHeroCard(message)); tabled(() => onHeroHit(message)); });
+Hooks.on("updateChatMessage", message => { tabled(() => onHeroCard(message)); });
+Hooks.on("renderChatMessageHTML", (message, html) => { tabled(() => drawHeroHit(message, html)); });
+/* the wishes of 2027-01-01 (hurt-words.md, announcer.md, table-help.md) */
+Hooks.on("updateActor", actor => { tabled(() => onHurtChange(actor)); tabled(() => deadUnder(actor)); });
+for (const h of ["createItem", "deleteItem"]) Hooks.on(h, item => { if (item.type !== "condition" || !item.actor) return; tabled(() => onHurtChange(item.actor)); tabled(() => deadUnder(item.actor)); });
+Hooks.on("updateCombatant", (c, change) => { if ("defeated" in change && c.actor) { tabled(() => onHurtChange(c.actor)); tabled(() => deadUnder(c.actor)); } });
+Hooks.on("updateCombat", (combat, change, options) => { if (!("turn" in change || "round" in change)) return; tabled(() => onAnnounceTurn(combat, { back: options?.direction === -1 })); acceptOver(combat).catch(e => console.warn(`${ID} | accept`, e)); });
+Hooks.on("deleteCombat", combat => { tabled(() => onAnnounceTurn(combat, { over: true })); acceptOver(combat, { gone: true }).catch(e => console.warn(`${ID} | accept`, e)); });
+Hooks.on("updateToken", (tok, change) => { tabled(() => acceptTicked(tok, change)); });
+Hooks.on("createChatMessage", message => { tabled(() => onAnnounceCard(message)); });
 /* monster minds (0.24.0): the library is pages of one GM-only journal, read from a cache; the windows follow the scene's brief and tokens */
 for (const h of ["createJournalEntryPage", "updateJournalEntryPage", "deleteJournalEntryPage"]) Hooks.on(h, page => { onLibraryPage(page); });
 for (const h of ["createActor", "updateActor", "deleteActor", "createItem", "updateItem", "deleteItem"]) Hooks.on(h, doc => { dropIndexes(doc); });   /* a pack's creature or item changed (0.61.0, EB-52) */
@@ -209,7 +248,7 @@ Hooks.on(`${ID}.reactionPrompt`, data => { onReactionPrompt(data); });
 Hooks.on("preDeleteCombat", (combat, options, userId) => { if (onPreDeleteCombat(combat, options, userId) === false) return false; });
 Hooks.once("ready", () => {
   /* a monster's own Shield Block on a player's blow (0.48.0): PF2e's applyDamage, wrapped where it runs (the page that applies the damage) */
-  calmSaves();   /* 0.78.1 */
+  calmSaves();   /* 0.78.1 */ coverReady();
   if (globalThis.libWrapper) { try { globalThis.libWrapper.register(ID, "CONFIG.Actor.documentClass.prototype.applyDamage", applyDamageWrap, "WRAPPER"); } catch (e) { console.warn(`${ID} | shield block`, e); } }
   onRunnerReady().catch(e => console.error(`${ID} | runner`, e));
   dropMyRoomAsks().catch(e => console.warn(`${ID} | room asks`, e));   /* a Preview this user left behind (0.42.0, review 6) */
@@ -245,7 +284,7 @@ Hooks.once("ready", () => {
       /* End turn on the Monster Turns window (0.40.0, F-1): `endTurn.state(combat)` { can, left, busy, why }; `endTurn.end(combat, { left, round,
          combatantId })` ends it like the tracker's Next turn (the GM's button; `left` is what she was asked about) */
       endTurn: { state: endTurnState, end: endTurn }, startOf,
-      flee: { allowed: fleeAllowed, set: setFlee }, route: { of: fightRoute, set: setRoute, model: modelOf, pick: setModelPick, wanted: apiWanted, note: setApiNote, wake: wakeAngel, alive: apiAlive, spend: apiSpend }, handOff,
+      flee: { allowed: fleeAllowed, set: setFlee }, partyGoal: { of: partyGoal, set: setPartyGoal }, route: { of: fightRoute, set: setRoute, model: modelOf, pick: setModelPick, wanted: apiWanted, note: setApiNote, wake: wakeAngel, alive: apiAlive, spend: apiSpend }, handOff,
       /* the fight-start look (0.33.0): `look.now(combat)` the look as it stands; `look.answer(combat, i | "all", "accept" | "keep")` and
          `look.dismiss(combat)` are the GM's buttons on its card (never Angel's door: Angel answers the "look" event through submitPlan with
          requestId "look"); `look.escapes(combat)` what the monsters that got away offer at End Encounter, `look.acceptEscapes(combat, { tokenId:

@@ -7,6 +7,7 @@ import { esc } from "../journal.mjs";
 import { mySaves, pressMySave } from "../fight.mjs";
 import { ID } from "../builder.mjs";
 import { addStyle, renderUnready } from "./frame.mjs";
+import { askDing } from "./ding.mjs";
 
 const open = new Map(), seen = new Set(), pressed = new Map(), AGAIN = 30000;   /* seen: asked once on this page, so one the player closed stays closed for AGAIN ms */
 const STYLE = `.leb-save .leb-q{margin:0;font-size:var(--font-size-18);font-weight:bold;color:var(--color-text-emphatic)}`;
@@ -25,7 +26,7 @@ export function refreshSaves() {
   for (const [k, x] of now) if (x.waits && !seen.has(k)) { seen.add(k); show(k, x).catch(e => console.warn(`${ID} | save window`, e)); }
 }
 async function show(k, x) {
-  addStyle("leb-save-style", STYLE);
+  addStyle("leb-save-style", STYLE); askDing();
   const w = saveWords(x), taken = new Set([...open.values()].map(d => d.lebSlot)); let under = 0; while (taken.has(under)) under++;   /* the first free place, so one that comes back never lies on another */
   const dlg = new foundry.applications.api.DialogV2({ window: { title: w.title, icon: "fa-solid fa-dice-d20" }, classes: ["leb-ui", "leb-save"], position: { width: 400 }, form: { closeOnSubmit: false },
     content: `<p class="leb-q">${esc(w.question)}</p><p>${esc(w.body)}</p>`,

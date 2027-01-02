@@ -1,13 +1,14 @@
 ---
 feature: hand-reactions
 files: [scripts/hand.mjs, scripts/ui/hand.mjs]
-functions: [fight.mjs:handStuck, fight.mjs:handItself, fight.mjs:handLetGo, fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:handTaken, fight.mjs:markHand, fight.mjs:handRelease, fight.mjs:handCard, fight.mjs:spellHit, fight.mjs:handHeld, fight.mjs:dropHow]
+functions: [fight.mjs:handStuck, fight.mjs:handItself, fight.mjs:handLetGo, fight.mjs:onHandCard, fight.mjs:onHandSaves, fight.mjs:handStale, fight.mjs:handUsed, fight.mjs:handCut, fight.mjs:handOpen, fight.mjs:handClose, fight.mjs:handFacts, fight.mjs:answersOf, fight.mjs:handAttack, fight.mjs:handTargets, fight.mjs:nothingLeft, fight.mjs:handDamage, fight.mjs:handApply, fight.mjs:handPast, fight.mjs:handCast, fight.mjs:handReload, fight.mjs:handTaken, fight.mjs:markHand, fight.mjs:handRelease, fight.mjs:handCard, fight.mjs:spellHit, fight.mjs:handHeld, fight.mjs:dropHow]
 dependsOn: [reactions, strike-damage, turn-loop]
 since: 0.77.0
 ---
 The party's reactions when the GM plays a monster by hand: asked from the monster's own chat cards, with the same questions as on a turn the module runs.
 
 ## Decisions
+- **A save rerolled to no damage is no damage (0.87.8).** When the only creature caught rerolled to a critical success before Apply, the list read again was empty and the old share was used. Applying keeps the zero now, says so, and gives back the reactions used for that creature (`nothingLeft`): they had nothing to answer, and nothing is cast for them before Apply. Only a save counts: a second casting of the same attack spell that misses before the first is applied takes nothing off it. (lp-878b, lp-878d, lp-878e)
 - **"Don't wait" leaves out the monsters too (0.79.0, the second review):** when the damage doesn't go on by itself, every creature the card is for is the GM's to apply, so a page that wakes up can't put it on a second time.
 - **Why (Rhea, 2026-12-05, in play):** "why was the champions resistance not asked to be applyed". Until 0.77.0 only the steps the module carries out itself asked anybody.
 - **Asked once the roll is on the table, and only about a hit (Angel's pick, 2026-12-25, hers to overrule).** PF2e rolls at the GM's click, so there is no moment before it; a miss leaves nothing to answer. A reaction that raises AC is then read against the roll, as Shield Block's kin are on a Runner's turn. The player's question says the attack hits, never whether the bonus is enough.
@@ -26,7 +27,7 @@ The party's reactions when the GM plays a monster by hand: asked from the monste
 - `attackBefore` ties damage to the newest hit with the same item on the same creature this turn: the block pressed at the hit is in the damage, once.
 - A new attack roll, hit or miss, ends an older question about the same weapon on the same creature whose damage never came (`handStale`), so a dodged attack never holds the next one's damage; what had been used is named.
 - Toolbelt rolls an area's basic saves on the damage card itself, so its damage is asked about when the last of the party's saves is in (`handTargets` gives share null until then, `onHandSaves` comes back), and `handApply` reads the save again.
-- A critical that a reaction made an ordinary hit: critical damage rolled already is held and the ordinary damage takes the answers. A countered spell's attack asks nothing and its damage is held, until it is cast again.
+- A critical that a reaction made an ordinary hit: critical damage rolled already is held and the ordinary damage takes the answers. The attack's card is marked with the new degree (`flags.<module>.degree`, 0.87.2), which the Conditions Manager reads before the card's own outcome: a spell's damage is then rolled as an ordinary hit's. One rolled as a critical all the same counts for half. A countered spell's attack asks nothing and its damage is held, until it is cast again.
 - A question cut short (an error, the turn moving on, a reload) frees its card and names what was used (`handCut`).
 - Targets of a damage card: PF2e's target, else Toolbelt's rows with each one's basic save, else whom the roller targets. A creature with no reaction to it isn't applied by the strip: "Apply to" names those that are, and the card's own buttons are there for the others afterwards.
 - `handApply` marks each creature done before its damage lands, so a second press or a reload never applies it twice.
@@ -36,7 +37,7 @@ The party's reactions when the GM plays a monster by hand: asked from the monste
 - The strip (`ui/hand.mjs`) is drawn from the record on every render, on GM pages only, and `redrawHand` follows the fight's updates.
 
 ## Checks
-- (hr-1) {unit} hd-1 to hd-8 and the loop's hp-1 to hp-38 pass.
+- (hr-1) {unit} hd-1 to hd-8 and the loop's hp-1 to hp-41 pass.
 - (hr-2) {live,player} The GM rolls a monster's Strike from its sheet at a champion's ally and then its damage: the champion's player is asked, the card says whom it waits for and its buttons are grey; refused: "Apply to" puts on the damage less the resistance and the monster is enfeebled 2; repented: no damage and nothing to press.
 - (hr-3) {live,player} Shield Block at the hit, by a player: the damage that follows is applied with the block, and the shield takes its part.
 - (hr-4) {live,player} A reaction that raises AC turns a hit into a miss: said to everyone, and damage rolled all the same is held with a way out.

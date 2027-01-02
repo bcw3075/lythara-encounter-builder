@@ -3,20 +3,26 @@
    summarised chat loses nothing. It runs Strikes, Strides, Steps, Crawls, Fly, Swim, Climb, Release, Stand, Drop Prone, Take Cover, abilities, spells, Hide, Sneak, Seek, Interact, Delay and fleeing off the map; what is still to come is in the repo's docs/features and the project's plan doc. */
 import { WRONG, tlEntry, wrongKey } from "./score.mjs";
 import { closeChange, endOf, matchTaken, ofThisTurn, openFor, oweChange, owedAll, owedHere, owedKey, owedLive, readTaken, seenCond, seenMove, standsAgain, stepSettled, undoneChange, wrongNow, wrongChange } from "./owed.mjs";
-import { weakThird, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
-import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
+import { weakThird, restWait, contestWords, leftOut, wastedAsk, lostFollowUp, maneuverMade, handReach, pushFeet, pushSteps, pushWay, strikeAgain, castFlats, conditionRisks, nextCastFlat, glimpseLeftWords, mattersNow, savesWaiting, medicineDc, medicineResult, DRAIN_SPELLS, drainGain, drainTemp, flownThisRound, handedOn, withoutAsks, couldSetOff, untouched, settleFrom, settleWait, CHANGEABLE, changeProblem, describeStep, nameWords, noteForThinker, planPrint, immuneHit, keepManual, keepManualTurns, selfCheckDc, CHECK_OUTCOMES, CHECK_WORD, FOLLOW_UPS, MAX_REPLANS, idlePlan, OUTCOMES, SAVE_MULT, saveShare, rollsDamage, POSTURES, SIDES, WORD, absorbOwn, movedOn, shouldFall, shouldSink, edgeSides, areaHurt, forThinker, listWords, nextArea, nextSpell, MISSILES, missileFormula, spellActions, spellMultiplier, followUpOutcome, lastAction, lastDone, doneBefore, acted, nextAbility, changesSince, checkPlan, coverAfterTaking, currentOf, finishedOf, damageOptions, describeChanges, doneStep, nextCommand, nextPoint, endsCover, isMove, latestNote, nextAction, nextCover, nextMove, nextPosture, nextStealth, requestBusy, revealsAfter, revealsBefore, coverTaken, hidingHolds, sneakDegree, sneakAfter, outOfHidingWords, whoCantSee, packetsToSlim, slimPacket, SEEN_RANK, situationOf, turnShift, turnsBegun, cardBoxes, waitCard, spentBy, strikeIds, nextInteract, nextClimb, tookTurn, tacticsAsks } from "./turn.mjs";
+import { blindWorld, blindFeet, BURROW_DEPTH, FT, NEAR_MARGIN, bodyWay, sharesSpace, distanceBetween, plainFeet, reachFeet, burrowWorld, crossesWalls, cutShort, diagonalsIn, entered, featureNear, findRoute, findStep, flyWaypoints, flyWorld, trampleWorld, footprintAt, heightWhenCut, rockSquares, routeWordsIt, swimWorld, glideWorld, treeTop, treesBeside, wallSquares, waterKinds, waterUnder } from "./move.mjs";
 import { actionsFor, assignLabels, canTarget, flatDC, groundAround, healthEntries, healthRisk, healthWord, labelsOf, lightAt, packetOf, perceiveOne, plainText, remember, selfFacts, sensesOf, strikeMods, visibleConditions } from "./perceive.mjs";
-import { giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
+import { briefOf, builtRef, giveOwn, kindFacts, mindLayers, mindOf, mindPickOf, partyPeople, pronounOf, setLines } from "./library.mjs";
+import { openings, shotRange } from "./openings.mjs";
 import { LOOK_ID, LOOK_TRIES, cleanLook, escapeLines, knowsAfter, lookOut, lookPacket, lookWaiting, openItems } from "./look.mjs";
-import { lineWords } from "./minds.mjs";
+import { lineWords, slug as slugOf } from "./minds.mjs";
 import { flankNote, flankUse, flankView, stepPick } from "./flank.mjs";
+import { TRAP_NAME, onTrap, trapsOf, trapsView } from "./traps.mjs";
 import { togetherView, withFlank } from "./together.mjs";
 import { bearsFear, shakenView } from "./fear.mjs";
+import { EAR, earshot, hearsView, noises } from "./hear.mjs";
+import { GOAL_MAX, partyView } from "./follow.mjs";
 import { IT, pro } from "./pronoun.mjs";
 import { PLANNED, bandKeyOf, bandOf, bandPacket, bandsOf, disciplineOf, fightBand, jobGroups, langsOf, spokenLangsOf, leaderOf, membersOf, natureLayers, planOf, secondOf, shiftBandSpots } from "./bandlib.mjs";
 import { natureOf } from "./bands.mjs";
 import { NEVER_GIVES_UP, applyHeard, canOrder, cleanOrder, fallBackWords, fallOutcome, dropperOf, holdWords, fromPending, hearing, labelsIn, logWords, orderLanguage, orderWords, ordersForPacket, roundLine, shiftHeard, toPending } from "./orders.mjs";
 import { namer } from "./history.mjs";
+import { lightsDone } from "./sightmend.mjs";
+import { besideNow, nothingBetween, seenNow } from "./table.mjs";
 import { baseOf, baseOfLevel, elevAt, elevUp, floorsMeet, heightFrom, heightUp, levelIds, levelOf, regionsOn, sameFloor, seesFloor, severalFloors, wallsBetween, wallsOn } from "./level.mjs";
 import { RUNGS, STORE_MAX, GM_LINE_MAX, evict, forPacket, gmLine, lineKey, render, rethinkFor, rungOf, severity, sideWords, spellWords, witnessLines } from "./memory.mjs";
 import { apart, overlaid } from "./kept.mjs";
@@ -30,8 +36,9 @@ import { gridSquares } from "./place.mjs";
 import { abilityArea, contestOf, aimArea, aimCandidates, aimWords, areaName, bestAims, isSpace, placeable, sharing, alliesCaught, burstReachable, caughtBy, effectBetween, formUp, savePower, shapeOf, squaresNear } from "./area.mjs";
 import { LONG_WAIT, readable, abilityWait, areaSpares, beyondDamage, conditionExtra, withoutExtra, filledIn, forResults, hitGrabs, lastsPastTurn, critRecharges, extraReactions, isSpared, oneEach, powerOf, rallies, rallyOf, rallyWords, limitStrikes, reactionFree, reactiveLimit, strikeKin, savesLater, spellRange, spellTargets, noLists, unaffected, unconditional } from "./wording.mjs";
 import { attackBefore, attackShare, basicShare, counteredBefore, handHitWords, handMoment, staleAttacks } from "./hand.mjs";
-import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
+import { sameMove, AC_ROWS, TRADITION_SKILL, blockWords, magicalTraits, harmGroup, castDetail, castWords, counterCopy, counterLine, counteracts, recognizeDc, recognizeDegree, recognizeWords, CHOICES, choiceLate, cardWhy, GUILT, KNOWN, MONSTER_REACTIONS, answerWords, barrierStats, barrierEdge, barrierLabel, barrierCardWords, slabHit, slabLooks, slabWords, READY_WAIT_MS, cleanTrigger, acAdds, canReact, castRank, coverInDc, choiceWords, earthLess, glimpseResistance, guiltLines, guiltWords, harmWords, fullDamage, missWords, notAskedWords, shieldGrantsBlock, spentRows, untilNextTurnEnds, readCard, cardTrigger, degreeAgainst, equipTrigger, finished, fits, gateWords, moveTrigger, regionAskFor, wholeWalk, proneOffTrigger, stepsAnswerWords, meanDamage, reactionStrike, reactionsOf, fallingStrike, fallingPick, routeGates, squaresAlong, elevAlong, resistedOf, reckonWords, untilFor, resistFor, rerollLower, sacrificeLess, reboundBack, blazingBack, bloodDice, bloodBy, calcifyBy, curseBy, curseWords, flatOf, rxDetail, rxWords, cantripRank, volcanicDice, pyrefowlDice, dropsFrom, diesFrom, martyrShare, breathDice, prophetBy, prophetRight, counteringElements, skepticRank, knowOneself, schadenBy, rx4Detail, rx4Words, TRACK, trackWords, zoneGates, rx5Words, comfortPlan } from "./react.mjs";
 import { BEAT_GRACE_MS as BEAT_GRACE, FRESH_EVERY_MS, LISTEN_MS, MAX_TRIES, choiceOut, cleanChoice, cleanMeta, cleanPlan, eventOut, hello, isChoice, lightOf, listening, live, slowOf, nextSeq, pickEvent, stale, stallOf, text, waitSeconds } from "./brain.mjs";
+import { matrixTurn, quietTurn } from "./matrix.mjs";
 import { esc } from "./journal.mjs";
 import { breaksYield, cleanGmSay, gestureWords, orderHtml, sayHtml, speechFor, speechForPacket, speechLanguage, understands } from "./speech.mjs";
 import { DEAF_FLAT, canCommand, commandForPacket, commandInForce, commandSpent, commandTag, commandWords, degreeOf, outcomeOf, resultWords } from "./command.mjs";
@@ -278,9 +285,9 @@ function senser(combat, tok, memory = {}) {
   return t => {
     if (!seesFloor(tok, t)) return { id: t.id, token: t, state: "unnoticed", by: null, looks: false, raw: "unnoticed", distance: Infinity, square: squareOf(t, scene) };   /* on another floor, or under its roof (0.68.2) */
     /* a troop senses from, and is sensed at, every one of its tokens (0.67.0, 0.67.1) */
-    const pairs = [tok, ...partsOf(tok)].filter(x => x.object).flatMap(x => [t, ...partsOf(t)].filter(y => y.object).map(y => [x.object, y.object])), open = type => pairs.some(([x, y]) => !blocked(type, x.center, y.center));
+    const pairs = [tok, ...partsOf(tok)].filter(x => x.object).flatMap(x => [t, ...partsOf(t)].filter(y => y.object).map(y => [x.object, y.object])), open = type => pairs.some(([x, y]) => type === "sight" ? sightOpen(x, y, level) : !blocked(type, x.center, y.center));
     const to = t.object.center, distance = Math.min(...pairs.map(([x, y]) => x.distanceTo(y))), theirs = conditionsOn(t.actor);
-    const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: open("sight"), heard: open("sound"), light: lightOn({ x: to.x, y: to.y, elevation: Number(t.elevation) || 0 }, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
+    const own = perceiveOne({ senses, blinded: conds.includes("blinded"), dazzled: conds.includes("dazzled"), sees: open("sight"), heard: open("sound"), light: lightOn({ x: to.x, y: to.y, elevation: Number(t.elevation) || 0 }, scene), distance, invisible: theirs.includes("invisible"), concealed: theirs.includes("concealed"), stored: vis?.getVisibility(tok.id, t.id) ?? null, avs, plain: avs && !overrideOf(tok, t), mid: !avs || pairs.some(([x, y]) => !blocked("sight", x.center, y.center)), known: !!memory[t.id], below, aloft: heightUp(t) > 0, selfAloft: heightUp(tok) > 0 });
     /* Point Out (0.30.0, design review 15): a creature an ally pointed out is hidden to it at the square it believes, only while its own senses
        give it no square; `raw` is what its own senses say, and a believed square can be wrong (`wrong`, never sent to a thinker) */
     const seen = withBelief(own, beliefs[t.id] ?? null);
@@ -291,8 +298,19 @@ function senser(combat, tok, memory = {}) {
 /** Does a wall stop movement, sight or sound between two points? level: the floor whose walls count; without it Foundry asks the floor this page is
     looking at. */
 const wallHit = (type, a, b, level = null) => !!CONFIG.Canvas.polygonBackends[type].testCollision(a, b, { mode: "any", type, ...(level ? { level } : {}) });
+/** Do walls leave the token x sight of the token y? From middle to middle, or by the points Foundry tests on a token before it shows it to a player (0.87.1): a monster sees
+    whoever could see it, a party member what its own player is shown. Until then a hero past the edge of a tree saw, and shot, a monster that was told of nobody.
+    On one floor only: between two, one may see and the other not. */
+const sightOpen = (x, y, level = null) => {
+  if (!wallHit("sight", x.center, y.center, level)) return true;
+  const [from, to] = onParty(x.actor) ? [x, y] : [y, x], doc = to.document; if (!sameFloor(from.document, doc)) return false;
+  const mid = doc.getCenterPoint(), dx = to.center.x - mid.x, dy = to.center.y - mid.y;   /* the points stand where the document is: moved to where the token is drawn */
+  return doc.getVisibilityTestPoints().some(p => !wallHit("sight", from.center, { ...from.center, x: p.x + dx, y: p.y + dy }, level));
+};
 /** Every creature against this monster, with how it stands to each. Needs the fight on this page's canvas. */
-function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(one); }   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
+function sense(combat, tok, memory = {}) { const one = senser(combat, tok, memory); return enemiesOf(sceneOf(combat), tok).filter(t => !insideAny(t, combat) || swallowedBy(combat, tok, t)).map(t => onParty(tok.actor) ? one(t) : earshot(one(t), !!memory[t.id])).filter(o => !deadToHeroes(tok, o)); }
+/* A hero played here doesn't hunt a foe that lies dead out of sight (0.87.10, the live test of 2027-01-01): everybody at the table knows who is dead. Nothing of the kind for a monster: a hero at 0 is dying, not dead. */
+const deadToHeroes = (tok, o) => onParty(tok.actor) && !(o.looks && SEES.includes(o.state)) && isDeadNow(o.token.actor);    /* 0.87.0: hearing alone tells no square from far off */   /* 0.76.0: nobody but the monster it is in perceives a swallowed creature */
 const healthWords = () => healthEntries(game.settings.get("pf2e-hud", "healthStatusData"), game.i18n.localize("pf2e-hud.health-status.default"));
 /* dead: core's Dead status, or a monster at 0 HP that isn't dying or unconscious (PF2e's NPCs die at 0); anyone else at 0 HP is "Down" */
 const isDeadNow = actor => !!actor.statuses?.has?.("dead") || (actor.type === "npc" && (actor.hitPoints?.value ?? 1) <= 0 && !actor.hasCondition?.("dying") && !actor.hasCondition?.("unconscious"));
@@ -928,6 +946,9 @@ async function runSustain(combat, id, i, step, tok) {
   const su = sustainOf(combat, tok)[step.key]; if (!su) { await addNote(combat, id, `${step.itemName} had already ended, so there was nothing to Sustain.`); await save(combat, id, { log: { [i]: { posted: true } } }); return "next"; }
   const message = await watched(() => ChatMessage.implementation.create({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), content: `<p>${esc(`${tok.name} Sustains ${step.itemName}.`)}</p>` }));
   await saveTurns(combat, { [`sustain.${tok.id}.${step.key}.sustainedRound`]: combat.round, [`requests.${id}.log.${i}.posted`]: { message: message?.id ?? null } });
+  /* 0.87.10: what the spell does again when it is Sustained (Garden of Healing, Shroud of Flame) is the Conditions Manager's (0.14.27 on): its card, its rolls, its Hit Points. Null: nothing to roll */
+  const api = cmApi(), spell = su.spellId ? tok.actor.items.get(su.spellId) ?? (await fromUuid(su.item ?? "").catch(() => null)) : null;
+  if (spell && typeof api?.sustainPulse === "function") try { await answered(api.sustainPulse({ caster: tok, spell, rank: su.rank }), 15000); } catch (e) { console.warn(`${ID} | sustain`, e); await addNote(combat, id, `${step.itemName} is Sustained, but what it does again wasn't rolled: roll it from the sheet.`); }
   return "next";
 }
 /** Heal, Harm and their kin by the actions spent (0.46.0 for the healing at one friend; 0.47.0, P-2, everything else): PF2e's own variants, each read for
@@ -1004,7 +1025,7 @@ function aimsFor(combat, tok, area, { range = null, touch = false, spares = null
   const reach = touch ? Math.max(5, Number(tok.actor?.getReach?.({ action: "attack" })) || 5) : range, key = `${area.type}:${area.size}:${reach}:${JSON.stringify(spares)}`;
   fixed.aims ??= new Map(); if (fixed.aims.has(key)) return fixed.aims.get(key)?.map(x => ({ ...x })) ?? null;
   const target = others.filter(o => canTarget(o.state) && labels[o.id] && !stoodDown(o.token) && !(o.looks && isDeadNow(o.token.actor)));
-  const fallen = new Set(target.filter(o => o.looks && !o.pointed && fallenNow(o.token.actor)).map(o => o.id));
+  const fallen = new Set(target.filter(o => (o.looks && !o.pointed && fallenNow(o.token.actor)) || hearsFall(tok, o)).map(o => o.id));
   const foes = target.filter(o => !fallen.has(o.id)).map(o => ({ id: o.id, square: o.square, size: o.pointed ? 1 : sizeOf(o.token) }));
   if (!foes.length) { fixed.aims.set(key, null); return null; }
   const friends = new Set([tok, ...alliesOf(scene, tok)].filter(t => !sparedBy(spares, tok, t)).map(t => t.id)), foeLabel = new Map(target.map(o => [o.id, labels[o.id]]));
@@ -1032,6 +1053,12 @@ function believedCreatures(creatures, pointed) {
 const sparesFallen = tok => { if (onParty(tok.actor)) return false; try { return game.settings.get(ID, "spareFallen") !== false; } catch { return true; } };
 /** Did the GM change this plan by hand? What the GM picks is the GM's: the rule on the fallen binds the thinker, never them. A plan asked for anew is the thinker's again. */
 const gmChanged = r => !!r?.edit || Object.values(r?.edits ?? {}).some(e => Array.isArray(e?.after));
+/** Whether it knows how this one fares though it can't see them (0.87.0): a foe whose square it has by ear is heard to fall, so nobody hacks at a dying hero in the dark.
+    Not when deafened, nor one it has only from a friend's pointing. o: a row of `sense`. */
+const hearsWell = (tok, o) => o.state === "hidden" && !o.pointed && !tok.actor?.hasCondition?.("deafened");
+const hearsFall = (tok, o) => hearsWell(tok, o) && (fallenNow(o.token.actor) || (!!o.token.actor && isDeadNow(o.token.actor)));
+/** Down as far as it can tell without seeing them: true, false, or null for not known (asleep makes no sound of falling). */
+const downByEar = (tok, o) => !hearsWell(tok, o) ? null : hearsFall(tok, o) ? true : isDown(o.token.actor) ? null : false;
 const fallenNow = actor => !!actor && !isDeadNow(actor) && ((actor.hitPoints?.value ?? 1) <= 0 || !!actor.hasCondition?.("dying"));
 /** For the packet: each spell in plain words, with the ranks it can be cast at and what each has left. */
 function spellsOf(book) {
@@ -1134,6 +1161,7 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const water = waterKinds(deepWater(scene, model), read), swimming = heightUp(tok) > 0 ? null : waterUnder(square, sizeOf(tok), water);   /* "calm" | "flowing" | null; a flier above the water isn't swimming */
   const speeds = a.system.movement?.speeds ?? {}, extra = Object.fromEntries(["fly", "swim", "climb", "burrow"].filter(k => speeds[k]?.value).map(k => [k, speeds[k].value]));
   const you = { label: labels[tok.id], name: nameFor(tok), ...(onParty(a) ? { side: "party" } : {}), square, size: a.size, nextDiagonal: nextDiagonalFt(tok, scene), actionsLeft: Math.max(0, actionsOf(a, combat) - (turn.spent ?? 0)), attacksMade: turn.attacks ?? 0, hp: `${h.value}/${h.max}`, speed: speeds.land?.value ?? 0, ...(Object.keys(extra).length ? { speeds: extra } : {}), ...(heightUp(tok) ? { height: heightUp(tok) } : {}), ...(swimming ? { swimming } : {}), ...condsOf(a), ...(await forcedNow(combat, tok, Object.fromEntries(Object.entries(labels).map(([i, l]) => [l, i])), !!opts.dry)), ...selfFacts(a), ...beingWord(a), strikes: await strikesOf(a, combat, tok), abilities: abilitiesOf(a, turn.began ?? null, handsOnFoes(combat, tok)) };
+  const before = onParty(a) ? "" : beforeFight(scene, tok); if (before) you.before = before;   /* 0.87.0: its post */
   const book = await spellBook(a); if (book.length) you.spells = spellsOf(book);
   /* 0.66.0 (the Darkmoon Vale game: a line spell aimed one square off caught one foe where it could have caught more): for each harmful area spell and
      area ability, the aims from where it stands now that catch the most foes it perceives and none of its friends, as Foundry would place them */
@@ -1174,7 +1202,8 @@ async function packetBody(combat, tok, turn, opts = {}) {
   if (!fleeAllowed(combat)) you.noFlee = true;   /* 0.50.0: the GM's "Monsters may flee" is off for this fight */
   /* already Taking Cover: the cover it has now comes from that, so it isn't listed as cover to Take Cover from (it can't take it again until it moves or attacks) */
   const taking = takingCover(tok), coverList = cover ? others.filter(o => SEES.includes(o.state) && labels[o.id] && STANDARD.includes(coverOf(cover, o.token, tok))).map(o => labels[o.id]) : [];
-  you.takeCover = { taking, ...(taking ? { why: "Taking Cover now: the standard cover in stealth.standardCoverFrom comes from that, and Taking Cover ends on moving off this square or attacking." } : {}), nextToCover: nearCoverFor(scene, lv)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
+  const bare = others.filter(o => SEES.includes(o.state) && labels[o.id] && nothingBetween(o.token, tok)).map(o => labels[o.id]);   /* 0.87.10: Rhea, 2027-01-01 */
+  you.takeCover = { taking, ...(bare.length ? { noCoverFrom: bare } : {}), ...(taking ? { why: "Taking Cover now: the standard cover in stealth.standardCoverFrom comes from that, and Taking Cover ends on moving off this square or attacking." } : {}), nextToCover: nearCoverFor(scene, lv)(square, sizeOf(tok)), standardCoverFrom: taking ? [] : coverList };
   /* what it knows of its own stealth (Rhea, 2026-11-07, B): what it last tried and whether it is still hiding, the light where it stands, its own
      concealment and who it has standard cover from; never whether a secret roll worked, but (Rhea, 2026-12-04) which foes have plainly found it since */
   const tried = t.stealth?.[tok.id] ?? null;
@@ -1187,8 +1216,11 @@ async function packetBody(combat, tok, turn, opts = {}) {
   /* its band (0.26.0): by its Discipline, the band's nature, who leads and the plan written at build, and once the leader has fallen, that it has
      (the band knows at once: Rhea, R3-10). A creature with no Discipline shares nothing: no band, and nothing of what the others did or how its
      side stands. The leader is named only by a label this monster already has (a GM-hidden ally stays unnamed). */
-  const discipline = minded.assembled.lines.discipline?.pick ?? "loose", banded = onParty(a) ? { band: null, bandNow: null, held: [] } : bandPacket(scene, tok, combat, { labelOf: id => nameable.has(id) ? labels[id] ?? null : null, fallen: fellWord, discipline });
-  const notebook = forPacket(books(combat)[tok.id], { rung: rungOf(minded.mind?.pick?.mind), since: deedsSince(combat, tok.id), side: sideOf(combat, tok), shares: onParty(a) || discipline !== "none", forms: P(tok, combat) });
+  /* 0.87.0: one with no foe before it knows of a friend beyond its sight and hearing only where it should be, not that it has been struck down there */
+  const foeUp = others.some(o => canTarget(o.state) && !isDown(o.token.actor)), knows = senser(combat, tok);
+  const unaware = new Set(onParty(a) || foeUp ? [] : allies.filter(x => outOfSight(tok, x, scene, lv, knows) || fellUnnoticed(combat, tok, x, scene, lv)).map(x => x.id));
+  const discipline = minded.assembled.lines.discipline?.pick ?? "loose", banded = onParty(a) ? { band: null, bandNow: null, held: [] } : bandPacket(scene, tok, combat, { labelOf: id => nameable.has(id) ? labels[id] ?? null : null, fallen: x => unaware.has(x.id) ? null : fellWord(x), discipline });
+  const notebook = forPacket(books(combat)[tok.id], { rung: rungOf(minded.mind?.pick?.mind), since: deedsSince(combat, tok.id), side: sideOf(combat, tok, unaware), shares: onParty(a) || discipline !== "none", forms: P(tok, combat) });
   /* orders (0.28.0): what it has heard from its leader, whom it was told of and hasn't perceived, and for a leader whether it may give one */
   const orders = onParty(a) ? null : ordersBlock(combat, tok, { labels, nameable, memory, discipline });
   /* speech (0.29.0): whether it may say its sentence to the party this round and whether it may yield; and who around it has given itself up */
@@ -1199,20 +1231,30 @@ async function packetBody(combat, tok, turn, opts = {}) {
   const cmd = commandNow(combat, tok), command = cmd && (cmd.degree >= 2 || cmd.angel) ? commandForPacket(cmd, { from: nameable.has(cmd.by) ? labels[cmd.by] ?? null : null, sees: !cmd.foe || others.some(o => labels[o.id] === cmd.foe && canTarget(o.state)), forms: P(tok, combat) }) : null;
   const turned = turnedPacket(combat, tok, id => nameable.has(id) ? labels[id] ?? null : null); if (turned) you.changedSides = turned;
   /* earth barriers (0.35.0): what it sees of each slab on the map, its caster by label only when it perceives them */
-  const barriers = a.hasCondition?.("blinded") ? [] : barriersNear(combat, tok).map(b => ({ label: b.label, squares: b.squares, by: nameable.has(b.caster) ? labels[b.caster] ?? null : null, ac: b.ac, hardness: b.hardness, hp: `${Math.max(0, b.hp)}/${b.max}` }));
+  const barriers = a.hasCondition?.("blinded") ? [] : barriersNear(combat, tok).map(b => ({ label: b.label, squares: b.squares, by: nameable.has(b.caster) ? labels[b.caster] ?? null : null, looks: slabLooks(b) }));   /* 0.87.0: how it looks, never its numbers: it is a foe's spell */
   /* how the fight found it (0.41.0, F-3: "fully integrated with the monster minds"): one line of its mind, the same bytes all fight until it wakes */
   if (!onParty(a)) { const st = startOf(combat, tok), w = startWords(st, P(tok, combat), { woke: turns(combat).woke?.[tok.id] ?? null, asleepNow: st === "asleep" && asleepNow(a) }); if (w) minded.mind = { ...(minded.mind ?? {}), started: w }; }
   /* flanking (0.44.0, F-10): the squares that flank a foe with an ally, how dangerous each is, and its own back; by its mind */
-  const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
+  let laid = []; try { laid = trapsKnown(scene, tok, minded.mind?.pick?.mind); } catch (e) { console.warn(`${ID} | traps`, e); }   /* 0.87.0: its own side's traps */
+  const flank = await flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid }).catch(e => { console.warn(`${ID} | flank`, e); return null; });
   /* 0.78.0 (TF-21): who has hold of whom, by names this monster has; a holder it doesn't know of isn't named */
   const heldFor = t => { const by = holdersNow(combat, t).map(h => h === tok.id ? "you" : nameable.has(h) ? labels[h] ?? null : null).filter(Boolean); return by.length ? { heldBy: by } : {}; };
   Object.assign(you, heldFor(tok));
   const [together, flankBlock] = withFlank(togetherFor(combat, tok, { others, allies, labels, notebook, mindless: rungOf(minded.mind?.pick?.mind) <= 0, discipline, turn }), flank);   /* 0.80.0; its flank 0.82.0 */
-  let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
-  const packet = packetOf({ you, flank: flankBlock, together, shaken, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
-    allies: allies.map(x => ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
-    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [] }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
-  return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null };
+  let shaken = null; try { shaken = shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware }); } catch (e) { console.warn(`${ID} | shaken`, e); }   /* 0.85.0 */
+  let hears = null; try { hears = hearsFor(combat, tok, { foeUp, unaware, allies, labels, shares: discipline !== "none" && rungOf(minded.mind?.pick?.mind) > 0 }); } catch (e) { console.warn(`${ID} | hears`, e); }   /* 0.87.0 */
+  let party = null; try { party = partyFor(combat, tok, { foeUp, allies, labels, nameable }); } catch (e) { console.warn(`${ID} | party`, e); }   /* 0.87.10 */
+  let outs = null; try { outs = await openingsFor(combat, tok, { you, others, labels, memory, laid, mindless: rungOf(minded.mind?.pick?.mind) <= 0 }); } catch (e) { console.warn(`${ID} | openings`, e); }   /* 0.87.3 */
+  const packet = packetOf({ you, flank: flankBlock, together, shaken, hears, party, traps: trapsView(square, laid), openings: outs, mind: minded.mind, band: banded.band, bandNow: banded.bandNow, orders, speech, command, notebook, round: combat.round, memory, note: turn.note ?? null, done: turn.done ?? [], barriers, ground: groundAround(model, square, GROUND_RADIUS, undefined, takeCoverSquares(scene, lv), water, soil && !glides ? (x, y) => !soil(x, y) && !model.blocked[model.idx(x, y)] && !water(x, y) : null),
+    allies: allies.map(x => unaware.has(x.id) ? { label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, outOfSight: true } : ({ label: labels[x.id], name: nameFor(x), square: squareOf(x, scene), size: x.actor.size, ...heldFor(x), ...(heightFrom(x, tok) ? { height: heightFrom(x, tok) } : {}), ...(isBelow(x) ? { below: true } : {}), healthWord: wordsFor(x.actor), ...beingWord(x.actor), ...(bmImmune(x.actor, a) ? { bmImmune: "immune to your Battle Medicine" } : {}), conditions: visibleConditions(conditionsOn(x.actor)), ...(stoodDown(x) ? { yielded: true } : {}) })),
+    others: others.map(o => ({ id: o.id, state: o.state, label: labels[o.id], square: o.square, ...(o.pointed ? { pointed: true } : {}), ...(lost.has(o.id) && !isDeadNow(o.token.actor) ? { alliesLost: true } : {}), height: o.pointed ? o.height ?? 0 : heightFrom(o.token, tok), offGrid: offGrid(o.token, scene), size: o.token.actor.size, distance: o.distance, ...(o.looks ? { gear: gearOf(o.token.actor, gearPeople ??= partyPeople(scene, () => null)), conditions: visibleConditions(conditionsOn(o.token.actor)), healthWord: wordsFor(o.token.actor), ...heldFor(o.token) } : { gear: [], conditions: [], ...(hearsFall(tok, o) ? { down: true } : {}) }), ...beingWord(o.token.actor), cover: cover?.getAutoCoverState?.(tok.object, o.token.object) ?? "none", ...(stoodDown(o.token) ? { yielded: true } : {}) })) });
+  return { packet, labels: labelsOf(others.map(o => ({ id: o.id, state: o.state, label: labels[o.id] }))), fresh, others, mindHeld: [...minded.held.map(h => h.key), ...banded.held.map(k => `band.${k}`)], flank: flank?.open ? { open: flank.open, has: flank.flanking ?? 0, use: flank.use, mind: flank.mind, discipline: flank.discipline } : null, easy: easyTurn(a, packet, minded.assembled?.lines, flank?.now, P(tok, combat)) };
+}
+/** An easy turn played by the module's own rules (0.87.0, matrix.mjs), or null: the setting is off, or the turn is one to think about. */
+function easyTurn(actor, packet, lines, now, forms) {
+  try { if (!game.settings.get(ID, "easyTurns") || onParty(actor)) return null; if (quietTurn(packet)) return { steps: [{ do: "none" }], reason: pro("{They} {has|have} seen and heard nothing, so {they} {goes|go} on with what {they} {was|were} doing.", forms) }; if (!now) return null; const hw = healthWords();
+    const m = matrixTurn({ packet, kind: slugOf(kindFacts(actor)?.kindName), lines, risk: w => w === hw.full ? hw.entries.length + 1 : healthRisk(w, hw), away: now.away, reachNow: now.reach, strikes: now.strikes }); return m.plan ? { ...m.plan, reason: pro(m.plan.reason, forms) } : null; }
+  catch (e) { console.warn(`${ID} | matrix`, e); return null; }   /* any fault here: the turn is thought through as ever */
 }
 /** No wall between two creatures ({ square, size }), by the test a Strike is checked with (0.79.0: a flank square could lie across a wall from the foe). */
 function clearOn(scene, tok) { let walls = null; return (a, b) => effectBetween(a.square, a.size, b.square, b.size, walls ??= solidWalls(scene, levelOf(tok))); }
@@ -1226,15 +1268,41 @@ function togetherFor(combat, tok, { others, allies, labels, notebook, mindless, 
   const friends = allies.filter(t => labels[t.id] && inIt.has(t.id) && !t.hidden && !isBelow(t) && sameFloor(tok, t)).map(t => ({ ...one(t), able: !isDown(t.actor) && !held(t.actor) && !stoodDown(t) && !!t.actor.canAttack }));
   const seen = others.filter(o => SEES.includes(o.state) && !o.pointed && labels[o.id] && sameFloor(tok, o.token) && !stoodDown(o.token)), foes = seen.map(o => ({ label: labels[o.id], square: o.square, size: sizeOf(o.token), elev: elevUp(o.token), down: isDown(o.token.actor) || isDeadNow(o.token.actor), inside: swallowedBy(combat, tok, o.token) }));
   const mine = list.findIndex(c => tidOf(c) === tok.id), known = new Set([...friends.filter(f => f.able), ...foes.filter(f => !f.down && !f.inside)].map(x => x.label));
-  const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), order = mine < 0 ? [] : named(list.slice(mine + 1)), again = mine < 0 ? [] : named(list.slice(0, mine));
-  return togetherView({ me: one(tok), allies: friends, foes, order, again, deeds: notebook?.alliesDid ?? [], open: clearOn(scene, tok), fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+  const named = part => part.filter(fights).map(c => labels[tidOf(c)]).filter(l => known.has(l)), blind = (combat.round ?? 0) <= 1, order = mine < 0 ? [] : named(list.slice(mine + 1)).filter(l => !blind || !foes.some(f => f.label === l)), again = mine < 0 ? [] : named(list.slice(0, mine));
+  return togetherView({ me: one(tok), allies: friends, foes, order, again, blind, deeds: notebook?.alliesDid ?? [], open: clearOn(scene, tok), fresh: !(turn.done?.length), waited: Object.values(turns(combat).requests ?? {}).some(r => r.tokenId === tok.id && r.round === combat.round && r.delayed) });
+}
+/** What the encounter's notes say its side was doing before the fight ("doing" in the brief), for a monster placed by that encounter; nothing when a name in it can't go to the thinker. */
+function beforeFight(scene, tok) { const text = builtRef(scene, tok) ? String(briefOf(scene)?.doing ?? "") : ""; if (!text) return ""; const g = noteForThinker(text, partyPeople(scene, () => null)); return g.unknown.length || g.ambiguous.length ? "" : g.text.slice(0, 400); }
+/** A friend it can neither see nor hear breathe: farther off than a quiet blow is heard, with a wall that stops sight between, or on another floor. */
+const outOfSight = (tok, x, scene, level, knows) => tokenFeet(tok, x, scene) > EAR.quiet && (!sameFloor(tok, x) || !SEES.includes(knows(x).state) || !!(tok.object && x.object && !sightOpen(tok.object, x.object, level)));
+/** A friend struck down in silence and farther off than that is heard, though in plain sight: nobody is looking just there. Blows that rang out beside it draw every eye
+    (0.87.0, the outpost test: one lookout killed without a cry, and eight goblins up to 125 feet away knew it at once). */
+const fellUnnoticed = (combat, tok, x, scene, level) => (isDown(x.actor) || isDeadNow(x.actor)) && tokenFeet(tok, x, scene) > EAR.quiet && !noisesOf(combat).some(n => { if (n.quiet) return false; const s = noiseSpot(tok, n, scene, level), at = squareOf(x, scene); return !!s && s.ft <= (s.muffled ? EAR.muffled : EAR.fight) && Math.max(Math.abs(s.square[0] - at[0]), Math.abs(s.square[1] - at[1])) * 5 <= EAR.quiet; });
+/** What this monster hears of a fight it perceives no foe of (0.87.0; hear.mjs words it): where the noise is, by the nearest foe still up, whether a wall that
+    stops sound lies between, and which friends have noticed somebody on a turn of theirs (they call out, unless they lie in wait). Nothing for a party member. */
+function hearsFor(combat, tok, { foeUp, unaware = new Set(), allies, labels, shares }) {
+  const a = tok.actor, conds = conditionsOn(a); if (onParty(a) || isBelow(tok) || !combat.started) return null;
+  const scene = sceneOf(combat), level = levelOf(tok), t = turns(combat), inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf)), out = x => !x.actor || isDown(x.actor) || isDeadNow(x.actor) || stoodDown(x) || !!x.actor.hasCondition?.("unconscious");
+  const row = x => ({ square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), muffled: !sameFloor(tok, x) || !!(tok.object && x.object && wallHit("sound", tok.object.center, x.object.center, level)) });
+  const since = deedsSince(combat, tok.id), all = noisesOf(combat), old = n => n.at < since, late = n => old(n) && !(n.spot?.round >= combat.round - 2);
+  const sounds = all.filter(n => n.id !== tok.id).map(n => ({ at: noiseSpot(tok, n, scene, level), n })).filter(x => x.at).map(({ at, n }) => ({ ...at, quiet: n.quiet, n: n.n, old: old(n), spent: late(n) }));
+  const blow = all.find(n => n.id === tok.id && n.by && n.by !== tok.id && !old(n)), from = blow ? scene.tokens.get(blow.by) : null, struck = from?.actor?.isEnemyOf?.(a) ? squareOf(from, scene) : null;
+  const friends = allies.filter(x => inIt.has(x.id) && !x.hidden && labels[x.id]).map(x => ({ ...row(x), id: x.id, label: labels[x.id], out: out(x), unknown: unaware.has(x.id), seen: Object.values(t.memory?.[x.id] ?? {}).some(m => (m?.round ?? 0) >= combat.round - 1) && !t.stealth?.[x.id], shares: disciplineOf(scene, x, combat) !== "none" }));
+  return hearsView({ id: tok.id, square: squareOf(tok, scene), perceives: foeUp, deaf: conds.includes("deafened"), struck, sounds, friends, shares });
+}
+/** For a hero Angel plays (0.87.10; follow.mjs): the party's plan for this fight, and whom to keep up with while no foe is in sight. */
+function partyFor(combat, tok, { foeUp, allies, labels, nameable }) {
+  if (!onParty(tok.actor) || !tok.actor.isOfType?.("character") || !combat.started) return null;
+  const scene = sceneOf(combat), since = deedsSince(combat, tok.id), loud = noisesOf(combat).filter(n => !(n.at < since)), g = partyGoal(combat) ? noteForThinker(partyGoal(combat), partyPeople(scene, id => nameable.has(id) ? labels[id] ?? null : null)) : null;
+  const friends = allies.filter(x => x.actor?.isOfType?.("character") && !x.hidden && combat.combatants.some(c => tidOf(c) === x.id)).map(x => ({ label: labels[x.id], square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), otherFloor: !sameFloor(tok, x), fighting: loud.some(n => n.id === x.id || n.by === x.id), player: !x.getFlag(ID, "run"), out: isDown(x.actor) || isDeadNow(x.actor) }));
+  return partyView({ goal: g && !g.unknown.length && !g.ambiguous.length ? g.text : "", square: squareOf(tok, scene), foeUp, friends });
 }
 /** What has just shaken this monster (0.85.0; fear.mjs words it): who went down in its sight since its last turn began and still is down (`noteDropped` keeps who
     saw it), the hard blows its notebook holds since then, its own fear, and who stands near it now, only by names it has. Nothing for a party member. */
-function shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline }) {
+function shakenFor(combat, tok, { others, allies, labels, nameable, minded, banded, discipline, unaware = new Set() }) {
   const a = tok.actor, mindless = rungOf(minded.mind?.pick?.mind) <= 0; if (onParty(a) || !bearsFear({ mindless, givesUp: minded.mind?.givesUp, fleeing: !!a.hasCondition?.("fleeing") })) return null;
   const scene = sceneOf(combat), since = deedsSince(combat, tok.id), out = t => !t.actor || isDown(t.actor) || isDeadNow(t.actor), band = bandOf(scene, tok)?.key ?? null, inIt = new Set(combat.combatants.filter(c => !c.isDefeated && c.initiative != null).map(tidOf));   /* a guard in the next room who isn't in the fight stands with nobody */
-  const falls = Object.entries(turns(combat).dropped ?? {}).filter(([id, d]) => d?.saw?.[tok.id] && (d.at ?? 0) > since && id !== tok.id).map(([id, d]) => ({ t: scene.tokens.get(id) ?? null, id, d })).filter(x => !x.t || out(x.t))
+  const falls = Object.entries(turns(combat).dropped ?? {}).filter(([id, d]) => d?.saw?.[tok.id] && (d.at ?? 0) > since && id !== tok.id && !unaware.has(id)).map(([id, d]) => ({ t: scene.tokens.get(id) ?? null, id, d })).filter(x => !x.t || out(x.t))
     .map(({ t, id, d }) => ({ label: nameable.has(id) ? labels[id] ?? null : null, ft: d.saw[tok.id].ft, foe: t?.actor ? !t.actor.isAllyOf?.(a) : !!d.saw[tok.id].foe, one: !!d.one, leader: !!band && d.lead === band }));   /* the sides as they are now: one that changed sides counts its friends anew */
   const blows = Object.values(books(combat)[tok.id] ?? {}).filter(l => l?.k === "hurt" && !l.x && !l.u && (l.s ?? 1) === 3 && (l.at ?? 0) > since).map(l => l.p ? `persistent ${l.p} damage` : l.a ? pro(l.a, P(tok, combat)) : "something");
   const able = t => !out(t) && !stoodDown(t) && !["fleeing", "paralyzed", "petrified", "unconscious"].some(c => t.actor.hasCondition?.(c)), row = t => ({ label: labels[t.id] ?? null, ft: tokenFeet(tok, t, scene) });
@@ -1246,14 +1314,42 @@ function shakenFor(combat, tok, { others, allies, labels, nameable, minded, band
     "reactive" line in its notebook, whatever its Mind makes of the rest of that notebook), and routes through the world as it knows it. Nothing
     when PF2e's flanking automation is off, or when it is in the air or under the ground (heights aren't worked out). Returns { block, open, use,
     mind, discipline } or null. */
-async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline }) {
+/** The traps this monster knows of (0.87.0): those of the encounter that placed it, for a creature with the wits to have been shown them (not Mindless or
+    an Animal) and never for the party's side. A name that can't go to the thinker leaves that trap's words out, not the trap. */
+function trapsKnown(scene, tok, mind) {
+  if (onParty(tok.actor) || rungOf(mind) < 2 || !builtRef(scene, tok)) return [];
+  const notes = (briefOf(scene)?.notes ?? []).filter(n => TRAP_NAME.test(n.title)); if (!notes.length) return [];
+  const d = scene.dimensions, px = scene.grid.size, cols = Math.round(d.sceneWidth / px), rows = Math.round(d.sceneHeight / px);
+  const regions = regionsOn(scene, levelOf(tok)).filter(r => TRAP_NAME.test(r.name ?? "")).map(r => { const b = r.bounds, squares = [];
+    for (let y = Math.max(0, Math.floor((b.top - d.sceneY) / px)); y < Math.min(rows, Math.ceil((b.bottom - d.sceneY) / px)); y++) for (let x = Math.max(0, Math.floor((b.left - d.sceneX) / px)); x < Math.min(cols, Math.ceil((b.right - d.sceneX) / px)); x++)
+      if (r.polygonTree.testPoint({ x: d.sceneX + (x + .5) * px, y: d.sceneY + (y + .5) * px })) squares.push([x, y]);
+    return { name: r.name, squares }; });
+  const people = partyPeople(scene, () => null), clean = t => { const g = noteForThinker(t, people); return g.unknown.length || g.ambiguous.length ? null : g.text; };
+  return trapsOf({ regions, notes }).map(({ what, does, squares }) => { const w = clean(what), o = does ? clean(does) : null; return { what: w ?? "a trap", ...(o ? { does: o } : {}), squares }; });
+}
+/** For the plan check: would this monster, standing there, stand on a trap of its own side? Null when it knows of none. */
+function trapCheck(scene, tok, combat) { try { const laid = trapsKnown(scene, tok, mindOf(scene, tok, combat).mind?.pick?.mind); return laid.length ? sq => onTrap(laid, sq, sizeOf(tok)) : null; } catch (e) { console.warn(`${ID} | traps`, e); return null; } }
+/** For a creature that can shoot and sees nobody: the squares one move away with a clear shot at where it believes a foe is (0.87.3, openings.mjs). */
+async function openingsFor(combat, tok, { you, others, labels, memory, laid = [], mindless }) {
+  const scene = sceneOf(combat), a = tok.actor; if (onParty(a) || mindless || you.actionsLeft < 2 || heightUp(tok) > 0 || isBelow(tok) || cantMove(a) || a.hasCondition?.("prone") || noSight(a)) return null;
+  if (others.some(o => SEES.includes(o.state) && !isDown(o.token.actor) && !stoodDown(o.token))) return null;
+  const foes = others.flatMap(o => o.state === "hidden" && labels[o.id] && !hearsFall(tok, o) && !(o.pointed ? false : stoodDown(o.token)) ? [{ label: labels[o.id], square: o.square, size: o.pointed ? 1 : sizeOf(o.token) }]
+    : o.state === "undetected" && memory[o.id]?.square && labels[o.id] ? [{ label: labels[o.id], square: memory[o.id].square, size: 1, guess: true }] : []);
+  const range = shotRange(you.strikes, Math.max(0, ...(you.spells ?? []).filter(s => s.baseDamage && s.defense).map(s => Number(/\d+/.exec(s.range ?? "")?.[0]) || 0))); if (!foes.length || !range) return null;
+  const speed = landSpeed(a), size = sizeOf(tok), route = await mover(combat, tok, speed, knownTo(combat, tok, others)), level = levelOf(tok), clear = clearOn(scene, tok);
+  const px = scene.grid.size, d = scene.dimensions, mid = ([x, y], n) => ({ x: d.sceneX + (x + n / 2) * px, y: d.sceneY + (y + n / 2) * px }), safe = go => (from, to) => laid.length && onTrap(laid, to, size) ? { ok: false } : go(from, to);
+  return openings({ me: { square: you.square, size, speed, canMove: speed > 0, canStep: speed >= 10, range }, foes, world: {
+    step: safe((from, to) => route(from, to, [], { step: true })), route: safe((from, to) => route(from, to)), tucked: nearCoverFor(scene, level),
+    sees: (at, f) => !wallHit("sight", mid(at, size), mid(f.square, f.size), level) && clear({ square: at, size }, f) } });
+}
+async function flankFor(combat, tok, { you, others, allies, labels, minded, discipline, laid = [] }) {
   if (game.pf2e?.settings?.automation?.flanking === false) return null;
   const scene = sceneOf(combat), a = tok.actor; if (heightUp(tok) > 0 || isBelow(tok)) return null;
   const spares = sparesFallen(tok), mindPick = minded.mind?.pick?.mind ?? minded.assembled?.lines?.mind?.pick ?? null, use = flankUse(mindPick, onParty(a) && !minded.assembled?.lines?.discipline ? null : discipline, { compare: game.settings.get(ID, "compareSquares") !== false });
   const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), fl = x => x?.attributes?.flanking ?? {}, reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; }, held = x => ["paralyzed", "petrified", "restrained"].some(c => x.hasCondition?.(c));
   const foes = others.filter(o => canTarget(o.state) && labels[o.id] && flat(o.token) && !stoodDown(o.token) && !swallowedBy(combat, tok, o.token)).map(o => { const x = o.token.actor, seen = SEES.includes(o.state) && !o.pointed;
     /* a foe it only hears (hidden, or pointed out) shows nothing: an ordinary reach, able, and no guess from a weapon it can't see (review 4) */
-    return { label: labels[o.id], square: o.square, size: o.pointed ? 1 : sizeOf(o.token), reach: seen ? reachOf(x) : 5, able: !seen || (!isDown(x) && !held(x)), stuck: seen && ["grabbed", "immobilized", "prone"].some(c => x.hasCondition?.(c)), seen, flankable: !(seen && (isDeadNow(x) || (spares && fallenNow(x)))),   /* 0.66.0 live test: no square to flank a foe already dead */
+    return { label: labels[o.id], square: o.square, size: o.pointed ? 1 : sizeOf(o.token), reach: seen ? reachOf(x) : 5, able: !seen || (!isDown(x) && !held(x)), stuck: seen && ["grabbed", "immobilized", "prone"].some(c => x.hasCondition?.(c)), seen, flankable: !(seen && (isDeadNow(x) || (spares && fallenNow(x))) || (spares && hearsFall(tok, o))),   /* 0.66.0 live test: no square to flank a foe already dead */
       seenReact: Object.values(books(combat)[tok.id] ?? {}).some(l => l && !l.x && !l.u && l.k === "reactive" && l.a === labels[o.id]),
       looksMartial: !seen ? false : x.isOfType?.("character") ? x.itemTypes.weapon.some(w => w.isEquipped && (w.handsHeld ?? 0) > 0 && !w.isRanged) : (x.itemTypes?.melee ?? []).some(m => !m.isRanged) }; });
   const friends = allies.filter(t => labels[t.id] && flat(t) && !t.hidden && !stoodDown(t)).map(t => ({ label: labels[t.id], square: squareOf(t, scene), size: sizeOf(t), reach: reachOf(t.actor), able: !isDown(t.actor) && !held(t.actor) && !!t.actor.canAttack && fl(t.actor).canFlank !== false }));
@@ -1262,7 +1358,9 @@ async function flankFor(combat, tok, { you, others, allies, labels, minded, disc
   const me = { label: you.label, square: you.square, size: sizeOf(tok), reach: Math.max(0, ...melee.map(s => Number.isFinite(Number(s.reach)) ? Number(s.reach) : 5)), able: !!a.canAttack && !cantAttack(a) && fl(a).canFlank !== false, flankable: fl(a).flankable !== false, speed, actions: you.actionsLeft, canMove: !cantMove(a) && speed > 0 && !prone, canStep: speed >= 10, shoots: (you.strikes ?? []).some(s => "range" in s && !s.sheathed) || !!you.spells };   /* prone: it must Stand before any Stride or Step, so no square is promised (review 1) */
   const route = await mover(combat, tok, speed * 2, knownTo(combat, tok, others));
   /* melee: a sheathed blade flanks nobody while it has another attack ready; with nothing drawn yet, what it would draw counts (0.86.0) */
-  const world = { route: (from, to) => route(from, to), leg: (from, to, before) => route(from, to, before, { budget: speed }), step: (from, to) => route(from, to, [], { step: true }), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
+  /* 0.87.0: no square is offered that lies on a trap of its own side */
+  const safe = go => (from, to, ...more) => laid.length && onTrap(laid, to, me.size) ? { ok: false } : go(from, to, ...more);
+  const world = { route: safe((from, to) => route(from, to)), leg: safe((from, to, before) => route(from, to, before, { budget: speed, more: !before?.length })), step: safe((from, to) => route(from, to, [], { step: true })), free: route.freeAt, rough: route.roughAt, open: route.openTo, clear: clearOn(scene, tok) };
   const v = flankView({ me, allies: friends, foes, use, world });
   return { ...v, use, mind: lineWords("mind", { pick: mindPick }) , discipline: lineWords("discipline", { pick: discipline }) };
 }
@@ -1319,6 +1417,18 @@ async function settle(combat, combatant) {
   const begun = () => combatant.flags?.pf2e?.roundOfLastTurn === combat.round;
   for (;;) { const ms = settleWait({ since, lastChange: changedAt, now: performance.now(), begun: begun() }); if (ms <= 0) return Math.round(performance.now() - since); await sleep(Math.min(ms, 50)); }
 }
+/** 0.87.3: Visioner works a pair out again a moment after a token has moved (at most 0.26 s after it stopped, 66 moves, 2026-12-31), and until then its word is of the old place: a monster stepping
+    into the open read as "hidden" from whom it now saw. So with its automatic visibility on, wait until its word on this creature, both ways, has kept still. */
+async function visionerRests(tok) {
+  if (!avsOn()) return 0;
+  await Promise.race([lightsDone(), sleep(3000)]);   /* 0.87.5: a torch that has just walked; never held up by one still being carried about */
+  const vis = visionerApi(), others = [...(tok.parent?.tokens ?? [])].filter(t => t.id !== tok.id && t.actor?.isOfType?.("creature")), t0 = performance.now();
+  const read = () => { try { return others.map(t => `${vis.getVisibility(tok.id, t.id)},${vis.getVisibility(t.id, tok.id)}`).join(); } catch (e) { return ""; } };   /* never a reason to stop a move */
+  for (let word = read(), since = t0; ;) {
+    const ms = restWait({ start: t0, since, now: performance.now() }); if (ms <= 0) return Math.round(performance.now() - t0);
+    await sleep(Math.min(ms, 50)); const now = read(); if (now !== word) { word = now; since = performance.now(); }
+  }
+}
 /** 0.83.3 (a free fight, 2026-12-28): the turn order changed under a monster that is done for this round (a hero who fell on their own turn moves to just
     before it), and its turn comes round a second time. It gets no second turn, and until now the card said nothing, so an Auto fight stood still with no
     word why. Its card says so, once. Not on a turn the GM stepped back to, nor on a second look at the turn it was asked for. */
@@ -1368,13 +1478,14 @@ async function onTurnChange(combat, { tick = false } = {}) {
   try { await holdFloor(tok, async () => {
     const settled = await settle(combat, combatant);   /* start-of-turn effects: wait until the creatures have stopped changing (0.23.0) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
-    const opened = await ensureScene(combat, tok);
+    const opened = await ensureScene(combat, tok); if (opened) await visionerRests(tok);   /* the one before it may just have moved */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     if (!tok.getFlag(ID, "run") || !runnable(tok)) return;   /* its tick went while the turn settled: a player back mid-start (0.40.0 review 4) */
     const id = foundry.utils.randomID(8), base = { state: "requested", combatantId: combatant.id, tokenId: tok.id, round, turn: combat.turn, at: Date.now(), since: clock(), began: Date.now(), settled, log: {}, ...(afterDelay ? { afterDelay: true } : {}) };
     if (!opened || !tok.object) return await save(combat, id, { ...base, labels: {}, note: cantOpen() });   /* no map, no packet: words instead of silent wrong answers */
     /* 0.51.0 (W3): no stale hiding either way between it and the others before it is told what it perceives (the Wolf missed a character 10 ft away
        in bright light) */
+    await seenNow(sceneOf(combat));   /* 0.87.10: who the heroes see shows itself before it is asked */
     await sweeping; await honestHiding(tok, { both: true }).catch(e => console.warn(`${ID} | stale hiding`, e));   /* after the turn-change sweep, never beside it (review 4) */
     if (fightGone() || combat.combatant?.id !== combatant.id || combat.round !== round) return;
     await startAuras(combat, tok).catch(e => console.warn(`${ID} | auras`, e));
@@ -1383,8 +1494,9 @@ async function onTurnChange(combat, { tick = false } = {}) {
       if (fightGone()) return true;   /* review of 0.58.0: the fight can go while the packets queue */
       base.pace = paceNow(tok.actor); pacing.set(combatant.id, base.pace);   /* read once, here: the packet, `seen` and the saved request all go by it */
       let built; try { built = await buildPacket(combat, tok, { began: base.began }); } catch (e) { faultIn("packet")(e); await save(combat, id, { ...base, labels: {}, note: `I couldn't work out what ${tok.name} perceives (${e.message}). Play this turn yourself.` }); return true; }
+      const easy = fightRoute(combat) === "off" ? null : built.easy;   /* 0.87.0: an easy turn needs no thinking: its plan is saved with it and checked like any other */
       if (fightGone() || !isRunner()) return true;   /* 0.59.0 (u-210, seen live): a fight deleted while the packet was built: no request write to a gone fight; nor from a page that stopped being the runner meanwhile (review) */
-      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0 }, ...eventChange("turn", id, 0), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
+      await saveTurns(combat, { [`requests.${id}`]: { ...base, labels: built.labels, packet: built.packet, ...(built.mindHeld.length ? { mindHeld: built.mindHeld } : {}), ...(built.flank ? { flank: built.flank } : {}), seen: situationNow(combat, tok, built.labels, built.others), nbAt: Date.now(), note: null, tries: 0, pos: 0, ...(easy ? { state: "submitted", plan: easy, by: { ...cleanMeta({ by: "matrix" }), at: Date.now() } } : {}) }, ...(easy ? {} : eventChange("turn", id, 0)), ...packetExtras(combat, tok, built), ...slimOld(combat, tok) });
       return false; }).finally(() => pacing.delete(combatant.id));
     if (failed) return;
     if (!fightGone() && !tok.getFlag(ID, "run")) await playMyself(combat, id);   /* unticked while it was being asked for (0.29.1 review 1): hers, as an untick on the turn is */
@@ -1413,7 +1525,7 @@ function situationNow(combat, tok, labels = {}, others = null) {
   const a = tok.actor, h = a.hitPoints ?? {};
   others ??= sense(combat, tok, turns(combat).memory?.[tok.id] ?? {});
   const byId = new Map(others.map(o => [o.id, o])), seen = {};
-  for (const [label, id] of Object.entries(labels)) { const o = byId.get(id); if (o) seen[label] = { square: o.square, state: o.state, down: ["observed", "concealed"].includes(o.state) ? isDown(o.token.actor) : null }; }   /* a hidden one shows its square only: whether it went down isn't the monster's to know (0.33.1, review) */
+  for (const [label, id] of Object.entries(labels)) { const o = byId.get(id); if (o) seen[label] = { square: o.square, state: o.state, down: ["observed", "concealed"].includes(o.state) ? isDown(o.token.actor) : downByEar(tok, o) }; }   /* a hidden one shows its square only (0.33.1, review), but its fall is heard (0.87.0) */
   return situationOf({ me: { square: squareOf(tok, sceneOf(combat)), hp: (h.value ?? 0) + (h.temp ?? 0), actions: actionsOf(a, combat), conditions: conditionWords(a) }, others: seen });
 }
 /** The runner's answer to any change on the Combat. */
@@ -1640,6 +1752,24 @@ export function onTokenFlag(tok, change) {
 }
 /** Whether Auto would carry this request on by itself: its plan is ready and nobody else is waited for. */
 const autoWaits = n => n?.state === "ready" && !n.hold && !n.gmWait;
+/** Accept (0.87.10; Rhea, 2027-01-01: "review what it's planning to do, then hit accept"): Auto for this one turn. The tick goes again when the turn is over (`acceptOver`). */
+export async function acceptPlan(combat, requestId) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");
+  const r = request(combat, requestId), tok = sceneOf(combat)?.tokens.get(r?.tokenId), why = runnerProblem(); if (why) throw new Error(why); if (!r || !tok) throw new Error("That turn is over.");
+  const waits = autoWaits(r); await tok.update({ [`flags.${ID}.auto`]: true, [`flags.${ID}.autoOnce`]: { combat: combat.id, round: r.round, c: r.combatantId } });
+  if (!waits) await doIt(combat, requestId);   /* held, stopped, or after a step that left her something: her press carries it on */
+}
+/** The turn an Accept was for is over (or its fight): its Auto tick comes off. On the runner. */
+export async function acceptOver(combat, { gone: over = false } = {}) {
+  if (!isRunner() || !combat) return;
+  for (const t of sceneOf(combat)?.tokens.contents ?? []) { const a = t.getFlag(ID, "autoOnce"); if (!a || a.combat !== combat.id || (!over && a.c === combat.combatant?.id && a.round === combat.round)) continue;
+    await t.update({ [`flags.${ID}.auto`]: false, [`flags.${ID}.autoOnce`]: gone() }).catch(faultIn("accept")); }
+}
+/** An Accept whose fight or turn went by while this page was away. */
+const acceptLeft = async () => { for (const s of game.scenes) for (const t of s.tokens) { const a = t.getFlag(ID, "autoOnce"), c = a && game.combats.get(a.combat); if (!a || (c?.started && a.c === c.combatant?.id && a.round === c.round)) continue;
+  await t.update({ [`flags.${ID}.auto`]: false, [`flags.${ID}.autoOnce`]: gone() }).catch(faultIn("accept")); } };
+/** Auto ticked or unticked by hand during such a turn: that stands. */
+export function acceptTicked(tok, change) { const f = change.flags?.[ID]; if (isRunner() && f && "auto" in f && !("autoOnce" in f) && !("-=autoOnce" in f) && tok.getFlag(ID, "autoOnce")) tok.update({ [`flags.${ID}.autoOnce`]: gone() }).catch(faultIn("accept")); }
 /** Auto takes a waiting plan up, after the game's pause; everything is read again by then. */
 function startAuto(combat, r, tok) {
   const still = n => autoWaits(n) && (n.pos ?? 0) === (r.pos ?? 0) && !!tok.getFlag(ID, "auto");
@@ -1686,6 +1816,7 @@ export async function onRunnerReady(opts = {}) {
   for (const c of game.combats) for (const [id, r] of Object.entries(turns(c).requests ?? {})) if (r && !["done", "manual", "fled"].includes(r.state)) reloadedRuns.add(id);
   if (game.paused) onGamePause(true);
   await sweepBarriers().catch(e => console.warn(`${ID} | barrier`, e));   /* earth barriers left by a fight that is gone, or half-made (0.35.0) */
+  await acceptLeft();
   await clearAreas().catch(e => console.warn(`${ID} | area`, e));
   /* 0.53.0 (EB-35, review 3): the turn up when this page loaded counts as handled, so a write that keeps it in place after a reload isn't a turn change */
   for (const combat of game.combats.filter(c => c.started)) if (!lastTurn.has(combat.id)) lastTurn.set(combat.id, { cid: combat.combatant?.id ?? null, round: combat.round });
@@ -1741,7 +1872,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
   const strikes = await Promise.all(strikesWithIds(actor).map(async ({ id, strike: a }) => { const m = await ammoOf(actor, a).catch(() => null), w = weaponOf(actor, a); return { id, name: a.label, weapon: holding.find(h => h.itemId === w?.id)?.id ?? null, dropped: droppedWeapon(actor, a), ...(sheathedWeapon(actor, a) ? { sheathed: true, weaponItem: w.id, hands: handsFor(w) } : {}), ...(w?.system?.usage?.value === "held-in-one-plus-hands" ? { bothToUse: true } : {}), reach: actor.getReach({ action: "attack", weapon: a.item }), ranged: !!a.item?.isRanged, maxRange: a.item?.range?.max ?? null, effects: [...(a.item?.system?.attackEffects?.value ?? [])], ...ammoFields(m, shotsFor(combat, tok, id, m)), ...reloadOf(actor, combat, tok, { id, strike: a }) }; }));
   /* only what it perceived when asked, and still does: a plan can't name anything else */
   const now = new Map(sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}).map(o => [o.id, o])), targets = {}, spares = sparesFallen(tok) && !gmChanged(req);
-  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0, size: 1, depth: 1 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3), and one square of it: a refused Strike says how far off it is, which would tell its size (0.86.0) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}), ...(spares && SEES.includes(o.state) && !o.pointed && fallenNow(o.token.actor) ? { fallen: true } : {}), ...(!SEES.includes(o.state) || o.pointed ? { unseen: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token) && !swallowedBy(combat, tok, o.token), ...(swallowedBy(combat, tok, o.token) ? { swallowed: true } : {}), ...(gripNew(combat, tok, o.token) ? { heldNew: true } : {}), ...(turns(combat).grips?.[tok.id]?.[tokenId]?.hand ? { handHeld: true } : {}), ...(!swallowedBy(combat, tok, o.token) && maybeHeld(combat, tok, o.token) ? { maybeHeld: true } : {}), ...(holders.has(tokenId) ? { holding: true } : {}), ...(o.state !== "hidden" && o.token.actor?.hasCondition?.("prone") ? { prone: true } : {}) }; }
+  for (const [label, tokenId] of Object.entries(req.labels ?? {})) { const o = now.get(tokenId); if (o && canTarget(o.state)) targets[label] = { name: label, square: o.square, ...(o.state === "hidden" ? {} : { ...placeOf(o.token, scene), ...partOffsets(o.token, scene) }), size: sizeOf(o.token), ...heightOf(o.token, tok), ...(o.pointed ? { elev: o.height ?? 0, size: 1, depth: 1 } : {}), flat: flatDC(o.state),   /* a pointed-out creature: the height it was pointed out at, never where it is now (0.30.0 review 3), and one square of it: a refused Strike says how far off it is, which would tell its size (0.86.0) */ cat: o.token.actor?.size ?? null, ...beingFlags(o.token.actor), ...(o.token.actor && isDeadNow(o.token.actor) ? { dead: true } : {}), ...(spares && ((SEES.includes(o.state) && !o.pointed && fallenNow(o.token.actor)) || hearsFall(tok, o)) ? { fallen: true } : {}), ...((!SEES.includes(o.state) || o.pointed) && !hearsFall(tok, o) ? { unseen: true } : {}),   /* 0.47.0: what Heal or Harm would do to them (review 4: the packet names it even for a hidden one, so the check does too; it saw them); review 5: a destroyed foe */ held: holdsNow(combat, tok, o.token) && !swallowedBy(combat, tok, o.token), ...(swallowedBy(combat, tok, o.token) ? { swallowed: true } : {}), ...(gripNew(combat, tok, o.token) ? { heldNew: true } : {}), ...(turns(combat).grips?.[tok.id]?.[tokenId]?.hand ? { handHeld: true } : {}), ...(!swallowedBy(combat, tok, o.token) && maybeHeld(combat, tok, o.token) ? { maybeHeld: true } : {}), ...(holders.has(tokenId) ? { holding: true } : {}), ...(o.state !== "hidden" && o.token.actor?.hasCondition?.("prone") ? { prone: true } : {}) }; }
   /* earth barriers standing on this map (0.35.0): a Strike may be aimed at one, counted to the square on its far side from its caster (the side
      a monster comes from); a blinded monster sees none */
   const slabs = {}; if (!actor.hasCondition?.("blinded")) for (const b of barriersNear(combat, tok)) slabs[b.label] = { name: "the earth barrier", square: b.squares[1], pos: b.squares[1], span: 1, size: 1, elev: 0, depth: 1, flat: 0, slab: true };   /* only a Strike may name one (review 6) */
@@ -1759,6 +1890,7 @@ async function gather(combat, req, used = { actions: 0, attacks: 0 }, { moves = 
     burrowSpeed, below: isBelow(tok), soilAt: route?.soilAt ?? null, occupiedAt: route?.occupiedAt ?? null, glides: glidesThroughRock(actor), surfaceAt: route?.surfaceAt ?? null,
     climbSpeed: climbSpeedOf(actor), treesAt: route?.trees ? sq => treesBeside(sq, sizeOf(tok), route.trees) : null, onTree: treeUp(tok, scene), holding: holding.map(({ id, name, hands }) => ({ id, name, hands })), handsOnFoes: handsOnFoes(combat, tok),
     cantAct: cantAct(actor), cantMove: cantMove(actor), cantAttack: cantAttack(actor), prone: !!actor.hasCondition?.("prone"), route,
+    onTrap: trapCheck(sceneOf(combat), tok, combat),
     tookCover: takingCover(tok), coverFrom, noneSeen: !Object.values(req.labels ?? {}).some(id => { const o = now.get(id); return !!o && SEES.includes(o.state) && !isDown(o.token.actor); }), nearCover: nearCoverFor(scene, levelOf(tok)),
     /* Interact and Delay (0.12.0): grabbed asks a DC 5 flat check of a manipulate action; a Delay needs an untouched turn and a creature still to act this round */
     ...(await forcedNow(combat, tok, req.labels ?? {})),   /* 0.75.0: fleeing from whom, confused at whom */
@@ -1868,6 +2000,9 @@ function knownTo(combat, tok, others) {
   /* 0.86.0: one only pointed out to it is in its way where it believes it stands, one square of it, right or wrong: a refused or detoured move would tell it the
      real square, or how big it is */
   known.at = new Map(others.filter(o => o.pointed && canTarget(o.state) && Array.isArray(o.square)).map(o => [o.id, o.square]));
+  /* 0.87.8: of one it only hears (or finds by another sense than sight, however exact), whether it heard them fall: not what they hold, nor that they sleep; and whom it sees unable to strike */
+  known.heard = new Map(others.filter(o => (o.state === "hidden" || o.looks === false) && !o.pointed).map(o => [o.id, hearsFall(tok, o)]));
+  known.unable = new Set(others.filter(o => SEES.includes(o.state) && o.looks !== false && !o.pointed && !!(cantAct(o.token.actor) || cantAttack(o.token.actor))).map(o => o.id));
   for (const a of alliesOf(sceneOf(combat), tok)) if (!a.hidden) known.add(a.id);
   /* a creature on nobody's side in plain view (a bystander): not in the packet, but in the way like anyone else (0.33.1, review: unknown, it cut
      every Stride short with no reason the thinker could act on) */
@@ -2088,16 +2223,23 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const level = levelOf(tok), { model, read } = await readMap(scene, { except: new Set(scene.tokens.map(t => t.id)), level });   /* creatures are counted below, ally or enemy */
   const isDeep = deepWater(scene, model), terrain = (i, j) => { const c = model.costs[model.idx(i, j)] ?? 0; return c < 2 ? c : isDeep(i, j) ? null : 2; };
   const kind = waterKinds(isDeep, read);
-  const who = new Map(), sizes = new Map(), spare = new Set(), swarm = isSwarm(tok);   /* who stays true for a swarm too: freeAt is about where others can stand */
-  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const told = known?.at?.get(leadOf(t).id), ally = !!t.actor.isAllyOf?.(tok.actor), body = told ? null : bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on. Of one only pointed out it can't know that it is down, nor how big (0.86.0) */
+  const who = new Map(), sizes = new Map(), spare = new Set(), foes = [], minds = !!known && !tok.actor?.traits?.has?.("mindless"), swarm = isSwarm(tok);   /* who stays true for a swarm too: freeAt is about where others can stand */
+  for (const t of scene.tokens) { if (t.id === tok.id || isPart(tok, t) || !t.actor?.isOfType?.("creature") || (known && !known.has(leadOf(t).id)) || !sameFloor(tok, t) || insideAny(t, combat)) continue; const id = leadOf(t).id, told = known?.at?.get(id), heard = known?.heard?.get(id), byEar = !told && heard !== undefined, ally = !!t.actor.isAllyOf?.(tok.actor), body = told ? null : bodyOf(tok, t), rel = ally || body ? "ally" : "enemy";   /* "ally": passed through, never ended on. Of one only pointed out it can't know that it is down, nor how big (0.86.0) */
     const spot = told ?? squareOf(t, scene), wide = told ? 1 : sizeOf(t);   /* where it believes it is (0.86.0) */
     if (body && ally && !isDeadNow(t.actor)) for (const [i, j] of footprintAt(spot, wide)) spare.add(`${i},${j}`);   /* a Trample still goes round a friend who is down */
+    /* a body it only hears nothing of is stepped over as it really is (0.76.2's choice), but still kept clear of: it can't know that nobody will strike from there */
+    if (minds && !ally && (!body || heard === false) && t.actor.alliance && !heard && !known.unable?.has(id) && (told || byEar || !isDown(t.actor))) { const reach = told || byEar ? FT : reachFeet(t.actor.getReach?.({ action: "attack" }));   /* standing foes it knows of (0.87.8); with the reach it sees, 5 ft for one it only hears or was told of */
+      const mine = spanOf(tok), its = spanOf(t, null, tok);   /* the air between the two bodies: a tall one reaches from its whole height */
+      if (Math.max(mine.elev, its.elev) - Math.min(mine.top, its.top) < Math.max(FT, reach)) foes.push({ id, x: spot[0], y: spot[1], size: wide, reach }); }
     if (body === "share") continue;
     for (const [i, j] of footprintAt(spot, wide)) { const k = `${i},${j}`; if (who.get(k) !== "enemy") who.set(k, rel); sizes.set(k, Math.max(sizes.get(k) ?? 0, ally && !isDeadNow(t.actor) ? Infinity : told ? SIZE_ORDER.indexOf("med") : SIZE_ORDER.indexOf(t.actor.size))); } }
   const centre = ([x, y]) => ({ x: ox + (x + size / 2) * px, y: oy + (y + size / 2) * px });
   const world = { cols: model.cols, rows: model.rows, terrain, blocked: (i, j) => !!model.blocked[model.idx(i, j)], creature: (i, j) => swarm ? null : who.get(`${i},${j}`) ?? null, shares: tok.actor?.size === "tiny",
     wall: (a, b) => wallHit("move", centre(a), centre(b), level) };
   const blind = noSight(tok.actor), onFoot = blind ? blindWorld(world) : world;   /* 0.79.0: a blinded creature's moves on the ground */
+  /* who could reach it on a square, for a walk alone (never a flight, a swim, a dig or a Trample, whose squares mean something else); a wall between them counts (0.87.8) */
+  const middle = f => ({ x: ox + (f.x + f.size / 2) * px, y: oy + (f.y + f.size / 2) * px });
+  const walking = !foes.length ? onFoot : { ...onFoot, near: (x, y) => new Set(foes.filter(f => distanceBetween({ x: f.x, y: f.y, size: f.size }, { x, y, size }, { reach: f.reach }) <= f.reach && !wallHit("move", middle(f), centre([x, y]), level)).map(f => f.id)).size };   /* a troop is one foe, however many tokens */
   const costFn = CONFIG.Token.movement.TerrainData.getMovementCostFunction(tok, {});
   /* squares before `from` (the turn so far) go with the token's own action, the new route with the move's own (crawl for a Crawl) */
   const measure = (squares, from = squares.length, kind = "stride") => squares.length < 2 ? 0 : tok.measureMovementPath(tok.object.createTerrainMovementPath(squares.map(([x, y], k) => ({ x: ox + x * px, y: oy + y * px, action: moveAction(tok, k >= from ? kind : "stride") }))), { cost: costFn }).cost;
@@ -2106,13 +2248,13 @@ async function mover(combat, tok, speed, known = null, flySpeed = 0, swimSpeed =
   const history = (tok.movementHistory ?? []).map(w => [Math.round((w.x - ox) / px), Math.round((w.y - oy) / px)]);
   const glide = burrowSpeed > 0 && glidesThroughRock(tok.actor) ? glideBounds(scene, model) : null;   /* Earth Glide (0.17.0) */
   const soil = soilOf(scene, model, read, isDeep, glide), occupied = sq => !swarm && footprintAt(sq, size).some(([i, j]) => !!who.get(`${i},${j}`));
-  const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null, tramples = null } = {}) => {
+  const route = (from, to, before = [], { step = false, kind = "stride", surface = false, budget: most = null, tramples = null, more = false } = {}) => {
     const prefix = [...history]; for (const r of before) prefix.push(...(prefix.length && same(prefix.at(-1), r[0]) ? r.slice(1) : r));
     if (!prefix.length || !same(prefix.at(-1), from)) prefix.push(from);
     const fly = kind === "fly", swim = kind === "swim", dig = kind === "burrow", odd = diagonalsIn(prefix) % 2 === 1, budget = most ?? (fly ? flySpeed : swim ? Math.max(swimSpeed, 20) : dig ? burrowSpeed : speed);
     if (dig && surface && occupied(to)) return { ok: false, reason: `another creature is at [${to[0]}, ${to[1]}], so {they} can't come up there.` };   /* below ground no one is in its way; where it comes up, anyone it knows of is */
     const slow = blind && !fly && !swim && !dig ? squares => blindFeet(squares, size, world) : () => 0;
-    const r = step ? findStep({ from, to, size, odd }, onFoot) : findRoute({ from, to, size, budget, odd }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(onFoot, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples), (i, j) => spare.has(`${i},${j}`)) : onFoot);
+    const r = step ? findStep({ from, to, size, odd }, onFoot) : findRoute({ from, to, size, budget, odd, more }, fly ? flyWorld(world) : swim ? swimWorld(world, isDeep) : dig ? (glide ? glideWorld(world, isDeep, glide.hard, (a, b) => glide.wallBetween(a, b, size)) : burrowWorld(world, soil)) : tramples ? trampleWorld(onFoot, (i, j) => (sizes.get(`${i},${j}`) ?? 0) <= SIZE_ORDER.indexOf(tramples), (i, j) => spare.has(`${i},${j}`)) : walking);
     if (blind && r.why === "difficult") return { ok: false, reason: `{they} {is|are} blinded, so all ground is difficult terrain to {them}, and a ${kind === "crawl" ? "Crawl moves only 5 ft" : "Step can't go into it"}.` };
     if (!r.ok && (r.why !== "far" || !r.route)) return { ok: false, reason: dig && glide && r.why === "terrain" ? `[${to[0]}, ${to[1]}], or a square on the way there, is deep water, which {they} can't glide through.` : dig && glide && r.why === "blocked" ? `something {they} can't glide through (a tree, a door or a wall that isn't stone) is at [${to[0]}, ${to[1]}].` : routeWordsIt(r, to, budget, kind) };   /* "far" with no route: past where the search looked */
     /* a Swim is priced by Foundry with its swim action, which Survey Sheet's regions don't slow; a bank square it climbs out onto keeps its own terrain cost */
@@ -2166,7 +2308,8 @@ export async function submitPlan(combat, requestId, plan, meta = {}) {
   }
   if (r.state !== "requested" && r.state !== "ready") throw new Error(`That turn is ${r.state}.`);
   if ((r.pos ?? 0) > 0) throw new Error("That turn is under way: its first steps are done, so a new plan can't replace them.");   /* between Next steps */
-  const who = cleanMeta(meta); if (stale(brainNow(routeOfMeta(meta)), who.generation)) return { state: r.state, ignored: true, reason: SUPERSEDED };
+  const who = cleanMeta(meta); if (who.by === "matrix") who.by = "gm";   /* only this module's own plans are the matrix's */
+  if (stale(brainNow(routeOfMeta(meta)), who.generation)) return { state: r.state, ignored: true, reason: SUPERSEDED };
   const off = offRoute(combat, r, meta); if (off) return { state: r.state, ignored: true, reason: off };
   if (isRunner() && (running.has(requestId) || judging.has(requestId))) throw new Error("That turn's plan is already being checked or run, so a new plan can't replace it.");   /* 0.59.0 (EB-45): between reading the steps and writing "running"; after the superseded and off-route answers (review) */
   if (JSON.stringify(plan ?? null).length > PLAN_BYTES) return { state: r.state, reason: "That plan is far too long to be a plan." };
@@ -2196,6 +2339,7 @@ export async function judge(combat, requestId) {
     /* 0.58.0 (EB-54): an error after the plan was saved (as "ready", or closed as gone) tells the caller what was saved, not "requested" */
     try { const now = request(combat, requestId); if (now?.state === "gone") return { state: "gone", reason: "That turn has moved on." }; if (now && now.state !== "submitted") return answer(now); }
     catch (e2) { console.error(`${ID} | judge`, e2); }
+    if (byMatrix(combat, requestId) && request(combat, requestId)?.state === "submitted") return await reject(combat, requestId, "it couldn't be checked");   /* which stops at an unticked monster first */
     /* shown as a second refusal is: "Couldn't do" on the card with Play it myself (review of 0.33.1: a manual turn's note isn't on the card) */
     if (request(combat, requestId)?.state === "submitted") await save(combat, requestId, { state: "requested", tries: MAX_TRIES, steps: null, verdict: "Couldn't do: I couldn't check Angel's plan (an error; the GM's console has it). Play the turn yourself." }).catch(() => {});   /* 0.55.0 (EBS-19): an error's words can quote data, so they stay in the console */
     return { state: "requested", reason: "The plan couldn't be checked (an error; the GM's console has it).", triesLeft: 0 };
@@ -2236,14 +2380,15 @@ async function judgeNow(combat, requestId) {
   /* once a turn: a new plan in the middle of it is a request of its own and isn't asked again */
   const askedBefore = r.combatantId && r.round != null && Object.entries(turns(combat).requests ?? {}).some(([id, x]) => id !== requestId && x?.nudged && !x.reaction && x.combatantId === r.combatantId && x.round === r.round);
   /* the third swing is asked about once a turn too (0.86.0, the last outside read): a target that falls is a new plan, and each ask is paid thinking */
-  const swings = list => askedBefore && !clean.plan.swing ? list.filter(t => t.key !== "swing") : list;
+  const noSwing = list => list.filter(t => t.key !== "swing"), swings = list => askedBefore && !clean.plan.swing ? noSwing(list) : list;
   const tactics = !r.reaction && tokT?.actor ? swings(await tacticsFor(combat, r, tokT, clean.plan, c.steps, c.actions, requestId).catch(e => { console.warn(`${ID} | tactics`, e); return []; })) : [];
+  const toAsk = askedBefore ? noSwing(tactics) : tactics;   /* 0.86.1: a "swing" is asked about too, so the once a turn holds for it as well */
   const wasted = r.reaction || askedBefore ? "" : wastedAsk(c.steps, facts ?? {});   /* 0.79.0: steps that undo each other, in the same one ask; 0.85.0: a setup nothing uses */
-  if ((askSpare || flankWhy || wasted || tactics.length) && mayAsk) {
+  if ((askSpare || flankWhy || wasted || toAsk.length) && mayAsk) {
     /* 0.85.0: unticked, or the turn over, while the plan was being checked: no question goes out for a turn that is hers or gone (each one is paid thinking) */
     if (tok && !tok.getFlag(ID, "run") && !r.reaction && request(combat, requestId)?.state !== "manual") { await save(combat, requestId, { state: "manual", plan: whole(clean.plan), steps: c.steps, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; }
     if (await closeIfMovedOn(combat, requestId)) return { state: "gone", reason: "That turn has moved on." };
-    return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...tactics.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
+    return nudge(combat, requestId, [wasted, askSpare ? spareAsk(c.spare, c.actions, !!tokT?.actor?.hasCondition?.("fleeing"), noSight(tokT?.actor)) : "", flankWhy ? FLANK_ASK : "", ...toAsk.map(t => pro(t.ask, forms))].filter(Boolean).join(" "));
   }
   if (c.spare > 0 && !r.reaction) await addNote(combat, requestId, spareNote(c.spare, clean.plan.unused));
   /* the card says why a plan didn't heal, cast or step out: the thinker's words, or that it gave none after being asked (review 11) */
@@ -2317,11 +2462,16 @@ async function tacticsFor(combat, r, tok, plan, steps, actions = 3, requestId = 
   return tacticsAsks({ rung, steps, plan: answered, hurt, healers: [...new Set(healers)], spells: [...top.values()], slotIds, foes, flankedBy: fl?.flankedBy ?? [], out: !!fl?.out?.length, actions,
     healedBefore: done.some(d => healerIds.has(d.item)), castBefore: done.some(d => d.do === "spell" && slotIds.includes(d.item)), weak: weakOf(r, steps) });
 }
-/** The plan's third Strike of the turn when its packet calls it weak (0.86.0): { name, mod }, or null. Never for a confused creature, who must attack. */
+/** The plan's third Strike of the turn when its packet calls it weak (0.86.0): { name, mod, free }, or null. Never for a confused creature, who must attack.
+    free (0.86.1): nothing in its packet keeps it where it is: not held or rooted, a Speed of its own, no Grapple this turn (a hold from
+    the turn before ends with this one anyway, unless it Grapples again). */
 const weakOf = (r, steps) => {
   if (r.packet?.you?.confused) return null;
   const s = steps.find(x => x.do === "strike" && x.variant === 2 && !x.power), own = s ? (r.packet?.you?.strikes ?? []).find(x => x.id === s.item) : null;
-  return own?.third === "weak" ? { name: own.name, mod: own.mod?.[2] } : null;
+  if (own?.third !== "weak") return null;
+  const you = r.packet.you, stuck = (you.conditions ?? []).some(c => /^(grabbed|restrained|immobilized|paralyzed|petrified)\b/i.test(String(c)));
+  const holds = [...steps, ...(r.done ?? [])].some(x => x.check === "grapple" || /^(grapple|grab|improved-grab)$/.test(x.item ?? ""));
+  return { name: own.name, mod: own.mod?.[2], free: !stuck && !holds && you.speed !== 0 };
 };
 /* unused actions (0.39.11): the ask to the thinker, and the line on the card when they stay unused */
 const spareAsk = (n, of, flees = false, blind = false) => flees ? `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions, and a fleeing creature spends every one on getting away. Move farther off with the ${n === 1 ? "last one" : `last ${n}`} (or Stand, Escape, open a door in the way), or, if there is nowhere to go, add "unused" to the plan: a few words saying why.` : `The plan uses ${(of ?? 3) - n} of ${of ?? 3} actions. Use the ${n === 1 ? "last one" : `last ${n}`} (a reload, ${blind ? "" : "a Step to a better square, "}Take Cover, a Seek, a Strike that has a fair chance, anything that helps), or, if keeping ${n === 1 ? "it" : "them"} is really better, add "unused" to the plan: a few words saying why.`;
@@ -2330,15 +2480,25 @@ const spareNote = (n, why) => { const r = String(why || "").trim().replace(/\.+$
 /** Asked once to use its spare actions (0.39.11): like a refusal, but no try is used up, so a plan is never handed to the GM for it. */
 async function nudge(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };
+  if (byMatrix(combat, requestId)) return toThinker(combat, requestId, reason);
   const tries = request(combat, requestId).tries ?? 0, at = `requests.${requestId}`;
   await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.nudged`]: true, [`${at}.steps`]: null, [`${at}.verdict`]: reason, [`${at}.refused.0`]: { reason, plan: cleanPlan(request(combat, requestId).plan, { packet: request(combat, requestId).packet }).plan ?? null, at: Date.now(), by: request(combat, requestId).by ?? null }, ...eventChange("retry", requestId, tries) });
   return { state: "requested", reason, triesLeft: Math.max(0, MAX_TRIES - tries) };
+}
+/** Is the plan being checked the module's own (0.87.0)? If anything at all is said against it, the turn wasn't an easy one: it goes out to the thinker as a
+    fresh turn, with nothing used up and nothing of that plan left on it. */
+const byMatrix = (combat, id) => request(combat, id)?.by?.by === "matrix";
+async function toThinker(combat, requestId, why) {
+  const at = `requests.${requestId}`; console.log(`${ID} | not an easy turn after all`, why);
+  await saveTurns(combat, { [`${at}.state`]: "requested", [`${at}.since`]: clock(), [`${at}.plan`]: null, [`${at}.steps`]: null, [`${at}.by`]: null, [`${at}.verdict`]: null, [`${at}.notEasy`]: text(why, 200), ...eventChange("turn", requestId, 0) });
+  return { state: "requested", reason: why, triesLeft: MAX_TRIES };
 }
 /* The reason goes back to the thinker once, as a retry event. A second refusal goes to the GM. */
 async function reject(combat, requestId, reason) {
   if (request(combat, requestId)?.state === "manual") return { state: "manual", reason: "The GM took this turn over." };   /* her Play it myself stands (0.33.1, review) */
   /* 0.85.0: unticked while the plan was being checked: the turn is hers, so nobody is asked to think again (each ask is paid) */
   { const own = request(combat, requestId), tok = sceneOf(combat)?.tokens.get(own?.tokenId) ?? null; if (own && tok && !tok.getFlag(ID, "run") && !own.reaction) { await save(combat, requestId, { state: "manual", steps: null, verdict: null }); return { state: "manual", reason: "The GM took this turn over (Angel was unticked)." }; } }
+  if (byMatrix(combat, requestId)) return toThinker(combat, requestId, reason);
   const tries = (request(combat, requestId).tries ?? 0) + 1, last = tries >= MAX_TRIES, at = `requests.${requestId}`;
   /* 0.65.0 (the Darkmoon Vale game, item 5: a beetle's two plans were refused for squares it couldn't stand on, and the GM took the turn): the first
      time a turn's plans are both refused, Angel is asked again by itself (as the card's Ask Angel again would), told why; only a second pair of
@@ -2427,6 +2587,12 @@ function firstEvent(cursor, thinker = "chat") {
 }
 /** Whether monsters may flee in this fight (0.50.0; Rhea, 2026-12-01 and 2026-12-04: a per-fight switch, because the GM had to look up whether the
     ghasts were allowed to run). On unless a GM unticked "Monsters may flee" on Monster Turns; yielding is its own choice and isn't touched. */
+/** The party's plan for this fight in the GM's words (0.87.10), for the heroes Angel plays. */
+export const partyGoal = combat => String(combat?.getFlag?.(ID, "partyGoal") ?? "");
+export async function setPartyGoal(combat, text) {
+  if (!game.user.isGM) throw new Error("Only a GM can do this.");
+  const t = String(text ?? "").replace(/\s+/g, " ").trim().slice(0, GOAL_MAX); return t ? combat.setFlag(ID, "partyGoal", t) : combat.unsetFlag(ID, "partyGoal");
+}
 export const fleeAllowed = combat => combat?.getFlag?.(ID, "noFlee") !== true;
 export async function setFlee(combat, allowed) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
@@ -2960,7 +3126,7 @@ async function runStrike(combat, id, i, step, tok, target) {
         /* 0.75.0 (rule K-14): a nonlethal blow knocks out, whatever PF2e puts on at 0 HP */
         if (was > 0 && hpNow(target) === 0 && isNonlethal(strike) && target.actor?.isOfType?.("character")) await leave(combat, id, i, `${step.itemName} is nonlethal, so ${target.name} is knocked out, not dying: Unconscious stays on, and take Dying off if it was put on.`, target);
         /* undo restores HP but not what Workbench and PF2e did at 0 HP (seen in test D1) */
-        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
+        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP; Wounded, Prone and their place in the initiative you set back to what they were before this blow.`);
       }
     } finally { closeBox(pending); }
   }
@@ -3097,10 +3263,11 @@ async function runStride(combat, id, i, step, tok) {
       if (dig && glidesThroughRock(tok.actor)) await scene.moveTokens({ [tok.id]: { waypoints: wps, constrainOptions: { ignoreWalls: true } } }); else await tok.move(wps);
       for (let t = 0; t < STEP_MS && !over() && !(got && tok.x === got.x && tok.y === got.y && (got.elevation == null || tok.elevation === got.elevation)); t += 100) await new Promise(res => setTimeout(res, 100));   /* the hook comes before the update lands */
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The move's animation didn't finish.").catch(() => {});   /* cover and sight are read from where the token is drawn */
+      await visionerRests(tok);
       if (parts > 1) inParts = true;
       return got;
     } finally { Hooks.off("moveToken", hook); }
-  }, STEP_MS + 12000); } finally { if (dig) await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
+  }, STEP_MS + 15000); } finally { if (dig) { await setBelow(tok, isBelow(tok)).catch(e => console.warn(`${ID} | burrowing`, e)); await visionerRests(tok); } } })();   /* hidden only while really below, even if the move failed (0.16.0 review) */
   /* a Stride's waypoint w is route square w + 1: to stop on route square k it moves along waypoints 0..k-1, is asked, then goes on (0.20.0) */
   let charged = null, from = 0, held = false; const add = got => { if (got?.cost != null) charged = { cost: (charged?.cost ?? 0) + got.cost }; else if (!charged) charged = got; };
   /* someone readied (0.35.0): the move goes a square at a time, so a Now! stops it in the square it was entering. Not under the ground. */
@@ -3197,7 +3364,8 @@ async function runClimb(combat, id, i, step, tok) {
       await tok.move([{ x: tok.x, y: tok.y, elevation: top, action: "climb" }], { id: move });
       for (let t = 0; t < STEP_MS && !over() && tok.elevation !== top; t += 100) await new Promise(res => setTimeout(res, 100));
       await within(tok.object?.movementAnimationPromise ?? Promise.resolve(), 10000, "The climb's animation didn't finish.").catch(() => {});
-    }, STEP_MS + 12000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
+      await visionerRests(tok);
+    }, STEP_MS + 15000);   /* 0.58.0 (EB-54): the wait and the animation fit inside the limit */
     await setClimbing(tok, heightUp(tok) > 0 ? { at: step.tree, top: step.top } : null, !step.climbSpeed);
     await finish({ ...get(), moved: { elev: heightUp(tok) } }, before);
     return "next";
@@ -3465,7 +3633,7 @@ async function runTakeCover(combat, id, i, tok) {
   if (!stepGate("take-cover", id)) return "stopped";
   if (!(await ensureScene(combat, tok) && tok.object)) throw new Error(cantOpen());
   await record({ started: true });
-  const got = await watched(() => takeCover(combat, tok));
+  const got = await watched(() => takeCover(combat, tok)); await besideNow(sceneOf(combat));
   if (got.failed || (!got.nobody && !takingCover(tok))) { await save(combat, id, { log: { [i]: { tried: got } }, note: joinNote(combat, id, `${tok.name} used Take Cover, but ${got.failed ? `Visioner didn't set {their} cover against ${got.failed === 1 ? "one creature" : `${got.failed} creatures`}` : "{they} {isn't|aren't} Taking Cover"}.`) }); return "ask"; }
   await record({ covered: got });
   return "next";
@@ -3839,7 +4007,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock });
-        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
+        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP; Wounded, Prone and their place in the initiative you set back to what they were before this blow.`);
       } else if (now === "flat") {
         await record({ flatStarted: true });
         const roll = await watched(async () => { const r = await new Roll("1d20").evaluate(); await r.toMessage({ speaker: ChatMessage.implementation.getSpeaker({ token: tok }), flavor: `Flat check, DC ${step.flat}` }); return r; });
@@ -3906,7 +4074,7 @@ async function runAbility(combat, id, i, step, tok, target) {
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt });
-        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
+        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP; Wounded, Prone and their place in the initiative you set back to what they were before this blow.`);
       }
     } finally { closeBox(pending); }
   }
@@ -4172,13 +4340,16 @@ const stateOf = (observer, target) => { try { return visionerApi()?.getVisibilit
 async function freshState(observer, target, was) { for (let t = 0; t < 1000; t += 100) { const now = stateOf(observer, target); if (now !== was) return now; await sleep(100); } return stateOf(observer, target); }
 /** Living foes to name in words (review 11, 13): never a dead creature, never a state that couldn't be read. */
 const nameable = (tok, t) => !!t?.actor && !isDeadNow(t.actor) && !t.actor.isAllyOf?.(tok.actor);
+/** When a token last left its square and when it last Took Cover, on this page's own clock (0.87.5): moving ends Take Cover, whether or not Visioner's card about
+    it has been answered. Kept by the token, so every later look at it knows: the end of a Sneak, a Hide after the walk, a monster's own next step. */
+const leftAt = new Map(), tookAt = new Map();
 /** Is this pair's stored state stale by the rules? "open", "seen" or null (`hidingHolds`). */
 async function staleState(p, observer, target) {
   const flag = overrideOf(observer, target); if (!flag || !observer.object || !target.object) return null;
   const state = stateOf(observer, target), live = await p.vc.calculateVisibilityWithoutOverrides(observer.object, target.object);
   let cover = "none"; if (SEEN_RANK[state] >= 2 && !(SEEN_RANK[live] >= 1)) { try { cover = p.cd.detectFromPoint(observer.object.center, target.object) ?? "none"; } catch { /* no cover read: none */ } }
   /* Take Cover (review 5): Visioner keeps its raised cover in the pair's flag, which the detector doesn't read */
-  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") ? raw.expectedCover : null;
+  const raw = target.getFlag?.(VISIONER, `avs-override-from-${observer.id}`), took = raw && (raw.coverOnly || raw.coverOverrideSource === "take_cover_action") && !((leftAt.get(target.id) ?? 0) > (tookAt.get(target.id) ?? 0)) ? raw.expectedCover : null;
   const CR = { none: 0, lesser: 1, standard: 2, greater: 3 }; if (took && (CR[took] ?? 0) > (CR[cover] ?? 0)) cover = took;
   const legendary = ["feat", "action"].some(k => target.actor?.itemTypes?.[k]?.some?.(f => f.slug === "legendary-sneak"));   /* an NPC's may be an action (review 12) */
   return hidingHolds({ state, live, cover, source: flag.source ?? null, legendary, timed: !!flag.timedOverride });
@@ -4194,9 +4365,10 @@ async function honestHiding(tok, { both = false } = {}) {
   for (const o of tok.parent.tokens.contents) {
     if (o.id === tok.id || o.hidden || !isLead(o) || !o.object || !o.actor?.isOfType?.("creature") || !floorsMeet(tok, o)) continue;
     for (const [obs, tgt] of both ? [[o, tok], [tok, o]] : [[o, tok]]) {
+      if (tgt !== tok && tgt.getFlag?.(VISIONER, "sneak-active")) continue;   /* somebody else in the middle of a Sneak: its own result settles it, never a walk of `tok`'s (Codex, 2026-12-31) */
       try { const why = await staleState(p, obs, tgt); if (!why) continue;
         const was = stateOf(obs, tgt), source = overrideOf(obs, tgt)?.source ?? null;
-        if (await p.om.removeOverride(obs.id, tgt.id)) {
+        if (await p.om.removeOverride(obs.id, tgt.id, { preserveTakeCoverTracking: true })) {   /* the hiding goes, a Take Cover's cover is Visioner's to end (0.87.5) */
           if (source === "seek_action") { if (seekReleased.size >= 500) seekReleased.clear(); seekReleased.set(`${obs.id}>${tgt.id}`, Date.now()); }   /* review 3: clear first */
           out.push({ observer: obs, target: tgt, why, was, now: await freshState(obs, tgt, was) });
         }
@@ -4221,6 +4393,47 @@ async function sweepHiding(combat) {
   if (!avsOn() || !game.settings.get(ID, "honestHiding")) return;
   const scene = sceneOf(combat); if (!scene || canvas.scene?.id !== scene.id) return;
   for (const c of combat.combatants) { const t = scene.tokens.get(tidOf(c)); if (t) await honestHiding(t); }
+}
+/** 0.87.5 (the proof of 2026-12-31): the same rule at once, not only when the turn changes. A creature that hid and walks into the open is seen when it stops, not
+    a turn later; a Seek that "saw" somebody in a darkness its eyes can't pierce, or a Sneak that ended in plain sight, is put right as soon as Visioner has
+    written it; and a torch carried up to a hidden creature shows it. Runner's page, both settings on, in a fight or not. One that is Sneaking (Visioner's
+    flag) waits for its result, and a monster in the middle of its own turn until that step is done (`runTurn` looks before each one itself).
+    `all`: everyone on the map with a stored result (a light, a door, a fight that ended). `moved`: it left its square, which ends a Take Cover; `walked`: by more than a Step, which ends what a Diversion gave it. */
+const HID_SOURCES = ["seek_action", "sneak_action", "hide_action", "encounter_stealth_initiative", "consequences_action"];
+const unsettled = new Map(), diverted = new Map(); let unsettledAll = false, settleTimer = null;
+export function hidingAtOnce(tok, { all = false, walked = false, moved = false } = {}) {
+  if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false) return;
+  if (tok ? tok.parent?.id !== canvas.scene?.id : !canvas.scene) return;   /* a fight or not: hiding is hiding on the road too */
+  if (moved) leftAt.set(tok.id, Date.now());
+  if (all) unsettledAll = true; else unsettled.set(tok.id, { tok, walked: Math.max(walked === true ? Date.now() : walked || 0, unsettled.get(tok.id)?.walked || 0) });
+  clearTimeout(settleTimer); settleTimer = setTimeout(() => { sweeping = sweeping.then(settleHiding).catch(e => console.warn(`${ID} | hiding at once`, e)); }, 200);
+}
+async function settleHiding() {
+  const every = unsettledAll, mine = [...unsettled.values()]; unsettledAll = false; unsettled.clear();
+  await Promise.race([lightsDone(), sleep(3000)]);   /* a torch carried on and on never stops this, and with it every turn that waits for it; once it rests, `watchLights` asks for everybody again (Codex, 2026-12-31) */
+  if (every) for (const t of canvas.scene?.tokens ?? []) if (Object.keys(t.flags?.[VISIONER] ?? {}).some(k => k.startsWith("avs-override-from-")) && !mine.some(m => m.tok.id === t.id)) mine.push({ tok: t, walked: 0 });   /* only who has a stored result can have a stale one */
+  await Promise.all(mine.map(async ({ tok }) => { await Promise.race([tok.object?.movementAnimationPromise ?? null, sleep(6000)]); await visionerRests(tok); }));   /* all at once: a door shuts for everybody */
+  for (const { tok, walked } of mine) {
+    if (!tok.parent?.tokens.has(tok.id) || tok.getFlag(VISIONER, "sneak-active")) continue;
+    const combat = fightOf(tok);
+    if (combat && [...running].some(id => turns(combat).requests?.[id]?.tokenId === tok.id)) { setTimeout(() => hidingAtOnce(tok, { walked }), 400); continue; }
+    if (walked) await endDiversion(tok, walked);
+    await honestHiding(tok, { both: !every });
+  }
+}
+/** What Visioner wrote on a token (`updateToken`): a new result of a Seek, Hide, Sneak or Stealth initiative, or the end of a Sneak. */
+export function onHidingWritten(tok, change) {
+  const f = change?.flags?.[VISIONER]; if (!f || typeof f !== "object") return;
+  if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && coverTaken(tok.getFlag(VISIONER, k), f[k]))) tookAt.set(tok.id, Date.now());
+  if (Object.keys(f).some(k => k.startsWith("avs-override-from-") && tok.getFlag(VISIONER, k)?.source === "diversion_action")) diverted.set(tok.id, Date.now());
+  if (Object.keys(f).some(k => k.endsWith("sneak-active") && !tok.getFlag(VISIONER, "sneak-active") || k.startsWith("avs-override-from-") && HID_SOURCES.includes(tok.getFlag(VISIONER, k)?.source))) hidingAtOnce(tok);
+}
+/** A Diversion's hiding lasts to the end of the turn (Visioner ends it there since 8.18.6), or until anything but a Step, Hide or Sneak (Create a Diversion, Player Core), which is ours. A Hide or Sneak made from it has written its own result by then. `walkedAt`: a Diversion made after that walk stays. */
+async function endDiversion(tok, walkedAt = 0) {
+  if (walkedAt && (diverted.get(tok.id) ?? 0) > walkedAt) return;
+  if (!isRunner() || !avsOn() || !game.settings.get(ID, "honestHiding") || game.settings.get(ID, "mendSight") === false || !tok?.parent || canvas.scene?.id !== tok.parent.id) return;
+  const p = await avsTools(); if (!p) return;
+  for (const o of tok.parent.tokens.contents) if (overrideOf(o, tok)?.source === "diversion_action") { try { await p.om.removeOverride(o.id, tok.id, { preserveTakeCoverTracking: true }); } catch (e) { console.warn(`${ID} | diversion`, e); } }
 }
 /** The foes it is hidden from or undetected by in Visioner now, not hidden by the GM. With AVS on, only those its own hiding put there (an override:
     a Hide, Sneak, stealth initiative or the GM's manager), never the dark or a wall, which nothing it does changes (W7: notes named allies and
@@ -4352,10 +4565,30 @@ function passesStill(combat, tok, why) { return why === "command" ? commandPasse
     one isn't asked either (it has no turn to take). */
 export function monsterDown(actor) { return !!actor && !partyMember(actor) && !playerChar(actor) && !actor.statuses?.has?.("dead") && (!!actor.hasCondition?.("dying") || (actor.hitPoints?.value ?? 1) <= 0); }
 const wakeLine = w => w ? `Perception ${w.total} against DC ${w.dc}, ${w.why}` : "no Perception check";
-/** A fight has made noise once an attack, damage or a spell has been rolled since it was made. */
-function fightNoisy(combat) {
-  const since = combat._stats?.createdTime ?? 0, here = new Set(combat.combatants.contents.map(c => tidOf(c)));   /* only this fight's creatures (review 6) */
-  return game.messages.contents.some(m => (m.timestamp ?? 0) >= since && here.has(m.speaker?.token) && (["attack-roll", "spell-attack-roll", "damage-roll", "saving-throw"].includes(m.flags?.pf2e?.context?.type) || m.flags?.pf2e?.origin?.type === "spell"));
+/** Where this fight has made noise, and how loud (0.87.0; hear.mjs `noises`): each attack and each spell cast by one of its creatures, at the place of whoever it was aimed at. */
+function noisesOf(combat) {
+  const since = combat._stats?.createdTime ?? 0, scene = sceneOf(combat), here = new Set(combat.combatants.contents.map(c => tidOf(c))), t = turns(combat);
+  const cards = game.messages.contents.filter(m => (m.timestamp ?? 0) >= since && here.has(m.speaker?.token)).map(m => { const f = m.flags?.pf2e ?? {}, hit = ["attack-roll", "spell-attack-roll"].includes(f.context?.type), spell = f.origin?.type === "spell";
+    return hit || spell ? { card: m.id, at: m.timestamp ?? 0, by: m.speaker.token, target: tokenByUuid(scene, f.context?.target?.token)?.id ?? null, spell } : null; }).filter(Boolean);
+  const fell = Object.fromEntries(scene.tokens.contents.filter(x => here.has(x.id) && x.actor && (isDown(x.actor) || isDeadNow(x.actor))).map(x => [x.id, t.dropped?.[x.id]?.at ?? Infinity]));
+  return noises(cards, { fell, turnsOf: id => t.nbTurn?.[id] ?? [] }).map(n => ({ ...n, spot: noiseAt.get(n.card) }));
+}
+/** Where each noise was made, by its card (this page's own memory; after a reload the one it was aimed at stands in): a hero who slips away afterwards doesn't take it along. */
+const noiseAt = new Map();
+function keepNoise(message, combat, scene, spell) {
+  const f = message.flags?.pf2e ?? {}, x = leadOf(tokenByUuid(scene, f.context?.target?.token) ?? scene.tokens.get(message.speaker?.token)); if (!x || !(spell || /attack-roll$/.test(f.context?.type ?? ""))) return;
+  const p = placeOf(x, scene); if (noiseAt.size > 400) noiseAt.delete(noiseAt.keys().next().value);
+  noiseAt.set(message.id, { round: combat.round, square: squareOf(x, scene), at: { x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(x) }, center: x.object ? { x: x.object.center.x, y: x.object.center.y } : null });
+}
+/** A noise as it reaches this creature: its square, how far, and whether a wall or a floor muffles it. */
+function noiseSpot(tok, n, scene, level) {
+  const x = scene.tokens.get(n.id), s = n.spot; if (!x && !s) return null; const p = placeOf(tok, scene), center = s?.center ?? x?.object?.center;
+  return { square: s?.square ?? squareOf(x, scene), ft: s ? distanceBetween({ x: p.pos[0], y: p.pos[1], size: p.span, elev: elevUp(tok) }, s.at, {}) : tokenFeet(tok, x, scene), muffled: (!!x && !sameFloor(tok, x)) || !!(tok.object && center && wallHit("sound", tok.object.center, center, level)) };
+}
+/** Has any of it reached this sleeper, asleep where it lies? */
+function noiseReaches(combat, tok) {
+  const scene = sceneOf(combat), level = levelOf(tok);
+  return noisesOf(combat).some(n => { const at = noiseSpot(tok, n, scene, level); if (!at) return false; const { ft, muffled: shut } = at; return ft <= (n.quiet ? shut ? 0 : EAR.quiet : shut ? EAR.muffled : EAR.fight); });
 }
 /** A sleeping monster's turn begins (Unconscious, Player Core: "At the start of your turn, you automatically attempt a Perception check against the
     noise's DC ... waking up if you succeed. If creatures are attempting to stay quiet around you, this Perception check uses their Stealth DCs"). Rolled
@@ -4366,7 +4599,7 @@ async function wakeAtTurn(combat, combatant, tok) {
   waking.add(key);
   try {
     const scene = sceneOf(combat), foes = combat.combatants.contents.map(c => scene?.tokens.get(tidOf(c))).filter(t => t?.actor && t.id !== tok.id && !t.actor.isAllyOf?.(tok.actor) && !isDeadNow(t.actor));
-    const { dc, why } = noiseDC({ noisy: fightNoisy(combat), loudDC: Number(game.settings.get(ID, "wakeNoiseDC")) || 10, quietDCs: foes.map(t => t.actor.skills?.stealth?.dc?.value ?? null) });
+    const { dc, why } = noiseDC({ noisy: noiseReaches(combat, tok), loudDC: Number(game.settings.get(ID, "wakeNoiseDC")) || 10, quietDCs: foes.map(t => t.actor.skills?.stealth?.dc?.value ?? null) });
     let total = null, woke = false;
     /* public (no whispered cards); PF2e's degree of success, so a natural 1 or 20 counts as for any check (review 4) */
     try { const roll = await tok.actor.perception.roll({ dc: { value: dc }, skipDialog: true, rollMode: "publicroll", extraRollOptions: ["action:wake"], label: "Waking up" }); total = roll?.total ?? null; const deg = roll?.degreeOfSuccess ?? roll?.options?.degreeOfSuccess; woke = Number.isInteger(deg) ? deg >= 2 : Number.isFinite(total) && total >= dc; }
@@ -4799,8 +5032,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (rolled == null) { await addNote(combat, id, `${step.itemName}'s attack card has no result (did it have a target?).`); return "ask"; }   /* never a silent critical miss */
         const mirror = await mirrorVia(combat, id, target, rolled, tok, message), degree = mirror.degree;   /* 0.64.0: an image may take the hit */
         const ow = { it: step.itemName, to: target, by: tok, m: message.id, n: degree }, gm = degree < 2 ? null : !step.damaging ? { ...ow, s: "hit", h: true } : step.critText ? { ...ow, s: "beyond", dg: { [target.id]: OUTCOMES[degree] } } : null;
-        const words = degree === 3 && step.damaging && applySetting() ? `${step.itemName} critically hit ${target.name}: its damage is doubled.` : null;
-        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } }, ...(words ? { note: joinNote(combat, id, words) } : {}) }, owe(combat, id, i, gm));
+        await save(combat, id, { log: { [i]: { attack: { message: message.id, degree, ...(mirror.why ? { mirror: { why: mirror.why, rolled } } : {}) } } } }, owe(combat, id, i, gm));
       } else if (now === "damage") {
         /* a spell attack's hit (0.27.0): Shield Block against its physical damage, asked before the damage as for a Strike */
         if (step.mode === "attack") { let hr; try { hr = await hitGate(combat, id, i, step, tok, target, { melee: false, strike: false, magic: true, damageTypes: Object.values(spell.system.damage ?? {}).map(d => d?.type).filter(Boolean), kind: step.itemName }, get); } catch (e) { if (e?.gone) throw e; console.error(`${ID} | reactions`, e); hr = null; await addNote(combat, id, `I couldn't ask the reactions to ${step.itemName}'s hit (${e.message}); damage went ahead.`); }
@@ -4808,12 +5040,15 @@ async function runSpell(combat, id, i, step, tok, target) {
         aimAt(target); await record({ damageStarted: true });
         const magic = !isAb || isMagical(spell);
         /* the damage at the rank it was cast at (PF2e reads that from the card's button, which a script has none of) */
-        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok)) : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(clickWith("showDamageDialogs"), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
+        const message = isAb ? await watched(() => rollInlineDamage(game.messages.get(get().cast.message), step.damageAt ?? 0, tok)) : await watched(async () => { const card = waitFor(pending, "damage-roll"); const v = spellToRoll(spell, step); if (!v) throw new Error(`I couldn't work out ${step.itemName}'s ${step.mode === "heal" ? "healing" : "damage"} for ${step.missiles ?? 0} missiles.`); await v.rollDamage(Object.assign(clickWith("showDamageDialogs"), step.mode === "attack" ? { critical: get().attack?.degree === 3 } : {}), step.mode === "attack" ? step.variant ?? 0 : undefined); return card; });
         const total = Math.max(0, Math.floor(message.rolls?.[0]?.total ?? 0));
-        await save(combat, id, { log: { [i]: { damage: { message: message.id } } } }, applySetting() ? {} : step.mode === "heal" ? owe(combat, id, i, { s: "heal", it: step.itemName, to: target, by: tok, m: message.id, n: total }) : oweDamage(combat, id, i, step, tok, target, message, { share: spellMultiplier(step, get()), how: get().shieldBlock ? blockHow(target) : "" }));   /* PF2e rolls a spell attack's damage as a hit: her line says to double it */
+        /* 0.87.2: `critical` above is the Conditions Manager's to read: under PF2e's "double dice" rule it rolls twice the dice and the card says critical, so the total isn't doubled again */
+        const crit = step.mode === "attack" && message.flags?.pf2e?.context?.outcome === "criticalSuccess", rolled = { ...get(), damage: { message: message.id, ...(crit ? { crit } : {}) } };
+        const words = step.mode === "attack" && rolled.attack?.degree === 3 && applySetting() ? `${step.itemName} critically hit ${target.name}: ${crit ? "its damage was rolled with twice the dice" : "its damage is doubled"}.` : null;
+        await save(combat, id, { log: { [i]: { damage: rolled.damage } }, ...(words ? { note: joinNote(combat, id, words) } : {}) }, applySetting() ? {} : step.mode === "heal" ? owe(combat, id, i, { s: "heal", it: step.itemName, to: target, by: tok, m: message.id, n: total }) : oweDamage(combat, id, i, step, tok, target, message, { share: spellMultiplier(step, rolled), how: get().shieldBlock ? blockHow(target) : "" }));   /* PF2e by itself rolls a spell attack's damage as a hit: her line then says to double it */
         if (step.mode === "heal" && !applySetting()) continue;
         if (applySetting()) await markApplied(message);
-        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, get())), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
+        else { const hb = await harmByHand(combat, id, i, tok, [{ target, hit: Math.floor((message.rolls?.[0]?.total ?? 0) * spellMultiplier(step, rolled)), block: !!get().shieldBlock, types: typesOf(message.rolls?.[0]), attack: step.mode === "attack", strike: false, magic }]); if (hb === "manual") return "next"; if (hb === "held" || hb === "gone" || hb === "stopped") return hb; }
       } else if (now === "apply" && step.mode === "heal") {
         /* healing (0.46.0): a negative amount, which PF2e's applyDamage takes as healing received (its healing bonuses apply) */
         const message = game.messages.get(get().damage.message), roll = message?.rolls?.[0]; if (!roll) return "ask";
@@ -4834,7 +5069,7 @@ async function runSpell(combat, id, i, step, tok, target) {
         if (guard) await afterDrop(combat, id, i, tok, target, guard, { was, dealt });   /* before the step is recorded applied: a reload can't skip it (review 6) */
         await record({ applied: true, hp: [was, hpNow(target)], dealt });
         await afterHarm(combat, id, i, tok, target, { hit, was, dealt, block: !!get().shieldBlock || hm.spellBlock });
-        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
+        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP; Wounded, Prone and their place in the initiative you set back to what they were before this blow.`);
       }
     } finally { closeBox(pending); }
   }
@@ -5166,7 +5401,7 @@ async function runArea(combat, id, i, step, tok) {
         /* its own area hurting itself (a deliberate burst it stands in) isn't news to the look before its next action: the record and the baseline in one save */
         const own = t === tok.id && request(combat, id).seen ? { [`requests.${id}.seen.me.hp`]: (tok.actor.hitPoints?.value ?? 0) + (tok.actor.hitPoints?.temp ?? 0) } : {};
         await saveTurns(combat, { [`requests.${id}.log.${i}.applied.${t}`]: true, [`requests.${id}.log.${i}.hp.${t}`]: [was, hpNow(target)], [`requests.${id}.log.${i}.dealt.${t}`]: dealt, ...own });
-        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP but you still need to remove Wounded and Prone and put their initiative back.`);
+        if (target.actor?.isOfType?.("character") && target.actor.hitPoints?.value === 0) await addNote(combat, id, `${target.name} is at 0 HP. If you undo this, PF2e restores the HP; Wounded, Prone and their place in the initiative you set back to what they were before this blow.`);
       } else if (now === "remove") {
         const r = scene.regions.find(areaFlag(combat, id, i)); if (r) await r.delete();
         await record({ removed: true });
@@ -5240,7 +5475,7 @@ async function applyFromCard(message, roll, target, multiplier = 1, shieldBlock 
   const side = target.actor.alliance && message.actor ? [`origin:${target.actor.alliance === message.actor.alliance ? "ally" : "enemy"}`] : [];
   /* 0.76.2: its own critical failure on the save is told with the damage (the card can't know it): knocked out by it, it is at dying 2, not 1 */
   const rollOptions = new Set([...keep, ...side, ...origin, ...actor.getSelfRollOptions(), ...(hm.failed ? ["check:outcome:critical-failure"] : []), ...(hm.crit ? [CRIT_TOLD] : [])]);
-  await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: context.outcome });
+  await actor.applyDamage({ damage: multiplier === 1 && !less ? roll : roll.alter(multiplier, -less), token: target, item: message.item, rollOptions, shieldBlockRequest: !!shieldBlock, outcome: hm.ordinary ? "success" : context.outcome });
 }
 /** PF2e's own figure for one application (0.38.0, Rhea 2026-11-17: "You should be recording the full damage"): the `damageTaken` its update
     carries, which its damage-taken card shows and which goes past 0 HP ("takes 15 damage" for a creature that had 8 left). Watched on this page
@@ -5281,6 +5516,14 @@ function rxEffects(hm = {}) {
 /** Do it (and Next step): on the runner, carry the plan on from where it stands. Without Auto it does one action and waits for Next step; with Auto it
     goes on by itself, with a pause between actions. Safe to call again after a reload: finished work is never repeated. From anyone else's browser it
     asks the runner, through the flag; a turn never runs quietly in the wrong browser. */
+/* Kineticist's Companion asks "create a shield?" in a window on this page, where nobody can answer, and the turn hung (live test, 2027-01-01). Its own setting for this browser
+   says "always" while a turn runs here, and then what it said before. */
+const shieldWas = new Set(), SHIELD_ASKS = ["metal-carapace-shield-prompt", "hardwood-armor-shield-prompt"], COMPANION = "pf2e-kineticists-companion";
+async function shieldYes() {
+  if (!game.modules.get(COMPANION)?.active) return async () => {};
+  for (const k of SHIELD_ASKS) try { if (game.settings.get(COMPANION, k) === "ask") { await game.settings.set(COMPANION, k, "always"); shieldWas.add(k); } } catch { /* an older or newer version without it */ }
+  return async () => { if (!running.size) for (const k of shieldWas) try { shieldWas.delete(k); await game.settings.set(COMPANION, k, "ask"); } catch { /* as above */ } };
+}
 export async function doIt(combat, requestId, { resume = false, auto = null } = {}) {
   if (!game.user.isGM) throw new Error("Only a GM can do this.");
   if (!isRunner()) { const why = runnerProblem(); if (why) throw new Error(why); return save(combat, requestId, { go: true }); }
@@ -5299,18 +5542,19 @@ export async function doIt(combat, requestId, { resume = false, auto = null } = 
   if (auto && !request(combat, requestId)?.go) { const w = request(combat, requestId), t = sceneOf(combat)?.tokens.get(w?.tokenId); if ((await pausedAuto(combat, requestId, t) || !auto()) && !request(combat, requestId)?.go) return; }
   { const w = request(combat, requestId); if (auto && w?.go && turnMovedOn(combat, w)) return save(combat, requestId, { go: false }); }   /* that press was for a turn that ended while this waited: never a step on somebody else's */
   if (running.has(requestId)) return;
-  running.add(requestId); try { await runTurn(combat, requestId, { pressed: !auto && !resume }); } catch (e) {
+  running.add(requestId); const asked = await shieldYes(); try { await runTurn(combat, requestId, { pressed: !auto && !resume }); } catch (e) {
     /* the record couldn't be written (0.75.0): the turn stops in words and Do it goes on from what was done, never left "running". 0.79.0: so does any other error
        no step caught: the card said "running" for good, and only the runner's console knew why. What the GM took over or a step had already ended stays as it is */
     if (!e.notSaved && (e.gone || !["running", "ready"].includes(request(combat, requestId)?.state))) throw e;
     if (!e.notSaved) turnFault(e);
     const words = e.notSaved ? NOT_SAVED : `Something went wrong in this turn (${e.message}).`;
     await save(combat, requestId, { state: "stopped", go: false, note: joinNote(combat, requestId, `${words} Check the last step in the chat, then press Do it to carry on${e.notSaved ? "" : ", or play the rest yourself"}.`) }).catch(x => { if (!x?.gone) ui.notifications.error(words); });
-  } finally { running.delete(requestId); stopAiming(); }
+  } finally { running.delete(requestId); stopAiming(); await asked?.(); }
   owedLater(combat);   /* what its last step left her may have been dealt with while it still ran (0.72.0) */
   /* a save that landed between reading the card and writing "saves" fired no hook this page would act on: look once more */
   const n = request(combat, requestId); if (n?.state === "saves" && saveArrived(combat, n)) setTimeout(() => doIt(combat, requestId, { resume: true }).catch(turnFault), 0);
 }
+const autoGoesOn = () => { try { return !!game.settings.get(ID, "autoGoesOn"); } catch { return false; } };
 const autoPause = () => Math.max(0, Number(game.settings.get(ID, "autoPause")) || 0);
 /* Auto ends the monster's turn itself (Rhea, 2026-11-07: "If it's on auto then yes"), END_MS after its last action, so the last roll can be seen. Only
    when the turn finished by itself: a card for the GM to apply, a stop, Play it myself or a turn handed to the GM leave it to the GM. Nothing ends a
@@ -5349,7 +5593,7 @@ function endAfter(combat, requestId) {
       while (game.paused && game.combats.has(combat.id)) await new Promise(r => setTimeout(r, 300));   /* 0.67.0 (EB-84): paused during that wait too */
       const n = request(combat, requestId);
       if (!game.combats.has(combat.id) || !isRunner() || n?.state !== "done" || !combat.started || combat.round !== r.round || combat.combatant?.id !== r.combatantId || currentRequest(combat) || !endsItself(n, tok) || n.autoEnd === false) return;   /* Auto read again: unticked in the 2 s, the GM ends it; so is a turn she stepped back to meanwhile (`markBack`, 0.83.3) */
-      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && (n.autoHeld || !endOf(x))) && !stepSettled(turns(combat), requestId, (n.pos ?? 0) - 1)) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0), or undid damage of the same step (it holds nothing by itself, but Auto had waited for it too): the turn waits for her again */
+      if (Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === (n.pos ?? 0) - 1 && x.h && (n.autoHeld || (!autoGoesOn() && !endOf(x)))) && !stepSettled(turns(combat), requestId, (n.pos ?? 0) - 1)) return save(combat, requestId, { gmEnded: true, autoEnd: false, autoHeld: true });   /* she took it back in those 2 s (0.72.0), or undid damage of the same step (it holds nothing by itself, but Auto had waited for it too): the turn waits for her again */
       await combat.nextTurn();
     } catch (e) { if (!e?.gone) console.error(`${ID} | ending the turn`, e); } finally { ending.delete(key); }
   }, END_MS);
@@ -5426,6 +5670,10 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
         if (w.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
         if (turnMovedOn(combat, w)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) });
       }
+      await seenNow(sceneOf(combat));   /* 0.87.10: it walked into a hero's sight: shown before it acts */
+      { const w = request(combat, requestId); if (!w || w.state === "manual" || (w.tookAt ?? null) !== took) return;   /* that look waits for whoever is walking: a press or a turn change meanwhile wins */
+        if (w.hold) return save(combat, requestId, { state: "held", hold: false, note: "Held before the next step." });
+        if (turnMovedOn(combat, w)) return save(combat, requestId, { state: "stopped", pos: i, note: joinNote(combat, requestId, `The turn moved on before step ${i + 1}, so the rest of the plan wasn't done.`) }); }
       /* 0.51.0 (W2, W3): stale hiding cleared first, so the look sees what it really perceives now and re-plans if that changed */
       if (!(step.power?.hidden && !step.power.first)) { const fixed = await honestHiding(tok, { both: true }).catch(e => { console.warn(`${ID} | stale hiding`, e); return []; }); const w = honestWords(tok, fixed); if (w) await addNote(combat, requestId, w); }
       let look; try { look = await lookAgain(combat, now, i, tok); } catch (e) { faultIn("look again")(e); return save(combat, requestId, { state: "stopped", note: `I couldn't check step ${i + 1} before doing it (${e.message}). Play the rest yourself.` }); }
@@ -5583,8 +5831,9 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
       if (step.do === "flee" && result !== "gm" && request(combat, requestId).state !== "manual") { const out = await save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: "fled", fled: { sides: edgeSides(at, sizeOf(tok), ...mapSquares(sceneOf(combat))), at } });
         /* its band was let go as a whole (Rhea, R3-13): it leaves without stopping */
         await leaveWithBand(combat, requestId, tok).catch(faultIn("band leaves")); return out; }
-      /* an ability whose effects are the GM's to apply: the turn waits for Next step, Auto or not (the look before the next action then sees what changed) */
-      if (result === "gm" && request(combat, requestId).state !== "manual") { const end = i + 1 >= r.steps.length;
+      /* an ability whose effects are the GM's to apply: the turn waits for Next step (the look before the next action then sees what changed). On Auto it goes on (0.87.10; Rhea,
+         2027-01-01: "If you're on auto, I expect you to be auto"): what is left stays a line on the card, and the look before the next action sees what she did meanwhile */
+      if (result === "gm" && request(combat, requestId).state !== "manual" && !(tok.getFlag(ID, "auto") && autoGoesOn())) { const end = i + 1 >= r.steps.length;
         if (!end && !Object.values(turns(combat).owed ?? {}).some(x => x?.r === requestId && x.i === i)) await addNote(combat, requestId, "Then press Next step.");   /* what the step left her is on her card, which says what comes after (0.72.0) */
         return save(combat, requestId, { pos: i + 1, coverSettled: i + 1, state: end ? "done" : "ready", ...(end ? { gmEnded: true, autoHeld: !!tok.getFlag(ID, "auto") } : { gmWait: true }) }); }   /* gmWait: ticking Auto doesn't run past it (0.17.0 review) */
     }
@@ -5612,7 +5861,7 @@ async function runTurn(combat, requestId, { pressed = false } = {}) {
 async function lookAgain(combat, r, i, tok) {
   /* 0.75.0: between the parts of one power nothing is planned again: the next part is done if it still works, and otherwise it is lost with the action */
   if (r.steps[i]?.power && !r.steps[i].power.first) {
-    const part = [r.plan.steps[i]], c = checkPlan({ steps: part }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(part), before: lastDone(r.steps, r.log, i), earlier: doneBefore(r.steps, r.log, i, r.done), prior: r.steps.slice(0, i) }));
+    const part = [r.plan.steps[i]], c = checkPlan({ steps: part, moves: hasMove(r.steps.slice(i + 1)) }, await gather(combat, r, spentBy(r.steps.slice(0, i), r.log), { moves: hasMove(part), before: lastDone(r.steps, r.log, i), earlier: doneBefore(r.steps, r.log, i, r.done), prior: r.steps.slice(0, i) }));
     return c.ok ? { changes: [], next: c.steps[0] } : { changes: [], drop: String(c.reason ?? "").replace(/^Step \d+(?: \([^)]*\))?: /, "") };
   }
   if (!r.seen || !tok.object) return { changes: [] };   /* a request from before 0.4.0 has no baseline */
@@ -5779,6 +6028,15 @@ async function afterExtend(combat, requestId, side, tok, { shifted = shiftFor(si
 export function escapedList(combat) {
   const scene = sceneOf(combat); if (!scene) return [];
   return scene.tokens.contents.filter(t => isLead(t) && t.getFlag(ID, "escaped")?.combat === combat.id && !combat.combatants.some(c => tidOf(c) === t.id)).map(t => { const e = t.getFlag(ID, "escaped"), rec = escapeRecord(combat, t.id)?.[1]; return { id: t.id, name: t.name, round: e.round, xp: e.xp ?? rec?.xp ?? null, at: e.at }; }).sort((a, b) => b.at - a.at);
+}
+/** A creature the heroes have just found joins the fight (0.87.10): its initiative is rolled, and it is Angel's to play when every other monster in the fight is. */
+async function bringIn(combat, tok) {
+  if (!game.combats.get(combat.id)?.started || combat.combatants.some(c => tidOf(c) === tok.id)) return null;
+  const others = combat.combatants.contents.map(c => c.token).filter(t => t && t.id !== tok.id && runnable(t) && t.actor?.isOfType?.("npc") && t.actor.alliance === "opposition" && !isDeadNow(t.actor)), all = k => others.length > 0 && others.every(t => t.getFlag(ID, k));
+  const c = await joinFight(combat, tok); if (!c) return null;
+  if (runnable(tok) && all("run") && !tok.getFlag(ID, "run")) await tok.update({ [`flags.${ID}.run`]: true, ...(all("auto") ? { [`flags.${ID}.auto`]: true } : {}) });
+  await combat.rollInitiative([c.id], { skipDialog: true });
+  return c;
 }
 /** Bring back (Rhea, 2026-11-08): the token is shown again, joins the fight where it stands now (the GM may move it first) and rolls initiative as any monster joining a fight. The history keeps the escape line and adds a returned line. */
 export async function bringBack(combat, tokenId) {
@@ -7410,7 +7668,8 @@ export function monsterBlock(actor, args = {}) {
   const combat = fightOf(tok); if (!combat) return false;
   const t0 = turns(combat), key = `${combat.id}|${tok.id}`; if (!reactionLeft(combat, tok, "block") || t0.rx?.[tok.id]) return false;
   const item = args.item ?? null, by = item?.actor ?? null, spellShield = spellShieldOf(actor), enemy = !by || (typeof by.isEnemyOf === "function" ? by.isEnemyOf(actor) : by.alliance !== actor.alliance);
-  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
+  /* 0.87.10: an ancestry's claw is a weapon PF2e makes up as it goes, and its card's item is the heritage it came from: the card's own options say what struck */
+  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || [...(args.rollOptions ?? [])].includes("item:type:weapon") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
   const types = (args.damage?.instances ?? []).map(x => x.type), physical = types.some(t => PHYSICAL.includes(t));
   /* 0.65.0: a Shield spell blocks any spell or magical effect too, physical or not */
   const magic = !!spellShield && isMagical(item) && enemy;
@@ -7682,8 +7941,8 @@ async function scuttleTo(combat, tok) {
   const flat = t => heightUp(t) === 0 && !isBelow(t) && sameFloor(tok, t), reachOf = x => { const r = Number(x.getReach?.({ action: "attack" })); return Number.isFinite(r) ? r : 5; };
   const near = combat.combatants.map(c => c.token).filter(t => t && t.id !== tok.id && !t.hidden && t.actor && !isDown(t.actor) && !stoodDown(t) && flat(t)), as = t => ({ label: t.id, square: squareOf(t, scene), size: sizeOf(t), reach: reachOf(t.actor), able: !!t.actor.canAttack && !cantAct(t.actor) });
   const foes = near.filter(t => a.isEnemyOf?.(t.actor) && reactorSees(combat, tok, t)).map(as), allies = near.filter(t => a.isAllyOf?.(t.actor)).map(as); if (!foes.length) return null;
-  const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map();
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j], r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
+  const others = sense(combat, tok, turns(combat).memory?.[tok.id] ?? {}), route = await mover(combat, tok, 5, knownTo(combat, tok, others)), here = squareOf(tok, scene), ways = new Map(), trap = trapCheck(scene, tok, combat);
+  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) if (i || j) { const to = [here[0] + i, here[1] + j]; if (trap?.(to)) continue; const r = route(here, to, [], { step: true }); if (r?.ok && (r.cost ?? 5) <= 5) ways.set(to.join(), { do: "step", from: here, to, route: r.route, cost: r.cost ?? 5 }); }
   const to = stepPick({ me: { square: here, size: sizeOf(tok), reach: meleeOf(a).reach, able: !cantAttack(a) }, allies, foes, squares: [...ways.values()].map(w => w.to), clear: clearOn(scene, tok) });
   return to ? ways.get(to.join()) : null;
 }
@@ -8013,7 +8272,7 @@ const handTaken = message => { const cm = game.modules.get(CONDITIONS_MANAGER); 
   try { return !!game.settings.get(CONDITIONS_MANAGER, "spellDamage") && foundry.utils.isNewerVersion("0.14.10", cm.version ?? "0"); } catch { return false; } };
 /** Marked on the page that rolls it, before it is posted (`preCreateChatMessage`): a mark from the runner's page could come after the damage. */
 export function markHand(message) {
-  const f = message.flags?.pf2e ?? {}; if (!game.user.isGM || isRunner() || f.context?.type !== "damage-roll" || f.origin?.type !== "spell" || !handSetting() || runnerProblem()) return;
+  const f = message.flags?.pf2e ?? {}; if (!game.user.isGM || isRunner() || f.context?.type !== "damage-roll" || f.origin?.type !== "spell" || message.flags?.[CONDITIONS_MANAGER]?.pulse || !handSetting() || runnerProblem()) return;   /* `pulse`: its own card for what a Sustain does again (0.87.10) */
   const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null; if (!tok?.actor || reactsLikeParty(tok.actor) || !fightOf(tok)) return;
   message.updateSource({ [`flags.${ID}.hand`]: { hold: true } });
 }
@@ -8042,7 +8301,7 @@ export async function handLetGo(message) {
 export async function onHandCard(message) { try { return await handCard(message); } finally { if (isRunner()) await handRelease(message).catch(e => console.warn(`${ID} | held damage`, e)); } }
 /** What must be read as the card arrives is read before the first wait. */
 async function handCard(message) {
-  if (!isRunner() || !handSetting() || !message.author?.isGM) return;
+  if (!isRunner() || !handSetting() || !message.author?.isGM || message.flags?.[CONDITIONS_MANAGER]?.pulse) return;
   const tok = message.speaker?.token ? game.scenes.get(message.speaker.scene)?.tokens.get(message.speaker.token) : null, combat = tok?.actor && fightOf(tok); if (!combat || reactsLikeParty(tok.actor) || tok.actor.alliance === "party") return;
   if (Object.entries(turns(combat).requests ?? {}).some(([id, r]) => r?.tokenId === tok.id && running.has(id))) return;   /* the module's own step asks for itself */
   const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, roll = message.rolls?.[0] ?? null, casting = !!f.casting && (f.origin?.rollOptions ?? []).includes("origin:action:slug:cast-a-spell");
@@ -8119,8 +8378,9 @@ async function handAttack(combat, tok, message) {
   if (get().attack.degree >= 2) { const hg = await hitGate(combat, id, 0, { itemName: name }, tok, target, what, get); if (hg === "manual" || hg === "gone") return handCut(combat, id, "The reactions to this hit weren't finished");
     if (hg === "missed") by = answersOf(combat, id).find(x => ["reactive-shield", "whispers-of-warning"].includes(x.slug))?.reaction ?? "A reaction"; }
   const now = get().attack, names = answersOf(combat, id).map(x => `${x.name}'s ${x.reaction}`);
+  if (now.degree !== base) await message.update({ [`flags.${ID}.degree`]: now.degree }).catch(e => console.warn(`${ID} | attack card`, e));   /* 0.87.2: the card still says what was rolled; the Conditions Manager reads this first */
   if (now.degree < 2) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}. Don't roll its damage.`, miss: by ?? "A reaction" });
-  if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. Roll its ordinary damage.` });
+  if (now.degree !== base) return handClose(combat, id, { said: `${by ?? "A reaction"}: against AC ${now.against} this is a ${OUTCOMES[now.degree]}, not a ${OUTCOMES[base]}. ${f.spell ? "Roll its damage: it counts as an ordinary hit's" : "Roll its ordinary damage"}.` });
   return handClose(combat, id, names.length ? { said: `${listWords(names)}: counted when you roll the damage.` } : {});
 }
 /** What a spell attack's damage counts for at one creature, by the newest attack roll with that spell at it: damage rolled as ordinary is doubled by a critical hit, and critical damage halved by an
@@ -8133,11 +8393,11 @@ function spellHit(message, t) {
 }
 /** Whom a damage card is for: PF2e's target, else Toolbelt's rows, else whom its roller has targeted now. [{ target, share }], share null while its basic save isn't rolled:
     Toolbelt rolls those on this very card, after it is posted. */
-function handTargets(combat, message, every = false) {
+function handTargets(combat, message, every = false, keepZero = false) {
   const scene = sceneOf(combat), one = message.flags?.pf2e?.context?.target?.token, th = message.flags?.[TOOLBELT]?.targetHelper ?? {};
-  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : spellHit(message, t); };
+  const basic = Object.values(th.saveVariants ?? {}).filter(v => v?.basic), saved = t => { const s = basic.map(v => v.saves?.[t.id]).find(x => x?.success); return s ? basicShare(s.success) : basic.length ? null : spellHit(message, t); };   /* bySave: only a save can be rolled again to nothing; a later miss with the same spell is another attack's */
   const list = one ? [tokenByUuid(scene, one)] : th.targets?.length ? th.targets.map(u => tokenByUuid(scene, u)) : [...(message.author?.targets ?? [])].map(t => t.document ?? t);
-  return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && (every || reactsLikeParty(t.actor))).map(t => ({ target: t, share: saved(t) })).filter(x => every || x.share !== 0);
+  return [...new Set(list)].filter(t => t?.actor && t.parent?.id === scene.id && (every || reactsLikeParty(t.actor))).map(t => ({ target: t, share: saved(t), bySave: !!basic.length })).filter(x => every || x.share !== 0 || keepZero && x.bySave);
 }
 /** Its damage, before it is applied: the champion's reactions and the others that answer damage, with what was already used against the hit. Something used: the card
     waits for Apply (`handApply`); nothing: PF2e's own buttons, as ever. */
@@ -8151,9 +8411,9 @@ async function handDamage(combat, tok, message, early = null) {
   if (list.some(x => x.share == null)) { if (list.some(x => maybe(facts(x)))) handWaits.add(message.id); return over(); }   /* `onHandSaves` comes back once every save is in; nobody could react: nothing to wait for */
   const [firstId, first] = (list.length === 1 && attackBefore(turns(combat).requests, { tokenId: tok.id, by: list[0].target.id, item: item?.uuid ?? null, round: combat.round, turn: combat.turn })) || [], prior = first ? answersOf(combat, firstId) : [];
   if (first?.reaction.miss) { const id = early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }); await save(combat, firstId, { reaction: { used: true } }); return handClose(combat, id, { miss: first.reaction.miss }); }
-  const was = first?.log?.[0]?.attack; if (was?.was === 3 && was.degree === 2 && ctx.outcome === "criticalSuccess")   /* the ordinary damage still to come takes the answers */
+  const was = first?.log?.[0]?.attack; if (!f.spell && was?.was === 3 && was.degree === 2 && ctx.outcome === "criticalSuccess")   /* the ordinary damage still to come takes the answers */
     return handClose(combat, early ?? await handOpen(combat, tok, message, { hand: "damage", by: list[0].target }), { miss: "A reaction", why: `${listWords(prior.map(x => `${x.name}'s ${x.reaction}`)) || "A reaction"} made this an ordinary hit: roll its ordinary damage instead of this critical.` });
-  const lowered = f.spell && was?.was === 3 && was.degree === 2; if (lowered) list[0].share = 1;   /* its attack card still says critical */
+  const lowered = f.spell && was?.was === 3 && was.degree === 2; if (lowered) list[0].share = attackShare(2, ctx.outcome === "criticalSuccess" || roll.options?.degreeOfSuccess === 3);   /* its attack card still says critical, and so may the damage rolled from it (0.87.2): then half */
   const hits = list.map(facts).filter(h => h.hit > 0); if (!hits.length) return over();
   /* what the hit's question left: its answers, and whether it was critical; a hit nobody was asked about is read from the card */
   const seen = first ? first.log?.[0] ?? {} : ctx.outcome === "criticalSuccess" ? { attack: { message: null, degree: 3 } } : {}, had = first?.gates?.[0]?.before, carry = { log: { 0: seen }, gates: had ? { 0: { before: had } } : {} };
@@ -8173,13 +8433,20 @@ async function handDamage(combat, tok, message, early = null) {
   await save(combat, id, { state: "ready", reaction: whole({ ...request(combat, id).reaction, words: words.join(" "), apply, only: list.length === 1 }) }); handLive.delete(id);
   if (!hurt) return doReaction(combat, id);   /* nothing to press: it repented */
 }
+/** A save rolled again to no damage before Apply: what was used for that creature's sake had nothing to answer, so those reactions are back; nothing is cast for them before this (0.87.8). */
+async function nothingLeft(combat, id, scene, t, said) {
+  const who = scene.tokens.get(t); if (!who) return;
+  for (const x of answersOf(combat, id).filter(x => (x.ally ?? x.token) === t)) { const by = scene.tokens.get(x.token); if (by) await refund(combat, id, by, x.reaction, `${x.name}'s ${x.reaction} wasn't needed (${who.name}'s save was rolled again and there is no damage): ${pro("{their}", P(by, combat))} reaction is back.`); }
+  said.push(`${who.name} takes no damage: the save was rolled again.`);
+}
 /** Apply on the strip: the damage with what the reactions change, by the same steps as a Runner's Strike. "Use the card's buttons" (`past`): she applies it and is told how. */
 async function handApply(combat, id, tok) {
   const r = request(combat, id), message = game.messages.get(r.reaction.card), roll = message?.rolls?.[0], scene = sceneOf(combat), past = !!r.reaction.past, said = [], on = [];
   if (!tok || !roll) { await leave(combat, id, 0, `The damage card is gone, so nothing was applied: put the damage on by hand. ${r.reaction.words ?? ""}`.trim(), (r.reaction.apply ?? []).map(x => scene?.tokens.get(x.t)).filter(Boolean)); return save(combat, id, { state: "done", go: false }); }
   await save(combat, id, { state: "running", go: false, log: { 0: { applying: true } } });
-  const now = handTargets(combat, message);   /* a hero point may have changed a save since */
+  const now = handTargets(combat, message, false, true);   /* a hero point may have changed a save since */
   try { for (const { t, share: then, fixed } of r.reaction.apply ?? []) {
+    if (!fixed && now.some(x => x.target.id === t && x.share === 0)) { await nothingLeft(combat, id, scene, t, said); continue; }   /* rerolled to no damage at all (0.87.8) */
     const share = fixed ? then : now.find(x => x.target.id === t)?.share ?? (now.length ? 0 : then), target = scene.tokens.get(t); if (!target?.actor || request(combat, id).log?.[0]?.did?.[t]) continue;
     const hit = Math.floor(roll.total * share), hm = harmFor(combat, id, 0, target, hit), block = !!r.log?.[0]?.shieldBlock || !!hm.spellBlock, drop = r.log?.[0]?.harm?.[t]?.drop;
     await save(combat, id, { log: { 0: { did: { [t]: true } } } });   /* first: never applied twice */
@@ -8189,7 +8456,7 @@ async function handApply(combat, id, tok) {
       await afterHarm(combat, id, 0, tok, target, { hit, byHand: true }); continue; }
     if (hm.repent) { await afterHarm(combat, id, 0, tok, target, { hit, was: hpNow(target), dealt: 0, block }); said.push(`${target.name} is unharmed: ${tok.name} repented.`); continue; }
     const was = hpNow(target), guard = await armGuard(dropGuard(combat, id, 0, target)); let dealt = null;
-    try { dealt = await dealing(target, () => watched(() => applyFromCard(message, roll, target, share, block, hm)), guard); }
+    try { dealt = await dealing(target, () => watched(() => applyFromCard(message, roll, target, share, block, { ...hm, ordinary: !!fixed })), guard); }
     catch (e) { faultIn("damage played by hand")(e); await leave(combat, id, 0, `I couldn't apply this damage to ${target.name} (${e.message}): apply it from the card. ${r.reaction.words ?? ""}`, target); continue; }
     if (guard) await afterDrop(combat, id, 0, tok, target, guard, { was, dealt });
     await afterHarm(combat, id, 0, tok, target, { hit, was, dealt, block });
@@ -8254,7 +8521,10 @@ async function condNow(combat, id) {
   const r = request(combat, id); if (!r || running.has(id) || ["manual", "running"].includes(r.state) || !condSeen.get(id)?.length) return;
   if (r.state === "done" && finishedOf(turns(combat).requests, combat.round, combat.combatant?.id)?.id !== id) return;   /* a finished turn only while it is still its turn (0.39.2) */
   const tok = sceneOf(combat)?.tokens.get(r.tokenId); if (!tok) return;
-  running.add(id); try { await condGate(combat, id, Math.max(0, (r.pos ?? 1) - 1), tok, `cond-${clock().toString(36)}`); } finally { running.delete(id); }
+  running.add(id); try { await condGate(combat, id, Math.max(0, (r.pos ?? 1) - 1), tok, `cond-${clock().toString(36)}`); }
+  finally { running.delete(id);
+    const n = request(combat, id), gone = (n?.log?.[n.pos ?? 0]?.waiting ?? []).some(t => !sceneOf(combat)?.tokens.get(t));
+    if (n?.state === "saves" && (gone || saveArrived(combat, n))) setTimeout(() => doIt(combat, id, { resume: true }).catch(turnFault), 0); }   /* the last save rolled, or its roller removed, while the question was open had nobody to go on for it (0.87.8) */
 }
 /** Comforting Presence for each creature that became frightened or stupefied (0.39.0, Moment H), in one question (key `cond` after a step, or its
     own key while the turn waits). Returns null to go on, "manual" or "gone". */
@@ -8395,12 +8665,12 @@ const awake = tok => !!tok?.actor && !tok.getFlag(ID, "escaped") && !isDeadNow(t
 const deedsSince = (combat, tokenId) => { const m = turns(combat).nbTurn?.[tokenId] ?? [0, 0]; return tidOf(combat.combatant) === tokenId ? (m[0] ?? 0) : (m[1] ?? 0); };
 async function markTurn(combat) { hpBaseline(combat); const id = tidOf(combat.combatant); if (!id || !combat.started) return; const was = turns(combat).nbTurn?.[id] ?? [0, 0]; await saveTurns(combat, { [`nbTurn.${id}`]: [was[1] ?? 0, Date.now()], handled: handledNow(combat), ...turnMark(combat) }); }   /* handled: `missedTurns` */
 /** Its side's tally: itself and its allies in this fight, counted as standing, down, or fled (an escaped monster no longer in the tracker). */
-function sideOf(combat, tok) {
+function sideOf(combat, tok, unaware = new Set()) {
   /* a GM-hidden ally isn't counted (it never reaches the thinker; a burrowed one is there), and one asleep isn't down: the builder puts Unconscious on a monster built asleep
      (0.33.1, review, as fallenWord has it) */
   const mine = t => t.id === tok.id || (!!t.actor?.isAllyOf?.(tok.actor) && (!t.hidden || isBelow(t))), inFight = combat.combatants.filter(c => c.token && mine(c.token));
   const fled = (sceneOf(combat)?.tokens.contents ?? []).filter(t => (t.id === tok.id || !!t.actor?.isAllyOf?.(tok.actor)) && isLead(t) && t.getFlag(ID, "escaped")?.combat === combat.id && !inFight.some(c => tidOf(c) === t.id)).length;
-  const isOut = c => c.defeated || fallenWord(c.token) === "down" || isDeadNow(c.token.actor), down = inFight.filter(isOut).length;
+  const isOut = c => !unaware.has(tidOf(c)) && (c.defeated || fallenWord(c.token) === "down" || isDeadNow(c.token.actor)), down = inFight.filter(isOut).length;
   /* yielded (0.29.0): standing down in the tracker, or a prisoner out of it */
   const prisoners = (sceneOf(combat)?.tokens.contents ?? []).filter(t => mine(t) && prisonerOf(t)?.combat === combat.id && !inFight.some(c => tidOf(c) === t.id)).length, yielding = inFight.filter(c => !isOut(c) && !!yieldOf(c.token)).length;
   return { started: inFight.length + fled + prisoners, standing: inFight.length - down - yielding, down, fled, yielded: yielding + prisoners };
@@ -8491,6 +8761,7 @@ export function onMemoryCard(message) {
   if (!isRunner()) return;
   const f = message.flags?.pf2e ?? {}, ctx = f.context ?? {}, combat = fightOn(message.speaker?.scene); if (!combat) return;
   const scene = sceneOf(combat), lead = t => t ? leadOf(t) : null, speaker = lead(scene.tokens.get(message.speaker?.token));   /* a troop's card can speak from any of its tokens; the notebook and the fight know its one (0.67.2) */
+  try { keepNoise(message, combat, scene, f.origin?.type === "spell"); } catch (e) { console.warn(`${ID} | noise`, e); }   /* 0.87.0 */
   if (ctx.type === "damage-taken") {
     if (!speaker?.actor) return; cardAt.set(speaker.id, performance.now());
     const applied = f.appliedDamage ?? null, origin = f.origin ?? null, lasting = origin?.type === "condition";
@@ -8892,7 +9163,9 @@ function partyUnderstands(sceneId, lang) {
     shows the words to a GM and to a player whose character knows the language (`onRenderSay`). A monster the GM has hidden speaks as "A voice"
     (Rhea, 2026-11-11). Out: the message's id, or null when there is nothing a player may see (a hidden monster yielding without words). */
 async function sayChat(combat, tok, flag) {
-  const content = sayHtml(flag, {}, P(tok, combat)); if (!content) return null;
+  /* every hero in the fight knows the language (0.87.10): the words stand in the card itself, so a speech bubble, a log or a second screen has them too */
+  const [know, all] = (flag.lang && partyUnderstands(sceneOf(combat).id, flag.lang)) || [0, 0];
+  const content = sayHtml(flag, know > 0 && know === all ? { knows: true } : {}, P(tok, combat)); if (!content) return null;
   const speaker = flag.voice ? { scene: sceneOf(combat).id, actor: null, token: null, alias: "A voice" } : ChatMessage.implementation.getSpeaker({ token: tok });
   const m = await ChatMessage.implementation.create({ speaker, whisper: [], blind: false, content, flags: { [ID]: { say: flag } } });
   return m?.id ?? null;
@@ -9643,3 +9916,5 @@ async function finishBack(combat, prev) {
   const tok = prev?.combatantId ? combat.combatants.get(prev.combatantId)?.token : null; const b = tok?.getFlag(ID, "back"); if (!b?.pending) return;
   await tok.update({ [`flags.${ID}.back`]: { ...b, pending: false }, [`flags.${ID}.run`]: gone(), [`flags.${ID}.auto`]: gone() });
 }
+/** What table.mjs uses of this file (0.87.10). */
+export const tableParts = { isRunner, isBelow, wallHit, tokenFeet, avsOn, avsTools, overrideOf, bringIn, rollSaveOnCard, applyFromCard, markApplied, unseenFrom };
