@@ -4,7 +4,7 @@ import { ID, gone, isLead, partsOf } from "./builder.mjs";
 import { floorsMeet, levelOf } from "./level.mjs";
 import { lightsDone } from "./sightmend.mjs";
 import { sceneOf, tableParts as P } from "./fight.mjs";
-import { besideCover, hitOn, savesOwed, seenStep } from "./tablelib.mjs";
+import { besideCover, castBefore, hitOn, savesMade, savesOwed, seenStep } from "./tablelib.mjs";
 import { underAll } from "./wishlib.mjs";
 
 const VISIONER = "pf2e-visioner", TOOLBELT = "pf2e-toolbelt", CM = "angel-conditions-manager", sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -127,11 +127,21 @@ function owedOn(message) {
   const h = message.flags?.[TOOLBELT]?.targetHelper; if (!h?.saveVariants || !h.targets?.length) return [];
   return savesOwed(h, h.targets.map(tokenOf).filter(t => t?.actor).map(t => ({ id: t.id, uuid: t.uuid, npc: !t.actor.hasPlayerOwner && !party(t.actor), tok: t })));
 }
+/** The saves standing on the cast card a hero's damage card was rolled from. */
+function madeBefore(message) {
+  const plain = m => ({ id: m.id, at: m.timestamp, origin: m.flags?.pf2e?.origin?.uuid ?? m.flags?.[TOOLBELT]?.targetHelper?.item ?? null, type: m.flags?.pf2e?.context?.type ?? null, cast: !!m.flags?.pf2e?.casting, rows: !!m.flags?.[TOOLBELT]?.targetHelper?.saveVariants });
+  const old = castBefore(plain(message), game.messages.contents.slice(-60).filter(m => m.timestamp > message.timestamp - 600000).map(plain)); if (!old) return [];
+  const on = (message.flags?.[TOOLBELT]?.targetHelper?.targets ?? []).map(u => u.split(".").at(-1));
+  return savesMade(game.messages.get(old.id)?.flags?.[TOOLBELT]?.targetHelper).filter(id => on.includes(id));
+}
 /** A hero's card with rows still to roll. The Conditions Manager puts on the damage and the conditions once the saves are in, so only the roll is ours. */
 export function onHeroCard(message) {
   if (!P.isRunner() || !on("rollFoeSaves") || saving.has(message.id) || ours(message) || message.flags?.[CM]?.pulse || !party(message.actor) || game.time.serverTime - message.timestamp > 180000 || !owedOn(message).length) return;   /* an old card somebody touches again is left alone */
-  saving.add(message.id);
+  saving.add(message.id); const made = new Set(madeBefore(message));
   saveLine = saveLine.then(async () => {
+    for (const id of madeBefore(message)) made.add(id);   /* a save made on the cast card comes over with Toolbelt's move: waited for, never rolled a second time (tester, 2027-01-02: Earth's Bile burned twice) */
+    const moved = () => { const has = savesMade(game.messages.get(message.id)?.flags?.[TOOLBELT]?.targetHelper); return [...made].every(id => has.includes(id)); };
+    for (let w = 0; w < 15000 && game.messages.has(message.id) && !moved(); w += 250) await sleep(250);
     await sleep(1200);   /* the row's other targets, and a save the Conditions Manager rolls itself in an area nobody can see */
     const left = () => { const now = game.messages.get(message.id); return now ? owedOn(now) : []; };
     for (let t = 0; t < 2 && left().length; t++) { await P.rollSaveOnCard(game.messages.get(message.id), left()[0].tok); for (let w = 0; w < 5000 && left().length; w += 250) await sleep(250); }   /* one press rolls them all, and their results come one by one */

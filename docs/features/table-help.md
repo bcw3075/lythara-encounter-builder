@@ -33,6 +33,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 
 ## Checks
 - (th-1) {unit} `seenStep`, `savesOwed`, `hitOn`: every branch.
+- (th-11) {unit,live} A hero's save spell with a damage button, damage rolled after the save, the player's page slow (busy 1.6 s): one save, its effects once.
 - (th-10) {unit,live,player} Ten hidden foes in open view; the heroes put on the map: none shows. A hero walks round a corner: the one behind it shows. The same with a fight set up; begun, every one in sight shows.
 - (th-2) {live,player} A hidden monster behind a wall: not seen, its turn hidden from a player; the hero steps round the wall: it shows, its turn too. A closed door opened outside a fight does the same.
 - (th-3) {live,player} A hero casts a save spell at two monsters by hand: both saves roll, the damage goes on once.
@@ -45,6 +46,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 - (th-8) {live} Roll everyone's initiative: no window, all rolled. A dead monster lies under a living one and comes back to its place when healed.
 
 ## Traps
+- Rolling damage from a cast card makes a damage card with no saves; Toolbelt moves them over 0.96 to 1.3 s later, later still on a slow page. A save rolled in between is a second one, and the Conditions Manager then does everything twice (tester, 2027-01-02: Earth's Bile burned a goblin twice). So the saves standing on the cast card are waited for, 15 s at most.
 - Toolbelt's saves for a damaging spell sit on the damage card, not the cast card (seen in the records of 2027-01-01).
 
 - **A Take Cover answers for the wall (2027-01-01, live):** Visioner's `getAutoCoverState` counts its own Take Cover (a source of type "manual-cover") as something that gives cover, so beside a foe the cover stayed. `nothingBetween` asks its detector with that source left out.

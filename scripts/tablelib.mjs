@@ -17,6 +17,10 @@ export function savesOwed(helper, toks) {
   const on = new Set(helper.targets ?? []);
   return toks.filter(t => t.npc && on.has(t.uuid) && !sets.some(v => v.saves?.[t.id]));
 }
+/** The cast card a damage card was rolled from: the newest card before it of the same spell that isn't a roll itself, or null. cards: oldest first, each { id, at, origin, type (the PF2e context's), cast, rows }. */
+export const castBefore = (card, cards) => card?.type !== "damage-roll" || !card.origin ? null : cards.filter(m => m.id !== card.id && m.at <= card.at && m.origin === card.origin && (m.cast || m.rows) && (!m.type || m.type === "spell-cast")).at(-1) ?? null;
+/** The creatures with a save already made on a card: Toolbelt moves those rows to the damage card about a second after it was made, longer on a slow page. */
+export const savesMade = helper => [...new Set(Object.values(helper?.saveVariants ?? {}).flatMap(v => Object.keys(v?.saves ?? {}).filter(k => v.saves[k])))];
 /** A hero's Strike or blast that hit one creature: whose HP it is, or null when it isn't for us (a spell, a miss, several targets, no attack rolled). f: flags.pf2e, rows: Toolbelt's targets. */
 export function hitOn(f, rows = []) {
   const c = f?.context; if (c?.type !== "damage-roll" || !["success", "criticalSuccess"].includes(c.outcome)) return null;
