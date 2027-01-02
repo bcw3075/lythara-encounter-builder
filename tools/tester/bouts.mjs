@@ -34,6 +34,8 @@ export const BOUTS = [
   { id: "swarms", monsters: [["Rat Swarm", 6, 5], ["Goblin Warrior", 6, 9]], party: field },
   /* several of one creature at once, made for the mortal way (a party of the first level against its like). prefer: what the heroes' players reach for first, half the time */
   { id: "warband", monsters: [["Goblin Warrior", 8, 4], ["Goblin Warrior", 8, 6], ["Goblin Warrior", 8, 8], ["Goblin Warrior", 8, 10]], party: field, prefer: ["fear", "demoralize"] },
+  /* the heroes cast and blast whenever they can: for what the table does by itself with spells, saves and healing (0.87.10) */
+  { id: "spells", monsters: [["Goblin Warrior", 8, 4], ["Goblin Commando", 8, 6], ["Goblin Commando", 8, 8], ["Goblin War Chanter", 8, 10]], party: field, lean: 1, prefer: ["electric-arc", "frostbite", "ignition", "needle-darts", "telekinetic-projectile", "elemental-blast", "flying-flame", "earths-bile", "garden-of-healing", "heal", "lay-on-hands", "fear", "tangle-vine"] },
   { id: "runts", monsters: [["weak Goblin Warrior", 8, 4], ["weak Goblin Warrior", 8, 6], ["weak Goblin Warrior", 8, 8], ["weak Goblin Warrior", 8, 10]], party: field, prefer: ["fear", "demoralize", "ignition"] },
   { id: "bones", monsters: [["Skeleton Guard", 8, 4], ["Skeleton Guard", 8, 10], ["Zombie Shambler", 9, 6], ["Zombie Shambler", 9, 8]], party: field, prefer: ["heal-undead", "lay-on-hands-undead", "heal-wave"] },
   /* one kind each: goblins, skeletons and zombies are what the Runner's new minds are proven on first */
