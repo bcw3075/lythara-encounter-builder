@@ -42,6 +42,14 @@ is("when it answers is read", [sore.strikesBack?.when, pal.strikesBack?.when], [
 { const hit = play([hero, sore], [[5, 5], [6, 5]], 12, [stab(1)]), miss = play([hero, sore], [[5, 5], [6, 5]], 3, [stab(1)]); is("who hurts it is struck; a miss wakes nothing", [hit.lost[0], hit.backs, miss.backs], [4, 1, 0]); }
 { const friend = play([hero, dull, pal], [[5, 5], [6, 5], [5, 6]], 12, [stab(1)]), self = play([hero, dull, pal], [[5, 5], [6, 5], [5, 6]], 12, [stab(2)]), far = play([hero, dull, pal], [[5, 5], [6, 5], [12, 12]], 12, [stab(1)]); is("it answers for a friend, not for itself, and only within reach", [friend.backs, friend.lost[0], self.backs, far.backs], [1, 4, 0, 0]); }
 
+/* HURTING WHOM IT HOLDS. Fortitude +5: a face of 5 is 10 against DC 20, a critical failure: 2 x 4 = 8; of 12 a failure: 4; the blood gives 5 back */
+const biter = make("Biter", [claw, power("Crush", "<strong>Requirements</strong> The beast has a creature Grabbed or Restrained. <strong>Effect</strong> The beast squeezes the creature, dealing @Damage[4[bludgeoning]] damage with a @Check[fortitude|dc:20|basic] save.")]), leech = make("Leech", [claw, power("Drink Deep", "<strong>Requirements</strong> The beast has a creature Grabbed. <strong>Effect</strong> The beast drinks the grabbed creature's blood. The creature is Drained 1 and the beast regains @Damage[5[healing]]{5 HP}.")]);
+is("what it does to whom it holds is read", [biter.preys?.[0].save, biter.preys?.[0].dc, leech.preys?.[0].drain, leech.preys?.[0].heal], ["fortitude", 20, 1, 5]);
+const gripped = (c, face, held = true) => { let r = null; play([hero, c], [[5, 5], [6, 5]], face, [null, n => { if (n) { r ??= [60 - st.hp[0], st.mx[0], st.hp[1]]; return; } if (held) engine.grab(1, 0, 0, 1); st.hp[1] = 10; put(DO.USE, 10, 0); put(DO.STEP, 7, 5); }]); return r ?? [60 - st.hp[0], st.mx[0], st.hp[1]]; };
+is("its damage goes by the save", [gripped(biter, 5)[0], gripped(biter, 12)[0]], [8, 4]);
+is("blood: one level's worth of Hit Points gone, off the most too, and five back", gripped(leech, 12), [1, 59, 15]);
+is("nobody held, nothing done", [gripped(biter, 5, false)[0], gripped(leech, 12, false)], [0, [0, 60, 10]]);
+
 /* what isn't understood is left alone */
 { const odd = make("Odd", [claw, power("Puppetry", "The beast's puppet makes two claw Strikes.")]); is("a power of somebody else's isn't taken for its own", [odd.combos ?? null, odd.powers.find(p => p.name === "Puppetry").verdict], [null, "not"]); }
 console.log(`shapes.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);

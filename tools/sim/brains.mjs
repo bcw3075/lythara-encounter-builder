@@ -654,7 +654,23 @@ function combine(i) {
   if (left > 0 && st.attacks + best.lay.length < 2) strikes(i, t0, x, y, left, 1, 0); else if (left > 0 && c.intimidation != null && c.mind !== "mindless" && !st.demo[t0 * MAX + i] && !has(t0, C.FRIGHTENED)) put(DO.DEMORALIZE, t0); else if (left > 0) spare(i, left, x, y);
 }
 const offNow = (i, t, x, y) => st.prone[t] === 1 || !!st.held[t] || has(t, C.OFFGUARD) > 0 || flanks(i, x, y, t);
-export function think(i) { thinks(i); if (st.card[i].combos && st.pn) combine(i); }
+export function think(i) { thinks(i); if (st.card[i].combos && st.pn) combine(i); if (st.card[i].preys) { if (!st.holds[i]) reachesFor(i); else feeds(i); } }
+/* ... and to hold somebody it must take hold first: whoever has such a power begins with the limb that grabs, or with its bare arms (Grapple) when no Strike of its grabs and it has the actions for both */
+function reachesFor(i) {
+  const c = st.card[i]; if (has(i, C.FLEEING) || st.attacks > 1 || c.preys.every(q => q.quick && st.fed[i] > st.round)) return; let k = 0, x = st.x[i], y = st.y[i]; for (; k < st.pn && st.pk[k] !== DO.STRIKE; k++) { if (st.pk[k] !== DO.STRIDE && st.pk[k] !== DO.STEP && st.pk[k] !== DO.DEMORALIZE) return; if (st.pk[k] !== DO.DEMORALIZE) { x = st.pa[k]; y = st.pb[k]; } } if (k >= st.pn) return;
+  const t = st.pb[k], left = st.left - k; if (left < 2 || !aims(i, t) || !canHold(i, t) || st.held[t]) return; const z = c.strikes.findIndex(s => s.grab === 1 && s.cost === 1 && inHand(i, s) && canHit(i, s, t, x, y));
+  if (z >= 0) { if (k + 1 < st.pn && st.pk[k + 1] === DO.GRAB) return; st.pn = k; put(DO.STRIKE, z, t); put(DO.GRAB, z, t); return; }
+  if (c.strikes.some(s => s.grab) || c.athletics == null || c.athletics < c.level + 7 /* not one who is no wrestler: it would only fall over */ || gapTo(i, x, y, t) > 5 || c.preys.some(q => q.tight)) return; st.pn = k; put(DO.GRAPPLE, -1, t);
+}
+/* HURTING WHOM IT HOLDS: when that is worth more than the blow (or the threat, or nothing) it stands in for. Never the way out of a hold: a turn with a move in it stays as it was */
+const mean = p => p.flat + p.n * (p.d + 1) / 2;
+function feeds(i) {
+  const c = st.card[i], F = DO.STRIKE; for (let k = 0; k < st.pn; k++) if (st.pk[k] !== F && st.pk[k] !== DO.HOLD && st.pk[k] !== DO.DEMORALIZE && st.pk[k] !== DO.RAISE) return; if (has(i, C.FLEEING)) return;
+  let n = st.attacks, used = 0; const pay = []; for (let k = 0; k < st.pn; k++) { const s = st.pk[k] === F ? c.strikes[st.pa[k]] : null; if (s && s.cost !== 1) return; pay.push(st.pk[k] === DO.HOLD ? 1e3 : s ? Math.max(0, worth(i, s, gapTo(i, st.x[i], st.y[i], st.pb[k]), n++, st.pb[k])) : 1); used++; }
+  let best = null, gain = .5; c.preys.forEach((q, z) => { if (q.once && st.preyed >> z & 1 || q.quick && st.fed[i] > st.round || q.cost > st.left) return; for (let t = 0; t < st.n; t++) { if (!st.hold[t * MAX + i] || !aims(i, t) || !up(t) || q.tight && st.held[t] !== 2) continue; const had = has(t, C.DRAINED), drained = !q.drain ? 0 : had ? q.more && had < 4 ? 1 : 0 : q.drain, back = q.fresh && had ? 0 : q.heal || (q.leech ? 10 : 0);
+      const v = (q.wrests && st.held[t] !== 2 ? .6 : 1) * (q.parts.reduce((a, p) => a + mean(p), 0) * (q.save ? .7 : 1) + drained * (q.wrests ? 9 : 6) /* drinkers want the blood before the blow */ + Math.min(back, st.mx[i] - st.hp[i]) + (q.ill.length ? 2 : 0) + (q.quick ? 8 : 0)); const free = st.left - used, out = Math.max(0, q.cost - free), lose = pay.slice(pay.length - out).reduce((a, b) => a + b, 0); if (out <= pay.length && v - lose > gain) { gain = v - lose; best = { z, t, out }; } } });
+  if (best) { st.pn -= best.out; put(DO.USE, 10 + best.z, best.t); }
+}
 function thinks(i) { if (tears(i)) return; if (outOfFire(i)) return; if (st.cork && st.card[i].role) return corked(i); if (atBank(i)) return banked(i); if (wings(i)) return onWing(i, () => onFoot(i)); if (climber(i)) return onRock(i, () => onFoot(i)); onFoot(i); }
 function onFoot(i) { mindOf(i); if (st.walks && !process.env.SIM_NO_REVIEW /* for places.test.mjs: the check must be seen to fail without it */) review(i); if (st.card[i].slips && st.pn && (st.pk[st.pn - 1] === DO.STRIDE || st.pk[st.pn - 1] === DO.STEP) && st.pn < st.left) bites(i, st.pa[st.pn - 1], st.pb[st.pn - 1], st.left - st.pn, true); }   /* a plan of moves alone, one action each: it ends on a foe, and bites */
 /* R7, in a real place: THE WHOLE TURN WEIGHED. The mind above lays a turn by its rules, one branch at a time, and no branch asks what the turn as a whole comes to: so one runs three moves into four foes with no blow left, another arrives with a loaded crossbow and stops. Here one with a mind (not a beast, not the mindless, not a hero) lays a few other whole turns beside that one and takes the one that comes to most:
