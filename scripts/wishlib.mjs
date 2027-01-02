@@ -19,7 +19,7 @@ const SAY = {
   shot: ["[A] lets fly, and [T] is right in the way!", "[A] takes aim... and [T] takes the hit!", "From across the field, [A] tags [T]!", "[A]'s [W] finds [T] all the way over there!", "No distance is safe: [A] picks out [T]!"],
   miss: ["[A] swings at [T], and finds nothing but air!", "[T] slips away from [A]'s [W]. So close!", "[A]'s [W] comes in hard, and [T] isn't there anymore.", "Not this time! [T] holds off [A].", "[A] goes for [T] and comes up empty!"],
   far: ["[A]'s shot goes wide of [T]!", "[A] takes aim at [T]... and hits the scenery.", "[T] hears that one whistle past!", "Close, but [T] is still standing untouched by [A]'s [W].", "[A] lets fly, and [T] ducks just in time!"],
-  burn: ["[A]'s [W] washes over [T]!", "[A] calls up [W], and [T] [gets|get] the worst of it!", "Magic crackles! [T] [is|are] caught in [A]'s [W]!", "[W], says [A], and [T] [wishes|wish] otherwise!", "[A] lets [W] loose, and [T] [feels|feel] every bit of it!"],
+  burn: ["[A]'s [W] washes over [T]!", "[A] calls up [W], and [T] [is|are] right in its way!", "Magic crackles! [T] [is|are] caught in [A]'s [W]!", "[W], says [A], and [T] [wishes|wish] otherwise!", "[A] lets [W] loose, and [T] [feels|feel] the sting of it!"],
   fizz: ["[A]'s [W] flares up, and [T] [shrugs|shrug] it off!", "[A] throws [W] at [T], and [T] [rides|ride] it out!", "Plenty of light from [A]'s [W], but [T] [comes|come] through untouched!"],
   cast: ["[A] works some magic: [W]!", "The air hums as [A] calls on [W].", "[A] has [W] up and running now.", "A few words, a gesture, and there it is: [A]'s [W]!"],
   heal: ["[A] brings [T] back from the brink a little!", "Relief for [T], thanks to [A]!", "[A]'s [W] knits [T] back together!", "Good work, [A]! [T] [looks|look] a good deal better."],
@@ -45,7 +45,7 @@ const cap = s => s ? s[0].toUpperCase() + s.slice(1) : s;
     no name here: an unseen creature's turn is told only by the blow somebody seen took, and an unseen target is never named. */
 export function announce({ who, facts = [], used = {}, seed = 0 }) {
   const at = facts.filter(f => f.to?.id !== who.id), hurts = at.filter(f => f.k === "hurt"), hits = at.filter(f => f.k === "attack"), cast = facts.filter(f => f.k === "cast").at(-1);
-  const say = (kind, t, w, tail = "") => cap(wording(kind, used, seed).replace(/^\[W\]/, cap(w ?? "a blow")).replaceAll("[A]", who.name).replaceAll("[T]", t ?? "").replaceAll("[W]", w ?? "attack").replace(/\[(\w+)\|(\w+)\]/g, / and |whole lot/.test(t ?? "") ? "$2" : "$1")) + (tail ? ` ${cap(tail)}` : "");
+  const say = (kind, t, w, tail = "") => cap(wording(kind, used, seed).replace(/^\[W\]/, cap(w ?? "a blow")).replaceAll("[A]", who.name).replaceAll("[T]", t ?? "").replaceAll("[W]", w ?? "attack").replace(/\[(\w+)\|(\w+)\]/g, / and |whole lot/.test(t ?? "") ? "$2" : "$1").replace(/([^.][.!?] +)([a-z])/g, (_, a, b) => a + b.toUpperCase())) + (tail ? ` ${cap(tail)}` : "");
   const tailOf = (list, id = null) => { const t = [...list].reverse().find(f => f.to.seen && f.to.foe && (!id || f.to.id === id) && f.word?.tail && f.word.key !== "barely"); return t ? `${t.to.name} ${t.word.tail}.` : ""; };
   const names = list => { const seen = [...new Map(list.filter(f => f.to?.seen).map(f => [f.to.id, f.to.name])).values()]; return !seen.length ? null : seen.length > 3 ? "the whole lot of them" : many(seen); };
   const harm = hurts.filter(f => !f.heal), seenHarm = harm.filter(f => f.to.seen);
