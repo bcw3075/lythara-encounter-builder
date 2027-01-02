@@ -1,6 +1,6 @@
 /* What the table no longer has to do by hand (0.87.10, the live test of 2027-01-01): a hidden creature shows itself when a hero sees it, the other side's saves against a hero's
    spell are rolled, and a hero's weapon damage goes on. All of it on the runner's page; each has its own setting. */
-import { ID, isLead, partsOf } from "./builder.mjs";
+import { ID, gone, isLead, partsOf } from "./builder.mjs";
 import { floorsMeet, levelOf } from "./level.mjs";
 import { lightsDone } from "./sightmend.mjs";
 import { sceneOf, tableParts as P } from "./fight.mjs";
@@ -40,14 +40,23 @@ async function beside(scene) {
   const pairs = []; for (const t of scene.tokens.contents) for (const [k, f] of Object.entries(t.flags?.[VISIONER] ?? {})) {
     if (!k.startsWith("avs-override-from-") || !f?.expectedCover || !(f.coverOnly === true || f.coverOverrideSource === "take_cover_action" || f.source === "take_cover_action")) continue;
     const o = scene.tokens.get(k.slice("avs-override-from-".length)); if (o?.object && t.object) pairs.push([o, t, f.expectedCover]); }
-  if (!pairs.length) return; await coverReady();
+  const now = new Set(pairs.map(([o, t]) => `${o.id} ${t.id}`)), ended = [...held].filter(k => !now.has(k)); held.clear(); for (const k of now) held.add(k);
+  if (!pairs.length && !ended.length) return; await coverReady();
   const walking = [...new Set(pairs.flatMap(([a, b]) => [a, b]))].map(t => t.object?.movementAnimationPromise).filter(Boolean); if (walking.length) await Promise.race([Promise.all(walking), sleep(6000)]);
   const store = await import(foundry.utils.getRoute(`modules/${VISIONER}/scripts/stores/cover-map.js`));
+  for (const k of ended) { const [o, t] = k.split(" ").map(id => scene.tokens.get(id)); if (o?.object && t?.object && !t.getFlag(VISIONER, `avs-override-from-${o.id}`)) await bare(store, o, t); }
   for (const [o, t, level] of pairs) {
     if (!scene.tokens.has(o.id) || !scene.tokens.has(t.id) || !t.getFlag(VISIONER, `avs-override-from-${o.id}`)) continue;   /* it ended meanwhile */
     const want = besideCover({ bare: nothingBetween(o, t), level }); if (store.getCoverBetween(o.object, t.object) === want) continue;
-    await store.setCoverBetween(o.object, t.object, want, { skipTakeCoverTrackingSync: true, ...(want === "none" ? {} : { takeCover: true }) });
+    if (want === "none") await bare(store, o, t); else await store.setCoverBetween(o.object, t.object, want, { skipTakeCoverTrackingSync: true, takeCover: true });
   }
+}
+/** The pairs a Take Cover stood on at the last look: when it ends, what is left of its cover goes too. */
+const held = new Set();
+/** No cover between two: Visioner 8.18.6 writes its list without the entry, which takes nothing out while the observer has another one in it, so the entry is deleted here as well. */
+async function bare(store, o, t) {
+  if (store.getCoverBetween(o.object, t.object) !== "none") await store.setCoverBetween(o.object, t.object, "none", { skipTakeCoverTrackingSync: true });
+  if (o.flags?.[VISIONER]?.cover?.[t.id]) await o.update({ [`flags.${VISIONER}.cover.${t.id}`]: gone() });
 }
 
 /* ---------- a hidden creature a hero sees ---------- */

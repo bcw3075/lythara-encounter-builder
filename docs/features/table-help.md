@@ -45,6 +45,7 @@ What the table no longer does by hand: hidden creatures a hero sees show themsel
 - Toolbelt's saves for a damaging spell sit on the damage card, not the cast card (seen in the records of 2027-01-01).
 
 - **A Take Cover answers for the wall (2027-01-01, live):** Visioner's `getAutoCoverState` counts its own Take Cover (a source of type "manual-cover") as something that gives cover, so beside a foe the cover stayed. `nothingBetween` asks its detector with that source left out.
+- **Cover that doesn't go away (2027-01-01, live, Visioner 8.18.6):** `setCoverBetween(..., "none")` leaves the entry standing while the observer has cover against anyone else (an update merges). `bare` deletes the entry itself, beside a foe and after a Take Cover has ended.
 
 ## Open items
 - PF2e's own Take Cover action puts on "Effect: Cover", a flat bonus against everyone; only Visioner's Take Cover (PF2e HUD's too) is weighed here.
