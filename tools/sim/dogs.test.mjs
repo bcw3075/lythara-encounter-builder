@@ -18,4 +18,7 @@ is("a failed save makes him sick at once, a good one doesn't", [itch([], [], 11)
 is("everybody beside it, and nobody further off", [itch([hero2], [[7, 5]], 11)[0], itch([hero2], [[8, 5]], 11)[0]], [[1, 0, 1], [1, 0, 0]]);
 is("a goblin and another dog feel nothing; a friend who is neither does", [itch([goblin, dog, plain], [[6, 6], [6, 4], [7, 5]], 11)[0]], [[1, 0, 0, 0, 1]]);
 is("scratching again gives him no second save once he has it", itch([], [], 11, 2)[0], [1, 0]);
+/* whether it thinks of it at all: not when fear has just sent it off this turn (act 0, it backs away), and again when it takes heart (7) */
+const { MODULES } = await import("./modules.mjs"), when = MODULES.find(m => m.id === "scratches").when, asks = (at, act) => { let r = null; play([hero, dog], [[5, 5], [6, 5]], 11, [null, n => { if (!n) { const was = st.will; st.will = { fear: { at: st.turns + at, act } }; r = when(1); st.will = was; } }]); return r; };
+is("one that backs away for fear doesn't stop to scratch", [asks(0, 0), asks(0, 7), asks(-1, 0), asks(0, -1)], [false, true, true, true]);
 console.log(`dogs.test: ${good} passed, ${bad} failed.`); process.exit(bad ? 1 : 0);
