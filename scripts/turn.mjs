@@ -12,7 +12,7 @@ import { cleanSay } from "./speech.mjs";
 import { DEAF_FLAT, cleanCommand, commandWords } from "./command.mjs";
 import { pointResult } from "./pointout.mjs";
 import { IT, pro } from "./pronoun.mjs";
-import { LONG_WAIT, extraFor, rallyWords } from "./wording.mjs";
+import { LONG_WAIT, rallyWords } from "./wording.mjs";
 /** What each step kind costs. An ability's cost is its own (0 for a free action); 1 here is only the fallback. */
 export const COSTS = { strike: 1, stride: 1, fly: 1, swim: 1, climb: 1, burrow: 1, release: 0, draw: 1, step: 1, crawl: 1, stand: 1, "drop-prone": 1, "take-cover": 1, ability: 1, spell: 1, hide: 1, sneak: 1, seek: 1, flee: 1, interact: 1, delay: 0, order: 0, say: 0, "command-animal": 1, "point-out": 1, sustain: 1, none: 0 };
 /* Interact and Delay (0.12.0). Interact (https://2e.aonprd.com/Actions.aspx?ID=2296): 1 action, manipulate; the module can't know what a monster does
@@ -84,10 +84,6 @@ export const SEEK = { burst: 15, cone: 30, range: 30 };
 export const sneakSpeed = speed => Math.floor(Math.floor((Number(speed) || 0) / 2) / STEP_FT) * STEP_FT;
 /** Actions that keep a hidden or undetected creature so (Rules: Hide, Sneak: anything other than Hide, Sneak or Step makes it observed). An attack keeps
     its off-guard for that attack and reveals it after; anything else reveals it just before (Rhea chose this, 2026-11-07). "none" does nothing at all. */
-/** The steps the extra action of one quickened with a limit pays for (ctx.hasteOnly: the kinds, or true for Haste's own). */
-const extraKinds = ctx => Array.isArray(ctx.hasteOnly) ? ctx.hasteOnly : ["strike", "stride"];
-/** What a monster knows it last did to stay unseen, for its packet. did: "start" when it lay in wait as the fight began (0.87.9). */
-export const triedWords = t => !t ? null : `${t.did === "start" ? "lay in wait, hidden, when the fight began" : t.did === "sneak" ? "Sneaked" : "Hid"} ${t.did === "start" ? `(round ${t.round})` : `in round ${t.round}`}, and has only Hidden, Sneaked or Stepped since`;
 const KEEPS_HIDDEN = ["hide", "sneak", "step", "none", "delay", "order", "say"];   /* an order is speech, which is no action at all (0.28.0, design review 6) */
 /** Whether a step is an attack: a Strike, or an ability or spell with the attack trait. */
 export const isAttack = s => s?.do === "strike" || ((s?.do === "ability" || s?.do === "spell") && !!s.attack);
@@ -294,7 +290,7 @@ function checkPlanIt(plan, ctx) {
   /* a square farther from what it flees that one move from where the plan leaves it gets to (0.79.0): the squares beside it first, then the farthest, a dozen looks at most */
   const farther = () => { const t = ctx.targets?.[ctx.fleeing.from] ?? ctx.allies?.[ctx.fleeing.from], air = hereElev > 0 && ctx.flySpeed > 0, kind = air ? "fly" : prone ? "crawl" : "stride", most = air ? ctx.flySpeed : prone ? (ctx.speed >= 2 * STEP_FT ? STEP_FT : 0) : ctx.speed;
     if (!t || !here || !ctx.route || !(most > 0) || (!air && ctx.waterAt?.(here))) return null;
-    if (ctx.hasteOnly && kind !== "stride" && left <= 1 && !steps.some(x => extraKinds(ctx).includes(x.do))) return null;   /* what is left is Haste's own action, which no Fly or Crawl can use */
+    if (ctx.hasteOnly && kind !== "stride" && left <= 1 && !steps.some(x => x.do === "strike" || x.do === "stride")) return null;   /* what is left is Haste's own action, which no Fly or Crawl can use */
     const feetAt = sq => { const keep = herePos; herePos = sq; const d = distanceTo(t, null); herePos = keep; return d; }, now = distanceTo(t, null), n = Math.floor(most / STEP_FT), all = [];
     for (let x = -n; x <= n; x++) for (let y = -n; y <= n; y++) if (x || y) { const sq = [here[0] + x, here[1] + y], feet = feetAt(sq); if (sq[0] >= 0 && sq[1] >= 0 && feet > now) all.push({ sq, feet, kind, by: Math.max(Math.abs(x), Math.abs(y)) }); }
     const goes = c => { const w = ctx.route(here, c.sq, routes, { step: kind === "crawl", kind }); return !!w?.ok && w.cost <= most && !ctx.onTrap?.(c.sq); };
@@ -746,8 +742,8 @@ function checkPlanIt(plan, ctx) {
     return { ok: false, reason: `The plan ends with {them} ${Math.round(hereElev)} ft up in the air and no Fly this round, so {they} would fall at the end of {their} turn. Spend an action on a "fly" step: a hover ({their} own square at the same height) keeps {them} up, or a Fly with "height": 0 lands {them}.` };
   /* 0.47.1 (F5): Haste's extra action is only for a Strike or a Stride, so the other steps get no more than the turn's actions without it
      (ctx.hasteOnly: quickened by Haste alone, and no Strike or Stride done yet this turn) */
-  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, kinds = extraKinds(ctx), ss = steps.filter(x => !x.power && (kinds.includes(x.do) || (kinds.includes("stride") && (x.do === "flee" || x.fromStride)))).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
-    if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't ${extraFor(kinds)}, but {their} extra action${ctx.hasteOnly === true || kinds.includes("strike") ? " from Haste" : ""} can only be ${extraFor(kinds)}: ${ctx.actions - 1} at most for anything else.` }; }
+  if (ctx.hasteOnly && Number.isFinite(left)) { const used = ctx.actions - left, ss = steps.filter(x => !x.power && (x.do === "strike" || x.do === "stride" || x.do === "flee" || x.fromStride)).length;   /* a flee is a Stride off the map (0.56.0, EB-20) */
+    if (used - ss > ctx.actions - 1) return { ok: false, reason: `The plan spends ${used - ss} actions on steps that aren't a Strike or a Stride, but {their} extra action from Haste can only be a Strike or a Stride: ${ctx.actions - 1} at most for anything else.` }; }
   /* a confused creature uses all its actions to attack (0.75.0): no stopping early with its target in reach (a later part of a power is checked alone, so not then) */
   if (ctx.confused && !ctx.fleeing && left > 0 && steps.length && !(steps[0].power && !steps[0].power.first) && !ctx.cantAct && !escapes && !sought && !surfaced && !opening && !gaveUp) { const no = forced({ do: "none" }); if (no) return { ok: false, reason: `The plan stops with ${left} action${left === 1 ? "" : "s"} left, but ${no}` }; }
   /* 0.79.0: "you must spend each of your actions trying to escape" (Player Core, Fleeing): no stopping, nor doing nothing, while a square farther off is in reach of one more move.

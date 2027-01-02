@@ -308,15 +308,4 @@ export function rallyOf(html, traits = {}, name = null) {
 }
 /** Is a friend one of those a rallying power helps? who: { traits, level }, by: the level of the creature using it. */
 export const rallies = (to, who, by) => (!to?.kin || to.kin.some(k => (who?.traits ?? []).includes(k))) && (!to?.level || Number(who?.level ?? 0) <= Number(by ?? 0));
-export const rallyWords = to => to.hasten ? `every ${to.word ? `${to.word} ` : ""}friend within ${to.range} feet who can hear {them} and shares a language` : `${to.self ? "{themself} and " : ""}every ${to.word ? `${to.word} ` : ""}friend${to.level ? " of {their} level or lower" : ""} within ${to.range} feet`;
-/** An order that quickens every friend who hears it, for a Step or a Stride alone (0.87.9: an ogre boss's Bellowing Command, a dwarf general's Advancing Orders):
-    { word: the kind it speaks to, or null for every friend }. Null for any other text. It names no distance: HASTEN_FEET is the module's own, a voice over a fight. */
-export const HASTEN_FEET = 60;
-export function hastenOf(html) {
-  const m = /\beach (?:([a-z-]+) )?ally who hears and understands this command becomes quickened until the end of (?:that ally's|its|their) next turn,? but (?:it |they )?can use the extra action only to Step or Stride\.?$/i.exec(plainWords(String(html ?? "").replace(/@UUID\[[^\]]*\.([^\].]+)\](?!\{)/g, "$1")).replace(/’/g, "'"));
-  return m ? { word: m[1]?.toLowerCase() ?? null } : null;
-}
-/** Is a friend of the kind such an order speaks to? By its trait, or by its name when it shares a trait with whoever shouts (an ogre spider is no ogre). */
-export const sameKind = (word, who, by) => !word || (who?.traits ?? []).includes(word) || (new RegExp(`\\b${word}s?\\b`, "i").test(who?.name ?? "") && (who?.traits ?? []).some(t => (by?.traits ?? []).includes(t)));
-/** The steps an extra action pays for, in words: "a Strike or a Stride". */
-export const extraFor = kinds => (kinds ?? []).map(k => `a ${k[0].toUpperCase()}${k.slice(1)}`).join(" or ");
+export const rallyWords = to => `${to.self ? "{themself} and " : ""}every ${to.word ? `${to.word} ` : ""}friend${to.level ? " of {their} level or lower" : ""} within ${to.range} feet`;

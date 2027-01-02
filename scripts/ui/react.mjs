@@ -9,6 +9,7 @@ import { answerReaction, answerStepsQuestion, openAsksFor } from "../fight.mjs";
 import { KNOWN, countShare, makesItself, promptParts, stepsQuestion } from "../react.mjs";
 import { ID } from "../builder.mjs";
 import { addStyle, renderUnready } from "./frame.mjs";
+import { askDing } from "./ding.mjs";
 
 const open = new Map();
 /* 0.68.0 (EBW-3): the time is a bar under the title and one number; one reaction is a filled button and Pass beside it, two or more are one outlined
@@ -66,6 +67,7 @@ async function waitDone(row, k, send) {
 }
 async function show(data, group, rows) {
   const k = `${data.request}.${data.key}.${group}`; if (open.has(k)) return;
+  askDing();
   style();
   const x = rows[0], many = rows.length > 1, ids = rows.map(r => r.id);
   const left = () => data.until ? Math.max(0, Math.ceil((data.until - game.time.serverTime) / 1000)) : null;
@@ -115,6 +117,7 @@ async function show(data, group, rows) {
 async function askSteps(data) {
   if (!(data.users ?? []).includes(game.user.id)) return;
   const k = `steps.${data.key}`; if (open.has(k)) return;
+  askDing();
   style();
   const q = stepsQuestion(data.n, data.monsters ?? []), name = canvas.scene?.tokens.get(data.token)?.name ?? game.scenes.find(s => s.tokens.has(data.token))?.tokens.get(data.token)?.name ?? "";
   const left = () => data.until ? Math.max(0, Math.ceil((data.until - game.time.serverTime) / 1000)) : null;

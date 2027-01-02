@@ -8,7 +8,6 @@ since: 0.87.0
 The decision matrix: a plain turn of a creature it has been taught is played by the module's own rules, at once and for free; every other turn is thought through as before.
 
 ## Decisions
-- **One that is hiding, and one whose extra action is only for a move, go to the thinker (0.87.9):** when to spring is a judgement, and the matrix would waste the limited action. A turn nothing has reached (`quietTurn`) still stays free.
 - **It doesn't run from its friends' fight for a flank (0.87.0, fourth build):** on 15 fresh turns two blind readers scored it 7.3 for "acts like a goblin" and 7.2 for "a sensible move", the thinker's own plans 7.8 and 7.4 (four plans were the same). Three turns made the whole difference: twice it ran off to flank a fresh foe while its friends were on a hurt one, once it left two foes beside it. Both are hard turns now, unless the foe it goes to is held or a single Step gets it there. On the other 12 both came out at 7.7 for the goblin (7.6 against 7.4 for the move): the rule was made looking at these turns, so new ones must confirm it.
 - **It leaves a raised shield to the thinker** when somebody softer stands about as near (0.87.0, fifth build): the simulator's blind readers named it the top fault, twice a turn at times. 13 of the 40 recorded turns still played.
 - **A turn nothing has reached is easy for any creature (0.87.0, `quietTurn`):** no foe noticed now or before, no noise, call, order, note or condition: one "none" step, going on with what it was doing. Asking the thinker about each idle guard would cost as much as a real turn.
@@ -33,7 +32,6 @@ The decision matrix: a plain turn of a creature it has been taught is played by 
 - (mx-2) {live} Setting off: the same fight sends every turn out, as 0.86.1 does.
 - (mx-3) {live} A turn the matrix began and the fight changed (its target fell) is asked of the thinker for the rest.
 - (mx-4) {live} An easy plan that is refused goes out as a fresh turn event with both tries left.
-- (mx-5) {unit} A creature in hiding and one with a limited extra action are hard turns.
 
 ## Traps
 - **A 10-foot reach takes in the second diagonal square, 15 feet away,** so "in reach" comes from the squares (`now.strikes`), never from the packet's distance.
