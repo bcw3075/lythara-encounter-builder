@@ -1292,7 +1292,7 @@ function hearsFor(combat, tok, { foeUp, unaware = new Set(), allies, labels, sha
 }
 /** For a hero Angel plays (0.87.10; follow.mjs): the party's plan for this fight, and whom to keep up with while no foe is in sight. */
 function partyFor(combat, tok, { foeUp, allies, labels, nameable }) {
-  if (!partyMember(tok.actor) || !combat.started) return null;
+  if (!onParty(tok.actor) || !tok.actor.isOfType?.("character") || !combat.started) return null;
   const scene = sceneOf(combat), since = deedsSince(combat, tok.id), loud = noisesOf(combat).filter(n => !(n.at < since)), g = partyGoal(combat) ? noteForThinker(partyGoal(combat), partyPeople(scene, id => nameable.has(id) ? labels[id] ?? null : null)) : null;
   const friends = allies.filter(x => x.actor?.isOfType?.("character") && !x.hidden && combat.combatants.some(c => tidOf(c) === x.id)).map(x => ({ label: labels[x.id], square: squareOf(x, scene), ft: tokenFeet(tok, x, scene), otherFloor: !sameFloor(tok, x), fighting: loud.some(n => n.id === x.id || n.by === x.id), player: !x.getFlag(ID, "run"), out: isDown(x.actor) || isDeadNow(x.actor) }));
   return partyView({ goal: g && !g.unknown.length && !g.ambiguous.length ? g.text : "", square: squareOf(tok, scene), foeUp, friends });
@@ -7668,7 +7668,8 @@ export function monsterBlock(actor, args = {}) {
   const combat = fightOf(tok); if (!combat) return false;
   const t0 = turns(combat), key = `${combat.id}|${tok.id}`; if (!reactionLeft(combat, tok, "block") || t0.rx?.[tok.id]) return false;
   const item = args.item ?? null, by = item?.actor ?? null, spellShield = spellShieldOf(actor), enemy = !by || (typeof by.isEnemyOf === "function" ? by.isEnemyOf(actor) : by.alliance !== actor.alliance);
-  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
+  /* 0.87.10: an ancestry's claw is a weapon PF2e makes up as it goes, and its card's item is the heritage it came from: the card's own options say what struck */
+  const attack = !!item && (item.isOfType?.("weapon", "melee", "shield") || [...(args.rollOptions ?? [])].includes("item:type:weapon") || (item.system?.traits?.value ?? []).includes("attack")) && enemy;
   const types = (args.damage?.instances ?? []).map(x => x.type), physical = types.some(t => PHYSICAL.includes(t));
   /* 0.65.0: a Shield spell blocks any spell or magical effect too, physical or not */
   const magic = !!spellShield && isMagical(item) && enemy;
