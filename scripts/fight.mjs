@@ -1381,10 +1381,12 @@ async function coverFrom(scene, tok, known) {
   const at = ([x, y]) => { const px0 = d.sceneX + x * px, py0 = d.sceneY + y * px, c = { x: px0 + sizeOf(tok) * px / 2, y: py0 + sizeOf(tok) * px / 2, elevation: Number(tok.elevation) || 0 };
     const doc = { x: px0, y: py0, width: tok.width, height: tok.height, elevation: Number(tok.elevation) || 0, hidden: tok.hidden, flags: tok.flags, getFlag: (...k) => tok.getFlag(...k) };
     return { id: tok.id, name: tok.name, actor: tok.actor, document: doc, center: c, getCenterPoint: () => c, x: px0, y: py0, w: real?.w, h: real?.h }; };
-  /* somebody it doesn't know of may stand in the line: then no hero counts as a body in the way, or the numbers would give them away */
-  const unseen = scene.tokens.filter(t => t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !t.hidden && !known.has(leadOf(t).id) && !t.actor.isAllyOf?.(tok.actor)).map(t => ({ square: squareOf(t, scene), size: sizeOf(t), side: t.actor.alliance }));
+  /* somebody it doesn't know of may stand in the line, and the numbers would give them away: Visioner leaves out one it has undetected itself; for one only the
+     module's own senses miss, no hero on that line counts as a body in the way */
+  const seenAs = t => { try { return vis.getVisibility(tok.id, t.id); } catch { return null; } };
+  const unseen = scene.tokens.filter(t => t.id !== tok.id && !isPart(tok, t) && t.actor?.isOfType?.("creature") && !t.hidden && !known.has(leadOf(t).id) && !t.actor.isAllyOf?.(tok.actor)).map(t => ({ square: squareOf(t, scene), size: sizeOf(t), side: t.actor.alliance, told: seenAs(t) }));
   const mid = (q, n) => [q[0] + n / 2, q[1] + n / 2], detect = (from, t, more = {}) => sys.detectCoverBetweenTokens(from, t.object, more) ?? "none", here = squareOf(tok, scene);
-  const ask = (square, t) => { const in2 = unseen.find(u => crosses(mid(square, sizeOf(tok)), mid(squareOf(t, scene), sizeOf(t)), u.square, u.size)); return detect(at(square), t, in2 ? { filterOverrides: { ignoreAllies: true, attackerAlliance: in2.side } } : {}); };
+  const ask = (square, t) => { const mine = { ignoreUndetected: true, visibilityPerspective: real }, in2 = unseen.find(u => u.told !== "undetected" && crosses(mid(square, sizeOf(tok)), mid(squareOf(t, scene), sizeOf(t)), u.square, u.size)); return detect(at(square), t, unseen.length ? { filterOverrides: { ...mine, ...(in2 ? { ignoreAllies: true, attackerAlliance: in2.side } : {}) } } : {}); };
   /* more cover in the packet than the place gives (it Took Cover, or a GM set it) goes with the foe to every square. A stand-in that isn't answered like the
      monster itself (Visioner changed) is no good: then nothing is told */
   return (square, t) => { if (!kept.has(t.id)) { const own = detect(real, t); if (detect(at(here), t) !== own) throw new Error("Visioner answers the stand-in otherwise"); const told = coverOf(vis, tok, t); kept.set(t.id, COVER_AC[told] > COVER_AC[own] ? told : "none"); }

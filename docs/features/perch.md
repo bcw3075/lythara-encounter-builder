@@ -20,7 +20,7 @@ A shooter's square: where it would have a better shot, cover and range weighed t
 - `coverFrom` asks Visioner's own reckoning (`AutoCoverSystem.detectCoverBetweenTokens`) with a stand-in for the monster on the other square, under the monster's own id, so its body at its real square is no cover. Cover that comes from more than the place (a foe who Took Cover, a GM's setting) goes with the foe to every square.
 - A clear line is sight and effect, middle to middle, as in openings.md.
 
-- **Nothing it can't know:** somebody it doesn't perceive who stands in a line would show as cover, so on such a line no hero counts as a body in the way. One it only hears counts for how near it is, at the square it believes, with an ordinary reach.
+- **Nothing it can't know:** somebody it doesn't perceive who stands in a line would show as cover, so Visioner is asked to leave out one it has undetected, and where only the module's own senses miss them no hero on that line counts as a body in the way. One it only hears counts for how near it is, at the square it believes, with an ordinary reach.
 - If Visioner answers the stand-in on the monster's own square otherwise than the monster, nothing is told (a console line says so).
 
 ## Checks
@@ -34,5 +34,7 @@ A shooter's square: where it would have a better shot, cover and range weighed t
 - `CoverDetector.detectFromPoint` would count the monster's own token as a body in the way: its stand-in has another id.
 
 ## Open items
+- `cover` on a foe in `perceived` (all versions) still counts an unseen hero in that one line.
+- A bow that is put away counts for nothing until it is drawn.
 - What a square costs in danger (who could reach it, who has a line on it) isn't weighed, only `near`.
 - A spellcaster's attack spells and thrown weapons aren't told of better squares.
