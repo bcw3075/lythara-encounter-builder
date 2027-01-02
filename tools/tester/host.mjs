@@ -164,12 +164,13 @@ export function attach(B) {
     return { m, T: P.map(a => s.tokens.find(t => t.actorId === a.id)), also };
   }
   /* A fight on a map that is already there (def.map: the scene's id): its monsters are the ones the Runner runs on it, used as they stand and never made, renamed or
-     deleted here. Only the heroes' tokens are the tester's, and they are taken off again. The map is shown to everybody while the fight runs. */
+     deleted here. Only the heroes' tokens are the tester's, and they are taken off again. The map is shown to everybody while the fight runs.
+     def.unseen: those the GM has hidden fight too, and show themselves when a hero sees them (0.87.10). */
   async function seat(def) {
     guard(); await endFights(); const s = game.scenes.get(def.map); if (!s) throw new Error("no such map"); if (s.tokens.some(oursToken)) throw new Error("the tester's own tokens are on that map already"); other = s.id; await s.activate(); await B.show();
     const P = party(); await well(P); const d = s.dimensions;
     await s.createEmbeddedDocuments("Token", await Promise.all(P.map(async (a, n) => { const o = (await a.getTokenDocument({ ...at(def.party[n]), sight: { enabled: true } })).toObject(); return { ...o, hidden: false, flags: { ...o.flags, [NS]: { bench: "hero" } } }; })));
-    const M = s.tokens.filter(t => t.actor?.type === "npc" && t.getFlag(RUNNER, "run") && !t.hidden && t.actor.hitPoints.value > 0); if (!M.length) throw new Error("nobody on that map is the Runner's");
+    const M = s.tokens.filter(t => t.actor?.type === "npc" && t.getFlag(RUNNER, "run") && (def.unseen || !t.hidden) && t.actor.hitPoints.value > 0); if (!M.length) throw new Error("nobody on that map is the Runner's");
     return { M, T: P.map(a => s.tokens.find(t => t.actorId === a.id)), size: [d.sceneWidth / PX, d.sceneHeight / PX] };
   }
   async function unseat() { const s = other && game.scenes.get(other); if (s) { const l = s.tokens.filter(oursToken).map(t => t.id); if (l.length) await s.deleteEmbeddedDocuments("Token", l); } if (!other) return; other = null; await board().activate(); await B.show(); }
