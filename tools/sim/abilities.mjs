@@ -77,10 +77,12 @@ export const OWN = {
   "chase prey": { purpose: "runs its meal down", give(c) { const only = c.strikes.flatMap((s, k) => !s.ranged && !s.act && /^claw$/i.test(s.name) ? [k] : []); if (only.length && !c.charges.some(q => q.name === "Chase Prey")) c.charges.push({ name: "Chase Prey", cost: 2, moves: 1, with: "claw", only, wait: null, then: { only } }); } },
   /* "Trigger The forest troll takes electricity or fire damage. Effect The troll makes a claw Strike against a random creature within its reach. If the troll has persistent fire damage, they attempt a DC 15 flat check to remove it." Friend or foe (engine.mjs: flails) */
   "furious flailing": { purpose: "lashes out when it is burned", give(c) { const k = c.strikes.findIndex(s => !s.ranged && !s.act && /^claw$/i.test(s.name)); if (k >= 0) c.flails = { k, by: BIT.fire | BIT.electricity }; } },
+  /* "The goblin dog vigorously scratches itself, exposing all adjacent creatures to goblin pox." One action, manipulate. "Goblins and goblin dogs are immune to goblin pox" (engine.mjs: itches) */
+  "scratch": { purpose: "shakes its itch over everybody beside it", give(c) { const ill = c.strikes.flatMap(s => s.riders ?? []).find(r => r.ill?.name === "Goblin Pox")?.ill; if (ill) c.itches = ill; } },
 };
 /** Gives a monster's card what its own abilities are worth. */
 export function grant(card, npc) {
   if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'").replace(/^regeneration .*$/, "regeneration"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap" || n === "tongue grab") for (const q of card.powers) if (q.kind === "strike" && (q.name === "Web" || q.name === "Tongue")) { q.verdict = "played"; q.why = ""; } }
 }
 /** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
-export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && !process.env.SIM_NO_BITEOUT && c.slinks && c.mind === "animal" || process.env.SIM_LAYERS && c.pack && c.mind === "animal");
+export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && !process.env.SIM_NO_BITEOUT && c.slinks && c.mind === "animal" || process.env.SIM_LAYERS && c.pack && c.mind === "animal" || c.itches);
