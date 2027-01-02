@@ -103,6 +103,9 @@ function refuge(i, S, z0, zc, most) {
 
 /* ---- the damage of a turn ---- */
 const harm = (i, t, b, left) => left <= 0 ? 0 : at(i, b.z, () => { let v = runOf(i, t, b.x, b.y, left, 1); const c = st.card[i]; for (let k = 0; k < c.areas.length; k++) { const a = c.areas[k]; if (a.type !== "emanation" || a.cost > left || !areaReady(i, k)) continue; caught(i, k, b.y * AIM + b.x, b.x, b.y); let g = 0; for (const f of caughtIds) if (stands(i, f)) g += gainOf(i, a, f); v = Math.max(v, g); } return v; });
+/* A swarm has no Strike: what it does in the middle of its swoop is its bite at all who share its space. Without this it came down, did nothing, and flew up again (2027-01-02: 54 of 62 turns of bats) */
+const SWARMS = !!process.env.SIM_LAYERS && !process.env.SIM_NO_SWOOPBITE;
+function feasts(i, b, left) { const c = st.card[i], k = c.areas.findIndex((a, k) => a.type === "emanation" && !a.size && a.cost <= left && areaReady(i, k)); if (k < 0) return; const on = b.y * AIM + b.x; caught(i, k, on, b.x, b.y); if (!caughtIds.some(f => stands(i, f))) return; for (let n = Math.floor(left / c.areas[k].cost); n > 0; n--) put(DO.AREA, k, on); }
 /* the best Strike of a dive at t from there */
 const stabs = (i, d, t, b) => at(i, b.z, () => { arm(i); const was = st.will?.only; let k = -1, v = 0; for (const s of d.only) if (canHit(i, st.card[i].strikes[s], t, b.x, b.y) && st.card[i].strikes[s].avg > v) { v = st.card[i].strikes[s].avg; k = s; } void was; return k; });
 /* a straight way, for a dive that asks for one: as states of its own small sweep, or null */
@@ -161,7 +164,7 @@ function weighs(i, w) {
     if (!swoops) continue;
     /* in, a blow, and out */
     const b_ = here ?? (L > 2 ? spot(i, HERE, t, z0, true, v * (L - 2)) ?? spot(i, HERE, t, z0, false, v * (L - 2)) : null), n = here ? 0 : b_ ? Math.max(1, Math.ceil(b_.all / v)) : 9;
-    if (b_ && L - n >= 2) { sweep(i, THERE, b_.x, b_.y, b_.s < 0 ? st.diag : after(HERE, b_.s, b_.z - z0), v, b_.z < 2); const r = refuge(i, THERE, b_.z, zc, v); if (r) { const d = harm(i, t, b_, L - n - 1), out = { ...r, way: kept(THERE) }; if (d > 0) put_((d * lean(t) - care * exposed(i, r.x, r.y, r.z)) * grabs, "swoops", () => { if (!here) { fly(i, HERE, b_.s, z0, b_.z, v, L - 2, z0); if (!laid.there) return void (st.pn = 0); } at(i, b_.z, () => { me.x = b_.x; me.y = b_.y; me.left = L - n - 1; strikesOnly(i, t, L - n - 1, 1); }); if (grabs === 1) /* the one that holds on sees first whether it has hit */ fly(i, out.way, out.s, b_.z, out.z, v, 1, zc); }, t); } }
+    if (b_ && L - n >= 2) { sweep(i, THERE, b_.x, b_.y, b_.s < 0 ? st.diag : after(HERE, b_.s, b_.z - z0), v, b_.z < 2); const r = refuge(i, THERE, b_.z, zc, v); if (r) { const d = harm(i, t, b_, L - n - 1), out = { ...r, way: kept(THERE) }; if (d > 0) put_((d * lean(t) - care * exposed(i, r.x, r.y, r.z)) * grabs, "swoops", () => { if (!here) { fly(i, HERE, b_.s, z0, b_.z, v, L - 2, z0); if (!laid.there) return void (st.pn = 0); } at(i, b_.z, () => { me.x = b_.x; me.y = b_.y; me.left = L - n - 1; const pn = st.pn; strikesOnly(i, t, L - n - 1, 1); if (SWARMS && st.pn === pn) feasts(i, b_, L - n - 1); }); if (grabs === 1) /* the one that holds on sees first whether it has hit */ fly(i, out.way, out.s, b_.z, out.z, v, 1, zc); }, t); } }
     dive(i, w, t, { put_, lean, care, v, L, z0, x0, y0, zc, grabs });
   }
   if (does <= 0 && !found.some(f => f.score > 0 && (f.kind === "swoops" || f.kind === "dives" || f.kind === "lands" && !(high && care > FLYING.low)))) comes(i, w, targets, { put_, care, v, L, z0, x0, y0, zc, high });

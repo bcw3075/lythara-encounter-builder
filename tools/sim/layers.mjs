@@ -18,6 +18,9 @@ export const TAGS = {
   animal: { fill: { givesUp: "when badly hurt", cornered: "makes a last stand" } },
   /* no tag of its own: known by "Pack Attack". Monster Core, "Wolf" (MonsterFamilies 485): they "prefer to attack the weakest or most vulnerable prey they can find"; round them first (modules.mjs: ring), then in on whoever stands apart or a packmate is already at, and a bite and away while the pack isn't there yet */
   "pack hunter": { is: c => !!c.pack && c.mind === "animal", pull: (i, j, see) => 1.5 * see.apart(i, j) + 1 * Math.min(2, see.onIt(i, j)), offers: ["in and out"] },
+  /* no tag of its own: an animal with venom in its bite, and no pack. What lives in rubble and cracks doesn't run across a cellar at four armed people: where a fight finds it hidden it stays there until somebody comes within a rush of it or hurts it, each for itself (intent.mjs: crouches). A snake that slinks bites once and is gone: the venom does the rest (2027-01-02) */
+  "venomous hider": { is: c => !process.env.SIM_NO_CROUCH && c.mind === "animal" && !c.pack && !c.strikes?.some(s => s.web) && !!c.strikes?.some(s => !s.ranged && s.riders?.some(r => r.ill?.kinds?.includes("poison"))), crouches: true },
+  "slinking snake": { is: c => !process.env.SIM_NO_BITEOUT && c.mind === "animal" && !!c.slinks, offers: ["in and out"], pays: { "in and out": 2 } },
   /* Player Core 462 (Traits 722): dead already, moved by void energy. It fears nothing for itself and has no terms to offer; one with a mind and other habits says so in its own entry */
   undead: { fill: { temper: "steady", givesUp: "never", cornered: "never yields" } },
   /* Player Core 454 (Traits 563), Monster Core, "Animated Object" (MonsterFamilies 360): made for a task, many "serve as guardians" */
@@ -45,6 +48,10 @@ export const dangerOf = (i, v) => { for (const e of layersOf(st.card[i])) if (e.
 export const payOf = (c, id, v) => { for (const e of layersOf(c)) v = e.pays?.[id] ?? v; return v; };
 /** Has it had enough of its leader's plan: a people for whom one holds for the opening only. */
 export const shrugs = i => layersOf(st.card[i]).some(e => e.opening && st.round > e.opening);
+/** Does it stay in its hole until somebody is near? */
+export const crouching = c => layersOf(c).some(e => e.crouches);
+/** It lies in its hole, unhurt, and nobody has noticed it: what becomes of the others isn't its business, and the hole is the safest place it knows (fear.mjs, intent.mjs: doubts) */
+export const inHole = i => ON && !!st.hid[i] && st.hp[i] >= st.mx[i] && crouching(st.card[i]);
 /** Does it trip for the trip's own sake? */
 export const tricky = c => layersOf(c).some(e => e.tricks);
 export const offersOf = c => layersOf(c).flatMap(e => e.offers ?? NONE);

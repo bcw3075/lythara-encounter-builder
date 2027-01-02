@@ -5,7 +5,7 @@
    begins: the new one takes over if it is the best at that moment. To flee and to yield don't wait. Whom it goes for is another thing: a leaning, weighed each turn (`goesFor`), except for one it holds.
    HOW ONE IS CHOSEN: the first rank of the nature's `intents` in which one is open; inside a rank the likeliest (WHEN gives 0: not open, or how likely).
    HONEST: while this runs `st` holds only the packet and the notebook (packet.mjs) and `st.will` only what the creature saw, felt or did. The numbers are the table's (NATURE_ROWS). */
-import { pullOf } from "./layers.mjs";
+import { crouching, inHole, pullOf } from "./layers.mjs";
 import { shrugged, AIM, C, DO, GOAL, MAX, STRIKES, areaReady, canHold, canRaise, caught, caughtIds, clearPlan, dist, flood, foeGap, gap, gapTo, has, leg, movesTo, oneOk, open, pace, put, putWay, st, standable, stepCost, stuck, up, wing, sparesDown, mobOf } from "./engine.mjs";
 import { airWay, fliesOff, wings } from "./flying.mjs";
 import { tripPays, afar, area, arm, best, hard, fighter, grip, heldFast, looks, me, named, namedFar, nearestHit, pickTurn, reachOf, reaches, runOf, search, shoot, spare, start, strikes, threatens, toss, tryEscape, weigh } from "./brains.mjs";
@@ -84,7 +84,7 @@ function notice(i, w) {
   frighten(i, w); const see = anyUp(i); if (see !== w.seen && w.turns) say(see ? CAUSE.SEEN : CAUSE.LOST); w.seen = see;
   if (LAYERS && w.post && w.turns && w.turn !== st.turns && behind(i, w)) { w.post = null; say(CAUSE.AFAR); }
   if (w.post && w.turn !== st.turns) presses(i, w); if (w.post && w.turns) { const in_ = intruder(i, w); if (w.intent === INTENT.LURK && in_) say(CAUSE.ENTERED); if (w.intent === INTENT.GUARD && !in_) say(CAUSE.CLEARED); }
-  if (w.intent === INTENT.LURK && !w.post) { if (nearFoe(i, W_.pounceFeet)) say(CAUSE.NEAR); else if (w.waited >= W_.patience) say(CAUSE.TIRED); if (LAYERS && packAt(i)) say(CAUSE.SPRUNG); }
+  if (w.intent === INTENT.LURK && !w.post && crouching(st.card[i])) { if (!crouches(i, w)) say(w.waited >= CROUCH ? CAUSE.TIRED : CAUSE.NEAR); } else if (w.intent === INTENT.LURK && !w.post) { if (nearFoe(i, W_.pounceFeet)) say(CAUSE.NEAR); else if (w.waited >= W_.patience) say(CAUSE.TIRED); if (LAYERS && packAt(i)) say(CAUSE.SPRUNG); }
   for (let j = 0; j < st.n; j++) if (foe(i, j)) { w.down[j] = lies(i, j) ? 1 : 0; w.known[j] = st.dead[j] ? 0 : 1; if (w.known[j]) { w.met[j] = 1; w.beaten[j] = w.down[j]; } }
 }
 /* THE AMBUSH IS SPRUNG (SIM_LAYERS=1, 2026-12-31). Two kholo hunters lay in the brush for a whole fight, wounded too, and watched their pack cut down: whoever waited came out only to seize, never to fight. Now it comes out when somebody is near, when it is hurt, when it has waited long enough, and when a friend it hunts with has a foe within a move */
@@ -92,6 +92,8 @@ const SPRUNG = { near: 30, far: 120 };
 const webs = i => st.card[i].strikes.some(s => s.web);   /* a web is thrown from where it waits, and the rock has its own rules (climbing.mjs): the owner said yes to that spider */
 const packAt = i => { if (st.card[i].mind === "mindless" || webs(i)) return false; for (let j = 0; j < st.n; j++) if (j !== i && !foe(i, j) && up(j) && !st.gave[j] && !st.nap[j] && !st.hid[j] && gap(i, j) <= SPRUNG.far && foeGap(j, st.x[j], st.y[j]) <= SPRUNG.near) return true; return false; };
 const LIES = 2;
+/* a venomous thing in its crack (layers.mjs): it began hidden, nobody has hurt it and nobody is within a Stride and a bite of it. Its friends' fights are nothing to it. After CROUCH rounds of nobody it may come out after all */
+const CROUCH = 8, crouches = (i, w) => LAYERS && !w.post && crouching(st.card[i]) && (w.intent === INTENT.LURK || !w.turns && !!st.hid[i]) && !w.heldHurt && w.waited < CROUCH && !nearFoe(i, 5 * pace(i) + 5);
 const nearFoe = (i, feet) => foeGap(i, st.x[i], st.y[i]) <= feet;
 
 /* ---- giving up ---- */
@@ -157,6 +159,7 @@ export function lastOne(i, w, part, balance) {
   return up_ >= LAST.foes && new Dice(Math.imul(st.seed, 0x51ED270B) ^ Math.imul(i + 1, 0x2545F491)).int(LAST.mad) !== 0;
 }
 function doubts(i, w) {
+  if (inHole(i)) return false;
   const n = worded(st.card[i]), m = n ? weigh(i) : moraleOf(st.card[i]).weights; if (!m) return false;
   /* both sides, as far as it perceives them (ODDS): how beaten its foes look, how many of them stand against how many of its own, and whether its own blows land */
   const { lie, foes, stand, balance } = weighSides(i, w), part = st.hp[i] / st.mx[i];
@@ -288,7 +291,7 @@ const take = (w, intent, cause) => { w.intent = intent; w.cause = cause; w.word 
 /* the word of `about` an intent came from, for the count (natures/played.mjs) */
 const WORD = { [INTENT.DOWN]: ["bring down"], [INTENT.SHOOT]: ["shoot or cast"], [INTENT.SEIZE]: ["seize", "feed or hold", "feed"], [INTENT.GUARD]: ["guard its place", "guard its meal"], [INTENT.LURK]: ["guard its place", "lie in wait"], [INTENT.LINE]: ["hold the line"], [INTENT.HINDER]: ["answer a challenge"] };
 /** The best that is open now, leaving fleeing and yielding out. */
-function likeliest(i, w) { if (w.post?.told) return waitsDark(i, w) ? INTENT.LURK : INTENT.GUARD;   /* a scenario put it at this post: that is its job, whatever its kind would rather do (fear and giving up are weighed elsewhere, and still take it off) */ for (const rank of st.card[i].nature.intents.is) { let b = 0, m = 0; for (const [k, when] of rank) { const v = WHEN[when]?.(i, w) ?? 0; if (v > m) { m = v; b = INTENT_KEY[k]; } } if (b) return b; } return INTENT.NONE; }
+function likeliest(i, w) { if (w.post?.told) return waitsDark(i, w) ? INTENT.LURK : INTENT.GUARD;   /* a scenario put it at this post: that is its job, whatever its kind would rather do (fear and giving up are weighed elsewhere, and still take it off) */ if (crouches(i, w)) return INTENT.LURK; for (const rank of st.card[i].nature.intents.is) { let b = 0, m = 0; for (const [k, when] of rank) { const v = WHEN[when]?.(i, w) ?? 0; if (v > m) { m = v; b = INTENT_KEY[k]; } } if (b) return b; } return INTENT.NONE; }
 /* "A new intent must still be best at its next turn before it is taken": what lasts (someone fell, someone stands in its place) happened between its turns and is looked at again as its turn begins, so that is the next turn already. Only having been hurt, or not, is over with the one turn: a change that hangs on that alone waits one more.
    Not to flee or yield (quits), and not to stop lying in wait: whoever is struck there is found */
 function passing(i, w) { if (w.intent === INTENT.LURK || !w.heldHurt && w.cause !== CAUSE.HIT && w.cause !== CAUSE.STUNG) return false; const h = w.heldHurt; w.heldHurt = h ? 0 : 1; const same = likeliest(i, w) === w.intent; w.heldHurt = h; return same; }

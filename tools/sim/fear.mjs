@@ -14,6 +14,7 @@ import { FRIGHT } from "./events.mjs";
 import { balanceOf, doorOf, firm, inRush, runsForHelp, slipsOff, strikesOnly, weighed } from "./intent.mjs";
 import { temperOf } from "./mistakes.mjs";
 import { bound } from "./bands.mjs";
+import { inHole } from "./layers.mjs";
 import { Dice } from "./rules.mjs";
 
 /** What it does (E.FEAR). LEAVES: it had 30% of its health or less and goes for good, the fright being what tipped it; HEART: the fright is over. */
@@ -31,7 +32,7 @@ const foe = (i, j) => st.side[i] !== st.side[j], friend = (i, j) => j !== i && !
 const odds = (i, fit) => { let own = 1; for (let j = 0; j < st.n; j++) if (friend(i, j)) own++; return FEAR.odds * Math.max(0, Math.min(1, 2 * (own / Math.max(1, fit) - 1))); };
 /** What it saw since its last turn, less what steadies it. */
 export function frighten(i, w) {
-  const F = w.fear; if (F.turn === st.turns) return; F.turn = st.turns; const seen = w.dread.splice(0), kind = quailsOf(st.card[i]).by; if (!kind) return; let sum = 0, bits = 0, by = -1, worst = 0, felled = false, struck = false, one = false, fell = 0;
+  const F = w.fear; if (F.turn === st.turns) return; F.turn = st.turns; const seen = w.dread.splice(0), kind = quailsOf(st.card[i]).by; if (!kind) return; if (inHole(i)) { F.sum = F.raw = F.bits = 0; return; } let sum = 0, bits = 0, by = -1, worst = 0, felled = false, struck = false, one = false, fell = 0;
   const add = (v, k, who = -1) => { sum += v; bits |= 1 << k; if (who >= 0 && v > worst) { worst = v; by = who; } };
   for (const d of seen) {
     if (d.k === "fell") { fell++; let v = FEAR.fell; const near = d.far <= FEAR.near; add(0, near ? FRIGHT.BESIDE : FRIGHT.FELL); if (near) v += FEAR.beside; if (d.whole) { v += FEAR.blow; bits |= 1 << FRIGHT.BLOW; if (near) one = true; } if (d.chief) { v += FEAR.chief; bits |= 1 << FRIGHT.CHIEF; } add(v, near ? FRIGHT.BESIDE : FRIGHT.FELL, d.by); }

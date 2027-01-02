@@ -83,4 +83,4 @@ export function grant(card, npc) {
   if (none || card.role) return; for (const p of [...card.powers]) { const n = p.name.toLowerCase().replace(/’/g, "'").replace(/^regeneration .*$/, "regeneration"), o = OWN[n]; if (!o || off.has(n)) continue; o.give(card, npc); p.verdict = "played"; p.why = o.purpose; if (n === "web trap" || n === "tongue grab") for (const q of card.powers) if (q.kind === "strike" && (q.name === "Web" || q.name === "Tongue")) { q.verdict = "played"; q.why = ""; } }
 }
 /** Has it an ability its turn must be laid for? (a beast's turn is weighed too, then) */
-export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && c.pack && c.mind === "animal");
+export const gifted = c => !!(c.guards || c.runLoads || c.formation || c.strikes.some(s => s.web || s.act === "roll") || process.env.SIM_LAYERS && c.bank || process.env.SIM_LAYERS && !process.env.SIM_NO_BITEOUT && c.slinks && c.mind === "animal" || process.env.SIM_LAYERS && c.pack && c.mind === "animal");
